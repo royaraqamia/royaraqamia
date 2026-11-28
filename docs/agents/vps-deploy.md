@@ -74,11 +74,11 @@ requests with one forged value exhausted `mcp-register:<ip>`; the eleventh, with
 started empty (issue #1986). The address is believed now because the peer is authenticated
 (ADR-0231), in three layers:
 
-| Layer    | File                | What it does                                                                                                             |
-| -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Firewall | `cloudflare-ufw.sh` | admits `443` from Cloudflare's published ranges only, and removes the world-open rule                                    |
-| Caddy    | `cloudflare.caddy`  | aborts a request whose peer is outside the same ranges, before the app sees it                                           |
-| TLS      | `Caddyfile`         | requires and verifies Cloudflare's Authenticated Origin Pulls client certificate against `cloudflare-origin-pull-ca.pem` |
+| Layer    | File                | What it does                                                                                                                   |
+| -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Firewall | `cloudflare-ufw.sh` | records 443 open to those ranges in the host firewall; it does not gate this port, because Docker publishes past `ufw` (below) |
+| Caddy    | `cloudflare.caddy`  | aborts a request whose peer is outside the same ranges, before the app sees it                                                 |
+| TLS      | `Caddyfile`         | requires and verifies Cloudflare's Authenticated Origin Pulls client certificate against `cloudflare-origin-pull-ca.pem`       |
 
 The list is generated, not copied. `cloudflare-ips.txt` is the committed snapshot of Cloudflare's
 `ips-v4` and `ips-v6` endpoints, and both the Caddy matcher and the firewall script are rendered from
@@ -88,6 +88,14 @@ it:
 npm run ingress:refresh              # fetch the ranges and rewrite all three files
 npm run ingress:refresh -- --check   # offline: re-render the committed snapshot and compare
 ```
+
+`ufw` does not see a published container port: Docker NATs 443 through its own iptables path before
+the INPUT chain, so the range rules govern a host-bound listener and `ufw status` is not the proof
+for this one. Measured 2026-11-28: a peer outside the ranges (`188.133.64.127`) completed a TCP
+handshake and was refused by the TLS layer. The refusal that protects the app is Caddy's — the range
+`abort` for a forwarded request, and the client-certificate requirement for the handshake itself. A
+packet-level rule for this port would belong in `DOCKER-USER`, with its own persistence across
+reboots; that is a decision of its own, not something a `ufw allow` line does (ADR-0231).
 
 `scripts/__tests__/ingress.test.mjs` runs that comparison in CI, parses the CA certificate, and checks
 the compose mounts and the steps below — a commit that drops a range or the `abort` line fails the
@@ -158,7 +166,8 @@ openssl s_client -connect 91.98.55.148:443 -servername royaraqamia.com </dev/nul
 curl -sI https://royaraqamia.com/auth/login | head -1      # 200
 curl -s https://royaraqamia.com/api/version                # {"commit":"...","env":"production"}
 
-# What the box admits.
+# What the host firewall admits. It gates the host's own listeners, not this
+# published port: Docker's iptables path bypasses ufw (see above).
 sudo ufw status verbose | grep 443
 ```
 
@@ -452,7 +461,8 @@ Ubuntu 24.04 image, then
 3. move `sshd` to 2222 through `ssh.socket`, create `deploy` with your key, then disable root and
    password login;
 4. `ufw allow 22/tcp 80/tcp 2222/tcp` (22 is harmless and useful on another network), then
-   `sudo bash cloudflare-ufw.sh` for 443 — the edge's ranges only, never the world (ADR-0231);
+   `sudo bash cloudflare-ufw.sh` for the host firewall's 443 rule — the edge's ranges, never the
+   world; Caddy refuses the peer either way, because Docker publishes past `ufw` (ADR-0231);
 5. `sudo bash deploy.sh`, then point DNS at the new IP and purge;
 6. install the hourly health cron from _The box reports its own health_, and run it once — a rebuilt box
    that is silent because nobody remembered the cron is the failure this is meant to catch.
