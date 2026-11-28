@@ -46,16 +46,18 @@ Deleting a directory from the shell strips the chrome's utilities from every rou
    files instead.
 
 3. **Duplicates are removed, not budgeted.** The `frontend/ui/shared` source left the chats and
-   notifications entries and `frontend/ui/navbar` / `frontend/ui/apps` left the MCP entry. Their
-   classes still arrive from the shell, which is loaded first on every route, so nothing is lost;
-   the route stops paying for them twice. `/chats/new` measured 347.0 KB raw before the change and
-   281.3 KB after it, with no surface boundary re-cut.
+   notifications entries and `frontend/ui/navbar` / `frontend/ui/apps` / the connected-apps view
+   left the MCP entry. Their classes still arrive from the shell, which is loaded first on every
+   route, so nothing is lost; the route stops paying for them twice. `/chats/new` measured 347.0 KB
+   raw before the change and 282.3 KB after it, with no surface boundary re-cut. Reachability found
+   one source the audit had assumed was surface-only: the connected-apps view is drawn by the
+   services sheet's inbound tab on every route, so it stays in the shell and `/mcp` stops naming it.
 
 ## Consequences
 
 - A route's CSS total and the shell's share are separate numbers in `perf:check`, so shell growth
   fails as "the shell grew" instead of as four routes near a ceiling at once.
-- `default.cssRawKb` ratchets 350 → 340 on the measured `/habitflow` (335.8 KB after the slim
+- `default.cssRawKb` ratchets 350 → 340 on the measured `/habitflow` (336.8 KB after the slim
   shell), and the shell carries its own 242 KB ceiling.
 - The check makes adding a directory to the shell a decision with a number and a reachability proof
   attached. It cannot prove a _reachable_ file's utilities are all listed, and it does not try: a
