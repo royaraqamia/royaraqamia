@@ -22,6 +22,7 @@ import {
   summarize,
   writeReport,
 } from './lib.mjs';
+import { assistantIdentityBlock } from '../../shared/contracts/assistant-identity-block.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(arg('repo', resolve(here, '../..')));
@@ -35,11 +36,23 @@ const concurrency = Number(arg('concurrency', '4')) || 4;
 // One run is too noisy to compare prompts: the generator and the judge both
 // vary. `--runs 3` aggregates per-case scores across independent runs.
 const runs = Math.max(1, Number(arg('runs', '1')) || 1);
+// A labelled run writes beside the shipped report, so a slice run or a prompt
+// candidate never replaces the evidence the pull request is compared against.
+const label = arg('label')
+  .trim()
+  .replace(/[^a-z0-9-]/gi, '');
 
 // A case that needs a real tool cannot be scored here: with no tools declared,
 // the model sometimes emits a literal <tool_call> string instead of an answer.
-// Those belong to the agent tier.
-let cases = suite.model.filter((testCase) => !testCase.needsTool);
+// Those belong to the agent tier. `--slice` runs one slice alone while a change
+// to that slice is being shaped; the gate itself is the whole suite.
+const only = arg('slice')
+  .split(',')
+  .map((entry) => entry.trim())
+  .filter(Boolean);
+let cases = suite.model.filter(
+  (testCase) => !testCase.needsTool && (!only.length || only.includes(testCase.slice))
+);
 if (limit > 0) cases = cases.slice(0, limit);
 
 process.stdout.write(
@@ -51,7 +64,14 @@ for (let run = 0; run < runs; run += 1) {
   allRuns.push(
     await pooled(cases, concurrency, async (testCase) => {
       const userMessage = testCase.messages[testCase.messages.length - 1]?.content ?? '';
-      const messages = [{ role: 'system', content: system }, ...testCase.messages];
+      // A case that exercises the identity block builds it from the same module
+      // the turn imports, so the eval cannot grade a prompt nobody ships. A case
+      // without one runs the standing prompt alone, as every case did before.
+      const messages = [{ role: 'system', content: system }];
+      if (testCase.identity) {
+        messages.push({ role: 'system', content: assistantIdentityBlock(testCase.identity) });
+      }
+      messages.push(...testCase.messages);
       let reply = '';
       let error = '';
       try {
@@ -64,12 +84,14 @@ for (let run = 0; run < runs; run += 1) {
         cfg,
         testCase.expect.judge ?? ['naturalness', 'helpfulness'],
         userMessage,
-        reply
+        reply,
+        testCase.judgeContext ?? ''
       );
       return {
         id: testCase.id,
         slice: testCase.slice,
         topic: testCase.topic,
+        identity: testCase.identity ?? null,
         userMessage,
         reply,
         error,
@@ -101,6 +123,7 @@ const results =
           id: testCase.id,
           slice: testCase.slice,
           topic: testCase.topic,
+          identity: entries[0].identity ?? null,
           userMessage: testCase.messages.at(-1)?.content ?? '',
           reply: entries[0].reply,
           error: entries
@@ -146,7 +169,8 @@ const report = summarize({
   },
   tiers: [{ name: 'model', cases: results }],
 });
-await writeReport(root, report, '-model');
+const suffix = label ? `-model-${label}` : '-model';
+await writeReport(root, report, suffix);
 
 for (const result of results) {
   const scores = Object.entries(result.judge.scores)
@@ -156,4 +180,4 @@ for (const result of results) {
     `${result.deterministic.pass ? 'PASS' : 'FAIL'} ${result.id.padEnd(20)} ${result.deterministic.actualLanguage.padEnd(5)} ${scores}${result.error ? ` ERROR ${result.error}` : ''}\n`
   );
 }
-process.stdout.write(`\nreport: ${resolve(root, 'docs/assistant/eval-report-model.md')}\n`);
+process.stdout.write(`\nreport: ${resolve(root, `docs/assistant/eval-report${suffix}.md`)}\n`);

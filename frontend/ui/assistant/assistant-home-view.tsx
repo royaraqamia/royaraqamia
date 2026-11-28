@@ -33,9 +33,11 @@ import { AVATAR_ALLOWED_MIME_TYPES, AVATAR_MAX_BYTES } from '@/shared/contracts/
 import {
   ASSISTANT_DEFAULT_VOICE,
   ASSISTANT_NAME_MAX,
+  ASSISTANT_NOTE_MAX,
   ASSISTANT_VOICES,
   AssistantNameSchema,
   type AssistantIdentity,
+  type AssistantTone,
   type AssistantVoice,
 } from '@/shared/contracts/assistant-identity';
 
@@ -58,7 +60,10 @@ import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
  * The name and the face are edited the way the account card edits the member's
  * own (ADR-0228, #946): a pen beside the name, a camera badge on the mark, and a
  * dialog behind each. The page used to draw a name field and a save button in the
- * body; the header is now the only place the identity is written.
+ * body; the header is now the only place the identity is written. The pen's
+ * dialog carries the whole shape the prompt reads — the name, the voice, the tone
+ * preset and the one note (ADR-0224 decision 7) — in a single `PUT`, so a save can
+ * never leave half of it behind.
  *
  * The page is a data-free shell: the read, the save and the guard all run on the
  * client, so the document stays cacheable (the rest of the account area works the
@@ -76,6 +81,16 @@ const VOICE_LABELS: Record<AssistantVoice, string> = {
   masculine: COPY.voiceMasculine,
 };
 
+const TONE_LABELS: Record<AssistantTone, string> = {
+  default: COPY.toneDefault,
+  concise: COPY.toneConcise,
+  warm: COPY.toneWarm,
+  formal: COPY.toneFormal,
+};
+
+/** The four presets in the order the page draws them: the default first. */
+const TONES: readonly AssistantTone[] = ['default', 'concise', 'warm', 'formal'];
+
 export function AssistantHomeView() {
   const { user, isLoading: isSessionLoading, refreshAssistantIdentity } = useSession();
   const { identity: localIdentity } = useLocalIdentity();
@@ -88,6 +103,8 @@ export function AssistantHomeView() {
   const [nameDialogOpen, setNameDialogOpen] = useState(false);
   const [nameValue, setNameValue] = useState('');
   const [voiceValue, setVoiceValue] = useState<AssistantVoice>(ASSISTANT_DEFAULT_VOICE);
+  const [toneValue, setToneValue] = useState<AssistantTone>('default');
+  const [noteValue, setNoteValue] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
 
@@ -135,6 +152,8 @@ export function AssistantHomeView() {
     if (!identity) return;
     setNameValue(identity.customName ?? '');
     setVoiceValue(identity.voice);
+    setToneValue(identity.tone);
+    setNoteValue(identity.note ?? '');
     setNameError(null);
     setNameDialogOpen(true);
   };
@@ -167,26 +186,27 @@ export function AssistantHomeView() {
     setNameError(null);
     setSavingName(true);
     try {
+      const note = noteValue.trim();
       const result = await saveAssistantIdentity({
         name: trimmed === '' ? null : trimmed,
         avatarVariant: identity.avatarVariant,
         voice: voiceValue,
-        tone: identity.tone,
-        note: identity.note,
+        tone: toneValue,
+        note: note === '' ? null : note,
       });
       if (!result.success || !result.identity) {
-        setNameError(result.error ?? COPY.nameFailed);
+        setNameError(result.error ?? COPY.saveFailed);
         return;
       }
       setIdentity(result.identity);
       setNameDialogOpen(false);
-      toast.success(COPY.nameSaved);
+      toast.success(COPY.changesSaved);
       // The panel paints the name before it asks the server anything (ADR-0150),
       // so the name is written where the panel reads its first face.
       writeAssistantSnapshot(localIdentity, { name: result.identity.name });
       void refreshAssistantIdentity();
     } catch (error) {
-      setNameError(error instanceof Error ? error.message : COPY.nameFailed);
+      setNameError(error instanceof Error ? error.message : COPY.saveFailed);
     } finally {
       setSavingName(false);
     }
@@ -443,6 +463,59 @@ export function AssistantHomeView() {
               </div>
               <p className="text-xs text-muted-foreground">{COPY.voiceHint}</p>
             </fieldset>
+
+            <fieldset className="space-y-2.5 border-t border-border/50 pt-4">
+              <legend className="block text-[13px] font-medium text-foreground/80">
+                {COPY.toneLabel}
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {TONES.map((tone) => (
+                  <label
+                    key={tone}
+                    className={cn(
+                      'flex h-11 cursor-pointer items-center justify-center rounded-xl border text-sm font-bold transition-safe duration-200 ease-out',
+                      'focus-within:ring-2 focus-within:ring-primary/30',
+                      toneValue === tone
+                        ? 'border-primary/50 bg-primary/10 text-primary'
+                        : 'border-border/60 bg-background text-foreground hover:border-primary/30 hover:bg-primary/5'
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="assistant-tone"
+                      value={tone}
+                      checked={toneValue === tone}
+                      onChange={() => setToneValue(tone)}
+                      className="sr-only"
+                    />
+                    {TONE_LABELS[tone]}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{COPY.toneHint}</p>
+            </fieldset>
+
+            <div className="space-y-2.5 border-t border-border/50 pt-4">
+              <label
+                htmlFor="assistant-note"
+                className="block text-[13px] font-medium text-foreground/80"
+              >
+                {COPY.noteLabel}
+              </label>
+              <Input
+                id="assistant-note"
+                value={noteValue}
+                onChange={(event) => setNoteValue(event.target.value)}
+                maxLength={ASSISTANT_NOTE_MAX}
+                autoComplete="off"
+                placeholder={COPY.notePlaceholder}
+                aria-describedby="assistant-note-hint"
+                aria-label={COPY.noteLabel}
+              />
+              <p id="assistant-note-hint" className="text-xs text-muted-foreground">
+                {COPY.noteHint}
+              </p>
+            </div>
 
             {nameError && (
               <p className="text-xs font-medium text-destructive" role="alert">

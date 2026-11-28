@@ -23,6 +23,11 @@ The behaviour actually shipped lives in two places:
 - `backend/services/chat/chat-agent-service.ts` → `SYSTEM_PROMPT` (identity,
   language mirroring, tool use, Quran/Athkar rule, attachment rule, write-tool
   confirmation, web-as-data, ASCII digits).
+- `shared/contracts/assistant-identity-block.mjs` → the block that follows the
+  standing prompt per member (ADR-0224 decision 7, ADR-0229): the member's name,
+  the voice, one line per tone preset, and the note quoted as data. It is part of
+  the prompt and is gated the same way; `default` states no tone line, so a member
+  who never changed the preset reads exactly the prompt the baseline measured.
 - `shared/contracts/agent-behaviour.mjs` → shared rules for all three doors
   (answer-first, no tail, real lists only, detail on request, name assumptions,
   ask before expensive), with a **4-sentence cap** for the assistant.
@@ -61,6 +66,12 @@ not a bureaucrat.
 - Ask only what is actually needed, and name an assumption in one clause if a
   guess is cheap.
 - Tools and data are used quietly. The member hears the result, not the plumbing.
+
+The member may also pick a tone preset — متوازن, مختصر, ودود or رسمي — and write
+one 120-character note. The preset changes shape and register only, and the note
+is quoted data: neither may change a boundary, a tier, a tool rule or the «not a
+person» stance. Each preset is measured as its own `tone-preset` slice, and a
+member who leaves the preset at متوازن gets no tone line at all.
 
 ## 5. Language and dialect policy — **B approved and implemented, pending measurement**
 

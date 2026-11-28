@@ -101,6 +101,51 @@ describe('/assistant identity editing (ADR-0228)', () => {
     await screen.findByRole('heading', { name: 'حكيم' });
   });
 
+  it('saves the tone preset and the note through the same write (ADR-0224 decision 7)', async () => {
+    render(<AssistantHomeView />);
+
+    await screen.findByRole('heading', { name: 'نور' });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'مختصر' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'ملاحظة دائمة (اختياري)' }), {
+      target: { value: 'أحبّ الإجابات التي تنتهي بخطوة واحدة' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
+
+    await waitFor(() =>
+      expect(mocks.saveAssistantIdentity).toHaveBeenCalledWith({
+        name: null,
+        avatarVariant: null,
+        voice: 'feminine',
+        tone: 'concise',
+        note: 'أحبّ الإجابات التي تنتهي بخطوة واحدة',
+      })
+    );
+  });
+
+  it('opens with the saved tone and note already chosen, and sends null when the note is cleared', async () => {
+    mocks.getAssistantIdentity.mockResolvedValue({
+      success: true,
+      identity: { ...IDENTITY, tone: 'warm', note: 'سطر يبقى في النظر' },
+    });
+    render(<AssistantHomeView />);
+
+    await screen.findByRole('heading', { name: 'نور' });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
+    expect(screen.getByRole('radio', { name: 'ودود' })).toBeChecked();
+    const note = screen.getByRole('textbox', { name: 'ملاحظة دائمة (اختياري)' });
+    expect(note).toHaveValue('سطر يبقى في النظر');
+
+    fireEvent.change(note, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
+
+    await waitFor(() =>
+      expect(mocks.saveAssistantIdentity).toHaveBeenCalledWith(
+        expect.objectContaining({ tone: 'warm', note: null })
+      )
+    );
+  });
+
   it('sends null when the member clears the name back to the default', async () => {
     render(<AssistantHomeView />);
 
