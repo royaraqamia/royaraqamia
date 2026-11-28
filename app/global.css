@@ -17,7 +17,15 @@
    components it renders on every route. Nothing here guesses at a directory —
    `source(none)` means an unlisted file contributes no CSS, which is what
    keeps a surface's classes out of the shell. Adding an import to
-   `app/layout.tsx` means adding its source here too. */
+   `app/layout.tsx` means adding its source here too, and `npm run check:layers`
+   fails a source that no component reachable from the layout imports (#1931).
+
+   A directory belongs here only when the shell draws all of it. The Recitation
+   is the case that does not: the player bar is chrome on every route, the
+   reader is `/quran`'s, so the shell lists the bar's four files and the reader
+   compiles them from its own entry. Naming a source here that a surface entry
+   also names compiles the same utilities twice into one route (`perf:check`
+   prices the shell on its own; `check:layers` refuses the duplicate). */
 @layer theme, base, components, utilities;
 
 @import 'tailwindcss' source(none);
@@ -31,10 +39,14 @@
 @source '../frontend/ui/navbar';
 @source '../frontend/ui/Navbar.tsx';
 @source '../frontend/ui/apps';
-@source '../frontend/ui/account/mcp-connected-apps-view.tsx';
 @source '../frontend/ui/assistant/assistant-launcher.tsx';
 @source '../frontend/ui/assistant/assistant-orb.tsx';
-@source '../frontend/ui/quran';
+/* The player bar is the shell's half of the Recitation; the reader's components
+   are compiled by `app/quran/app.css`, which draws them. */
+@source '../frontend/ui/quran/global-player.tsx';
+@source '../frontend/ui/quran/player-bar.tsx';
+@source '../frontend/ui/quran/player-lift.ts';
+@source '../frontend/ui/quran/route.ts';
 @source '../frontend/ui/{AppPerfObserver,PWAProvider,RouteChangeFocus}.tsx';
 @source '../frontend/{api,shared,state,transport}';
 @source '../shared';

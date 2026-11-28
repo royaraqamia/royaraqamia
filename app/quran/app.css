@@ -7,4 +7,9 @@
 @import '../surface.css';
 
 @source '.';
+@source '../../frontend/ui/quran';
 @source '../../frontend/ui/plans';
+
+/* The shell builds the player bar (its four files are listed in
+   `app/global.css`); the reader's own components are this surface's and were
+   never listed here while the shell compiled the whole directory (#1931). */

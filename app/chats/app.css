@@ -9,4 +9,7 @@
 
 @source './';
 @source '../../frontend/ui/chats';
-@source '../../frontend/ui/shared';
+
+/* `frontend/ui/shared` is the shell's: `app/global.css` compiles it on every
+   route. Naming it again here compiled the same utilities into the chats chunk
+   as well, so a route already paying the shell paid them a second time (#1931). */

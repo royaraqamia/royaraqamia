@@ -357,6 +357,115 @@ export function measureRoutes(routes, opts) {
   return routes.map((route) => measureRoute(route, opts));
 }
 
+/* The shell --------------------------------------------------------------- */
+
+/**
+ * The stylesheets every route loads, priced on their own (#1931).
+ *
+ * A route's CSS total is the shell plus that surface's chunk, and the shell is
+ * the term that does not move between routes: it was 239 KB of the 350 KB
+ * ceiling before anything was measured about it. The build records which
+ * stylesheets `app/layout.tsx` loads in the client-reference manifest
+ * (`entryCSSFiles["[project]/app/layout"]`), which is the only place the layout's
+ * own CSS is named apart from a page's. The manifest is JavaScript wrapping one
+ * JSON object, so the `entryCSSFiles` value is read out of it rather than
+ * evaluated.
+ */
+export function extractEntryCssFiles(source) {
+  const marker = '"entryCSSFiles"';
+  const start = source.indexOf(marker);
+  if (start === -1) return null;
+  const open = source.indexOf('{', start);
+  if (open === -1) return null;
+
+  let depth = 0;
+  let quoted = false;
+  for (let index = open; index < source.length; index += 1) {
+    const char = source[index];
+    if (quoted) {
+      if (char === '\\') index += 1;
+      else if (char === '"') quoted = false;
+      continue;
+    }
+    if (char === '"') quoted = true;
+    else if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return JSON.parse(source.slice(open, index + 1));
+      }
+    }
+  }
+  return null;
+}
+
+/** The CSS URLs the root layout loads, from the manifest's entry map. */
+export function shellCssUrls(entryCssFiles) {
+  const files = entryCssFiles?.['[project]/app/layout'];
+  if (!Array.isArray(files)) return [];
+  const urls = [];
+  for (const file of files) {
+    if (typeof file?.path !== 'string') continue;
+    pushUnique(urls, `/_next/${file.path.replace(/^\/+/, '')}`);
+  }
+  return urls;
+}
+
+/**
+ * Price the layout's stylesheets from the build output. Returns null when the
+ * build has no client-reference manifest (a non-Next fixture, or live mode,
+ * where the origin ships no manifest): the shell is a build-artifact
+ * measurement, not a document one.
+ */
+export function measureShell({ nextDir = '.next', publicDir = 'public' } = {}) {
+  const manifestPath = join(nextDir, 'server', 'app', 'page_client-reference-manifest.js');
+  if (!existsSync(manifestPath)) return null;
+
+  const urls = shellCssUrls(extractEntryCssFiles(readFileSync(manifestPath, 'utf8')));
+  if (urls.length === 0) return null;
+
+  const entries = urls.map((url) => measureUrl(url, 'css', { nextDir, publicDir })).filter(Boolean);
+  const missing = entries.filter((entry) => entry.missing);
+  if (missing.length > 0) {
+    throw new Error(
+      `Stale build: the layout's manifest names ${missing.length} stylesheet(s) not on disk. ` +
+        `Re-run \`npm run build\`.\n  ${missing.map((entry) => entry.url).join('\n  ')}`
+    );
+  }
+
+  return { manifestPath, urls, entries, summary: summarizeAssets(entries) };
+}
+
+const SHELL_METRICS = { cssRawKb: 'raw', cssGzipKb: 'gzip' };
+
+/** The shell's own ceiling: `budget.shell`, never a route's total. */
+export function checkShellBudget(shell, budget) {
+  const limits = (budget && budget.shell) ?? {};
+  const bucket = shell?.summary?.css;
+  const violations = [];
+  const checked = [];
+  if (!bucket) return { ok: true, violations, checked };
+
+  for (const [metric, field] of Object.entries(SHELL_METRICS)) {
+    const budgetKb = limits[metric];
+    if (typeof budgetKb !== 'number') continue;
+    const actualKb = bucket[field] / KB;
+    checked.push({ metric, budgetKb, actualKb });
+    if (actualKb > budgetKb) violations.push({ metric, budgetKb, actualKb });
+  }
+  return { ok: violations.length === 0, violations, checked };
+}
+
+export function formatShellReport(shell) {
+  if (!shell) return '';
+  const files = shell.urls.map((url) => url.split('/').pop()).join(', ');
+  return (
+    `\nShell (app/layout.tsx, loaded by every route)\n` +
+    `  css ${kb(shell.summary.css.raw)} raw, ${kb(shell.summary.css.gzip)} gzip, ` +
+    `${shell.summary.css.count} chunk(s): ${files}`
+  );
+}
+
 /* Live-document mode ------------------------------------------------------- */
 
 /**
@@ -597,7 +706,7 @@ function signedKb(bytes) {
   return `${sign}${(Math.abs(bytes) / KB).toFixed(1)} KB`;
 }
 
-export function formatReport(results, baselineByRoute) {
+export function formatReport(results, baselineByRoute, shell = null) {
   const lines = [];
   for (const { route, summary } of results) {
     const deltas = compareToBaseline(summary, baselineByRoute[route] ?? null);
@@ -615,6 +724,15 @@ export function formatReport(results, baselineByRoute) {
     lines.push(
       `  ${'TOTAL'.padEnd(9)}  ${kb(summary.total.raw).padEnd(9)} ${kb(summary.total.gzip).padEnd(9)} ${totalDelta}`
     );
+    if (shell) {
+      const share =
+        summary.css.raw === 0
+          ? '—'
+          : `${Math.round((shell.summary.css.raw / summary.css.raw) * 100)}% of css raw`;
+      lines.push(
+        `  ${'shell'.padEnd(9)}  ${kb(shell.summary.css.raw).padEnd(9)} ${kb(shell.summary.css.gzip).padEnd(9)} ${share}`
+      );
+    }
     if (summary.legacy.count > 0) {
       lines.push(`  (legacy excluded from TOTAL: ${kb(summary.legacy.gzip)} gzip)`);
     }
@@ -801,6 +919,12 @@ async function runLive(args, budget) {
     );
   } else {
     console.log(formatWeightVerdict(results, budget, weightSamples));
+    if (budget?.shell) {
+      console.log(
+        '\nShell: priced by `npm run perf:check` from the build artifacts. The live ' +
+          'documents carry it inside each route total; the origin ships no manifest to read it from.'
+      );
+    }
     for (const failure of failures) {
       console.log(`  ${failure.route.padEnd(28)} ERROR ${failure.message}`);
     }
@@ -852,12 +976,14 @@ async function run(argv = process.argv.slice(2)) {
   const routes = resolveRoutes(args, budget);
 
   const results = measureRoutes(routes, { nextDir: args.nextDir, publicDir: args.publicDir });
+  const shell = measureShell({ nextDir: args.nextDir, publicDir: args.publicDir });
 
   if (args.json) {
     console.log(
       JSON.stringify(
         {
           routes: results.map(({ route, summary }) => ({ route, summary })),
+          shell: shell ? { urls: shell.urls, summary: shell.summary } : null,
           baseline: baselineByRoute,
         },
         null,
@@ -865,13 +991,15 @@ async function run(argv = process.argv.slice(2)) {
       )
     );
   } else {
-    console.log(formatReport(results, baselineByRoute));
+    console.log(formatReport(results, baselineByRoute, shell));
+    if (shell) console.log(formatShellReport(shell));
   }
 
   if (args.updateBaseline) {
     const next = {
       generatedAt: new Date().toISOString(),
       note: 'Program performance baseline. Regenerate with `npm run perf:baseline:update` after `npm run build`.',
+      shell: shell ? { urls: shell.urls, summary: shell.summary } : null,
       routes: Object.fromEntries(results.map(({ route, summary }) => [route, summary])),
     };
     writeFileSync(baselinePath, `${JSON.stringify(next, null, 2)}\n`);
@@ -902,6 +1030,28 @@ async function run(argv = process.argv.slice(2)) {
       console.log(
         '\nBudget exceeded. Run with --check to fail the build, or update perf/budget.json.'
       );
+    }
+
+    console.log('\nShell budget');
+    if (!budget.shell) {
+      console.log('  shell: no ceiling configured');
+    } else if (!shell) {
+      failed = true;
+      console.log(
+        '  shell: cannot be priced — the build has no server/app/page_client-reference-manifest.js'
+      );
+    } else {
+      const { ok, checked, violations } = checkShellBudget(shell, budget);
+      if (ok) {
+        console.log(`  shell: OK (${checked.length} metric(s) within budget)`);
+      } else {
+        failed = true;
+        for (const violation of violations) {
+          console.log(
+            `  shell: ${violation.metric} ${violation.actualKb.toFixed(1)} KB exceeds budget ${violation.budgetKb} KB`
+          );
+        }
+      }
     }
   }
 

@@ -8,6 +8,8 @@
 
 @source '.';
 @source '../../frontend/ui/mcp';
-@source '../../frontend/ui/apps';
-@source '../../frontend/ui/navbar';
 @source '../../frontend/ui/account/mcp-connected-apps-view.tsx';
+
+/* `frontend/ui/navbar` and `frontend/ui/apps` are the shell's: `app/global.css`
+   compiles both on every route (the nav and its services sheet). Naming them
+   here again duplicated those utilities into this chunk (#1931). */

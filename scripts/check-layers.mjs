@@ -275,9 +275,18 @@ function walk(dir, out) {
 
 /** Every file a stylesheet entry lists in its `@source`s. */
 export function sourceFiles(entry) {
+  return sourceTargets(entry).flatMap((target) => target.files);
+}
+
+/**
+ * The `@source` targets an entry names, each resolved to the files it stands
+ * for. A directory is kept as one target (and reports whether it is one), so
+ * the shell audit can tell "this directory is reachable" from "this file is".
+ */
+export function sourceTargets(entry) {
   const absolute = join(ROOT, entry);
   const css = readFileSync(absolute, 'utf8');
-  const files = new Set();
+  const targets = [];
 
   for (const directive of css.matchAll(/@source\s+['"]([^'"]+)['"]/g)) {
     for (const pattern of expandBraces(directive[1])) {
@@ -288,11 +297,17 @@ export function sourceFiles(entry) {
       } catch {
         continue;
       }
-      if (stats.isDirectory()) for (const file of walk(target, [])) files.add(file);
-      else files.add(target);
+      const isDirectory = stats.isDirectory();
+      targets.push({
+        entry,
+        pattern,
+        target,
+        isDirectory,
+        files: isDirectory ? walk(target, []) : [target],
+      });
     }
   }
-  return files;
+  return targets;
 }
 
 /** The stylesheet entries: the shell, plus every surface that brings its own. */
@@ -336,8 +351,13 @@ export function resolveSpecifier(from, specifier) {
 
 /** Everything a route draws: its own sources, their imports, and the shell's. */
 function reachable(entry) {
+  return reachableFrom([...sourceFiles(entry), ROOT_LAYOUT]);
+}
+
+/** The files reachable from a seed set by following imports, transitively. */
+export function reachableFrom(seeds) {
   const seen = new Set();
-  const queue = [...sourceFiles(entry), ROOT_LAYOUT];
+  const queue = [...seeds];
   while (queue.length > 0) {
     const file = queue.pop();
     if (!file || seen.has(file)) continue;
@@ -349,6 +369,38 @@ function reachable(entry) {
     }
   }
   return seen;
+}
+
+/**
+ * The shell's `@source` list has to describe the shell and nothing else (#1931):
+ *
+ *   - a target no component reachable from `app/layout.tsx` imports compiles
+ *     utilities no route draws, which every route then pays for;
+ *   - a target a surface entry also names compiles the same utilities twice
+ *     into that surface's route (the shell's chunk and the surface's).
+ *
+ * `surfaces` is every entry's {@link sourceTargets} result. Kept pure so the
+ * rules can be tested without the real tree.
+ */
+export function shellSourceFindings({ shell, layoutReachable, surfaces }) {
+  const namedBySurface = new Map();
+  for (const target of surfaces) {
+    if (!namedBySurface.has(target.target)) namedBySurface.set(target.target, []);
+    namedBySurface.get(target.target).push(target.entry);
+  }
+
+  const findings = [];
+  for (const target of shell) {
+    const drawn = target.files.some((file) => layoutReachable.has(file));
+    if (!drawn) {
+      findings.push({ kind: 'unreachable', target });
+    }
+    const alsoNamed = namedBySurface.get(target.target);
+    if (alsoNamed) {
+      findings.push({ kind: 'duplicate', target, entries: [...new Set(alsoNamed)] });
+    }
+  }
+  return findings;
 }
 
 async function compile(entry) {
@@ -365,6 +417,12 @@ export async function main() {
 
   const surfaces = new Map();
   for (const entry of entries()) surfaces.set(entry, classAtoms(await compile(entry)));
+
+  const sourceProblems = shellSourceFindings({
+    shell: sourceTargets(SHELL_ENTRY),
+    layoutReachable: reachableFrom([ROOT_LAYOUT]),
+    surfaces: [...surfaces.keys()].flatMap((entry) => sourceTargets(entry)),
+  });
 
   // Every class either compilation emits; a literal is only read as a class list
   // when the words in it are those classes.
@@ -414,8 +472,32 @@ export async function main() {
     }
   }
 
+  if (sourceProblems.length > 0) {
+    console.error(
+      `✗ layers: ${sourceProblems.length} problem(s) in ${SHELL_ENTRY}'s @source list.\n` +
+        `  The shell compiles what the root layout draws, and only that: every route pays\n` +
+        `  for each source here, and a source a surface also names compiles the same\n` +
+        `  utilities into the route twice. Move the surface's half to its own app.css.\n`
+    );
+    for (const problem of sourceProblems) {
+      const { target } = problem;
+      const where = `${target.entry} names "${target.pattern}" (${target.isDirectory ? 'directory' : 'file'})`;
+      if (problem.kind === 'unreachable') {
+        console.error(`  ${where}, which no component reachable from app/layout.tsx imports.`);
+      } else {
+        console.error(`  ${where}, which ${problem.entries.join(', ')} also names.`);
+      }
+    }
+    process.exitCode = 1;
+  }
+
   if (findings.length === 0) {
-    console.log('✓ layers: no shell component pairs a base utility with a breakpoint variant');
+    if (sourceProblems.length === 0) {
+      console.log(
+        '✓ layers: no shell component pairs a base utility with a breakpoint variant, ' +
+          "and the shell's sources are its own"
+      );
+    }
     return;
   }
 
