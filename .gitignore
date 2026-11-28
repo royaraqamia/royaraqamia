@@ -27,6 +27,10 @@
 # misc
 .DS_Store
 *.pem
+# Cloudflare's public Authenticated Origin Pulls CA (ADR-0231): Caddy verifies
+# the edge's client certificate against it, so a rebuilt box needs the same
+# file. It is a certificate, not a key.
+!deploy/vps/cloudflare-origin-pull-ca.pem
 Thumbs.db
 
 # debug

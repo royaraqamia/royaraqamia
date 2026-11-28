@@ -31,7 +31,8 @@ archive="$(mktemp --suffix=.tar.gz)"
 trap 'rm -f "$archive"' EXIT
 
 # A missing file is an error, not a smaller backup.
-tar --create --gzip --file "$archive" compose.yaml Caddyfile deploy.sh .env
+tar --create --gzip --file "$archive" compose.yaml Caddyfile cloudflare.caddy \
+  cloudflare-origin-pull-ca.pem deploy.sh .env
 
 key="vps/vps-config-$stamp.tar.gz"
 aws s3 cp "$archive" "s3://$R2_BACKUP_BUCKET/$key" \

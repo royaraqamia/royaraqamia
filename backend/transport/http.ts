@@ -7,6 +7,15 @@ import { env } from '@/backend/config/env';
  * for the visitor. The marker is the proof: an address header without its
  * proxy's own marker is client input and must never become a rate-limit key.
  *
+ * That reading is only sound because the peer is authenticated, not because of
+ * the header: the ingress admits Cloudflare's published ranges and nothing
+ * else, and Caddy requires Cloudflare's Authenticated Origin Pulls client
+ * certificate (`deploy/vps/Caddyfile`, `deploy/vps/cloudflare.caddy`,
+ * ADR-0231). Both halves are deploy artifacts reviewed with the app; remove
+ * either and every ceiling keyed on this function — and the anonymous subject
+ * hashed from it — becomes spendable by whoever can open the socket (issue
+ * #1986).
+ *
  * The marker and the address belong together. Add a pair here when the front
  * hop changes — this table is the only place that names either, so a host move
  * cannot leave an old header trusted in one caller and not another.

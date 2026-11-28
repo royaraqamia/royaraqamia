@@ -46,6 +46,12 @@ services:
       - '443:443'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The ingress rule (ADR-0231): the published ranges the site block
+      # aborts outside of, and the Authenticated Origin Pulls CA the peer's
+      # certificate is verified against. Both are rendered from the same
+      # snapshot by `npm run ingress:refresh`.
+      - ./cloudflare.caddy:/etc/caddy/cloudflare.caddy:ro
+      - ./cloudflare-origin-pull-ca.pem:/etc/caddy/cloudflare-origin-pull-ca.pem:ro
       - caddy_data:/data
       - caddy_config:/config
     logging:

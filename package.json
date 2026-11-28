@@ -99,6 +99,7 @@
     "perf:weight:report": "node scripts/perf-baseline.mjs --live",
     "perf:runtime": "node scripts/perf-runtime-weight.mjs",
     "check:edge": "node scripts/check-edge-cache.mjs",
+    "ingress:refresh": "node scripts/refresh-ingress.mjs",
     "prune:runs": "node scripts/prune-workflow-runs.mjs",
     "perf:field": "node --env-file-if-exists=.env scripts/perf-field.mjs",
     "perf:pages": "cross-env CI=1 PERF_PAGES=1 playwright test e2e/perf-pages.spec.ts --project=existing-tests --workers=1 --retries=0",
