@@ -99,7 +99,7 @@ describe('the firewall half of the rule', () => {
     const script = read(UFW_FILE);
     expect(script).toBe(renderUfw(ranges));
     for (const cidr of ranges) expect(script).toContain(cidr);
-    expect(script).toContain('port 443 proto tcp');
+    expect(script).toContain('to any port 443');
     expect(script).toContain('ufw --force delete allow 443/tcp');
   });
 });

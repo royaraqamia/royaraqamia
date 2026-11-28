@@ -76,7 +76,7 @@ started empty (issue #1986). The address is believed now because the peer is aut
 
 | Layer    | File                | What it does                                                                                                             |
 | -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Firewall | `cloudflare-ufw.sh` | admits `443/tcp` from Cloudflare's published ranges only, and removes the world-open rule                                |
+| Firewall | `cloudflare-ufw.sh` | admits `443` from Cloudflare's published ranges only, and removes the world-open rule                                    |
 | Caddy    | `cloudflare.caddy`  | aborts a request whose peer is outside the same ranges, before the app sees it                                           |
 | TLS      | `Caddyfile`         | requires and verifies Cloudflare's Authenticated Origin Pulls client certificate against `cloudflare-origin-pull-ca.pem` |
 
