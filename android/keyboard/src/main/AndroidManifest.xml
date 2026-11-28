@@ -21,6 +21,28 @@
     </queries>
 
     <application>
+        <!--
+          The IME's own settings, reachable from Android's keyboard settings and
+          from the keyboard's settings key. It is the real activity rather than
+          the hidden launcher alias: the shell owns the app icon, and an alias
+          can be disabled by the show-app-icon preference on API 28 and older.
+        -->
+        <activity
+            android:name="dev.patrickgold.florisboard.app.FlorisAppActivity"
+            android:exported="true"
+            android:label="@string/floris_app_name"
+            android:theme="@style/FlorisAppTheme.Splash" />
+
+        <!--
+          The show-app-icon preference still disables this alias on API 28 and
+          older, so it has to exist or that toggle throws. It has no launcher
+          filter, so it never adds a second icon beside the shell's.
+        -->
+        <activity-alias
+            android:name="dev.patrickgold.florisboard.SettingsLauncherAlias"
+            android:targetActivity="dev.patrickgold.florisboard.app.FlorisAppActivity"
+            android:exported="false" />
+
         <service
             android:name="dev.patrickgold.florisboard.FlorisImeService"
             android:directBootAware="true"

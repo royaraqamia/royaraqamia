@@ -99,6 +99,7 @@ The things a surface row cannot hold: the cutover, the screens the app needs to 
 - [ ] **guest-claim** — A sign-in claims the guest Local Store's rows · #1395 · open: Owed since #768 (ADR-0107): the guest store exists and is empty until a guest can write, and a guest's rows would be stranded at sign-in.
 - [ ] **habitflow-form** — HabitFlow's add form and delete affordance · #1396 · open: Owed since #650: the store, transport and fixtures cover create, update, toggle and delete; the screen exposes the toggle.
 - [ ] **fcm-matrix** — The FCM wake on a real device, backgrounded and killed, and the 15-minute floor · #1397 · open: Three rows of the real-device matrix are unverified; google-services.json is present, so the build they need exists (docs/mobile/android-shell.md).
+- [ ] **keyboard-device-gates** — Witness the keyboard's five device gates on the RMX3195 · open: The release ships before them (owner decision, 2026-11-28): first-key and keystroke latency, swipe acceptance, the mid-word Arabic caret test, an empty capture while typing, and an in-place update that keeps the IME enabled. Until they are recorded, no release note may claim them and the latency rows stay proposed (docs/mobile/keyboard-plan.md).
 - [ ] **scroll-budget** — Measure 500 rows at 60 fps on the RMX3195 · #1398 · open: The one native budget with no witness (docs/mobile/native-app.md).
 
 ## Components
@@ -200,4 +201,4 @@ A component is finished when the surface that draws it is native, or when it bel
 
 ## Where this stands
 
-26 native · 3 to do · 6 document · 4 blocked of 39 surfaces. 3 of 10 release items done.
+26 native · 3 to do · 6 document · 4 blocked of 39 surfaces. 3 of 11 release items done.

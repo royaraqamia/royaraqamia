@@ -1,5 +1,9 @@
 ext {
-    minSdkVersion = 24
+    // The IME's floor is 26 (upstream FlorisBoard v0.5.2), and one floor is
+    // cheaper than a service the system lists but the app refuses to offer.
+    // Android 7.x devices stop receiving the app; the install loss was accepted
+    // with that trade (2026-11-28).
+    minSdkVersion = 26
     compileSdkVersion = 36
     targetSdkVersion = 36
     androidxActivityVersion = '1.11.0'
@@ -9,7 +13,7 @@ ext {
     androidxFragmentVersion = '1.8.9'
     // The background drain's scheduler and its worker (#651, ADR-0059).
     // WorkManager is the only Android background component this app has; 2.10.x
-    // is the line that still runs on `minSdkVersion 24`.
+    // supports the app's floor.
     androidxWorkVersion = '2.10.5'
     // The shell's own FCM receiver (ADR-0059, ADR-0060) extends
     // `FirebaseMessagingService`, and a plugin project's dependencies are not
@@ -67,7 +71,7 @@ ext {
     // The feed's images (#658): the first surface that draws a remote picture.
     // A hand-rolled decoder would be a download, a memory cache and a cancellation
     // away from the crash a feed full of covers produces, so the app borrows the
-    // standard one. Coil 2 is the line that runs on `minSdkVersion 24` and whose
+    // standard one. Coil 2 is the line that supports the app's floor and whose
     // Compose artifact is one dependency rather than an integration per feature.
     coilVersion = '2.7.0'
 }
