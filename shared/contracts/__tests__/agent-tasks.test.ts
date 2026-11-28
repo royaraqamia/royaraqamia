@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  AgentTaskScheduleSchema,
+  MemberTimeZoneSchema,
+  isSupportedTimeZone,
+  nextRunAt,
+  parseAgentTaskSchedule,
+} from '@/shared/contracts/agent-tasks';
+import { damascusDateKey, dateKeyIn } from '@/shared/time';
+
+/**
+ * The member's clock and the product's clock (ADR-0184 decision 10, #1443).
+ *
+ * A task fires at 06:00 *where the member is*; every meter still resets at
+ * Damascus midnight (ADR-0093). These two facts share one `Date` and one
+ * `Intl`, so the tests pin them together: the reminder instant, the member's
+ * calendar date at that instant, and the Damascus date at that same instant.
+ */
+
+describe('isSupportedTimeZone', () => {
+  it('accepts the zones the engine can schedule in', () => {
+    expect(isSupportedTimeZone('Asia/Damascus')).toBe(true);
+    expect(isSupportedTimeZone('Asia/Tokyo')).toBe(true);
+    expect(isSupportedTimeZone('Europe/Berlin')).toBe(true);
+    // The canonical list omits UTC; it is still a useful member zone.
+    expect(isSupportedTimeZone('UTC')).toBe(true);
+  });
+
+  it('refuses an offset, an alias-shaped guess and an empty name', () => {
+    expect(isSupportedTimeZone('+03:00')).toBe(false);
+    expect(isSupportedTimeZone('Damascus')).toBe(false);
+    expect(isSupportedTimeZone('Mars/Olympus')).toBe(false);
+    expect(isSupportedTimeZone('')).toBe(false);
+  });
+
+  it('is the validator the profile and the task share', () => {
+    expect(MemberTimeZoneSchema.safeParse('Asia/Damascus').success).toBe(true);
+    const refused = MemberTimeZoneSchema.safeParse('Damascus');
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues[0]?.message).toBe('المنطقة الزمنية غير صالحة');
+  });
+});
+
+describe('parseAgentTaskSchedule', () => {
+  it('reads a five-field cron expression', () => {
+    expect(parseAgentTaskSchedule('0 6 * * *')).toEqual({
+      kind: 'cron',
+      expression: '0 6 * * *',
+    });
+    expect(parseAgentTaskSchedule('*/15 9-17 * * 1-5')).toEqual({
+      kind: 'cron',
+      expression: '*/15 9-17 * * 1-5',
+    });
+  });
+
+  it('normalises an instant that carries an offset', () => {
+    expect(parseAgentTaskSchedule('2026-11-28T06:00:00+03:00')).toEqual({
+      kind: 'instant',
+      at: '2026-11-28T03:00:00.000Z',
+    });
+  });
+
+  it('refuses a local time that names no instant', () => {
+    expect(parseAgentTaskSchedule('2026-11-28T06:00:00')).toBeNull();
+  });
+
+  it('refuses a date the calendar does not have', () => {
+    expect(parseAgentTaskSchedule('2026-02-30T06:00:00Z')).toBeNull();
+  });
+
+  it('refuses a grammar the product did not promise', () => {
+    // Names, @daily, six fields and an out-of-range minute are not the two
+    // shapes the contract stores; guessing one of them is how a reminder lands
+    // on a different day.
+    expect(parseAgentTaskSchedule('@daily')).toBeNull();
+    expect(parseAgentTaskSchedule('0 6 * * MON')).toBeNull();
+    expect(parseAgentTaskSchedule('0 0 6 * * *')).toBeNull();
+    expect(parseAgentTaskSchedule('0 25 * * *')).toBeNull();
+    expect(parseAgentTaskSchedule('61 6 * * *')).toBeNull();
+  });
+
+  it('is the validator a creation path uses', () => {
+    expect(AgentTaskScheduleSchema.safeParse('0 6 * * *').success).toBe(true);
+    const refused = AgentTaskScheduleSchema.safeParse('every morning');
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues[0]?.message).toBe('الجدول غير صالح');
+  });
+});
+
+describe('nextRunAt, in the member zone', () => {
+  it('fires a 06:00 reminder at 06:00 in Riyadh, which is 03:00 UTC', () => {
+    const fire = nextRunAt('0 6 * * *', 'Asia/Riyadh', new Date('2026-11-27T12:00:00Z'));
+    expect(fire?.toISOString()).toBe('2026-11-28T03:00:00.000Z');
+  });
+
+  it('keeps today when the minute has not passed', () => {
+    const fire = nextRunAt('0 6 * * *', 'Asia/Riyadh', new Date('2026-11-28T02:59:00Z'));
+    expect(fire?.toISOString()).toBe('2026-11-28T03:00:00.000Z');
+  });
+
+  it('is strictly after the moment asked, so a run cannot fire twice', () => {
+    const fire = nextRunAt('0 6 * * *', 'Asia/Riyadh', new Date('2026-11-28T03:00:00Z'));
+    expect(fire?.toISOString()).toBe('2026-11-29T03:00:00.000Z');
+  });
+
+  it('reads the wall clock across a spring-forward, not a fixed offset', () => {
+    // 06:00 in Berlin is 05:00 UTC in winter and 04:00 UTC once CEST begins.
+    const fire = nextRunAt('0 6 * * *', 'Europe/Berlin', new Date('2026-03-28T12:00:00Z'));
+    expect(fire?.toISOString()).toBe('2026-03-29T04:00:00.000Z');
+  });
+
+  it('reads the wall clock across a fall-back too', () => {
+    const fire = nextRunAt('0 6 * * *', 'Europe/Berlin', new Date('2026-10-24T12:00:00Z'));
+    expect(fire?.toISOString()).toBe('2026-10-25T05:00:00.000Z');
+  });
+
+  it('honours a weekday field', () => {
+    // Sunday 29 November 2026, 12:00 UTC; the next Monday 06:00 is 03:00 UTC.
+    const fire = nextRunAt('0 6 * * 1', 'Asia/Riyadh', new Date('2026-11-29T12:00:00Z'));
+    expect(fire?.toISOString()).toBe('2026-11-30T03:00:00.000Z');
+  });
+
+  it('answers a one-shot once, and never after it passed', () => {
+    const at = new Date('2026-12-01T08:00:00Z');
+    expect(nextRunAt('2026-12-01T12:00:00+03:00', 'Asia/Riyadh', at)).toEqual(
+      new Date('2026-12-01T09:00:00Z')
+    );
+    expect(
+      nextRunAt('2026-12-01T12:00:00+03:00', 'Asia/Riyadh', new Date('2026-12-02T00:00:00Z'))
+    ).toBeNull();
+  });
+
+  it('answers null for a date that never occurs, and for an unknown zone', () => {
+    expect(nextRunAt('0 0 31 2 *', 'Asia/Riyadh', new Date('2026-01-01T00:00:00Z'))).toBeNull();
+    expect(nextRunAt('0 6 * * *', 'Damascus', new Date('2026-01-01T00:00:00Z'))).toBeNull();
+  });
+});
+
+describe('the two clocks are separate', () => {
+  it('starts the member day in Tokyo while Damascus is still on the day before', () => {
+    // 00:30 on 28 November in Tokyo is 15:30 UTC on the 27th, and 18:30 on the
+    // 27th in Damascus: the member's day has turned, the meter's has not.
+    const fire = nextRunAt('30 0 * * *', 'Asia/Tokyo', new Date('2026-11-27T12:00:00Z'))!;
+
+    expect(fire.toISOString()).toBe('2026-11-27T15:30:00.000Z');
+    expect(dateKeyIn(fire, 'Asia/Tokyo')).toBe('2026-11-28');
+    expect(damascusDateKey(fire)).toBe('2026-11-27');
+  });
+
+  it('still flips the meter day at Damascus midnight, not at the reminder', () => {
+    const before = new Date('2026-11-27T20:59:00Z');
+    const atMidnight = new Date('2026-11-27T21:00:00Z');
+
+    expect(damascusDateKey(before)).toBe('2026-11-27');
+    expect(damascusDateKey(atMidnight)).toBe('2026-11-28');
+    // The reminder's own instant (15:30 UTC) sits before that flip, so a task
+    // that runs then has not spent a new day's allowance.
+    expect(dateKeyIn(before, 'Asia/Tokyo')).toBe('2026-11-28');
+  });
+});

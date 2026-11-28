@@ -184,6 +184,12 @@ a tiered write; a member can grant and revoke each of them.
 - Reminders first (no tools), then read-only digests, then tier-1 actions.
 - Delivery: the assistant thread plus push; no email until one exists.
 
+**Landed:** the row and the member's clock (#1443): `agent_tasks` with owner-only RLS, a
+`tier_ceiling` that cannot exceed 1, a per-run budget and a partial due index; `public.users.timezone`
+defaulting to `Asia/Damascus` in the same migration; and the zone's schedule-to-instant arithmetic in
+`shared/contracts/agent-tasks.ts`, with a test that pins the member's day and the Damascus meter day
+at one instant. The runner that claims these rows is #1444.
+
 **Exit:** a scheduled run at 06:00 records an expense the member asked for, cannot publish a post
 or message a third party, and leaves one digest line with an undo that works.
 
