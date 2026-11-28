@@ -7,7 +7,10 @@ Two tiers, one spec (`docs/assistant/nour-behaviour-spec.md`) and one case list
 `deepseek-v4.1-flash`. The judge is a different model (`claude-haiku-5-5`).
 
 ```powershell
-# 1. model layer — real SYSTEM_PROMPT read from source, simulated messages, no tools
+# 1. model layer — real SYSTEM_PROMPT read from source, simulated messages, no tools.
+#    A case that carries `identity` gets the block the turn appends, built by the
+#    same module; `--slice tone-preset` runs one slice, `--label` writes beside
+#    the shipped report instead of over it.
 node scripts/nour-evals/run-model-layer.mjs --env D:\Projects\royaraqamia\.env
 
 # 2. agent layer — real ChatAgentService.turn(), real gateway, mocked data layer.

@@ -31,8 +31,8 @@ export const ASSISTANT_HOME_COPY = {
   nameRequired: 'الاسم مطلوب',
   nameTooLong: 'الاسم طويل جدًا',
   invalidName: 'اسم غير صالح',
-  nameFailed: 'تعذَّر تحديث الاسم',
-  nameSaved: 'تمَّ تحديث الاسم',
+  saveFailed: 'تعذَّر حفظ التغييرات',
+  changesSaved: 'تمَّ حفظ التغييرات',
   save: 'حفظ',
   saving: 'جاري الحفظ...',
 
@@ -41,6 +41,17 @@ export const ASSISTANT_HOME_COPY = {
   voiceHint: 'تتبعها نصوص الموقع وردود المحادثة.',
   voiceFeminine: 'مؤنث',
   voiceMasculine: 'مذكر',
+
+  /** The tone preset and the one note the prompt keeps in view. */
+  toneLabel: 'الأسلوب',
+  toneHint: 'يغيّر شكل الرد ونبرته، لا صلاحياته.',
+  toneDefault: 'متوازن',
+  toneConcise: 'مختصر',
+  toneWarm: 'ودود',
+  toneFormal: 'رسمي',
+  noteLabel: 'ملاحظة دائمة (اختياري)',
+  noteHint: 'سطر واحد يبقى في نظر المساعد في كل رد: تفضيل أو سياق، لا تعليمات. حتى 120 حرفاً.',
+  notePlaceholder: 'مثال: أحبّ الإجابات التي تنتهي بخطوة واحدة',
 
   /** The face with its camera badge, and the dialog behind it. */
   addAvatar: 'إضافة صُورة',
