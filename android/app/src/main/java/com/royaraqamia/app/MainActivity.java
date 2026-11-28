@@ -81,6 +81,16 @@ public class MainActivity extends BridgeActivity {
     /** The ceiling, kept as one instance so `onDestroy` can unschedule it. */
     private final Runnable skeletonCeiling = this::releaseSkeleton;
 
+    /**
+     * The JavaScript interfaces the page may read, kept so the navigation guard
+     * can re-attach them to our own document and take them off any other
+     * ({@link #guardShellBridges}).
+     */
+    private ShellUpdateBridge updateBridge;
+    private ShellKeyboardBridge keyboardBridge;
+    private ShellPerfBridge perfBridge;
+    private ShellSyncBridge syncBridge;
+
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         logLaunch("onCreate");
@@ -108,6 +118,9 @@ public class MainActivity extends BridgeActivity {
         // when a flush leaves work behind, and the periodic floor covers what the
         // signal cannot — a shell that was killed before it could ask.
         installSyncBridge(getBridge());
+        // `addJavascriptInterface` is a property of the WebView, not of a page, so
+        // the interfaces above are only ours while our document is loaded.
+        guardShellBridges(getBridge());
         SyncScheduler.ensurePeriodic(this);
         installBackExit();
     }
@@ -381,10 +394,8 @@ public class MainActivity extends BridgeActivity {
     private void installPerfBridge(@Nullable Bridge bridge) {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
-        webView.addJavascriptInterface(
-            new ShellPerfBridge(forkWallClockMs()),
-            ShellPerfBridge.NAME
-        );
+        perfBridge = new ShellPerfBridge(forkWallClockMs());
+        webView.addJavascriptInterface(perfBridge, ShellPerfBridge.NAME);
     }
 
     /**
@@ -401,10 +412,10 @@ public class MainActivity extends BridgeActivity {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
 
-        webView.addJavascriptInterface(
-            ShellSyncBridge.forApp(() -> SyncScheduler.flushSoon(getApplicationContext())),
-            ShellSyncBridge.NAME
+        syncBridge = ShellSyncBridge.forApp(
+            () -> SyncScheduler.flushSoon(getApplicationContext())
         );
+        webView.addJavascriptInterface(syncBridge, ShellSyncBridge.NAME);
     }
 
     /**
@@ -426,10 +437,8 @@ public class MainActivity extends BridgeActivity {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
 
-        webView.addJavascriptInterface(
-            new ShellUpdateBridge(this::requireUpdate, this::offerUpdate),
-            ShellUpdateBridge.NAME
-        );
+        updateBridge = new ShellUpdateBridge(this::requireUpdate, this::offerUpdate);
+        webView.addJavascriptInterface(updateBridge, ShellUpdateBridge.NAME);
     }
 
     /**
@@ -444,7 +453,93 @@ public class MainActivity extends BridgeActivity {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
 
-        webView.addJavascriptInterface(new ShellKeyboardBridge(this), ShellKeyboardBridge.NAME);
+        keyboardBridge = new ShellKeyboardBridge(this);
+        webView.addJavascriptInterface(keyboardBridge, ShellKeyboardBridge.NAME);
+    }
+
+    /**
+     * Keeps the shell's JavaScript interfaces on our own document, and only
+     * there.
+     *
+     * Capacitor's `allowNavigation` already refuses a navigation that leaves the
+     * site, so this is the second line rather than the first. It is the line the
+     * bridge itself can enforce: a page that is not the document gets none of
+     * the four, so an off-origin page that ever did load cannot read the IME's
+     * state or ask the shell to store a rewrite credential (ADR-0219, ADR-0220).
+     *
+     * `about:` is left alone: the WebView's first document is blank, and taking
+     * the interfaces off there would race the real page's injection.
+     */
+    private void guardShellBridges(@Nullable Bridge bridge) {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+
+        bridge.addWebViewListener(
+            new WebViewListener() {
+                @Override
+                public void onPageStarted(WebView view) {
+                    applyShellBridges(view);
+                }
+            }
+        );
+    }
+
+    /** Attaches the interfaces for our document, removes them for any other. */
+    private void applyShellBridges(WebView webView) {
+        String url = webView.getUrl();
+        if (url == null || url.startsWith("about:")) return;
+
+        if (!isOwnDocument(url)) {
+            webView.removeJavascriptInterface(ShellUpdateBridge.NAME);
+            webView.removeJavascriptInterface(ShellKeyboardBridge.NAME);
+            webView.removeJavascriptInterface(ShellPerfBridge.NAME);
+            webView.removeJavascriptInterface(ShellSyncBridge.NAME);
+            return;
+        }
+
+        if (updateBridge != null) {
+            webView.addJavascriptInterface(updateBridge, ShellUpdateBridge.NAME);
+        }
+        if (keyboardBridge != null) {
+            webView.addJavascriptInterface(keyboardBridge, ShellKeyboardBridge.NAME);
+        }
+        if (perfBridge != null) {
+            webView.addJavascriptInterface(perfBridge, ShellPerfBridge.NAME);
+        }
+        if (syncBridge != null) {
+            webView.addJavascriptInterface(syncBridge, ShellSyncBridge.NAME);
+        }
+    }
+
+    /** The site's origin, or the bundled document when this build serves one. */
+    private boolean isOwnDocument(@Nullable String url) {
+        if (url == null) return false;
+        if (sameOrigin(url, WEB_ORIGIN)) return true;
+        Bridge bridge = getBridge();
+        String appUrl = bridge != null ? bridge.getAppUrl() : null;
+        return appUrl != null && sameOrigin(url, appUrl);
+    }
+
+    /**
+     * Scheme, host and port, compared as components.
+     *
+     * A prefix test would accept `https://royaraqamia.com.example` as ours, which
+     * is exactly the page the guard exists to refuse.
+     */
+    private static boolean sameOrigin(String url, String origin) {
+        Uri candidate = Uri.parse(url);
+        Uri base = Uri.parse(origin);
+        String scheme = base.getScheme();
+        if (scheme == null || !scheme.equalsIgnoreCase(candidate.getScheme())) return false;
+        String host = base.getHost();
+        if (host == null || !host.equalsIgnoreCase(candidate.getHost())) return false;
+        return effectivePort(candidate, scheme) == effectivePort(base, scheme);
+    }
+
+    private static int effectivePort(Uri uri, String scheme) {
+        int port = uri.getPort();
+        if (port != -1) return port;
+        return "https".equalsIgnoreCase(scheme) ? 443 : 80;
     }
 
     /** Publishes the floor the page was told, and returns to the card that draws it. */

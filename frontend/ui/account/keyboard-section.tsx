@@ -18,7 +18,7 @@ import { rowClasses } from './row-classes';
 /** Android owns the switch; the page only opens its controls and reads the result. */
 const SWITCH_HINT = 'يقوم أندرويد بالتبديل داخل إعداداته الخاصة.';
 
-const ACTIVATE_LABEL = 'تفعيل لوحة مفاتيح رؤية رقمية';
+const ACTIVATE_LABEL = 'تفعيل لوحة مفاتيح رؤيَة رقَميَّة';
 const DEFAULT_LABEL = 'تعيين لوحة المفاتيح افتراضية';
 const ACTIVE_LABEL = 'لوحة المفاتيح مفعّلة';
 const CHANGE_LABEL = 'تغيير';

@@ -28,7 +28,7 @@ afterEach(() => {
 describe('KeyboardSection', () => {
   it('draws nothing without the native bridge', () => {
     render(<KeyboardSection />);
-    expect(screen.queryByText('تفعيل لوحة مفاتيح رؤية رقمية')).not.toBeInTheDocument();
+    expect(screen.queryByText(/تفعيل لوحة مفاتيح/)).not.toBeInTheDocument();
     expect(screen.queryByText('لوحة المفاتيح مفعّلة')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
@@ -51,7 +51,7 @@ describe('KeyboardSection', () => {
     const bridge = installBridge({ enabled: false });
     render(<KeyboardSection />);
 
-    fireEvent.click(screen.getByRole('button', { name: /تفعيل لوحة مفاتيح رؤية رقمية/ }));
+    fireEvent.click(screen.getByRole('button', { name: /تفعيل لوحة مفاتيح/ }));
     expect(bridge.openSettings).toHaveBeenCalledTimes(1);
     expect(bridge.openPicker).not.toHaveBeenCalled();
     expect(screen.getByText(/يقوم أندرويد بالتبديل داخل إعداداته الخاصة/)).toBeInTheDocument();
@@ -79,15 +79,13 @@ describe('KeyboardSection', () => {
   it('reads the answer again when Android hands focus back to the page', async () => {
     const bridge = installBridge({ enabled: false });
     render(<KeyboardSection />);
-    await screen.findByRole('button', { name: /تفعيل لوحة مفاتيح رؤية رقمية/ });
+    await screen.findByRole('button', { name: /تفعيل لوحة مفاتيح/ });
 
     bridge.enabled.mockReturnValue(true);
     bridge.isDefault.mockReturnValue(true);
     fireEvent.focus(window);
 
     expect(screen.getByText('لوحة المفاتيح مفعّلة')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /تفعيل لوحة مفاتيح رؤية رقمية/ })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /تفعيل لوحة مفاتيح/ })).not.toBeInTheDocument();
   });
 });

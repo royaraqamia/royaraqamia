@@ -333,6 +333,12 @@
       "why": "Three rows of the real-device matrix are unverified; google-services.json is present, so the build they need exists (docs/mobile/android-shell.md)."
     },
     {
+      "id": "keyboard-device-gates",
+      "title": "Witness the keyboard's five device gates on the RMX3195",
+      "state": "open",
+      "why": "The release ships before them (owner decision, 2026-11-28): first-key and keystroke latency, swipe acceptance, the mid-word Arabic caret test, an empty capture while typing, and an in-place update that keeps the IME enabled. Until they are recorded, no release note may claim them and the latency rows stay proposed (docs/mobile/keyboard-plan.md)."
+    },
+    {
       "id": "scroll-budget",
       "title": "Measure 500 rows at 60 fps on the RMX3195",
       "state": "open",

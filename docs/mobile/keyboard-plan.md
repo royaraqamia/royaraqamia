@@ -27,8 +27,8 @@ the build does not drop into ours.
   a `tools` catalog for build tools, NDK and CMake, a Sonatype snapshots repository for a jetpref
   snapshot, the AboutLibraries plugin from the plugin portal, and a Rust toolchain to compile
   `fl_native` through CMake. NDK and CMake are installed here; `cargo` and `rustup` are not.
-- Upstream declares `minSdk` 26 where our app declares 24, so the IME would not run on API 24-25
-  devices even if the build were adapted.
+- Upstream declares `minSdk` 26 and the app now declares the same floor (2026-11-28), so the IME
+  runs wherever the app installs; Android 7.x devices stop receiving the app.
 
 The upstream build was then adapted on branch `keyboard-ime`: one Groovy module `android/keyboard`
 merges the sources, resources and assets of `:app` and all six `:lib:*` modules, with a single
@@ -36,9 +36,10 @@ license file and a NOTICE naming the pinned commit. Two substitutions were neede
 snapshot no longer exists on Sonatype, so the published 0.3.0-beta02 (same v3 API, commit
 `d6e12dda`) is used; the Rust `fl_native` source is vendored but not compiled, because its only
 caller is `FlorisApplication.onCreate` and the APK keeps our own Application. The keyboard module
-declares minSdk 26; the app stays at 24 with a manifest `tools:overrideLibrary`, so the IME is
-simply unavailable on API 24-25. `:app:assembleDebug` succeeds and the merged manifest carries
-`FlorisImeService`, `FlorisSpellCheckerService` and the clipboard provider.
+declares minSdk 26 and the app declares the same floor, so the merge override is gone.
+`:app:assembleDebug` succeeds and the merged manifest carries `FlorisImeService`,
+`FlorisSpellCheckerService`, the clipboard provider and `FlorisAppActivity` (the settings screen
+Android's keyboard settings opens).
 
 The engine decision is therefore closed; the rest of phase 0 is still open: measure the release APK
 delta and run the Arabic, swipe and latency gates on the RMX3195 before phase 1 begins.
@@ -177,10 +178,24 @@ pushed or released.
   selectable. GIF remains cancelled.
 - Phase 4: opt-in rewrite is behind a 15-minute HMAC credential, two bounded routes, the
   `keyboard.rewrite` allowance row and a tap-only network capability in the IME.
+- Release readiness (2026-11-28): the IME is labelled with the product name in Android's keyboard
+  list, `FlorisAppActivity` is registered and `settingsActivity` points at it, the app floor is 26,
+  the home door carries a one-time discovery card, and the four shell interfaces are removed when
+  the WebView leaves the site's origin.
 
 ## Still open
 
 These need a device, a release cut or an owner decision; none was assumed.
+
+- **Release exception (2026-11-28):** the owner chose to ship before the device gates below. No
+  release note may claim them, and `docs/mobile/parity-plan.json` carries the five measurements as
+  an open release item until the RMX3195 records them.
+- **Port contract:** the account row is a document component. When the Account port is switched on,
+  the row has to be part of the port or the only door disappears.
+- **Fork upkeep:** there is no named patch series, upstream sync cadence or CVE watch for the
+  vendored engine yet.
+- **Funnel:** nothing counts how many members see the row, reach settings, enable the keyboard or
+  choose it, so discovery changes cannot be judged.
 
 - **Device gates:** first-key and keystroke latency, swipe acceptance and the mid-word Arabic caret
   test on the RMX3195. The release APK delta is measured (15,072,211 bytes after R8 against the

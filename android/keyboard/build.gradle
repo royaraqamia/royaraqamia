@@ -38,8 +38,8 @@ android {
     ndkVersion '26.1.10909125'
 
     defaultConfig {
-        // Upstream's floor. The app stays at minSdk 24; see the app manifest's
-        // tools:overrideLibrary entry for why those two can coexist.
+        // Upstream's floor, and the app's: one floor means the system never lists
+        // a keyboard this build cannot run (2026-11-28).
         minSdk 26
         // AGP libraries do not generate these three; upstream's code uses them
         // for provider authorities and IME package checks. APPLICATION_ID must
@@ -57,7 +57,9 @@ android {
         resValue 'mipmap', 'floris_app_icon', '@mipmap/ic_app_icon_stable'
         resValue 'mipmap', 'floris_app_icon_round', '@mipmap/ic_app_icon_stable_round'
         resValue 'drawable', 'floris_app_icon_foreground', '@drawable/ic_app_icon_stable_foreground'
-        resValue 'string', 'floris_app_name', 'FlorisBoard'
+        // The name Android's keyboard list shows, and the one the setup screen
+        // repeats. The upstream name belongs in the licence and About text only.
+        resValue 'string', 'floris_app_name', 'رؤيَة رقَميَّة'
     }
 
     compileOptions {
