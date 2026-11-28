@@ -26,6 +26,7 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -47,20 +48,25 @@ export const SOURCES = Object.freeze([
  */
 export const MIN_RANGES = Object.freeze({ 4: 10, 6: 4 });
 
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
-const IPV6 = /^[0-9a-fA-F:]+\/\d{1,3}$/;
+const PREFIX = /^\d{1,3}$/;
 
-/** A CIDR, or the refresh is refused before anything is written. */
+/**
+ * A CIDR, or the refresh is refused before anything is written.
+ *
+ * The address half is `net.isIP`'s, not a pattern of our own: the platform
+ * parser is the one the kernel's `ufw` and Caddy's `remote_ip` agree with, and
+ * a pattern is where `:::/64` and a five-digit group slipped through. A list
+ * this file renders becomes the firewall, so the guard is the parser the rest
+ * of the machine uses.
+ */
 export function isCidr(value) {
-  const v4 = IPV4.exec(value);
-  if (v4) {
-    const octets = v4.slice(1, 5).map(Number);
-    const prefix = Number(v4[5]);
-    return octets.every((octet) => octet <= 255) && prefix <= 32;
-  }
-  if (!IPV6.test(value)) return false;
-  const prefix = Number(value.split('/')[1]);
-  return prefix <= 128 && (value.includes('::') || value.split(':').length === 8);
+  const slash = value.lastIndexOf('/');
+  if (slash <= 0) return false;
+  const family = isIP(value.slice(0, slash));
+  if (family === 0) return false;
+  const prefix = value.slice(slash + 1);
+  if (!PREFIX.test(prefix)) return false;
+  return Number(prefix) <= (family === 4 ? 32 : 128);
 }
 
 /** `family 4` is the absence of a colon; a range with one is IPv6. */
@@ -240,6 +246,10 @@ export async function main(argv = process.argv.slice(2)) {
 
   const fetchedOn = today();
   for (const [file, text] of render(fetchedOn, ranges)) {
+    // The three names render() returns are the only targets, and `text` is a
+    // validated CIDR list by here -- CodeQL cannot follow either, so the alert
+    // is suppressed where a reader sees the reasoning (docs/security.md).
+    // codeql[js/http-to-file-access]
     writeFileSync(path.join(ROOT, file), text);
     console.log(`wrote ${file}`);
   }

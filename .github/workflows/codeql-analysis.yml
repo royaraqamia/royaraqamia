@@ -35,7 +35,9 @@ jobs:
         uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
         with:
           languages: ${{ matrix.language }}
-          queries: security-and-quality
+          # The pack and the paths that are not scanned live here, so the scope
+          # is reviewable in the diff (docs/security.md, "Code scanning").
+          config-file: ./.github/codeql-config.yml
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
