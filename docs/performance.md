@@ -218,11 +218,11 @@ them beside every route's total:
 /community/explore
   category   raw       gzip      delta
   ...
-  TOTAL      326.7 KB  48.4 KB   +1.4 KB
-  shell      240.0 KB  36.0 KB   73% of css raw
+  TOTAL      327.7 KB  48.5 KB   +1.5 KB
+  shell      241.0 KB  36.1 KB   74% of css raw
 
 Shell (app/layout.tsx, loaded by every route)
-  css 240.0 KB raw, 36.0 KB gzip, 2 chunk(s): <hash>.css, <hash>.css
+  css 241.0 KB raw, 36.1 KB gzip, 2 chunk(s): <hash>.css, <hash>.css
 ```
 
 The files are read from `entryCSSFiles["[project]/app/layout"]` in the build's
@@ -240,9 +240,10 @@ Two rules keep the row honest, both enforced by `npm run check:layers`:
 - a shell `@source` may not be named by a surface entry too. Two independent
   Tailwind compilations of the same files emit the same utilities twice, so the
   route pays for them in the shell's chunk and in its own. `frontend/ui/shared`
-  left `/chats` and `/notifications` for this reason, and `frontend/ui/navbar`
-  and `frontend/ui/apps` left `/mcp`; their classes still arrive from the shell.
-  `/chats/new` measured 347.0 KB raw before that removal and 281.3 KB after it.
+  left `/chats` and `/notifications` for this reason, and `frontend/ui/navbar`,
+  `frontend/ui/apps` and the connected-apps view left `/mcp`; their classes still
+  arrive from the shell.
+  `/chats/new` measured 347.0 KB raw before that removal and 282.3 KB after it.
 
 A directory stays in the shell when the chrome draws part of it (the navbar, the
 primitives, `frontend/ui/shared`). One that only a surface draws belongs to that

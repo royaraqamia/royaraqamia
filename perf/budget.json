@@ -9,7 +9,7 @@
     "fontsGzipKb": 170
   },
   "shell": {
-    "comment": "The stylesheets app/layout.tsx loads on every route (app/global.css + app/toast.css), priced apart from any surface (#1931). The 2026-11-28 build measured 240.0 KB raw / 36.0 KB gzip after the quran reader moved to app/quran/app.css and the duplicate shared/navbar/apps sources left the chats, notifications and MCP entries; the ceiling keeps the usual small headroom. Enforced by perf:check from the build's client-reference manifest; the live gate reads the origin, which ships no manifest. A regression here now fails as the shell growing rather than as four routes near the cssRawKb ceiling at once.",
+    "comment": "The stylesheets app/layout.tsx loads on every route (app/global.css + app/toast.css), priced apart from any surface (#1931). The 2026-11-28 build measured 241.0 KB raw / 36.1 KB gzip after the quran reader moved to app/quran/app.css and the duplicate shared/navbar/apps sources left the chats, notifications and MCP entries; the ceiling keeps the usual small headroom. Enforced by perf:check from the build's client-reference manifest; the live gate reads the origin, which ships no manifest. A regression here now fails as the shell growing rather than as four routes near the cssRawKb ceiling at once.",
     "cssRawKb": 242,
     "cssGzipKb": 37
   },
@@ -57,7 +57,7 @@
       "jsGzipKb": 268
     },
     "/chats/new": {
-      "comment": "Live weight gate (#1662): 264.4 KB gzip JS on 2026-11-22. This is the concrete sample for the chats surface, including /chats/[id]. The cssRawKb override is the origin's measurement before #1931 removed frontend/ui/shared from this surface's @source: the live gate reads the deployed origin, so it cannot see the branch's chunk until the change ships. The branch measures 281.3 KB raw (from 347.0 KB); drop the override with the next ratchet.",
+      "comment": "Live weight gate (#1662): 264.4 KB gzip JS on 2026-11-22. This is the concrete sample for the chats surface, including /chats/[id]. The cssRawKb override is the origin's measurement before #1931 removed frontend/ui/shared from this surface's @source: the live gate reads the deployed origin, so it cannot see the branch's chunk until the change ships. The branch measures 282.3 KB raw (from 347.0 KB); drop the override with the next ratchet.",
       "jsGzipKb": 266,
       "cssRawKb": 350
     },

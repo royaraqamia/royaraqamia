@@ -39,6 +39,9 @@
 @source '../frontend/ui/navbar';
 @source '../frontend/ui/Navbar.tsx';
 @source '../frontend/ui/apps';
+/* The services sheet's inbound tab renders this view on every route (the
+   assistant's door), so it is chrome even though `/mcp/apps` also draws it. */
+@source '../frontend/ui/account/mcp-connected-apps-view.tsx';
 @source '../frontend/ui/assistant/assistant-launcher.tsx';
 @source '../frontend/ui/assistant/assistant-orb.tsx';
 /* The player bar is the shell's half of the Recitation; the reader's components
