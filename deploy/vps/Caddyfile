@@ -3,6 +3,33 @@
 # only after Caddy has a certificate for the name (see docs/agents/vps-deploy.md).
 
 royaraqamia.com, www.royaraqamia.com {
+	# The origin answers Cloudflare and nothing else (ADR-0231, deploy/vps/
+	# cloudflare.caddy): a peer outside Cloudflare's published ranges is
+	# aborted instead of proxied, so the app cannot be reached by opening a
+	# socket to the box directly. Regenerate with `npm run ingress:refresh`.
+	import cloudflare.caddy
+
+	tls {
+		# Authenticated Origin Pulls: the peer is authenticated as Cloudflare
+		# by its client certificate, not by a header it wrote. Enable the
+		# certificate on the zone first, then deploy this block; the order is
+		# in docs/agents/vps-deploy.md. The CA is Cloudflare's published
+		# public certificate, committed at deploy/vps/cloudflare-origin-pull-ca.pem.
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/cloudflare-origin-pull-ca.pem
+		}
+		issuer acme {
+			# Renewal is HTTP-01. With the proxy on, the challenge reaches
+			# this server through Cloudflare (the path is exempt above); with
+			# the proxy off it arrives directly on port 80, which stays open.
+			# A TLS-ALPN challenge would arrive on 443 without a client
+			# certificate and be refused by the rules above, so the issuer must
+			# never choose it.
+			disable_tlsalpn_challenge
+		}
+	}
+
 	encode zstd gzip
 	header -Server
 	# Every request that reaches the origin, with its duration and status, to
@@ -14,7 +41,9 @@ royaraqamia.com, www.royaraqamia.com {
 
 # Temporary origin for the pre-cutover check. Uncomment this block, point
 # vps.royaraqamia.com at the VPS with Cloudflare proxy OFF, reload Caddy, and
-# test. Comment it out again after the main record has moved.
+# test. Comment it out again after the main record has moved. It is not behind
+# the ingress rule above: a pre-cutover check is the one window that needs a
+# direct peer, and it lasts as long as the block does.
 #
 # vps.royaraqamia.com {
 # 	reverse_proxy app:3000
