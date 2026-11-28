@@ -21,10 +21,14 @@ The boundary is the socket, not the header. Three artifacts, reviewed with the a
 authenticated before the header is believed:
 
 1. **Source ranges at the ingress.** `deploy/vps/cloudflare.caddy` aborts any request whose peer is
-   outside Cloudflare's published ranges, and `deploy/vps/cloudflare-ufw.sh` allows `443/tcp` from
-   those ranges only. Both are rendered by `npm run ingress:refresh` from
-   `https://www.cloudflare.com/ips-v4` and `/ips-v6` into `deploy/vps/cloudflare-ips.txt`, so the
-   list is refreshed as a diff, never hand-copied.
+   outside Cloudflare's published ranges, and `deploy/vps/cloudflare-ufw.sh` records the same ranges
+   as the host firewall. The firewall is not the gate for this port: Docker publishes 443 through
+   its own iptables path, so `ufw`'s INPUT rules never see a published container port (measured
+   2026-11-28: a peer outside the ranges completed a TCP handshake and was refused at TLS). It
+   governs a host-bound listener and the host's own services; Caddy refuses the container's peer.
+   Both are rendered by `npm run ingress:refresh` from `https://www.cloudflare.com/ips-v4` and
+   `/ips-v6` into `deploy/vps/cloudflare-ips.txt`, so the list is refreshed as a diff, never
+   hand-copied.
 2. **Authenticated Origin Pulls.** Caddy requires and verifies Cloudflare's client certificate
    against Cloudflare's published CA (`deploy/vps/cloudflare-origin-pull-ca.pem`), so a spoofed
    source address cannot stand in for the edge: the certificate is a property of the connection.
@@ -57,6 +61,10 @@ socket keeps each ceiling advisory.
 - **A removed rule fails a pull request.** `scripts/__tests__/ingress.test.mjs` re-renders both files
   from the committed snapshot and compares them byte for byte, parses the CA certificate, and checks
   the compose mounts and the runbook. Prose alone is not the gate.
+- **Docker's published ports bypass `ufw`.** The firewall rule is honest about its scope rather than
+  a second layer over Caddy: a packet-level rule for this port would belong in `DOCKER-USER` and
+  would need persistence across reboots, which is a decision of its own. What refuses the peer today
+  is Caddy — the range abort for a forwarded request, and the client certificate for the handshake.
 - **Global AOP is the shared certificate.** It proves the request came from Cloudflare's network, not
   from this account. Zone-level AOP (an uploaded certificate) is the stricter upgrade, and it is a
   later decision because it puts a private key in a dashboard, not in the repository.
