@@ -281,6 +281,19 @@ It asserts through `habit_reminder_is_due` / `habit_reminders_due` and
 `habit_recovery_nudges_due` with a pinned `p_now`, because the cron functions themselves insert
 notifications and post to the push webhook.
 
+`agent_tasks_test.sql` (#1443, ADR-0184):
+
+- A task row is owner-only in all four directions: the member creates and reads their
+  own, another member reads nothing and cannot create or change one, and the tier
+  ceiling refuses a row above 1.
+- A task cannot be created without its zone or its next run, so no reminder exists
+  without the zone it means.
+- `public.users.timezone` defaults to `Asia/Damascus`; a member changes their own zone
+  through the new column grant, cannot widen the profile row, and a task created
+  before the change keeps the zone it snapshotted.
+- Deleting the account removes its tasks (`auth.users` cascade).
+- The file rolls back.
+
 `publish_news_digest_test.sql` (#602):
 
 - A fresh day stores the stories the function was given, and the digest row carries that count.
@@ -392,6 +405,13 @@ fixture order (two rows before the first assertion) is the place to look first.
 adjustment are the `generate_series` user fixtures (a `users` column the local stack fills that this
 file does not) and the thirty-row invite loop, which relies on the advisory lock being transaction
 scoped.
+
+`agent_tasks_test.sql` (#1443) is unrun like the rest (no Docker on the writing
+machine). Its fixtures mirror `recurring_materialization_test.sql` (an `auth.users` row per
+owner, replica-role seeding, a rolled-back file). The two places a first run is most
+likely to need an adjustment are the live `delete from auth.users` at the end, if the
+local stack's own Auth tables make it heavier than a cascade, and the `users` UPDATE
+policy, which is the live project's and not in this migration corpus.
 
 `chat_agent_thread_test.sql` (#890) is unrun too, and it is the second file here that seeds with its
 own trigger live. If `plan(6)` and the run disagree, the second agent insert is the place to look:
