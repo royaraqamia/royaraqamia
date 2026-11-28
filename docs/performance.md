@@ -120,6 +120,14 @@ tickets measure their wins against.
   **raw** bytes, the size the parser walks through, which is the number the
   per-surface split in #497 is held to. A metric absent from both `default` and
   the route's override is simply not constrained.
+- `shell` is a top-level row, not a route override: it prices the stylesheets
+  `app/layout.tsx` loads on every route, apart from any route total. It takes
+  `cssRawKb` and `cssGzipKb`, and `npm run perf:check` reads it from the build's
+  client-reference manifest. A route's CSS is the shell plus that surface's
+  chunk, so a regression in the shared term now fails as "the shell grew"
+  instead of as several routes near the same ceiling (#1931). The live gate
+  reads the origin, which ships no manifest, so the shell ceiling is enforced by
+  the build gate and the live report says so.
 - Ceilings sit a few percent above the current baseline: they catch
   **regressions**, not intentional reductions.
 
@@ -193,7 +201,54 @@ Measured on the build that landed it:
 | `/scan`  | 534.2 KB       | 276.9 KB      |
 
 `default.cssRawKb` in `perf/budget.json` is the ceiling that holds this: no route
-may exceed 350 KB of stylesheet.
+may exceed 340 KB of stylesheet.
+
+### The shell's own row
+
+The split left the shell unmeasured, and the shell is the term that does not move
+between routes: 244,655 B of the 350 KB ceiling on 2026-11-27, with 80-85% of its
+rules matching nothing on the routes the audit walked (#1931). Adding a component
+to `frontend/ui/shared` therefore appeared as several routes at 98% of a budget at
+once, with no number naming the cause.
+
+`npm run perf:check` now prices the layout's stylesheets separately and prints
+them beside every route's total:
+
+```text
+/community/explore
+  category   raw       gzip      delta
+  ...
+  TOTAL      326.7 KB  48.4 KB   +1.4 KB
+  shell      240.0 KB  36.0 KB   73% of css raw
+
+Shell (app/layout.tsx, loaded by every route)
+  css 240.0 KB raw, 36.0 KB gzip, 2 chunk(s): <hash>.css, <hash>.css
+```
+
+The files are read from `entryCSSFiles["[project]/app/layout"]` in the build's
+`page_client-reference-manifest.js`, which is the only artifact that names the
+layout's CSS apart from a page's. `perf/budget.json`'s `shell` row is the ceiling:
+a regression there fails `perf:check` as a shell breach, not as a route one. The
+live gate cannot read a manifest from the origin, so it reports the shell inside
+each route total and leaves this ceiling to the build gate.
+
+Two rules keep the row honest, both enforced by `npm run check:layers`:
+
+- a shell `@source` must be reachable from a component `app/layout.tsx` imports —
+  a directory no chrome component draws compiles utilities every route pays for
+  and none draws;
+- a shell `@source` may not be named by a surface entry too. Two independent
+  Tailwind compilations of the same files emit the same utilities twice, so the
+  route pays for them in the shell's chunk and in its own. `frontend/ui/shared`
+  left `/chats` and `/notifications` for this reason, and `frontend/ui/navbar`
+  and `frontend/ui/apps` left `/mcp`; their classes still arrive from the shell.
+  `/chats/new` measured 347.0 KB raw before that removal and 281.3 KB after it.
+
+A directory stays in the shell when the chrome draws part of it (the navbar, the
+primitives, `frontend/ui/shared`). One that only a surface draws belongs to that
+surface's entry: the Recitation's player bar is chrome and stayed, and the
+reader's components moved to `app/quran/app.css`. Narrowing the shared
+directories themselves is a surface-boundary change (#497), not a shell one.
 
 ## Runtime budget
 

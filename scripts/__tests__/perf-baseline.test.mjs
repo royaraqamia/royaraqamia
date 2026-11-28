@@ -20,6 +20,11 @@ import {
   polyfillUrls,
   checkLegacyGating,
   measureRoute,
+  measureShell,
+  extractEntryCssFiles,
+  shellCssUrls,
+  checkShellBudget,
+  formatShellReport,
   fetchRaw,
   measureLiveRoute,
   resolveWeightRoutes,
@@ -64,12 +69,32 @@ function makeFixture() {
     'chunks/pre.js': pseudoText(2, 10000),
     'chunks/legacy.js': pseudoText(3, 45000),
     'chunks/styles.css': `@font-face{src:url(../media/font.woff2)}\n${pseudoText(4, 9000)}`,
+    'chunks/toast.css': '.toast{opacity:1}',
     'media/font.woff2': pseudoText(5, 6000),
   };
   for (const [rel, body] of Object.entries(bodies)) {
     writeFileSync(join(nextDir, 'static', rel), body);
   }
   writeFileSync(join(publicDir, 'logo.webp'), pseudoText(6, 500));
+
+  // The client-reference manifest is where the layout's own stylesheets are
+  // named apart from a page's. The shell report reads it.
+  writeFileSync(
+    join(nextDir, 'server', 'app', 'page_client-reference-manifest.js'),
+    'globalThis.__RSC_MANIFEST["/"] = ' +
+      JSON.stringify({
+        moduleLoading: { prefix: '' },
+        entryCSSFiles: {
+          '[project]/app/layout': [
+            { path: 'static/chunks/styles.css', inlined: false },
+            { path: 'static/chunks/toast.css', inlined: false },
+          ],
+          '[project]/app/page': [{ path: 'static/chunks/styles.css', inlined: false }],
+        },
+        entryJSFiles: {},
+      }) +
+      ';\n'
+  );
 
   const html = [
     '<!DOCTYPE html><html><head>',
@@ -400,6 +425,75 @@ describe('measureRoute', () => {
   });
 });
 
+describe('measureShell', () => {
+  it('reads the layout entry out of a JavaScript manifest without evaluating it', () => {
+    const source =
+      'globalThis.__RSC_MANIFEST["/"] = {"moduleLoading":{"prefix":"x{y"},"entryCSSFiles":' +
+      '{"[project]/app/layout":[{"path":"static/chunks/a.css","inlined":false}]},"entryJSFiles":{}};';
+    expect(extractEntryCssFiles(source)).toEqual({
+      '[project]/app/layout': [{ path: 'static/chunks/a.css', inlined: false }],
+    });
+    expect(shellCssUrls(extractEntryCssFiles(source))).toEqual(['/_next/static/chunks/a.css']);
+  });
+
+  it('prices only the stylesheets the root layout loads', () => {
+    const { nextDir, publicDir, bodies } = makeFixture();
+    const shell = measureShell({ nextDir, publicDir });
+    expect(shell.urls).toEqual([
+      '/_next/static/chunks/styles.css',
+      '/_next/static/chunks/toast.css',
+    ]);
+    expect(shell.summary.css.count).toBe(2);
+    expect(shell.summary.css.raw).toBe(
+      Buffer.byteLength(bodies['chunks/styles.css']) + Buffer.byteLength(bodies['chunks/toast.css'])
+    );
+  });
+
+  it('returns null for a build with no client-reference manifest', () => {
+    const root = mkdtempSync(join(tmpdir(), 'perf-shell-'));
+    madeDirs.push(root);
+    mkdirSync(join(root, '.next', 'server', 'app'), { recursive: true });
+    expect(measureShell({ nextDir: join(root, '.next'), publicDir: join(root, 'public') })).toBe(
+      null
+    );
+  });
+});
+
+describe('checkShellBudget', () => {
+  const shell = {
+    summary: summarizeAssets([
+      { kind: 'css', raw: 240 * 1024, gzip: 30 * 1024 },
+      { kind: 'css', raw: 5 * 1024, gzip: 2 * 1024 },
+    ]),
+  };
+
+  it('holds the shell to its own row, not a route total', () => {
+    expect(checkShellBudget(shell, { shell: { cssRawKb: 250 } }).ok).toBe(true);
+    expect(checkShellBudget(shell, { shell: { cssRawKb: 240 } }).violations).toEqual([
+      { metric: 'cssRawKb', budgetKb: 240, actualKb: 245 },
+    ]);
+    expect(checkShellBudget(shell, { default: { cssRawKb: 1 } }).ok).toBe(true);
+  });
+
+  it('reports nothing when no ceiling is configured', () => {
+    expect(checkShellBudget(shell, {}).checked).toEqual([]);
+  });
+});
+
+describe('formatShellReport', () => {
+  it('prints the shell raw and gzip bytes with the chunks it priced', () => {
+    const shell = {
+      urls: ['/_next/static/chunks/abc.css', '/_next/static/chunks/def.css'],
+      summary: summarizeAssets([{ kind: 'css', raw: 245 * 1024, gzip: 36 * 1024 }]),
+    };
+    const report = formatShellReport(shell);
+    expect(report).toContain('245.0 KB raw');
+    expect(report).toContain('36.0 KB gzip');
+    expect(report).toContain('abc.css, def.css');
+    expect(formatShellReport(null)).toBe('');
+  });
+});
+
 const SCRIPT = join(import.meta.dirname, '..', 'perf-baseline.mjs');
 
 function runCli(args, cwd) {
@@ -449,6 +543,22 @@ describe('perf-baseline CLI', () => {
     );
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('exceeds budget');
+  });
+
+  it('prices the shell beside each route and fails --check when the shell alone grows', () => {
+    const { root, nextDir, publicDir } = makeFixture();
+    writeFileSync(
+      join(root, 'budget.json'),
+      '{"measure":["/"],"default":{"totalGzipKb":10000},"shell":{"cssRawKb":1}}'
+    );
+    const result = runCli(
+      ['--next-dir', nextDir, '--public-dir', publicDir, '--budget', 'budget.json', '--check'],
+      root
+    );
+    expect(result.stdout).toContain('Shell (app/layout.tsx');
+    expect(result.stdout).toMatch(/shell\s+\d+\.\d KB/);
+    expect(result.stdout).toContain('shell: cssRawKb');
+    expect(result.status).toBe(1);
   });
 
   it('warns without failing when a metric is over budget and --check is absent', () => {

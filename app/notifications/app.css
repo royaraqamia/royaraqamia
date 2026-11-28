@@ -9,4 +9,6 @@
 
 @source './';
 @source '../../frontend/ui/notifications';
-@source '../../frontend/ui/shared';
+
+/* `frontend/ui/shared` is the shell's (see `app/global.css`): naming it here too
+   duplicated its utilities into this route's chunk (#1931). */

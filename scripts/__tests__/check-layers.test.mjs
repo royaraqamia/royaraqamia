@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 
-import { atoms, classAtoms, classLists, expandBraces, maskComments } from '../check-layers.mjs';
+import {
+  atoms,
+  classAtoms,
+  classLists,
+  expandBraces,
+  maskComments,
+  shellSourceFindings,
+} from '../check-layers.mjs';
 
 describe('atoms', () => {
   it('expands the sides of a shorthand so `py-4` and `pt-5` can be compared', () => {
@@ -99,6 +106,64 @@ describe('classLists', () => {
   it('does not read the same class twice when a literal sits inside a className', () => {
     const known2 = new Set(['grid', 'max-sm:flex']);
     expect(classLists("className={cn('grid max-sm:flex')}", known2)).toHaveLength(1);
+  });
+});
+
+describe('shellSourceFindings', () => {
+  const target = (overrides) => ({
+    entry: 'app/global.css',
+    pattern: '../frontend/ui/quran',
+    target: '/repo/frontend/ui/quran',
+    isDirectory: true,
+    files: ['/repo/frontend/ui/quran/player-bar.tsx'],
+    ...overrides,
+  });
+
+  it('accepts a source the shell draws and no surface names', () => {
+    const findings = shellSourceFindings({
+      shell: [target()],
+      layoutReachable: new Set(['/repo/frontend/ui/quran/player-bar.tsx']),
+      surfaces: [],
+    });
+    expect(findings).toEqual([]);
+  });
+
+  it('accepts a directory when one file in it is reachable from the layout', () => {
+    const findings = shellSourceFindings({
+      shell: [
+        target({
+          files: ['/repo/frontend/ui/quran/reader.tsx', '/repo/frontend/ui/quran/player-bar.tsx'],
+        }),
+      ],
+      layoutReachable: new Set(['/repo/frontend/ui/quran/player-bar.tsx']),
+      surfaces: [],
+    });
+    expect(findings).toEqual([]);
+  });
+
+  it('fails a source that no component reachable from the layout imports', () => {
+    const findings = shellSourceFindings({
+      shell: [
+        target({
+          pattern: '../frontend/ui/account/mcp-connected-apps-view.tsx',
+          files: ['/repo/frontend/ui/account/mcp-connected-apps-view.tsx'],
+        }),
+      ],
+      layoutReachable: new Set(['/repo/app/layout.tsx']),
+      surfaces: [],
+    });
+    expect(findings.map((finding) => finding.kind)).toEqual(['unreachable']);
+  });
+
+  it('fails a source a surface entry also names', () => {
+    const findings = shellSourceFindings({
+      shell: [target()],
+      layoutReachable: new Set(['/repo/frontend/ui/quran/player-bar.tsx']),
+      surfaces: [target({ entry: 'app/quran/app.css' })],
+    });
+    expect(findings).toHaveLength(1);
+    expect(findings[0].kind).toBe('duplicate');
+    expect(findings[0].entries).toEqual(['app/quran/app.css']);
   });
 });
 
