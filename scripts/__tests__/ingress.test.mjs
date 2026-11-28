@@ -53,6 +53,41 @@ describe('the Cloudflare range snapshot', () => {
   });
 });
 
+describe('the range parser', () => {
+  it('refuses what the kernel would refuse, not merely a bad character', () => {
+    // A pattern of our own accepted every line here: `:::` matches a character
+    // class, a five-hex-digit group does too, and the prefix bound was only
+    // checked for one family.
+    for (const line of [
+      '',
+      '/24',
+      '1.2.3.4',
+      '1.2.3.4/',
+      '1.2.3.256/24',
+      '1.2.3.4/33',
+      ' 1.2.3.4/24',
+      '1.2.3.4/24 # edge',
+      ':::/64',
+      '12345::/64',
+      '2606:4700::/129',
+    ]) {
+      expect(isCidr(line), JSON.stringify(line)).toBe(false);
+    }
+  });
+
+  it('accepts a real range at each bound', () => {
+    for (const line of ['0.0.0.0/0', '255.255.255.255/32', '::/0', '::1/128', '2606:4700::/32']) {
+      expect(isCidr(line), line).toBe(true);
+    }
+  });
+
+  it('stops the refresh at the first line that is not a range', () => {
+    expect(() => parseRanges('104.16.0.0/13\n104.16.0.300/13')).toThrow(
+      /not a CIDR: 104\.16\.0\.300\/13/
+    );
+  });
+});
+
 describe('the Caddy half of the rule', () => {
   it('aborts every peer outside the snapshot, before the app is proxied', () => {
     const ranges = parseRanges(read(RANGES_FILE));

@@ -122,7 +122,15 @@ and every pull request. An open alert is closed one of two ways, never left to a
   are cheap to clear and keep the list readable enough to notice the one that matters.
 - **Dismiss it with a reason** when the risk is already mitigated in code the analysis cannot follow
   (a sanitizer it does not model, a test-only path), and put that reasoning in the dismissal comment
-  so the next reader does not re-investigate it.
+  so the next reader does not re-investigate it. That field is capped at 280 characters; a longer
+  justification belongs in this file.
+
+The scan's scope is `.github/codeql-config.yml`, not the workflow: tests, mocks, fixtures and the
+Playwright suite are excluded, because a stubbed `fetch` or a fixture written to disk is not a
+vulnerability and the dismissals it earns bury the alert that is one. `scripts/` stays in scope — it
+is operator-run, but it is also where a fetched allowlist becomes a firewall rule — and a benign sink
+there carries its reasoning as a `// codeql[<rule-id>]` comment beside it, so the next reader meets it
+in the diff rather than on github.com.
 
 ## MCP threat boundary & key rotation
 

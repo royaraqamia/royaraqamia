@@ -1,0 +1,27 @@
+# What CodeQL is asked to scan (docs/security.md, "Code scanning").
+#
+# The `security-and-quality` pack runs over the whole tree by default, tests
+# included, and test code produces findings that cannot be vulnerabilities: a
+# stubbed `fetch` routed by a URL substring, a fixture written to disk, a mock
+# that reads a file. One test file alone accounted for fourteen dismissals
+# (#49-#62), which is what makes a real alert hard to spot on the page.
+#
+# `scripts/` stays in scope on purpose. It is operator-run, but it is also where
+# a fetched allowlist becomes a firewall rule and a webhook body is parsed, so
+# the fetch-to-file shape that reads like noise there is worth a look. A benign
+# sink carries its reasoning in the code, next to it, as `// codeql[<rule-id>]`
+# -- reviewed in the diff instead of only on github.com.
+name: 'CodeQL config'
+
+paths-ignore:
+  - '**/__tests__/**'
+  - '**/__mocks__/**'
+  - '**/fixtures/**'
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+  - '**/*.test.mjs'
+  - '**/*.spec.ts'
+  - 'e2e/**'
+
+queries:
+  - uses: security-and-quality
