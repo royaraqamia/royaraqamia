@@ -88,6 +88,7 @@ function createService(
   const passwordBreachChecker = {
     isBreached: vi.fn().mockResolvedValue(overrides.breachedPassword ?? false),
   };
+  const verifyTurnstile = vi.fn().mockResolvedValue(overrides.turnstileAllowed ?? true);
   const service = new AuthService(gateway, {
     otpRepository,
     userProfileRepository,
@@ -95,7 +96,7 @@ function createService(
     emailClient,
     rateLimiter,
     passwordBreachChecker,
-    verifyTurnstile: vi.fn().mockResolvedValue(overrides.turnstileAllowed ?? true),
+    verifyTurnstile,
     pendingLoginStore,
     otpTtlMinutes: 5,
     otpResendCooldownSeconds: 60,
@@ -115,6 +116,7 @@ function createService(
     pendingLoginStore,
     gateway,
     userProfileRepository,
+    verifyTurnstile,
   };
 }
 
@@ -547,9 +549,29 @@ describe('AuthService.resendOtp', () => {
     vi.clearAllMocks();
   });
 
+  it('refuses a resend before any lookup or email when Turnstile rejects the token', async () => {
+    const { service, verifyTurnstile, rateLimiter, otpRepository, emailClient } = createService({
+      turnstileAllowed: false,
+    });
+
+    await expect(
+      service.resendOtp({ email: 'user@example.com', turnstileToken: 'bad' })
+    ).resolves.toEqual({
+      ok: false,
+      message: 'فشل التحقق الأمني. يرجى تحديث الصفحة والمحاولة مرة أخرى',
+    });
+
+    expect(verifyTurnstile).toHaveBeenCalledWith('bad');
+    expect(rateLimiter.checkRateLimit).not.toHaveBeenCalled();
+    expect(otpRepository.findLatestPendingOtp).not.toHaveBeenCalled();
+    expect(emailClient.sendOtpEmail).not.toHaveBeenCalled();
+  });
+
   it('rejects resend when there is no pending OTP record for the email', async () => {
     const { service } = createService({ record: null });
-    await expect(service.resendOtp({ email: 'user@example.com' })).resolves.toEqual({
+    await expect(
+      service.resendOtp({ email: 'user@example.com', turnstileToken: 'token' })
+    ).resolves.toEqual({
       ok: false,
       message: 'لا يوجد رمز تحقق نشط لهذا البريد الإلكتروني',
     });
@@ -557,7 +579,7 @@ describe('AuthService.resendOtp', () => {
 
   it('creates and sends a new OTP when a pending record exists', async () => {
     const { service, otpRepository } = createService();
-    const result = await service.resendOtp({ email: 'user@example.com' });
+    const result = await service.resendOtp({ email: 'user@example.com', turnstileToken: 'token' });
     expect(result).toEqual({ ok: true, message: 'تم إعادة إرسال رمز التحقق' });
     expect(otpRepository.createOtpRecord).toHaveBeenCalledWith({
       email: 'user@example.com',
@@ -574,9 +596,35 @@ describe('AuthService.resetPassword', () => {
     vi.clearAllMocks();
   });
 
+  it('refuses a reset before any lookup or email when Turnstile rejects the token', async () => {
+    const {
+      service,
+      verifyTurnstile,
+      rateLimiter,
+      gateway,
+      passwordResetTokenRepository,
+      emailClient,
+    } = createService({ turnstileAllowed: false });
+
+    await expect(
+      service.resetPassword({ email: 'user@example.com', turnstileToken: 'bad' })
+    ).resolves.toEqual({
+      ok: false,
+      message: 'فشل التحقق الأمني. يرجى تحديث الصفحة والمحاولة مرة أخرى',
+    });
+
+    expect(verifyTurnstile).toHaveBeenCalledWith('bad');
+    expect(rateLimiter.checkRateLimit).not.toHaveBeenCalled();
+    expect(gateway.getUserByEmail).not.toHaveBeenCalled();
+    expect(passwordResetTokenRepository.createToken).not.toHaveBeenCalled();
+    expect(emailClient.sendPasswordResetEmail).not.toHaveBeenCalled();
+  });
+
   it('rate-limits reset requests', async () => {
     const { service, rateLimiter } = createService({ rateLimitAllowed: false });
-    await expect(service.resetPassword({ email: 'user@example.com' })).resolves.toEqual({
+    await expect(
+      service.resetPassword({ email: 'user@example.com', turnstileToken: 'token' })
+    ).resolves.toEqual({
       ok: false,
       message: 'تم تجاوز الحد الأقصى للمحاولات. يرجى المحاولة لاحقاً',
     });
@@ -594,7 +642,10 @@ describe('AuthService.resetPassword', () => {
     const { service, gateway, passwordResetTokenRepository } = createService();
     vi.mocked(gateway.getUserByEmail).mockResolvedValue({ user: null });
 
-    const result = await service.resetPassword({ email: 'noone@example.com' });
+    const result = await service.resetPassword({
+      email: 'noone@example.com',
+      turnstileToken: 'token',
+    });
     expect(result).toEqual({
       ok: true,
       message: 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني',
@@ -603,7 +654,8 @@ describe('AuthService.resetPassword', () => {
   });
 
   it('creates a token and sends a password-reset email via Resend', async () => {
-    const { service, gateway, passwordResetTokenRepository, emailClient } = createService();
+    const { service, gateway, passwordResetTokenRepository, emailClient, verifyTurnstile } =
+      createService();
     vi.mocked(gateway.getUserByEmail).mockResolvedValue({
       user: { id: 'user-1', email: 'user@example.com', email_confirmed_at: null },
     });
@@ -611,8 +663,10 @@ describe('AuthService.resetPassword', () => {
     const result = await service.resetPassword({
       email: 'user@example.com',
       redirectTo: '/dashboard',
+      turnstileToken: 'token',
     });
 
+    expect(verifyTurnstile).toHaveBeenCalledWith('token');
     expect(result.ok).toBe(true);
     expect(passwordResetTokenRepository.createToken).toHaveBeenCalledWith({
       email: 'user@example.com',
@@ -636,7 +690,10 @@ describe('AuthService.resetPassword', () => {
       user: { id: 'user-1', email: 'user@example.com', email_confirmed_at: null },
     });
 
-    const result = await service.resetPassword({ email: 'user@example.com' });
+    const result = await service.resetPassword({
+      email: 'user@example.com',
+      turnstileToken: 'token',
+    });
     expect(result.ok).toBe(true);
     expect(passwordResetTokenRepository.createToken).toHaveBeenCalled();
   });
@@ -647,7 +704,7 @@ describe('AuthService.resetPassword', () => {
       user: { id: 'user-1', email: 'user@example.com', email_confirmed_at: null },
     });
 
-    await service.resetPassword({ email: '  User@Example.COM ' });
+    await service.resetPassword({ email: '  User@Example.COM ', turnstileToken: 'token' });
 
     expect(gateway.getUserByEmail).toHaveBeenCalledWith('user@example.com');
     expect(passwordResetTokenRepository.createToken).toHaveBeenCalledWith(
@@ -909,7 +966,11 @@ describe('AuthService per-IP rate limits', () => {
 
   it('blocks OTP resend when the per-IP ceiling is exceeded', async () => {
     const { service } = createService({ ipRateLimitAllowed: false });
-    const result = await service.resendOtp({ email: 'user@example.com', ipAddress: '203.0.113.7' });
+    const result = await service.resendOtp({
+      email: 'user@example.com',
+      turnstileToken: 'token',
+      ipAddress: '203.0.113.7',
+    });
     expect(result.ok).toBe(false);
   });
 
@@ -917,6 +978,7 @@ describe('AuthService per-IP rate limits', () => {
     const { service, gateway } = createService({ ipRateLimitAllowed: false });
     const result = await service.resetPassword({
       email: 'user@example.com',
+      turnstileToken: 'token',
       ipAddress: '203.0.113.7',
     });
     expect(result.ok).toBe(false);

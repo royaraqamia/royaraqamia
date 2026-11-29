@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useReducer } from 'react';
+import { Suspense, useEffect, useReducer, useState, lazy } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { CircleAlert, ArrowLeft, Clock, CircleCheckBig, CircleCheck, Loader2 } from 'lucide-react';
@@ -10,8 +10,15 @@ import { Button } from '@/frontend/ui/primitives/button';
 import { AuthCard } from '@/frontend/ui/auth/AuthCard';
 import { authLink } from '@/frontend/ui/auth/auth-links';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { OTP_EXPIRY_SECONDS, verifyOtpInitialState, verifyOtpReducer } from './verify-otp.reducer';
+
+const Turnstile = lazy(
+  tolerateChunkFailure('Turnstile', () =>
+    import('@/frontend/ui/shared/turnstile').then((m) => ({ default: m.Turnstile }))
+  )
+);
 
 const OTP_START_KEY_PREFIX = 'otp_start_';
 
@@ -24,6 +31,7 @@ function VerifyOtpForm() {
   const OTP_START_KEY = `${OTP_START_KEY_PREFIX}${email}`;
 
   const [form, dispatch] = useReducer(verifyOtpReducer, undefined, verifyOtpInitialState);
+  const [resendTurnstileToken, setResendTurnstileToken] = useState<string | null>(null);
 
   const { otp, verifying, outcome, resending, resendOutcome, countdown, resendCooldown } = form;
   const isVerified = outcome.status === 'verified';
@@ -92,7 +100,11 @@ function VerifyOtpForm() {
     event.preventDefault();
     dispatch({ type: 'resendStarted' });
     try {
-      const result = await resendOtp(email);
+      const formData = new FormData(event.currentTarget);
+      const result = await resendOtp({
+        email,
+        turnstileToken: (formData.get('cf-turnstile-response') as string) || '',
+      });
       if (!result.ok) {
         dispatch({ type: 'resendRejected', message: result.message, offline: result.offline });
         return;
@@ -217,6 +229,17 @@ function VerifyOtpForm() {
 
               <form onSubmit={handleResend} className="flex flex-col items-center gap-2">
                 <input type="hidden" name="email" value={email} />
+
+                <div className="flex w-full justify-center overflow-x-auto py-1">
+                  <Turnstile onToken={setResendTurnstileToken} />
+                </div>
+
+                <input
+                  type="hidden"
+                  name="cf-turnstile-response"
+                  value={resendTurnstileToken ?? ''}
+                />
+
                 <Button
                   type="submit"
                   variant="link"

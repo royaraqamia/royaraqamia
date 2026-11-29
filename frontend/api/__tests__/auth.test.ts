@@ -106,19 +106,48 @@ describe('auth failures know whether the request reached the server', () => {
   it('reports a resend that reached the server as success with its message', async () => {
     mockRequest.mockResolvedValue({ message: 'أُعيد الإرسال.' });
 
-    await expect(resendOtp('a@b.c')).resolves.toEqual({ ok: true, message: 'أُعيد الإرسال.' });
+    await expect(resendOtp({ email: 'a@b.c', turnstileToken: 't' })).resolves.toEqual({
+      ok: true,
+      message: 'أُعيد الإرسال.',
+    });
   });
 
   it('reports a failed resend instead of showing it as a sent code', async () => {
     mockRequest.mockRejectedValue(new MockApiError('تعذّر الاتصال بالخادم.'));
 
-    await expect(resendOtp('a@b.c')).resolves.toMatchObject({ ok: false, offline: true });
+    await expect(resendOtp({ email: 'a@b.c', turnstileToken: 't' })).resolves.toMatchObject({
+      ok: false,
+      offline: true,
+    });
   });
 
   it('keeps a password reset failure distinguishable too', async () => {
     mockRequest.mockRejectedValueOnce(new MockApiError('تعذّر الاتصال بالخادم.'));
 
-    await expect(resetPassword('a@b.c')).resolves.toMatchObject({ ok: false, offline: true });
+    await expect(resetPassword({ email: 'a@b.c', turnstileToken: 't' })).resolves.toMatchObject({
+      ok: false,
+      offline: true,
+    });
+  });
+
+  it('carries the Turnstile token to both endpoints that send mail', async () => {
+    mockRequest.mockResolvedValue({ message: 'تم.' });
+
+    await resetPassword({ email: 'a@b.c', turnstileToken: 'reset-token' });
+    expect(mockRequest).toHaveBeenCalledWith('/auth/api/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: 'a@b.c',
+        redirectTo: null,
+        turnstileToken: 'reset-token',
+      }),
+    });
+
+    await resendOtp({ email: 'a@b.c', turnstileToken: 'resend-token' });
+    expect(mockRequest).toHaveBeenCalledWith('/auth/api/resend-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'a@b.c', turnstileToken: 'resend-token' }),
+    });
   });
 
   it('keeps the password update failure distinguishable too', async () => {

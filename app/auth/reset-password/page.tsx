@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useReducer } from 'react';
+import { Suspense, useReducer, useState, lazy } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CircleAlert, CircleCheck, ArrowLeft, Loader2 } from 'lucide-react';
@@ -9,8 +9,15 @@ import { Input } from '@/frontend/ui/primitives/input';
 import { AuthCard } from '@/frontend/ui/auth/AuthCard';
 import { authLink } from '@/frontend/ui/auth/auth-links';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { authSubmitReducer, INITIAL_AUTH_SUBMIT } from '../auth-submit.reducer';
+
+const Turnstile = lazy(
+  tolerateChunkFailure('Turnstile', () =>
+    import('@/frontend/ui/shared/turnstile').then((m) => ({ default: m.Turnstile }))
+  )
+);
 
 const isSuccessMessage = (msg: string) => msg.includes('تمَّ إرسال');
 
@@ -21,13 +28,18 @@ function ResetPasswordForm() {
     authSubmitReducer,
     INITIAL_AUTH_SUBMIT
   );
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     dispatch({ type: 'submitStarted' });
     try {
       const formData = new FormData(event.currentTarget);
-      const result = await resetPassword(formData.get('email') as string, redirectTo);
+      const result = await resetPassword({
+        email: formData.get('email') as string,
+        redirectTo,
+        turnstileToken: (formData.get('cf-turnstile-response') as string) || '',
+      });
       dispatch({
         type: 'submitAnswered',
         message: result.message,
@@ -63,6 +75,12 @@ function ResetPasswordForm() {
             className="w-full h-11 px-3.5 text-sm bg-background/50 border-border/70 hover:border-border focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 transition-safe duration-200 rounded-xl placeholder:text-muted-foreground/50 disabled:opacity-60 disabled:cursor-not-allowed"
           />
         </div>
+
+        <div className="my-1 flex w-full justify-center overflow-x-auto py-1 sm:my-2">
+          <Turnstile onToken={setTurnstileToken} />
+        </div>
+
+        <input type="hidden" name="cf-turnstile-response" value={turnstileToken ?? ''} />
 
         {offline ? (
           <NeedsConnection
