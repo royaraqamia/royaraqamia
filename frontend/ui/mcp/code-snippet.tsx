@@ -51,21 +51,16 @@ export function CodeSnippet({ code, label, copyLabel = 'نسخ' }: CodeSnippetPr
 
   return (
     <div className="mt-4">
-      {label && <p className="mb-1.5 text-xs font-bold text-muted-foreground">{label}</p>}
-      <div className="relative" dir="ltr">
-        <pre
-          dir="ltr"
-          lang="en"
-          className="overflow-x-auto rounded-xl border border-border/70 bg-zinc-950 p-4 pe-14 text-left text-sm leading-relaxed text-zinc-100 font-mono dark:border-border/40"
-        >
-          <code>{text}</code>
-        </pre>
+      {/* The action is chrome, not content: a row above the scrollport cannot
+          cover a line at any offset, font size or width (issue #2029). */}
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        {label && <p className="text-xs font-bold text-muted-foreground">{label}</p>}
         <button
           type="button"
           onClick={handleCopy}
           title={status}
           aria-label={status}
-          className="focus-ring touch-target-sm absolute end-2 top-2 z-10 flex items-center justify-center rounded-lg bg-zinc-950 text-zinc-400 transition-colors duration-150 ease-out hover:bg-zinc-800 hover:text-zinc-100 active:scale-95"
+          className="focus-ring touch-target-sm ms-auto flex shrink-0 items-center justify-center rounded-lg bg-zinc-950 text-zinc-400 transition-colors duration-150 ease-out hover:bg-zinc-800 hover:text-zinc-100 active:scale-95"
         >
           {state === 'copied' ? (
             <Check aria-hidden="true" className="size-4 text-emerald-400" />
@@ -75,10 +70,17 @@ export function CodeSnippet({ code, label, copyLabel = 'نسخ' }: CodeSnippetPr
             <Copy aria-hidden="true" className="size-4" />
           )}
         </button>
-        <span aria-live="polite" className="sr-only">
-          {state === 'idle' ? '' : status}
-        </span>
       </div>
+      <pre
+        dir="ltr"
+        lang="en"
+        className="overflow-x-auto rounded-xl border border-border/70 bg-zinc-950 p-4 text-left text-sm leading-relaxed text-zinc-100 font-mono dark:border-border/40"
+      >
+        <code>{text}</code>
+      </pre>
+      <span aria-live="polite" className="sr-only">
+        {state === 'idle' ? '' : status}
+      </span>
     </div>
   );
 }
