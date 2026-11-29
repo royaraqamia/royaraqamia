@@ -12,6 +12,9 @@ export interface ChatThreadRow {
   id: string;
   kind: string;
   title: string | null;
+  /** A catalogue key; null is the general assistant. Optional for an older
+   * fixture row; the repository always projects it (#2008). */
+  specialistKey?: string | null;
   status: string;
   createdAt: string;
   lastMessageAt: string | null;
@@ -32,9 +35,14 @@ export interface ChatConversationRecord {
   id: string;
   kind: string;
   title: string | null;
+  /** The repository always projects both; optional for rows written by an
+   * older test fixture that predates the thread columns (#2008). */
+  specialistKey?: string | null;
   status: string;
   createdBy: string;
   lastMessageAt: string | null;
+  /** Null while the thread is live; set when it is put away (#2008). */
+  archivedAt?: string | null;
   createdAt: string;
 }
 
@@ -80,6 +88,8 @@ export interface ChatAttachmentRecord {
 export interface CreateConversationInput {
   kind: 'direct' | 'group' | 'agent';
   title?: string | null;
+  /** Only an agent thread carries one; null is the general assistant. */
+  specialistKey?: string | null;
   createdBy: string;
   status: 'requested' | 'active';
 }
@@ -173,6 +183,11 @@ export interface ChatRepository {
    * roster — so that thread would otherwise be invisible.
    */
   findAgentThreadId(userId: string): Promise<string | null>;
+  /**
+   * Threads already opened under one key, archived ones included: the title's
+   * counter is written once, so a restored thread never gets a second number.
+   */
+  countAssistantThreads(userId: string, specialistKey: string): Promise<number>;
   createConversation(input: CreateConversationInput): Promise<ChatConversationRecord>;
   addParticipant(input: AddParticipantInput): Promise<void>;
   /**

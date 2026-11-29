@@ -44,6 +44,7 @@ import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session
 import { createChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import { createChatAttachmentSweepRepository } from '@/backend/repositories/chat/chat-attachment-sweep-repository';
 import { ChatService, type ChatServiceDeps } from '@/backend/services/chat/chat-service';
+import { specialistByKey } from '@/backend/services/chat/specialist-catalogue';
 import {
   ChatAgentService,
   type ChatAgentServiceDeps,
@@ -162,6 +163,11 @@ export function createSupabaseChatService(
     // A request is delivered on the service role: `notifications` grants INSERT
     // to `service_role` only, and the producer is fail-safe by contract.
     notify: createAdminNotificationProducer(),
+    // A thread's title is written once from the catalogue. Resolution is this
+    // module, not a row, so a retired key still names its thread (#2008).
+    specialists: {
+      nameFor: (key) => specialistByKey(key),
+    },
     ...deps,
   });
 }

@@ -678,7 +678,9 @@ export async function startChatAssistant(headers: Headers): Promise<HttpResult> 
         return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
       }
 
-      const result = await createSupabaseChatService(supabase).startAssistant(userId);
+      // A POST opens the member's general thread; a specialist thread is
+      // created from the hub's own route (#2012), never from this one.
+      const result = await createSupabaseChatService(supabase).startAssistantThread(userId, null);
       return jsonResult(201, { success: true, ...result }, { headers: NO_STORE });
     },
     { mapError: chatFailure('تعذّر فتح المحادثة مع نور') }

@@ -184,14 +184,20 @@ cap; it seeds them with `session_replication_role = replica` and rolls the whole
 - The fixtures run with the status and pair-key triggers live, which is why this file does not seed
   with `session_replication_role = replica`.
 
-`chat_agent_thread_test.sql` (#890, ADR-0113):
+`chat_agent_thread_test.sql` (#890, #2008, ADR-0113's amendment):
 
-- The first `kind = 'agent'` conversation for a member is accepted and a second one for the same
-  `created_by` is refused with `23505`, leaving the first in place — the trigger that makes two
-  concurrent opens answer one thread.
-- A group and a direct thread by the same member, and an assistant thread for another member, are
+- The first general `kind = 'agent'` conversation for a member is accepted and a second one is
+  refused with `23505`, leaving the first in place — now the partial unique index, with the old
+  trigger and function gone.
+- Many specialist threads under one key are accepted and carry the key on the row.
+- Twenty live specialist threads fit on Free; the twenty-first is refused with `CH001` and the cap
+  in `detail`, and a second contested insert cannot slip past the per-member lock.
+- Archiving one thread drops the live count to nineteen and frees exactly one slot; restoring clears
+  the column on the same row instead of creating a second one.
+- The archived row is absent from `list_chat_threads()` while a live specialist row carries its key.
+- A group and a direct thread by the same member, and a general thread for another member, are
   unaffected.
-- The fixtures run with the trigger live; the file rolls back.
+- The fixtures run with the new trigger live; the file rolls back.
 
 `chat_participants_test.sql` (#840, ADR-0113):
 
@@ -420,9 +426,9 @@ likely to need an adjustment are the live `delete from auth.users` at the end, i
 local stack's own Auth tables make it heavier than a cascade, and the `users` UPDATE
 policy, which is the live project's and not in this migration corpus.
 
-`chat_agent_thread_test.sql` (#890) is unrun too, and it is the second file here that seeds with its
-own trigger live. If `plan(6)` and the run disagree, the second agent insert is the place to look:
-the refusal depends on the trigger seeing the row the same transaction wrote just before it.
+`chat_agent_thread_test.sql` (#890, #2008) is unrun too, and it seeds with the cap trigger live. If
+`plan(26)` and the run disagree, look first at the `try_thread` helper's stacked diagnostics — the
+`CH001` assertions compare `state:detail` — and at the two role switches around the list read.
 
 `permissive_select_policies_test.sql` (#1188) is in the same position: no Docker on the writing
 machine, so the catalog counts and the read matrix are unrun. The expressions it asserts are the two

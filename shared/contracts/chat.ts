@@ -378,6 +378,12 @@ export interface ChatConversationSummary {
   kind: ChatConversationKind;
   status: ChatConversationStatus;
   title: string;
+  /**
+   * The catalogue key of a specialist thread; null is the general assistant.
+   * Optional because a row cached before the fleet existed has no field; the
+   * list read always sends it (#2008).
+   */
+  specialistKey?: string | null;
   counterpart: ChatPeer | null;
   /** The caller's own membership: a request waiting for them, or accepted. */
   myStatus: ChatParticipantStatus;
@@ -401,6 +407,8 @@ export interface ChatConversationSummary {
 }
 
 export interface ChatThread extends ChatConversationSummary {
+  /** Null while the thread is live; set when it was put away (#2008). */
+  archivedAt?: string | null;
   participants: ChatParticipant[];
   /** The caller's own row: what the composer and the receipts read. */
   me: ChatParticipant | null;
@@ -818,6 +826,7 @@ export const ChatConversationSummarySchema = z.object({
   kind: z.enum(['direct', 'group', 'agent']),
   status: z.enum(['requested', 'active', 'declined', 'archived']),
   title: z.string(),
+  specialistKey: z.string().nullable().optional(),
   counterpart: ChatPeerSchema.nullable(),
   myStatus: z.enum(['requested', 'invited', 'active', 'declined', 'left']),
   lastMessage: z
@@ -835,6 +844,7 @@ export const ChatConversationSummarySchema = z.object({
 });
 
 export const ChatThreadSchema = ChatConversationSummarySchema.extend({
+  archivedAt: z.string().nullable().optional(),
   participants: z.array(ChatParticipantSchema),
   me: ChatParticipantSchema.nullable(),
   blockedByMe: z.boolean(),
@@ -956,7 +966,9 @@ export function chatTitle(input: {
   title: string | null;
   counterpart: ChatPeer | null;
 }): string {
-  if (input.kind === 'agent') return 'نور';
+  // A specialist thread's title is written by the service (ADR-0113's
+  // amendment); only the general thread, which carries no title, is «نور».
+  if (input.kind === 'agent') return input.title ?? 'نور';
   if (input.kind === 'group') return input.title ?? 'مجموعة';
   return input.counterpart?.name ?? input.counterpart?.username ?? 'محادثة';
 }

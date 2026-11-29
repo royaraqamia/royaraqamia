@@ -1,4 +1,5 @@
 import {
+  AgentThreadCapError,
   AgentThreadExistsError,
   ChatThreadFullError,
   DirectThreadExistsError,
@@ -34,6 +35,10 @@ import {
   type ChatAttachmentsServerCopyStrings,
 } from '@/backend/services/chat/chat-attachments-copy';
 import { formatAttachmentSize } from '@/shared/format-attachment-size';
+import {
+  assistantThreadTitle,
+  SPECIALIST_THREAD_FALLBACK_NAME,
+} from '@/backend/services/chat/assistant-thread-title';
 
 /**
  * A refusal the surface can act on. `status` is the HTTP status the controller
@@ -73,6 +78,14 @@ export interface ChatServiceDeps {
      * connections, and a stranger's thread never lends one.
      */
     listForMessages(userId: string, messageIds: string[]): Promise<ChatAgentAction[]>;
+  };
+  /**
+   * The catalogue's name lookup, used once when a specialist thread's title is
+   * written. The full catalogue arrives with #2010; a retired key resolves
+   * here too (ADR-0232 decision 7), so an old thread keeps its name.
+   */
+  specialists?: {
+    nameFor(key: string): { nameAr: string; retired: boolean } | null;
   };
   /**
    * In-app notification producer (the request stage, ADR-0113). Wired to the
@@ -222,6 +235,7 @@ export class ChatService {
             title: row.title,
             counterpart,
           }),
+          specialistKey: row.specialistKey,
           counterpart,
           myStatus: row.myStatus as ChatParticipantStatus,
           lastMessage: row.lastMessageCreatedAt
@@ -291,6 +305,7 @@ export class ChatService {
 
     return {
       ...summary,
+      archivedAt: conversation.archivedAt,
       participants: roster,
       me: roster.find((participant) => participant.userId === userId) ?? null,
       blockedByMe,
@@ -443,29 +458,44 @@ export class ChatService {
   }
 
   /**
-   * The assistant's thread: one per member, created on first open (ADR-0113).
-   * It carries no title — `chatTitle` names it — and the member is its only
-   * participant, which is what makes the model's rows unambiguous: every
-   * `sender_kind = 'agent'` line in this thread was written by the server.
+   * Opens an assistant thread for the member (ADR-0113's amendment, #2008).
+   * A null key is the general assistant: one per member, created on first
+   * open, with no title of its own (`chatTitle` names it «نور»). Two opens can
+   * race and the partial unique index decides which one creates the row: the
+   * loser gets `23505`, reported as `AgentThreadExistsError`, and answers with
+   * the winner's thread — read by creator, because the roster join would hide
+   * a conversation whose participant row the winner has not written yet.
    *
-   * Two opens can race, and the trigger on `chat_conversations` decides which
-   * one creates the row: the loser is refused with `23505`, which the repository
-   * reports as `AgentThreadExistsError`. That thread is the answer, so the loser
-   * reads it by creator — the roster join would hide a conversation whose
-   * participant row the winner has not written yet — and ensures its own roster
-   * row rather than inserting a second one (#890).
+   * A specialist key is a different thing: many threads may share it, each
+   * titled once from the catalogue name plus a counter. The database's cap
+   * refusal carries the plan's number, which becomes a sentence the surface
+   * can answer with instead of a generic failure.
    */
-  async startAssistant(userId: string): Promise<{ conversationId: string }> {
-    const existing = await this.repo.findAgentThreadId(userId);
-    if (existing) {
-      await this.repo.ensureOwnerParticipant(existing, userId);
-      return { conversationId: existing };
+  async startAssistantThread(
+    userId: string,
+    specialistKey: string | null
+  ): Promise<{ conversationId: string }> {
+    if (!specialistKey) {
+      const existing = await this.repo.findAgentThreadId(userId);
+      if (existing) {
+        await this.repo.ensureOwnerParticipant(existing, userId);
+        return { conversationId: existing };
+      }
+    }
+
+    let title: string | null = null;
+    if (specialistKey) {
+      const entry = this.deps.specialists?.nameFor(specialistKey);
+      const ordinal = (await this.repo.countAssistantThreads(userId, specialistKey)) + 1;
+      title = assistantThreadTitle(entry?.nameAr ?? SPECIALIST_THREAD_FALLBACK_NAME, ordinal);
     }
 
     try {
       const conversation = await this.repo.createConversation({
         kind: 'agent',
         createdBy: userId,
+        specialistKey,
+        title,
         status: 'active',
       });
 
@@ -478,16 +508,23 @@ export class ChatService {
 
       return { conversationId: conversation.id };
     } catch (error) {
-      if (!(error instanceof AgentThreadExistsError)) throw error;
+      if (error instanceof AgentThreadExistsError && !specialistKey) {
+        const winner = await this.repo.findAgentThreadId(userId);
+        // The winner's row was committed before the index saw it, so this is
+        // unreachable unless it has since been deleted; report rather than
+        // invent a thread the caller cannot read.
+        if (!winner) throw error;
 
-      const winner = await this.repo.findAgentThreadId(userId);
-      // The winner's row was committed before the trigger saw it, so this is
-      // unreachable unless it has since been deleted; report rather than invent
-      // a thread the caller cannot read.
-      if (!winner) throw error;
-
-      await this.repo.ensureOwnerParticipant(winner, userId);
-      return { conversationId: winner };
+        await this.repo.ensureOwnerParticipant(winner, userId);
+        return { conversationId: winner };
+      }
+      if (error instanceof AgentThreadCapError) {
+        throw new ChatError(
+          409,
+          `بلغت المحادثات الحد الأقصى (${error.cap}). أرشف محادثة لتحرير مساحة.`
+        );
+      }
+      throw error;
     }
   }
 

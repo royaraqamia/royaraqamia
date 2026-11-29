@@ -52,11 +52,17 @@ describe('chatTitle', () => {
     expect(chatTitle({ kind: 'direct', title: null, counterpart: null })).toBe('محادثة');
   });
 
-  it('draws a group by its name and the assistant by its own label', () => {
+  it('draws a group by its name and the general assistant by its own label', () => {
     expect(chatTitle({ kind: 'group', title: 'فريق التصميم', counterpart: null })).toBe(
       'فريق التصميم'
     );
     expect(chatTitle({ kind: 'agent', title: null, counterpart: null })).toBe('نور');
+  });
+
+  it('draws a specialist thread by the title the service wrote once', () => {
+    expect(chatTitle({ kind: 'agent', title: 'طبيب أسنان — 2', counterpart: null })).toBe(
+      'طبيب أسنان — 2'
+    );
   });
 });
 

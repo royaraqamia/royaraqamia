@@ -55,7 +55,7 @@ export interface AgentTaskRunnerDeps {
   /** The member's session, minted for the run and released afterwards. */
   openSession(userId: string): Promise<AgentTurnSession | null>;
   /** The member's own client, for the assistant thread the digest lives in. */
-  chats(supabase: SupabaseClient<Database>): Pick<ChatService, 'startAssistant'>;
+  chats(supabase: SupabaseClient<Database>): Pick<ChatService, 'startAssistantThread'>;
   /** The assistant, over the same session, so every read runs under RLS. */
   agent(supabase: SupabaseClient<Database>): Pick<ChatAgentService, 'scheduledRun' | 'say'>;
   /**
@@ -227,7 +227,7 @@ export class AgentTaskRunnerService {
     try {
       const chats = this.deps.chats(session.supabase);
       const agent = this.deps.agent(session.supabase);
-      const { conversationId } = await chats.startAssistant(task.userId);
+      const { conversationId } = await chats.startAssistantThread(task.userId, null);
 
       // A reminder is a run with no tools (ADR-0184 decision 8): the member's
       // own sentence is delivered verbatim, so the provider being down cannot
@@ -363,7 +363,7 @@ export class AgentTaskRunnerService {
   ): Promise<void> {
     try {
       const chats = this.deps.chats(session.supabase);
-      const { conversationId } = await chats.startAssistant(task.userId);
+      const { conversationId } = await chats.startAssistantThread(task.userId, null);
       await this.deps.agent(session.supabase).say(conversationId, body);
     } catch (error) {
       logger.warn('Scheduled task failure notice could not be written', {

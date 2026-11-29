@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ChatService, ChatError, type ChatServiceDeps } from '@/backend/services/chat/chat-service';
-import { AgentThreadExistsError, ChatThreadFullError } from '@/backend/shared/domain/chat';
+import {
+  AgentThreadCapError,
+  AgentThreadExistsError,
+  ChatThreadFullError,
+} from '@/backend/shared/domain/chat';
 import type { ChatRepository } from '@/backend/repositories/chat/chat-repository';
 import copy from '@/shared/copy/chat-attachments.json';
 import type { MemberProfile } from '@/shared/contracts/users';
@@ -31,6 +35,7 @@ function makeRepository(
     findDirectPeer: vi.fn(async () => null),
     findThreadIdByDirectKey: vi.fn(async () => null),
     findAgentThreadId: vi.fn(async () => null),
+    countAssistantThreads: vi.fn(async () => 0),
     createConversation: vi.fn(async () => ({
       id: 'c-1',
       kind: 'direct',
@@ -254,7 +259,7 @@ describe('ChatService.startDirect', () => {
   });
 });
 
-describe('ChatService.startAssistant', () => {
+describe('ChatService.startAssistantThread', () => {
   const agentRow = {
     id: 'a-1',
     kind: 'agent',
@@ -265,26 +270,32 @@ describe('ChatService.startAssistant', () => {
     createdAt: '2026-11-01T10:00:00.000Z',
   };
 
-  it('answers the member’s thread without opening a second one', async () => {
+  it('answers the member’s general thread without opening a second one', async () => {
     const { repository, service } = makeRepository({
       findAgentThreadId: vi.fn(async () => 'a-existing'),
     });
 
-    await expect(service.startAssistant(me)).resolves.toEqual({ conversationId: 'a-existing' });
+    await expect(service.startAssistantThread(me, null)).resolves.toEqual({
+      conversationId: 'a-existing',
+    });
     expect(repository.createConversation).not.toHaveBeenCalled();
     expect(repository.ensureOwnerParticipant).toHaveBeenCalledWith('a-existing', me);
   });
 
-  it('opens the thread on the first visit, with the member as its owner', async () => {
+  it('opens the general thread on the first visit, with the member as its owner', async () => {
     const { repository, service } = makeRepository({
       createConversation: vi.fn(async () => agentRow),
     });
 
-    await expect(service.startAssistant(me)).resolves.toEqual({ conversationId: 'a-1' });
+    await expect(service.startAssistantThread(me, null)).resolves.toEqual({
+      conversationId: 'a-1',
+    });
 
     expect(repository.createConversation).toHaveBeenCalledWith({
       kind: 'agent',
       createdBy: me,
+      specialistKey: null,
+      title: null,
       status: 'active',
     });
     expect(repository.addParticipant).toHaveBeenCalledWith({
@@ -296,7 +307,7 @@ describe('ChatService.startAssistant', () => {
     expect(repository.ensureOwnerParticipant).not.toHaveBeenCalled();
   });
 
-  it('answers the thread a concurrent open created, and ensures its own roster row', async () => {
+  it('answers the general thread a concurrent open created, and ensures its own roster row', async () => {
     const { repository, service } = makeRepository({
       findAgentThreadId: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce('a-winner'),
       createConversation: vi.fn(async () => {
@@ -304,7 +315,9 @@ describe('ChatService.startAssistant', () => {
       }),
     });
 
-    await expect(service.startAssistant(me)).resolves.toEqual({ conversationId: 'a-winner' });
+    await expect(service.startAssistantThread(me, null)).resolves.toEqual({
+      conversationId: 'a-winner',
+    });
     expect(repository.ensureOwnerParticipant).toHaveBeenCalledWith('a-winner', me);
     expect(repository.addParticipant).not.toHaveBeenCalled();
   });
@@ -317,8 +330,65 @@ describe('ChatService.startAssistant', () => {
       }),
     });
 
-    await expect(service.startAssistant(me)).rejects.toBe(failure);
+    await expect(service.startAssistantThread(me, null)).rejects.toBe(failure);
     expect(repository.ensureOwnerParticipant).not.toHaveBeenCalled();
+  });
+
+  it('titles the first specialist thread from the catalogue name', async () => {
+    const { repository, service } = makeRepository(
+      { createConversation: vi.fn(async () => agentRow) },
+      { specialists: { nameFor: () => ({ nameAr: 'طبيب أسنان', retired: false }) } }
+    );
+
+    await expect(service.startAssistantThread(me, 'dentist')).resolves.toEqual({
+      conversationId: 'a-1',
+    });
+    expect(repository.createConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ specialistKey: 'dentist', title: 'طبيب أسنان' })
+    );
+  });
+
+  it('counts a retired entry as a name and numbers the next thread with ASCII digits', async () => {
+    const { repository, service } = makeRepository(
+      {
+        countAssistantThreads: vi.fn(async () => 1),
+        createConversation: vi.fn(async () => agentRow),
+      },
+      { specialists: { nameFor: () => ({ nameAr: 'طبيب أسنان', retired: true }) } }
+    );
+
+    await service.startAssistantThread(me, 'dentist');
+    expect(repository.createConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'طبيب أسنان — 2' })
+    );
+  });
+
+  it('names a thread with no catalogue entry and keeps the title inside 80 characters', async () => {
+    const { repository, service } = makeRepository(
+      {
+        countAssistantThreads: vi.fn(async () => 1000),
+        createConversation: vi.fn(async () => agentRow),
+      },
+      { specialists: { nameFor: () => ({ nameAr: 'مختص'.repeat(40), retired: false }) } }
+    );
+
+    await service.startAssistantThread(me, 'unknown');
+    const title = vi.mocked(repository.createConversation).mock.calls[0]?.[0].title ?? '';
+    expect(Array.from(title).length).toBeLessThanOrEqual(80);
+    expect(title).toMatch(/[0-9]$/);
+  });
+
+  it('answers a full plan with the cap in the refusal sentence', async () => {
+    const { service } = makeRepository({
+      createConversation: vi.fn(async () => {
+        throw new AgentThreadCapError(20);
+      }),
+    });
+
+    await expect(service.startAssistantThread(me, 'dentist')).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining('20'),
+    });
   });
 });
 

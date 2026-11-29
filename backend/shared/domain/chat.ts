@@ -28,14 +28,29 @@ export class DirectThreadExistsError extends Error {
 }
 
 /**
- * Raised when the `chat_conversations` trigger refuses a second assistant
- * thread for one member (#890). Like `DirectThreadExistsError`, it is an
- * outcome the service answers with the thread that already exists.
+ * Raised when the partial `chat_agent_general_thread_idx` refuses a second
+ * general assistant thread for one member (#890, #2008). Like
+ * `DirectThreadExistsError`, it is an outcome the service answers with the
+ * thread that already exists. A specialist thread has no such index and can
+ * be opened more than once.
  */
 export class AgentThreadExistsError extends Error {
   constructor() {
     super('an assistant thread already exists for this member');
     this.name = 'AgentThreadExistsError';
+  }
+}
+
+/**
+ * Raised by `private.enforce_chat_agent_thread_cap` when a member's live
+ * specialist threads reach the plan's ceiling. The database puts the cap in
+ * the error's `detail`, so the refusal is a state the surface can name with
+ * the number rather than a generic failure.
+ */
+export class AgentThreadCapError extends Error {
+  constructor(readonly cap: number) {
+    super(`the member already holds the plan's maximum of ${cap} assistant threads`);
+    this.name = 'AgentThreadCapError';
   }
 }
 
