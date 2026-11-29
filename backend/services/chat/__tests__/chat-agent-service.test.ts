@@ -34,7 +34,12 @@ import {
   productionRouting,
   queryVectorOf,
 } from '@/backend/services/chat/__tests__/support/app-tool-fixtures';
-import { DOCUMENT_PAGES_MAX } from '@/backend/services/chat/document-text';
+import {
+  DOCUMENT_PAGES_MAX,
+  DOCUMENT_READS_MAX,
+  DOCUMENT_READS_WAITERS_MAX,
+  withDocumentSlot,
+} from '@/backend/services/chat/document-text';
 import type { ChatService } from '@/backend/services/chat/chat-service';
 import { UsageLimitReachedError } from '@/backend/services/plans/usage-service';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
@@ -46,6 +51,7 @@ import {
   type ChatMessage,
 } from '@/shared/contracts/chat';
 import { behaviourLines } from '@/shared/contracts/agent-behaviour.mjs';
+import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
 import type { ScreenContext } from '@/shared/contracts/screen-context';
 import { pdfDocument, scannedPdf } from './document-fixtures';
 
@@ -274,6 +280,14 @@ async function collect(events: AsyncGenerator<ChatAgentEvent>) {
   const received: ChatAgentEvent[] = [];
   for await (const event of events) received.push(event);
   return received;
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 describe('trimHistory', () => {
@@ -884,6 +898,56 @@ describe('the assistant turn', () => {
     });
     expect(agent.settleTurn).toHaveBeenCalledWith('turn-1');
     expect(events.at(-1)?.type).toBe('done');
+  });
+
+  it('refuses a document when the reader is full, without downloading its bytes', async () => {
+    // Fill the reader and its queue before the turn arrives (#1989): the fourth
+    // document is refused at once, so the turn never holds a file it cannot read.
+    const gates: Array<() => void> = [];
+    const held: Array<Promise<string>> = [];
+    for (let index = 0; index < DOCUMENT_READS_MAX; index += 1) {
+      const gate = deferred();
+      gates.push(gate.resolve);
+      held.push(
+        withDocumentSlot(async () => {
+          await gate.promise;
+          return `reading-${index}`;
+        }, Date.now() + 60_000)
+      );
+    }
+    for (let index = 0; index < DOCUMENT_READS_WAITERS_MAX; index += 1) {
+      held.push(withDocumentSlot(async () => `waiting-${index}`, Date.now() + 60_000));
+    }
+
+    try {
+      const download = vi.fn(async () => pdfDocument(['Invoice total 120.00']));
+      const { service, release } = makeService({
+        client: scriptedClient([textStream('unreachable')]),
+        attachments: { download, upload: vi.fn(async () => true) },
+      });
+
+      const failure = await collect(
+        service.turn('user-1', 'conversation-1', 'كم الإجمالي؟', TURN_CONTEXT, [
+          {
+            storagePath: 'conversation-1/docs/invoice.pdf',
+            fileName: 'invoice.pdf',
+            mimeType: 'application/pdf',
+            byteSize: 40,
+          },
+        ])
+      ).then(
+        () => null,
+        (error: { status?: number; message?: string }) => error
+      );
+
+      expect(failure?.status).toBe(422);
+      expect(failure?.message).toBe(FAILURE_SENTENCES.attachmentRead);
+      expect(download).not.toHaveBeenCalled();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const releaseGate of gates) releaseGate();
+      await Promise.all(held);
+    }
   });
 
   it('answers a scanned document with a sentence, calls no model, and gives the count back', async () => {
