@@ -2,11 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AgentTaskScheduleSchema,
+  MemberClockSchema,
   MemberTimeZoneSchema,
   isSupportedTimeZone,
   nextRunAt,
   parseAgentTaskSchedule,
+  reminderMoment,
 } from '@/shared/contracts/agent-tasks';
+import {
+  formatMemberClock,
+  formatReminderDay,
+  formatReminderDelay,
+} from '@/shared/contracts/reminder-copy';
 import { damascusDateKey, dateKeyIn } from '@/shared/time';
 
 /**
@@ -134,6 +141,102 @@ describe('nextRunAt, in the member zone', () => {
   it('answers null for a date that never occurs, and for an unknown zone', () => {
     expect(nextRunAt('0 0 31 2 *', 'Asia/Riyadh', new Date('2026-01-01T00:00:00Z'))).toBeNull();
     expect(nextRunAt('0 6 * * *', 'Damascus', new Date('2026-01-01T00:00:00Z'))).toBeNull();
+  });
+});
+
+describe('a reminder names its moment in the member zone (#1445)', () => {
+  it('adds a delay on the server, never by guessing an offset', () => {
+    const moment = reminderMoment(
+      { afterMinutes: 120 },
+      'Asia/Riyadh',
+      new Date('2026-11-27T12:00:00Z')
+    );
+
+    expect(moment?.at.toISOString()).toBe('2026-11-27T14:00:00.000Z');
+    expect(moment?.clock).toBe('17:00');
+    expect(moment?.day).toBe('2026-11-27');
+    expect(moment?.dayOffset).toBe(0);
+  });
+
+  it('reads a wall clock today when it has not passed', () => {
+    const moment = reminderMoment({ at: '18:00' }, 'Asia/Riyadh', new Date('2026-11-27T12:00:00Z'));
+
+    expect(moment?.at.toISOString()).toBe('2026-11-27T15:00:00.000Z');
+    expect(moment?.clock).toBe('18:00');
+    expect(moment?.dayOffset).toBe(0);
+  });
+
+  it('rolls an unnamed day to tomorrow when the clock has passed', () => {
+    // 19:00 in Riyadh; "الساعة 6" means the next 18:00, not a time in the past.
+    const moment = reminderMoment({ at: '18:00' }, 'Asia/Riyadh', new Date('2026-11-27T16:00:00Z'));
+
+    expect(moment?.at.toISOString()).toBe('2026-11-28T15:00:00.000Z');
+    expect(moment?.dayOffset).toBe(1);
+  });
+
+  it('keeps the wall-clock time across a spring-forward', () => {
+    // 06:00 in Berlin is 05:00 UTC in winter and 04:00 UTC once CEST begins;
+    // the reminder named tomorrow's 06:00, so it fires at tomorrow's 06:00.
+    const moment = reminderMoment(
+      { at: '06:00', dayOffset: 1 },
+      'Europe/Berlin',
+      new Date('2026-03-28T12:00:00Z')
+    );
+
+    expect(moment?.at.toISOString()).toBe('2026-03-29T04:00:00.000Z');
+    expect(moment?.clock).toBe('06:00');
+    expect(moment?.day).toBe('2026-03-29');
+  });
+
+  it('refuses a named day whose time is already past', () => {
+    // Explicit day 0 at 18:00, asked at 19:00: the member named a past moment,
+    // and moving it silently is how a reminder lands on another day.
+    expect(
+      reminderMoment({ at: '18:00', dayOffset: 0 }, 'Asia/Riyadh', new Date('2026-11-27T16:00:00Z'))
+    ).toBeNull();
+  });
+
+  it('refuses an hour the zone skips, and an impossible request', () => {
+    // Berlin removes 02:00-03:00 on 29 March 2026.
+    expect(
+      reminderMoment(
+        { at: '02:30', dayOffset: 1 },
+        'Europe/Berlin',
+        new Date('2026-03-28T12:00:00Z')
+      )
+    ).toBeNull();
+    expect(reminderMoment({ afterMinutes: 0 }, 'Asia/Riyadh')).toBeNull();
+    expect(reminderMoment({ at: '25:00' }, 'Asia/Riyadh')).toBeNull();
+    expect(reminderMoment({ at: '18:00' }, 'Damascus')).toBeNull();
+  });
+
+  it('is the clock schema the reminder creation path shares', () => {
+    expect(MemberClockSchema.safeParse('18:00').success).toBe(true);
+    expect(MemberClockSchema.safeParse('6:00 pm').success).toBe(false);
+  });
+});
+
+describe('the reminder copy reads in the member’s own frame', () => {
+  it('draws the wall clock as Arabic 12-hour time with ASCII digits', () => {
+    expect(formatMemberClock('18:00')).toBe('6:00 م');
+    expect(formatMemberClock('06:05')).toBe('6:05 ص');
+    expect(formatMemberClock('00:30')).toBe('12:30 ص');
+    expect(formatMemberClock('12:00')).toBe('12:00 م');
+  });
+
+  it('names a delay with the Arabic dual and plural', () => {
+    expect(formatReminderDelay(120)).toBe('ساعتين');
+    expect(formatReminderDelay(90)).toBe('ساعة و30 دقيقة');
+    expect(formatReminderDelay(45)).toBe('45 دقيقة');
+    expect(formatReminderDelay(60)).toBe('ساعة');
+    expect(formatReminderDelay(180)).toBe('3 ساعات');
+  });
+
+  it('names the day only when it is not today', () => {
+    expect(formatReminderDay(0)).toBe('');
+    expect(formatReminderDay(1)).toBe('غداً ');
+    expect(formatReminderDay(2)).toBe('بعد يومين ');
+    expect(formatReminderDay(3)).toBe('بعد 3 أيام ');
   });
 });
 

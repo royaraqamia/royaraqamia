@@ -27,6 +27,7 @@ import type { createDefaultChatReportsAdminService } from '@/backend/config/chat
 import type { createUsageService, createPlanGate } from '@/backend/config/plans';
 import type { createNotesService } from '@/backend/config/notes';
 import type { createAgentMemoryFor } from '@/backend/config/agent-memory';
+import type { createSupabaseAgentTaskRepository } from '@/backend/repositories/agent/agent-task-repository';
 import type { createNewsPreferencesServiceFor, createNewsServiceFor } from '@/backend/config/news';
 import type { createRatesService } from '@/backend/config/rates';
 import type { createScanHistoryService } from '@/backend/config/scan-history';
@@ -122,6 +123,10 @@ export interface ChatAgentToolsDeps {
   };
   memory: {
     createFor: typeof createAgentMemoryFor;
+  };
+  /** The member's own scheduled rows (ADR-0184, #1445). */
+  tasks: {
+    createRepository: typeof createSupabaseAgentTaskRepository;
   };
   news: {
     createServiceFor: typeof createNewsServiceFor;

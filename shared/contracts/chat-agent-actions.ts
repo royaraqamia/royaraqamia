@@ -8,6 +8,12 @@
 
 import { z } from 'zod';
 
+import {
+  formatMemberClock,
+  formatReminderDay,
+  formatReminderDelay,
+} from '@/shared/contracts/reminder-copy';
+
 export const CHAT_AGENT_ACTION_STATUSES = [
   'proposed',
   'confirmed',
@@ -175,6 +181,9 @@ export const CHAT_AGENT_TOOL_NAMES = [
   // What the member asks to be remembered (ADR-0182 decision 2): a card until
   // they grant it, and the card is the consent decision 5 wants.
   'remember',
+  // A scheduled reminder (ADR-0184 decision 8, #1445): the member's own
+  // sentence at the time they chose, in the thread and on the phone.
+  'create_reminder',
   'list_specialists',
   'load_specialist',
   // The web the assistant may read (ADR-0206). Declared only when the
@@ -397,6 +406,11 @@ export const CHAT_AGENT_TOOLS: Record<ChatAgentToolName, ChatAgentToolInfo> = {
     kind: 'write',
     label: 'حفظ ما أوصيت به',
     activity: 'تحفظ ما أوصيت به',
+  },
+  create_reminder: {
+    kind: 'write',
+    label: 'جدولة تذكير',
+    activity: 'تجدول تذكيراً',
   },
   list_specialists: {
     kind: 'read',
@@ -675,6 +689,21 @@ export function chatAgentActionSentence(
       // yes, which is the whole point of a write that is a proposal.
       const fact = text(values.text);
       return fact ? `${label} — «${fact.slice(0, 60)}»` : label;
+    }
+    case 'create_reminder': {
+      // The sentence and the time the member named, not a UTC instant: the card
+      // is what they confirm. The resolved wall-clock line arrives after the
+      // confirm, when the tool's own answer names it (ADR-0184, #1445).
+      const body = text(values.text);
+      const at = text(values.at);
+      const delay = Number(values.after_minutes);
+      const day = Number(values.day_offset ?? 0);
+      const when = at
+        ? `${formatReminderDay(Number.isFinite(day) ? day : 0)}الساعة ${formatMemberClock(at)}`
+        : values.after_minutes !== undefined && Number.isFinite(delay)
+          ? `بعد ${formatReminderDelay(delay)}`
+          : '';
+      return [label, body && `«${body.slice(0, 60)}»`, when].filter(Boolean).join(' — ');
     }
     case 'create_link': {
       const url = text(values.url);

@@ -275,8 +275,14 @@ export class ChatAgentActionService {
       return this.settle(conversationId, claimed, 'failed', { error: outcome.error });
     }
 
+    // A card is written before its tool runs, so a value the server only
+    // resolves at execution — the instant a reminder fires, in the member's own
+    // zone — is carried back here and drawn as the confirming line (#1445).
+    const confirmation = tool.confirmation?.(outcome.result) ?? null;
+
     return this.settle(conversationId, claimed, 'applied', {
       result: (outcome.result ?? null) as Record<string, unknown> | null,
+      ...(confirmation ? { confirmation } : {}),
     });
   }
 

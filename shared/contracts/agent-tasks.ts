@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { DAMASCUS_TIME_ZONE } from '@/shared/time';
+import { DAMASCUS_TIME_ZONE, dateKeyIn } from '@/shared/time';
 
 /**
  * When a scheduled run happens, in whose clock, and how a task says so
@@ -416,6 +416,103 @@ function nextCronOccurrence(cron: CronExpression, timeZone: string, after: Date)
   }
 
   return null;
+}
+
+// ============================================================================
+// A reminder's moment
+// ============================================================================
+
+/** The clock a reminder is named in: `HH:MM`, 24-hour, in the member's zone. */
+export const MemberClockSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'الوقت بصيغة HH:mm');
+
+export interface ReminderMoment {
+  /** The UTC instant the reminder fires. */
+  at: Date;
+  /** The wall clock in the member's zone, `HH:MM`. */
+  clock: string;
+  /** The calendar day in the member's zone, `YYYY-MM-DD`. */
+  day: string;
+  /** Whole days from the member's today: 0 today, 1 tomorrow. */
+  dayOffset: number;
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function dayNumber(date: CalendarDate): number {
+  return Math.floor(Date.UTC(date.year, date.month - 1, date.day) / 86_400_000);
+}
+
+/**
+ * The instant a member's reminder request names, in their own zone.
+ *
+ * Two shapes, matching how a person asks:
+ *
+ * - `afterMinutes` is a delay, so the server does the addition and no offset is
+ *   ever guessed ("بعد ساعتين").
+ * - `at` is a wall clock (`18:00`). Without `dayOffset` it is the next time that
+ *   clock reads, today or tomorrow, which is what "الساعة 6" means at 20:00.
+ *   With `dayOffset` it is that day (1 is tomorrow), and a time already past is
+ *   refused rather than silently moved.
+ *
+ * The instant comes from `instantFromWallClock`, so a spring-forward hour that
+ * never happens is null and a fall-back hour is one of its two readings —
+ * never a fixed offset that lands an hour off (ADR-0184, decision 10).
+ */
+export function reminderMoment(
+  input: { afterMinutes?: number; at?: string; dayOffset?: number },
+  timeZone: string,
+  now: Date = new Date()
+): ReminderMoment | null {
+  if (!isSupportedTimeZone(timeZone) || !Number.isFinite(now.getTime())) return null;
+
+  const today: CalendarDate = wallClockAt(now.getTime(), timeZone);
+  let at: number;
+  let wall: WallClock;
+  let dayOffset: number;
+
+  if (input.afterMinutes !== undefined) {
+    const minutes = input.afterMinutes;
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 7 * 24 * 60) return null;
+    at = now.getTime() + minutes * 60_000;
+    wall = wallClockAt(at, timeZone);
+    dayOffset = dayNumber(wall) - dayNumber(today);
+  } else if (input.at !== undefined && MemberClockSchema.safeParse(input.at).success) {
+    const [hour, minute] = input.at.split(':').map(Number) as [number, number];
+    const explicit = input.dayOffset;
+    if (explicit !== undefined && (!Number.isInteger(explicit) || explicit < 0 || explicit > 7)) {
+      return null;
+    }
+
+    // Without a day, the clock means the next time it reads; with one, the
+    // member named a particular day and a time already past is their mistake
+    // to hear rather than one to move.
+    const offset = explicit ?? 0;
+    let date = addDays({ year: today.year, month: today.month, day: today.day }, offset);
+    let instant = instantFromWallClock({ ...date, hour, minute }, timeZone);
+
+    if (explicit === undefined && instant !== null && instant <= now.getTime()) {
+      date = addDays(date, 1);
+      instant = instantFromWallClock({ ...date, hour, minute }, timeZone);
+    }
+
+    if (instant === null || instant <= now.getTime()) return null;
+    at = instant;
+    wall = { ...date, hour, minute };
+    dayOffset = dayNumber(date) - dayNumber(today);
+  } else {
+    return null;
+  }
+
+  return {
+    at: new Date(at),
+    clock: `${pad2(wall.hour)}:${pad2(wall.minute)}`,
+    day: dateKeyIn(new Date(at), timeZone),
+    dayOffset,
+  };
 }
 
 /**

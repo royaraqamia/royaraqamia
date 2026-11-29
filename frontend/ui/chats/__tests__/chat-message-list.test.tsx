@@ -137,6 +137,22 @@ describe('ChatMessageList', () => {
     expect(screen.getByText('إدارة')).toBeInTheDocument();
   });
 
+  it('draws the line a write resolved after its tap (#1445)', () => {
+    const line = message({ id: 'm-1', senderKind: 'agent', body: 'تذكير' });
+    const action: ChatAgentAction = {
+      ...appliedAction('create_reminder'),
+      args: { text: 'اشرب الماء.', at: '18:00' },
+      result: {
+        result: { time: '6:00 م', day_offset: 0 },
+        confirmation: 'سأذكّرك الساعة 6:00 م بتوقيتك المحلي.',
+      },
+    };
+
+    render(list([line], { actions: [action] }));
+
+    expect(screen.getByText('سأذكّرك الساعة 6:00 م بتوقيتك المحلي.')).toBeInTheDocument();
+  });
+
   it('offers «اسمح دائماً» on an applied tier-1 card and grants it in one tap', async () => {
     const line = message({ id: 'm-1', senderKind: 'agent', body: 'تسجيل مصروف' });
     const action = appliedAction('record_expense');

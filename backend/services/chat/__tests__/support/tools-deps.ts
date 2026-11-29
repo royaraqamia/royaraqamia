@@ -35,6 +35,7 @@ export function toolsDepsFor(overrides: GroupOverrides = {}): ChatAgentToolsDeps
     plans: { createUsageService: unwired, createPlanGate: unwired },
     notes: { createService: unwired },
     memory: { createFor: unwired },
+    tasks: { createRepository: unwired },
     news: { createServiceFor: unwired, createPreferencesServiceFor: unwired },
     rates: { createService: unwired },
     scanHistory: { createService: unwired },

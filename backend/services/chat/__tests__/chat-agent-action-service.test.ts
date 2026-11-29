@@ -145,6 +145,23 @@ describe('confirming a proposal (#818)', () => {
     expect(action.resolvedBy).toBe('user-1');
   });
 
+  it('keeps a tool’s own confirming line on the row, for what only the run knew (#1445)', async () => {
+    const run = vi.fn(async () => ({ time: '3:00 م', day_offset: 0 }));
+    const tool: ChatAgentTool = {
+      ...writeTool(run),
+      confirmation: () => 'سأذكّرك الساعة 3:00 م بتوقيتك المحلي.',
+    };
+    const { service } = makeService({ tool });
+
+    const action = await service.confirm('user-1', 'conversation-1', 'action-1', CONTEXT);
+
+    expect(action.status).toBe('applied');
+    expect(action.result).toEqual({
+      result: { time: '3:00 م', day_offset: 0 },
+      confirmation: 'سأذكّرك الساعة 3:00 م بتوقيتك المحلي.',
+    });
+  });
+
   it('applies once when confirmed twice, and the second answer says so', async () => {
     const run = vi.fn(async () => ({ expense_id: 'expense-1' }));
     const { service } = makeService({ tool: writeTool(run) });

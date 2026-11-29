@@ -13,7 +13,7 @@ that reads `Turn + MCP` is the same operation reached two ways.
 a read is always tier 0 and runs inside the turn; a write is above it, and
 tier 2 or 3 is always a card. Every write's tier is in the table below.
 
-**98 capabilities** (52 read, 46 write): 90 declared by the turn, 42 by the MCP server.
+**99 capabilities** (52 read, 47 write): 91 declared by the turn, 42 by the MCP server.
 
 | Product | Reads | Writes | Turn | MCP |
 | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ tier 2 or 3 is always a card. Every write's tier is in the table below.
 | `client-work` | 1 | 1 | 2 | 0 |
 | `mcp-store` | 3 | 4 | 7 | 0 |
 | `admin` | 2 | 1 | 3 | 0 |
-| `assistant` | 10 | 3 | 12 | 1 |
+| `assistant` | 10 | 4 | 13 | 1 |
 
 ## `news`
 
@@ -242,10 +242,11 @@ tier 2 or 3 is always a card. Every write's tier is in the table below.
 
 ## `assistant`
 
-10 read, 3 write.
+10 read, 4 write.
 
 | Capability | Kind | Tier | Doors |
 | --- | --- | --- | --- |
+| `assistant.create_reminder` | write | 1 | Turn |
 | `assistant.list_specialists` | read | 0 | Turn |
 | `assistant.load_specialist` | read | 0 | Turn |
 | `assistant.search_web` | read | 0 | Turn |

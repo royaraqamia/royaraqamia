@@ -89,6 +89,17 @@ import {
 import { buildLookup, computeChangePct, convertAmount, type RateLookup } from '@/shared/rates';
 import { AGENT_MEMORY_KINDS, MEMORY_TEXT_MAX } from '@/backend/shared/domain/agent-memory';
 import {
+  AGENT_REMINDER_BUDGET,
+  AGENT_REMINDER_TIME_INVALID,
+} from '@/backend/shared/domain/agent-task';
+import {
+  MEMBER_TIME_ZONE_DEFAULT,
+  MemberClockSchema,
+  isSupportedTimeZone,
+  reminderMoment,
+} from '@/shared/contracts/agent-tasks';
+import { formatMemberClock, formatReminderDay } from '@/shared/contracts/reminder-copy';
+import {
   PROJECT_REQUEST_TYPES,
   PROJECT_REQUEST_BUDGET_RANGES,
   PROJECT_REQUEST_TIMELINES,
@@ -217,6 +228,12 @@ export interface ChatAgentTool {
   /** Runs as the member, with the member's own client. */
   run(args: unknown, context: ChatAgentToolContext): Promise<unknown>;
   /**
+   * The line the member reads after confirming this write, when the card
+   * cannot say it before the run. A reminder's wall-clock instant is resolved
+   * in the member's zone at execution, so only the run can name it.
+   */
+  confirmation?(result: unknown): string | null;
+  /**
    * How much of the answer reaches the model. Defaults to the service's bound;
    * a tool returning a document (a specialist's instructions) raises it.
    */
@@ -238,7 +255,39 @@ function depsOf(context: ChatAgentToolContext): ChatAgentToolsDeps {
 
 const NoArgs = z.strictObject({});
 
-const ReminderTime = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'الوقت بصيغة HH:mm');
+const ReminderTime = MemberClockSchema;
+
+/**
+ * What a reminder request carries: the member's own sentence and one time.
+ *
+ * The time is named the way a person names it — a delay, or a wall clock with
+ * an optional day — and the server resolves it in the member's zone. A date or
+ * a UTC offset is never asked of the model: that is how a reminder lands an
+ * hour off when the clocks change (ADR-0184, decision 10).
+ */
+const CreateReminderArgs = z
+  .strictObject({
+    text: z.string().trim().min(1, 'نصّ التذكير مطلوب').max(1000, 'النصّ طويل جداً'),
+    /** A delay in minutes: «بعد ساعتين» is 120. */
+    after_minutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(7 * 24 * 60)
+      .optional(),
+    /** A wall clock in the member's zone, `HH:MM`. */
+    at: ReminderTime.optional(),
+    /** 0 is today, 1 is tomorrow. Absent means the next time `at` reads. */
+    day_offset: z.number().int().min(0).max(7).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if ((value.after_minutes === undefined) === (value.at === undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'حدّد وقتاً واحداً للتذكير' });
+    }
+    if (value.after_minutes !== undefined && value.day_offset !== undefined) {
+      ctx.addIssue({ code: 'custom', message: 'يوم التذكير لا يُستخدم مع المدة' });
+    }
+  });
 
 const PostStatusArgs = z.strictObject({
   status: z.enum(['draft', 'published', 'scheduled']).nullish(),
@@ -2364,6 +2413,73 @@ const tools: ChatAgentTool[] = [
           ...(input.kind ? { kind: input.kind } : {}),
         });
       return { memory_id: memory.id, text: memory.text };
+    },
+  },
+  {
+    name: 'create_reminder',
+    kind: 'write',
+    product: 'assistant',
+    tier: 1,
+    description:
+      'جدولة تذكير يقول فيه العضو جملته بنفسه في وقت يختاره. استخدميه حين يقول «ذكّرني» في وقت لاحق، وليس هو «تذكّر» الذي يحفظ تفضيلاً دائماً. مرّري جملته كما قالها في text، ووقتاً واحداً: after_minutes للوقت النسبي («بعد ساعتين» = 120)، أو at بصيغة HH:MM بتوقيت العضو مع day_offset إن حدّد يوماً (0 اليوم، 1 غداً). لا تحسبي فرق التوقيت ولا تكتبي تاريخاً؛ الخادم يعرف منطقة العضو. يبقى التذكير اقتراحاً حتى يؤكّده العضو، وبعده يصل في المحادثة وعلى الهاتف.',
+    schema: CreateReminderArgs,
+    async run(args, context) {
+      const input = CreateReminderArgs.parse(args);
+      const tasks = depsOf(context).tasks.createRepository(context.supabase);
+      const now = new Date();
+
+      // The row snapshots the member's zone; a later profile change cannot move
+      // a reminder that was already promised at a wall-clock time.
+      const stored = await tasks.timeZone(context.userId);
+      const timezone =
+        stored && isSupportedTimeZone(stored.trim()) ? stored.trim() : MEMBER_TIME_ZONE_DEFAULT;
+
+      const moment = reminderMoment(
+        {
+          afterMinutes: input.after_minutes,
+          at: input.at,
+          dayOffset: input.day_offset,
+        },
+        timezone,
+        now
+      );
+      if (!moment) return { error: AGENT_REMINDER_TIME_INVALID };
+
+      const reminder = await tasks.create({
+        userId: context.userId,
+        kind: 'reminder',
+        prompt: input.text,
+        // The schedule is the instant the wall clock named, so the drain has
+        // nothing left to interpret when it claims the row.
+        schedule: moment.at.toISOString(),
+        timezone,
+        nextRunAt: moment.at,
+        budget: AGENT_REMINDER_BUDGET,
+        createdBy: 'member',
+      });
+
+      return {
+        reminder_id: reminder.id,
+        at: moment.at.toISOString(),
+        time: formatMemberClock(moment.clock),
+        day: moment.day,
+        day_offset: moment.dayOffset,
+        timezone,
+      };
+    },
+    // The card is drawn before the tool runs, so it cannot know the resolved
+    // instant. This is the line the member reads after their tap: the time they
+    // named, in their own zone, from the answer the server actually stored.
+    confirmation(result) {
+      const answer = (typeof result === 'object' && result !== null ? result : {}) as Record<
+        string,
+        unknown
+      >;
+      const time = typeof answer.time === 'string' ? answer.time.trim() : '';
+      if (!time) return null;
+
+      const offset = Number(answer.day_offset ?? 0);
+      return `سأذكّرك ${formatReminderDay(Number.isFinite(offset) ? offset : 0)}الساعة ${time} بتوقيتك المحلي.`;
     },
   },
   {

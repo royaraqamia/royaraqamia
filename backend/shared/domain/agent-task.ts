@@ -85,6 +85,22 @@ export const AGENT_TASK_TIER_REFUSED =
 /** What a reminder whose sentence is empty says instead. A row cannot be empty. */
 export const AGENT_TASK_EMPTY_REMINDER = 'تذكير بلا نص.';
 
+/** The notification title a reminder's push carries (ADR-0184, decision 9). */
+export const AGENT_REMINDER_PUSH_TITLE = 'تذكير';
+
+/**
+ * A reminder run's budget: it needs no provider call, no tool and no remote
+ * app, so the three numbers are zero and the row says so (ADR-0184, decision 8).
+ */
+export const AGENT_REMINDER_BUDGET: AgentTaskBudget = {
+  tokens: 0,
+  toolCalls: 0,
+  remoteCalls: 0,
+};
+
+/** What a creation path says when the member's time cannot be named. */
+export const AGENT_REMINDER_TIME_INVALID = 'لم أستطع تحديد هذا الوقت؛ اختر وقتاً آخر.';
+
 /** A run that could not open the member's session; the lease retries it. */
 export const AGENT_TASK_NO_SESSION = 'تعذّر فتح جلسة العضو لهذه المهمة.';
 

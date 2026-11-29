@@ -2,7 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
 import { repositoryFailure } from '@/backend/shared/repository-error';
-import { AgentTaskBudgetSchema, type AgentTaskKind } from '@/shared/contracts/agent-tasks';
+import {
+  AgentTaskBudgetSchema,
+  type AgentTaskBudget,
+  type AgentTaskKind,
+} from '@/shared/contracts/agent-tasks';
 import type { AgentTaskUsage, ClaimedAgentTask } from '@/backend/shared/domain/agent-task';
 
 type TaskRow = Database['public']['Tables']['agent_tasks']['Row'];
@@ -27,6 +31,23 @@ export interface AgentTaskCompletion {
   lastResult: string;
 }
 
+/** What a creation path writes when it schedules a run (ADR-0184, decision 8). */
+export interface NewAgentTask {
+  userId: string;
+  kind: AgentTaskKind;
+  /** The member's own sentence, or the agent's own instruction. */
+  prompt: string;
+  /** An ISO instant or a five-field cron expression. */
+  schedule: string;
+  /** The member's zone, snapshotted at creation. */
+  timezone: string;
+  /** When the drain may first claim it. */
+  nextRunAt: Date;
+  /** The per-run budget. A reminder's is three zeroes. */
+  budget: AgentTaskBudget;
+  createdBy: 'member' | 'assistant' | 'operator';
+}
+
 /**
  * The scheduled task's data access (ADR-0184 decisions 2, 5 and 6, #1444).
  *
@@ -40,6 +61,12 @@ export interface AgentTaskCompletion {
  * client reads the same rows through RLS.
  */
 export interface AgentTaskRepository {
+  /** Schedules one row as the member. The table's RLS is the owner guarantee. */
+  create(input: NewAgentTask): Promise<{ id: string }>;
+  /** The member's stored zone, before a task snapshots it. */
+  timeZone(userId: string): Promise<string | null>;
+  /** When the member was last foregrounded, for the away/present choice. */
+  lastSeenAt(userId: string): Promise<string | null>;
   /** Fails rows whose last lease lapsed, and closes stale run records. */
   reap(): Promise<number>;
   /** Claims up to `limit` due rows. A second runner gets none of them. */
@@ -111,6 +138,45 @@ export function createSupabaseAgentTaskRepository(
   supabase: SupabaseClient<Database>
 ): AgentTaskRepository {
   return {
+    async create(input) {
+      const { data, error } = await supabase
+        .from('agent_tasks')
+        .insert({
+          user_id: input.userId,
+          kind: input.kind,
+          prompt: input.prompt,
+          schedule: input.schedule,
+          timezone: input.timezone,
+          next_run_at: input.nextRunAt.toISOString(),
+          budget: input.budget,
+          created_by: input.createdBy,
+        })
+        .select('id')
+        .single();
+      if (error) throw repositoryFailure('agent.tasks.create', error);
+      return { id: data.id };
+    },
+
+    async timeZone(userId) {
+      const { data, error } = await supabase
+        .from('users')
+        .select('timezone')
+        .eq('id', userId)
+        .maybeSingle();
+      if (error) throw repositoryFailure('agent.tasks.timeZone', error);
+      return data?.timezone ?? null;
+    },
+
+    async lastSeenAt(userId) {
+      const { data, error } = await supabase
+        .from('users')
+        .select('last_seen_at')
+        .eq('id', userId)
+        .maybeSingle();
+      if (error) throw repositoryFailure('agent.tasks.lastSeenAt', error);
+      return data?.last_seen_at ?? null;
+    },
+
     async reap() {
       const { data, error } = await supabase.rpc('reap_agent_tasks');
       if (error) throw repositoryFailure('agent.tasks.reap', error);
