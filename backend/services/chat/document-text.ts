@@ -2,6 +2,7 @@ import { SaxesParser, type SaxesTagPlain } from 'saxes';
 import JSZip from 'jszip';
 import { getDocumentProxy } from 'unpdf';
 
+import { logger } from '@/backend/shared/logger';
 import { CHAT_DOCUMENT_MIME_TYPES } from '@/shared/contracts/chat';
 
 /**
@@ -44,8 +45,27 @@ export const DOCUMENT_ARCHIVE_MAX_BYTES = 2 * 1024 * 1024;
 export const DOCUMENT_PDF_MAX_BYTES = 5 * 1024 * 1024;
 /** Entries one package may carry; a normal document is a few dozen. */
 export const DOCUMENT_ENTRIES_MAX = 2_000;
-/** Documents read at once: the free instance has one 512 MB budget, not two. */
-const DOCUMENT_READS_MAX = 1;
+/**
+ * Documents read at once: the free instance has one 512 MB budget, not two.
+ * The slot is acquired before the download (#1989), so this is the number of
+ * files resident, not merely the number of parsers. Raising it spends the
+ * memory the ceiling exists to protect.
+ */
+export const DOCUMENT_READS_MAX = 1;
+/**
+ * Turns allowed to wait for that slot. A second bound: beyond it a turn is
+ * refused at once instead of holding a request — and, with the slot taken
+ * first, a whole file — open for an unbounded wait.
+ */
+export const DOCUMENT_READS_WAITERS_MAX = 2;
+
+/** The slot is full or the turn's clock ran out; the caller owns the sentence. */
+export class DocumentReadBusyError extends Error {
+  constructor() {
+    super('the document reader is busy');
+    this.name = 'DocumentReadBusyError';
+  }
+}
 
 /** What a document says, and the one sentence naming what was left out. */
 export interface DocumentReading {
@@ -70,27 +90,119 @@ export class DocumentReadError extends Error {
   }
 }
 
+interface DocumentWaiter {
+  resolve: (release: () => void) => void;
+  reject: (error: Error) => void;
+  joinedAt: number;
+  /** Queue depth the waiter joined at, recorded once with its wait time. */
+  depth: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
 let activeReads = 0;
-const waitingReads: Array<() => void> = [];
+const waitingReads: DocumentWaiter[] = [];
+let peakActiveReads = 0;
+let peakWaitingReads = 0;
+let peakWaitMs = 0;
+let completedWaits = 0;
+let refusedReads = 0;
+
+/** Live and peak counts, and what the bounded queue cost (#1989). */
+export function documentReadStats(): {
+  active: number;
+  waiting: number;
+  peakActive: number;
+  peakWaiting: number;
+  peakWaitMs: number;
+  waits: number;
+  refusals: number;
+} {
+  return {
+    active: activeReads,
+    waiting: waitingReads.length,
+    peakActive: peakActiveReads,
+    peakWaiting: peakWaitingReads,
+    peakWaitMs,
+    waits: completedWaits,
+    refusals: refusedReads,
+  };
+}
+
+/** Pass the slot to the next waiter, or give it back to the pool. */
+function releaseDocumentSlot(): void {
+  const next = waitingReads.shift();
+  if (!next) {
+    activeReads -= 1;
+    return;
+  }
+  // activeReads stays put: the slot passes straight to the next member.
+  if (next.timer) clearTimeout(next.timer);
+  next.timer = null;
+  const waitedMs = Math.max(0, Date.now() - next.joinedAt);
+  completedWaits += 1;
+  peakWaitMs = Math.max(peakWaitMs, waitedMs);
+  // One line per wait, carrying both numbers the audit found missing.
+  logger.info('document read slot handed off', { waitedMs, queueDepth: next.depth });
+  next.resolve(releaseDocumentSlot);
+}
+
+/** A waiter whose turn ran out leaves the queue without ever holding a slot. */
+function expireDocumentWait(waiter: DocumentWaiter): void {
+  const index = waitingReads.indexOf(waiter);
+  if (index === -1) return; // handed off first; its timer was cleared
+  waitingReads.splice(index, 1);
+  refusedReads += 1;
+  logger.warn('document read slot wait expired', {
+    waitedMs: Math.max(0, Date.now() - waiter.joinedAt),
+    queueDepth: waiter.depth,
+  });
+  waiter.reject(new DocumentReadBusyError());
+}
 
 /**
- * A process-wide ceiling on concurrent document reads. PDF.js holds the file
- * and a parser holds more than its bytes; a second read queues rather than
- * spending two halves of the free instance's 512 MB at the same time.
+ * Run a whole document read under the process-wide slot: the download is part
+ * of `work`, so the bytes are not resident until the slot is held (#1989).
+ *
+ * The deadline is the turn's. A full queue refuses instead of growing, and a
+ * waiter is never held past that clock. The caller turns the refusal into the
+ * existing attachment-read sentence.
  */
-async function withDocumentSlot<T>(work: () => Promise<T>): Promise<T> {
-  if (activeReads >= DOCUMENT_READS_MAX) {
-    await new Promise<void>((resolve) => waitingReads.push(resolve));
-  } else {
+export async function withDocumentSlot<T>(work: () => Promise<T>, deadline: number): Promise<T> {
+  const remaining = deadline - Date.now();
+  let release: () => void;
+
+  if (activeReads < DOCUMENT_READS_MAX) {
     activeReads += 1;
+    peakActiveReads = Math.max(peakActiveReads, activeReads);
+    release = releaseDocumentSlot;
+  } else {
+    if (remaining <= 0 || waitingReads.length >= DOCUMENT_READS_WAITERS_MAX) {
+      refusedReads += 1;
+      logger.warn('document read slot refused', {
+        waitedMs: 0,
+        queueDepth: waitingReads.length,
+      });
+      throw new DocumentReadBusyError();
+    }
+
+    release = await new Promise<() => void>((resolve, reject) => {
+      const waiter: DocumentWaiter = {
+        resolve,
+        reject,
+        joinedAt: Date.now(),
+        depth: waitingReads.length + 1,
+        timer: null,
+      };
+      waitingReads.push(waiter);
+      peakWaitingReads = Math.max(peakWaitingReads, waitingReads.length);
+      waiter.timer = setTimeout(() => expireDocumentWait(waiter), remaining);
+    });
   }
 
   try {
     return await work();
   } finally {
-    const next = waitingReads.shift();
-    if (next) next();
-    else activeReads -= 1;
+    release();
   }
 }
 
@@ -103,12 +215,15 @@ const [PDF_MIME, DOCX_MIME, XLSX_MIME, ODS_MIME, PPTX_MIME] = CHAT_DOCUMENT_MIME
  *
  * The MIME type decides the reader; the list is `CHAT_DOCUMENT_MIME_TYPES`, so a
  * format the contract accepts is a format this module reads.
+ *
+ * The caller takes `withDocumentSlot` around the download and this read: the
+ * slot is not taken here, so the bytes can be acquired while it is held (#1989).
  */
 export async function readDocumentText(
   bytes: Uint8Array,
   mimeType: string
 ): Promise<DocumentReading | null> {
-  return withDocumentSlot(() => readDocumentTextNow(bytes, mimeType));
+  return readDocumentTextNow(bytes, mimeType);
 }
 
 async function readDocumentTextNow(

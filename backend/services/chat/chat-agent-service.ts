@@ -8,8 +8,10 @@ import type { ChatAgentActionService } from '@/backend/services/chat/chat-agent-
 import type { AgentToolGrantService } from '@/backend/services/agent/agent-tool-grant-service';
 import { executeFirstPartyTool } from '@/backend/services/chat/chat-agent-tool-execution';
 import {
+  DocumentReadBusyError,
   DocumentReadError,
   readDocumentText,
+  withDocumentSlot,
   type DocumentReading,
 } from '@/backend/services/chat/document-text';
 import {
@@ -888,6 +890,10 @@ export class ChatAgentService {
         return null;
       });
 
+    // The turn's clock starts before the files are read: a document that
+    // queues for the reader cannot hold the member past it (#1989).
+    const readDeadline = Date.now() + CHAT_AGENT_TURN_TIMEOUT_MS;
+
     try {
       // The turn reads its context layers at once: the files (ADR-0127,
       // ADR-0139, ADR-0140), the account row behind the identity block
@@ -895,7 +901,7 @@ export class ChatAgentService {
       // has already dropped it (decision 4). A failed read leaves its block
       // out, never the answer.
       const [read, identity, summary] = await Promise.all([
-        this.readAttachments(attachments),
+        this.readAttachments(attachments, readDeadline),
         this.turnIdentity(userId, allowance.plan),
         this.summarised(conversationId),
       ]);
@@ -1008,7 +1014,10 @@ export class ChatAgentService {
    * can read is refused with a sentence rather than guessed at, and the
    * allowance the turn reserved is given back by the caller's catch.
    */
-  private async readAttachments(attachments: ChatAttachmentInput[]): Promise<{
+  private async readAttachments(
+    attachments: ChatAttachmentInput[],
+    deadline: number
+  ): Promise<{
     /** What the member said out loud, as the message body. */
     words: string;
     /** The turn's content parts, in the order the files were staged. */
@@ -1030,6 +1039,27 @@ export class ChatAgentService {
         continue;
       }
 
+      if (chatAttachmentIsDocument(attachment.mimeType)) {
+        let reading: DocumentReading;
+        try {
+          // The slot is taken before the download, so a turn waiting for the
+          // reader holds no file bytes and the queue cannot grow past its cap
+          // (#1989). The download and the parse share that one slot.
+          reading = await withDocumentSlot(async () => {
+            const bytes = await this.deps.attachments.download(attachment.storagePath);
+            if (!bytes) throw new ChatAgentError(422, COULD_NOT_READ);
+            return this.documentOf(attachment, bytes);
+          }, deadline);
+        } catch (error) {
+          if (error instanceof DocumentReadBusyError) {
+            throw new ChatAgentError(422, COULD_NOT_READ);
+          }
+          throw error;
+        }
+        parts.push({ type: 'text', text: documentPart(attachment, reading) });
+        continue;
+      }
+
       const bytes = await this.deps.attachments.download(attachment.storagePath);
       if (!bytes) throw new ChatAgentError(422, COULD_NOT_READ);
 
@@ -1043,16 +1073,6 @@ export class ChatAgentService {
           image_url: {
             url: `data:${attachment.mimeType};base64,${Buffer.from(bytes).toString('base64')}`,
           },
-        });
-        continue;
-      }
-
-      if (chatAttachmentIsDocument(attachment.mimeType)) {
-        // The bytes are read here and dropped with the turn: the text a document
-        // hands the model is never stored beside the file (ADR-0140).
-        parts.push({
-          type: 'text',
-          text: documentPart(attachment, await this.documentOf(attachment, bytes)),
         });
         continue;
       }

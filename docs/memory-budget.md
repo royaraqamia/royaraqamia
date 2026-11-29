@@ -23,7 +23,7 @@ that floor; the numbers are ceilings, not reservations.
 | Chat attachment upload             | 25 MB                                                                                                | **client → Supabase Storage**; the bytes never pass through Render |
 | Chat inline image (assistant turn) | 5 MB                                                                                                 | `ATTACHMENT_IMAGE_MAX` in `chat-agent-service.ts`                  |
 | Chat document (assistant turn)     | 25 MB upload; 5 MB PDF; 1 MB per inflated entry; 2 MB across entries; 2,000 entries; 100k characters | `document-text.ts`                                                 |
-| Concurrent document reads          | 1                                                                                                    | `withDocumentSlot` in `document-text.ts`                           |
+| Concurrent document reads          | 1 reading + 2 waiting; the slot is taken before the download                                         | `withDocumentSlot` in `document-text.ts`                           |
 | Optimized image (first hit)        | one decode at a time; 12 MP source; 2400 px stored edge                                              | `withImageDecodeSlot`, `IMAGE_MAX_PIXELS`, `imgOptMaxInputPixels`  |
 | Exports, boards, feeds             | page-bounded reads; no whole-table materialisation                                                   | the query contracts                                                |
 
@@ -45,8 +45,11 @@ dropped with the turn (ADR-0140). The caps are about the extractor, not the buck
 - **5 MB for a PDF.** A PDF has no archive entry to budget: its object graph and embedded images are
   bounded by the file itself, so the reader refuses a larger file before PDF.js opens it.
 - **2,000 entries**, so a directory with a million names is refused before the reader walks it.
-- **1 concurrent read.** A second read queues rather than spending two halves of the 512 MB budget at
-  the same time.
+- **1 concurrent read, 2 waiters.** The slot is taken before the file is downloaded (#1989), so the
+  bytes resident are the reads in flight, not every turn that arrived. A fourth turn is refused with
+  the existing "the attachment could not be read" sentence instead of waiting without a cap, and a
+  waiter leaves at the turn's deadline. Queue depth and wait time are written to the log once per
+  wait.
 - **SAX events, not a DOM tree.** Memos and decks feed `Words` straight from parser events; workbooks
   and ODS build a compact element tree only for the attributes and subtrees they need. No reader
   holds a `fast-xml-parser` tree many times the size of its input.
