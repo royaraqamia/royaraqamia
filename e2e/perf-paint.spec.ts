@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_PERF_MEASURE } from '../shared/contracts/app-perf-limits';
 import {
+  baselineViolations,
   evaluate,
   formatReport,
   median,
@@ -85,7 +86,7 @@ test.afterAll(async () => {
   const report = formatReport({
     budget,
     measurements: collected,
-    baseline: baseline.recorded === null ? null : baseline,
+    baseline,
   });
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(
@@ -235,6 +236,14 @@ async function warmSamples(
   return { warm, tap };
 }
 
+// The floor exists before the comparisons do. A budgeted surface without a
+// recorded number would make `evaluate` skip its regression branch, so the
+// gate's second half fails here rather than being silently one-sided (#2021).
+test('the baseline is recorded for every gated surface', () => {
+  const violations = baselineViolations({ baseline, budget });
+  expect(violations, violations.join('\n')).toEqual([]);
+});
+
 for (const surface of WEB_SURFACES) {
   test(`${surface.id} paints within its budget`, async ({ browser, baseURL }) => {
     test.skip(
@@ -267,7 +276,7 @@ for (const surface of WEB_SURFACES) {
     const violations = evaluate({
       surface,
       measured,
-      baseline: baseline.recorded === null ? null : baseline,
+      baseline,
       regressionPct: budget.regressionPct,
     });
     expect(violations, violations.join('\n')).toEqual([]);

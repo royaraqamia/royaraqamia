@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   baselineFor,
+  baselineViolations,
   ceilingFor,
   evaluate,
   formatReport,
@@ -69,12 +70,12 @@ describe('budget lookups', () => {
 });
 
 describe('evaluate', () => {
-  it('passes a measurement under its ceiling with no baseline to compare against', () => {
+  it('passes a measurement under its ceiling and inside the recorded baseline', () => {
     expect(
       evaluate({
         surface: surface(),
         measured: measured({ cold: 1200, warm: 180 }),
-        baseline: null,
+        baseline: baseline({ habitflow: { cold: 1100, warm: 180, tap: null } }),
         regressionPct: 10,
       })
     ).toEqual([]);
@@ -84,7 +85,7 @@ describe('evaluate', () => {
     const violations = evaluate({
       surface: surface(),
       measured: measured({ cold: 3400, warm: 200 }),
-      baseline: null,
+      baseline: baseline({ habitflow: { cold: 3200, warm: 200, tap: null } }),
       regressionPct: 10,
     });
     expect(violations).toHaveLength(1);
@@ -113,13 +114,25 @@ describe('evaluate', () => {
     expect(past.some((violation) => violation.includes('regressed from 1000 ms to 1250 ms'))).toBe(
       true
     );
+
+    // A 20% warm regression stays under the 450 ms ceiling but still fails the
+    // relative half — the case an empty baseline used to let through (#2021).
+    const warm = evaluate({
+      surface: surface(),
+      measured: measured({ cold: 1000, warm: 240 }),
+      baseline: baseline({ habitflow: { cold: 1000, warm: 200, tap: null } }),
+      regressionPct: 10,
+    });
+    expect(warm.some((violation) => violation.includes('regressed from 200 ms to 240 ms'))).toBe(
+      true
+    );
   });
 
   it('treats a missing content mark as a failure, not a skip', () => {
     const violations = evaluate({
       surface: surface(),
       measured: measured({ cold: null, warm: 200 }),
-      baseline: null,
+      baseline: baseline({ habitflow: { cold: 1000, warm: 200, tap: null } }),
       regressionPct: 10,
     });
     expect(violations.some((violation) => violation.includes('no cold content mark'))).toBe(true);
@@ -130,7 +143,7 @@ describe('evaluate', () => {
     const violations = evaluate({
       surface: withTap,
       measured: measured({ cold: 1000, warm: 200, tap: null }),
-      baseline: null,
+      baseline: baseline({ habitflow: { cold: 1000, warm: 200, tap: null } }),
       regressionPct: 10,
     });
     expect(violations.some((violation) => violation.includes('no tap → paint measure'))).toBe(true);
@@ -139,7 +152,7 @@ describe('evaluate', () => {
       evaluate({
         surface: surface(),
         measured: measured({ cold: 1000, warm: 200 }),
-        baseline: null,
+        baseline: baseline({ habitflow: { cold: 1000, warm: 200, tap: null } }),
         regressionPct: 10,
       })
     ).toEqual([]);
@@ -162,5 +175,75 @@ describe('evaluate', () => {
     expect(lines.some((line) => line.startsWith('habitflow') && line.includes('+100'))).toBe(true);
     // A surface this run did not measure still gets a row, so the gap is visible.
     expect(lines.some((line) => line.startsWith('quran'))).toBe(true);
+  });
+
+  it('fails a budgeted surface whose baseline was never recorded', () => {
+    const violations = evaluate({
+      surface: surface(),
+      measured: measured({ cold: 1000, warm: 200 }),
+      baseline: null,
+      regressionPct: 10,
+    });
+    expect(violations.some((violation) => violation.includes('no recorded baseline'))).toBe(true);
+
+    const empty = evaluate({
+      surface: surface(),
+      measured: measured({ cold: 1000, warm: 200 }),
+      baseline: { version: 1, recorded: null, surfaces: {} },
+      regressionPct: 10,
+    });
+    expect(empty.some((violation) => violation.includes('no recorded baseline'))).toBe(true);
+  });
+});
+
+describe('baselineViolations', () => {
+  const file: PaintBudget = {
+    version: 1,
+    runs: 3,
+    regressionPct: 10,
+    surfaces: [
+      surface(),
+      surface({
+        id: 'shell',
+        platform: 'shell',
+        path: '/',
+        ceiling: { cold: 900, warm: 150 },
+      }),
+    ],
+  };
+
+  it('refuses an empty file instead of letting the gate go one-sided', () => {
+    expect(baselineViolations({ baseline: null, budget: file })[0]).toContain('no recorded date');
+    expect(
+      baselineViolations({
+        baseline: { version: 1, recorded: null, surfaces: {} },
+        budget: file,
+      })[0]
+    ).toContain('no recorded date');
+  });
+
+  it('names a budgeted web surface with no row, and ignores the device-only shell', () => {
+    const violations = baselineViolations({
+      baseline: baseline({ spendtrack: { cold: 900, warm: 200, tap: null } }),
+      budget: file,
+    });
+    expect(violations).toEqual(['habitflow: no recorded baseline row for a budgeted surface']);
+  });
+
+  it('accepts a recorded row for every gated number', () => {
+    expect(
+      baselineViolations({
+        baseline: baseline({ habitflow: { cold: 880, warm: 169, tap: null } }),
+        budget: file,
+      })
+    ).toEqual([]);
+  });
+
+  it('rejects a row that is missing a gated number', () => {
+    const violations = baselineViolations({
+      baseline: baseline({ habitflow: { cold: 880, warm: null, tap: null } }),
+      budget: file,
+    });
+    expect(violations).toContain('habitflow: no recorded warm baseline value');
   });
 });

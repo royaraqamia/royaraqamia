@@ -107,6 +107,12 @@ on:
       - 'perf/paint-baseline.json'
       - 'playwright.config.ts'
       - '.github/workflows/e2e-offline.yml'
+  # The paint gate's relative half needs a floor recorded on the runner that
+  # enforces it (#2021). A pull request must never move the baseline it is
+  # measured against, so the measurement side also runs on main on a schedule
+  # and hands its artifact to the `record-baseline` job below.
+  schedule:
+    - cron: '23 4 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -194,9 +200,12 @@ jobs:
           --workers=1
         env:
           PUBLIC_OFFLINE_E2E: '1'
-          # The paint gate (#558). It measures the same marks the field reports;
-          # the owned surfaces skip when the account secrets are absent, and the
-          # numbers land in paint-measurements.json for `perf:paint --from`.
+          # The paint gate (#558, #2021). It measures the same marks the field
+          # reports and gates them against the committed perf/paint-baseline.json
+          # — this is the pull request's comparison half, and it prints the
+          # delta per surface. The owned surfaces skip when the account secrets
+          # are absent, and the numbers land in paint-measurements.json for the
+          # scheduled recorder's `perf:paint -- --from`.
           PAINT_E2E: '1'
           PAINT_E2E_OUT: node_modules/.playwright/paint-measurements.json
           SPENDTRACK_OFFLINE_E2E: ${{ secrets.E2E_TEST_EMAIL != '' && '1' || '0' }}
@@ -229,3 +238,68 @@ jobs:
           path: node_modules/.playwright/paint-measurements.json
           if-no-files-found: ignore
           retention-days: 14
+
+  record-baseline:
+    name: Record the paint baseline
+    # Only the scheduled main run records. A pull request is measured against
+    # the committed floor, so it must never be able to move that floor (#2021).
+    if: github.event_name == 'schedule'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      # A failed or cancelled suite is a failure to record, not a silent skip:
+      # the job stays red so a missing measurement is visible on main.
+      - name: Require a successful measurement run
+        if: ${{ needs.offline.result != 'success' }}
+        shell: bash
+        run: |
+          echo "::error::E2E: Offline did not succeed; refusing to record a paint baseline from it"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+
+      - name: Setup Build Environment
+        uses: ./.github/actions/setup-environment
+        with:
+          node-version: '22'
+          cache-next: 'false'
+
+      - name: Download paint measurements
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: paint-measurements
+          path: node_modules/.playwright
+
+      # `if-no-files-found: ignore` on the upload keeps a partial suite honest;
+      # it must not let this job fold nothing into the baseline and pass.
+      - name: The measurement artifact is required
+        shell: bash
+        run: |
+          if [ ! -f node_modules/.playwright/paint-measurements.json ]; then
+            echo "::error::PAINT_E2E=1 ran but produced no paint-measurements.json artifact"
+            exit 1
+          fi
+
+      - name: Record the baseline from the CI artifact
+        run: npm run perf:paint -- --from node_modules/.playwright/paint-measurements.json
+
+      - name: Commit the recorded baseline
+        shell: bash
+        run: |
+          if git diff --quiet -- perf/paint-baseline.json; then
+            echo "The recorded baseline is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add perf/paint-baseline.json
+          git commit -m "chore(perf): record the paint baseline on the gate runner"
+          git push origin HEAD:main

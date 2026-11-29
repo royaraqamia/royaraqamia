@@ -63,11 +63,20 @@ export interface PaintMeasurement {
   tap: number | null;
 }
 
+/** One runner measurement the committed floor was derived from. */
+export interface PaintSample {
+  recorded: string;
+  surfaces: Record<string, PaintMeasurement>;
+}
+
 export interface PaintBaseline {
   version: number;
-  /** The day the numbers were recorded, or `null` while the file is still empty. */
+  /** The day the newest sample was recorded, or `null` while the file is empty. */
   recorded: string | null;
+  /** The upper decile of the samples, one row per measured surface. */
   surfaces: Record<string, PaintMeasurement>;
+  /** The recent runner samples behind `surfaces`, oldest first (newest last). */
+  samples?: PaintSample[];
 }
 
 export type PaintNumber = 'cold' | 'warm' | 'tap';
@@ -99,6 +108,46 @@ export function baselineFor(
   const row = baseline?.surfaces[surfaceId];
   if (!row) return null;
   return row[name] ?? null;
+}
+
+/**
+ * Whether the committed file can serve as the relative half of the gate (#2021).
+ *
+ * An empty file is a failure, not a skip: every web surface in the budget has a
+ * ceiling, so every one of them has a floor to compare against. A shell row is
+ * measured on a device (`npm run perf:shell`) and is not part of this file.
+ */
+export function baselineViolations({
+  baseline,
+  budget,
+}: {
+  baseline: PaintBaseline | null;
+  budget: PaintBudget;
+}): string[] {
+  if (baseline === null || baseline.recorded === null) {
+    return [
+      'perf/paint-baseline.json has no recorded date — the relative half of the paint gate cannot run',
+    ];
+  }
+
+  const violations: string[] = [];
+  for (const surface of budget.surfaces) {
+    if ((surface.platform ?? 'web') !== 'web') continue;
+    const row = baseline.surfaces[surface.id];
+    if (!row) {
+      violations.push(`${surface.id}: no recorded baseline row for a budgeted surface`);
+      continue;
+    }
+    for (const name of ['cold', 'warm'] as const) {
+      if (ceilingFor(surface, name) !== null && row[name] === null) {
+        violations.push(`${surface.id}: no recorded ${name} baseline value`);
+      }
+    }
+    if (surface.tap && row.tap === null) {
+      violations.push(`${surface.id}: no recorded tap baseline value`);
+    }
+  }
+  return violations;
 }
 
 function checkNumber({
@@ -150,6 +199,15 @@ export function evaluate({
   regressionPct: number;
 }): string[] {
   const violations: string[] = [];
+
+  // A surface with a ceiling must have a floor. Without one the regression
+  // branch below is unreachable and the gate quietly degrades to its absolute
+  // half (#2021), so say so on the surface that is being measured.
+  if (baseline === null || baseline.recorded === null) {
+    violations.push(
+      `${surface.id}: no recorded baseline — the relative half of the paint gate cannot run`
+    );
+  }
 
   for (const name of ['cold', 'warm'] as const) {
     const value = measured[name];
