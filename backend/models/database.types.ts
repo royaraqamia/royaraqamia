@@ -2819,6 +2819,7 @@ export type Database = {
           is_read: boolean;
           metadata: Json | null;
           read_at: string | null;
+          reminder_day: string | null;
           title: string;
           type: string;
           user_id: string;
@@ -2830,6 +2831,7 @@ export type Database = {
           is_read?: boolean;
           metadata?: Json | null;
           read_at?: string | null;
+          reminder_day?: string | null;
           title: string;
           type: string;
           user_id: string;
@@ -2841,6 +2843,7 @@ export type Database = {
           is_read?: boolean;
           metadata?: Json | null;
           read_at?: string | null;
+          reminder_day?: string | null;
           title?: string;
           type?: string;
           user_id?: string;

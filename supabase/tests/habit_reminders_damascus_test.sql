@@ -18,7 +18,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(19);
+select plan(22);
 
 -- ---------------------------------------------------------------------------
 -- The 15-minute window
@@ -184,14 +184,15 @@ delete from public.habit_logs
  where habit_id = '00000000-0000-0000-0000-00000000ab01';
 
 -- 21:30 UTC is 00:30 Damascus on the 27th: an earlier run in the same Damascus day.
-insert into public.notifications (user_id, type, title, body, metadata, created_at)
+insert into public.notifications (user_id, type, title, body, metadata, created_at, reminder_day)
 values (
   '00000000-0000-0000-0000-00000000ca05',
   'habit_reminder',
   'تذكير بعادتك اليومية',
   'لا تنسَ إنجاز عادتك اليوم: night',
   jsonb_build_object('habit_id', '00000000-0000-0000-0000-00000000ab01'),
-  timestamptz '2026-10-26 21:30:00+00'
+  timestamptz '2026-10-26 21:30:00+00',
+  date '2026-10-27'
 );
 
 set local session_replication_role = origin;
@@ -201,12 +202,56 @@ select is_empty(
   'a second run in the same Damascus day sends nothing'
 );
 
+-- The dedupe is a constraint now, not a read-then-filter. The stored day is what
+-- makes a Damascus boundary indexable, and the guard reads the same key.
+select ok(
+  exists (
+    select 1 from pg_indexes
+     where schemaname = 'public'
+       and tablename = 'notifications'
+       and indexname = 'idx_notifications_habit_reminder_day_unique'
+  ),
+  'one reminder per member, habit and Damascus day is a unique index'
+);
+
+set local session_replication_role = replica;
+
+select throws_ok(
+  $$
+    insert into public.notifications (user_id, type, title, metadata, reminder_day)
+    values (
+      '00000000-0000-0000-0000-00000000ca05',
+      'habit_reminder',
+      'duplicate',
+      jsonb_build_object('habit_id', '00000000-0000-0000-0000-00000000ab01'),
+      date '2026-10-27'
+    )
+  $$,
+  '23505',
+  'a second insert for the same member, habit and Damascus day is refused'
+);
+
+set local session_replication_role = origin;
+
+select is(
+  (
+    select count(*)::bigint
+      from public.notifications
+     where user_id = '00000000-0000-0000-0000-00000000ca05'
+       and type = 'habit_reminder'
+       and (metadata ->> 'habit_id') = '00000000-0000-0000-0000-00000000ab01'
+  ),
+  1::bigint,
+  'the refused insert left the first reminder in place'
+);
+
 -- 20:59:59 UTC on the 26th is still the 26th in Damascus (which ran from 21:00
 -- UTC on the 25th), so that reminder belongs to the day before and does not count.
 set local session_replication_role = replica;
 
 update public.notifications
-   set created_at = timestamptz '2026-10-26 20:59:59+00'
+   set created_at = timestamptz '2026-10-26 20:59:59+00',
+       reminder_day = date '2026-10-26'
  where (metadata ->> 'habit_id') = '00000000-0000-0000-0000-00000000ab01';
 
 set local session_replication_role = origin;
