@@ -8,16 +8,19 @@ import type { SkillTelemetryRepository } from '@/backend/repositories/chat/skill
 import {
   ChatAgentService,
   type ChatAgentServiceDeps,
+  type ScheduledRunOptions,
 } from '@/backend/services/chat/chat-agent-service';
 import type { ChatAgentTool } from '@/backend/services/chat/chat-agent-tools';
 import type { ChatService } from '@/backend/services/chat/chat-service';
 import type { ChatAgentAllowance, ChatAgentEvent, ChatMessage } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
+import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import {
   AGENT_TASK_BUDGET_SPENT,
   AGENT_TASK_DID_NOTHING,
   AGENT_TASK_DIGEST_NO_UNDO,
   AGENT_TASK_DIGEST_REFUSED,
+  AGENT_TASK_SCREEN_REFUSED,
   AGENT_TASK_TIER_REFUSED,
   createAgentTaskMeter,
 } from '@/backend/shared/domain/agent-task';
@@ -84,17 +87,21 @@ function message(id: string, body: string): ChatMessageRecord {
 
 function scriptedClient(rounds: AiChatStreamEvent[][]): AiChatClient & {
   calls: AiChatWireMessage[][];
+  declarations: string[][];
 } {
   const calls: AiChatWireMessage[][] = [];
+  const declarations: string[][] = [];
 
   return {
     model: 'deepseek-v4.1-flash',
     calls,
+    declarations,
     async *streamReply() {},
     reply: async () => '',
     transcribe: async () => null,
-    async *streamWithTools(messages) {
+    async *streamWithTools(messages, tools) {
       calls.push(messages);
+      declarations.push(tools.map((tool) => tool.function.name));
       for (const event of rounds[calls.length - 1] ?? []) yield event;
     },
   };
@@ -167,6 +174,14 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
     touch: vi.fn(async () => undefined),
   };
 
+  const apps = {
+    catalog: vi.fn(async () => []),
+    call: vi.fn(async () => ({ ok: true })),
+    connectedCount: vi.fn(async () => 0),
+    fetchMedia: vi.fn(async () => null),
+    nearest: vi.fn(async () => []),
+  };
+
   const service = new ChatAgentService({
     agent,
     telemetry,
@@ -189,10 +204,11 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
     client: scriptedClient([textStream('تم.')]),
     actions,
     grants,
+    apps: apps as unknown as NonNullable<ChatAgentServiceDeps['apps']>,
     ...overrides,
   });
 
-  return { service, agent, chats, actions, grants };
+  return { service, agent, chats, actions, grants, apps };
 }
 
 function writeTool(tier: ChatAgentTool['tier']): ChatAgentTool {
@@ -215,6 +231,39 @@ async function collect(events: AsyncGenerator<ChatAgentEvent>) {
 
 function generousMeter() {
   return createAgentTaskMeter({ tokens: 1_000_000, toolCalls: 10, remoteCalls: 5 });
+}
+
+function runOptions(patch: Partial<ScheduledRunOptions> = {}): ScheduledRunOptions {
+  return {
+    prompt: 'نفّذي ما أقوله.',
+    kind: 'task',
+    ceiling: 1,
+    meter: generousMeter(),
+    timeoutMs: 5_000,
+    ...patch,
+  };
+}
+
+/** A snapshot a task might carry, with words no run is allowed to read. */
+const SCREEN: ScreenContextInput = {
+  route: '/spendtrack/expenses',
+  product: 'spendtrack',
+  screenId: 'spendtrack-expenses',
+  title: 'صفحة المصروفات',
+  overlays: [],
+  focus: null,
+  tab: null,
+  fields: { secret: 'سر العضو' },
+  text: 'رقم خاص لا يصل إلى التشغيل',
+  updatedAt: '2026-11-02T08:00:00.000Z',
+};
+
+/** The tool answer the executor wrote, as the model reads it on the next round. */
+function toolAnswers(wire: AiChatWireMessage[]): string {
+  return wire
+    .filter((entry) => entry.role === 'tool')
+    .map((entry) => String(entry.content))
+    .join('\n');
 }
 
 describe('a scheduled run (ADR-0184 decision 4)', () => {
@@ -336,6 +385,199 @@ describe('a scheduled run (ADR-0184 decision 4)', () => {
   });
 });
 
+describe('every refused action is refused by the executor (ADR-0184 decision 4, #1447)', () => {
+  function aboveCeiling(name: string, tier: 2 | 3, args: Record<string, unknown>) {
+    const tool: ChatAgentTool = {
+      name: name as ChatAgentTool['name'],
+      kind: 'write',
+      product: 'assistant',
+      tier,
+      description: 'أداة تتجاوز سقف التشغيل',
+      schema: z.strictObject({}),
+      run: vi.fn(async () => ({ ok: true })),
+    };
+    const client = scriptedClient([[toolCall(name, args)], textStream('لم أنفّذ.')]);
+    const harness = makeService({ client, resolveTool: () => tool });
+    return { tool, client, ...harness };
+  }
+
+  async function refuseWith(tool: ChatAgentTool, name: string, args: Record<string, unknown>) {
+    const client = scriptedClient([[toolCall(name, args)], textStream('لم أنفّذ.')]);
+    const harness = makeService({
+      client,
+      resolveTool: (asked) => (asked === name ? tool : null),
+    });
+    await collect(
+      harness.service.scheduledRun(USER_ID, CONVERSATION_ID, runOptions(), TURN_CONTEXT)
+    );
+    return { client, ...harness };
+  }
+
+  it('refuses a tier-3 destructive write', async () => {
+    const { tool, client, actions, grants, service } = aboveCeiling('delete_post', 3, {
+      post_id: 'post-1',
+    });
+
+    await collect(service.scheduledRun(USER_ID, CONVERSATION_ID, runOptions(), TURN_CONTEXT));
+
+    expect(tool.run).not.toHaveBeenCalled();
+    expect(actions.propose).not.toHaveBeenCalled();
+    expect(grants.liveFor).not.toHaveBeenCalled();
+    expect(toolAnswers(client.calls[1] ?? [])).toContain(AGENT_TASK_TIER_REFUSED);
+  });
+
+  it('refuses an app connection', async () => {
+    const { tool, client, actions, grants, service } = aboveCeiling('connect_app', 2, {
+      name: 'Notion',
+    });
+
+    await collect(service.scheduledRun(USER_ID, CONVERSATION_ID, runOptions(), TURN_CONTEXT));
+
+    expect(tool.run).not.toHaveBeenCalled();
+    expect(actions.propose).not.toHaveBeenCalled();
+    expect(grants.liveFor).not.toHaveBeenCalled();
+    expect(toolAnswers(client.calls[1] ?? [])).toContain(AGENT_TASK_TIER_REFUSED);
+  });
+
+  it('refuses a message to a third party', async () => {
+    const { tool, client, actions, grants, service } = aboveCeiling('create_post_comment', 2, {
+      post_id: 'post-1',
+      body: 'تعليق',
+    });
+
+    await collect(service.scheduledRun(USER_ID, CONVERSATION_ID, runOptions(), TURN_CONTEXT));
+
+    expect(tool.run).not.toHaveBeenCalled();
+    expect(actions.propose).not.toHaveBeenCalled();
+    expect(grants.liveFor).not.toHaveBeenCalled();
+    expect(toolAnswers(client.calls[1] ?? [])).toContain(AGENT_TASK_TIER_REFUSED);
+  });
+
+  it('refuses a hand that would create a grant', async () => {
+    const tool: ChatAgentTool = {
+      name: 'create_grant' as ChatAgentTool['name'],
+      kind: 'write',
+      product: 'assistant',
+      tier: 2,
+      description: 'تمنح صلاحية',
+      schema: z.strictObject({}),
+      run: vi.fn(async () => ({ granted: true })),
+    };
+    const { client, actions, grants } = await refuseWith(tool, 'create_grant', {
+      tool: 'publish_post_draft',
+    });
+
+    expect(tool.run).not.toHaveBeenCalled();
+    expect(actions.propose).not.toHaveBeenCalled();
+    expect(grants.liveFor).not.toHaveBeenCalled();
+    expect(toolAnswers(client.calls[1] ?? [])).toContain(AGENT_TASK_TIER_REFUSED);
+  });
+
+  it('refuses a hand that would change the plan', async () => {
+    const tool: ChatAgentTool = {
+      name: 'change_plan' as ChatAgentTool['name'],
+      kind: 'write',
+      product: 'assistant',
+      tier: 2,
+      description: 'تغيّر الخطة',
+      schema: z.strictObject({}),
+      run: vi.fn(async () => ({ plan: 'pro' })),
+    };
+    const { client, actions, grants } = await refuseWith(tool, 'change_plan', { plan: 'pro' });
+
+    expect(tool.run).not.toHaveBeenCalled();
+    expect(actions.propose).not.toHaveBeenCalled();
+    expect(grants.liveFor).not.toHaveBeenCalled();
+    expect(toolAnswers(client.calls[1] ?? [])).toContain(AGENT_TASK_TIER_REFUSED);
+  });
+
+  it('refuses a write to a connected app', async () => {
+    const client = scriptedClient([
+      [toolCall('app_chatty_send_message', { to: 'someone' })],
+      textStream('لم أرسل.'),
+    ]);
+    const apps = {
+      catalog: vi.fn(async () => [
+        {
+          connectionId: 'conn-1',
+          appName: 'Chatty',
+          toolName: 'send_message',
+          description: 'يرسل رسالة',
+          inputSchema: null,
+          readOnly: false,
+          permissionLevel: 'all' as const,
+        },
+      ]),
+      call: vi.fn(async () => ({ sent: true })),
+      connectedCount: vi.fn(async () => 1),
+      fetchMedia: vi.fn(async () => null),
+      nearest: vi.fn(async () => []),
+    };
+    const { service, actions } = makeService({
+      client,
+      apps: apps as unknown as NonNullable<ChatAgentServiceDeps['apps']>,
+    });
+
+    await collect(
+      service.scheduledRun(
+        USER_ID,
+        CONVERSATION_ID,
+        runOptions({ prompt: 'أرسل عبر send_message.' }),
+        TURN_CONTEXT
+      )
+    );
+
+    expect(apps.call).not.toHaveBeenCalled();
+    expect(actions.propose).not.toHaveBeenCalled();
+    expect(toolAnswers(client.calls[1] ?? [])).toContain(AGENT_TASK_TIER_REFUSED);
+  });
+});
+
+describe('a run has no eyes and a turn row of its own (ADR-0184 decision 3, #1447)', () => {
+  it('drops a snapshot attached to the task before it reaches the window', async () => {
+    const eyes: ChatAgentTool = {
+      name: 'get_screen_context',
+      kind: 'read',
+      product: 'assistant',
+      tier: 0,
+      description: 'يقرأ حالة الصفحة',
+      schema: z.strictObject({}),
+      run: vi.fn(async () => ({ screen: SCREEN })),
+    };
+    const client = scriptedClient([
+      [toolCall('get_screen_context', {})],
+      textStream('لم أقرأ الصفحة.'),
+    ]);
+    const { service } = makeService({ client, resolveTool: () => eyes });
+
+    await collect(
+      service.scheduledRun(USER_ID, CONVERSATION_ID, runOptions({ screen: SCREEN }), TURN_CONTEXT)
+    );
+
+    // No screen layer in the opening prompt, and the eyes tool was never
+    // declared to a run: both are structural, not a sentence the model reads.
+    expect(JSON.stringify(client.calls[0] ?? [])).not.toContain('سر العضو');
+    expect(JSON.stringify(client.calls[0] ?? [])).not.toContain('/spendtrack/expenses');
+    expect(client.declarations[0]).not.toContain('get_screen_context');
+    // The executor answered the call itself, so a determined model gets no
+    // snapshot through the back door of a tool it guessed.
+    expect(eyes.run).not.toHaveBeenCalled();
+    expect(toolAnswers(client.calls[1] ?? [])).toContain(AGENT_TASK_SCREEN_REFUSED);
+  });
+
+  it('opens a turn row marked as a run and settles it with the digest', async () => {
+    const { service, agent } = makeService();
+
+    await collect(service.scheduledRun(USER_ID, CONVERSATION_ID, runOptions(), TURN_CONTEXT));
+
+    expect(agent.startTurn).toHaveBeenCalledWith(CONVERSATION_ID, USER_ID, 'نفّذي ما أقوله.', {
+      origin: 'run',
+    });
+    expect(agent.insertAgentMessage.mock.calls.at(-1)?.at(-1)).toBe('turn-1');
+    expect(agent.settleTurn).toHaveBeenCalledWith('turn-1');
+  });
+});
+
 describe('a scheduled run (ADR-0184 decision 6)', () => {
   it('ends a spent budget with a line, not an error', async () => {
     const client = scriptedClient([textStream('لن يُقرأ هذا.')]);
@@ -361,7 +603,7 @@ describe('a scheduled run (ADR-0184 decision 6)', () => {
     expect(client.calls).toHaveLength(0);
     const done = events.at(-1);
     expect(done).toMatchObject({ type: 'done' });
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith(CONVERSATION_ID, AGENT_TASK_BUDGET_SPENT);
+    expect(agent.insertAgentMessage.mock.calls.at(-1)?.[1]).toBe(AGENT_TASK_BUDGET_SPENT);
   });
 
   it('appends the line to what the model already wrote', async () => {
