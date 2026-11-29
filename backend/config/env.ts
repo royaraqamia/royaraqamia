@@ -8,6 +8,18 @@ function read(name: string): string | undefined {
   return process.env[name];
 }
 
+/**
+ * A deployment number, never a guess hidden in a service: an empty value uses
+ * the safe default, and an unusable one falls back too rather than starting a
+ * worker that claims nothing or infinitely many turns (#2007).
+ */
+function readPositiveInt(name: string, fallback: number, min: number, max: number): number {
+  const raw = read(name)?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= min && value <= max ? value : fallback;
+}
+
 export const env = {
   get supabaseUrl(): string | undefined {
     return read('NEXT_PUBLIC_SUPABASE_URL');
@@ -148,6 +160,30 @@ export const env = {
   },
   get cronSecret(): string | undefined {
     return read('CRON_SECRET');
+  },
+  /**
+   * How many turns the runner executes at once (#2007). A turn mostly waits on
+   * the provider, so this is bounded by provider rate limits, the search and
+   * transcription vendors, and the memory of one in-flight context — never by
+   * CPU alone. Sixteen is the VPS starting point; raising it needs a measurement.
+   */
+  get turnPoolSize(): number {
+    return readPositiveInt('TURN_POOL_SIZE', 16, 1, 64);
+  },
+
+  /** The most queued and running turns the deployment accepts before a 429. */
+  get turnQueueMax(): number {
+    return readPositiveInt('TURN_QUEUE_MAX', 0, 0, 10_000);
+  },
+
+  /** The project ceiling's warning threshold, as a percentage. */
+  get turnAlertPct(): number {
+    return readPositiveInt('TURN_ALERT_PCT', 80, 1, 100);
+  },
+
+  /** How often the runner writes its one queue-depth and timing line. */
+  get turnMetricsIntervalMs(): number {
+    return readPositiveInt('TURN_METRICS_MS', 60_000, 5_000, 3_600_000);
   },
   /**
    * The salt behind a visitor's ledger subject (ADR-0075). It never leaves the

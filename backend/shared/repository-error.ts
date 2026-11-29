@@ -107,6 +107,15 @@ export function isUniqueViolation(error: unknown): boolean {
   return error instanceof RepositoryError && hasCode(error.cause, '23505');
 }
 
+/**
+ * The per-member concurrency trigger refused an insert (#2007). It is a
+ * domain refusal, not a broken database, so the start service maps it to the
+ * sentence the composer already owns instead of a 500.
+ */
+export function isTurnCapViolation(error: unknown): boolean {
+  return error instanceof RepositoryError && hasCode(error.cause, '53402');
+}
+
 export function isRangeNotSatisfiableError(error: unknown): boolean {
   return (
     hasCode(error, POSTGREST_RANGE_NOT_SATISFIABLE) ||

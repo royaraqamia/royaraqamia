@@ -15,6 +15,8 @@ import type { ChatAgentPhase } from '@/shared/contracts/chat';
  */
 export function assistantPhaseText(phase: ChatAgentPhase | null): string | null {
   switch (phase?.kind) {
+    case 'waiting':
+      return ASSISTANT_PANEL_COPY.waiting;
     case 'thinking':
       return ASSISTANT_PANEL_COPY.thinking;
     case 'writing':

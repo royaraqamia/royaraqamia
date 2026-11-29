@@ -8,6 +8,7 @@ import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assista
 import {
   CHAT_APP_CALLS_SPENT,
   allowanceSpentSentence,
+  type ChatAgentPhase,
   type ChatAttachmentQuota,
 } from '@/shared/contracts/chat';
 import {
@@ -61,7 +62,10 @@ const FIELD_LABELS = {
 export type AssistantComposerState = Pick<
   ChatAssistantState,
   'available' | 'allowance' | 'error' | 'isStreaming' | 'stop'
->;
+> & {
+  /** Optional because the pre-conversation panel has no turn to draw. */
+  phase?: ChatAgentPhase | null;
+};
 
 /**
  * When the turn count is worth a line.
@@ -242,6 +246,13 @@ export function AssistantComposer({
             : ASSISTANT_COPY.appsMeter
                 .replace('{used}', String(allowance.apps.used))
                 .replace('{cap}', String(allowance.apps.cap))}
+        </p>
+      ) : null}
+      {/* The queue is not a broken spinner: the composer names the wait while
+          the runner has not claimed the turn yet (#2007, ADR-0172's slot). */}
+      {assistant.phase?.kind === 'waiting' ? (
+        <p className="shrink-0 px-4 pb-1 text-xs text-muted-foreground" role="status">
+          {ASSISTANT_PANEL_COPY.waiting}
         </p>
       ) : null}
       <ChatComposer

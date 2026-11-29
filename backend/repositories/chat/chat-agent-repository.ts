@@ -36,6 +36,14 @@ export interface AgentTurnRow {
   clientId?: string | null;
 }
 
+/** The one line the runner logs and the operator reads (#2007). */
+export interface TurnQueueStats {
+  queued: number;
+  running: number;
+  oldestWaitMs: number;
+  oldestRunMs: number;
+}
+
 /** The allowance row `public.chat_agent_allowance(p_user_id)` answers. */
 interface AllowanceRow {
   plan: string;
@@ -149,14 +157,22 @@ export interface ChatAgentRepository {
   dueTurns(limit: number): Promise<string[]>;
   /** The lease: null when another worker won the turn, or it is not abandoned. */
   claimTurn(turnId: string): Promise<AgentTurnRow | null>;
-  /** The runner's claim: the oldest queued turn, or null when the queue is empty. */
-  claimQueuedTurn(): Promise<AgentTurnRow | null>;
+  /**
+   * The runner's claim: the oldest queued turn whose member is not already in
+   * flight, or null when the queue is empty. The exclusion list is the fair
+   * round-robin (#2007); an empty list keeps the old "oldest turn" behaviour.
+   */
+  claimQueuedTurn(excludeMemberIds?: string[]): Promise<AgentTurnRow | null>;
+  /** Queue depth, wait and run time for the runner's dashboard line. */
+  queueStats(): Promise<TurnQueueStats>;
   /** A turn in this thread, for the event stream's membership check. */
   findTurn(turnId: string, conversationId: string): Promise<AgentTurnRow | null>;
   /** A retried POST finds its own turn by the client id of its question. */
   findTurnByClientId(clientId: string, conversationId: string): Promise<AgentTurnRow | null>;
   /** The open turn of a thread, read before its question is written. */
   openTurnForThread(conversationId: string): Promise<AgentTurnRow | null>;
+  /** The member's in-flight turns, counted at enqueue against the 2 / 4 cap. */
+  openTurnCount(memberId: string): Promise<number>;
   /** The phase the list and the thread draw, projected on the conversation. */
   setConversationPhase(conversationId: string, phase: 'waiting' | 'running' | null): Promise<void>;
   /** The member's stop: a running turn ends without an answer and is never restarted. */
@@ -269,12 +285,32 @@ export function createSupabaseChatAgentRepository(
       return row ? toTurn(row) : null;
     },
 
-    async claimQueuedTurn() {
-      const { data, error } = await supabase.rpc('claim_queued_agent_turn');
+    async claimQueuedTurn(excludeMemberIds = []) {
+      const { data, error } = await supabase.rpc('claim_queued_agent_turn', {
+        p_excluded_members: excludeMemberIds,
+      });
       if (error) throw repositoryFailure('chat.agent.claimQueuedTurn', error);
 
       const row = (Array.isArray(data) ? data[0] : null) as TurnRow | null;
       return row ? toTurn(row) : null;
+    },
+
+    async queueStats() {
+      const { data, error } = await supabase.rpc('agent_turn_queue_stats');
+      if (error) throw repositoryFailure('chat.agent.queueStats', error);
+
+      const row = (Array.isArray(data) ? data[0] : null) as {
+        queued: number;
+        running: number;
+        oldest_wait_ms: number;
+        oldest_run_ms: number;
+      } | null;
+      return {
+        queued: Number(row?.queued ?? 0),
+        running: Number(row?.running ?? 0),
+        oldestWaitMs: Number(row?.oldest_wait_ms ?? 0),
+        oldestRunMs: Number(row?.oldest_run_ms ?? 0),
+      };
     },
 
     async findTurn(turnId, conversationId) {
@@ -315,6 +351,16 @@ export function createSupabaseChatAgentRepository(
         .maybeSingle();
       if (error) throw repositoryFailure('chat.agent.openTurnForThread', error);
       return data ? toTurn(data as TurnRow) : null;
+    },
+
+    async openTurnCount(memberId) {
+      const { count, error } = await supabase
+        .from('agent_turns')
+        .select('id', { count: 'exact', head: true })
+        .eq('member_id', memberId)
+        .in('state', ['queued', 'running']);
+      if (error) throw repositoryFailure('chat.agent.openTurnCount', error);
+      return count ?? 0;
     },
 
     async setConversationPhase(conversationId, phase) {

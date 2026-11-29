@@ -4314,6 +4314,15 @@ export type Database = {
         Args: { p_limit?: number };
         Returns: { id: string }[];
       };
+      agent_turn_queue_stats: {
+        Args: Record<string, never>;
+        Returns: {
+          queued: number;
+          running: number;
+          oldest_wait_ms: number;
+          oldest_run_ms: number;
+        }[];
+      };
       visual_renders_due: {
         Args: { p_limit?: number };
         Returns: { id: string }[];
@@ -4360,7 +4369,7 @@ export type Database = {
         };
       };
       claim_queued_agent_turn: {
-        Args: Record<string, never>;
+        Args: { p_excluded_members?: string[] };
         Returns: {
           attempts: number;
           attachments: Json | null;

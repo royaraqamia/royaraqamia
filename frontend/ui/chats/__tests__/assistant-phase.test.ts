@@ -10,6 +10,9 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
  */
 describe('assistantPhaseText', () => {
   it('draws each phase in the shared copy', () => {
+    expect(assistantPhaseText({ kind: 'waiting', band: 'long' })).toBe(
+      ASSISTANT_PANEL_COPY.waiting
+    );
     expect(assistantPhaseText({ kind: 'thinking' })).toBe(ASSISTANT_PANEL_COPY.thinking);
     expect(assistantPhaseText({ kind: 'writing' })).toBe(ASSISTANT_PANEL_COPY.writing);
     expect(assistantPhaseText({ kind: 'proposal' })).toBe(ASSISTANT_PANEL_COPY.needsYou);

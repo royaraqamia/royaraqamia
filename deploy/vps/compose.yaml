@@ -46,6 +46,12 @@ services:
     env_file: .env
     environment:
       NODE_ENV: production
+      # The pool is bounded by provider limits and 384 MB, not by CPU. Raising
+      # either number needs the queue line in docs/assistant/runner.md (#2007).
+      TURN_POOL_SIZE: ${TURN_POOL_SIZE:-16}
+      TURN_QUEUE_MAX: ${TURN_QUEUE_MAX:-}
+      TURN_ALERT_PCT: ${TURN_ALERT_PCT:-80}
+      TURN_METRICS_MS: ${TURN_METRICS_MS:-60000}
     mem_limit: 384m
     command: ['npm', 'run', 'worker:turn']
     logging:
