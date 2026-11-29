@@ -193,3 +193,38 @@ in-chat «اسمح دائماً». Each needs a Kotlin change and ships with its
   reaches the new page.
 - No public URL, so nothing new enters the sitemap, the feed or the profile
   page's contract.
+
+## Amendment (2026-11-29) — the page is the hub, and the key has readers
+
+The fleet (ADR-0234) gives this record's shapes their readers. Nothing about the
+owner-only boundary, the private row or the deployment default moves.
+
+- **Decision 3: `/assistant` is «الفريق», not only the assistant's settings page.**
+  The roster, the member's live threads and an archived section are the page's
+  lead; the identity and the grants stay as a section, so the page is still the
+  one place those live. The route does not move, and the page is still not a
+  profile. The title is the product's noun, not the member's name (ADR-0229's
+  amendment).
+- **Decision 1: "a second assistant is a row" now has its reader.** The key in
+  `assistant_identities` is the catalogue's specialist key; `default` is the
+  general assistant, and a specialist's row is that type's name, face, voice,
+  tone and note. The identity is per type, so two threads of one type share it.
+- **Decision 4: the header is still the door, and a specialist's header gains a
+  pen.** The general assistant's mark and name open this page. A specialist has
+  no page of its own, so its header's pen opens the same identity dialog and
+  writes that type's row; the hub is where the fleet is read.
+- **Decision 7: the closure stands, its values are per type.** Name, one of four
+  tone presets, one 120-character note and an uploaded face are still the whole
+  of customization; there is no free-text personality and no model picker. A
+  specialist adds no fifth kind of field; the role it plays is the catalogue
+  body (ADR-0232), not member text.
+- **Decision 9 and its amendment: two copy sources, chosen by who draws them.**
+  The hub remains a document surface, so its own words stay in
+  `assistant-home-copy.ts` with no Kotlin object. The words it shares with the
+  ported list and thread — the identity dialog, the `acts`/`advises` badge, the
+  scope line, the archive action and the phase labels — live in
+  `shared/copy/chat-thread.json` and `shared/copy/chats-list.json`, are generated
+  for both clients, and carry their parity rows. The hub imports the generated
+  web module. A `shared/copy/team.json` is not created while no native component
+  draws the hub, because `check:parity` refuses a copy source no native component
+  draws.

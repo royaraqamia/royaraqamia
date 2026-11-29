@@ -117,3 +117,17 @@ conversational service.
   the task rather than silently consuming more.
 - The `SandboxRunner` port is the seam where a paid provider can be introduced
   without touching the control plane.
+
+## Amendment (2026-11-29) — coding is a capability a specialist may declare
+
+Decision 1 stands unchanged: no execution primitive enters the turn registry,
+the chat service never mounts a member's filesystem or holds a repository
+credential, and code runs in the second plane.
+
+What changes is who may ask for it. A catalogue entry (ADR-0232) may name the
+coding tools among its `tools`, so a coding specialist's thread can start a
+task, read its status and diff, and approve or reject a step through the same
+control plane. A specialist that does not declare them cannot propose one, and
+an `advises` entry cannot at all. The execution plane, its per-task isolation,
+its short-lived GitHub credential, its budgets and its pull-request handoff are
+unchanged; the specialist is a declaration of scope, not a second runner.

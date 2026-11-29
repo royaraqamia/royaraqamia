@@ -201,7 +201,7 @@
       "write": "none",
       "shell": "swr",
       "specs": [],
-      "ungated": "A data-free shell: the identity, the grants and the three rows are read on the client (`/api/account/assistant/...`), so with the radio off the page reports the missing connection rather than a name it cannot verify. It is not in the precache list: the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document after the first live visit."
+      "ungated": "A data-free shell: the catalogue, the member's live and archived threads, the identity and the grants are read on the client (`/api/chats/specialists`, `/api/account/assistant/...`), so with the radio off the page reports the missing connection rather than a roster it cannot verify. It is not in the precache list: the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document after the first live visit."
     },
     {
       "id": "account-faq",

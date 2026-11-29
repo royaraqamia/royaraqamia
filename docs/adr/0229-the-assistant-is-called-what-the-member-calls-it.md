@@ -106,3 +106,26 @@ a constant can only be wrong half the time.
   measured by `perf:check` (+63 KB gzip on `/community/explore`) before it.
 - The Android app still paints its own name until the identity read ships there;
   this decision is what makes that a one-file change.
+
+## Amendment (2026-11-29) — the page is «الفريق», the name belongs to the copy
+
+Decision 3's rule that no user-facing label says «المساعد» stands. What changes
+is which noun titles the page and which surfaces read the member's name.
+
+- **The page's title is «الفريق».** A page that lists many specialists cannot be
+  titled with one member's chosen name. The static metadata and the tab title
+  become «الفريق»; the member's name titles their copy's card and the general
+  assistant's threads. A specialist's name titles its card and its threads.
+- **The panel's door label loses its placeholder.** `openPage` becomes «افتح صفحة
+  الفريق», because the destination is the team hub, not one assistant's page.
+- **The session's one identity read is the general assistant's.** The list, the
+  thread and the hub project each thread's specialist name from the code
+  catalogue (ADR-0232), not from `assistantName`; only the general assistant's
+  labels read the member's identity row. A specialist's row is read for the type
+  that owns the thread, with the same reserved-name rule.
+- **Decision 5's prompt block still carries name, voice, tone and note.** In a
+  specialist thread it parameterises the pinned body; it never overrides the
+  body's declared scope.
+- **Decision 4's neutral third person still applies**, and it is why the
+  `acts`/`advises` badge is a noun («تنفيذ» / «مشورة»): a badge that says what
+  the specialist does must read correctly for every name and both voices.

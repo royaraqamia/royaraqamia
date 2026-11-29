@@ -38,6 +38,12 @@ connected apps still have their door — the apps sheet and `/mcp/apps` — so t
 index keeps two rows, memory and coding, and the page stops being a third route
 into the same surface.
 
+**Extended 2026-11-29:** the page this plan describes becomes the fleet's hub,
+«الفريق» — the roster, the member's live threads and an archive, with the identity
+and the grants still on it. The next work order is [team.md](team.md) and the
+decisions are ADR-0232 to ADR-0234; the phases below remain the record of how the
+page, the identity and the tone reached this point.
+
 ## What already exists
 
 | Piece                | Where                                                                                                      | Reused how                                                      |
