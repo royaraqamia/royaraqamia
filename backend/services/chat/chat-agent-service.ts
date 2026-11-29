@@ -7,6 +7,7 @@ import type {
 import type { ChatAgentActionService } from '@/backend/services/chat/chat-agent-action-service';
 import type { AgentToolGrantService } from '@/backend/services/agent/agent-tool-grant-service';
 import { executeFirstPartyTool } from '@/backend/services/chat/chat-agent-tool-execution';
+import { undoCallFor } from '@/backend/services/chat/chat-agent-undo';
 import {
   DocumentReadBusyError,
   DocumentReadError,
@@ -114,6 +115,10 @@ import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 import type { AgentTaskKind } from '@/shared/contracts/agent-tasks';
 import {
   AGENT_TASK_BUDGET_SPENT,
+  AGENT_TASK_DID_NOTHING,
+  AGENT_TASK_DIGEST_CHANGED,
+  AGENT_TASK_DIGEST_NO_UNDO,
+  AGENT_TASK_DIGEST_REFUSED,
   AGENT_TASK_TIER_REFUSED,
   type AgentTaskMeter,
 } from '@/backend/shared/domain/agent-task';
@@ -1435,6 +1440,12 @@ export class ChatAgentService {
       status: 'applied' | 'failed';
       result: Record<string, unknown>;
     }> = [];
+    /**
+     * What the ceiling refused in a scheduled run (ADR-0184 decision 5). The
+     * model sees the refusal as a tool answer, but it may forget to repeat it —
+     * so the digest carries the reason whether or not the draft mentions it.
+     */
+    const refusals: string[] = [];
     /** What a search read this turn, for the card and the stored row. */
     let sources: WebSource[] = [];
     /** The sanitized drawing this turn made, for the frame and the stored row. */
@@ -1571,6 +1582,7 @@ export class ChatAgentService {
               and not by the prompt.
             */
             if (run && !declaration.readOnly) {
+              refusals.push(`${declaration.appName}: ${AGENT_TASK_TIER_REFUSED}`);
               messages.push(
                 toolAnswer(call.id, { status: 'refused', note: AGENT_TASK_TIER_REFUSED })
               );
@@ -1764,6 +1776,7 @@ export class ChatAgentService {
             defence, never as the boundary.
           */
           if (run && tool.tier > run.ceiling) {
+            refusals.push(`${CHAT_AGENT_TOOLS[tool.name].label}: ${AGENT_TASK_TIER_REFUSED}`);
             messages.push(
               toolAnswer(call.id, { status: 'refused', note: AGENT_TASK_TIER_REFUSED })
             );
@@ -2095,11 +2108,47 @@ export class ChatAgentService {
     }
 
     const draft = answerText.trim();
-    let text = draft || ROUNDS_EXHAUSTED;
+    let text = draft || (run ? '' : ROUNDS_EXHAUSTED);
     // A run stopped at a ceiling says so in the digest, with the words it did
     // write and no error (ADR-0184 decision 6).
     if (run && budgetSpent) {
       text = draft ? `${draft}\n\n${AGENT_TASK_BUDGET_SPENT}` : AGENT_TASK_BUDGET_SPENT;
+    }
+    // The server's own account of the run (ADR-0184 decision 5, #1446). The
+    // model's draft may forget a refusal or an effect; these lines do not, and
+    // they stay in the one message the runner keeps as the run's digest.
+    if (run) {
+      const lines: string[] = [];
+      const applied = grantRuns.filter((entry) => entry.status === 'applied');
+      const inverseOf = (entry: (typeof grantRuns)[number]) =>
+        undoCallFor({ tool: entry.tool, args: entry.args, result: entry.result });
+      if (applied.length > 0) {
+        lines.push(AGENT_TASK_DIGEST_CHANGED);
+        for (const entry of applied) {
+          const label = CHAT_AGENT_TOOLS[entry.tool as keyof typeof CHAT_AGENT_TOOLS]?.label ?? '';
+          const inverse = inverseOf(entry);
+          lines.push(`• ${label}${inverse ? ` — ${inverse.label}` : ''}`);
+        }
+      }
+      const refusalsSaid = [...new Set(refusals)];
+      if (refusalsSaid.length > 0) {
+        lines.push(AGENT_TASK_DIGEST_REFUSED, ...refusalsSaid.map((line) => `• ${line}`));
+      }
+      const irreversible = applied.filter((entry) => !inverseOf(entry));
+      if (irreversible.length > 0) {
+        lines.push(AGENT_TASK_DIGEST_NO_UNDO);
+        for (const entry of irreversible) {
+          const label = CHAT_AGENT_TOOLS[entry.tool as keyof typeof CHAT_AGENT_TOOLS]?.label ?? '';
+          lines.push(`• ${label}`);
+        }
+      }
+      // A run stopped by a budget already says why it did nothing; adding
+      // "nothing happened" to that line would be a second, duller explanation.
+      if (!budgetSpent && applied.length === 0 && refusalsSaid.length === 0 && draft === '') {
+        lines.push(AGENT_TASK_DID_NOTHING);
+      }
+      if (lines.length > 0) text = text ? `${text}\n\n${lines.join('\n')}` : lines.join('\n');
+      if (!text) text = AGENT_TASK_DID_NOTHING;
     }
     // A spent credit or a vendor refusal is one sentence, not a broken turn: the
     // words the model wrote stay, and only the file is missing (ADR-0216).
@@ -2171,22 +2220,23 @@ export class ChatAgentService {
     // A granted run leaves the same audit a tap leaves, and names the grant that
     // caused it (ADR-0180 decision 3, #1438). A failure to write is the
     // operator's warning, not the member's failed answer: the tool already ran.
-    for (const run of grantRuns) {
+    for (const entry of grantRuns) {
       await this.deps.actions
         .recordRun({
           userId,
           conversationId,
           messageId: record.id,
-          tool: run.tool,
-          args: run.args,
-          tier: run.tier,
-          grantId: run.grantId,
-          status: run.status,
-          result: run.result,
+          tool: entry.tool,
+          args: entry.args,
+          tier: entry.tier,
+          grantId: entry.grantId,
+          status: entry.status,
+          result: entry.result,
+          undo: Boolean(run),
         })
         .catch((error: unknown) => {
           logger.warn('Assistant granted run audit could not be written', {
-            tool: run.tool,
+            tool: entry.tool,
             error: String(error),
           });
         });

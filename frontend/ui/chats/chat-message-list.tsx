@@ -45,6 +45,7 @@ const ACTION_LABELS: ActionCardLabels = {
   rejected: ASSISTANT_PANEL_COPY.actionStatusRejected,
   applied: ASSISTANT_PANEL_COPY.actionStatusApplied,
   failed: ASSISTANT_PANEL_COPY.actionStatusFailed,
+  undone: ASSISTANT_PANEL_COPY.actionStatusUndone,
   adminMark: ASSISTANT_PANEL_COPY.actionAdminMark,
   grant: ASSISTANT_PANEL_COPY.actionGrant,
   granted: ASSISTANT_PANEL_COPY.actionGranted,

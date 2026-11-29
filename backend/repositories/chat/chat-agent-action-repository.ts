@@ -85,7 +85,13 @@ export interface ChatAgentActionRepository {
     grantId: string;
     status: 'applied' | 'failed';
     result: Record<string, unknown>;
-  }): Promise<void>;
+  }): Promise<ChatAgentAction>;
+  /**
+   * `applied` -> `undone` after an undo actually reversed the effect (#1446).
+   * The member's client cannot move an applied row, so this writes with the
+   * service role just as the proposal insert does.
+   */
+  markUndone(conversationId: string, actionId: string, userId: string): Promise<ChatAgentAction>;
 }
 
 export function createSupabaseChatAgentActionRepository(
@@ -182,20 +188,41 @@ export function createSupabaseChatAgentActionRepository(
     },
 
     async insertAudit(input) {
-      const { error } = await admin.from('chat_agent_actions').insert({
-        conversation_id: input.conversationId,
-        message_id: input.messageId,
-        tool: input.tool,
-        args: input.args as Json,
-        status: input.status,
-        result: input.result as Json,
-        resolved_at: new Date().toISOString(),
-        resolved_by: input.userId,
-        tier: input.tier,
-        grant_id: input.grantId,
-      });
+      const { data, error } = await admin
+        .from('chat_agent_actions')
+        .insert({
+          conversation_id: input.conversationId,
+          message_id: input.messageId,
+          tool: input.tool,
+          args: input.args as Json,
+          status: input.status,
+          result: input.result as Json,
+          resolved_at: new Date().toISOString(),
+          resolved_by: input.userId,
+          tier: input.tier,
+          grant_id: input.grantId,
+        })
+        .select()
+        .single();
 
       if (error) throw repositoryFailure('chat.agent.actions.audit', error);
+      return toRecord(data);
+    },
+
+    async markUndone(conversationId, actionId, userId) {
+      const { data, error } = await admin
+        .from('chat_agent_actions')
+        .update({ status: 'undone', resolved_at: new Date().toISOString(), resolved_by: userId })
+        .eq('conversation_id', conversationId)
+        .eq('id', actionId)
+        .eq('status', 'applied')
+        .select()
+        .maybeSingle();
+
+      if (error) throw repositoryFailure('chat.agent.actions.undo', error);
+      if (!data)
+        throw repositoryFailure('chat.agent.actions.undo', new Error('action not applied'));
+      return toRecord(data);
     },
   };
 }

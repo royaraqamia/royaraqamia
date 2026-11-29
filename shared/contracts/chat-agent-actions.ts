@@ -20,6 +20,9 @@ export const CHAT_AGENT_ACTION_STATUSES = [
   'rejected',
   'applied',
   'failed',
+  // An audit row whose effect an undo reversed (#1446). It is never a card, but
+  // it still travels in the thread's action rows, so both clients must decode it.
+  'undone',
 ] as const;
 
 export type ChatAgentActionStatus = (typeof CHAT_AGENT_ACTION_STATUSES)[number];
@@ -650,6 +653,12 @@ export function chatAgentActionSentence(
   ].filter(Boolean);
 
   switch (tool) {
+    // An undo is drawn from the original effect's label; the server writes it
+    // into the card's arguments so neither client has to re-derive it (#1446).
+    case 'undo_effect': {
+      const undone = text(values.label);
+      return undone ? `تراجع عن ${undone}` : 'تراجع عن هذا التأثير';
+    }
     case 'record_expense':
     case 'edit_expense': {
       const sum = amount(values.amount);

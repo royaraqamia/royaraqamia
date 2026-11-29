@@ -15,6 +15,11 @@ import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { UsageLimitReachedError } from '@/backend/services/plans/usage-service';
 import type { ChatAgentTool } from '@/backend/services/chat/chat-agent-tools';
 import type { ChatService } from '@/backend/services/chat/chat-service';
+import {
+  AGENT_TASK_UNDO_DONE,
+  AGENT_TASK_UNDO_UNAVAILABLE,
+} from '@/backend/shared/domain/agent-task';
+import { CHAT_AGENT_UNDO_TOOL } from '@/backend/services/chat/chat-agent-undo';
 import { CHAT_APP_CALLS_SPENT } from '@/shared/contracts/chat';
 import { CHAT_MEDIA_UNAVAILABLE, HIGGSFIELD_REGISTRY_NAME } from '@/shared/contracts/chat-media';
 
@@ -76,8 +81,18 @@ function repository(row: ChatAgentAction) {
       writes.push(status);
       return { ...current };
     }),
+    markUndone: vi.fn(async (_conversationId, _actionId, userId) => {
+      current = {
+        ...current,
+        status: 'undone',
+        resolvedBy: userId,
+        resolvedAt: '2026-11-02T08:01:00.000Z',
+      };
+      writes.push('undone');
+      return { ...current };
+    }),
     insertProposal: vi.fn(async () => ({ ...current })),
-    insertAudit: vi.fn(async () => undefined),
+    insertAudit: vi.fn(async () => ({ ...current, id: 'audit-1' })),
   };
 
   return { repo, writes, current: () => current };
@@ -447,5 +462,137 @@ describe('confirming an app’s proposal (#1225)', () => {
 
     expect(action.status).toBe('failed');
     expect(action.result?.error).toBe('انتهت صلاحية الوصول إلى التطبيق.');
+  });
+});
+
+/**
+ * The undo card is a proposal like any other, confirmed through the same
+ * endpoint — but its target is the run's audit row and its tool is an inverse
+ * the model can never name (#1446).
+ */
+describe('undoing a run effect (#1446)', () => {
+  const inverseTool = (run: ChatAgentTool['run']): ChatAgentTool => ({
+    name: 'delete_expense',
+    kind: 'write',
+    product: 'spendtrack',
+    tier: 3,
+    description: 'حذف مصروف',
+    schema: z.strictObject({ expense_id: z.string(), name: z.string() }),
+    run,
+  });
+
+  function undoCase(original: ChatAgentAction) {
+    const card = proposal({
+      id: 'card-1',
+      tool: CHAT_AGENT_UNDO_TOOL,
+      args: { action_id: 'audit-1', label: 'حذف المصروف' },
+    });
+    const base = repository(card);
+    let auditStatus = original.status;
+    const actions: ChatAgentActionRepository = {
+      ...base.repo,
+      find: vi.fn(async (_conversationId, id) =>
+        id === 'audit-1' ? { ...original, status: auditStatus } : { ...base.current() }
+      ),
+      markUndone: vi.fn(async (_conversationId, _id, userId) => {
+        auditStatus = 'undone';
+        return { ...original, status: auditStatus, resolvedBy: userId };
+      }),
+    };
+    return { actions, auditStatus: () => auditStatus, cardStatus: () => base.current().status };
+  }
+
+  it('restores the previous state and marks the audit row undone', async () => {
+    const run = vi.fn(async () => ({ deleted: true }));
+    const { actions, auditStatus } = undoCase(
+      proposal({
+        id: 'audit-1',
+        status: 'applied',
+        tool: 'record_expense',
+        args: { amount: 5, category: 'قهوة', description: 'قهوة الصباح' },
+        result: { result: { expense_id: 'expense-1' } },
+      })
+    );
+    const { service } = makeService({
+      repo: actions,
+      actions: { resolveTool: (name) => (name === 'delete_expense' ? inverseTool(run) : null) },
+    });
+
+    const settled = await service.confirm('user-1', 'conversation-1', 'card-1', CONTEXT);
+
+    expect(run).toHaveBeenCalledWith(
+      { expense_id: 'expense-1', name: 'قهوة الصباح' },
+      expect.objectContaining({ userId: 'user-1' })
+    );
+    expect(actions.markUndone).toHaveBeenCalledWith('conversation-1', 'audit-1', 'user-1');
+    expect(auditStatus()).toBe('undone');
+    expect(settled.status).toBe('applied');
+    expect(settled.result).toMatchObject({ confirmation: AGENT_TASK_UNDO_DONE });
+  });
+
+  it('refuses to guess for an effect whose old value was never stored', async () => {
+    const run = vi.fn();
+    const { actions, auditStatus } = undoCase(
+      proposal({
+        id: 'audit-1',
+        status: 'applied',
+        tool: 'edit_expense',
+        args: { expense_id: 'expense-1', amount: 9 },
+        result: { result: { expense_id: 'expense-1' } },
+      })
+    );
+    const { service } = makeService({
+      repo: actions,
+      actions: { resolveTool: () => inverseTool(run) },
+    });
+
+    const settled = await service.confirm('user-1', 'conversation-1', 'card-1', CONTEXT);
+
+    expect(run).not.toHaveBeenCalled();
+    expect(actions.markUndone).not.toHaveBeenCalled();
+    expect(auditStatus()).toBe('applied');
+    expect(settled.status).toBe('failed');
+    expect(settled.result?.error).toBe(AGENT_TASK_UNDO_UNAVAILABLE);
+  });
+
+  it('writes an undo card for a reversible run effect and none for an edit', async () => {
+    const row = repository(proposal());
+    const { service } = makeService({ repo: row.repo });
+
+    await service.recordRun({
+      userId: 'user-1',
+      conversationId: 'conversation-1',
+      messageId: 'message-1',
+      tool: 'record_expense',
+      args: { amount: 5, category: 'قهوة', description: 'قهوة الصباح' },
+      tier: 1,
+      grantId: 'grant-1',
+      status: 'applied',
+      result: { result: { expense_id: 'expense-1' } },
+      undo: true,
+    });
+
+    await service.recordRun({
+      userId: 'user-1',
+      conversationId: 'conversation-1',
+      messageId: 'message-1',
+      tool: 'edit_expense',
+      args: { expense_id: 'expense-1', amount: 9 },
+      tier: 1,
+      grantId: 'grant-1',
+      status: 'applied',
+      result: { result: { expense_id: 'expense-1' } },
+      undo: true,
+    });
+
+    const calls = (row.repo.insertProposal as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toEqual({
+      conversationId: 'conversation-1',
+      messageId: 'message-1',
+      tool: CHAT_AGENT_UNDO_TOOL,
+      args: { action_id: 'audit-1', label: expect.any(String) },
+      tier: 1,
+    });
   });
 });
