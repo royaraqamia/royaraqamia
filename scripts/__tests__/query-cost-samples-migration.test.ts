@@ -16,8 +16,8 @@ function flat(name: string): string {
     .toLowerCase();
 }
 
-const QUERY = flat('20270126000000_db_query_samples.sql');
-const ORIGIN = flat('20270127000000_origin_samples.sql');
+const QUERY = flat('20270130000000_db_query_samples.sql');
+const ORIGIN = flat('20270131000000_origin_samples.sql');
 const PGTAP = readFileSync(
   resolve(process.cwd(), 'supabase/tests/query_cost_samples_test.sql'),
   'utf8'
