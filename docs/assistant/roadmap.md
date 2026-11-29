@@ -15,20 +15,20 @@ Status: accepted program, phases land as separate pull requests. Decisions:
 
 Verified against this checkout, not estimated.
 
-| Piece             | Today                                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Turn              | `ChatAgentService.turn` streams over SSE, bounded rounds, one clean retry, a turn row, a resumable runner                             |
-| Tools             | 46 first-party declarations (28 read, 18 write); 43 on a turn with no app, screen or web search                                       |
-| Writes            | proposed as a card, executed only by the member's confirm on their own session                                                        |
-| External apps     | capability vocabulary + meaning rank + `find_app_tools`; `readOnlyHint` runs, the rest cards; 3 calls per turn, 2 per connection      |
-| Own MCP server    | 37 tools over 7 products, OAuth, scopes, plan caps, user-scoped client                                                                |
-| Skills            | 283 vendored specialists: a semantic shortlist per turn, then `load_specialist` for one body; a row per turn for the operator (#1449) |
-| Attachments       | image, PDF, document, text, voice — read inside the turn                                                                              |
-| Memory            | identity block, cited recall (at most six items) and a rolling thread summary; the last 20 messages hold whatever the budget leaves   |
-| Page awareness    | the surface's own snapshot as a system block, capped at 2,400 chars; a resumed turn answers without it (ADR-0181)                     |
-| Scheduling        | A daily sweep claims `agent_tasks` under a lease, with a per-run/per-day budget and two stops (ADR-0184, #1444)                       |
-| Account awareness | identity block every turn (name, handle, plan, apps). No profile read tool                                                            |
-| Plans             | free 10 turns a day, Pro 40, member and project counters, per-day reset at Damascus midnight                                          |
+| Piece             | Today                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Turn              | `ChatAgentService.turn` streams over SSE, bounded rounds, one clean retry, a turn row, a resumable runner                           |
+| Tools             | 46 first-party declarations (28 read, 18 write); 43 on a turn with no app, screen or web search                                     |
+| Writes            | proposed as a card, executed only by the member's confirm on their own session                                                      |
+| External apps     | capability vocabulary + meaning rank + `find_app_tools`; `readOnlyHint` runs, the rest cards; 3 calls per turn, 2 per connection    |
+| Own MCP server    | 37 tools over 7 products, OAuth, scopes, plan caps, user-scoped client                                                              |
+| Skills            | 283 vendored specialists: a shortlist per turn, one body by tool, a row per turn (#1449); the member never chooses (ADR-0232)       |
+| Attachments       | image, PDF, document, text, voice — read inside the turn                                                                            |
+| Memory            | identity block, cited recall (at most six items) and a rolling thread summary; the last 20 messages hold whatever the budget leaves |
+| Page awareness    | the surface's own snapshot as a system block, capped at 2,400 chars; a resumed turn answers without it (ADR-0181)                   |
+| Scheduling        | A daily sweep claims `agent_tasks` under a lease, with a per-run/per-day budget and two stops (ADR-0184, #1444)                     |
+| Account awareness | identity block every turn (name, handle, plan, apps). No profile read tool                                                          |
+| Plans             | free 10 turns a day, Pro 40, member and project counters, per-day reset at Damascus midnight                                        |
 
 ### The coverage table
 
@@ -204,6 +204,25 @@ or message a third party, and leaves one digest line with an undo that works.
 
 ### Phase 5 — Skills
 
+The router stays, and it stops being the only way to reach a specialist. The
+fleet (ADR-0232, ADR-0234) adds a catalogue the member hires from:
+
+- **The catalogue is code**, not a table: `backend/services/chat/specialist-catalogue.ts` holds the
+  key, division, Arabic name and role, mark, body, scope, tools, products, required apps, suggested
+  asks, eval slice and retired flag. The body is Arabic, at most 4,000 characters, and pinned on
+  every turn of a thread that names its key; the router is off inside that thread. The general
+  assistant keeps the router and `load_specialist` unchanged.
+- **The turn declares only what the entry names and the member has**: `catalogue.tools` filtered
+  by the member's grants and the turn's allowed set (ADR-0180). An `advises` entry declares no
+  tool, so it can never produce a confirmable action; a coding entry may name the coding tools,
+  which still run in the execution plane (ADR-0219).
+- **The waves are content, not schema**: about forty bodies authored in Arabic, then the 143
+  knowledge-only bodies translated and de-tooled, then the 122 platform-bound ones enabled per
+  connected app. Each wave is one module change with its eval slices.
+- **The member's door is the hub** at `/assistant` («الفريق»), the list is the Chats tab in every
+  client, and a turn outlives its request so closing the tab no longer cancels an answer
+  (ADR-0233). The threads are many, titled and archived (ADR-0113's amendment).
+
 - Embed the 283 specialists; route top-k instead of a two-call guess; load at most one body per
   turn by default, with `maxResultChars` honoured. **Landed** (#1448): a shortlist of five, the
   committed artifact, the lexical fallback, and one body per turn enforced in code.
@@ -215,7 +234,9 @@ or message a third party, and leaves one digest line with an undo that works.
 
 **Exit:** a routing fixture set of 60 questions lands on the right specialist at least 80% of the
 time, versus the lexical baseline measured first. **Measured** (#1448): 85% by meaning, 25% for the
-lexical baseline without a glossary, 68% for the shipped fallback.
+lexical baseline without a glossary, 68% for the shipped fallback. The fleet's own exit: a member
+hires a specialist, opens two threads of that type under one name and face, archives one, restores
+it, and reads an answer after closing the tab — with the general assistant's turn unchanged.
 
 **Landed:** memory recall ranks at the provider's own width. #1550 built the 1024 generation and moved
 the pending view to it, the backfill filled it, and #1554 dropped the 1536 pair once a person approved
@@ -241,8 +262,9 @@ the destructive migration (ADR-0200 decision 5).
 - **Unattended tier 2 or 3.** No schedule publishes, messages, pays or deletes (ADR-0184).
 - **A second provider per member.** One deployment key, one model at a time, measured
   (ADR-0185).
-- **A separate agent service.** The turn stays inside this deployment; a queue is a table, not a
-  new runtime.
+- **A separate agent service.** The turn stays inside this deployment; its queue is a table and
+  its runner is a second process of the same image (ADR-0233), not a new runtime or a second
+  provider.
 
 ## Cost
 

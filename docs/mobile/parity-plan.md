@@ -49,7 +49,7 @@ _The account area, notifications and chats: the screens a member opens daily._
 - [x] **account-connected-apps** `/account/connected-apps` — native · #900
 - [x] **account-blocked** `/account/blocked` — native · #1346
 - [ ] **account-memory** `/account/memory` — todo · #1428
-- [-] **assistant** `/assistant` — document, by design · A settings form the app opens in the document (ADR-0224): the copy is the web's, the writes are the member's own, and the three rows under it are links to pages the app already opens. The sheet's header is the app's door, so a native copy would be a second form to keep in step with a page whose job is one field.
+- [-] **assistant** `/assistant` — document, by design · The team hub is an index over the code catalogue and the member's own live and archived threads (ADR-0234): its only write is starting a thread whose surface is /chats/[id], and the list and thread it opens are the chats surface the app ports. A native copy would be a second roster to keep in step with words no ported component draws. The sheet's header stays the app's door.
 - [x] **account-faq** `/account/faq` — native
 - [x] **account-news** `/account/news` — native · #1347
 - [x] **notifications** `/notifications` — native · #1391

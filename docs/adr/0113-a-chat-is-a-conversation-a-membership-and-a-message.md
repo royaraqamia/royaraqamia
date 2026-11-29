@@ -121,3 +121,33 @@ the trigger, `private.owned_item_count` and the Node pre-check read the row.
 - **Broadcasting message payloads over Realtime.** A hint that a row exists plus
   a pull keeps RLS the single boundary and avoids a payload shape that has to be
   kept in step with the contract.
+
+## Amendment (2026-11-29) — many assistant threads, titled and archived
+
+Decision 9's "an `agent` conversation has one participant" stays. The
+one-thread-per-member rule does not: it was a first-release guard (#890), not a
+property of the model.
+
+- **The assistant is many threads.** `chat_conversations` gains
+  `specialist_key text` (nullable; `null` is the general assistant) and
+  `archived_at timestamptz`. `title`, which the table already had, is written by
+  the service for agent threads (the catalogue name plus a counter), so the list
+  and the thread have one name to draw.
+- **The general thread is unique by a partial index, not a trigger.**
+  `private.enforce_one_agent_thread` and its trigger are dropped; a partial
+  unique index on `(created_by) where kind = 'agent' and specialist_key is null`
+  keeps exactly one general thread and still lets the database arbitrate a
+  concurrent open with the `23505` the repository already maps.
+- **Archive is a column, never a delete.** Decision 5's tombstone rule is
+  untouched: an archived thread keeps its messages, attachments, actions and
+  report evidence, and it can be restored. A live-thread cap (20 Free / 200 Pro,
+  the general thread excluded) is enforced by a `before insert` trigger taking
+  the same per-member advisory lock, so concurrent creates cannot exceed it.
+- **Reads stay RLS.** The archived read is the list's own `security invoker`
+  function with a filter; the row's projected name and mark come from the code
+  catalogue, not from a second table. Nothing in this amendment widens who may
+  read a conversation.
+
+The rest of the record — consent, the pair key, unread as a watermark, the
+fifteen-minute edit window, the frozen report snapshot, the byte caps — is
+unchanged, because an assistant thread is still a conversation.
