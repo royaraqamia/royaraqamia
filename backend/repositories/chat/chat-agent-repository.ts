@@ -3,7 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import type { ChatMessageRecord } from '@/backend/repositories/chat/chat-repository';
 import { repositoryFailure } from '@/backend/shared/repository-error';
-import type { ChatAgentMeters } from '@/shared/contracts/chat';
+import type { ChatAgentMeters, ChatAttachmentInput } from '@/shared/contracts/chat';
+import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import type { WebSource } from '@/shared/contracts/web-search';
 import {
   VisualSpecSchema,
@@ -22,6 +23,12 @@ export interface AgentTurnRow {
   memberId: string;
   question: string;
   resumes: number;
+  state?: string;
+  /** The files the member sent with the question (ADR-0233 decision 7). */
+  attachments?: ChatAttachmentInput[];
+  /** Where the question was asked, kept for the first runner only (ADR-0181). */
+  screen?: ScreenContextInput | null;
+  clientId?: string | null;
 }
 
 /** The allowance row `public.chat_agent_allowance(p_user_id)` answers. */
@@ -59,6 +66,10 @@ function toTurn(row: TurnRow): AgentTurnRow {
     memberId: row.member_id,
     question: row.question ?? '',
     resumes: row.resumes,
+    state: row.state,
+    attachments: (row.attachments as unknown as ChatAttachmentInput[] | null) ?? [],
+    screen: (row.screen as unknown as ScreenContextInput | null) ?? null,
+    clientId: row.client_id,
   };
 }
 
@@ -88,7 +99,8 @@ export interface ChatAgentRepository {
     body: string,
     sources?: WebSource[],
     visual?: VisualSpec | null,
-    media?: ChatMedia | null
+    media?: ChatMedia | null,
+    turnId?: string
   ): Promise<ChatMessageRecord>;
   /**
    * Attach the file a confirmed card generated to that card's assistant line
@@ -96,8 +108,17 @@ export interface ChatAgentRepository {
    * and the descriptor is never a vendor URL.
    */
   setMessageMedia(messageId: string, media: ChatMedia): Promise<void>;
-  /** Opens the record of one turn and answers its id. */
-  startTurn(conversationId: string, memberId: string, question: string): Promise<string>;
+  /** Opens the record of one turn and answers its id. A queued turn is claimed by the runner. */
+  startTurn(
+    conversationId: string,
+    memberId: string,
+    question: string,
+    extras?: {
+      attachments?: ChatAttachmentInput[];
+      screen?: ScreenContextInput;
+      clientId?: string;
+    }
+  ): Promise<string>;
   /** The words a voice note turned out to hold, written once it is transcribed. */
   setTurnQuestion(turnId: string, question: string): Promise<void>;
   /** Counts a retry the turn is about to take. */
@@ -120,6 +141,18 @@ export interface ChatAgentRepository {
   dueTurns(limit: number): Promise<string[]>;
   /** The lease: null when another worker won the turn, or it is not abandoned. */
   claimTurn(turnId: string): Promise<AgentTurnRow | null>;
+  /** The runner's claim: the oldest queued turn, or null when the queue is empty. */
+  claimQueuedTurn(): Promise<AgentTurnRow | null>;
+  /** A turn in this thread, for the event stream's membership check. */
+  findTurn(turnId: string, conversationId: string): Promise<AgentTurnRow | null>;
+  /** A retried POST finds its own turn by the client id of its question. */
+  findTurnByClientId(clientId: string, conversationId: string): Promise<AgentTurnRow | null>;
+  /** The open turn of a thread, read before its question is written. */
+  openTurnForThread(conversationId: string): Promise<AgentTurnRow | null>;
+  /** The phase the list and the thread draw, projected on the conversation. */
+  setConversationPhase(conversationId: string, phase: 'waiting' | 'running' | null): Promise<void>;
+  /** The member's stop: a running turn ends without an answer and is never restarted. */
+  cancelTurn(turnId: string, memberId: string): Promise<boolean>;
 }
 
 export function createSupabaseChatAgentRepository(
@@ -141,7 +174,7 @@ export function createSupabaseChatAgentRepository(
       };
     },
 
-    async insertAgentMessage(conversationId, body, sources, visual, media) {
+    async insertAgentMessage(conversationId, body, sources, visual, media, turnId) {
       const { data, error } = await supabase
         .from('chat_messages')
         .insert({
@@ -152,9 +185,23 @@ export function createSupabaseChatAgentRepository(
           ...(sources && sources.length > 0 ? { sources } : {}),
           ...(visual ? { visual_svg: visual } : {}),
           ...(media ? { media } : {}),
+          ...(turnId ? { turn_id: turnId } : {}),
         })
         .select()
         .single();
+
+      // A runner that came back after a crash finds the answer its predecessor
+      // already wrote. The unique index on turn_id makes this the only race that
+      // can happen here, and the read returns the one answer the member owns.
+      if (error && error.code === '23505' && turnId) {
+        const stored = await supabase
+          .from('chat_messages')
+          .select('*')
+          .eq('turn_id', turnId)
+          .single();
+        if (stored.error) throw repositoryFailure('chat.agent.insertAgentMessage', stored.error);
+        return toMessage(stored.data);
+      }
 
       if (error) throw repositoryFailure('chat.agent.insertAgentMessage', error);
       return toMessage(data);
@@ -169,10 +216,18 @@ export function createSupabaseChatAgentRepository(
       if (error) throw repositoryFailure('chat.agent.setMessageMedia', error);
     },
 
-    async startTurn(conversationId, memberId, question) {
+    async startTurn(conversationId, memberId, question, extras) {
       const { data, error } = await supabase
         .from('agent_turns')
-        .insert({ conversation_id: conversationId, member_id: memberId, question })
+        .insert({
+          conversation_id: conversationId,
+          member_id: memberId,
+          question,
+          state: 'queued',
+          ...(extras?.attachments?.length ? { attachments: extras.attachments } : {}),
+          ...(extras?.screen ? { screen: extras.screen as never } : {}),
+          ...(extras?.clientId ? { client_id: extras.clientId } : {}),
+        })
         .select('id')
         .single();
 
@@ -200,6 +255,79 @@ export function createSupabaseChatAgentRepository(
       return row ? toTurn(row) : null;
     },
 
+    async claimQueuedTurn() {
+      const { data, error } = await supabase.rpc('claim_queued_agent_turn');
+      if (error) throw repositoryFailure('chat.agent.claimQueuedTurn', error);
+
+      const row = (Array.isArray(data) ? data[0] : null) as TurnRow | null;
+      return row ? toTurn(row) : null;
+    },
+
+    async findTurn(turnId, conversationId) {
+      const { data, error } = await supabase
+        .from('agent_turns')
+        .select('*')
+        .eq('id', turnId)
+        .eq('conversation_id', conversationId)
+        .maybeSingle();
+      if (error) throw repositoryFailure('chat.agent.findTurn', error);
+      return data ? toTurn(data as TurnRow) : null;
+    },
+
+    async findTurnByClientId(clientId, conversationId) {
+      const { data, error } = await supabase
+        .from('agent_turns')
+        .select('*')
+        .eq('client_id', clientId)
+        .eq('conversation_id', conversationId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw repositoryFailure('chat.agent.findTurnByClientId', error);
+      return data ? toTurn(data as TurnRow) : null;
+    },
+
+    async openTurnForThread(conversationId) {
+      const { data, error } = await supabase
+        .from('agent_turns')
+        .select('*')
+        .eq('conversation_id', conversationId)
+        .in('state', ['queued', 'running'])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw repositoryFailure('chat.agent.openTurnForThread', error);
+      return data ? toTurn(data as TurnRow) : null;
+    },
+
+    async setConversationPhase(conversationId, phase) {
+      const { error } = await supabase
+        .from('chat_conversations')
+        .update({
+          turn_phase: phase,
+          turn_phase_since: phase ? new Date().toISOString() : null,
+        })
+        .eq('id', conversationId);
+      if (error) throw repositoryFailure('chat.agent.setConversationPhase', error);
+    },
+
+    async cancelTurn(turnId, memberId) {
+      const { data, error } = await supabase
+        .from('agent_turns')
+        .update({
+          state: 'cancelled',
+          settled_at: new Date().toISOString(),
+          error: 'أوقف العضو الردّ.',
+        })
+        .eq('id', turnId)
+        .eq('member_id', memberId)
+        .in('state', ['queued', 'running'])
+        .select('id')
+        .maybeSingle();
+      if (error) throw repositoryFailure('chat.agent.cancelTurn', error);
+      return Boolean(data);
+    },
+
     async recordAttempt(turnId, attempts) {
       const { error } = await supabase.from('agent_turns').update({ attempts }).eq('id', turnId);
 
@@ -215,7 +343,10 @@ export function createSupabaseChatAgentRepository(
           partial_text: null,
           error: null,
         })
-        .eq('id', turnId);
+        .eq('id', turnId)
+        // A member's stop is terminal: a runner finishing after it may not
+        // write `settled` over the refusal the member was shown.
+        .neq('state', 'cancelled');
 
       if (error) throw repositoryFailure('chat.agent.settleTurn', error);
     },
@@ -229,7 +360,8 @@ export function createSupabaseChatAgentRepository(
           error: reason.slice(0, 500),
           partial_text: partialText.trim() ? partialText.slice(0, 20_000) : null,
         })
-        .eq('id', turnId);
+        .eq('id', turnId)
+        .neq('state', 'cancelled');
 
       if (error) throw repositoryFailure('chat.agent.failTurn', error);
     },

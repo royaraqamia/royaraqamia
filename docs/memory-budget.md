@@ -13,6 +13,12 @@ that floor; the numbers are ceilings, not reservations.
 > (`deploy/vps/compose.yaml`). The 512 MB budget and the warning below are kept as the record of why
 > the move happened; Render remains the documented rollback. The operator steps are in
 > [docs/agents/vps-deploy.md](agents/vps-deploy.md).
+>
+> The assistant's durable turn runner is a **second container from the same image**
+> ([ADR-0233](adr/0233-a-turn-outlives-its-request.md)), capped at **384 MB** in Compose. The two
+> ceilings add to 1,920 MB on a 2 GB box, so the runner's RSS is measured before the cutover rather
+> than assumed: it holds one turn's context window and a 1.5-second text buffer, not a request's
+> body. The app's 1.5 GB line stays as it is.
 
 ## What a request may hold
 

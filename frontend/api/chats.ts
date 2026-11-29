@@ -357,10 +357,72 @@ async function agentRefusal(response: Response): Promise<string> {
 }
 
 /**
- * One turn, read as it arrives. The route answers SSE, so the body is a run of
- * `data:` frames rather than one JSON object; a frame that does not parse is
- * skipped rather than ending the answer, which is what keeps a long reply
- * readable when a chunk boundary lands mid-line.
+ * The cursor of a turn the browser may still rejoin (ADR-0233 decision 3).
+ *
+ * It lives in localStorage, not React state: a reload creates a new hook, and
+ * the whole point of the durable turn is that the new hook finds the old turn.
+ * The buffer is the source of truth; this is only the reader's bookmark.
+ */
+interface StoredAssistantTurn {
+  turnId: string;
+  after: number;
+}
+
+const DURABLE_TURN_KEY = 'royaraqamia:assistant-turn';
+
+function storedTurns(): Record<string, StoredAssistantTurn> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(DURABLE_TURN_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, StoredAssistantTurn>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredTurns(all: Record<string, StoredAssistantTurn>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DURABLE_TURN_KEY, JSON.stringify(all));
+  } catch {
+    // A full or disabled store must never fail a turn: the thread's own read
+    // still shows the stored answer.
+  }
+}
+
+/** The turn a reopened thread should tail, if any. */
+export function pendingTurnFor(conversationId: string): StoredAssistantTurn | null {
+  return storedTurns()[conversationId] ?? null;
+}
+
+function rememberTurn(conversationId: string, turnId: string, after: number): void {
+  writeStoredTurns({ ...storedTurns(), [conversationId]: { turnId, after } });
+}
+
+function forgetTurn(conversationId: string): void {
+  const all = storedTurns();
+  if (!(conversationId in all)) return;
+  delete all[conversationId];
+  writeStoredTurns(all);
+}
+
+function clientMessageId(): string | undefined {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return undefined;
+}
+
+/**
+ * Start a turn, then tail it from a durable buffer (ADR-0233).
+ *
+ * The POST answers JSON with the turn id; it never carries the answer. The
+ * `question` frame is synthesized from that response so the composer keeps the
+ * one bubble it painted, and every later frame is read from the event route.
+ * Aborting this reader is not a cancellation — it is only a closed tab.
  */
 export async function streamChatAgentTurn(
   id: string,
@@ -371,9 +433,6 @@ export async function streamChatAgentTurn(
   signal?: AbortSignal,
   firstScreen?: { toolId: string; eventId: string }
 ): Promise<void> {
-  // The first-screen action rides in the URL, not the JSON body: it is request
-  // metadata for the ledger, and keeping it out of `ChatAgentTurnSchema` keeps a
-  // meter's schema out of every route's client bundle (#1859).
   const action = firstScreen
     ? `?action=${encodeURIComponent(firstScreen.toolId)}&event=${encodeURIComponent(firstScreen.eventId)}`
     : '';
@@ -386,11 +445,50 @@ export async function streamChatAgentTurn(
       ...(signal ? { signal } : {}),
       body: JSON.stringify({
         body,
+        clientId: clientMessageId(),
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
-        // Where the question was asked from (ADR-0181). Sent with the question,
-        // so the model does not spend a round discovering the screen.
         ...(screen ? { screen } : {}),
       }),
+    });
+  } catch (cause) {
+    throw new ApiError('تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.', undefined, {
+      cause,
+    });
+  }
+
+  if (!response.ok) throw new ApiError(await agentRefusal(response), response.status);
+
+  const started = (await response.json().catch(() => ({}))) as {
+    turnId?: string;
+    message?: ChatMessage;
+  };
+  if (!started.turnId) throw new ApiError('تعذّر بدء الردّ. حاول مرّة أخرى.', response.status);
+  rememberTurn(id, started.turnId, 0);
+  if (started.message) onEvent({ type: 'question', message: started.message });
+
+  await subscribeChatAgentTurn(id, started.turnId, onEvent, { signal });
+}
+
+/**
+ * Replay from a cursor, then tail until the turn settles (ADR-0233 decision 3).
+ *
+ * `Last-Event-ID` carries the cursor on a reconnect; `?after=` is the first
+ * open, where there is no header yet. Every frame's `id:` advances the local
+ * bookmark, so a second disconnect resumes from exactly where this one stopped.
+ */
+export async function subscribeChatAgentTurn(
+  id: string,
+  turnId: string,
+  onEvent: (event: ChatAgentEvent) => void,
+  options: { after?: number; signal?: AbortSignal } = {}
+): Promise<void> {
+  const after = options.after ?? 0;
+  const url = `/api/chats/${id}/turns/${turnId}/events${after > 0 ? `?after=${after}` : ''}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: after > 0 ? { 'Last-Event-ID': String(after) } : {},
+      ...(options.signal ? { signal: options.signal } : {}),
     });
   } catch (cause) {
     throw new ApiError('تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.', undefined, {
@@ -404,6 +502,7 @@ export async function streamChatAgentTurn(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let cursor = after;
 
   try {
     for (;;) {
@@ -417,11 +516,18 @@ export async function streamChatAgentTurn(
         const frame = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
 
-        const line = frame.split('\n').find((part) => part.startsWith('data:'));
-        if (!line) continue;
+        const idLine = frame.split('\n').find((part) => part.startsWith('id:'));
+        const dataLine = frame.split('\n').find((part) => part.startsWith('data:'));
+        if (!dataLine) continue;
+
+        const next = Number.parseInt(idLine?.slice('id:'.length).trim() ?? '', 10);
+        if (Number.isFinite(next) && next > cursor) cursor = next;
+        rememberTurn(id, turnId, cursor);
 
         try {
-          onEvent(JSON.parse(line.slice('data:'.length).trim()) as ChatAgentEvent);
+          const event = JSON.parse(dataLine.slice('data:'.length).trim()) as ChatAgentEvent;
+          onEvent(event);
+          if (event.type === 'done' || event.type === 'error') forgetTurn(id);
         } catch {
           // A frame the parser cannot read is dropped; the next one still arrives.
         }
@@ -430,6 +536,27 @@ export async function streamChatAgentTurn(
   } finally {
     await reader.cancel().catch(() => undefined);
   }
+}
+
+/** Rejoin the turn a reopened thread was reading, if there is one. */
+export async function resumePendingChatAgentTurn(
+  id: string,
+  onEvent: (event: ChatAgentEvent) => void,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const stored = pendingTurnFor(id);
+  if (!stored) return false;
+  await subscribeChatAgentTurn(id, stored.turnId, onEvent, {
+    after: stored.after,
+    signal,
+  });
+  return true;
+}
+
+/** The member's stop: a closed tab is not one, so this is its own route. */
+export async function stopChatAgentTurn(id: string, turnId: string): Promise<void> {
+  await fetch(`/api/chats/${id}/turns/${turnId}/stop`, { method: 'POST' }).catch(() => undefined);
+  forgetTurn(id);
 }
 
 /**

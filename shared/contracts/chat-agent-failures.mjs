@@ -19,6 +19,9 @@ export const FAILURE_SENTENCES = Object.freeze({
   brokenDocument: 'لم أستطع فتح هذا المستند. أرسل نسخة أخرى أو اكتب سؤالك.',
   lockedDocument: 'هذا المستند محمي بكلمة سر، ولا أستطيع فتحه. أرسل نسخة غير محمية.',
   imageTooLarge: 'الصورة كبيرة جداً على نور. أرسل صورة أصغر أو اكتب سؤالك.',
+  // A second send while the thread's turn is open (ADR-0233 decision 6). No turn
+  // row is opened by the refusal, so nothing here is recorded as a failed turn.
+  turnRunning: 'لديك ردّ قيد الكتابة في هذه المحادثة. انتظره قبل إرسال سؤال جديد.',
 });
 
 /**

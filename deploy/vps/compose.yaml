@@ -36,6 +36,26 @@ services:
     networks:
       - web
 
+  # The turn outlives the request that started it (ADR-0233). Same image and
+  # environment as the web process, but its own lifetime: a deploy, a killed web
+  # container or a closed tab cannot take an answer down with them.
+  turn-worker:
+    image: ghcr.io/royaraqamia/royaraqamia:latest
+    container_name: royaraqamia-turn-worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+    mem_limit: 384m
+    command: ['npm', 'run', 'worker:turn']
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+    networks:
+      - web
+
   caddy:
     image: caddy:2-alpine
     container_name: royaraqamia-caddy

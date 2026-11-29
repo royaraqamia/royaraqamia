@@ -458,7 +458,11 @@ class AppGraph private constructor(
                 communityComposer = CommunityComposerRepository(client, communityPost),
                 profile = ProfileRepository(client),
                 chats = chats,
-                assistantTurns = AssistantTurnStore(chats),
+                assistantTurns =
+                    AssistantTurnStore(
+                        chats,
+                        prefs = context.getSharedPreferences("assistant-turns", Context.MODE_PRIVATE),
+                    ),
                 realtime = realtime,
                 chatHints = chatHints,
                 chatPresence = chatPresence,

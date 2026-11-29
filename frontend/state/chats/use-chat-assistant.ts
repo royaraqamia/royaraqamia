@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
+import * as chatApi from '@/frontend/api/chats';
 import { getChatAssistant, streamChatAgentTurn } from '@/frontend/api/chats';
 import {
   removeChatAttachmentObjects,
@@ -123,9 +124,19 @@ export function useChatAssistant(
   /** The newest turn wins: a stopped turn's cleanup never clears its successor. */
   const turnSeqRef = useRef(0);
 
+  const onAnsweredRef = useRef(onAnswered);
+  onAnsweredRef.current = onAnswered;
+
   const stop = useCallback(() => {
     abortRef.current?.abort();
-  }, []);
+    // Closing the tab is not a stop; pressing the stop button is. The worker
+    // owns the turn, so only this action ends it (ADR-0233 decision 3).
+    const stored =
+      typeof chatApi.pendingTurnFor === 'function' ? chatApi.pendingTurnFor(conversationId) : null;
+    if (stored && typeof chatApi.stopChatAgentTurn === 'function') {
+      void chatApi.stopChatAgentTurn(conversationId, stored.turnId);
+    }
+  }, [conversationId]);
 
   const releasePreviews = useCallback(() => {
     const staged = stagedRef.current;
@@ -151,6 +162,54 @@ export function useChatAssistant(
   useEffect(() => {
     if (enabled) void refresh();
   }, [enabled, refresh]);
+
+  // A reopened thread rejoins the turn it was reading. The browser's bookmark
+  // names the turn and the cursor; the buffer replays what it missed. No second
+  // question is sent, so a reload can never spend a second answer.
+  useEffect(() => {
+    if (!enabled || !conversationId) return;
+    if (typeof chatApi.resumePendingChatAgentTurn !== 'function') return;
+    if (typeof chatApi.pendingTurnFor !== 'function' || !chatApi.pendingTurnFor(conversationId)) {
+      return;
+    }
+
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const resumed = await chatApi.resumePendingChatAgentTurn(
+          conversationId,
+          (event) => {
+            if (event.type === 'question') {
+              dispatch({ type: 'questionStored', message: event.message });
+            } else if (event.type === 'delta') {
+              dispatch({ type: 'delta', text: event.text });
+              if (event.text) setAssistantPhase(conversationId, { kind: 'writing' });
+            } else if (event.type === 'sources') {
+              dispatch({ type: 'sourcesSeen', sources: event.sources });
+            } else if (event.type === 'tool_start') {
+              setAssistantPhase(conversationId, { kind: 'tool', label: event.activity });
+            } else if (event.type === 'tool') {
+              if (event.ok) dispatch({ type: 'toolUsed', label: event.label });
+            } else if (event.type === 'done') {
+              dispatch({ type: 'turnSettled', failure: null });
+            } else if (event.type === 'error') {
+              dispatch({ type: 'turnSettled', failure: event.error });
+            }
+          },
+          controller.signal
+        );
+        if (resumed) {
+          await refresh();
+          onAnsweredRef.current();
+        }
+      } catch {
+        // The thread's own read still shows the stored answer; the bookmark is
+        // cleared by the API when a terminal frame arrives.
+      }
+    })();
+
+    return () => controller.abort();
+  }, [enabled, conversationId, refresh]);
 
   const ask = useCallback(
     async (

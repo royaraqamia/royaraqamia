@@ -68,6 +68,9 @@ COPY --from=build /app/next.config.js ./next.config.js
 COPY --from=build /app/backend/config/generated ./backend/config/generated
 COPY --from=build /app/shared/contracts/images.ts ./shared/contracts/images.ts
 COPY --from=build /app/.next ./.next
+# The assistant's runner is a second process from this image (ADR-0233). It is
+# bundled at build time because the runtime stage carries no TypeScript sources.
+COPY --from=build /app/scripts/dist ./scripts/dist
 COPY --from=build /app/public ./public
 COPY --from=build /app/data ./data
 # The assistant's specialist roster and vector index are read from disk at

@@ -102,6 +102,11 @@ export function isNotFoundError(error: unknown): boolean {
   return hasCode(error, POSTGREST_NO_ROWS);
 }
 
+/** A unique index refused the write: the row this caller wants already exists. */
+export function isUniqueViolation(error: unknown): boolean {
+  return error instanceof RepositoryError && hasCode(error.cause, '23505');
+}
+
 export function isRangeNotSatisfiableError(error: unknown): boolean {
   return (
     hasCode(error, POSTGREST_RANGE_NOT_SATISFIABLE) ||

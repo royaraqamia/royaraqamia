@@ -4,11 +4,17 @@ import { renderHook, act } from '@testing-library/react';
 const api = vi.hoisted(() => ({
   getChatAssistant: vi.fn(),
   streamChatAgentTurn: vi.fn(),
+  pendingTurnFor: vi.fn(() => null),
+  resumePendingChatAgentTurn: vi.fn(async () => false),
+  stopChatAgentTurn: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/frontend/api/chats', () => ({
   getChatAssistant: api.getChatAssistant,
   streamChatAgentTurn: api.streamChatAgentTurn,
+  pendingTurnFor: api.pendingTurnFor,
+  resumePendingChatAgentTurn: api.resumePendingChatAgentTurn,
+  stopChatAgentTurn: api.stopChatAgentTurn,
 }));
 
 const transport = vi.hoisted(() => ({
