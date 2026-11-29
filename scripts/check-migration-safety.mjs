@@ -30,12 +30,25 @@
  *     the same relation, because the relation still leaves the file with a
  *     policy set rather than losing one.
  *
+ * A drop that is not redefined in the same file can still be routine when a
+ * different kind of object replaces it — ADR-0113 drops a trigger and its
+ * function and leaves a partial unique index arbitrating the same rule. The
+ * vet does not guess equivalence from SQL: the migration declares it, directly
+ * above the drop, as
+ *
+ *   -- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx (ADR-0113)
+ *
+ * The directive is honoured only when it names the exact dropped object, gives
+ * a reason, and the replacement is created by the same file. A vague,
+ * misplaced or mismatched declaration leaves the refusal in place.
+ *
  * It reads and compares; it never writes. `check-migration-drift.mjs` owns the
  * readers it shares with the drift gate, so the two can never disagree about
- * what "pending" means.
+ * what "pending" means. `check-migration-safety-pr.mjs` reuses the same rules
+ * on a pull request's changed files, with no credentials and no pending list.
  */
 
-import { readFileSync } from 'fs';
+import { appendFileSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -83,6 +96,76 @@ function identifiers(statement) {
   return found;
 }
 
+/**
+ * A declaration that a drop is replaced by a different kind of object. The
+ * reason is part of the directive: an annotation without one is not a contract.
+ */
+const REPLACEMENT_DIRECTIVE = /^@safety-replace:\s*(\S.*?)\s*->\s*(\S.*?)\s*\(([^()]+)\)\s*$/i;
+
+/** `private.fn()` / `"Widgets"` / `index public.idx` -> a comparable name. */
+const objectName = (token) =>
+  identifier(
+    token
+      .trim()
+      .replace(/^(?:index|function|procedure|trigger|view|policy|type)\s+/i, '')
+      .replace(/\s*\([^)]*\)\s*$/, '')
+  );
+
+/** The object a `drop <kind>` statement names, without arguments or quotes. */
+const DROPPED_OBJECT =
+  /^drop\s+(?:policy|function|procedure|trigger|view|index|type)\s+(?:if\s+exists\s+)?("[^"]+"|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)*)/i;
+
+/**
+ * Statements with their `@safety-replace` directives attached to the statement
+ * that follows them. Directives are read from the raw SQL before comments go;
+ * a directive with no statement after it has nothing to authorise.
+ */
+export function annotatedStatements(sql) {
+  const result = [];
+  let pending = [];
+
+  for (const part of sql.replace(/\/\*[\s\S]*?\*\//g, ' ').split(';')) {
+    const directives = [];
+    const body = [];
+    for (const line of part.split('\n')) {
+      const directive = /^\s*--\s*(@safety-replace:.*)$/i.exec(line);
+      if (directive) directives.push(directive[1].trim());
+      else body.push(line);
+    }
+
+    const statement = body
+      .join('\n')
+      .replace(/--[^\n]*/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!statement) {
+      pending.push(...directives);
+      continue;
+    }
+    result.push({ statement, directives: [...pending, ...directives] });
+    pending = [];
+  }
+
+  return result;
+}
+
+/** Whether one of the directives on this drop validly declares its replacement. */
+function declaresReplacement(directives, statement, created) {
+  const dropped = DROPPED_OBJECT.exec(statement)?.[1];
+  if (!dropped) return false;
+
+  return directives.some((line) => {
+    const directive = REPLACEMENT_DIRECTIVE.exec(line);
+    if (!directive) return false;
+    const [, droppedName, replacementName, reason] = directive;
+    return (
+      reason.trim().length > 0 &&
+      objectName(droppedName) === identifier(dropped) &&
+      created.has(objectName(replacementName))
+    );
+  });
+}
+
 /** Splits on statement boundaries after removing comments. */
 export function statements(sql) {
   return sql
@@ -99,7 +182,8 @@ export function statements(sql) {
  * comments, and bounded housekeeping deletes.
  */
 export function findUnsafeStatements(sql) {
-  const parts = statements(sql);
+  const annotated = annotatedStatements(sql);
+  const parts = annotated.map(({ statement }) => statement);
   const whole = parts.join('; ').toLowerCase();
 
   const policyTables = new Set(
@@ -112,10 +196,11 @@ export function findUnsafeStatements(sql) {
     );
   }
 
+  const created = new Set([...DROPPABLE].flatMap((kind) => [...recreated[kind]]));
   const findings = [];
   const refuse = (statement, reason) => findings.push({ statement, reason });
 
-  for (const statement of parts) {
+  for (const { statement, directives } of annotated) {
     const head = statement.toLowerCase();
 
     if (/^drop\s+(table|schema)\b/.test(head)) {
@@ -146,7 +231,7 @@ export function findUnsafeStatements(sql) {
         const matching = DROPPED_POLICY_RELATION.exec(statement);
         redefines = Boolean(matching && policyTables.has(relation(matching[1])));
       }
-      if (!redefines) {
+      if (!redefines && !declaresReplacement(directives, statement, created)) {
         refuse(statement, `drops a ${kind} the same file does not recreate`);
       }
       continue;
@@ -315,12 +400,20 @@ export function pendingMigrations(local, remote) {
   return local.filter((migration) => !recorded.has(migration.version));
 }
 
+/** Write a multi-line finding to GitHub Actions' step output file. */
+export function workflowOutput(key, value) {
+  const path = process.env.GITHUB_OUTPUT;
+  if (!path) return;
+  appendFileSync(path, `${key}<<MIGRATION_VET_OUTPUT\n${value}\nMIGRATION_VET_OUTPUT\n`);
+}
+
 export async function main({
   env = process.env,
   log = console.log,
   fetchImpl = fetch,
   localDir = MIGRATIONS_DIR,
   readFile = readFileSync,
+  output = () => {},
 } = {}) {
   const token = env.SUPABASE_ACCESS_TOKEN;
   const projectRef = env.SUPABASE_PROJECT_REF;
@@ -362,6 +455,14 @@ export async function main({
     }
   }
 
+  output(
+    'findings',
+    [
+      ...refused.map((f) => `${f.file}: ${f.reason}\n    ${f.statement.slice(0, 160)}`),
+      ...missingGrants.map((f) => `${f.file}: ${f.name} (${f.kind}) has no grant`),
+    ].join('\n')
+  );
+
   log('');
   if (refused.length === 0 && missingGrants.length === 0) {
     log(
@@ -397,9 +498,11 @@ export async function main({
 
   if (refused.length > 0) {
     log(
-      'Refusing to apply. Read the file, then either replace the statement in a follow-up migration,'
+      'Refusing to apply. Read the file, then declare a different-kind replacement above the drop,'
     );
-    log('or merge this one and apply it yourself once you have approved it:');
+    log(
+      'replace the statement in a follow-up migration, or apply this one yourself once approved:'
+    );
     log('  supabase link --project-ref <ref> && supabase db push');
   } else {
     log('Refusing to apply until the grants are in the migration.');
@@ -414,5 +517,5 @@ const invokedDirectly =
   process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (invokedDirectly) {
-  process.exitCode = await main();
+  process.exitCode = await main({ output: workflowOutput });
 }

@@ -221,7 +221,9 @@ create index if not exists idx_chat_agent_threads_archived
   on public.chat_conversations (created_by, archived_at desc, id desc)
  where kind = 'agent' and archived_at is not null;
 
+-- @safety-replace: trg_chat_conversations_one_agent_thread -> chat_agent_general_thread_idx (ADR-0113)
 drop trigger if exists trg_chat_conversations_one_agent_thread on public.chat_conversations;
+-- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx (ADR-0113)
 drop function if exists private.enforce_one_agent_thread();
 
 -- ------------------------------------------------------------

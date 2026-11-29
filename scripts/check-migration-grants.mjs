@@ -70,7 +70,7 @@ export function migrationCorpus(readFile = readFileSync, dir = MIGRATIONS) {
     .join('\n;\n');
 }
 
-function changedMigrations(base) {
+export function changedMigrations(base) {
   const output = execFileSync(
     'git',
     ['diff', '--name-only', '--diff-filter=AM', `${base}...HEAD`, '--', MIGRATIONS],

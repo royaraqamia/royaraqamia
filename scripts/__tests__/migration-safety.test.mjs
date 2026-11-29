@@ -122,6 +122,69 @@ describe('findUnsafeStatements', () => {
     ]);
   });
 
+  it('accepts a declared replacement by a different kind of object', () => {
+    expect(
+      reasons(`
+        create unique index if not exists chat_agent_general_thread_idx
+          on public.chat_conversations (created_by) where kind = 'agent';
+        -- @safety-replace: trg_chat_conversations_one_agent_thread -> chat_agent_general_thread_idx (ADR-0113)
+        drop trigger if exists trg_chat_conversations_one_agent_thread on public.chat_conversations;
+        -- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx (ADR-0113)
+        drop function if exists private.enforce_one_agent_thread();
+      `)
+    ).toEqual([]);
+  });
+
+  it('refuses a declaration that names the wrong dropped object', () => {
+    expect(
+      reasons(`
+        create unique index if not exists chat_agent_general_thread_idx on public.chat_conversations (created_by);
+        -- @safety-replace: private.another_function() -> chat_agent_general_thread_idx (ADR-0113)
+        drop function if exists private.enforce_one_agent_thread();
+      `)
+    ).toEqual(['drops a function the same file does not recreate']);
+  });
+
+  it('refuses a declaration whose replacement is not created in the file', () => {
+    expect(
+      reasons(`
+        -- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx (ADR-0113)
+        drop function if exists private.enforce_one_agent_thread();
+      `)
+    ).toEqual(['drops a function the same file does not recreate']);
+  });
+
+  it('refuses a declaration with no reason', () => {
+    expect(
+      reasons(`
+        create unique index if not exists chat_agent_general_thread_idx on public.chat_conversations (created_by);
+        -- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx
+        drop function if exists private.enforce_one_agent_thread();
+      `)
+    ).toEqual(['drops a function the same file does not recreate']);
+  });
+
+  it('refuses a declaration attached to a different statement', () => {
+    expect(
+      reasons(`
+        create unique index if not exists chat_agent_general_thread_idx on public.chat_conversations (created_by);
+        -- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx (ADR-0113)
+        comment on index chat_agent_general_thread_idx is 'one general thread';
+        drop function if exists private.enforce_one_agent_thread();
+      `)
+    ).toEqual(['drops a function the same file does not recreate']);
+  });
+
+  it('does not read a declaration inside a rollback comment', () => {
+    expect(
+      reasons(`
+        create unique index if not exists chat_agent_general_thread_idx on public.chat_conversations (created_by);
+        /* -- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx (ADR-0113) */
+        drop function if exists private.enforce_one_agent_thread();
+      `)
+    ).toEqual(['drops a function the same file does not recreate']);
+  });
+
   it('refuses tables, columns, truncates and row level security being turned off', () => {
     expect(reasons('drop table if exists public.widgets;')).toEqual(['drops a table or a schema']);
     expect(reasons('drop schema if exists scratch cascade;')).toEqual([
@@ -373,6 +436,29 @@ describe('main', () => {
     const output = lines.join('\n');
     expect(output).toContain('20260101000000_first.sql: drops a table or a schema');
     expect(output).toContain('supabase link --project-ref <ref> && supabase db push');
+  });
+
+  it('publishes the refusal as a step output for the alert', async () => {
+    const { lines, log } = collect();
+    const outputs = [];
+    const output = (key, value) => outputs.push([key, value]);
+
+    expect(
+      await main({
+        env,
+        log,
+        output,
+        fetchImpl: async () => remote([]),
+        localDir: unsafe,
+      })
+    ).toBe(1);
+    expect(outputs).toEqual([
+      [
+        'findings',
+        '20260101000000_first.sql: drops a table or a schema\n    drop table public.widgets',
+      ],
+    ]);
+    expect(lines.join('\n')).toContain('drops a table or a schema');
   });
 
   it('refuses a new public object with no grant', async () => {
