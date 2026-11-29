@@ -25,6 +25,10 @@ import {
 } from '@/backend/services/chat/chat-agent-service';
 import { chatAgentTool, type ChatAgentTool } from '@/backend/services/chat/chat-agent-tools';
 import { routeSkills } from '@/backend/services/chat/skill-router';
+import {
+  UNKNOWN_SPECIALIST_LINE,
+  type Specialist,
+} from '@/backend/services/chat/specialist-catalogue';
 import { SKILL_ALREADY_LOADED } from '@/backend/shared/domain/agent-skills';
 import { logger } from '@/backend/shared/logger';
 import type {
@@ -251,6 +255,7 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
 
   const chats = {
     getThread: vi.fn(async () => AGENT_THREAD),
+    specialistKeyOf: vi.fn(async () => null),
     sendMessage: vi.fn(async () => message('message-1', 'user', 'سؤالي')),
     // The request-bound `turn()` filters out the line it just sent; a row
     // execution starts from the same empty view of this fixture's history.
@@ -2520,5 +2525,154 @@ describe('web search in the turn (ADR-0206)', () => {
 
     expect(search.run).toHaveBeenCalledTimes(1);
     expect(events.at(-1)).toMatchObject({ type: 'done', message: { body: 'لا أستطيع التأكيد.' } });
+  });
+});
+
+/**
+ * A specialist thread pins one body and declares one scope (ADR-0232, #2010).
+ *
+ * The catalogue starts empty in production — the content waves fill it — so the
+ * fixtures below inject an entry the way a wave will. What is asserted here is
+ * the mechanism: the router is off, the body rides every turn (resumed turns
+ * included), the declarations are the entry's tools, and an unknown key
+ * degrades to the general assistant with one visible line.
+ */
+describe('a specialist thread', () => {
+  const dentist: Specialist = {
+    key: 'dentist',
+    division: 'healthcare',
+    nameAr: 'طبيب أسنان',
+    roleAr: 'تشخيص مشكلات الأسنان واللثة وشرح خيارات العلاج.',
+    markVariant: 3,
+    body: 'أنت مختص في صحة الفم والأسنان. تشرح الأسباب والخيارات بلغة واضحة، ولا تشخّص حالة بعينها ولا تصف دواءً.',
+    scope: 'acts',
+    tools: ['notes.list_notes', 'notes.create_note'],
+    products: ['healthcare'],
+    requiredApps: [],
+    suggestedAsks: ['كيف أعتني بأسناني؟'],
+    evalSlice: ['dentist-advice'],
+    retired: false,
+  };
+
+  function makeSpecialistService(
+    entry: Specialist | null,
+    thread: Record<string, unknown>,
+    overrides: Partial<ChatAgentServiceDeps> = {}
+  ) {
+    const base = makeService();
+    const chats = {
+      ...base.chats,
+      getThread: vi.fn(async () => ({ ...AGENT_THREAD, ...thread })),
+      specialistKeyOf: vi.fn(async () => (thread.specialistKey as string | undefined) ?? null),
+    } as unknown as ChatService;
+    return makeService({
+      chats,
+      specialists: { byKey: (key) => (entry && key === entry.key ? entry : null) },
+      ...overrides,
+    });
+  }
+
+  function offeredNames(client: ReturnType<typeof scriptedClient>): string[] {
+    return [...(client.offered[0] ?? [])].map((tool) => tool.function.name).sort();
+  }
+
+  function carries(client: ReturnType<typeof scriptedClient>, needle: string): boolean {
+    return (client.calls[0] ?? []).some(
+      (message) => typeof message.content === 'string' && message.content.includes(needle)
+    );
+  }
+
+  it('pins the body, declares only its tools, and never offers the router', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const { service, telemetry } = makeSpecialistService(
+      dentist,
+      { specialistKey: 'dentist' },
+      {
+        client,
+      }
+    );
+
+    // A question the router would hit if this were the general assistant.
+    await collect(
+      service.turn('user-1', 'conversation-1', 'راجع عقد الخدمة قبل ما أوقّع', TURN_CONTEXT)
+    );
+
+    // The declaration is the catalogue's tools mapped to the turn's names.
+    expect(offeredNames(client)).toEqual(['create_note', 'list_notes']);
+    expect(offeredNames(client)).not.toContain('load_specialist');
+    expect(offeredNames(client)).not.toContain('list_specialists');
+    // The router is off: no shortlist block reaches the model.
+    expect(carries(client, 'مرشَّحون من دليل المتخصصين')).toBe(false);
+    // The body is pinned on every turn.
+    expect(carries(client, dentist.body)).toBe(true);
+    // The pinned key is one telemetry row, so the console can answer which
+    // specialist answered.
+    expect(telemetry.record).toHaveBeenCalledWith('turn-1', [{ skillId: 'dentist', loaded: true }]);
+  });
+
+  it('leaves the general assistant routing the same question untouched', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const { service } = makeSpecialistService(null, {}, { client });
+
+    await collect(
+      service.turn('user-1', 'conversation-1', 'راجع عقد الخدمة قبل ما أوقّع', TURN_CONTEXT)
+    );
+
+    // The control: the same question produces the shortlist when no key pins a
+    // body, so its absence in a specialist thread is the router being off.
+    expect(carries(client, 'مرشَّحون من دليل المتخصصين')).toBe(true);
+  });
+
+  it('pins the same body and tools on a resumed turn', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const { service, telemetry } = makeSpecialistService(
+      dentist,
+      { specialistKey: 'dentist' },
+      {
+        client,
+      }
+    );
+
+    await collect(service.executeTurn(turnRow('سؤالي'), TURN_CONTEXT));
+
+    expect(offeredNames(client)).toEqual(['create_note', 'list_notes']);
+    expect(carries(client, dentist.body)).toBe(true);
+    expect(telemetry.record).toHaveBeenCalledWith('turn-1', [{ skillId: 'dentist', loaded: true }]);
+  });
+
+  it('declares no tool at all for an advises entry', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const adviser = { ...dentist, scope: 'advises' as const, tools: [] };
+    const { service } = makeSpecialistService(adviser, { specialistKey: 'dentist' }, { client });
+
+    await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+
+    expect(client.offered[0]).toEqual([]);
+    expect(carries(client, adviser.body)).toBe(true);
+  });
+
+  it('keeps a retired key answering with its body and tools', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const retired = { ...dentist, retired: true };
+    const { service } = makeSpecialistService(retired, { specialistKey: 'dentist' }, { client });
+
+    await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+
+    expect(offeredNames(client)).toEqual(['create_note', 'list_notes']);
+    expect(carries(client, dentist.body)).toBe(true);
+  });
+
+  it('answers an unknown key as the general assistant and leaves one line', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const { service, agent } = makeSpecialistService(null, { specialistKey: 'ghost' }, { client });
+
+    await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+
+    expect(offeredNames(client)).toContain('load_specialist');
+    expect(carries(client, dentist.body)).toBe(false);
+    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
+      'conversation-1',
+      UNKNOWN_SPECIALIST_LINE
+    );
   });
 });

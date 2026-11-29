@@ -40,6 +40,13 @@ import type {
 import type { ChatService } from '@/backend/services/chat/chat-service';
 import type { AgentRecallService } from '@/backend/services/agent/agent-recall-service';
 import { routeSkills } from '@/backend/services/chat/skill-router';
+import {
+  specialistByKey,
+  specialistPromptBlock,
+  specialistToolAgentNames,
+  UNKNOWN_SPECIALIST_LINE,
+  type Specialist,
+} from '@/backend/services/chat/specialist-catalogue';
 import type {
   SkillTelemetryRepository,
   TurnSkillUse,
@@ -428,6 +435,14 @@ export interface ChatAgentServiceDeps {
    */
   queryVector?: (question: string) => Promise<number[] | null>;
   /**
+   * The catalogue lookup for a thread's key (ADR-0232). Absent in a test and in
+   * a deployment without the read, and `specialistByKey` is the default; the
+   * turn then answers as the general assistant for an unknown key.
+   */
+  specialists?: {
+    byKey(key: string): Specialist | null;
+  };
+  /**
    * What the beginning of a thread past the window said (ADR-0182 decision 4,
    * #1512). `read` is what the turn injects and costs nothing; `refresh` is the
    * provider call behind the answer, and the service itself decides whether it
@@ -708,6 +723,39 @@ export class ChatAgentService {
   }
 
   /**
+   * The catalogue entry this thread pins, or `null` for the general assistant.
+   * A key with no entry — a rolled-back deploy — is null too: the turn answers
+   * generally and says so once (ADR-0232 decision 7).
+   */
+  private specialistOf(key: string | null | undefined): Specialist | null {
+    if (!key) return null;
+    const resolve = this.deps.specialists?.byKey ?? specialistByKey;
+    return resolve(key);
+  }
+
+  /**
+   * One stored line for a thread whose key has no entry (ADR-0232 decision 7).
+   * It is deduplicated against the page, so a resumed turn does not repeat it.
+   */
+  private async announceUnknownSpecialist(
+    conversationId: string,
+    messages: readonly ChatMessage[]
+  ): Promise<void> {
+    if (
+      messages.some(
+        (message) => message.senderKind === 'agent' && message.body === UNKNOWN_SPECIALIST_LINE
+      )
+    ) {
+      return;
+    }
+    await this.deps.agent
+      .insertAgentMessage(conversationId, UNKNOWN_SPECIALIST_LINE)
+      .catch((error: unknown) => {
+        logger.warn('The unknown-specialist line could not be stored', { error: String(error) });
+      });
+  }
+
+  /**
    * The specialists this question is asking for, if any. Never a failure: a
    * router that cannot answer leaves the turn with the catalogue it always had.
    */
@@ -862,6 +910,11 @@ export class ChatAgentService {
       throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');
     }
 
+    // A specialist thread pins one body and declares one scope (ADR-0232). A
+    // null key is the general assistant, unchanged; a key with no entry is the
+    // general assistant with one line saying why.
+    const specialist = this.specialistOf(thread.specialistKey);
+
     // The member's name, voice, tone and note for their assistant, once per turn
     // (ADR-0224, ADR-0229). The block is quoted data next to the standing prompt,
     // never inside it.
@@ -935,7 +988,7 @@ export class ChatAgentService {
         this.visibleProduct(screen),
         vector
       );
-      const skills = this.skilled(question, vector);
+      const skills = specialist ? [] : this.skilled(question, vector);
 
       // A voice note's words are only known now, and the row should say what the
       // turn actually answered. Best effort: the recording still runs the turn.
@@ -954,6 +1007,9 @@ export class ChatAgentService {
       yield { type: 'question', message: sent };
 
       const page = await this.deps.chats.listMessages(userId, conversationId, null);
+      if (thread.specialistKey && !specialist) {
+        await this.announceUnknownSpecialist(conversationId, page.messages);
+      }
       // The typed question is a part of its own when the turn also carries
       // files: a screenshot and "what are the totals?" are one question, and
       // sending only the picture asks the model to guess what it is looking
@@ -963,11 +1019,21 @@ export class ChatAgentService {
           ? [...(typed ? [{ type: 'text' as const, text: typed }] : []), ...read.parts]
           : question;
 
+      // The pinned specialist body sits after the standing prompt and the
+      // identity block, so the role it states wins over «أنتِ نور» while the
+      // member's name, voice, tone and note still parameterise how it speaks
+      // (ADR-0232 decision 3).
+      const specialistBlock =
+        specialist === null
+          ? []
+          : [{ role: 'system' as const, content: specialistPromptBlock(specialist) }];
+
       // The layers this turn opens with, built once so the history is trimmed
       // against what they actually cost. The budget is a subtraction, not a wish
       // (#1455): the standing prompt is sent apart, but every block below it is
       // paid for out of the same six thousand tokens the window used to own.
       const contextMessages = turnContextMessages(identity, screen, recalled, summary, skills);
+      const budgetLayers = [...contextMessages, ...specialistBlock];
 
       yield* this.answer({
         userId,
@@ -978,17 +1044,19 @@ export class ChatAgentService {
         screen,
         skills,
         vector,
+        specialist,
         messages: [
           ...contextMessages,
           { role: 'system', content: SYSTEM_PROMPT },
           ...assistantBlock,
+          ...specialistBlock,
           ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
           // The line just stored is replaced by its own reading, so an image or a
           // file reaches the model as a part rather than as an empty body.
           ...trimHistory(
             page.messages.filter((message) => message.id !== sent.id),
             CHAT_AGENT_HISTORY_MAX,
-            historyTokenBudget(contextMessages, { reserve: this.webReserve() })
+            historyTokenBudget(budgetLayers, { reserve: this.webReserve() })
           ),
           { role: 'user', content },
         ],
@@ -1152,6 +1220,14 @@ export class ChatAgentService {
     if (!this.deps.client) throw new ChatAgentError(503, UNAVAILABLE);
 
     const page = await this.deps.chats.listMessages(turn.memberId, turn.conversationId, null);
+    // A resumed turn must pin the same body and scope as the one the member was
+    // watching, or a recovered answer is a different assistant's (ADR-0232
+    // decision 3). The key is read from the conversation, archived or not.
+    const specialistKey = await this.deps.chats.specialistKeyOf(turn.conversationId);
+    const specialist = this.specialistOf(specialistKey);
+    if (specialistKey && !specialist) {
+      await this.announceUnknownSpecialist(turn.conversationId, page.messages);
+    }
     // The POST wrote the question and stored its files on the turn. The runner
     // reads them into the same prompt parts the request used to build, so a
     // screenshot or a voice note is not lost just because the tab closed
@@ -1187,13 +1263,18 @@ export class ChatAgentService {
       this.visibleProduct(screen),
       vector
     );
-    const skills = this.skilled(question, vector);
+    const skills = specialist ? [] : this.skilled(question, vector);
     // And the earlier part of the thread for the same reason the identity block
     // is read again (ADR-0182 decision 4): a turn that lost it mid-thread would
     // answer as if the conversation had just started — the exact failure the
     // summary exists to end.
     const summary = await this.summarised(turn.conversationId);
     const contextMessages = turnContextMessages(identity, screen, recalled, summary, skills);
+    const specialistBlock =
+      specialist === null
+        ? []
+        : [{ role: 'system' as const, content: specialistPromptBlock(specialist) }];
+    const budgetLayers = [...contextMessages, ...specialistBlock];
     // The resumed turn paints the same name, voice, tone and note as the first
     // one (ADR-0224, ADR-0229): the member may have changed any of them between
     // turns.
@@ -1225,16 +1306,18 @@ export class ChatAgentService {
         screen,
         skills,
         vector,
+        specialist,
         durable: true,
         messages: [
           ...contextMessages,
           { role: 'system', content: SYSTEM_PROMPT },
           ...assistantBlock,
+          ...specialistBlock,
           ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
           ...trimHistory(
             page.messages.filter((message) => message.id !== questionId),
             CHAT_AGENT_HISTORY_MAX,
-            historyTokenBudget(contextMessages, { reserve: this.webReserve() })
+            historyTokenBudget(budgetLayers, { reserve: this.webReserve() })
           ),
           { role: 'user', content },
         ],
@@ -1287,6 +1370,10 @@ export class ChatAgentService {
       throw new ChatAgentError(400, 'لا يمكن تشغيل مهمة في هذه المحادثة.');
     }
 
+    // A run in a specialist thread is the same specialist (ADR-0232): the body
+    // is pinned here too, and the declaration is filtered in `answer`.
+    const specialist = this.specialistOf(thread.specialistKey);
+
     const plan = await this.planOf(userId);
     const identity = plan ? await this.turnIdentity(userId, plan) : null;
     // The query vector is the same one embedding call a watched turn makes, and
@@ -1301,11 +1388,16 @@ export class ChatAgentService {
     const assistantBlock = named
       ? [{ role: 'system' as const, content: assistantIdentityBlock(named) }]
       : [];
+    const specialistBlock =
+      specialist === null
+        ? []
+        : [{ role: 'system' as const, content: specialistPromptBlock(specialist) }];
 
     const messages: AiChatWireMessage[] = [
       ...contextMessages,
       { role: 'system', content: SYSTEM_PROMPT },
       ...assistantBlock,
+      ...specialistBlock,
       { role: 'system', content: scheduledRunBlock(run.kind) },
       // The task's text is the instruction the run was asked to carry. It is
       // data from the task row, never a grant: the ceiling above it is what a
@@ -1333,6 +1425,7 @@ export class ChatAgentService {
         screen: run.screen,
         skills: [],
         vector,
+        specialist,
         run,
         durable: true,
       });
@@ -1370,6 +1463,7 @@ export class ChatAgentService {
     screen,
     skills,
     vector,
+    specialist,
     run,
     durable,
   }: {
@@ -1386,6 +1480,12 @@ export class ChatAgentService {
     skills: readonly SkillHit[];
     /** The turn's one query vector, when this deployment can make one (#1448). */
     vector: readonly number[] | null;
+    /**
+     * The specialist this thread pins, or `null`/absent for the general
+     * assistant (ADR-0232). It decides the declaration and the telemetry row;
+     * the caller has already pinned the body.
+     */
+    specialist?: Specialist | null;
     /**
      * The ceiling and the budget a scheduled run carries (ADR-0184). Absent in
      * an interactive turn, where the card and the plan are the bound.
@@ -1413,27 +1513,32 @@ export class ChatAgentService {
     // per turn, like the apps: the declaration and the call must agree.
     const search = this.deps.search;
     const urlExtract = this.deps.urlExtract;
-    const catalog = apps
-      ? await apps.catalog(userId).catch((error: unknown) => {
-          // A marketplace that cannot be read is a turn without app tools, never
-          // a turn that fails: the answer is still worth writing.
-          logger.warn('Assistant app tools unavailable', { error: String(error) });
-          return [];
-        })
-      : [];
+    // A specialist thread declares only the entry's tools (ADR-0232 decision 4):
+    // an out-of-scope app tool is not even read, so it cannot be proposed.
+    const catalog =
+      specialist || !apps
+        ? []
+        : await apps.catalog(userId).catch((error: unknown) => {
+            // A marketplace that cannot be read is a turn without app tools, never
+            // a turn that fails: the answer is still worth writing.
+            logger.warn('Assistant app tools unavailable', { error: String(error) });
+            return [];
+          });
 
     const remote = new Map<string, ChatAppToolDeclaration>();
     // Words gate and meaning ranks (#1917): the catalog is read once, and when
     // the turn has a query vector the nearest tools come back as similarities —
     // a few bytes a tool, not every vector.
-    const appMeaning = await this.appToolMeaning(catalog, vector);
-    for (const declaration of planAppTools(
-      catalog,
-      lastUserWords(messages),
-      CHAT_APP_TOOL_LIMIT,
-      appMeaning
-    )) {
-      remote.set(declaration.name, declaration);
+    const appMeaning = specialist ? {} : await this.appToolMeaning(catalog, vector);
+    if (!specialist) {
+      for (const declaration of planAppTools(
+        catalog,
+        lastUserWords(messages),
+        CHAT_APP_TOOL_LIMIT,
+        appMeaning
+      )) {
+        remote.set(declaration.name, declaration);
+      }
     }
 
     // `find_app_tools` rides along whenever the member has an app at all, not
@@ -1452,12 +1557,19 @@ export class ChatAgentService {
     // an admin at all — a run's context is the member's authority without an
     // admin surface, and the declaration is not what should decide that.
     const adminTurn = run ? false : await turnIsAdmin({ userId, supabase: context.supabase });
+    const specialistTools = specialist ? specialistToolAgentNames(specialist) : null;
     const firstParty = chatAgentToolDefinitionsForTurn({
       hasApps: catalog.length > 0,
       hasScreen: visibleScreen,
       hasWebSearch: Boolean(search),
       hasUrlExtract: Boolean(urlExtract),
       isAdmin: adminTurn,
+    }).filter((definition) => {
+      if (!specialistTools) return true;
+      // `find_app_tools` would add app tools the entry never named, so it is
+      // excluded even if a catalogue row listed it by mistake.
+      if (definition.function.name === 'find_app_tools') return false;
+      return specialistTools.has(definition.function.name);
     });
     const deadline = Date.now() + (run?.timeoutMs ?? CHAT_AGENT_TURN_TIMEOUT_MS);
     let answerText = '';
@@ -1506,7 +1618,7 @@ export class ChatAgentService {
     /** A page that failed stays failed for this turn, like a failed search. */
     let urlExtractFailed = false;
     /** The specialist whose body this turn already read (#1448). */
-    let loadedSkill: string | null = null;
+    let loadedSkill: string | null = specialist?.key ?? null;
     /** How many of those came from each connection (#1226). */
     const connectionCalls = new Map<string, number>();
 

@@ -190,6 +190,7 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
 
   const chats = {
     getThread: vi.fn(async () => AGENT_THREAD),
+    specialistKeyOf: vi.fn(async () => null),
     sendMessage: vi.fn(async () => message('message-1', 'user', 'سؤالي')),
     // No history: what the turn adds is what the model reads, so an assertion
     // on the last user line names the member's own message.

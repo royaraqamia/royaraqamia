@@ -383,6 +383,11 @@ export function createSupabaseChatAgentService(
     // The turn's one query vector (#1448): the recall above and the specialist
     // shortlist both read it, so a message costs one embedding and not two.
     queryVector: embedding.vector,
+    // The thread's key resolves to the code catalogue, never a table (ADR-0232):
+    // the turn pins the body and declares the scope the entry names.
+    specialists: {
+      byKey: (key) => specialistByKey(key),
+    },
     // The beginning of a thread the window has already dropped (ADR-0182,
     // decision 4): read on the member's session and injected as its own block,
     // regenerated behind the answer once ten more messages have arrived. The

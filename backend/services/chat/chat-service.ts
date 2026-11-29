@@ -314,6 +314,20 @@ export class ChatService {
     };
   }
 
+  /**
+   * The catalogue key an agent thread carries, archived or not (ADR-0232).
+   *
+   * The resumed turn reads this rather than the whole thread: `getThread`
+   * excludes archived rows, and a thread archived while its turn was queued
+   * must still pin the same body. The conversation read is RLS-scoped to the
+   * caller, so a member only ever sees their own key.
+   */
+  async specialistKeyOf(conversationId: string): Promise<string | null> {
+    const conversation = await this.repo.findConversation(conversationId);
+    if (!conversation || conversation.kind !== 'agent') return null;
+    return conversation.specialistKey ?? null;
+  }
+
   /** One page of the thread, newest last, with its quotes and attachments. */
   async listMessages(
     userId: string,

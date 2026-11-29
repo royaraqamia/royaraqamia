@@ -1,24 +1,210 @@
+import { agentCapabilities } from '@/backend/services/tools/registry';
+
 /**
- * The thread layer's view of the specialist catalogue (ADR-0232).
+ * The product's specialist catalogue (ADR-0232, #2010).
  *
  * The catalogue is code, not a table: a thread stores only `specialist_key`
- * and resolves the name here. A retired key stays in this module with
- * `retired: true`, so an old thread still resolves and answers; hiding the key
- * from the picker is a separate decision (#2010/#2017), never a database row.
+ * and resolves the name, the pinned body and the declared scope here. No
+ * database read and no file walk at request time, so the words that reach the
+ * model are reviewed in a pull request and gated by the contract test beside
+ * this module.
  *
- * #2008 adds the seam the title generator reads. The authored bodies, names
- * and scopes arrive with the catalogue child of #2005, which extends this
- * module rather than adding a second resolver.
+ * A retired key stays in this module with `retired: true`, so an old thread
+ * still resolves and answers; the picker hides it through `pickerSpecialists`.
+ * A key with no entry at all — a rolled-back deploy — degrades to the general
+ * assistant and leaves one line in the thread (ADR-0232 decision 7).
+ *
+ * The waves that author the bodies (#2017, #2015, #2018) extend `SPECIALISTS`;
+ * they do not add a second resolver.
  */
-export interface SpecialistThreadEntry {
+
+/** Whether a turn of this type declares tools, or only advises. */
+export type SpecialistScope = 'acts' | 'advises';
+
+export interface Specialist {
+  /** Kebab-case, stable forever, never reused; the thread stores it. */
   key: string;
+  /** One of the roster's 18 divisions, for the hub's grouping. */
+  division: string;
+  /** The name the card, the row and the thread draw. */
   nameAr: string;
+  /** One line: what this specialist is for. */
+  roleAr: string;
+  /** The deterministic fallback face, 1-12 (ADR-0228). */
+  markVariant: number;
+  /** Authored Arabic: the pinned role and its own scope line. */
+  body: string;
+  /** `acts` declares tools; `advises` declares none and never claims an action. */
+  scope: SpecialistScope;
+  /** Registry capability ids (ADR-0183) this entry may declare. */
+  tools: readonly string[];
+  /** The coverage owners, for grouping and search. */
+  products: readonly string[];
+  /** Capability ids whose connected app a tool needs. */
+  requiredApps: readonly string[];
+  /** Up to four opening questions, Arabic, drawn on the thread's first screen. */
+  suggestedAsks: readonly string[];
+  /** The eval cases that gate this body and its persona. */
+  evalSlice: readonly string[];
+  /** The picker hides it; every existing thread keeps answering with it. */
   retired: boolean;
+  /**
+   * An `acts` entry may declare the coding plane without listing every coding
+   * tool id, because the plane is a capability (ADR-0219, ADR-0232 decision 6).
+   */
+  coding?: boolean;
 }
 
-export const SPECIALISTS: readonly SpecialistThreadEntry[] = [];
+/** The ceiling a pinned body may spend, in characters (ADR-0232). */
+export const SPECIALIST_BODY_CHARS_MAX = 4_000;
 
-/** The name a new thread's title is written from, retired entries included. */
-export function specialistByKey(key: string): SpecialistThreadEntry | null {
+/** The most opening questions the first screen draws (spec/team.md). */
+export const SPECIALIST_SUGGESTED_ASKS_MAX = 4;
+
+/** The mark variants the roster's deterministic faces cover (ADR-0228). */
+export const SPECIALIST_MARK_VARIANTS_MIN = 1;
+export const SPECIALIST_MARK_VARIANTS_MAX = 12;
+
+/** The coding tools an `acts` entry declares when it names the plane. */
+export const SPECIALIST_CODING_TOOLS: readonly string[] = [
+  'assistant.start_coding_task',
+  'assistant.coding_task_status',
+  'assistant.coding_task_diff',
+  'assistant.approve_coding_step',
+  'assistant.reject_coding_step',
+];
+
+/**
+ * The one line a thread whose key has no entry says before the general
+ * assistant answers (ADR-0232 decision 7). It is the server's own line, never
+ * the model's: a rolled-back deploy must not be narrated as a guess.
+ */
+export const UNKNOWN_SPECIALIST_LINE = 'تعذّر العثور على هذا المختص، فأجاب المساعد العام.';
+
+/**
+ * The authored catalogue. It starts empty because the mechanism lands before
+ * the content waves; `SPECIALISTS` is the only list a wave extends.
+ */
+export const SPECIALISTS: readonly Specialist[] = [];
+
+/** One entry by key, retired included; `null` is not in the catalogue. */
+export function specialistByKey(key: string): Specialist | null {
   return SPECIALISTS.find((entry) => entry.key === key) ?? null;
+}
+
+/** The roster the picker draws: a retired entry answers an old thread, not a new one. */
+export function pickerSpecialists(
+  entries: readonly Specialist[] = SPECIALISTS
+): readonly Specialist[] {
+  return entries.filter((entry) => !entry.retired);
+}
+
+/**
+ * The system block a specialist thread pins on every turn. The body is the
+ * role and its scope line; the header names the entry so the model can tell
+ * the pinned role apart from the standing prompt above it.
+ */
+export function specialistPromptBlock(
+  entry: Pick<Specialist, 'nameAr' | 'scope' | 'body'>
+): string {
+  const scope = entry.scope === 'acts' ? 'تنفيذ الأدوات الممنوحة' : 'مشورة فقط';
+  return [`[دور المختص — ${entry.nameAr}]`, `النطاق: ${scope}`, entry.body].join('\n');
+}
+
+/**
+ * The agent tool names an entry may declare, mapped from registry capability
+ * ids. An `advises` entry answers with none; a coding entry also declares the
+ * coding plane, whose ids it need not list one by one.
+ */
+export function specialistToolAgentNames(entry: Specialist): ReadonlySet<string> {
+  if (entry.scope === 'advises') return new Set();
+
+  const byId = new Map(
+    agentCapabilities().map((capability) => [capability.id, capability.agentName])
+  );
+  const names = new Set<string>();
+  for (const id of [...entry.tools, ...(entry.coding ? SPECIALIST_CODING_TOOLS : [])]) {
+    const name = byId.get(id);
+    if (name) names.add(name);
+  }
+  return names;
+}
+
+/** One failed invariant, named by the entry rather than by an index. */
+export interface SpecialistProblem {
+  key: string;
+  problem: string;
+}
+
+const KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * The contract the catalogue must hold before its words reach the model
+ * (ADR-0232 decision 8). The test beside this module runs it over
+ * `SPECIALISTS`, and the same function is what a wave's fixture is checked
+ * against.
+ */
+export function validateSpecialists(entries: readonly Specialist[]): SpecialistProblem[] {
+  const problems: SpecialistProblem[] = [];
+  const seen = new Set<string>();
+  const known = new Set(agentCapabilities().map((capability) => capability.id));
+  const pickerKeys = new Set(pickerSpecialists(entries).map((entry) => entry.key));
+
+  for (const entry of entries) {
+    const fail = (problem: string) => problems.push({ key: entry.key, problem });
+
+    if (seen.has(entry.key)) fail('the key collides with an earlier entry');
+    seen.add(entry.key);
+
+    if (!KEY_PATTERN.test(entry.key)) fail('the key is not kebab-case');
+    // `agent_turn_skills.skill_id` stores the pinned key (1..80 in the schema).
+    if (entry.key.length < 1 || entry.key.length > 80) {
+      fail('the key is outside 1..80 characters');
+    }
+    if (!entry.nameAr.trim()) fail('the name is empty');
+    if (!entry.roleAr.trim()) fail('the role line is empty');
+
+    if (
+      !Number.isInteger(entry.markVariant) ||
+      entry.markVariant < SPECIALIST_MARK_VARIANTS_MIN ||
+      entry.markVariant > SPECIALIST_MARK_VARIANTS_MAX
+    ) {
+      fail('the mark variant is outside 1..12');
+    }
+
+    const unknownTools = entry.tools.filter((id) => !known.has(id));
+    if (unknownTools.length > 0) {
+      fail(`the tools name an id the registry does not have: ${unknownTools.join(', ')}`);
+    }
+    const unknownApps = entry.requiredApps.filter((id) => !known.has(id));
+    if (unknownApps.length > 0) {
+      fail(`a required app is not a known capability: ${unknownApps.join(', ')}`);
+    }
+
+    if (entry.scope === 'acts' && entry.tools.length === 0 && !entry.coding) {
+      fail('an acts entry declares no tool and no coding plane');
+    }
+    if (entry.scope === 'advises' && entry.tools.length > 0) {
+      fail('an advises entry declares tools');
+    }
+
+    if (!entry.body.trim()) fail('the body is empty');
+    if (entry.body.length > SPECIALIST_BODY_CHARS_MAX) {
+      fail(`the body is ${entry.body.length} characters, over ${SPECIALIST_BODY_CHARS_MAX}`);
+    }
+
+    if (entry.suggestedAsks.length > SPECIALIST_SUGGESTED_ASKS_MAX) {
+      fail(`there are more than ${SPECIALIST_SUGGESTED_ASKS_MAX} suggested asks`);
+    }
+    if (entry.suggestedAsks.some((ask) => !ask.trim())) fail('a suggested ask is empty');
+
+    if (entry.evalSlice.length === 0) fail('the entry names no eval slice');
+    if (entry.evalSlice.some((name) => !name.trim())) fail('an eval slice name is empty');
+
+    if (entry.retired && pickerKeys.has(entry.key)) {
+      fail('a retired entry is still drawn by the picker');
+    }
+  }
+
+  return problems;
 }

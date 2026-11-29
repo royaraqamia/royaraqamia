@@ -107,6 +107,7 @@ function build(row: AgentTurnRow, transcript: string) {
   const chats = {
     listMessages: vi.fn(async () => ({ messages: [], nextCursor: null, actions: [] })),
     getThread: vi.fn(async () => null),
+    specialistKeyOf: vi.fn(async () => null),
     sendMessage: vi.fn(async () => null),
   } as unknown as ChatService;
 
