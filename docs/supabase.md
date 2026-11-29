@@ -204,16 +204,22 @@ so the caps are on files (ADR-0113, #852).
 - The 25 MB in `shared/contracts/chat.ts` (`CHAT_ATTACHMENT_MAX_BYTES`) is the absolute ceiling a
   deployment may configure, not the effective cap.
 
-## Post image allowances
+## Storage allowances
 
-`post-images` now has the same two storage meters as chat (issue #1691): 100 MB per member and
-500 MB project-wide, both columns on `app_settings` (`post_image_member_bytes`,
-`post_image_project_bytes`). The 5 MB `file_size_limit` on the bucket still bounds one file;
-these bound the count. `private.enforce_post_image_quota` fires when Storage records an object's
-size, so the bytes it sums are the ones Storage kept rather than the upload's declared size.
-`public.post_image_allowance()` is the service's preflight, and the service deletes an object when
-the post that referenced it is tombstoned or its cover is replaced. The chat caps are unchanged;
-the two paths still have separate triggers.
+Every bucket that admits `authenticated` writes has two storage meters: 100 MB per member and
+500 MB project-wide (issue #1691 for `post-images`, #2028 for the other two). The numbers are
+columns on `app_settings` (`avatar_*`, `post_image_*`, `chat_attachment_*_member_bytes` and
+`*_project_bytes`); the bucket's `file_size_limit` still bounds one file, these bound the count.
+`private.storage_bucket_quotas` is the row-per-bucket registry of which pair a bucket reads, and
+`npm run check:storage-quotas` fails a pull request that adds a writable bucket without a row.
+
+One trigger, `private.enforce_storage_quota`, fires on `storage.objects` when Storage records an
+object's size, so the bytes it sums are the ones Storage kept rather than the upload's declared
+size. An over-ceiling write raises errcode `53400`, and the service's own check is the preflight
+that turns that refusal into the member's sentence: `public.post_image_allowance()` for images,
+and the chat allowance for attachments. The browser uploads a chat attachment straight into the
+bucket, so the trigger — not the route — is the boundary for all three paths. `post-images`
+objects are still removed when the post that referenced them is tombstoned or its cover changes.
 
 ## Operations
 
