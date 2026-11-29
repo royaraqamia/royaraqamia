@@ -1139,7 +1139,10 @@ export class ChatAgentService {
     // reads them into the same prompt parts the request used to build, so a
     // screenshot or a voice note is not lost just because the tab closed
     // (ADR-0233 decision 7). A failed read leaves the words the member typed.
-    const read = await this.readAttachments(turn.attachments ?? []).catch(() => ({
+    const read = await this.readAttachments(
+      turn.attachments ?? [],
+      Date.now() + CHAT_AGENT_TURN_TIMEOUT_MS
+    ).catch(() => ({
       words: '',
       parts: [] as AiChatContentPart[],
       spoken: false,
