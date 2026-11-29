@@ -1,0 +1,257 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { AgentTaskRepository } from '@/backend/repositories/agent/agent-task-repository';
+import {
+  AgentTaskRunnerService,
+  type AgentTaskRunnerDeps,
+} from '@/backend/services/agent/agent-task-runner-service';
+import type { AgentTurnSession } from '@/backend/services/chat/agent-turn-session';
+import type { ChatAgentEvent } from '@/shared/contracts/chat';
+import {
+  AGENT_TASK_BUDGET_SPENT,
+  AGENT_TASK_FAILED,
+  AGENT_TASK_MEMBER_DAY_BUDGET,
+  AGENT_TASK_NO_SESSION,
+  type ClaimedAgentTask,
+} from '@/backend/shared/domain/agent-task';
+
+/**
+ * The sweep (ADR-0184 decisions 2, 6 and 7, #1444).
+ *
+ * The claim itself is a database function pinned by the migration test; this is
+ * the service's half: the operator's stop claims nothing, a reminder needs no
+ * model, a spent member day leaves a line, and a failed attempt is released
+ * twice before the third ends the task.
+ */
+
+const NOW = new Date('2026-11-29T06:00:00.000Z');
+
+function claimed(patch: Partial<ClaimedAgentTask> = {}): ClaimedAgentTask {
+  return {
+    id: 'task-1',
+    userId: 'user-1',
+    kind: 'task',
+    prompt: 'اكتب ملخصاً.',
+    schedule: '0 6 * * *',
+    timezone: 'Asia/Damascus',
+    nextRunAt: '2026-11-29T03:00:00.000Z',
+    tierCeiling: 1,
+    budget: { tokens: 6_000, toolCalls: 3, remoteCalls: 1 },
+    status: 'running',
+    lastRunAt: null,
+    lastResult: null,
+    leaseToken: 'lease-1',
+    leaseExpiresAt: '2026-11-29T06:05:00.000Z',
+    attempts: 1,
+    ...patch,
+  };
+}
+
+function makeRunner(overrides: Partial<AgentTaskRunnerDeps> = {}) {
+  const tasks = {
+    reap: vi.fn(async () => 0),
+    claimDue: vi.fn(async () => [] as ClaimedAgentTask[]),
+    memberPaused: vi.fn(async () => false),
+    usageForDay: vi.fn(async (_userId: string | null) => ({
+      tokens: 0,
+      toolCalls: 0,
+      remoteCalls: 0,
+    })),
+    startRun: vi.fn(async () => 'run-1'),
+    finishRun: vi.fn(async () => undefined),
+    failRun: vi.fn(async () => undefined),
+    completeTask: vi.fn(async () => true),
+    releaseTask: vi.fn(async () => true),
+    failTask: vi.fn(async () => true),
+  } satisfies AgentTaskRepository;
+
+  const session: AgentTurnSession = {
+    supabase: {} as never,
+    release: vi.fn(async () => undefined),
+  };
+
+  const say = vi.fn(async (_conversationId: string, _body: string) => ({ id: 'message-1' }));
+  const scheduledRun = vi.fn(async function* (
+    _userId: string,
+    _conversationId: string,
+    _run: unknown,
+    _context: unknown
+  ): AsyncGenerator<ChatAgentEvent> {
+    yield {
+      type: 'done',
+      message: { id: 'message-1', body: 'تم التشغيل.' },
+    } as never;
+  });
+
+  const runner = new AgentTaskRunnerService({
+    tasks,
+    paused: false,
+    openSession: vi.fn(async () => session),
+    chats: () => ({ startAssistant: vi.fn(async () => ({ conversationId: 'c1' })) }),
+    agent: () => ({ say, scheduledRun }),
+    now: () => NOW,
+    ...overrides,
+  });
+
+  return { runner, tasks, session, say, scheduledRun };
+}
+
+describe('the operator stop (ADR-0184 decision 7)', () => {
+  it('answers without claiming, reaping or spending', async () => {
+    const { runner, tasks } = makeRunner({ paused: true });
+
+    await expect(runner.run()).resolves.toMatchObject({ paused: true, claimed: 0 });
+    expect(tasks.reap).not.toHaveBeenCalled();
+    expect(tasks.claimDue).not.toHaveBeenCalled();
+  });
+});
+
+describe('the budgets (ADR-0184 decision 6)', () => {
+  it('does not claim when the deployment day is spent', async () => {
+    const { runner, tasks } = makeRunner();
+    tasks.usageForDay.mockResolvedValue({ tokens: 400_000, toolCalls: 0, remoteCalls: 0 });
+
+    await expect(runner.run()).resolves.toMatchObject({
+      claimed: 0,
+      stopped: 'deployment-budget',
+    });
+    // The deployment read is the null-member sum, before any claim.
+    expect(tasks.usageForDay).toHaveBeenCalledWith(null);
+    expect(tasks.claimDue).not.toHaveBeenCalled();
+  });
+
+  it('leaves a line and moves on when the member day is spent', async () => {
+    const { runner, tasks, say, scheduledRun } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([claimed()]).mockResolvedValueOnce([]);
+    tasks.usageForDay.mockImplementation(async (userId: string | null) =>
+      userId === null ? { tokens: 0, toolCalls: 0, remoteCalls: 0 } : AGENT_TASK_MEMBER_DAY_BUDGET
+    );
+
+    const result = await runner.run();
+
+    expect(result).toMatchObject({ claimed: 1, ran: 1 });
+    expect(scheduledRun).not.toHaveBeenCalled();
+    expect(say).toHaveBeenCalledWith('c1', AGENT_TASK_BUDGET_SPENT);
+    expect(tasks.finishRun).toHaveBeenCalledWith(
+      'run-1',
+      expect.objectContaining({ tokens: 0, messageId: 'message-1' })
+    );
+    expect(tasks.completeTask).toHaveBeenCalledWith(
+      'task-1',
+      'lease-1',
+      expect.objectContaining({ nextRunAt: expect.any(Date) })
+    );
+  });
+});
+
+describe('a reminder needs no model (ADR-0184 decision 8)', () => {
+  it('delivers the member sentence verbatim', async () => {
+    const { runner, tasks, say, scheduledRun } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([claimed({ kind: 'reminder', prompt: 'اشرب الماء.' })]);
+
+    await runner.run();
+
+    expect(scheduledRun).not.toHaveBeenCalled();
+    expect(say).toHaveBeenCalledWith('c1', 'اشرب الماء.');
+    expect(tasks.completeTask).toHaveBeenCalledWith(
+      'task-1',
+      'lease-1',
+      expect.objectContaining({ lastResult: 'اشرب الماء.' })
+    );
+  });
+});
+
+describe('a dead lease (ADR-0184 decision 2)', () => {
+  async function* failingRun(): AsyncGenerator<ChatAgentEvent> {
+    yield* [] as ChatAgentEvent[];
+    throw new Error('provider died');
+  }
+
+  it('releases the first two failures for another sweep', async () => {
+    const { runner, tasks, scheduledRun } = makeRunner();
+    scheduledRun.mockImplementation(failingRun);
+    tasks.claimDue.mockResolvedValueOnce([claimed({ attempts: 1 })]);
+
+    const result = await runner.run();
+
+    expect(result).toMatchObject({ claimed: 1, skipped: 0, failed: 1 });
+    expect(tasks.failRun).toHaveBeenCalled();
+    expect(tasks.releaseTask).toHaveBeenCalledWith('task-1', 'lease-1', 'provider died');
+    expect(tasks.failTask).not.toHaveBeenCalled();
+  });
+
+  it('ends the task on the third attempt and says so', async () => {
+    const { runner, tasks, say, scheduledRun } = makeRunner();
+    scheduledRun.mockImplementation(failingRun);
+    tasks.claimDue.mockResolvedValueOnce([claimed({ attempts: 3 })]);
+
+    const result = await runner.run();
+
+    expect(result).toMatchObject({ claimed: 1, failed: 1 });
+    expect(tasks.failTask).toHaveBeenCalledWith('task-1', 'lease-1', AGENT_TASK_FAILED);
+    expect(say).toHaveBeenCalledWith('c1', AGENT_TASK_FAILED);
+  });
+});
+
+describe('the member stop (ADR-0184 decision 7)', () => {
+  it('releases a claimed row when the member paused between claim and run', async () => {
+    const { runner, tasks, say } = makeRunner();
+    tasks.memberPaused.mockResolvedValue(true);
+    tasks.claimDue.mockResolvedValueOnce([claimed()]);
+
+    const result = await runner.run();
+
+    expect(result).toMatchObject({ claimed: 1, skipped: 1, ran: 0 });
+    expect(tasks.startRun).not.toHaveBeenCalled();
+    expect(tasks.releaseTask).toHaveBeenCalledWith('task-1', 'lease-1', 'أوقف العضو مهامه.', 0);
+    expect(say).not.toHaveBeenCalled();
+  });
+});
+
+describe('a session that cannot be opened', () => {
+  it('retries, and fails the task on its last attempt', async () => {
+    const { runner, tasks } = makeRunner({
+      openSession: vi.fn(async () => null),
+    });
+    tasks.claimDue.mockResolvedValueOnce([claimed({ attempts: 3 })]);
+
+    const result = await runner.run();
+
+    expect(result).toMatchObject({ claimed: 1, failed: 1 });
+    expect(tasks.failTask).toHaveBeenCalledWith('task-1', 'lease-1', AGENT_TASK_NO_SESSION);
+    expect(tasks.releaseTask).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sweep', () => {
+  it('reaps before claiming', async () => {
+    const { runner, tasks } = makeRunner();
+    tasks.reap.mockResolvedValue(2);
+
+    const result = await runner.run();
+
+    expect(result.reaped).toBe(2);
+    expect(tasks.reap).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start a second model run once the deadline is close', async () => {
+    let clock = NOW.getTime();
+    const { runner, tasks, scheduledRun } = makeRunner({
+      now: () => new Date(clock),
+    });
+    tasks.claimDue
+      .mockResolvedValueOnce([claimed({ kind: 'reminder', prompt: 'تذكير.' })])
+      .mockResolvedValueOnce([claimed({ id: 'task-2', kind: 'task' })]);
+    // The reminder finishes, and the clock jumps past the sweep's deadline.
+    tasks.completeTask.mockImplementation(async () => {
+      clock += 60_000;
+      return true;
+    });
+
+    const result = await runner.run();
+
+    expect(result).toMatchObject({ claimed: 1, ran: 1, stopped: 'deadline' });
+    expect(tasks.claimDue).toHaveBeenCalledTimes(1);
+    expect(scheduledRun).not.toHaveBeenCalled();
+  });
+});

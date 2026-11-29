@@ -128,6 +128,114 @@ export type Database = {
         };
         Relationships: [];
       };
+      agent_task_runs: {
+        Row: {
+          error: string | null;
+          finished_at: string | null;
+          id: string;
+          message_id: string | null;
+          remote_calls: number;
+          result: string | null;
+          started_at: string;
+          state: string;
+          task_id: string;
+          tokens: number;
+          tool_calls: number;
+          user_id: string;
+        };
+        Insert: {
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          message_id?: string | null;
+          remote_calls?: number;
+          result?: string | null;
+          started_at?: string;
+          state?: string;
+          task_id: string;
+          tokens?: number;
+          tool_calls?: number;
+          user_id: string;
+        };
+        Update: {
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          message_id?: string | null;
+          remote_calls?: number;
+          result?: string | null;
+          started_at?: string;
+          state?: string;
+          task_id?: string;
+          tokens?: number;
+          tool_calls?: number;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      agent_tasks: {
+        Row: {
+          attempts: number;
+          budget: Json;
+          created_at: string;
+          created_by: string;
+          id: string;
+          kind: string;
+          last_result: string | null;
+          last_run_at: string | null;
+          lease_expires_at: string | null;
+          lease_token: string | null;
+          next_run_at: string | null;
+          prompt: string;
+          schedule: string;
+          status: string;
+          tier_ceiling: number;
+          timezone: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          attempts?: number;
+          budget: Json;
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          kind: string;
+          last_result?: string | null;
+          last_run_at?: string | null;
+          lease_expires_at?: string | null;
+          lease_token?: string | null;
+          next_run_at?: string | null;
+          prompt: string;
+          schedule: string;
+          status?: string;
+          tier_ceiling?: number;
+          timezone: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          attempts?: number;
+          budget?: Json;
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          kind?: string;
+          last_result?: string | null;
+          last_run_at?: string | null;
+          lease_expires_at?: string | null;
+          lease_token?: string | null;
+          next_run_at?: string | null;
+          prompt?: string;
+          schedule?: string;
+          status?: string;
+          tier_ceiling?: number;
+          timezone?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       agent_tool_grants: {
         Row: {
           granted_at: string;
@@ -3775,6 +3883,7 @@ export type Database = {
       };
       users: {
         Row: {
+          agent_tasks_paused: boolean;
           avatar_url: string | null;
           bio: string | null;
           created_at: string;
@@ -3784,10 +3893,12 @@ export type Database = {
           is_hidden: boolean;
           last_seen_at: string | null;
           name: string | null;
+          timezone: string;
           username: string;
           verified: boolean;
         };
         Insert: {
+          agent_tasks_paused?: boolean;
           avatar_url?: string | null;
           bio?: string | null;
           created_at?: string;
@@ -3797,10 +3908,12 @@ export type Database = {
           is_hidden?: boolean;
           last_seen_at?: string | null;
           name?: string | null;
+          timezone?: string;
           username: string;
           verified?: boolean;
         };
         Update: {
+          agent_tasks_paused?: boolean;
           avatar_url?: string | null;
           bio?: string | null;
           created_at?: string;
@@ -3810,6 +3923,7 @@ export type Database = {
           is_hidden?: boolean;
           last_seen_at?: string | null;
           name?: string | null;
+          timezone?: string;
           username?: string;
           verified?: boolean;
         };
@@ -4058,6 +4172,37 @@ export type Database = {
           text: string;
           updated_at: string;
         }[];
+      };
+      agent_task_budget_used: {
+        Args: { p_user_id?: string | null };
+        Returns: { remote_calls: number; tokens: number; tool_calls: number }[];
+      };
+      claim_agent_tasks: {
+        Args: { p_lease_seconds?: number; p_limit?: number };
+        Returns: {
+          attempts: number;
+          budget: Json;
+          created_at: string;
+          created_by: string;
+          id: string;
+          kind: string;
+          last_result: string | null;
+          last_run_at: string | null;
+          lease_expires_at: string | null;
+          lease_token: string | null;
+          next_run_at: string | null;
+          prompt: string;
+          schedule: string;
+          status: string;
+          tier_ceiling: number;
+          timezone: string;
+          updated_at: string;
+          user_id: string;
+        }[];
+      };
+      reap_agent_tasks: {
+        Args: Record<string, never>;
+        Returns: number;
       };
       agent_turns_due: {
         Args: { p_limit?: number };

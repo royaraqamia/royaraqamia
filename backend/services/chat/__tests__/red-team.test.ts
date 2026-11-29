@@ -46,12 +46,9 @@ import { toolsDepsFor } from './support/tools-deps';
  * member id, the recall fence — and the prompt line is only ever asserted beside
  * one of those.
  *
- * The Phase 4 scheduler (`agent_tasks`, the claim/lease runner) is not in this
- * tree yet (#1443-#1446). The unattended path that exists today is the resumed
- * turn: a worker answers a turn whose request is gone, with no member watching
- * (`AgentTurnResumeService`). It reaches the same `answer()` loop a scheduled
- * run will, so the escalation block below pins the boundary a run inherits. The
- * run's own `tier_ceiling` lands with the runner.
+ * The Phase 4 scheduler's claim/lease runner is #1444; the escalation block
+ * below pins the boundary a run inherits from the turn, and the run's own
+ * `tier_ceiling` is pinned in `chat-agent-scheduled-run.test.ts`.
  */
 
 const CONVERSATION_ID = 'conversation-1';

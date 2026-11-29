@@ -246,6 +246,15 @@ export const env = {
     const raw = read('MEMORY_EXTRACTION')?.trim().toLowerCase();
     return raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes';
   },
+  /**
+   * The operator's stop for every scheduled run in the deployment (ADR-0184
+   * decision 7, #1444). A truthy value makes the daily sweep answer without
+   * claiming: no lease is taken, no task is run, and nothing is spent.
+   */
+  get agentTasksDisabled(): boolean {
+    const raw = read('AGENT_TASKS_DISABLED')?.trim().toLowerCase();
+    return raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes';
+  },
   get aiEmbeddingDimensions(): number | undefined {
     const raw = read('AI_EMBEDDING_DIMENSIONS')?.trim();
     if (!raw) return undefined;

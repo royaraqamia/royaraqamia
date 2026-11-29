@@ -26,7 +26,7 @@ Verified against this checkout, not estimated.
 | Attachments       | image, PDF, document, text, voice — read inside the turn                                                                              |
 | Memory            | identity block, cited recall (at most six items) and a rolling thread summary; the last 20 messages hold whatever the budget leaves   |
 | Page awareness    | the surface's own snapshot as a system block, capped at 2,400 chars; a resumed turn answers without it (ADR-0181)                     |
-| Scheduling        | none on the agent. Cron exists only for sweeps                                                                                        |
+| Scheduling        | A daily sweep claims `agent_tasks` under a lease, with a per-run/per-day budget and two stops (ADR-0184, #1444)                       |
 | Account awareness | identity block every turn (name, handle, plan, apps). No profile read tool                                                            |
 | Plans             | free 10 turns a day, Pro 40, member and project counters, per-day reset at Damascus midnight                                          |
 
@@ -189,6 +189,15 @@ a tiered write; a member can grant and revoke each of them.
 defaulting to `Asia/Damascus` in the same migration; and the zone's schedule-to-instant arithmetic in
 `shared/contracts/agent-tasks.ts`, with a test that pins the member's day and the Damascus meter day
 at one instant. The runner that claims these rows is #1444.
+
+**Landed:** the runner, the lease and the budget (#1444): `POST /api/cron/agent-tasks` calls one
+daily sweep; `claim_agent_tasks` locks due rows with `for update ... skip locked` under a lease,
+`attempts` allows two retries before the reaper fails the row, and `users.agent_tasks_paused` plus
+`AGENT_TASKS_DISABLED` are the member's stop and the operator's. Each attempt writes an
+`agent_task_runs` row with its token and call spend, so the three budgets are sums rather than
+counters. A run is `answer` with a synthetic context: identity, memory and the task's prompt, no
+screen and no history. The executor refuses a tool above the row's ceiling, a spent budget ends the
+digest with a sentence rather than an error, and a reminder is delivered verbatim without a model.
 
 **Exit:** a scheduled run at 06:00 records an expense the member asked for, cannot publish a post
 or message a third party, and leaves one digest line with an undo that works.
