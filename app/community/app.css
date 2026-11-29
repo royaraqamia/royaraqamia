@@ -8,5 +8,6 @@
 
 @source './';
 @source '../../frontend/ui/app-shell';
+@source '../../frontend/ui/community';
 @source '../../frontend/ui/notes';
 @source '../../frontend/ui/plans';

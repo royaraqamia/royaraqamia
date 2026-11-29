@@ -1,0 +1,18 @@
+/* Assistant stylesheet (issue #1988).
+
+   Loaded by `app/assistant/layout.tsx`, so it reaches a visitor on that surface
+   before any conversation chunk does. The page's own components name utilities
+   that only the lazy panel's stylesheet compiled, which left them dead on the
+   first paint. Same preamble as every surface (`app/surface.css`), same tokens,
+   nothing redefined.
+
+   Only the two components the page draws are named here. The launcher and orb
+   are shell chrome (`app/global.css`), and the conversation keeps its own
+   `frontend/ui/assistant/assistant.css` so its utilities still arrive on first
+   open. */
+
+@import '../surface.css';
+
+@source '.';
+@source '../../frontend/ui/assistant/assistant-home-view.tsx';
+@source '../../frontend/ui/assistant/grants-view.tsx';

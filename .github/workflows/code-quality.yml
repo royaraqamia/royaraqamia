@@ -151,6 +151,11 @@ jobs:
       - name: Style Layers
         run: npm run check:layers
 
+      # A page's components must be compiled by the stylesheet its own document
+      # links, not by a lazily loaded chunk that happens to name them (#1988).
+      - name: CSS Sources
+        run: npm run check:css-sources
+
       - name: Screen Inventory
         run: npm run check:screens
 
