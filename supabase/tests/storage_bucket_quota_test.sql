@@ -301,7 +301,7 @@ select is(
     select count(*)::integer
       from pg_trigger
      where tgrelid = 'storage.objects'::regclass
-       and tgname = 'enforce_storage_quota'
+       and tgname = 'enforce_post_image_quota'
        and not tgisinternal
   ),
   1,
