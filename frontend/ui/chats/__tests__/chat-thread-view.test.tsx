@@ -76,6 +76,9 @@ const api = vi.hoisted(() => ({
   })),
   streamChatAgentTurn: vi.fn(),
   startAssistantChat: vi.fn(),
+  pendingTurnFor: vi.fn(() => null),
+  resumePendingChatAgentTurn: vi.fn(async () => false),
+  stopChatAgentTurn: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/frontend/api/chats', () => api);

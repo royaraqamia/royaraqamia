@@ -53,6 +53,7 @@ import type { ConversationSummary } from '@/backend/shared/domain/conversation-s
 import { settledTurn } from '@/backend/shared/domain/memory-extraction';
 import { fireAndForget, type DeferredWork } from '@/backend/shared/deferred-work';
 import type { ChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
+import type { ChatMessageRecord } from '@/backend/repositories/chat/chat-repository';
 import type { Database } from '@/backend/models/database.types';
 import type { Reservation } from '@/backend/services/plans/plan-gate';
 import {
@@ -1134,6 +1135,19 @@ export class ChatAgentService {
     if (!this.deps.client) throw new ChatAgentError(503, UNAVAILABLE);
 
     const page = await this.deps.chats.listMessages(turn.memberId, turn.conversationId, null);
+    // The POST wrote the question and stored its files on the turn. The runner
+    // reads them into the same prompt parts the request used to build, so a
+    // screenshot or a voice note is not lost just because the tab closed
+    // (ADR-0233 decision 7). A failed read leaves the words the member typed.
+    const read = await this.readAttachments(
+      turn.attachments ?? [],
+      Date.now() + CHAT_AGENT_TURN_TIMEOUT_MS
+    ).catch(() => ({
+      words: '',
+      parts: [] as AiChatContentPart[],
+      spoken: false,
+    }));
+    const question = [turn.question, read.words].filter(Boolean).join('\n') || turn.question;
     // A resumed turn opens exactly like the one the member was watching. The
     // request that started it is gone; the account row is not, and a turn that
     // lost the block would reintroduce itself in the middle of a thread
@@ -1146,15 +1160,15 @@ export class ChatAgentService {
     // page does not come back with a resumed turn (ADR-0181, decision 5), so a
     // product-scoped fact stays out: the turn no longer knows which product it
     // is about, and guessing one is worse than a quieter answer.
-    const vector = await this.queryVector(turn.question ?? '');
+    const vector = await this.queryVector(question);
     const recalled = await this.remembered(
       turn.memberId,
-      turn.question ?? '',
+      question,
       turn.conversationId,
       null,
       vector
     );
-    const skills = this.skilled(turn.question ?? '', vector);
+    const skills = this.skilled(question, vector);
     // And the earlier part of the thread for the same reason the identity block
     // is read again (ADR-0182 decision 4): a turn that lost it mid-thread would
     // answer as if the conversation had just started — the exact failure the
@@ -1169,23 +1183,40 @@ export class ChatAgentService {
       ? [{ role: 'system' as const, content: assistantIdentityBlock(named) }]
       : [];
     try {
+      // The stored question line is replaced by its own reading, exactly as the
+      // request-bound turn built it: a file reaches the model as a part, not as
+      // an empty body with a filename nobody sees.
+      const questionId = [...page.messages]
+        .reverse()
+        .find((message) => message.senderKind === 'user' && message.body === turn.question)?.id;
+      const content: AiChatContentPart[] | string =
+        read.parts.length > 0
+          ? [
+              ...(turn.question ? [{ type: 'text' as const, text: turn.question }] : []),
+              ...read.parts,
+            ]
+          : question;
+
       yield* this.answer({
         userId: turn.memberId,
         conversationId: turn.conversationId,
         turnId: turn.id,
-        question: turn.question ?? '',
+        question,
         context,
         skills,
         vector,
+        durable: true,
         messages: [
           ...contextMessages,
           { role: 'system', content: SYSTEM_PROMPT },
           ...assistantBlock,
+          ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
           ...trimHistory(
-            page.messages,
+            page.messages.filter((message) => message.id !== questionId),
             CHAT_AGENT_HISTORY_MAX,
             historyTokenBudget(contextMessages, { reserve: this.webReserve() })
           ),
+          { role: 'user', content },
         ],
       });
     } catch (error) {
@@ -1296,6 +1327,7 @@ export class ChatAgentService {
     skills,
     vector,
     run,
+    durable,
   }: {
     userId: string;
     conversationId: string;
@@ -1315,6 +1347,11 @@ export class ChatAgentService {
      * an interactive turn, where the card and the plan are the bound.
      */
     run?: ScheduledRunGuard;
+    /**
+     * Whether this is the runner's path. Only that path needs the idempotent
+     * insert: a request-bound turn writes its answer once by construction.
+     */
+    durable?: boolean;
   }): AsyncGenerator<ChatAgentEvent, void, void> {
     const client = this.deps.client;
     if (!client) throw new ChatAgentError(503, UNAVAILABLE);
@@ -2097,18 +2134,39 @@ export class ChatAgentService {
     }
     // The sources are stored with the answer, not streamed and forgotten
     // (ADR-0206): a thread reopened tomorrow shows the same evidence.
-    const record =
-      visual || media
-        ? await this.deps.agent.insertAgentMessage(
-            conversationId,
-            text,
-            sources.length > 0 ? sources : undefined,
-            visual ?? undefined,
-            media ?? undefined
-          )
-        : sources.length > 0
-          ? await this.deps.agent.insertAgentMessage(conversationId, text, sources)
-          : await this.deps.agent.insertAgentMessage(conversationId, text);
+    // The turn id makes this insert idempotent (ADR-0233 decision 5): a runner
+    // that comes back after a crash finds the answer its predecessor wrote
+    // instead of posting the same words a second time. The old request-bound
+    // call shape is kept when there is no turn, so a caller with no durable row
+    // sees exactly the arguments it always did.
+    const withSources: WebSource[] | undefined = sources.length > 0 ? sources : undefined;
+    const insert = (
+      withVisual: VisualSpec | undefined,
+      withMedia: ChatMedia | undefined
+    ): Promise<ChatMessageRecord> => {
+      if (durable && turnId) {
+        return this.deps.agent.insertAgentMessage(
+          conversationId,
+          text,
+          withSources,
+          withVisual,
+          withMedia,
+          turnId
+        );
+      }
+      if (withVisual || withMedia) {
+        return this.deps.agent.insertAgentMessage(
+          conversationId,
+          text,
+          withSources,
+          withVisual,
+          withMedia
+        );
+      }
+      if (withSources) return this.deps.agent.insertAgentMessage(conversationId, text, withSources);
+      return this.deps.agent.insertAgentMessage(conversationId, text);
+    };
+    const record = await insert(visual ?? undefined, media ?? undefined);
 
     // A granted run leaves the same audit a tap leaves, and names the grant that
     // caused it (ADR-0180 decision 3, #1438). A failure to write is the

@@ -45,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,6 +62,17 @@ data class ChatMessages(
     val nextCursor: String?,
     /** The assistant's proposals under this page's lines (#1182). */
     val actions: List<ChatMessagePageResponseActionsItem> = emptyList(),
+)
+
+/**
+ * The POST's answer when a turn starts (ADR-0233). The stream is a separate
+ * subscription, so this carries only the id the reader will tail.
+ */
+@Serializable
+data class AssistantTurnStartResponse(
+    val success: Boolean = false,
+    val turnId: String? = null,
+    val error: String? = null,
 )
 
 /** Where a line the device still owes stands, as the bubble draws it. */
@@ -625,6 +637,15 @@ class ChatsRepository(
      * ([com.royaraqamia.app.assistant.parseAssistantEvent]) so this half stays a
      * transport a JVM test can drive with a fake stream.
      */
+    /**
+     * Start a turn, then tail it (ADR-0233).
+     *
+     * The POST answers a turn id, never the answer: it reserves the allowance,
+     * writes the question and opens a queued row. The frames come from the event
+     * route, so closing the sheet stops a reader without stopping the runner.
+     * A refused turn removes what it uploaded, so the bucket never holds an
+     * object no message names.
+     */
     suspend fun streamAssistant(
         conversationId: String,
         body: String,
@@ -632,6 +653,7 @@ class ChatsRepository(
         screen: ScreenContextInput?,
         onEvent: (com.royaraqamia.app.assistant.AssistantEvent) -> Unit,
         onStopped: (() -> Boolean)? = null,
+        onTurn: (String) -> Unit = {},
     ): ApiResult<Unit> =
         withContext(Dispatchers.IO) {
             val storage = attachmentStorage
@@ -653,10 +675,6 @@ class ChatsRepository(
             val payload =
                 buildJsonObject {
                         put("body", body)
-                        // Where the question was asked from (ADR-0181, decision 6),
-                        // on the same field the site's composer sends. A client with
-                        // no eyes for this screen sends nothing at all, and the turn
-                        // answers exactly as it did before the eyes existed.
                         screen?.let { put("screen", it.toJsonObject()) }
                         if (uploaded.isNotEmpty()) {
                             put(
@@ -678,19 +696,43 @@ class ChatsRepository(
                     }
                     .toString()
 
-            val result =
-                client.streamPost(assistantTurnPath(conversationId), payload) { data ->
-                    com.royaraqamia.app.assistant.parseAssistantEvent(data)?.let(onEvent)
+            when (val started = client.post<AssistantTurnStartResponse>(assistantTurnPath(conversationId), payload)) {
+                is ApiResult.Failure -> {
+                    if (onStopped?.invoke() != true) storage?.remove(uploaded.map { it.storagePath })
+                    started
                 }
-
-            // A turn that never landed leaves no message naming those objects —
-            // unless the member stopped it: the question is already stored and
-            // its row still names them.
-            if (result is ApiResult.Failure && onStopped?.invoke() != true) {
-                storage?.remove(uploaded.map { it.storagePath })
+                is ApiResult.Success -> {
+                    val turnId = started.value.turnId
+                    if (!started.value.success || turnId == null) {
+                        if (onStopped?.invoke() != true) {
+                            storage?.remove(uploaded.map { it.storagePath })
+                        }
+                        ApiResult.Failure(
+                            ApiError.Server(400, started.value.error ?: "تعذّر بدء الردّ.")
+                        )
+                    } else {
+                        onTurn(turnId)
+                        client.streamPost(assistantEventsPath(conversationId, turnId), "{}") { data ->
+                            com.royaraqamia.app.assistant.parseAssistantEvent(data)?.let(onEvent)
+                        }
+                    }
+                }
             }
-            result
         }
+
+    /** Rejoin a turn whose id survived a closed sheet or a killed app. */
+    suspend fun streamAssistantEvents(
+        conversationId: String,
+        turnId: String,
+        onEvent: (com.royaraqamia.app.assistant.AssistantEvent) -> Unit,
+    ): ApiResult<Unit> =
+        client.streamPost(assistantEventsPath(conversationId, turnId), "{}") { data ->
+            com.royaraqamia.app.assistant.parseAssistantEvent(data)?.let(onEvent)
+        }
+
+    /** The member's stop. Closing the screen is not one: the runner owns the turn. */
+    suspend fun stopAssistant(conversationId: String, turnId: String): ApiResult<ChatOkResponse> =
+        client.post(assistantStopPath(conversationId, turnId), "{}")
 
     /** One attachment's minute-long signed URL: the app hands it to the browser. */
     suspend fun attachmentUrl(
@@ -949,6 +991,12 @@ class ChatsRepository(
         /** The one streamed route: a turn with the assistant (ADR-0143). */
         fun assistantTurnPath(conversationId: String): String =
             "${threadPath(conversationId)}/assistant"
+
+        fun assistantEventsPath(conversationId: String, turnId: String): String =
+            "${threadPath(conversationId)}/turns/$turnId/events"
+
+        fun assistantStopPath(conversationId: String, turnId: String): String =
+            "${threadPath(conversationId)}/turns/$turnId/stop"
 
         fun agentActionPath(conversationId: String, actionId: String, answer: String): String =
             "${threadPath(conversationId)}/agent-actions/$actionId/$answer"

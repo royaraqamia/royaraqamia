@@ -1,5 +1,6 @@
 package com.royaraqamia.app.assistant
 
+import android.content.SharedPreferences
 import com.royaraqamia.app.chats.ChatComposeFile
 import com.royaraqamia.app.chats.ChatFailure
 import com.royaraqamia.app.chats.ChatsRepository
@@ -38,24 +39,19 @@ data class AssistantTurn(
 /**
  * The assistant's turns, owned above the sheet (ADR-0173).
  *
- * The sheet is a modal: dismissing it leaves the composition, and a turn started
- * there used to be cancelled with it. But a turn is the member's request and it
- * may still be writing when they close the panel — and the chats row is supposed
- * to say so. This store is that lifetime: it runs the stream on a scope the
- * graph owns, keeps one [AssistantTurn] per conversation, and hands both screens
- * the same phase.
- *
- * A stop cancels the turn's job and keeps what had already arrived as
- * [AssistantTurn.interrupted]; a follow-up sent while a turn runs stops it and
- * starts its own — the same three composer states the site draws.
+ * A turn no longer belongs to the screen that sent it (ADR-0233). The POST
+ * starts it and returns an id; this store keeps that id across a closed sheet or
+ * a killed app, and tails the event buffer on a scope the graph owns. Closing
+ * the UI is a closed reader, not a cancellation: only [stop] ends the turn.
  */
 class AssistantTurnStore(
     private val repository: ChatsRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val prefs: SharedPreferences? = null,
 ) {
     private val _turns = MutableStateFlow<Map<String, AssistantTurn>>(emptyMap())
     val turns: StateFlow<Map<String, AssistantTurn>> = _turns.asStateFlow()
-    /** The running stream per conversation, so stop reaches it and a follow-up can replace it. */
+    /** The running reader per conversation, so stop reaches it and a follow-up replaces it. */
     private val jobs = mutableMapOf<String, Job>()
 
     /** Whether a turn is still running in this conversation. */
@@ -69,9 +65,7 @@ class AssistantTurnStore(
         jobs.remove(conversationId)?.cancel()
         update(conversationId) { AssistantTurn(phase = AssistantPhase.Thinking) }
 
-        // The screen is read here, at send, exactly as the site's composer reads
-        // it (ADR-0181, decision 6): a navigation after this point does not change
-        // where this question came from.
+        // Read at send, exactly as the site's composer reads it (ADR-0181).
         val screen = PublishedScreen.current()
         val active = AtomicBoolean(true)
 
@@ -84,51 +78,10 @@ class AssistantTurnStore(
                         body,
                         files,
                         screen,
-                        onEvent = { event ->
-                            if (active.get()) {
-                                when (event) {
-                                    is AssistantEvent.Delta ->
-                                        if (event.text.isNotEmpty()) {
-                                            update(conversationId) {
-                                                it.copy(
-                                                    phase = AssistantPhase.Writing,
-                                                    toolLabel = null,
-                                                    streaming = it.streaming + event.text,
-                                                )
-                                            }
-                                        }
-                                    is AssistantEvent.ToolStart ->
-                                        update(conversationId) {
-                                            it.copy(
-                                                phase = AssistantPhase.Tool,
-                                                toolLabel = event.activity,
-                                            )
-                                        }
-                                    is AssistantEvent.Tool ->
-                                        update(conversationId) {
-                                            it.copy(
-                                                // The model is deciding again once the tool
-                                                // returns; the next token turns this to writing.
-                                                phase = AssistantPhase.Thinking,
-                                                toolLabel = null,
-                                                // A failed read produced nothing to cite.
-                                                tools = if (event.ok) it.tools + event.label else it.tools,
-                                            )
-                                        }
-                                    is AssistantEvent.Sources ->
-                                        update(conversationId) { it.copy(sources = event.sources) }
-                                    is AssistantEvent.Proposal ->
-                                        update(conversationId) {
-                                            it.copy(phase = AssistantPhase.Proposal, toolLabel = null)
-                                        }
-                                    is AssistantEvent.Error -> notice = event.message
-                                    AssistantEvent.Done -> Unit
-                                }
-                            }
-                        },
-                        // A stopped turn still owns its uploaded bytes; the
-                        // repository must not delete what the stored question names.
+                        onEvent = { event -> apply(conversationId, event) { notice = it } },
+                        // A stopped turn still owns its uploaded bytes.
                         onStopped = { !active.get() },
+                        onTurn = { remember(conversationId, it) },
                     )
 
                 if (!active.get()) return@launch
@@ -137,19 +90,42 @@ class AssistantTurnStore(
                     notice = notice ?: ChatFailure.sentenceOf(result.error) ?: AssistantPanelCopy.FAILED
                 }
 
-                update(conversationId) {
-                    it.copy(
-                        phase = null,
-                        toolLabel = null,
-                        streaming = "",
-                        sources = emptyList(),
-                        notice = notice,
-                        settledAt = it.settledAt + 1,
-                    )
-                }
+                settle(conversationId, notice)
+                forget(conversationId)
                 jobs.remove(conversationId)
             }
 
+        jobs[conversationId] = job
+    }
+
+    /**
+     * Rejoin a turn a closed sheet or a killed app left behind. Replay starts at
+     * the first event: the store clears the text it had painted, so frames that
+     * arrived before the disconnect are drawn once, and no question is re-sent.
+     */
+    fun resume(conversationId: String) {
+        val turnId = stored(conversationId) ?: return
+        if (jobs.containsKey(conversationId)) return
+        val active = AtomicBoolean(true)
+        update(conversationId) {
+            AssistantTurn(phase = AssistantPhase.Thinking)
+        }
+
+        val job =
+            scope.launch {
+                var notice: String? = null
+                val result =
+                    repository.streamAssistantEvents(conversationId, turnId) { event ->
+                        if (active.get()) apply(conversationId, event) { notice = it }
+                    }
+                if (!active.get()) return@launch
+                if (result is ApiResult.Failure) {
+                    notice = notice ?: ChatFailure.sentenceOf(result.error) ?: AssistantPanelCopy.FAILED
+                }
+                settle(conversationId, notice)
+                forget(conversationId)
+                jobs.remove(conversationId)
+            }
         jobs[conversationId] = job
     }
 
@@ -157,7 +133,11 @@ class AssistantTurnStore(
     fun stop(conversationId: String) {
         val current = _turns.value[conversationId] ?: return
         if (current.phase == null) return
+        val turnId = stored(conversationId)
         jobs.remove(conversationId)?.cancel()
+        if (turnId != null) {
+            scope.launch { repository.stopAssistant(conversationId, turnId) }
+        }
         update(conversationId) {
             it.copy(
                 phase = null,
@@ -169,6 +149,7 @@ class AssistantTurnStore(
                 settledAt = it.settledAt + 1,
             )
         }
+        forget(conversationId)
     }
 
     /** A sign-out is a different member: nothing of the previous one may stay. */
@@ -176,11 +157,77 @@ class AssistantTurnStore(
         jobs.values.forEach { it.cancel() }
         jobs.clear()
         _turns.value = emptyMap()
+        prefs?.let { store ->
+            store.all.keys.filter { it.startsWith(TURN_KEY) }.forEach { store.edit().remove(it).apply() }
+        }
+    }
+
+    private fun apply(conversationId: String, event: AssistantEvent, setNotice: (String) -> Unit) {
+        when (event) {
+            is AssistantEvent.Delta ->
+                if (event.text.isNotEmpty()) {
+                    update(conversationId) {
+                        it.copy(
+                            phase = AssistantPhase.Writing,
+                            toolLabel = null,
+                            streaming = it.streaming + event.text,
+                        )
+                    }
+                }
+            is AssistantEvent.ToolStart ->
+                update(conversationId) {
+                    it.copy(phase = AssistantPhase.Tool, toolLabel = event.activity)
+                }
+            is AssistantEvent.Tool ->
+                update(conversationId) {
+                    it.copy(
+                        phase = AssistantPhase.Thinking,
+                        toolLabel = null,
+                        tools = if (event.ok) it.tools + event.label else it.tools,
+                    )
+                }
+            is AssistantEvent.Sources ->
+                update(conversationId) { it.copy(sources = event.sources) }
+            is AssistantEvent.Proposal ->
+                update(conversationId) {
+                    it.copy(phase = AssistantPhase.Proposal, toolLabel = null)
+                }
+            is AssistantEvent.Error -> setNotice(event.message)
+            AssistantEvent.Done -> Unit
+        }
+    }
+
+    private fun settle(conversationId: String, notice: String?) {
+        update(conversationId) {
+            it.copy(
+                phase = null,
+                toolLabel = null,
+                streaming = "",
+                sources = emptyList(),
+                notice = notice,
+                settledAt = it.settledAt + 1,
+            )
+        }
+    }
+
+    private fun remember(conversationId: String, turnId: String) {
+        prefs?.edit()?.putString("$TURN_KEY$conversationId", turnId)?.apply()
+    }
+
+    private fun stored(conversationId: String): String? =
+        prefs?.getString("$TURN_KEY$conversationId", null)
+
+    private fun forget(conversationId: String) {
+        prefs?.edit()?.remove("$TURN_KEY$conversationId")?.apply()
     }
 
     private fun update(conversationId: String, change: (AssistantTurn) -> AssistantTurn) {
         _turns.update { turns ->
             turns + (conversationId to change(turns[conversationId] ?: AssistantTurn()))
         }
+    }
+
+    private companion object {
+        const val TURN_KEY = "assistant.turn."
     }
 }

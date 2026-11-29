@@ -212,6 +212,12 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
     failTurn: vi.fn(async () => undefined),
     dueTurns: vi.fn(async () => []),
     claimTurn: vi.fn(async () => null),
+    findTurnByClientId: vi.fn(async () => null),
+    openTurnForThread: vi.fn(async () => null),
+    claimQueuedTurn: vi.fn(async () => null),
+    findTurn: vi.fn(async () => null),
+    setConversationPhase: vi.fn(async () => undefined),
+    cancelTurn: vi.fn(async () => false),
   } satisfies ChatAgentRepository;
 
   const chats = {

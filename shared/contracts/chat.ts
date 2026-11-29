@@ -636,6 +636,11 @@ export function chatTurnImages(attachments: { mimeType: string }[] | undefined):
 export const ChatAgentTurnSchema = z
   .object({
     body: z.string().trim().max(CHAT_BODY_MAX, 'السؤال طويل جداً').optional(),
+    /**
+     * The client-minted id of the question. A retried POST carries the same one,
+     * so the thread holds one question bubble and one turn (ADR-0233 decision 1).
+     */
+    clientId: z.string().uuid('معرِّف الرسالة غير صالح').optional(),
     attachments: z
       .array(ChatAttachmentInputSchema)
       .max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX, 'خمسة مرفقات في الرسالة الواحدة')

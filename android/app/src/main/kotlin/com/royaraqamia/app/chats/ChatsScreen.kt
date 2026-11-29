@@ -115,6 +115,14 @@ fun ChatsScreen(
             emptyMap()
         }
 
+    // A turn whose id survived a closed sheet or a killed app rejoins here. The
+    // store keeps the reader above the screen; this only reopens it when the
+    // member comes back to the thread (ADR-0233).
+    LaunchedEffect(assistantTurns, state) {
+        val threads = (state as? ChatsUiState.Live)?.threads.orEmpty()
+        threads.forEach { assistantTurns?.resume(it.id) }
+    }
+
     // One subscription per row that can be heard: presence is the conversation's
     // (ADR-0167), and the sender is checked against the row's own counterpart.
     val selfId = repository.selfId()

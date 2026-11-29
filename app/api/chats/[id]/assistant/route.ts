@@ -1,14 +1,14 @@
 import { NextRequest } from 'next/server';
 
-import { streamChatAgentTurn } from '@/backend/controllers/chat';
+import { startChatAgentTurn } from '@/backend/controllers/chat';
+import { toNextResponse } from '@/backend/transport/http-result';
 
 /**
- * One assistant turn, streamed as SSE.
+ * Start an assistant turn (ADR-0233).
  *
- * The provider is slow and the member reads the answer as it is written, so this
- * is the surface's only streaming handler. It is capped below the platform's
- * function ceiling so a slow reply ends as a written state instead of being
- * killed mid-answer (#817).
+ * The POST reserves the allowance, writes the question and opens a queued row.
+ * It answers JSON with the turn id, never an event stream: the runner owns the
+ * answer, and the reader subscribes separately so a closed tab cannot cancel it.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,5 +20,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const action = req.nextUrl.searchParams.get('action');
   const event = req.nextUrl.searchParams.get('event');
   const origin = action && event ? { toolId: action, eventId: event } : undefined;
-  return streamChatAgentTurn(id, body, req.headers, origin);
+  return toNextResponse(await startChatAgentTurn(id, body, req.headers, origin));
 }

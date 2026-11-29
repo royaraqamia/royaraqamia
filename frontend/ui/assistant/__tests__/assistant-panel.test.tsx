@@ -135,6 +135,9 @@ vi.mock('@/frontend/api/chats', () => ({
   getChatAttachmentUrl: vi.fn(),
   confirmChatAgentAction: vi.fn(),
   rejectChatAgentAction: vi.fn(),
+  pendingTurnFor: vi.fn(() => null),
+  resumePendingChatAgentTurn: vi.fn(async () => false),
+  stopChatAgentTurn: vi.fn(async () => undefined),
 }));
 
 import { AssistantPanel } from '@/frontend/ui/assistant/assistant-panel';

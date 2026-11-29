@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { createSupabaseChatRepository } from '@/backend/repositories/chat/supabase-chat-repository';
 import { createSupabaseChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
+import { createSupabaseAgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
 import { createSupabaseVisualRenderRepository } from '@/backend/repositories/chat/visual-render-repository';
 import { createSupabaseSkillTelemetryRepository } from '@/backend/repositories/chat/skill-telemetry-repository';
 import { createSupabaseChatAgentActionRepository } from '@/backend/repositories/chat/chat-agent-action-repository';
@@ -24,6 +25,14 @@ import {
   ChatAgentResumeService,
   type ChatAgentResumeDeps,
 } from '@/backend/services/chat/chat-agent-resume-service';
+import {
+  ChatTurnStartService,
+  type ChatTurnStartDeps,
+} from '@/backend/services/chat/chat-turn-start-service';
+import {
+  ChatTurnRunnerService,
+  type ChatTurnRunnerDeps,
+} from '@/backend/services/chat/chat-turn-runner-service';
 import {
   VisualRenderService,
   type VisualRenderServiceDeps,
@@ -381,6 +390,55 @@ export function createSupabaseChatAgentService(
     toolsDeps: createChatAgentToolsDeps(supabase),
     ...deps,
   });
+}
+
+/**
+ * The POST's wiring (ADR-0233 decision 1).
+ *
+ * The member's own client writes the question under RLS; the turn row and the
+ * allowance are the service role's. Nothing in this factory holds a provider
+ * client, so a request can only start a turn, never answer one.
+ */
+export function createChatTurnStartService(
+  supabase: SupabaseClient<Database>,
+  deps: Partial<ChatTurnStartDeps> = {}
+): ChatTurnStartService {
+  const gate = createPlanGate();
+  return new ChatTurnStartService({
+    chats: createSupabaseChatService(supabase),
+    agent: createSupabaseChatAgentRepository(getAdminSupabase()),
+    reserve: (userId) => gate.reserve({ userId }, USAGE_COUNTERS.chatAgentTurns),
+    ...deps,
+  });
+}
+
+/**
+ * The runner's wiring (ADR-0233 decision 2).
+ *
+ * Same code and environment as the web, but its own process and lifetime. The
+ * session is minted per turn and never stored; the buffered events and the turn
+ * row are service-role writes, and the member reads them under their own RLS.
+ */
+export function createChatTurnRunnerService(
+  deps: Partial<ChatTurnRunnerDeps> = {}
+): ChatTurnRunnerService {
+  const admin = getAdminSupabase();
+  return new ChatTurnRunnerService({
+    turns: createSupabaseChatAgentRepository(admin),
+    events: createSupabaseAgentTurnEventsRepository(admin),
+    openSession: (userId) => openAgentTurnSession(userId),
+    service: (supabase) => createSupabaseChatAgentService(supabase),
+    ...deps,
+  });
+}
+
+/** The event stream's readers: the buffer and the turn's own row. */
+export function createChatTurnEventReader() {
+  const admin = getAdminSupabase();
+  return {
+    events: createSupabaseAgentTurnEventsRepository(admin),
+    turns: createSupabaseChatAgentRepository(admin),
+  };
 }
 
 /**

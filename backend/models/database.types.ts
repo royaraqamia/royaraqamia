@@ -304,10 +304,44 @@ export type Database = {
           },
         ];
       };
+      agent_turn_events: {
+        Row: {
+          created_at: string;
+          kind: string;
+          payload: Json;
+          seq: number;
+          turn_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          kind: string;
+          payload?: Json;
+          seq?: number;
+          turn_id: string;
+        };
+        Update: {
+          created_at?: string;
+          kind?: string;
+          payload?: Json;
+          seq?: number;
+          turn_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'agent_turn_events_turn_id_fkey';
+            columns: ['turn_id'];
+            isOneToOne: false;
+            referencedRelation: 'agent_turns';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       agent_turns: {
         Row: {
           attempts: number;
+          attachments: Json | null;
           claimed_at: string | null;
+          client_id: string | null;
           conversation_id: string;
           created_at: string;
           error: string | null;
@@ -317,12 +351,16 @@ export type Database = {
           partial_text: string | null;
           question: string | null;
           resumes: number;
+          screen: Json | null;
           settled_at: string | null;
+          started_at: string | null;
           state: string;
         };
         Insert: {
           attempts?: number;
+          attachments?: Json | null;
           claimed_at?: string | null;
+          client_id?: string | null;
           conversation_id: string;
           created_at?: string;
           error?: string | null;
@@ -332,12 +370,15 @@ export type Database = {
           partial_text?: string | null;
           question?: string | null;
           resumes?: number;
+          screen?: Json | null;
+          started_at?: string | null;
           settled_at?: string | null;
           state?: string;
         };
         Update: {
           attempts?: number;
           claimed_at?: string | null;
+          client_id?: string | null;
           conversation_id?: string;
           created_at?: string;
           error?: string | null;
@@ -347,6 +388,8 @@ export type Database = {
           partial_text?: string | null;
           question?: string | null;
           resumes?: number;
+          screen?: Json | null;
+          started_at?: string | null;
           settled_at?: string | null;
           state?: string;
         };
@@ -743,6 +786,8 @@ export type Database = {
           summary_through_message_id: string | null;
           summary_updated_at: string | null;
           title: string | null;
+          turn_phase: string | null;
+          turn_phase_since: string | null;
           updated_at: string;
         };
         Insert: {
@@ -758,6 +803,8 @@ export type Database = {
           summary_through_message_id?: string | null;
           summary_updated_at?: string | null;
           title?: string | null;
+          turn_phase?: string | null;
+          turn_phase_since?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -773,6 +820,8 @@ export type Database = {
           summary_through_message_id?: string | null;
           summary_updated_at?: string | null;
           title?: string | null;
+          turn_phase?: string | null;
+          turn_phase_since?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -799,6 +848,7 @@ export type Database = {
           sender_id: string | null;
           sender_kind: string;
           sources: Json | null;
+          turn_id: string | null;
           visual_svg: Json | null;
         };
         Insert: {
@@ -814,6 +864,7 @@ export type Database = {
           sender_id?: string | null;
           sender_kind?: string;
           sources?: Json | null;
+          turn_id?: string | null;
           visual_svg?: Json | null;
         };
         Update: {
@@ -829,9 +880,18 @@ export type Database = {
           sender_id?: string | null;
           sender_kind?: string;
           sources?: Json | null;
+          turn_id?: string | null;
           visual_svg?: Json | null;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'chat_messages_turn_id_fkey';
+            columns: ['turn_id'];
+            isOneToOne: false;
+            referencedRelation: 'agent_turns';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       chat_visual_renders: {
         Row: {
@@ -849,6 +909,7 @@ export type Database = {
         };
         Insert: {
           attempts?: number;
+          attachments?: Json | null;
           claimed_at?: string | null;
           conversation_id: string;
           created_at?: string;
@@ -4292,6 +4353,32 @@ export type Database = {
           user_id: string;
         };
       };
+      claim_queued_agent_turn: {
+        Args: Record<string, never>;
+        Returns: {
+          attempts: number;
+          attachments: Json | null;
+          claimed_at: string | null;
+          client_id: string | null;
+          conversation_id: string;
+          created_at: string;
+          error: string | null;
+          extracted_at: string | null;
+          id: string;
+          member_id: string;
+          partial_text: string | null;
+          question: string | null;
+          resumes: number;
+          screen: Json | null;
+          settled_at: string | null;
+          started_at: string | null;
+          state: string;
+        }[];
+      };
+      prune_agent_turn_events: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
       claim_agent_turn: {
         Args: { p_turn_id: string };
         Returns: {
@@ -4307,6 +4394,10 @@ export type Database = {
           resumes: number;
           settled_at: string | null;
           state: string;
+          attachments: Json | null;
+          screen: Json | null;
+          client_id: string | null;
+          started_at: string | null;
         }[];
       };
       chat_agent_allowance: {

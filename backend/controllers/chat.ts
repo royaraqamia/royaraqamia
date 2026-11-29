@@ -2,6 +2,9 @@ import {
   createChatAgentResumeService,
   createChatAgentToolsDeps,
   createSupabaseChatAgentActionService,
+  createChatTurnEventReader,
+  createChatTurnRunnerService,
+  createChatTurnStartService,
   createSupabaseChatAgentService,
   createSupabaseChatService,
   createVisualRenderService,
@@ -33,7 +36,6 @@ import {
   ChatReportSchema,
   CreateGroupChatSchema,
   StartDirectChatSchema,
-  type ChatAgentEvent,
   type ChatAssistantState,
   type ChatMessage,
   type ChatMessagePage,
@@ -724,38 +726,32 @@ export async function getChatAssistant(
 }
 
 /**
- * One assistant turn, answered as an event stream.
- *
- * This is the chats surface's only handler that writes its body after the
- * response exists, so it returns a `Response` rather than an `HttpResult`: the
- * refusal for a request that cannot start (not signed in, not the member,
- * allowance spent) is still a JSON status, and only a turn that reserved its
- * allowance opens a stream. Each frame is one JSON event — a text delta, the
- * stored reply, or the sentence explaining why the turn stopped.
+ * Starting a turn is cheap: the question, the allowance and the row, then a 202
+ * with the id the reader will subscribe to. Everything that can be refused at
+ * once keeps its status and its one sentence; nothing here carries the answer.
  */
-export async function streamChatAgentTurn(
+export async function startChatAgentTurn(
   id: string,
   body: Record<string, unknown>,
   headers: Headers,
   origin?: { toolId: string; eventId: string }
-): Promise<Response> {
-  return withAuthenticatedStream(async ({ userId, supabase }) => {
+): Promise<HttpResult> {
+  return withAuthenticatedUser(async ({ userId, supabase }) => {
     if (!isSameOrigin(headers)) {
-      return toNextResponse(
-        jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE })
-      );
+      return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
     }
 
     const parsed = ChatAgentTurnSchema.safeParse(body);
     if (!parsed.success) {
-      return toNextResponse(
-        jsonResult(400, { success: false, error: firstIssue(parsed.error) }, { headers: NO_STORE })
+      return jsonResult(
+        400,
+        { success: false, error: firstIssue(parsed.error) },
+        { headers: NO_STORE }
       );
     }
 
-    // A tap is counted on the turn it actually produced. The tool id travels in
-    // the dedupe key so the ledger says which advertised action was taken, and
-    // a retried tap writes no second row (#1859).
+    // A tap is counted on the turn it actually produced, once per advertised
+    // action (#1859). The POST is still the only request the tap makes.
     if (origin) {
       const { toolId, eventId } = origin;
       await createUsageService().recordEvent({
@@ -765,35 +761,112 @@ export async function streamChatAgentTurn(
       });
     }
 
-    const service = createSupabaseChatAgentService(supabase);
+    try {
+      const result = await createChatTurnStartService(supabase).start(userId, id, parsed.data);
+      return jsonResult(202, { success: true, ...result }, { headers: NO_STORE });
+    } catch (error) {
+      return turnFailure(error);
+    }
+  });
+}
+
+/** A turn's refusals keep their status; anything else is the operator's fault. */
+function turnFailure(error: unknown): HttpResult {
+  if (error instanceof ChatAgentError) {
+    return jsonResult(
+      error.status,
+      { success: false, error: error.message },
+      { headers: NO_STORE }
+    );
+  }
+  return chatFailure(FAILURE_SENTENCES.provider)(error);
+}
+
+/**
+ * The reader's half (ADR-0233 decision 3).
+ *
+ * `Last-Event-ID` is the cursor; `?after=` is the first open that has none. The
+ * route sends everything after the cursor, then tails until the turn settles.
+ * A finished turn replays its tail and closes immediately, so a reopened thread
+ * never sits on an empty stream. Closing the reader is not a cancellation: the
+ * runner owns the turn and keeps writing to the buffer.
+ */
+export async function streamChatTurnEvents(
+  id: string,
+  turnId: string,
+  headers: Headers,
+  afterParam?: string
+): Promise<Response> {
+  return withAuthenticatedStream(async ({ userId, supabase }) => {
+    const chats = createSupabaseChatService(supabase);
+    const thread = await chats.getThread(userId, id);
+    if (!thread) {
+      return toNextResponse(
+        jsonResult(404, { success: false, error: 'المحادثة غير موجودة' }, { headers: NO_STORE })
+      );
+    }
+
+    const { events, turns } = createChatTurnEventReader();
+    const turn = await turns.findTurn(turnId, id);
+    if (!turn) {
+      return toNextResponse(
+        jsonResult(404, { success: false, error: 'الدور غير موجود' }, { headers: NO_STORE })
+      );
+    }
+
+    const cursorHeader = headers.get('last-event-id') ?? afterParam ?? '0';
+    let cursor = Number.parseInt(cursorHeader, 10) || 0;
     const encoder = new TextEncoder();
+    const deadline = Date.now() + 10 * 60 * 1000;
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
-        const write = (event: ChatAgentEvent) => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-        };
-
+        let sawTerminal = false;
         try {
-          for await (const event of service.turn(
-            userId,
-            id,
-            parsed.data.body ?? '',
-            {
-              supabase,
-              ip: clientAddress(headers),
-            },
-            parsed.data.attachments,
-            parsed.data.screen
-          )) {
-            write(event);
+          while (Date.now() < deadline) {
+            const rows = await events.readAfter(turnId, cursor);
+            for (const row of rows) {
+              controller.enqueue(
+                encoder.encode(`id: ${row.seq}\ndata: ${JSON.stringify(row.event)}\n\n`)
+              );
+              cursor = row.seq;
+              if (row.event.type === 'done' || row.event.type === 'error') sawTerminal = true;
+            }
+            if (sawTerminal) break;
+
+            const current = await turns.findTurn(turnId, id);
+            if (current?.state && ['settled', 'failed', 'cancelled'].includes(current.state)) {
+              // A turn settled by an older runner or the stale wake may have no
+              // buffered terminal. It still closes with one sentence, never a
+              // stream that hangs on an already finished turn.
+              if (current.state === 'settled') {
+                const page = await chats.listMessages(userId, id, null);
+                const answer = [...page.messages]
+                  .reverse()
+                  .find((line) => line.senderKind === 'agent');
+                if (answer) {
+                  controller.enqueue(
+                    encoder.encode(`data: ${JSON.stringify({ type: 'done', message: answer })}\n\n`)
+                  );
+                }
+              } else {
+                const error =
+                  current.state === 'cancelled' ? 'أوقف العضو الردّ.' : FAILURE_SENTENCES.provider;
+                controller.enqueue(
+                  encoder.encode(`data: ${JSON.stringify({ type: 'error', error })}\n\n`)
+                );
+              }
+              break;
+            }
+            await new Promise((resolveTick) => setTimeout(resolveTick, 800));
           }
-        } catch (error) {
-          write({ type: 'error', error: agentTurnFailure(error) });
-        } finally {
+          controller.close();
+        } catch {
           controller.close();
         }
       },
+      // The reader leaving is not a cancellation. There is no cancel handler on
+      // purpose: the runner holds the turn until it settles, not this response.
     });
 
     return new Response(stream, {
@@ -801,18 +874,10 @@ export async function streamChatAgentTurn(
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-store, no-transform',
         Connection: 'keep-alive',
-        // Vercel's proxy buffers a stream unless told not to, which would hold
-        // the whole answer until the turn finished.
         'X-Accel-Buffering': 'no',
       },
     });
   });
-}
-
-/** A turn's failure, in the one sentence its stream carries to the composer. */
-function agentTurnFailure(error: unknown): string {
-  if (error instanceof ChatAgentError) return error.message;
-  return FAILURE_SENTENCES.provider;
 }
 
 /**
@@ -829,6 +894,13 @@ export async function runChatAgentTurns(headers: Headers): Promise<HttpResult> {
   }
 
   try {
+    // The worker is the owner of queued turns. This wake is only a safety net:
+    // while the worker is down it drains one turn through the same runner, then
+    // (when the queue is empty) retries a turn whose runner died mid-answer.
+    const outcome = await createChatTurnRunnerService().runOnce();
+    if (outcome !== 'idle') {
+      return jsonResult(200, { success: true, outcome }, { headers: NO_STORE });
+    }
     const result = await createChatAgentResumeService().run(1);
     return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
   } catch (error) {
@@ -968,4 +1040,43 @@ export async function rejectChatAgentAction(
 function reasonOf(action: ChatAgentAction): string | undefined {
   const error = action.result?.error;
   return typeof error === 'string' ? error : undefined;
+}
+
+/**
+ * The member's stop (ADR-0233 decision 3).
+ *
+ * Closing the tab is not a stop. This route is: it ends the turn with a visible
+ * reason and leaves a terminal event for every reader that comes back.
+ */
+export async function stopChatAgentTurn(
+  id: string,
+  turnId: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return withAuthenticatedUser(async ({ userId, supabase }) => {
+    if (!isSameOrigin(headers)) {
+      return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+    }
+    const thread = await createSupabaseChatService(supabase).getThread(userId, id);
+    if (!thread) {
+      return jsonResult(
+        404,
+        { success: false, error: 'المحادثة غير موجودة' },
+        { headers: NO_STORE }
+      );
+    }
+
+    const { events, turns } = createChatTurnEventReader();
+    const turn = await turns.findTurn(turnId, id);
+    if (!turn) {
+      return jsonResult(404, { success: false, error: 'الدور غير موجود' }, { headers: NO_STORE });
+    }
+    const stopped = await turns.cancelTurn(turnId, userId);
+    if (stopped) {
+      await events
+        .append(turnId, { type: 'error', error: 'أوقف العضو الردّ.' })
+        .catch(() => undefined);
+    }
+    return jsonResult(200, { success: true, stopped }, { headers: NO_STORE });
+  });
 }
