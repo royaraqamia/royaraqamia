@@ -1,7 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resetOverlayBackForTests, useOverlayBack, whenGuardDropped } from '../overlay-back';
+import {
+  resetOverlayBackForTests,
+  useOverlayBack,
+  useOverlayFocusReturn,
+  whenGuardDropped,
+} from '../overlay-back';
 
 /**
  * The Android shell answers the back press by walking the WebView's history, so
@@ -164,5 +169,80 @@ describe('whenGuardDropped', () => {
     await waitFor(() => expect(guard()).toBeUndefined());
     await waitFor(() => expect(navigated).toHaveBeenCalledTimes(1));
     expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('overlay focus return', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/');
+  });
+
+  afterEach(() => {
+    resetOverlayBackForTests();
+  });
+
+  /**
+   * The bug (#1881): Radix restores the trigger, then the guard's traversal
+   * blurs it to `<body>`. The restore has to ride the drop, not the close.
+   */
+  it('returns focus to the opener only after the guard entry is gone', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+
+    try {
+      const { rerender, unmount } = renderHook(
+        ({ open }: { open: boolean }) => {
+          const [resolved] = useOverlayBack({ open, onOpenChange: () => undefined });
+          useOverlayFocusReturn(resolved);
+        },
+        { initialProps: { open: true } }
+      );
+
+      expect(guard()).toBe(1);
+
+      // The content would have taken focus by now; a restore here would be
+      // undone a moment later by the traversal that drops the guard.
+      opener.blur();
+      expect(document.activeElement).not.toBe(opener);
+
+      rerender({ open: false });
+      expect(guard()).toBe(1);
+      expect(document.activeElement).not.toBe(opener);
+
+      await waitFor(() => expect(guard()).toBeUndefined());
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+
+      unmount();
+    } finally {
+      opener.remove();
+    }
+  });
+
+  it('uses an explicit return target when the opener was not focused', async () => {
+    const bystander = document.createElement('button');
+    const opener = document.createElement('button');
+    document.body.append(bystander, opener);
+    bystander.focus();
+
+    try {
+      const { rerender, unmount } = renderHook(
+        ({ open }: { open: boolean }) => {
+          const [resolved] = useOverlayBack({ open, onOpenChange: () => undefined });
+          useOverlayFocusReturn(resolved, { current: opener });
+        },
+        { initialProps: { open: true } }
+      );
+
+      rerender({ open: false });
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+      expect(document.activeElement).not.toBe(bystander);
+
+      unmount();
+    } finally {
+      bystander.remove();
+      opener.remove();
+    }
   });
 });

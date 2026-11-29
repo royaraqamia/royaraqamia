@@ -5,7 +5,11 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { XIcon } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import { useOverlayBack } from '@/frontend/ui/primitives/overlay-back';
+import {
+  useOverlayBack,
+  useOverlayFocusReturn,
+  whenGuardDropped,
+} from '@/frontend/ui/primitives/overlay-back';
 import { useKeyboardInset } from '@/frontend/ui/shared/keyboard-inset';
 
 function Dialog({
@@ -18,6 +22,9 @@ function Dialog({
   // does — see `overlay-back.ts` for why the press needs a history entry to
   // land on.
   const [resolvedOpen, setOpen] = useOverlayBack({ open, defaultOpen, onOpenChange });
+  // Every dialog inherits the focus contract: record the opener on the way in,
+  // return to it once the close's history traversal is done (#1881).
+  useOverlayFocusReturn(resolvedOpen);
 
   return (
     <DialogPrimitive.Root
@@ -81,11 +88,11 @@ const DialogContent = React.forwardRef<
      */
     phone?: 'card' | 'sheet';
     /**
-     * The element that opened a dialog driven by state rather than by a
-     * `DialogTrigger`. Radix restores focus to a trigger, so a plain button's
-     * dialog closes onto `<body>` (WCAG 2.4.3, #1647). The content returns it
-     * here on every dismissal path — close button, Escape, backdrop and the
-     * Android back press.
+     * The element that opened a dialog when it is not `document.activeElement`
+     * at open time (a state-driven dialog whose button never took focus). The
+     * shared `Dialog` already records and restores the opener after the guard
+     * drop (#1881); this is the explicit override for those callers, and it
+     * waits for the same drop rather than racing the history traversal.
      */
     returnFocusTo?: React.RefObject<HTMLElement | null>;
   }
@@ -135,7 +142,10 @@ const DialogContent = React.forwardRef<
           // Radix's own handler preventDefaults and focuses a trigger that does
           // not exist here. Preventing first keeps it from overriding ours.
           event.preventDefault();
-          opener.focus();
+          // The close leaves a guard entry behind; its traversal is what blurs
+          // a focus restored here. Wait for the drop, the same seam a link that
+          // dismisses and navigates uses, so this focus move is the last one.
+          void whenGuardDropped().then(() => opener.focus());
         }}
       >
         {children}

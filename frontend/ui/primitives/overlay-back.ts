@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * The back press closes the overlay it was pressed over, instead of leaving the
@@ -32,6 +32,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * straight through instead of treating it as an external navigation, and the
  * traversal back to the previous entry is an ordinary restore of the same URL.
  */
+
+/** Effects do not run on the server, but React warns about a layout one there. */
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** Depth marker on the guard entry. Namespaced: `history.state` is shared. */
 const GUARD_KEY = '__overlayGuard';
@@ -257,6 +260,54 @@ export function useOverlayBack({
   }, [resolvedOpen, setOpen]);
 
   return [resolvedOpen, setOpen];
+}
+
+/**
+ * The focus half of the overlay contract (WCAG 2.4.3, #1881).
+ *
+ * Radix restores focus when a dialog closes, but the guard entry's same-URL
+ * traversal that follows blurs it to `<body>`: the next Tab then lands on the
+ * skip link at the top of the page. Capturing the opener while the overlay
+ * opens — before the content's own focus effect runs — and restoring it only
+ * after the guard is gone puts our focus move last, so neither the traversal
+ * nor a caller's dismissal can take it away.
+ *
+ * A caller whose opener is not `document.activeElement` when the overlay opens
+ * can pass it explicitly; that is the `returnFocusTo` seam the old callers use.
+ */
+export function useOverlayFocusReturn(
+  open: boolean,
+  returnFocusTo?: RefObject<HTMLElement | null>
+): void {
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+
+  // Layout effects run before the content's passive auto-focus effect, so the
+  // active element is still the control that opened the overlay here.
+  useIsomorphicLayoutEffect(() => {
+    if (open && !wasOpen.current) {
+      openerRef.current =
+        returnFocusTo?.current ??
+        (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null);
+    }
+    wasOpen.current = open;
+  }, [open, returnFocusTo]);
+
+  useEffect(() => {
+    if (open) return;
+    const opener = openerRef.current;
+    if (!opener) return;
+
+    let live = true;
+    void whenGuardDropped().then(() => {
+      if (live) opener.focus();
+    });
+    return () => {
+      live = false;
+    };
+  }, [open]);
 }
 
 /** Test seam: jsdom keeps history and module state across cases in one file. */

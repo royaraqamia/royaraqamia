@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+import { signIn } from './sign-in';
 
 /**
  * Gate for #1647 (WCAG 2.4.3): a dialog opened from a plain button has no Radix
@@ -84,4 +86,139 @@ test('the notes composer returns focus to its FAB', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.locator('#composer-note-body')).toBeHidden();
   await expect(fab).toBeFocused();
+});
+
+/**
+ * #1881 (WCAG 2.4.3): Radix restores the trigger on close, then the guard
+ * entry that `useOverlayBack` drops schedules a same-URL traversal which blurs
+ * it to `<body>`. These cases pin that focus is back on the opener after that
+ * traversal — for every dismissal path, and for the state-driven dialogs that
+ * have no Radix trigger of their own.
+ */
+const ACCOUNT = Boolean(process.env.E2E_TEST_EMAIL && process.env.E2E_TEST_PASSWORD);
+
+async function onSkipLink(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () => (document.activeElement as HTMLElement | null)?.getAttribute('href') === '#main-content'
+  );
+}
+
+async function returnsAfterClose(
+  page: Page,
+  trigger: Locator,
+  dialog: Locator,
+  dismiss: () => Promise<void>
+): Promise<void> {
+  await expect(dialog).toBeVisible();
+  await dismiss();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  // The next Tab follows the trigger in the document; it never restarts at
+  // the skip link the old bug dropped focus onto.
+  await page.keyboard.press('Tab');
+  expect(await onSkipLink(page)).toBe(false);
+}
+
+test.describe('account dialogs return focus past the guard traversal', () => {
+  test('the guest sign-in prompt returns after Escape, cancel and backdrop', async ({ page }) => {
+    await page.goto('/account');
+    const row = page.getByRole('button', { name: 'طلباتي' });
+    await expect(row).toBeVisible();
+    const dialog = page.getByRole('dialog').filter({ hasText: 'سجِّل الدُّخول للمتابعة' });
+
+    const open = async () => {
+      await row.focus();
+      await expect(row).toBeFocused();
+      await page.keyboard.press('Enter');
+    };
+
+    await open();
+    await returnsAfterClose(page, row, dialog, async () => {
+      await page.keyboard.press('Escape');
+    });
+
+    await open();
+    await returnsAfterClose(page, row, dialog, async () => {
+      await dialog.getByRole('button', { name: 'إلغاء' }).click();
+    });
+
+    await open();
+    await returnsAfterClose(page, row, dialog, async () => {
+      await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 8, y: 8 } });
+    });
+  });
+
+  test.describe('signed in', () => {
+    test.skip(!ACCOUNT, 'needs E2E_TEST_EMAIL and E2E_TEST_PASSWORD');
+
+    test.beforeEach(async ({ page, baseURL }) => {
+      await signIn(page.context(), baseURL ?? 'http://localhost:3000');
+      await page.goto('/account');
+      await expect(page.getByRole('button', { name: 'تسجيل الخروج' })).toBeVisible();
+    });
+
+    test('the sign-out confirmation returns after Escape, cancel and backdrop', async ({
+      page,
+    }) => {
+      const row = page.getByRole('button', { name: 'تسجيل الخروج' });
+      const dialog = page
+        .getByRole('dialog')
+        .filter({ hasText: 'هل أنت متأكِّد أنَّك تريد تسجيل الخروج؟' });
+
+      const open = async () => {
+        await row.focus();
+        await expect(row).toBeFocused();
+        await page.keyboard.press('Enter');
+      };
+
+      await open();
+      await returnsAfterClose(page, row, dialog, async () => {
+        await page.keyboard.press('Escape');
+      });
+
+      await open();
+      await returnsAfterClose(page, row, dialog, async () => {
+        await dialog.getByRole('button', { name: 'إلغاء' }).click();
+      });
+
+      await open();
+      await returnsAfterClose(page, row, dialog, async () => {
+        await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 8, y: 8 } });
+      });
+    });
+
+    test('the name editor returns after Escape and cancel', async ({ page }) => {
+      const row = page.getByRole('button', { name: 'تعديل الاسم' });
+      const dialog = page.getByRole('dialog').filter({ hasText: 'تعديل الاسم' });
+
+      const open = async () => {
+        await row.focus();
+        await expect(row).toBeFocused();
+        await page.keyboard.press('Enter');
+      };
+
+      await open();
+      await returnsAfterClose(page, row, dialog, async () => {
+        await page.keyboard.press('Escape');
+      });
+
+      await open();
+      await returnsAfterClose(page, row, dialog, async () => {
+        await dialog.getByRole('button', { name: 'إلغاء' }).click();
+      });
+    });
+  });
+});
+
+test('the header app switcher still returns focus to its trigger', async ({ page }) => {
+  await page.goto('/');
+  const trigger = page.locator('[data-visual="chrome-services"]');
+  await trigger.focus();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Enter');
+  const sheet = page.locator('[data-visual="services-sheet"]');
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
 });
