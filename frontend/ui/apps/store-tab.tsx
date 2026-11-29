@@ -12,10 +12,10 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
-  Unplug,
 } from 'lucide-react';
 
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
+import { EmptyCard } from '@/frontend/ui/shared/empty-card';
 
 import { appsCacheKey, readAppsCache, writeAppsCache } from './apps-cache';
 import { MCP_STORE_COPY } from './store-copy';
@@ -702,18 +702,6 @@ function FailureRow({ message, onRetry }: { message: string; onRetry: () => void
         <RefreshCw aria-hidden="true" className="h-4 w-4" />
         <span>{MCP_STORE_COPY.retry}</span>
       </button>
-    </div>
-  );
-}
-
-function EmptyCard({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-border/50 bg-card/60 p-6 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border/40 bg-muted/60 text-muted-foreground/80 shadow-inner">
-        <Unplug aria-hidden="true" size={22} />
-      </div>
-      <p className="text-base font-bold text-foreground">{title}</p>
-      <p className="max-sm:text-xs text-muted-foreground sm:text-sm">{body}</p>
     </div>
   );
 }
