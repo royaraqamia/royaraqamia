@@ -37,9 +37,9 @@
 -- write cannot count the bytes twice.
 --
 -- Rollback:
---   drop trigger if exists enforce_storage_quota on storage.objects;
+--   drop trigger if exists enforce_post_image_quota on storage.objects;
 --   -- restore the old body from 20261219000000_post_image_storage_quota.sql
---   create trigger enforce_post_image_quota
+--   create or replace trigger enforce_post_image_quota
 --     after insert or update of metadata on storage.objects
 --     for each row execute function private.enforce_post_image_quota();
 --   drop view if exists private.storage_bucket_quotas;
@@ -199,13 +199,12 @@ $$;
 
 revoke all on function private.enforce_storage_quota() from public, anon, authenticated;
 
--- CREATE OR REPLACE keeps the migration routine; the old name only described
--- one of the three buckets and is renamed once the body is general. The old
--- function is left defined (already revoked from every client role) because
+-- CREATE OR REPLACE repoints the existing trigger at the general function. It
+-- keeps the old name: ALTER TRIGGER needs ownership of storage.objects, which
+-- the migration role does not have (the integration's apply failed on exactly
+-- that statement), and the name is internal — no client calls the trigger. The
+-- old function is left defined (already revoked from every client role) because
 -- dropping it is a migration a person has to approve; it has no callers.
 create or replace trigger enforce_post_image_quota
   after insert or update of metadata on storage.objects
   for each row execute function private.enforce_storage_quota();
-
-alter trigger enforce_post_image_quota on storage.objects
-  rename to enforce_storage_quota;
