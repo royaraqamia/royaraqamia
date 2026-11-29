@@ -41,6 +41,20 @@ describe('the memory cap migration (#1936)', () => {
     expect(sql).toContain('limit least(greatest(coalesce(p_limit, 50), 1), 101)');
   });
 
+  it('names the page function by the signature it creates', () => {
+    // A comment, REVOKE or GRANT on a signature that does not exist aborts the
+    // whole migration, leaving the merged file pending on production (#2025).
+    for (const statement of [
+      'comment on function',
+      'revoke all on function',
+      'grant execute on function',
+    ]) {
+      expect(sql, `${statement} must name the four-argument page`).toContain(
+        `${statement} public.agent_memory_page(uuid, timestamptz, uuid, integer)`
+      );
+    }
+  });
+
   it('rolls the oldest account and product facts, with their vectors', () => {
     expect(sql).toContain("and scope <> 'thread'");
     expect(sql).toContain('order by created_at asc, id asc');
