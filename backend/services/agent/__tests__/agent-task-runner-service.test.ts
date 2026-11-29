@@ -8,6 +8,7 @@ import {
 import type { AgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import type { ChatAgentEvent } from '@/shared/contracts/chat';
 import {
+  AGENT_REMINDER_PUSH_TITLE,
   AGENT_TASK_BUDGET_SPENT,
   AGENT_TASK_FAILED,
   AGENT_TASK_MEMBER_DAY_BUDGET,
@@ -49,6 +50,9 @@ function claimed(patch: Partial<ClaimedAgentTask> = {}): ClaimedAgentTask {
 
 function makeRunner(overrides: Partial<AgentTaskRunnerDeps> = {}) {
   const tasks = {
+    create: vi.fn(async () => ({ id: 'task-new' })),
+    timeZone: vi.fn(async () => 'Asia/Damascus'),
+    lastSeenAt: vi.fn(async () => null as string | null),
     reap: vi.fn(async () => 0),
     claimDue: vi.fn(async () => [] as ClaimedAgentTask[]),
     memberPaused: vi.fn(async () => false),
@@ -71,6 +75,7 @@ function makeRunner(overrides: Partial<AgentTaskRunnerDeps> = {}) {
   };
 
   const say = vi.fn(async (_conversationId: string, _body: string) => ({ id: 'message-1' }));
+  const notify = vi.fn(async (_userId: string, _payload: unknown) => undefined);
   const scheduledRun = vi.fn(async function* (
     _userId: string,
     _conversationId: string,
@@ -89,11 +94,12 @@ function makeRunner(overrides: Partial<AgentTaskRunnerDeps> = {}) {
     openSession: vi.fn(async () => session),
     chats: () => ({ startAssistant: vi.fn(async () => ({ conversationId: 'c1' })) }),
     agent: () => ({ say, scheduledRun }),
+    notify,
     now: () => NOW,
     ...overrides,
   });
 
-  return { runner, tasks, session, say, scheduledRun };
+  return { runner, tasks, session, say, scheduledRun, notify };
 }
 
 describe('the operator stop (ADR-0184 decision 7)', () => {
@@ -158,6 +164,89 @@ describe('a reminder needs no model (ADR-0184 decision 8)', () => {
       'lease-1',
       expect.objectContaining({ lastResult: 'اشرب الماء.' })
     );
+  });
+});
+
+describe('a reminder reaches the thread once, and the phone when away (ADR-0184 decision 9)', () => {
+  it('does not ring a member who is reading the app', async () => {
+    const { runner, tasks, say, notify } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([claimed({ kind: 'reminder', prompt: 'اشرب الماء.' })]);
+    // The 60-second window the header and the dot read (ADR-0212).
+    tasks.lastSeenAt.mockResolvedValue(new Date(NOW.getTime() - 10_000).toISOString());
+
+    const result = await runner.run();
+
+    expect(result.ran).toBe(1);
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('rings a member who is away, with the sentence and the thread it landed in', async () => {
+    const { runner, tasks, notify } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([claimed({ kind: 'reminder', prompt: 'اتصل بأمك.' })]);
+    tasks.lastSeenAt.mockResolvedValue(new Date(NOW.getTime() - 10 * 60_000).toISOString());
+
+    await runner.run();
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith('user-1', {
+      title: AGENT_REMINDER_PUSH_TITLE,
+      body: 'اتصل بأمك.',
+      url: '/chats/c1',
+    });
+  });
+
+  it('does not let a failed push fail the run', async () => {
+    const failingNotify = vi.fn(async () => {
+      throw new Error('FCM said no');
+    });
+    const { runner, tasks } = makeRunner({ notify: failingNotify });
+    tasks.claimDue.mockResolvedValueOnce([claimed({ kind: 'reminder', prompt: 'اشرب الماء.' })]);
+
+    const result = await runner.run();
+
+    expect(failingNotify).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ ran: 1, failed: 0 });
+    expect(tasks.finishRun).toHaveBeenCalledWith(
+      'run-1',
+      expect.objectContaining({ result: 'اشرب الماء.' })
+    );
+    expect(tasks.completeTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a task (which has a digest) to the thread', async () => {
+    const { runner, tasks, notify } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([claimed()]);
+
+    await runner.run();
+
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('pushes when the presence read fails, rather than silently dropping the nudge', async () => {
+    const { runner, tasks, notify } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([claimed({ kind: 'reminder', prompt: 'اشرب الماء.' })]);
+    tasks.lastSeenAt.mockRejectedValue(new Error('presence db down'));
+
+    const result = await runner.run();
+
+    expect(result.ran).toBe(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('still delivers when the member day is spent, because it spends nothing', async () => {
+    const { runner, tasks, say } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([claimed({ kind: 'reminder', prompt: 'اشرب الماء.' })]);
+    tasks.usageForDay.mockImplementation(async (userId: string | null) =>
+      userId === null ? { tokens: 0, toolCalls: 0, remoteCalls: 0 } : AGENT_TASK_MEMBER_DAY_BUDGET
+    );
+
+    const result = await runner.run();
+
+    expect(result.ran).toBe(1);
+    expect(say).toHaveBeenCalledWith('c1', 'اشرب الماء.');
+    expect(say).not.toHaveBeenCalledWith('c1', AGENT_TASK_BUDGET_SPENT);
+    expect(tasks.usageForDay).not.toHaveBeenCalledWith('user-1');
   });
 });
 

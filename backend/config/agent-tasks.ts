@@ -6,10 +6,22 @@ import {
   AgentTaskRunnerService,
   type AgentTaskRunnerDeps,
 } from '@/backend/services/agent/agent-task-runner-service';
+import { createFcmPushService } from '@/backend/config/push';
 import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import { createSupabaseChatAgentService, createSupabaseChatService } from '@/backend/config/chat';
 import { getAdminSupabase } from '@/backend/config/supabase';
 import { env } from '@/backend/config/env';
+
+/**
+ * The phone, built once per process: its adapter caches the OAuth token, so a
+ * new service per reminder would buy a fresh Google token for every sentence.
+ */
+let phone: ReturnType<typeof createFcmPushService> | null = null;
+
+function fcm(): ReturnType<typeof createFcmPushService> {
+  phone ??= createFcmPushService();
+  return phone;
+}
 
 /**
  * The scheduled runner's wiring (ADR-0184, #1444).
@@ -18,6 +30,9 @@ import { env } from '@/backend/config/env';
  * members; the run itself acts as the member through a session minted for it, so
  * every tool still runs under the member's own RLS. The operator's stop is read
  * here, once per sweep, from `AGENT_TASKS_DISABLED`.
+ *
+ * The phone is the native shell's transport and no-ops until Firebase is
+ * configured, exactly like every other FCM producer (#1445).
  */
 export function createAgentTaskRunnerService(
   deps: Partial<AgentTaskRunnerDeps> = {}
@@ -28,6 +43,7 @@ export function createAgentTaskRunnerService(
     openSession: (userId) => openAgentTurnSession(userId),
     chats: (supabase: SupabaseClient<Database>) => createSupabaseChatService(supabase),
     agent: (supabase: SupabaseClient<Database>) => createSupabaseChatAgentService(supabase),
+    notify: (userId, payload) => fcm().sendToUser(userId, payload),
     ...deps,
   });
 }

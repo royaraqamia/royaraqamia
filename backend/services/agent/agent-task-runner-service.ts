@@ -7,7 +7,10 @@ import type { ChatAgentService } from '@/backend/services/chat/chat-agent-servic
 import type { ChatService } from '@/backend/services/chat/chat-service';
 import { logger } from '@/backend/shared/logger';
 import { nextRunAt, type AgentTaskBudget } from '@/shared/contracts/agent-tasks';
+import type { PushPayload } from '@/shared/contracts/push';
+import { isOnline } from '@/shared/presence';
 import {
+  AGENT_REMINDER_PUSH_TITLE,
   AGENT_TASK_BUDGET_SPENT,
   AGENT_TASK_DEPLOYMENT_DAY_BUDGET,
   AGENT_TASK_EMPTY_REMINDER,
@@ -55,6 +58,12 @@ export interface AgentTaskRunnerDeps {
   chats(supabase: SupabaseClient<Database>): Pick<ChatService, 'startAssistant'>;
   /** The assistant, over the same session, so every read runs under RLS. */
   agent(supabase: SupabaseClient<Database>): Pick<ChatAgentService, 'scheduledRun' | 'say'>;
+  /**
+   * The phone, for a reminder that lands while the member is away (ADR-0184,
+   * decision 9). Best effort by contract: the thread is the delivery and this
+   * is the nudge, so a failed push is logged and the run still finishes.
+   */
+  notify(userId: string, payload: PushPayload): Promise<void>;
   now?(): Date;
   limits?: Partial<AgentTaskRunnerLimits>;
 }
@@ -220,6 +229,28 @@ export class AgentTaskRunnerService {
       const agent = this.deps.agent(session.supabase);
       const { conversationId } = await chats.startAssistant(task.userId);
 
+      // A reminder is a run with no tools (ADR-0184 decision 8): the member's
+      // own sentence is delivered verbatim, so the provider being down cannot
+      // lose the one kind of run that needs nothing from it. It also spends
+      // nothing, so a member day another run already spent is not its ceiling.
+      if (task.kind === 'reminder') {
+        const body = task.prompt.trim() || AGENT_TASK_EMPTY_REMINDER;
+        const said = await agent.say(conversationId, body);
+        // The thread is delivery; the phone is the nudge for a member who is
+        // not here. It runs after the message exists, so the push can never
+        // announce a line the thread does not hold (decision 9).
+        await this.ring(task, conversationId, body);
+        await this.deps.tasks.finishRun(runId, {
+          tokens: 0,
+          toolCalls: 0,
+          remoteCalls: 0,
+          messageId: said.id,
+          result: body,
+        });
+        await this.complete(task, body);
+        return 'ran';
+      }
+
       const memberUsed = await this.deps.tasks.usageForDay(task.userId);
       if (reachedBudget(memberUsed, limits.memberDay)) {
         // The member's day is spent, so the run does not call the model at all.
@@ -234,23 +265,6 @@ export class AgentTaskRunnerService {
           result: AGENT_TASK_BUDGET_SPENT,
         });
         await this.complete(task, AGENT_TASK_BUDGET_SPENT);
-        return 'ran';
-      }
-
-      // A reminder is a run with no tools (ADR-0184 decision 8): the member's
-      // own sentence is delivered verbatim, so the provider being down cannot
-      // lose the one kind of run that needs nothing from it.
-      if (task.kind === 'reminder') {
-        const body = task.prompt.trim() || AGENT_TASK_EMPTY_REMINDER;
-        const said = await agent.say(conversationId, body);
-        await this.deps.tasks.finishRun(runId, {
-          tokens: 0,
-          toolCalls: 0,
-          remoteCalls: 0,
-          messageId: said.id,
-          result: body,
-        });
-        await this.complete(task, body);
         return 'ran';
       }
 
@@ -353,6 +367,44 @@ export class AgentTaskRunnerService {
       await this.deps.agent(session.supabase).say(conversationId, body);
     } catch (error) {
       logger.warn('Scheduled task failure notice could not be written', {
+        task: task.id,
+        error: String(error),
+      });
+    }
+  }
+
+  /**
+   * A reminder's phone nudge, only when the member is away (ADR-0184,
+   * decision 9). "Away" is the same 60-second window the header and the dot
+   * read (ADR-0212), so a member reading the thread gets the line once and not
+   * a banner for the same sentence. A failed read or a failed send is logged
+   * and swallowed: the thread already has the reminder, and a push that fails
+   * must never turn a delivered run into a failed one.
+   */
+  private async ring(task: ClaimedAgentTask, conversationId: string, body: string): Promise<void> {
+    const now = (this.deps.now?.() ?? new Date()).getTime();
+
+    // A presence read that fails is "away": the nudge is the thing being
+    // delivered, and a missing timestamp must not silently drop it.
+    let here = false;
+    try {
+      here = isOnline(await this.deps.tasks.lastSeenAt(task.userId), now);
+    } catch (error) {
+      logger.warn('Scheduled reminder presence could not be read', {
+        task: task.id,
+        error: String(error),
+      });
+    }
+    if (here) return;
+
+    try {
+      await this.deps.notify(task.userId, {
+        title: AGENT_REMINDER_PUSH_TITLE,
+        body,
+        url: `/chats/${conversationId}`,
+      });
+    } catch (error) {
+      logger.warn('Scheduled reminder push could not be sent', {
         task: task.id,
         error: String(error),
       });

@@ -199,6 +199,16 @@ counters. A run is `answer` with a synthetic context: identity, memory and the t
 screen and no history. The executor refuses a tool above the row's ceiling, a spent budget ends the
 digest with a sentence rather than an error, and a reminder is delivered verbatim without a model.
 
+**Landed:** reminders and their delivery (#1445): `create_reminder` is a tier-1 write the member
+confirms, and it snapshots `users.timezone` and the exact instant the member named — a delay is
+added on the server, a wall clock is read in their zone, and a spring-forward hour that does not
+exist is refused rather than guessed. The confirming line names the wall-clock time the row actually
+holds; the card cannot know it before the run. The reminder run leaves the member's own sentence in
+the thread and rings the phone through FCM only when `users.last_seen_at` says they are not here
+(the same 60-second window the header reads), so an open app gets one arrival; the thread line is
+written before the push, and a push that fails is logged without failing the run. No email: the
+deployment has no sender.
+
 **Exit:** a scheduled run at 06:00 records an expense the member asked for, cannot publish a post
 or message a third party, and leaves one digest line with an undo that works.
 

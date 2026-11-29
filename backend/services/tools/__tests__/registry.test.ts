@@ -49,8 +49,9 @@ const expectedPerOwner: Record<CapabilityOwner, number> = {
   // #1435: member lookup and the report queue's read, plus its tier-2 decision.
   admin: 3,
   // ADR-0219: the seven assistant mechanisms plus the coding agent's five
-  // control-plane hands. No execution primitive is in this count.
-  assistant: 12,
+  // control-plane hands. No execution primitive is in this count. #1445 adds
+  // the reminder creator, which is the same assistant's time hand.
+  assistant: 13,
 };
 
 describe('the assistant door', () => {
@@ -106,6 +107,7 @@ describe('the assistant door', () => {
       'create_link',
       'create_note',
       'create_post_draft',
+      'create_reminder',
       'delete_post_comment',
       'edit_expense',
       'edit_post_comment',
@@ -320,6 +322,7 @@ describe('the assistant door', () => {
       'approve_coding_step',
       'coding_task_diff',
       'coding_task_status',
+      'create_reminder',
       'find_app_tools',
       'get_screen_context',
       'list_specialists',

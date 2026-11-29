@@ -7,6 +7,7 @@ import { createSupabaseVisualRenderRepository } from '@/backend/repositories/cha
 import { createSupabaseSkillTelemetryRepository } from '@/backend/repositories/chat/skill-telemetry-repository';
 import { createSupabaseChatAgentActionRepository } from '@/backend/repositories/chat/chat-agent-action-repository';
 import { createSupabaseAgentToolGrantRepository } from '@/backend/repositories/agent/agent-tool-grant-repository';
+import { createSupabaseAgentTaskRepository } from '@/backend/repositories/agent/agent-task-repository';
 import { createSupabaseAssistantIdentityRepository } from '@/backend/repositories/agent/assistant-identity-repository';
 import { createAvatarStorageRepository } from '@/backend/repositories/users/avatar-storage-repository';
 import { AssistantIdentityService } from '@/backend/services/agent/assistant-identity-service';
@@ -230,6 +231,7 @@ export function createChatAgentToolsDeps(supabase?: SupabaseClient<Database>): C
     },
     notes: { createService: createNotesService },
     memory: { createFor: createAgentMemoryFor },
+    tasks: { createRepository: createSupabaseAgentTaskRepository },
     news: {
       createServiceFor: createNewsServiceFor,
       createPreferencesServiceFor: createNewsPreferencesServiceFor,

@@ -60,6 +60,13 @@ export function ActionCard({
   const open = chatAgentActionIsOpen(action.status);
   const reason = typeof action.result?.error === 'string' ? action.result.error : null;
   /**
+   * What the write resolved, in the member's words. A reminder names the
+   * wall-clock instant the server stored, which the pre-run card could not know
+   * (#1445); a tool without one leaves this null.
+   */
+  const confirmation =
+    typeof action.result?.confirmation === 'string' ? action.result.confirmation : null;
+  /**
    * The grant is born in the conversation, but only after the member has seen
    * the tool run (ADR-0180, decision 2). The list decides `canGrant` from the
    * server's own tier-1 answer, so a tier-2 or tier-3 card never draws it.
@@ -115,6 +122,9 @@ export function ActionCard({
         {labels[action.status]}
       </p>
       {reason && <p className="mt-1 text-xs leading-relaxed text-destructive">{reason}</p>}
+      {!reason && confirmation && (
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{confirmation}</p>
+      )}
 
       {open && (
         <div className="mt-2 flex gap-2">
