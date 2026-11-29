@@ -99,4 +99,44 @@ describe('BlockedMembersView', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تحميل القائمة');
   });
+
+  it('keeps the empty sentence off screen until the read answers', async () => {
+    let release!: (members: (typeof SARA)[]) => void;
+    mocks.getBlockedChatMembers.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    );
+    render(<BlockedMembersView />);
+
+    expect(document.querySelector('[data-visual="blocked-empty"]')).toBeNull();
+    expect(document.querySelector('[data-visual="blocked-loading"]')).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+
+    release([]);
+
+    const empty = await screen.findByText('لم تحظر أحداً.');
+    expect(empty).toHaveAttribute('role', 'status');
+    expect(document.querySelector('[data-visual="blocked-loading"]')).toBeNull();
+  });
+
+  it('waits through a session that has not resolved yet', async () => {
+    session.useSession.mockReturnValue({ user: null, isLoading: true });
+    const { rerender } = render(<BlockedMembersView />);
+
+    expect(document.querySelector('[data-visual="blocked-empty"]')).toBeNull();
+    expect(document.querySelector('[data-visual="blocked-loading"]')).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+    expect(mocks.getBlockedChatMembers).not.toHaveBeenCalled();
+
+    session.useSession.mockReturnValue({ user: { id: 'user-1' }, isLoading: false });
+    rerender(<BlockedMembersView />);
+
+    expect(document.querySelector('[data-visual="blocked-empty"]')).toBeNull();
+    expect(await screen.findByText('سارة')).toBeInTheDocument();
+  });
 });

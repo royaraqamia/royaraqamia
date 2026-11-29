@@ -13,7 +13,10 @@ import { Skeleton } from '@/frontend/ui/primitives/skeleton';
  *
  * One region announces itself (`role="status"`, the surface's own loading
  * sentence); every block inside it is decorative, so a screen reader hears the
- * sentence once instead of once per block.
+ * sentence once instead of once per block. The explicit `aria-live`, `aria-busy`
+ * and `aria-atomic` are the busy signal a gated read exposes until its answer
+ * settles (#1882) — the same shape `/account/links` draws, and the shape the
+ * settled empty sentence takes over when the read finds no rows.
  */
 const BLOCK =
   'bg-muted/60 dark:bg-muted/60 border-border/40 dark:border-border/40 before:via-foreground/10 dark:before:via-foreground/10';
@@ -47,6 +50,8 @@ export function LoadingList({
   return (
     <div
       role="status"
+      aria-live="polite"
+      aria-atomic="true"
       aria-busy="true"
       aria-label={label}
       className={cn(
