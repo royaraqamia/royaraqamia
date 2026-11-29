@@ -40,6 +40,8 @@ interface SearchableSelectProps {
   emptyMessage?: string;
   /** Heading shown in the mobile bottom sheet. */
   sheetTitle?: string;
+  /** Accessible name for the option list and the search field inside it. */
+  listLabel: string;
   'aria-label'?: string;
   disabled?: boolean;
   className?: string;
@@ -53,6 +55,7 @@ interface OptionListProps {
   onSelect: (value: string) => void;
   searchPlaceholder: string;
   emptyMessage: string;
+  listLabel: string;
 }
 
 /**
@@ -65,15 +68,17 @@ function OptionList({
   onSelect,
   searchPlaceholder,
   emptyMessage,
+  listLabel,
 }: OptionListProps) {
   return (
     <Command
       dir="rtl"
+      label={listLabel}
       defaultValue={value}
       className="rounded-none border-0 bg-transparent shadow-none"
     >
       <CommandInput placeholder={searchPlaceholder} className="h-12" />
-      <CommandList className={LIST_CLASSNAME}>
+      <CommandList label={listLabel} className={LIST_CLASSNAME}>
         <CommandEmpty>{emptyMessage}</CommandEmpty>
         <CommandGroup>
           {options.map((option) => {
@@ -117,6 +122,7 @@ export function SearchableSelect({
   searchPlaceholder = 'ابحث…',
   emptyMessage = 'لا توجد نتائج مطابقة',
   sheetTitle = 'اختر من القائمة',
+  listLabel,
   'aria-label': ariaLabel,
   disabled,
   className,
@@ -183,6 +189,7 @@ export function SearchableSelect({
             onSelect={handleSelect}
             searchPlaceholder={searchPlaceholder}
             emptyMessage={emptyMessage}
+            listLabel={listLabel}
           />
         </SheetContent>
       </Sheet>
@@ -205,6 +212,7 @@ export function SearchableSelect({
           onSelect={handleSelect}
           searchPlaceholder={searchPlaceholder}
           emptyMessage={emptyMessage}
+          listLabel={listLabel}
         />
       </PopoverContent>
     </Popover>

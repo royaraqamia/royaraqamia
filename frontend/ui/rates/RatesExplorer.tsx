@@ -169,6 +169,7 @@ export function RatesExplorer({ board }: RatesExplorerProps) {
               options={options}
               searchPlaceholder={RATES_CONVERTER_COPY.searchPlaceholder}
               sheetTitle={RATES_CONVERTER_COPY.sheetTitle}
+              listLabel={RATES_CONVERTER_COPY.listLabel}
             />
           </div>
 
@@ -206,6 +207,7 @@ export function RatesExplorer({ board }: RatesExplorerProps) {
               options={options}
               searchPlaceholder={RATES_CONVERTER_COPY.searchPlaceholder}
               sheetTitle={RATES_CONVERTER_COPY.sheetTitle}
+              listLabel={RATES_CONVERTER_COPY.listLabel}
             />
           </div>
         </div>

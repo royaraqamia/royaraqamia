@@ -127,13 +127,13 @@ export function UserSelect({
           className="w-[--radix-popover-trigger-width] max-w-[calc(100vw-2rem)] p-0"
           sideOffset={6}
         >
-          <Command shouldFilter={false}>
+          <Command label={label} shouldFilter={false}>
             <CommandInput
               value={query}
               onValueChange={setQuery}
               placeholder="ابحث بالاسم أو البريد الإلكتروني..."
             />
-            <CommandList>
+            <CommandList label={label}>
               {!loadFailed && <CommandEmpty>لا يوجد مستخدمون مطابقون</CommandEmpty>}
               <CommandGroup>
                 {users.map((user) => {
