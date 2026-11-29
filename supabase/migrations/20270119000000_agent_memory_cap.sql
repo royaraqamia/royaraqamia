@@ -37,7 +37,7 @@
 -- Rollback:
 --   drop trigger if exists enforce_plan_cap on public.agent_memories;
 --   drop function if exists public.agent_memory_make_room(uuid, integer);
---   drop function if exists public.agent_memory_page(timestamptz, uuid, integer);
+--   drop function if exists public.agent_memory_page(uuid, timestamptz, uuid, integer);
 --   drop function if exists public.agent_memory_find_duplicate(uuid, text, text, uuid, text, text);
 --   drop index if exists public.uq_agent_memories_fact_key;
 --   alter table public.agent_memories drop column if exists fact_key;
@@ -291,12 +291,12 @@ as $$
    limit least(greatest(coalesce(p_limit, 50), 1), 101)
 $$;
 
-comment on function public.agent_memory_page(timestamptz, uuid, integer) is
+comment on function public.agent_memory_page(uuid, timestamptz, uuid, integer) is
   'At most p_limit + 1 live facts of one member, newest first, strictly before the (created_at, id) cursor.';
 
-revoke all on function public.agent_memory_page(timestamptz, uuid, integer)
+revoke all on function public.agent_memory_page(uuid, timestamptz, uuid, integer)
   from public, anon;
-grant execute on function public.agent_memory_page(timestamptz, uuid, integer)
+grant execute on function public.agent_memory_page(uuid, timestamptz, uuid, integer)
   to authenticated, service_role;
 
 -- ------------------------------------------------------------
