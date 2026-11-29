@@ -77,6 +77,29 @@ export const MemberTimeZoneSchema = z
   .refine(isSupportedTimeZone, 'المنطقة الزمنية غير صالحة');
 
 // ============================================================================
+// The budget
+// ============================================================================
+
+/**
+ * What one run may spend (ADR-0184 decision 6).
+ *
+ * Three numbers and no fourth: a token estimate, a count of tool calls and a
+ * count of calls to an app we do not own. They are on the task row because the
+ * per-run ceiling belongs to the task; the per-day and per-member ceilings are
+ * sums over `agent_task_runs` and live with the runner.
+ */
+export const AgentTaskBudgetSchema = z.strictObject({
+  tokens: z.number().int().nonnegative(),
+  toolCalls: z.number().int().nonnegative(),
+  remoteCalls: z.number().int().nonnegative(),
+});
+
+export type AgentTaskBudget = z.infer<typeof AgentTaskBudgetSchema>;
+
+export const AGENT_TASK_KINDS = ['reminder', 'digest', 'task'] as const;
+export type AgentTaskKind = (typeof AGENT_TASK_KINDS)[number];
+
+// ============================================================================
 // The schedule
 // ============================================================================
 

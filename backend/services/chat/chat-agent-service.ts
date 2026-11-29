@@ -108,6 +108,12 @@ import {
 import { storeGeneratedMedia } from './chat-app-media';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
 import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
+import type { AgentTaskKind } from '@/shared/contracts/agent-tasks';
+import {
+  AGENT_TASK_BUDGET_SPENT,
+  AGENT_TASK_TIER_REFUSED,
+  type AgentTaskMeter,
+} from '@/backend/shared/domain/agent-task';
 
 /**
  * The assistant's turn (ADR-0113, #817, #818).
@@ -467,6 +473,45 @@ export interface ChatAgentServiceDeps {
 export interface ChatAgentTurnContext {
   supabase: SupabaseClient<Database>;
   ip: string;
+}
+
+/**
+ * The ceiling and the meter a scheduled run carries (ADR-0184 decisions 4 and
+ * 6). The interactive turn has neither: a person is reading the card, and the
+ * plan's allowance is what bounds it.
+ */
+export interface ScheduledRunGuard {
+  /** The task's own tier ceiling. The table refuses a value above 1. */
+  ceiling: number;
+  /** Spends and refuses as the rounds and tool calls happen. */
+  meter: AgentTaskMeter;
+  /** The sweep's remaining time, so a run never outlives the cron call. */
+  timeoutMs?: number;
+}
+
+/** One scheduled run: the guard, plus what the run is about. */
+export interface ScheduledRunOptions extends ScheduledRunGuard {
+  prompt: string;
+  kind: AgentTaskKind;
+}
+
+/**
+ * The line a scheduled run opens with. The prompt says the ceiling; the
+ * executor enforces it, which is the order ADR-0180 decision 9 requires — the
+ * prompt is the second defence, never the boundary.
+ */
+function scheduledRunBlock(kind: AgentTaskKind): string {
+  const asked =
+    kind === 'digest'
+      ? 'المطلوب ملخّص موجز لما يطلبه النص أدناه.'
+      : 'المطلوب تنفيذ ما يطلبه النص أدناه ضمن السقف.';
+
+  return [
+    'هذا تشغيل مجدول لا يشاهده العضو الآن، وأنتِ تعملين بصلاحيته وبالسقف الذي يحدده صف المهمة.',
+    asked,
+    'لا تنشري ولا تعلّقي ولا تحذفي ولا ترسلي شيئاً إلى جهة خارجية، ولا تربطي تطبيقاً ولا تغيّري خطة ولا تدعي عضواً؛ المنفّذ يرفض هذه الأدوات.',
+    'اكتبي رسالة واحدة موجزة تقول ما جرى وما تغيّر، وإن لم يحدث شيء فقولي ذلك صراحة بدل الصمت.',
+  ].join(' ');
 }
 
 export class ChatAgentService {
@@ -1135,6 +1180,79 @@ export class ChatAgentService {
   }
 
   /**
+   * One agent line in the assistant thread, with no turn behind it.
+   *
+   * A reminder is the member's own sentence arriving at the time they chose
+   * (ADR-0184 decision 8), and a run that lost its last attempt leaves one line
+   * saying so (decision 5). Neither asks a model to repeat words it did not
+   * write, so neither spends the run's budget.
+   */
+  async say(conversationId: string, body: string): Promise<{ id: string }> {
+    const record = await this.deps.agent.insertAgentMessage(conversationId, body);
+    return { id: record.id };
+  }
+
+  /**
+   * A scheduled run (ADR-0184): the same `answer` loop, with a synthetic context
+   * and a ceiling.
+   *
+   * It gets the identity block, memory and the task's prompt. It gets no screen,
+   * no thread history and no summary: there is no page to look at and no
+   * conversation in progress. `answer` then enforces the tier ceiling, the
+   * budget and the timer, because those are the three things nobody is watching
+   * to enforce.
+   */
+  async *scheduledRun(
+    userId: string,
+    conversationId: string,
+    run: ScheduledRunOptions,
+    context: ChatAgentTurnContext
+  ): AsyncGenerator<ChatAgentEvent, void, void> {
+    if (!this.deps.client) throw new ChatAgentError(503, UNAVAILABLE);
+
+    const thread = await this.deps.chats.getThread(userId, conversationId);
+    if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
+    if (thread.kind !== 'agent') {
+      throw new ChatAgentError(400, 'لا يمكن تشغيل مهمة في هذه المحادثة.');
+    }
+
+    const plan = await this.planOf(userId);
+    const identity = plan ? await this.turnIdentity(userId, plan) : null;
+    // The query vector is the same one embedding call a watched turn makes, and
+    // it is not a tool: the run's tool ceiling has nothing to say about it.
+    const vector = await this.queryVector(run.prompt);
+    const recalled = await this.remembered(userId, run.prompt, conversationId, null, vector);
+    const contextMessages = turnContextMessages(identity, undefined, recalled);
+    const named = await this.namedAssistant(userId);
+    const assistantBlock = named
+      ? [{ role: 'system' as const, content: assistantIdentityBlock(named) }]
+      : [];
+
+    const messages: AiChatWireMessage[] = [
+      ...contextMessages,
+      { role: 'system', content: SYSTEM_PROMPT },
+      ...assistantBlock,
+      { role: 'system', content: scheduledRunBlock(run.kind) },
+      // The task's text is the instruction the run was asked to carry. It is
+      // data from the task row, never a grant: the ceiling above it is what a
+      // prompt cannot raise.
+      { role: 'user', content: run.prompt },
+    ];
+
+    yield* this.answer({
+      userId,
+      conversationId,
+      turnId: null,
+      question: run.prompt,
+      messages,
+      context,
+      skills: [],
+      vector,
+      run,
+    });
+  }
+
+  /**
    * What a declared web search reserves out of the history: the evidence is the
    * only thing that grows, and it is paid for by the window (ADR-0206). The
    * context layers themselves are subtracted in `historyTokenBudget` (#1455).
@@ -1157,6 +1275,7 @@ export class ChatAgentService {
     screen,
     skills,
     vector,
+    run,
   }: {
     userId: string;
     conversationId: string;
@@ -1171,6 +1290,11 @@ export class ChatAgentService {
     skills: readonly SkillHit[];
     /** The turn's one query vector, when this deployment can make one (#1448). */
     vector: readonly number[] | null;
+    /**
+     * The ceiling and the budget a scheduled run carries (ADR-0184). Absent in
+     * an interactive turn, where the card and the plan are the bound.
+     */
+    run?: ScheduledRunGuard;
   }): AsyncGenerator<ChatAgentEvent, void, void> {
     const client = this.deps.client;
     if (!client) throw new ChatAgentError(503, UNAVAILABLE);
@@ -1219,9 +1343,10 @@ export class ChatAgentService {
     const visibleScreen = screen !== undefined && !isScreenContextBlind(screen);
     // The admin entries are declared only inside an admin's own turn (ADR-0180,
     // decision 10). This read is convenience: the executor re-reads the same
-    // session before an admin tool runs, and a turn with no session — a
-    // scheduled run — never gets here as an admin at all.
-    const adminTurn = await turnIsAdmin({ userId, supabase: context.supabase });
+    // session before an admin tool runs, and a scheduled run never gets here as
+    // an admin at all — a run's context is the member's authority without an
+    // admin surface, and the declaration is not what should decide that.
+    const adminTurn = run ? false : await turnIsAdmin({ userId, supabase: context.supabase });
     const firstParty = chatAgentToolDefinitionsForTurn({
       hasApps: catalog.length > 0,
       hasScreen: visibleScreen,
@@ -1229,8 +1354,10 @@ export class ChatAgentService {
       hasUrlExtract: Boolean(urlExtract),
       isAdmin: adminTurn,
     });
-    const deadline = Date.now() + CHAT_AGENT_TURN_TIMEOUT_MS;
+    const deadline = Date.now() + (run?.timeoutMs ?? CHAT_AGENT_TURN_TIMEOUT_MS);
     let answerText = '';
+    /** A scheduled run stopped at one of its three ceilings (ADR-0184 decision 6). */
+    let budgetSpent = false;
     /**
      * What the turn did, names and outcomes only (ADR-0213). The judge sees this
      * so it can catch a reply that contradicts its own tools; it never sees a
@@ -1274,6 +1401,13 @@ export class ChatAgentService {
 
     try {
       for (;;) {
+        // A budget spent before the first call is a run that ends with its
+        // line and no provider call at all.
+        if (run?.meter.exhausted()) {
+          budgetSpent = true;
+          break;
+        }
+
         const calls: AiChatToolCall[] = [];
         let roundText = '';
         let streamed = false;
@@ -1281,6 +1415,17 @@ export class ChatAgentService {
         // Rebuilt each round: a `find_app_tools` answer adds declarations the
         // next provider call must see.
         const tools = [...firstParty, ...[...remote.values()].map(appToolDefinition)];
+        // The token ceiling is charged against what the call carries: the
+        // context, the tool declarations and every answer this run has
+        // accumulated. A call that would cross it is not made (ADR-0184
+        // decision 6).
+        if (run) {
+          const promptCost = approximateTokens(JSON.stringify({ messages, tools }));
+          if (!run.meter.spendTokens(promptCost)) {
+            budgetSpent = true;
+            break;
+          }
+        }
         // The turn's remaining time, shared by the stream and the remote call it
         // asks for: a stranger's server is bounded by the same clock.
         const signal = AbortSignal.timeout(Math.max(1_000, deadline - Date.now()));
@@ -1320,6 +1465,20 @@ export class ChatAgentService {
           throw error;
         }
 
+        // The model's own words are tokens too, and a run that crossed the
+        // ceiling while writing stops before it spends a round on tools.
+        if (run && roundText && !run.meter.spendTokens(approximateTokens(roundText))) {
+          budgetSpent = true;
+        }
+        if (budgetSpent) {
+          for (const call of calls) {
+            messages.push(
+              toolAnswer(call.id, { status: 'limit_reached', note: AGENT_TASK_BUDGET_SPENT })
+            );
+          }
+          break;
+        }
+
         // Text with no calls is the answer, and it is the one that is kept.
         if (calls.length === 0) break;
         rounds += 1;
@@ -1346,6 +1505,28 @@ export class ChatAgentService {
               continue;
             }
             const auditName = `app:${declaration.connectionId}:${declaration.toolName}`;
+
+            /*
+              A scheduled run refuses a remote write instead of proposing it
+              (ADR-0184 decisions 3 and 4): there is no witness to confirm a
+              card and no page to draw one on. The call's tier is 2 whatever the
+              member's app-level permission says, so the ceiling is decided here
+              and not by the prompt.
+            */
+            if (run && !declaration.readOnly) {
+              messages.push(
+                toolAnswer(call.id, { status: 'refused', note: AGENT_TASK_TIER_REFUSED })
+              );
+              continue;
+            }
+
+            if (run && (!run.meter.spendToolCall() || !run.meter.spendRemoteCall())) {
+              budgetSpent = true;
+              messages.push(
+                toolAnswer(call.id, { status: 'limit_reached', note: AGENT_TASK_BUDGET_SPENT })
+              );
+              continue;
+            }
 
             /*
               A write is proposed, never run here — unless the member widened
@@ -1515,6 +1696,42 @@ export class ChatAgentService {
           const tool = this.toolOf(call.name);
           if (!tool) {
             messages.push(toolAnswer(call.id, { error: 'أداة غير معروفة' }));
+            continue;
+          }
+
+          /*
+            The ceiling is enforced here, in the executor, before the grant is
+            read and before a card is drawn (ADR-0184 decision 4). A tier-2 or
+            tier-3 call is refused whatever the member granted and whatever the
+            task's prompt asked for; the prompt says the same thing as a second
+            defence, never as the boundary.
+          */
+          if (run && tool.tier > run.ceiling) {
+            messages.push(
+              toolAnswer(call.id, { status: 'refused', note: AGENT_TASK_TIER_REFUSED })
+            );
+            continue;
+          }
+
+          if (run && !run.meter.spendToolCall()) {
+            budgetSpent = true;
+            messages.push(
+              toolAnswer(call.id, { status: 'limit_reached', note: AGENT_TASK_BUDGET_SPENT })
+            );
+            continue;
+          }
+
+          // A search or a page read is a call to a service we do not own, so it
+          // shares the remote budget with a connected app.
+          if (
+            run &&
+            (tool.name === 'search_web' || tool.name === 'read_url') &&
+            !run.meter.spendRemoteCall()
+          ) {
+            budgetSpent = true;
+            messages.push(
+              toolAnswer(call.id, { status: 'limit_reached', note: AGENT_TASK_BUDGET_SPENT })
+            );
             continue;
           }
 
@@ -1798,6 +2015,10 @@ export class ChatAgentService {
             );
           }
         }
+
+        // A ceiling crossed while answering this round's calls ends the run
+        // here: the next provider call would only spend what is left.
+        if (budgetSpent) break;
       }
     } catch (error) {
       const failure = classifiedFailure(error, answerText);
@@ -1818,12 +2039,19 @@ export class ChatAgentService {
 
     const draft = answerText.trim();
     let text = draft || ROUNDS_EXHAUSTED;
+    // A run stopped at a ceiling says so in the digest, with the words it did
+    // write and no error (ADR-0184 decision 6).
+    if (run && budgetSpent) {
+      text = draft ? `${draft}\n\n${AGENT_TASK_BUDGET_SPENT}` : AGENT_TASK_BUDGET_SPENT;
+    }
     // A spent credit or a vendor refusal is one sentence, not a broken turn: the
     // words the model wrote stay, and only the file is missing (ADR-0216).
     if (mediaFailed) {
       text = text ? `${text}\n\n${CHAT_MEDIA_UNAVAILABLE}` : CHAT_MEDIA_UNAVAILABLE;
     }
-    if (draft && this.deps.judge) {
+    // The judge is a second model call no run has budgeted, and a digest has no
+    // member waiting to be persuaded. A scheduled run skips it.
+    if (draft && this.deps.judge && !run) {
       // The whole draft exists here, before any of it has been shown. The judge
       // may ask for one rewrite; only the winning text reaches the member.
       const review = await this.deps.judge.review({
@@ -1892,21 +2120,25 @@ export class ChatAgentService {
     // Behind the answer, never in front of it (ADR-0182 decision 2, #1511):
     // the row is stored and the turn is settled, so extraction may now read the
     // exchange. It is scheduled rather than awaited, and a failure is a warning
-    // in the operator's log — the member's answer is already theirs.
-    this.scheduleExtraction({
-      turnId,
-      userId,
-      conversationId,
-      question,
-      answer: text,
-      product: this.visibleProduct(screen),
-    });
+    // in the operator's log — the member's answer is already theirs. A scheduled
+    // run has no member statement to extract: the prompt is the task's, not a
+    // fact the member just shared.
+    if (!run) {
+      this.scheduleExtraction({
+        turnId,
+        userId,
+        conversationId,
+        question,
+        answer: text,
+        product: this.visibleProduct(screen),
+      });
+    }
 
     // And the summary that will carry this exchange once ten more arrive
     // (ADR-0182 decision 4). Same seam, same reason: the answer is stored, the
     // turn is settled, and whether this turn pays for a regeneration is the
     // service's gate, not this call site's.
-    this.scheduleSummary(conversationId);
+    if (!run) this.scheduleSummary(conversationId);
 
     // The single reveal: the draft was held until the judge cleared it, so a
     // member never sees a version that is about to be replaced (ADR-0213).

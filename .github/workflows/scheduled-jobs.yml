@@ -1,4 +1,5 @@
-# The three daily jobs that used to be Vercel Cron entries (ADR-0174).
+# The daily jobs that used to be Vercel Cron entries (ADR-0174), plus the
+# database scheduler's own check and the assistant's scheduled runs.
 #
 # The routes did not change: each one authorises itself from
 # `Authorization: Bearer <CRON_SECRET>`, which is exactly the header Vercel Cron
@@ -17,7 +18,8 @@
 #
 # A fourth check, `job-health`, is new here rather than a former Vercel entry:
 # it reads the database scheduler's own run log so a dark pg_cron job is red too
-# (#1744). All four routes authorise themselves the same way.
+# (#1744). A fifth, `agent-tasks`, is the assistant's daily scheduled-run sweep
+# (ADR-0184, #1444). All of them authorise themselves the same way.
 #
 # Secrets:
 #   CRON_SECRET - the same value the origin holds; without it every call
@@ -36,6 +38,11 @@ on:
     # 04:00 — refresh the MCP catalogue mirror, so the agent at 04:45 reads a
     # fresh page (its own schedule lives in `mcp-catalog-agent.yml`).
     - cron: '0 4 * * *'
+    # 04:30 — drain the assistant's due scheduled runs. The cron is daily on
+    #        purpose (ADR-0184 decision 2); the row's own `next_run_at` decides
+    #        what is due when the sweep claims it. Damascus is UTC+3 in summer
+    #        and UTC+2 in winter, so this lands near the 06:00 example.
+    - cron: '30 4 * * *'
     # 06:00 — refresh the market rates before the day's readers arrive.
     - cron: '0 6 * * *'
     # 07:00 — check the database's own 23+ pg_cron jobs against their declared
@@ -46,7 +53,7 @@ on:
       job:
         description: 'Which job to run now.'
         type: choice
-        options: ['all', 'rates', 'chat-attachments', 'mcp-catalog', 'job-health']
+        options: ['all', 'rates', 'chat-attachments', 'mcp-catalog', 'job-health', 'agent-tasks']
         default: 'all'
 
 permissions:
@@ -132,3 +139,27 @@ jobs:
           curl -sS --fail-with-body --max-time 60 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             "${BASE_URL}/api/cron/job-health"
+
+  agent-tasks:
+    name: Scheduled assistant runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","agent-tasks"]'), inputs.job))
+      || (github.event_name == 'schedule' && github.event.schedule == '30 4 * * *')
+    steps:
+      - name: GET /api/cron/agent-tasks
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # The sweep reports what it claimed and what stopped it. An operator
+          # stop or a spent deployment budget is `success: true` with a
+          # `paused`/`stopped` line - a state, not a failed job. A row that
+          # failed on its last attempt is still a 200: it was a run, and the
+          # member has its line.
+          response="$(mktemp)"
+          curl -sS --fail-with-body --max-time 120 -o "$response" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL}/api/cron/agent-tasks"
+          cat "$response"
+          jq -e '.success' "$response"

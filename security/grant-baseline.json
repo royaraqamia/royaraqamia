@@ -15,6 +15,10 @@
       "anon": [],
       "authenticated": ["INSERT", "SELECT", "UPDATE"]
     },
+    "agent_task_runs": {
+      "anon": [],
+      "authenticated": ["SELECT"]
+    },
     "agent_tasks": {
       "anon": [],
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
