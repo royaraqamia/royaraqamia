@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
  * for a turn whose runner never came back.
  */
 const SQL = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/20270119000000_durable_turn.sql'),
+  resolve(process.cwd(), 'supabase/migrations/20270121000000_durable_turn.sql'),
   'utf8'
 );
 const withoutComments = (sql: string) => sql.replace(/--[^\n]*/g, ' ');

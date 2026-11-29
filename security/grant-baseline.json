@@ -27,6 +27,10 @@
       "anon": [],
       "authenticated": ["SELECT", "UPDATE"]
     },
+    "agent_turn_events": {
+      "anon": [],
+      "authenticated": ["SELECT"]
+    },
     "analytics_events": {
       "anon": ["SELECT"],
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
