@@ -16,6 +16,9 @@ import { ChatMediaSchema, type ChatMedia } from '@/shared/contracts/chat-media';
 type MessageRow = Database['public']['Tables']['chat_messages']['Row'];
 type TurnRow = Database['public']['Tables']['agent_turns']['Row'];
 
+/** Who opened a turn: a member at their screen, or an unattended run. */
+export type AgentTurnOrigin = 'member' | 'run';
+
 /** What a worker needs to finish a turn: who asked, in which thread, and what. */
 export interface AgentTurnRow {
   id: string;
@@ -24,6 +27,8 @@ export interface AgentTurnRow {
   question: string;
   resumes: number;
   state?: string;
+  /** The console separates a watched question from a scheduled run by this. */
+  origin?: AgentTurnOrigin;
   /** The files the member sent with the question (ADR-0233 decision 7). */
   attachments?: ChatAttachmentInput[];
   /** Where the question was asked, kept for the first runner only (ADR-0181). */
@@ -67,6 +72,7 @@ function toTurn(row: TurnRow): AgentTurnRow {
     question: row.question ?? '',
     resumes: row.resumes,
     state: row.state,
+    origin: row.origin === 'run' ? 'run' : 'member',
     attachments: (row.attachments as unknown as ChatAttachmentInput[] | null) ?? [],
     screen: (row.screen as unknown as ScreenContextInput | null) ?? null,
     clientId: row.client_id,
@@ -117,6 +123,8 @@ export interface ChatAgentRepository {
       attachments?: ChatAttachmentInput[];
       screen?: ScreenContextInput;
       clientId?: string;
+      /** A run's row is created running: the sweep owns it, so no queue claims it. */
+      origin?: AgentTurnOrigin;
     }
   ): Promise<string>;
   /** The words a voice note turned out to hold, written once it is transcribed. */
@@ -217,13 +225,19 @@ export function createSupabaseChatAgentRepository(
     },
 
     async startTurn(conversationId, memberId, question, extras) {
+      const origin = extras?.origin ?? 'member';
+      const ownedAt = new Date().toISOString();
       const { data, error } = await supabase
         .from('agent_turns')
         .insert({
           conversation_id: conversationId,
           member_id: memberId,
           question,
-          state: 'queued',
+          origin,
+          // A scheduled run is inside its sweep's lease already. Creating it
+          // `running` keeps the durable turn runner from executing it twice.
+          state: origin === 'run' ? 'running' : 'queued',
+          ...(origin === 'run' ? { claimed_at: ownedAt, started_at: ownedAt } : {}),
           ...(extras?.attachments?.length ? { attachments: extras.attachments } : {}),
           ...(extras?.screen ? { screen: extras.screen as never } : {}),
           ...(extras?.clientId ? { client_id: extras.clientId } : {}),
@@ -293,6 +307,9 @@ export function createSupabaseChatAgentRepository(
         .select('*')
         .eq('conversation_id', conversationId)
         .in('state', ['queued', 'running'])
+        // A scheduled run owns its row inside the sweep; it is not an open
+        // question the member is waiting on and must not block their next one.
+        .eq('origin', 'member')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();

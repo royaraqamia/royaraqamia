@@ -119,6 +119,7 @@ import {
   AGENT_TASK_DIGEST_CHANGED,
   AGENT_TASK_DIGEST_NO_UNDO,
   AGENT_TASK_DIGEST_REFUSED,
+  AGENT_TASK_SCREEN_REFUSED,
   AGENT_TASK_TIER_REFUSED,
   type AgentTaskMeter,
 } from '@/backend/shared/domain/agent-task';
@@ -501,6 +502,12 @@ export interface ScheduledRunGuard {
 export interface ScheduledRunOptions extends ScheduledRunGuard {
   prompt: string;
   kind: AgentTaskKind;
+  /**
+   * A snapshot that came attached to the task, if any. It travels to the
+   * executor and no further: `answer` refuses it for a run, so the boundary
+   * holds even when a caller hands one over (ADR-0184, decision 3, #1447).
+   */
+  screen?: ScreenContextInput;
 }
 
 /**
@@ -1278,6 +1285,9 @@ export class ChatAgentService {
     // it is not a tool: the run's tool ceiling has nothing to say about it.
     const vector = await this.queryVector(run.prompt);
     const recalled = await this.remembered(userId, run.prompt, conversationId, null, vector);
+    // Identity and memory only. The screen is not a layer of a run's context:
+    // it is handed to `answer` so the executor can refuse it, never folded into
+    // these messages (ADR-0184, decision 3).
     const contextMessages = turnContextMessages(identity, undefined, recalled);
     const named = await this.namedAssistant(userId);
     const assistantBlock = named
@@ -1295,17 +1305,38 @@ export class ChatAgentService {
       { role: 'user', content: run.prompt },
     ];
 
-    yield* this.answer({
-      userId,
-      conversationId,
-      turnId: null,
-      question: run.prompt,
-      messages,
-      context,
-      skills: [],
-      vector,
-      run,
+    // The run writes the same turn row a watched question does. `origin` marks
+    // it as unattended, so the console can separate the two, and the row is
+    // created already running because the sweep that calls us owns it.
+    const turnId = await this.deps.agent.startTurn(conversationId, userId, run.prompt, {
+      origin: 'run',
     });
+
+    try {
+      yield* this.answer({
+        userId,
+        conversationId,
+        turnId,
+        question: run.prompt,
+        messages,
+        context,
+        // The snapshot may have come with the task; `answer` is where a run
+        // refuses it, not this call site and not a line in the prompt.
+        screen: run.screen,
+        skills: [],
+        vector,
+        run,
+        durable: true,
+      });
+    } catch (error) {
+      await this.deps.agent
+        .failTurn(turnId, {
+          error: error instanceof Error ? error.message : String(error),
+          partialText: '',
+        })
+        .catch(() => undefined);
+      throw error;
+    }
   }
 
   /**
@@ -1402,7 +1433,11 @@ export class ChatAgentService {
     // `get_screen_context` rides along only when the request brought a snapshot:
     // the block is the normal path (ADR-0181, decision 7), and a tool that
     // promises eyes to a blind turn spends a round on "nothing".
-    const visibleScreen = screen !== undefined && !isScreenContextBlind(screen);
+    // A run has no eyes even when a snapshot came attached to its task. The
+    // refusal lives here, where the tool is declared and answered, so it holds
+    // for a caller that passes one and not only for one that does not
+    // (ADR-0184, decision 3, #1447).
+    const visibleScreen = !run && screen !== undefined && !isScreenContextBlind(screen);
     // The admin entries are declared only inside an admin's own turn (ADR-0180,
     // decision 10). This read is convenience: the executor re-reads the same
     // session before an admin tool runs, and a scheduled run never gets here as
@@ -1762,6 +1797,16 @@ export class ChatAgentService {
             continue;
           }
 
+          // The eyes are a watched turn's tool. A run answers its call itself
+          // rather than letting a snapshot reach its window through a tool it
+          // was never declared (ADR-0184, decision 3).
+          if (run && call.name === 'get_screen_context') {
+            messages.push(
+              toolAnswer(call.id, { status: 'refused', note: AGENT_TASK_SCREEN_REFUSED })
+            );
+            continue;
+          }
+
           const tool = this.toolOf(call.name);
           if (!tool) {
             messages.push(toolAnswer(call.id, { error: 'أداة غير معروفة' }));
@@ -1776,7 +1821,12 @@ export class ChatAgentService {
             defence, never as the boundary.
           */
           if (run && tool.tier > run.ceiling) {
-            refusals.push(`${CHAT_AGENT_TOOLS[tool.name].label}: ${AGENT_TASK_TIER_REFUSED}`);
+            // The label is for the digest only. A name outside the compile-time
+            // catalogue (a forged or renamed hand) is still refused, not a
+            // crash that turns a ceiling into a failed turn.
+            const label =
+              CHAT_AGENT_TOOLS[tool.name as keyof typeof CHAT_AGENT_TOOLS]?.label ?? tool.name;
+            refusals.push(`${label}: ${AGENT_TASK_TIER_REFUSED}`);
             messages.push(
               toolAnswer(call.id, { status: 'refused', note: AGENT_TASK_TIER_REFUSED })
             );

@@ -348,6 +348,7 @@ export type Database = {
           extracted_at: string | null;
           id: string;
           member_id: string;
+          origin: string;
           partial_text: string | null;
           question: string | null;
           resumes: number;
@@ -367,6 +368,7 @@ export type Database = {
           extracted_at?: string | null;
           id?: string;
           member_id: string;
+          origin?: string;
           partial_text?: string | null;
           question?: string | null;
           resumes?: number;
@@ -385,6 +387,7 @@ export type Database = {
           extracted_at?: string | null;
           id?: string;
           member_id?: string;
+          origin?: string;
           partial_text?: string | null;
           question?: string | null;
           resumes?: number;

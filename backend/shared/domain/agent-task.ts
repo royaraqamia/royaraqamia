@@ -82,6 +82,13 @@ export const AGENT_TASK_BUDGET_SPENT = 'توقف هذا التشغيل لأن م
 export const AGENT_TASK_TIER_REFUSED =
   'هذه الأداة تتجاوز سقف التشغيل المجدول، فلم تُنفَّذ ولم تُعرض على العضو.';
 
+/**
+ * A run has no eyes even when a snapshot was attached to its task (ADR-0184,
+ * decision 3, #1447). The executor answers this to `get_screen_context`; no
+ * screen text or tool declaration reaches the model either way.
+ */
+export const AGENT_TASK_SCREEN_REFUSED = 'التشغيل المجدول لا يرى صفحة، فلم تُقرأ لقطتها.';
+
 /** What a reminder whose sentence is empty says instead. A row cannot be empty. */
 export const AGENT_TASK_EMPTY_REMINDER = 'تذكير بلا نص.';
 
