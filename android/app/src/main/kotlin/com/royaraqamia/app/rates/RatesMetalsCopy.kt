@@ -20,6 +20,7 @@ object RatesMetalsCopy {
     const val TO = "إلى"
     const val SEARCH_PLACEHOLDER = "ابحث عن عملة…"
     const val SHEET_TITLE = "اختر العملة"
+    const val LIST_LABEL = "العملات المتاحة"
     const val RATE_LABEL = "سعر التَّحويل"
     const val BASIS_OFFICIAL = "السِّعر الرَّسمي"
     const val BASIS_PARALLEL = "السُّوق الموازي"

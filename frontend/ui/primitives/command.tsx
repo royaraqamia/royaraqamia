@@ -72,12 +72,21 @@ const CommandInput = React.forwardRef<
 ));
 CommandInput.displayName = CommandPrimitive.Input.displayName;
 
+type CommandListProps = Omit<
+  React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>,
+  'label'
+> & {
+  /** The list's accessible name. cmdk's English default must never reach an Arabic page. */
+  label: string;
+};
+
 const CommandList = React.forwardRef<
   React.ElementRef<typeof CommandPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>
->(({ className, ...props }, ref) => (
+  CommandListProps
+>(({ className, label, ...props }, ref) => (
   <CommandPrimitive.List
     ref={ref}
+    label={label}
     data-slot="command-list"
     className={cn(
       'max-h-85 sm:max-h-105 scroll-py-2 overflow-x-hidden overflow-y-auto p-2 dialog-scrollbar',

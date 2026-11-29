@@ -16,6 +16,7 @@ export const RATES_CONVERTER_COPY = {
   to: 'إلى',
   searchPlaceholder: 'ابحث عن عملة…',
   sheetTitle: 'اختر العملة',
+  listLabel: 'العملات المتاحة',
   swap: 'عكس الاتِّجاه',
   rateLabel: 'سعر التَّحويل',
   basisOfficial: 'السِّعر الرَّسمي',

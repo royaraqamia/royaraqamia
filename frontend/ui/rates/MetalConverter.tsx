@@ -170,6 +170,7 @@ export function MetalConverter({ board }: MetalConverterProps) {
             options={currencyOptions}
             searchPlaceholder={RATES_METALS_COPY.searchPlaceholder}
             sheetTitle={RATES_METALS_COPY.sheetTitle}
+            listLabel={RATES_METALS_COPY.listLabel}
           />
         </div>
 

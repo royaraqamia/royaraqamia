@@ -18,6 +18,7 @@ export const RATES_METALS_COPY = {
   to: 'إلى',
   searchPlaceholder: 'ابحث عن عملة…',
   sheetTitle: 'اختر العملة',
+  listLabel: 'العملات المتاحة',
   rateLabel: 'سعر التَّحويل',
   basisOfficial: 'السِّعر الرَّسمي',
   basisParallel: 'السُّوق الموازي',

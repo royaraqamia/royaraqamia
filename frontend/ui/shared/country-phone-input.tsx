@@ -47,6 +47,7 @@ interface CountryPhoneInputProps {
 }
 
 const PICKER_LIST_CLASSNAME = 'max-h-[min(58vh,24rem)] sm:max-h-[min(64vh,26rem)]';
+const COUNTRY_LIST_LABEL = 'الدول المتاحة';
 
 interface CountryPickerProps {
   selectedIso: string;
@@ -62,11 +63,12 @@ function CountryPicker({ selectedIso, onSelect }: CountryPickerProps) {
   return (
     <Command
       dir="rtl"
+      label={COUNTRY_LIST_LABEL}
       defaultValue={selectedIso}
       className="rounded-none border-0 bg-transparent shadow-none"
     >
       <CommandInput placeholder="ابحث عن الدَّولة أو رمز الاتِّصال..." className="h-12" />
-      <CommandList className={PICKER_LIST_CLASSNAME}>
+      <CommandList label={COUNTRY_LIST_LABEL} className={PICKER_LIST_CLASSNAME}>
         <CommandEmpty>لا توجد نتائج مطابقة</CommandEmpty>
         <CommandGroup>
           {COUNTRY_DIAL_CODES.map((item) => {
