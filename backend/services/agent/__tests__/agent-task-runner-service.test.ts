@@ -92,7 +92,7 @@ function makeRunner(overrides: Partial<AgentTaskRunnerDeps> = {}) {
     tasks,
     paused: false,
     openSession: vi.fn(async () => session),
-    chats: () => ({ startAssistant: vi.fn(async () => ({ conversationId: 'c1' })) }),
+    chats: () => ({ startAssistantThread: vi.fn(async () => ({ conversationId: 'c1' })) }),
     agent: () => ({ say, scheduledRun }),
     notify,
     now: () => NOW,

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
 import {
+  AgentThreadCapError,
   AgentThreadExistsError,
   ChatThreadFullError,
   DirectThreadExistsError,
@@ -36,7 +37,7 @@ const POLICY_REFUSAL = '42501';
 /** `private.enforce_chat_attachment_quota` raises this when 1 GB is crossed. */
 const QUOTA_EXCEEDED = '53400';
 
-/** `private.enforce_chat_thread_size` raises this when a group is full. */
+/** `CH001`: a group is full, or a member's live specialist threads hit the cap. */
 const THREAD_FULL = 'CH001';
 
 function causeCode(error: unknown): string | null {
@@ -55,14 +56,33 @@ function underlyingCode(error: unknown): string | null {
   return causeCode(error);
 }
 
+/** PostgREST passes a Postgres `RAISE ... USING DETAIL` through as `details`. */
+function errorDetail(error: unknown): string | null {
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  for (const source of [error, cause]) {
+    if (typeof source === 'object' && source !== null && 'details' in source) {
+      const value = (source as { details?: unknown }).details;
+      if (typeof value === 'string' && value) return value;
+    }
+  }
+  return null;
+}
+
+function capFrom(error: unknown, fallback: number): number {
+  const parsed = Number.parseInt(errorDetail(error) ?? '', 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 function toConversation(row: ConversationRow): ChatConversationRecord {
   return {
     id: row.id,
     kind: row.kind,
     title: row.title,
+    specialistKey: row.specialist_key,
     status: row.status,
     createdBy: row.created_by,
     lastMessageAt: row.last_message_at,
+    archivedAt: row.archived_at,
     createdAt: row.created_at,
   };
 }
@@ -147,6 +167,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         id: String(row.id),
         kind: String(row.kind),
         title: (row.title as string | null) ?? null,
+        specialistKey: (row.specialist_key as string | null) ?? null,
         status: String(row.status),
         createdAt: String(row.created_at),
         lastMessageAt: (row.last_message_at as string | null) ?? null,
@@ -222,13 +243,28 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         .select('id')
         .eq('kind', 'agent')
         .eq('created_by', userId)
-        // The oldest row wins, so a member who already carried duplicates before
-        // the trigger existed keeps answering the thread they were reading.
+        // The general thread is the one with no key; specialist threads are
+        // many and are never the answer to "open the member's assistant".
+        .is('specialist_key', null)
+        // An archived general thread is still the one row the member owns: the
+        // partial index covers it, so restoring must not try to make another.
         .order('created_at', { ascending: true })
         .limit(1);
 
       if (error) throw repositoryFailure('chat.findAgentThreadId', error);
       return data?.[0]?.id ?? null;
+    },
+
+    async countAssistantThreads(userId, specialistKey) {
+      const { count, error } = await supabase
+        .from('chat_conversations')
+        .select('id', { count: 'exact', head: true })
+        .eq('kind', 'agent')
+        .eq('created_by', userId)
+        .eq('specialist_key', specialistKey);
+
+      if (error) throw repositoryFailure('chat.countAssistantThreads', error);
+      return count ?? 0;
     },
 
     async createConversation(input: CreateConversationInput) {
@@ -237,6 +273,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         .insert({
           kind: input.kind,
           title: input.title ?? null,
+          specialist_key: input.specialistKey ?? null,
           created_by: input.createdBy,
           status: input.status,
         })
@@ -244,11 +281,16 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         .single();
 
       if (error) {
-        // `private.enforce_one_agent_thread` refuses a second agent row for the
-        // same member; that is an outcome the service answers with the thread
-        // that already exists (#890).
+        // `chat_agent_general_thread_idx` refuses a second general thread for
+        // the same member; that is an outcome the service answers with the
+        // thread that already exists (#890, #2008).
         if (input.kind === 'agent' && underlyingCode(error) === UNIQUE_VIOLATION) {
           throw new AgentThreadExistsError();
+        }
+        // `private.enforce_chat_agent_thread_cap` carries the plan's number in
+        // its detail so the refusal can name it instead of reading as a 500.
+        if (input.kind === 'agent' && underlyingCode(error) === THREAD_FULL) {
+          throw new AgentThreadCapError(capFrom(error, 20));
         }
         throw repositoryFailure('chat.createConversation', error);
       }

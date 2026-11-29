@@ -778,12 +778,14 @@ export type Database = {
       chat_conversations: {
         Row: {
           accepted_at: string | null;
+          archived_at: string | null;
           created_at: string;
           created_by: string;
           direct_key: string | null;
           id: string;
           kind: string;
           last_message_at: string | null;
+          specialist_key: string | null;
           status: string;
           summary: string | null;
           summary_through_message_id: string | null;
@@ -795,12 +797,14 @@ export type Database = {
         };
         Insert: {
           accepted_at?: string | null;
+          archived_at?: string | null;
           created_at?: string;
           created_by: string;
           direct_key?: string | null;
           id?: string;
           kind?: string;
           last_message_at?: string | null;
+          specialist_key?: string | null;
           status?: string;
           summary?: string | null;
           summary_through_message_id?: string | null;
@@ -812,12 +816,14 @@ export type Database = {
         };
         Update: {
           accepted_at?: string | null;
+          archived_at?: string | null;
           created_at?: string;
           created_by?: string;
           direct_key?: string | null;
           id?: string;
           kind?: string;
           last_message_at?: string | null;
+          specialist_key?: string | null;
           status?: string;
           summary?: string | null;
           summary_through_message_id?: string | null;
