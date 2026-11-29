@@ -20,7 +20,7 @@ _The three surfaces that already have a Kotlin screen. Recording both sides here
 _Read with no session, so the page can be recorded without the fixture account and a failure is about the screen rather than about data._
 
 - [-] **marketing** `/pricing` `/privacy` `/security` `/terms` `/app-info` — document, by design · Five static pages (`/pricing`, `/privacy`, `/security`, `/terms`, `/app-info`): words the site owns and changes without an APK. The document is the page, so a policy edit costs a deploy and no release.
-- [x] **community** `/community` `/community/explore` — native
+- [x] **community** `/community` `/community/following` — native
 - [x] **community-post** `/community/[slug]` — native · #1351
 - [x] **profile** `/u/[username]` `/u/[username]/followers` `/u/[username]/following` — native
 - [x] **news** `/?tab=/news` `/news` — native

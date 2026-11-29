@@ -7,7 +7,7 @@ const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => nav.params,
-  usePathname: () => '/community/explore',
+  usePathname: () => '/community',
 }));
 
 vi.mock('../post-card', () => ({

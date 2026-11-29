@@ -125,15 +125,15 @@ export const DYNAMIC_BY_DESIGN = [
     reason:
       '`force-dynamic` per member (ADR-0224); the read and the guard are client-side, so the document is data-free but per-request and the worker caches it after the first live visit',
   },
-  // The member's own feed (ADR-0173). Its answer depends on who is asking, so
-  // there is no document to precache: a guest would receive the empty state and
-  // a member the feed, and the shell would be wrong for one of them by design.
-  // The hub beside it (`/community/explore`) is what the precache keeps for the
-  // community surface. Cached at runtime after the first visit.
+  // The member's own feed (ADR-0173, amended for #2045). Its answer depends on
+  // who is asking, so there is no document to precache: a guest would receive
+  // the empty state and a member the feed, and the shell would be wrong for one
+  // of them by design. The hub at `/community` is what the precache keeps for
+  // the community surface. Cached at runtime after the first visit.
   {
-    route: '/community',
+    route: '/community/following',
     reason:
-      'the feed is read as the member, so the document is per-viewer; `/community/explore` is the cached hub',
+      'the feed is read as the member, so the document is per-viewer; `/community` is the cached hub',
   },
   // The notification centre. Its document carries nothing: the feed is a client
   // read, so a precached shell would paint an empty frame with the radio off, and

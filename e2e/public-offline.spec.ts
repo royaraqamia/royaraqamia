@@ -277,7 +277,7 @@ test('a community load-more that never leaves keeps the loaded page and names th
   // The public hub leaves the first page server-rendered and only fetches a
   // cursor it does not already own, so `?cursor=seed` makes the island read the
   // mocked page instead of treating it as the document's own default view.
-  await page.goto(`${baseURL}/community/explore?cursor=seed`);
+  await page.goto(`${baseURL}/community?cursor=seed`);
   await expect(page.getByText('منشور تجريبيّ')).toBeVisible();
 
   await page.getByRole('link', { name: 'تحميل المزيد من المنشورات' }).click();
@@ -615,14 +615,14 @@ test('a filtered community page paints its snapshot rows with the radio off', as
   });
   const page = await context.newPage();
 
-  await gotoUnderWorkerControl(page, `${baseURL}/community/explore`);
+  await gotoUnderWorkerControl(page, `${baseURL}/community`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.locator('#main-content article').first()).toBeVisible();
 
   const onlineCards = await page.locator('#main-content article').count();
   const snapshotPosts = () =>
     page.evaluate(() => {
-      const raw = window.localStorage.getItem('royaraqamia:snapshot:public:/community/explore');
+      const raw = window.localStorage.getItem('royaraqamia:snapshot:public:/community');
       if (!raw) return -1;
       try {
         const envelope = JSON.parse(raw) as { data?: { posts?: unknown[] } };
@@ -634,13 +634,13 @@ test('a filtered community page paints its snapshot rows with the radio off', as
 
   await expect.poll(snapshotPosts, { timeout: 60_000 }).toBeGreaterThan(0);
 
-  await waitForCachedRoutes(page, ['/community/explore']);
+  await waitForCachedRoutes(page, ['/community']);
   await waitForAppHydrated(page);
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
 
-  await expect(page).toHaveURL(/\/community\/explore$/);
+  await expect(page).toHaveURL(/\/community$/);
   await expect(page.locator('#main-content article').first()).toBeVisible();
   expect(await page.locator('#main-content article').count()).toBeGreaterThanOrEqual(
     Math.min(onlineCards, 1)
@@ -673,7 +673,7 @@ test('a signed-in viewer’s own screens are never answered by a cached document
   await signIn(context, baseURL!);
   const page = await context.newPage();
 
-  await gotoUnderWorkerControl(page, `${baseURL}/community`);
+  await gotoUnderWorkerControl(page, `${baseURL}/community/following`);
 
   const rail = page.locator('aside[aria-label="أعضاء المجتمع"]');
   const selfRow = rail.getByRole('listitem').filter({ hasText: 'أنت' }).first();
@@ -696,7 +696,7 @@ test('a signed-in viewer’s own screens are never answered by a cached document
     const name = (await caches.keys()).find((key) => key.startsWith('royaraqamia-data-'));
     const cache = await caches.open(name!);
     await cache.put(
-      '/community',
+      '/community/following',
       new Response('<html><body>guest-roster</body></html>', {
         headers: { 'content-type': 'text/html' },
       })

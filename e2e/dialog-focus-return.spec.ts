@@ -13,7 +13,7 @@ test.use({
   locale: 'ar',
 });
 
-const ROUTES = ['/', '/rates', '/quran', '/news', '/community/explore'];
+const ROUTES = ['/', '/rates', '/quran', '/news', '/community'];
 
 const launcher = (page: Page) => page.locator('[data-assistant-launcher]');
 const sheet = (page: Page) => page.locator('[data-assistant-panel]');

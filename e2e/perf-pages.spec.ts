@@ -23,8 +23,8 @@ const OUT = process.env.PERF_PAGES_OUT ?? 'node_modules/.playwright/perf-pages.j
 const ROUTES = [
   { id: 'home', path: '/', auth: false },
   { id: 'home-habitflow', path: '/?tab=/habitflow', auth: false },
-  { id: 'community-member', path: '/community', auth: true },
-  { id: 'community-explore', path: '/community/explore', auth: false },
+  { id: 'community-member', path: '/community/following', auth: true },
+  { id: 'community-hub', path: '/community', auth: false },
   { id: 'account', path: '/account', auth: true },
   { id: 'notifications', path: '/notifications', auth: true },
   { id: 'quran-1', path: '/quran/1', auth: false },

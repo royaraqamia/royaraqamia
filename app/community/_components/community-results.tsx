@@ -6,6 +6,7 @@ import { Button } from '@/frontend/ui/primitives/button';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
+import { useSession } from '@/frontend/state/session-provider';
 import { COMMUNITY_FEED_COPY } from './community-feed-copy';
 import type { PostSummary } from '@/shared/contracts/blogpress';
 import { PostCard } from './post-card';
@@ -45,6 +46,13 @@ interface CommunityResultsProps {
    * one of the three has nothing to do.
    */
   emptyKind?: 'none' | 'no-follows' | 'guest';
+  /**
+   * The hub is one cached document for every visitor, so its viewer-dependent
+   * offer is decided in the browser: a guest is offered sign-in *after* the
+   * posts, and a member is offered their own follows view. The personal feed
+   * leaves this off — it is already that view.
+   */
+  hubOffer?: boolean;
 }
 
 /**
@@ -69,7 +77,9 @@ export function CommunityResults({
   onRetryPage,
   stale = false,
   emptyKind = 'none',
+  hubOffer = false,
 }: CommunityResultsProps) {
+  const { user, isLoading } = useSession();
   const pageFailure =
     pageError == null ? null : toReadFailure(pageError, COMMUNITY_FEED_COPY.pageError);
   const loadFailure =
@@ -122,25 +132,28 @@ export function CommunityResults({
                   ? COMMUNITY_FEED_COPY.followingEmptyBody
                   : COMMUNITY_FEED_COPY.emptyBody}
           </p>
-          {emptyKind === 'guest' ? (
-            // The guest state's one action is the whole page's next step, so it
-            // goes to the sign-in page with the feed as its destination rather
-            // than asking the question in a dialogue first.
-            <SignInCta href="/auth/login?redirect=/community">
-              {COMMUNITY_FEED_COPY.guestSignIn}
-            </SignInCta>
-          ) : (
-            query && (
-              <Link href="/community/explore">
-                <Button
-                  variant="outline"
-                  className="rounded-full bg-muted/50 border-border text-foreground hover:bg-muted/70 hover:border-border transition-safe duration-300 px-6"
-                >
-                  عرض جميع المنشورات
-                </Button>
-              </Link>
-            )
-          )}
+          {/* ADR-0173 line 21 promised a link to the public hub from every
+              empty state. It used to live inside `query &&`, so the guest and
+              no-follows states forgot it; the hub is now `/community` itself
+              and the link is unconditional (#2045). */}
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+            {emptyKind === 'guest' && (
+              // The guest state's one action is the whole page's next step, so
+              // it goes to sign-in with this feed as the destination rather
+              // than asking the question in a dialogue first.
+              <SignInCta href="/auth/login?redirect=/community/following">
+                {COMMUNITY_FEED_COPY.guestSignIn}
+              </SignInCta>
+            )}
+            <Link href="/community">
+              <Button
+                variant="outline"
+                className="rounded-full bg-muted/50 border-border text-foreground hover:bg-muted/70 hover:border-border transition-safe duration-300 px-6"
+              >
+                {COMMUNITY_FEED_COPY.hubLink}
+              </Button>
+            </Link>
+          </div>
         </div>
       ) : (
         <>
@@ -172,6 +185,36 @@ export function CommunityResults({
               />
             ))}
         </>
+      )}
+
+      {/* The cached hub cannot know who is asking, so this offer settles in the
+          browser: guests get sign-in below the posts instead of a wall in place
+          of them, and members get the control that opens their follows view. */}
+      {hubOffer && !isLoading && posts.length > 0 && (
+        <div className="mx-auto my-10 w-full max-w-xl rounded-3xl border border-border bg-muted/20 px-6 py-8 text-center">
+          {user ? (
+            <Link href="/community/following">
+              <Button
+                variant="outline"
+                className="rounded-full bg-muted/50 border-border text-foreground hover:bg-muted/70 hover:border-border transition-safe duration-300 px-6"
+              >
+                {COMMUNITY_FEED_COPY.followsLink}
+              </Button>
+            </Link>
+          ) : (
+            <>
+              <h2 className="text-xl font-bold text-foreground tracking-tight mb-2">
+                {COMMUNITY_FEED_COPY.guestEmptyTitle}
+              </h2>
+              <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
+                {COMMUNITY_FEED_COPY.guestEmptyBody}
+              </p>
+              <SignInCta href="/auth/login?redirect=/community">
+                {COMMUNITY_FEED_COPY.guestSignIn}
+              </SignInCta>
+            </>
+          )}
+        </div>
       )}
     </>
   );

@@ -162,14 +162,14 @@ describe('sw-routing predicates', () => {
   });
 
   it('keeps one viewer’s screens out of the shared cache (#1370)', () => {
-    // `/community` is the member's own feed, and `/u/...` renders the viewer's
-    // standing with that member plus their private follow lists. Both are
-    // rendered for the session, so a cached copy is one visitor's screen handed
-    // to the next.
+    // `/community/following` is the member's own feed, and `/u/...` renders the
+    // viewer's standing with that member plus their private follow lists. Both
+    // are rendered for the session, so a cached copy is one visitor's screen
+    // handed to the next. The hub at `/community` is one public document.
     for (const path of [
-      '/community',
-      '/community?cursor=next',
-      '/community/',
+      '/community/following',
+      '/community/following?cursor=next',
+      '/community/following/',
       '/u',
       '/u/ayham-alali',
       '/u/ayham-alali/followers',
@@ -180,7 +180,7 @@ describe('sw-routing predicates', () => {
     for (const path of [
       // A post detail is public content (ISR), not the feed.
       '/community/lead',
-      '/community/explore',
+      '/community',
       // A prefix must not swallow a neighbour: `/u` is a segment, not `/use`.
       '/user-guide',
       '/rates',
@@ -194,7 +194,12 @@ describe('sw-routing predicates', () => {
     // The screen list is the viewer's own pages plus the runtime shells (#1128):
     // their exact entries still answer, but an ancestor may not stand in for
     // them — `/notifications` used to be answered with the homepage.
-    for (const path of ['/community', '/u/ayham-alali/followers', '/notifications', '/chats/c-1']) {
+    for (const path of [
+      '/community/following',
+      '/u/ayham-alali/followers',
+      '/notifications',
+      '/chats/c-1',
+    ]) {
       expect(routing.isPerViewerRoute(u(path))).toBe(true);
     }
     for (const path of ['/community/lead', '/quran/7', '/rates', '/admin']) {

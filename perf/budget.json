@@ -1,5 +1,5 @@
 {
-  "measure": ["/", "/community/explore", "/scan", "/terms", "/habitflow", "/quran/1", "/quran/2"],
+  "measure": ["/", "/community", "/scan", "/terms", "/habitflow", "/quran/1", "/quran/2"],
   "default": {
     "totalGzipKb": 560,
     "jsGzipKb": 260,
@@ -20,8 +20,8 @@
       "htmlGzipKb": 96,
       "totalGzipKb": 635
     },
-    "/community/explore": {
-      "comment": "The public hub, measured where `/community` used to be: same shell, same assistant door (ADR-0143), same pinned own row (ADR-0172). It draws no per-viewer control, and the client read that fed one is gone (ADR-0173): measured 265.2 KB after the fix, against 299.1 KB while the roster fetched its states in the browser. The ceiling sits just above today's measurement, as before. Raised from 266 to 268 KB when card excerpts started linking URLs and member handles (ADR-0192): measured 266.6 KB, and the first version of that read cost 32 KB until the client call stopped validating its own reply with zod. Raised from 268 to 270 KB when the post card split its footer into a meta line and an action bar (views, relative time, and the like/comment cells the product intends): measured 268.1 KB, so the ceiling sits just above today's measurement, as before. Raised from 270 to 271 KB after later community work took the measured route to 270.1 KB on `main` before this change; a build with this branch's dropdown fix reverted measured the same 270.1 KB, so the fix adds no bytes to this route. Raised from 271 to 273 KB for the field vitals reporter and the single-render roster. The local build measured 271.4 KB and the CI runner measured 272.2 KB for the same commit, so 273 is the ceiling that keeps the usual small headroom across both machines instead of failing a performance change on runner noise. Raised from 273 to 278 KB for the live weight gate (#1662): the deployed document measured 277.7 KB on 2026-11-22, above the build-artifact ceiling because the origin ships a few KB more shell than a fresh CI build.",
+    "/community": {
+      "comment": "The public hub, back at the Community tab's URL (#2045): same shell, same assistant door (ADR-0143), same pinned own row (ADR-0172). It draws no per-viewer control, and the client read that fed one is gone (ADR-0173): measured 265.2 KB after the fix, against 299.1 KB while the roster fetched its states in the browser. The ceiling sits just above today's measurement, as before. Raised from 266 to 268 KB when card excerpts started linking URLs and member handles (ADR-0192): measured 266.6 KB, and the first version of that read cost 32 KB until the client call stopped validating its own reply with zod. Raised from 268 to 270 KB when the post card split its footer into a meta line and an action bar (views, relative time, and the like/comment cells the product intends): measured 268.1 KB, so the ceiling sits just above today's measurement, as before. Raised from 270 to 271 KB after later community work took the measured route to 270.1 KB on `main` before this change; a build with this branch's dropdown fix reverted measured the same 270.1 KB, so the fix adds no bytes to this route. Raised from 271 to 273 KB for the field vitals reporter and the single-render roster. The local build measured 271.4 KB and the CI runner measured 272.2 KB for the same commit, so 273 is the ceiling that keeps the usual small headroom across both machines instead of failing a performance change on runner noise. Raised from 273 to 278 KB for the live weight gate (#1662): the deployed document measured 277.7 KB on 2026-11-22, above the build-artifact ceiling because the origin ships a few KB more shell than a fresh CI build.",
       "jsGzipKb": 279
     },
     "/scan": {
@@ -61,8 +61,8 @@
       "jsGzipKb": 266,
       "cssRawKb": 350
     },
-    "/community": {
-      "comment": "Live weight gate (#1662): 277.7 KB gzip JS on 2026-11-22, the member feed that renders per request and has no build artifact for perf:check to read.",
+    "/community/following": {
+      "comment": "Live weight gate (#1662): 277.7 KB gzip JS on 2026-11-22, the member feed that renders per request and has no build artifact for perf:check to read; it moved here from `/community` in #2045.",
       "jsGzipKb": 279
     },
     "/consultation/book": {

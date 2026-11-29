@@ -83,8 +83,8 @@
       "returningAfterLoadGzipKb": 248.2,
       "warmDeltaGzipKb": 200.3
     },
-    "/community/explore": {
-      "comment": "2026-11-28: cold 187.2 KB; returning 266.2 KB. The hub pulls the community card chunks plus the assistant warm-up.",
+    "/community": {
+      "comment": "2026-11-28: cold 187.2 KB; returning 266.2 KB. The hub pulls the community card chunks plus the assistant warm-up; its URL moved from `/community/explore` in #2045.",
       "ceiling": 283,
       "documentJsGzipKb": 275.3,
       "afterLoadGzipKb": 187.2,
@@ -411,7 +411,7 @@
       "warmDeltaGzipKb": null,
       "ceiling": 18
     },
-    "/community": {
+    "/community/following": {
       "documentJsGzipKb": 275.3,
       "afterLoadGzipKb": 96.5,
       "totalJsGzipKb": 371.8,

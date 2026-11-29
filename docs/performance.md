@@ -215,7 +215,7 @@ once, with no number naming the cause.
 them beside every route's total:
 
 ```text
-/community/explore
+/community
   category   raw       gzip      delta
   ...
   TOTAL      327.7 KB  48.5 KB   +1.5 KB
@@ -516,7 +516,7 @@ npm run perf:pages
 ```
 
 It builds and serves a production document, then measures `/`, the habitflow
-tab, `/community`, `/community/explore`, `/account`, `/notifications` and the
+tab, `/community`, `/community/following`, `/account`, `/notifications` and the
 reader's `/quran/1` and `/quran/2` under 4x CPU throttling and a ~1.6 Mbps /
 150 ms link at 390x844. LCP, CLS, long
 tasks, TTFB and wire bytes are written to `node_modules/.playwright/perf-pages.json`

@@ -73,3 +73,24 @@ whichever copy the cache held would be wrong for the other caller.
 - **A follow revalidates nothing.** No cached document carries a count or a standing any more, so the
   write answers its own numbers and leaves the tags alone: one press no longer re-renders the roster
   and every profile for every visitor.
+
+## Amendment (2026-11-29, issue #2045): the tab opens the hub
+
+The routing half of decisions 1 and 2 is reversed. **`/community` is the public hub again** — the
+same `loadCommunityIndex` read, ISR at 300 s, `canonical` to itself, and the sitemap's 0.9 entry —
+and **`/community/following` is the member's own feed** — `force-dynamic`, `noindex`, still
+`loadFollowingFeed` reading `following_feed` as the caller. `/community/explore` answers 308 to the
+hub, so the old canonical, bookmarks and inbound links keep working in one hop.
+
+Nothing about _why_ the two documents are separate changed: a personalized body is still never
+shared with a crawler or cached at the edge (`private, no-store` follows the feed to its new URL),
+`/api/community/index` and `/api/community/following` still name the two reads, and RLS still decides
+the personal rows. Which URL the tab opens was the wrong half to tie to that reasoning: on
+2026-11-29 the site had 25 accounts, 20 of which followed nobody, and four published posts by one
+author, so the tab rendered zero posts for every guest and four fifths of the members while the one
+public document sat one unlinked route away.
+
+The empty-state promise in decision 2 now reads as it always should have: the hub link is rendered in
+**every** empty state, not just the search one, and the guest's sign-in offer sits _after_ the posts
+on the hub rather than in place of them. The viewer-dependent part of that offer settles in the
+browser, because the hub's document is deliberately the same for everyone.

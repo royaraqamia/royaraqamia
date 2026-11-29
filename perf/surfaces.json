@@ -9,7 +9,7 @@
     "/u/[username]/followers": "/u/royaraqamia",
     "/u/[username]/following": "/u/royaraqamia",
     "/quran/[surah]": ["/quran/1", "/quran/2"],
-    "/community/[slug]": "/community/explore",
+    "/community/[slug]": "/community",
     "/verify/[code]": "/verify/invalid",
     "/mcp/apps/[id]": "/mcp/apps/invalid",
     "/linksnap/unlock/[code]": "/linksnap/unlock/invalid"
@@ -255,14 +255,14 @@
     },
     {
       "id": "community",
-      "routes": ["/community", "/community/explore"],
+      "routes": ["/community", "/community/following"],
       "owner": "server",
       "read": "snapshot",
       "write": "none",
       "shell": "swr",
       "specs": ["e2e/public-offline.spec.ts"],
       "issue": "#555",
-      "ungated": "Two documents on one surface (ADR-0173). `/community/explore` is the cached hub every visitor reads, and the one the feed's snapshot belongs to; `/community` is the member's own feed, rendered per request because its answer depends on who is asking, and read live - it keeps no snapshot, since the local store is shared by a device that can be signed in as more than one member."
+      "ungated": "Two documents on one surface (ADR-0173, amended for #2045). `/community` is the cached hub the tab opens and every visitor reads, and the one the feed's snapshot belongs to; `/community/following` is the member's own feed, rendered per request because its answer depends on who is asking, and read live - it keeps no snapshot, since the local store is shared by a device that can be signed in as more than one member."
     },
     {
       "id": "community-post",

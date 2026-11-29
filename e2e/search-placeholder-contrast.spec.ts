@@ -29,7 +29,7 @@ interface Surface {
 const SURFACES: Surface[] = [
   {
     name: 'community search hint',
-    url: '/community/explore',
+    url: '/community',
     selector: '[data-visual="community-search"] [data-slot="search-field"]',
     paint: 'placeholder',
   },

@@ -266,8 +266,10 @@
    * paints one visitor's screen for the next — a guest roster in front of a
    * signed-in member, a home page at a follower list's URL.
    *
-   * - `/community` is the member's own feed: the posts they follow, the roster's
-   *   follow states and their following count (`app/community/page.tsx`).
+   * - `/community/following` is the member's own feed: the posts they follow,
+   *   the roster's follow states and their following count
+   *   (`app/community/following/page.tsx`). The hub at `/community` is one
+   *   public document for everyone (issue #2045).
    * - `/u/<handle>` and its `/followers` and `/following` lists render the
    *   viewer's standing with that member, and the caller's own private lists.
    *
@@ -277,7 +279,7 @@
    * stopped being cacheable (#488) and nothing refreshes a route that left the
    * precache list.
    */
-  const VIEWER_DOCUMENT_EXACT = ['/community'];
+  const VIEWER_DOCUMENT_EXACT = ['/community/following'];
   const VIEWER_DOCUMENT_PREFIXES = ['/u/'];
 
   /** A path without its trailing slashes, so `/u/x/` and `/u/x` are one route. */

@@ -76,7 +76,7 @@ object Screens {
             ScreenRouteRow("/chats/[id]", "chats", "chats", null),
             ScreenRouteRow("/chats/new", "chats", "chats", null),
             ScreenRouteRow("/community", "community", "community", null),
-            ScreenRouteRow("/community/explore", "community", "community", null),
+            ScreenRouteRow("/community/following", "community", "community", null),
             ScreenRouteRow("/community/[slug]", "community-post", "community", null),
             ScreenRouteRow("/news", "news", "news", null),
             ScreenRouteRow("/rates", "rates", "rates", null),

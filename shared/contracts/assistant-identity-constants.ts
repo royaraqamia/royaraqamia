@@ -2,7 +2,7 @@
  * The assistant identity's values, apart from its schema (ADR-0229).
  *
  * The contract module imports zod, and a client chunk that only needs the
- * deployment's default name must not pay for a validator: `/community/explore`
+ * deployment's default name must not pay for a validator: `/community`
  * grew by a schema it never runs the moment the root provider read the default
  * from the contract itself. These are the same values the schema enforces — the
  * contract re-exports them, so nothing here is a second source.
