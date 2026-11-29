@@ -58,16 +58,21 @@ describe('security configuration', () => {
   });
 
   it('never lets a shared cache hold the personal feed', () => {
-    // ADR-0175: `/community` renders the member's own rows (ADR-0173), and a
-    // rule for `/community/:path*` was also matching it with
+    // ADR-0175: `/community/following` renders the member's own rows (#2045),
+    // and a rule for `/community/:path*` used to match the feed with
     // `public, s-maxage=300`. That is invisible while nothing caches HTML at the
     // edge and a cross-member leak the moment something does, so both halves
-    // are asserted: the page stays dynamic, and the header says private.
+    // are asserted: the page stays dynamic, and the header says private. The
+    // hub at `/community` is the cached, canonical document and stays out of
+    // this rule.
     const config = read('next.config.js');
-    const page = read('app/community/page.tsx');
+    const page = read('app/community/following/page.tsx');
+    const hub = read('app/community/page.tsx');
     expect(page).toContain("export const dynamic = 'force-dynamic'");
+    expect(hub).toContain('export const revalidate = 300');
+    expect(hub).toContain("canonical: '/community'");
     expect(config).toMatch(
-      /source: '\/community',\s*headers: \[\{ key: 'Cache-Control', value: 'private, no-store' \}\]/
+      /source: '\/community\/following',\s*headers: \[\{ key: 'Cache-Control', value: 'private, no-store' \}\]/
     );
     expect(config, 'a broad /community rule matches the feed itself').not.toContain(
       "source: '/community/:path*'"

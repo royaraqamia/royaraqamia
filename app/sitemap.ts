@@ -33,10 +33,11 @@ const SITEMAP_ENTRIES: SitemapEntryConfig[] = [
     priority: 1,
   },
   {
-    // The public hub. `/community` is the member's own feed now (per-viewer, no
-    // index), so the entry that carries the posts and the roster points here -
-    // the URL a personalized page can never be (ADR-0173).
-    path: '/community/explore',
+    // The public hub and the Community tab's door: one canonical document for
+    // every visitor (issue #2045). The personal feed lives at
+    // `/community/following` and stays out of the index; `/community/explore`
+    // answers 308 here.
+    path: '/community',
     changeFrequency: 'daily',
     priority: 0.9,
   },

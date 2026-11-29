@@ -32,7 +32,7 @@ Every surface the site serves, and which client draws it. A screen that exists i
 | `account-memory` | `/account/memory` | `MemoryScreen.kt` (off) | Ported (#1428) and switched off until it is the page pixel for pixel: the shell hands the route to the document in the meantime (#872, ADR-0117, ADR-0118). |
 | `assistant` | `/assistant` | _web only_ | The team hub is the document (ADR-0234): the code catalogue, the member's live and archived threads, the identity and the grants are reads, and the only write is starting a thread whose surface is /chats/[id]. The app's door is the sheet's header, and the list and thread it ports stay the chats surface (#2013); a native copy of the hub would be a second roster to keep in step. |
 | `notifications` | `/notifications` | `NotificationsScreen.kt` |  |
-| `community` | `/community`<br>`/community/explore` | `CommunityFeedScreen.kt` |  |
+| `community` | `/community`<br>`/community/following` | `CommunityFeedScreen.kt` |  |
 | `community-post` | `/community/[slug]` | `CommunityPostScreen.kt` |  |
 | `news` | `/?tab=/news`<br>`/news` | `NewsDigestScreen.kt` |  |
 | `rates` | `/?tab=/rates`<br>`/rates` | `RatesScreen.kt` |  |

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FileText } from 'lucide-react';
 import { loadCommunityMember } from '@/backend/loaders/community';
@@ -15,6 +16,7 @@ import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { PostCard } from '@/app/community/_components/post-card';
 import { MemberChatCta } from '@/app/community/_components/member-chat-cta';
+import { COMMUNITY_FEED_COPY } from '@/app/community/_components/community-feed-copy';
 import { PROFILE_COPY } from './profile-copy';
 
 /**
@@ -142,6 +144,17 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
               isSelf={follow.state === 'self'}
               signedIn={Boolean(viewerId)}
             />
+            {/* The member's own profile is the second door to their follows
+                view (#2045): it is a per-viewer page, so unlike the cached hub
+                it knows exactly whose link to offer. */}
+            {follow.state === 'self' && (
+              <Link
+                href="/community/following"
+                className="rounded-full border border-border bg-muted/50 px-4 py-2 text-sm font-bold text-foreground transition-safe hover:bg-muted/70"
+              >
+                {COMMUNITY_FEED_COPY.followsLink}
+              </Link>
+            )}
           </div>
         </div>
       </ProfileHeader>

@@ -123,12 +123,12 @@ describe('the path lists', () => {
       expect(path.startsWith('/admin')).toBe(false);
       expect(path.startsWith('/chats')).toBe(false);
       expect(path.startsWith('/u/')).toBe(false);
-      expect(path).not.toBe('/community');
+      expect(path).not.toBe('/community/following');
     }
   });
 
   it('checks the feed and the member surfaces on the private side', () => {
-    expect(PRIVATE_PATHS).toContain('/community');
+    expect(PRIVATE_PATHS).toContain('/community/following');
     expect(PRIVATE_PATHS).toContain('/notifications');
     expect(PRIVATE_PATHS).toContain('/api/me');
     expect(PRIVATE_PATHS).toContain('/api/community/following');

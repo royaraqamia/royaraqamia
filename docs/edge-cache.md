@@ -4,7 +4,7 @@ Measured on the live site on 2026-11-14, before the Cache Rules existed:
 
 ```text
 /                    cf-cache-status: DYNAMIC
-/community/explore   cf-cache-status: DYNAMIC
+/community            cf-cache-status: DYNAMIC
 /_next/static/*.js   cf-cache-status: HIT
 ```
 
@@ -27,21 +27,23 @@ HTML and is `private, no-store` for a reason (ADR-0176).
 Expression:
 
 ```text
-(http.request.method eq "GET" and (http.request.uri.path eq "/" or http.request.uri.path in {"/terms" "/privacy" "/security" "/pricing" "/app-info" "/mcp/guide" "/community/explore" "/verify"} or starts_with(http.request.uri.path, "/community/") or (starts_with(http.request.uri.path, "/quran/") and not starts_with(http.request.uri.path, "/quran/api/")) or starts_with(http.request.uri.path, "/athkar/") or starts_with(http.request.uri.path, "/verify/")))
+(http.request.method eq "GET" and (http.request.uri.path eq "/" or http.request.uri.path eq "/community" or http.request.uri.path in {"/terms" "/privacy" "/security" "/pricing" "/app-info" "/mcp/guide" "/verify"} or (starts_with(http.request.uri.path, "/community/") and not starts_with(http.request.uri.path, "/community/following")) or (starts_with(http.request.uri.path, "/quran/") and not starts_with(http.request.uri.path, "/quran/api/")) or starts_with(http.request.uri.path, "/athkar/") or starts_with(http.request.uri.path, "/verify/")))
 ```
 
 | Path                                                                     | What it is                                                     | Origin TTL  |
 | ------------------------------------------------------------------------ | -------------------------------------------------------------- | ----------- |
 | `/`                                                                      | the door, prerendered; every `?tab=` variant is the same shell | 1 h         |
 | `/terms`, `/privacy`, `/security`, `/pricing`, `/app-info`, `/mcp/guide` | static documents                                               | 1 y / 5 min |
-| `/community/explore`, `/community/<slug>`                                | the public hub and published posts (ISR)                       | 5 min       |
+| `/community`, `/community/<slug>`                                        | the public hub and published posts (ISR)                       | 5 min       |
 | `/quran/<surah>`, `/quran/tafsir/**`, `/quran/search/**`                 | static pages and vendored data                                 | 1 y         |
 | `/athkar/evening`                                                        | static                                                         | 1 y         |
 | `/verify`, `/verify/<code>`                                              | public certificates                                            | 1 y / 1 min |
 
 Three boundaries are deliberate:
 
-- `/community/` ends in a slash, so the member's feed (`/community`) is not matched.
+- `/community` is matched exactly, and the `/community/` prefix excludes `/community/following` —
+  the member's own feed is per-viewer and `private, no-store` (#2045). `/community/explore` is a 308
+  to the hub and is not listed.
 - the `/quran/` branch excludes `/quran/api/`; everything else under it is public bytes.
 - `/quran` and `/athkar` are not documents: they are 307s to `/?tab=/quran` and `/?tab=/athkar`, and
   the door they land on is the cached `/`. The verifier does not ask them to be `HIT`.
@@ -97,7 +99,7 @@ sibling is public.
   public rule already assumes by not matching `/account`. It is deliberately **not** `no-store`: that
   orders every cache — including the device's own service-worker cache, which is the one that has to
   keep the offline shell from #448 up to date — to forget the document (#1985).
-- `/community` — the member's feed (`force-dynamic`, `private, no-store`).
+- `/community/following` — the member's feed (`force-dynamic`, `private, no-store`).
 - `/notifications`, `/chats/**`, `/admin/**`, `/auth/**` — signed-in surfaces (`private, no-store`).
 - `/u/**` — the profile renders the viewer's follow state into the HTML (`force-dynamic`).
 - `/mcp` and `/mcp/*` — the MCP endpoint; tools and streams.
@@ -171,7 +173,7 @@ It requests every public path twice (the first request is what fills the edge), 
 answer to be `HIT` or `REVALIDATED`, checks one real `/_next/static` chunk, one optimized image, the
 public API reads, and the public API row of a profile discovered from the hub; then it asserts that
 `/account`, `/account/faq`, `/account/plan`, `/account/submissions`, `/account/news`,
-`/account/links`, `/community`, `/notifications`, `/admin`, `/api/me`, `/api/notifications`,
+`/account/links`, `/community/following`, `/notifications`, `/admin`, `/api/me`, `/api/notifications`,
 `/api/community/following` and the profile page itself are **not** served from the edge — that the
 account shells, the feed and the profile say `private`, and that no private path promises a shared
 cache with `s-maxage` or `public`.

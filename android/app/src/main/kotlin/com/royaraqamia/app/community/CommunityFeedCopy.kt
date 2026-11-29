@@ -19,6 +19,8 @@ object CommunityFeedCopy {
     const val GUEST_EMPTY_TITLE = "سجِّل الدُّخول لترى متابعاتك"
     const val GUEST_EMPTY_BODY = "سجِّل الدُّخول لتتابع الأعضاء وتظهر منشوراتهم في هذا القسم."
     const val GUEST_SIGN_IN = "تسجيل الدُّخول"
+    const val HUB_LINK = "عرض جميع المنشورات"
+    const val FOLLOWS_LINK = "متابعاتك"
     const val STALE_MESSAGE = "هذه آخر مشاركات ظهرت لك في هذا القسم. لا يمكن تحديثها أو البحث بلا اتصال."
     const val PAGE_ERROR = "تعذَّر تحميل المنشورات. أعد المحاولة."
     const val LOAD_MORE_ERROR = "تعذَّر تحميل المزيد من المنشورات. أعد المحاولة."

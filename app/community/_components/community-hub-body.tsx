@@ -2,14 +2,14 @@ import { Suspense } from 'react';
 
 import type { PostSummary } from '@/shared/contracts/blogpress';
 import type { PublicUser } from '@/shared/contracts/users';
-import { CommunityIndexResults } from '../../_components/community-index-results';
-import { CommunitySearch } from '../../_components/community-search';
+import { CommunityIndexResults } from './community-index-results';
+import { CommunitySearch } from './community-search';
 import {
   ResponsiveCommunityMembersPanel,
   ResponsiveCommunityMembersStrip,
-} from '../../_components/community-members-responsive';
+} from './community-members-responsive';
 
-export interface CommunityExploreBodyProps {
+export interface CommunityHubBodyProps {
   posts: PostSummary[];
   nextCursor: string | null;
   /** Already filtered to supply by `loadCommunityMembers` (#1952). */
@@ -19,17 +19,17 @@ export interface CommunityExploreBodyProps {
 /**
  * The public hub's body, feed first (#1952).
  *
- * The audit's hub opened with nineteen follow buttons over four posts; the rail
- * drew attention to accounts instead of to what there was to read. Supply now
- * comes first: the search, the feed, and only then the roster — filtered to
- * authors while the product has fewer than three, and omitted when there are
- * none. The desktop rail still sits beside the feed, but it is no longer the
- * first interactive block a phone meets.
+ * The old hub opened with nineteen follow buttons over four posts; the rail drew
+ * attention to accounts instead of to what there was to read. Supply now comes
+ * first: the search, the feed, and only then the roster — filtered to authors
+ * while the product has fewer than three, and omitted when there are none. The
+ * desktop rail still sits beside the feed, but it is no longer the first
+ * interactive block a phone meets.
  *
  * Kept apart from the page so the ordering is asserted without a server read;
  * the page owns the two loads and the route's cache.
  */
-export function CommunityExploreBody({ posts, nextCursor, members }: CommunityExploreBodyProps) {
+export function CommunityHubBody({ posts, nextCursor, members }: CommunityHubBodyProps) {
   return (
     <div className="grid items-start max-lg:grid-cols-1 max-lg:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
       <div className="min-w-0">
@@ -65,13 +65,13 @@ export function CommunityExploreBody({ posts, nextCursor, members }: CommunityEx
             </div>
           }
         >
-          <CommunityIndexResults initialPosts={posts} initialNextCursor={nextCursor} />
+          <CommunityIndexResults initialPosts={posts} initialNextCursor={nextCursor} hubOffer />
         </Suspense>
 
-        <ResponsiveCommunityMembersStrip members={members} signInReturnTo="/community/explore" />
+        <ResponsiveCommunityMembersStrip members={members} signInReturnTo="/community" />
       </div>
 
-      <ResponsiveCommunityMembersPanel members={members} signInReturnTo="/community/explore" />
+      <ResponsiveCommunityMembersPanel members={members} signInReturnTo="/community" />
     </div>
   );
 }

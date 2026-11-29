@@ -8,41 +8,41 @@ import { render, screen } from '@testing-library/react';
  * their own suites cover what they draw.
  */
 vi.mock('@/app/community/_components/community-search', () => ({
-  CommunitySearch: () => <div data-testid="explore-search" />,
+  CommunitySearch: () => <div data-testid="hub-search" />,
 }));
 
 vi.mock('@/app/community/_components/community-index-results', () => ({
-  CommunityIndexResults: () => <div data-testid="explore-feed" />,
+  CommunityIndexResults: () => <div data-testid="hub-feed" />,
 }));
 
 vi.mock('@/app/community/_components/community-members-responsive', () => ({
   ResponsiveCommunityMembersStrip: ({ members }: { members: unknown[] }) => (
-    <div data-testid="explore-roster-strip" data-count={members.length} />
+    <div data-testid="hub-roster-strip" data-count={members.length} />
   ),
   ResponsiveCommunityMembersPanel: ({ members }: { members: unknown[] }) => (
-    <div data-testid="explore-roster-panel" data-count={members.length} />
+    <div data-testid="hub-roster-panel" data-count={members.length} />
   ),
 }));
 
-import { CommunityExploreBody } from '../community-explore-body';
+import { CommunityHubBody } from '../community-hub-body';
 
 function precedes(first: HTMLElement, second: HTMLElement): boolean {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
-describe('CommunityExploreBody', () => {
+describe('CommunityHubBody', () => {
   it('renders the feed above the roster', () => {
     render(
-      <CommunityExploreBody
+      <CommunityHubBody
         posts={[]}
         nextCursor={null}
         members={[{ id: 'u-1', username: 'ahmad' } as never]}
       />
     );
 
-    const feed = screen.getByTestId('explore-feed');
-    const strip = screen.getByTestId('explore-roster-strip');
-    const panel = screen.getByTestId('explore-roster-panel');
+    const feed = screen.getByTestId('hub-feed');
+    const strip = screen.getByTestId('hub-roster-strip');
+    const panel = screen.getByTestId('hub-roster-panel');
 
     expect(precedes(feed, strip)).toBe(true);
     expect(precedes(feed, panel)).toBe(true);
@@ -50,10 +50,10 @@ describe('CommunityExploreBody', () => {
   });
 
   it('hands the roster an empty list when there is no supply, so it draws nothing', () => {
-    render(<CommunityExploreBody posts={[]} nextCursor={null} members={[]} />);
+    render(<CommunityHubBody posts={[]} nextCursor={null} members={[]} />);
 
     // The roster components return null for an empty list (their own suite), so
     // an empty supply leaves the page with no roster at all.
-    expect(screen.getByTestId('explore-roster-strip')).toHaveAttribute('data-count', '0');
+    expect(screen.getByTestId('hub-roster-strip')).toHaveAttribute('data-count', '0');
   });
 });

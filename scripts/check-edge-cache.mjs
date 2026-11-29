@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
  *
  * The public documents carry `s-maxage` (ADR-0175) but Cloudflare does not cache
  * HTML without a Cache Rule; before this check existed the live site answered
- * `cf-cache-status: DYNAMIC` for `/` and `/community/explore`, so every pageview
+ * `cf-cache-status: DYNAMIC` for `/` and `/community`, so every pageview
  * reached the 0.1-CPU origin. The rules live in the Cloudflare dashboard
  * (`docs/edge-cache.md`); this script is their regression test.
  *
@@ -36,7 +36,7 @@ export const PUBLIC_PATHS = [
   '/pricing',
   '/app-info',
   '/mcp/guide',
-  '/community/explore',
+  '/community',
   '/quran/1',
   '/athkar/evening',
   '/verify',
@@ -56,7 +56,7 @@ export const PRIVATE_PATHS = [
   '/account/submissions',
   '/account/news',
   '/account/links',
-  '/community',
+  '/community/following',
   '/admin',
   '/notifications',
   '/api/me',
@@ -217,7 +217,7 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 async function findProfile(base) {
-  const response = await fetch(new URL('/community/explore', base), {
+  const response = await fetch(new URL('/community', base), {
     headers: { 'user-agent': 'royaraqamia-edge-check/1' },
   });
   const html = await response.text();
@@ -225,7 +225,7 @@ async function findProfile(base) {
 }
 
 async function findOptimizedImage(base) {
-  const response = await fetch(new URL('/community/explore', base), {
+  const response = await fetch(new URL('/community', base), {
     headers: { 'user-agent': 'royaraqamia-edge-check/1' },
   });
   const html = await response.text();

@@ -28,10 +28,13 @@ const TABS: BottomTab[] = [
     visual: 'chrome-tab-home',
   },
   {
+    // The tab opens the public hub (issue #2045). The member's own feed keeps
+    // the explicit `/community/following` URL and wears the back chrome, so it
+    // is not a second destination of this slot — only the hub lights it.
     href: '/community',
     label: BOTTOM_TAB_BAR_COPY.communityLabel,
     icon: Users,
-    isActive: (pathname) => pathname === '/community' || pathname.startsWith('/community/'),
+    isActive: (pathname) => pathname === '/community',
     visual: 'chrome-tab-community',
   },
   {

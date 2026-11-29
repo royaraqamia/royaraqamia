@@ -1144,7 +1144,7 @@ describe('service worker cache budget and eviction', () => {
   it('purges account-bearing entries on sign-out and keeps the shell', async () => {
     const ctx = await boot({ budgetBytes: 10_000, precacheRoutes: ['/privacy'] });
 
-    await visit(ctx, '/community', 100);
+    await visit(ctx, '/community/following', 100);
     await fetchInto(
       ctx,
       request('/api/rates?pair=usd', 'cors'),
@@ -1170,7 +1170,7 @@ describe('service worker cache budget and eviction', () => {
 
     // Pages, RSC payloads and public reads may have been rendered for the
     // signed-in caller; none of them survives.
-    expect(await ctx.caches.match('/community')).toBeUndefined();
+    expect(await ctx.caches.match('/community/following')).toBeUndefined();
     expect(await ctx.caches.match('/api/rates?pair=usd')).toBeUndefined();
     expect(await ctx.caches.match('/')).toBeUndefined();
     // The build's static assets and the device preference do.
@@ -1539,20 +1539,20 @@ describe('service worker RSC cache key and navigation preload (#492)', () => {
     const ctx = await boot({ navigationTimeoutMs: 20 });
     ctx.sandbox.fetch = vi.fn(async () => cacheable('member-feed'));
 
-    // A client navigation to `/community` fetches the feed as a flight payload,
-    // which carries the viewer's own posts and follow states: it may not be
-    // shared across sessions any more than the document may.
-    const first = fetchEvent(request('/community?_rsc=first-state'));
+    // A client navigation to `/community/following` fetches the feed as a
+    // flight payload, which carries the viewer's own posts and follow states:
+    // it may not be shared across sessions any more than the document may.
+    const first = fetchEvent(request('/community/following?_rsc=first-state'));
     ctx.dispatch('fetch', first);
     expect(await first.response.then((response) => response.text())).toBe('member-feed');
     await Promise.all(first.waitUntilCalls);
 
-    expect(await entriesFor(ctx, '/community')).toHaveLength(0);
+    expect(await entriesFor(ctx, '/community/following')).toHaveLength(0);
 
     // Nothing was kept, so the next payload goes to the network rather than
     // painting the previous visitor's feed.
     noNetwork(ctx);
-    const second = fetchEvent(request('/community?_rsc=second-state'));
+    const second = fetchEvent(request('/community/following?_rsc=second-state'));
     ctx.dispatch('fetch', second);
     expect(await second.response.then((response) => response.text())).not.toBe('member-feed');
   });
@@ -1700,8 +1700,8 @@ describe('service worker offline-serve telemetry (#474)', () => {
 
   it('waits for a navigation with no shell to fall back to, instead of reporting a cut it did not make', async () => {
     const ctx = await boot({ navigationTimeoutMs: 20 });
-    // No ancestor shell: `/community` is the member's own feed, so it is not a
-    // document another route may be answered with (#1370). The deadline has
+    // No ancestor shell: `/community/following` is the member's own feed, so it
+    // is not a document another route may be answered with (#1370). The deadline has
     // nothing to choose, so the request waits for the origin (ADR-0031's
     // 2026-11-13 amendment, applied to the shell ladder by #1370).
     await (await ctx.caches.open(DATA_CACHE)).delete('https://site.example/');
@@ -1713,7 +1713,7 @@ describe('service worker offline-serve telemetry (#474)', () => {
         )
     );
 
-    const event = fetchEvent(request('/community'));
+    const event = fetchEvent(request('/community/following'));
     ctx.dispatch('fetch', event);
     const response = await event.response;
     expect(response.status).toBe(200);
@@ -1948,7 +1948,12 @@ describe('service worker prefix fallback (#490)', () => {
     const ctx = await boot({ navigationTimeoutMs: 20 });
     noNetwork(ctx);
 
-    for (const path of ['/u/someone', '/u/someone/followers', '/community', '/notifications']) {
+    for (const path of [
+      '/u/someone',
+      '/u/someone/followers',
+      '/community/following',
+      '/notifications',
+    ]) {
       const event = fetchEvent(request(path));
       ctx.dispatch('fetch', event);
       const response = await event.response;
@@ -1959,11 +1964,11 @@ describe('service worker prefix fallback (#490)', () => {
   });
 
   it('never lets a per-viewer screen stand in for another route (#1370)', async () => {
-    // `/community` is the member's own feed: it may not answer a post detail,
-    // which used to reach it as the nearest ancestor.
+    // `/community/following` is the member's own feed: it may not answer a post
+    // detail, which used to reach the feed as its nearest ancestor.
     const ctx = await boot({ navigationTimeoutMs: 20 });
     const cache = await ctx.caches.open(DATA_CACHE);
-    await cache.put('https://site.example/community', new Response('member-feed'));
+    await cache.put('https://site.example/community/following', new Response('member-feed'));
     await cache.put('https://site.example/', new Response('home-shell'));
     noNetwork(ctx);
 
@@ -1974,14 +1979,14 @@ describe('service worker prefix fallback (#490)', () => {
   });
 
   it('drops a viewer document a previous build left in the cache (#1370)', async () => {
-    // The production failure: `/community` was cacheable before it became
+    // The production failure: the feed was cacheable before it became
     // `force-dynamic`, and the entry outlived the release (cache names are
     // schema-scoped, #488). Nothing refreshes a route that left the precache
     // list, so that build's document — and the chunks that call its deleted
     // endpoints — answered a signed-in member until the cache was cleared.
     const ctx = await boot({ navigationTimeoutMs: 20 });
     const cache = await ctx.caches.open(DATA_CACHE);
-    await cache.put('https://site.example/community', new Response('guest-roster'));
+    await cache.put('https://site.example/community/following', new Response('guest-roster'));
     ctx.sandbox.fetch = vi.fn(
       async () =>
         new Response('member-feed', {
@@ -1990,12 +1995,12 @@ describe('service worker prefix fallback (#490)', () => {
         })
     );
 
-    const event = fetchEvent(request('/community'));
+    const event = fetchEvent(request('/community/following'));
     ctx.dispatch('fetch', event);
 
     expect(await event.response.then((r) => r.text())).toBe('member-feed');
     await Promise.all(event.waitUntilCalls);
-    expect(await cache.match('https://site.example/community')).toBeUndefined();
+    expect(await cache.match('https://site.example/community/following')).toBeUndefined();
   });
 
   it('refuses to write a viewer document even when the server says cacheable (#1370)', async () => {

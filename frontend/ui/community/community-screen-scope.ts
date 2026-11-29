@@ -4,7 +4,7 @@ import type { ScreenScope } from '@/frontend/state/screen-scopes';
  * What the community surfaces register while they are on screen (ADR-0181, #1421).
  *
  * The feed has one thing the route cannot name: which feed it is. `/community`
- * draws the member's own following feed and `/community/explore` the public hub,
+ * draws the member's own following feed at `/community/following` and `/community` the public hub,
  * and the island knows which one it is drawing — the two read different routes,
  * one per-viewer and one a shared document.
  *

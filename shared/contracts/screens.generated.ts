@@ -69,7 +69,7 @@ export const SCREEN_ROUTES: readonly ScreenRouteRow[] = [
   { pattern: '/chats/[id]', surface: 'chats', product: 'chats', tab: null },
   { pattern: '/chats/new', surface: 'chats', product: 'chats', tab: null },
   { pattern: '/community', surface: 'community', product: 'community', tab: null },
-  { pattern: '/community/explore', surface: 'community', product: 'community', tab: null },
+  { pattern: '/community/following', surface: 'community', product: 'community', tab: null },
   { pattern: '/community/[slug]', surface: 'community-post', product: 'community', tab: null },
   { pattern: '/news', surface: 'news', product: 'news', tab: null },
   { pattern: '/rates', surface: 'rates', product: 'rates', tab: null },

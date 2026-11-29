@@ -32,7 +32,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `notifications` | `/notifications` | server | needs-connection | none | swr | _ungated_ |  |  |
 | `coding` | `/coding`<br>`/coding/[taskId]` | server | needs-connection | none | swr | _ungated_ |  |  |
 | `chats` | `/chats/[id]`<br>`/chats/new` | server | needs-connection | none | swr | _ungated_ |  |  |
-| `community` | `/community`<br>`/community/explore` | server | snapshot | none | swr | `public-offline.spec.ts` |  | #555 |
+| `community` | `/community`<br>`/community/following` | server | snapshot | none | swr | `public-offline.spec.ts` |  | #555 |
 | `community-post` | `/community/[slug]` | server | snapshot | none | swr | `public-offline.spec.ts` |  | #555 |
 | `news` | `/?tab=/news`<br>`/news` | server | snapshot | none | none | `public-offline.spec.ts` |  | #555 |
 | `rates` | `/?tab=/rates`<br>`/rates` | server | snapshot | none | none | `public-offline.spec.ts` |  | #555 |

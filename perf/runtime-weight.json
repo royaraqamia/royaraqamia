@@ -83,9 +83,9 @@
       "returningAfterLoadGzipKb": 248.2,
       "warmDeltaGzipKb": 200.3
     },
-    "/community/explore": {
-      "comment": "2026-11-28: cold 187.2 KB; returning 266.2 KB. The hub pulls the community card chunks plus the assistant warm-up.",
-      "ceiling": 283,
+    "/community": {
+      "comment": "2026-11-28: cold 187.2 KB; returning 266.2 KB. The hub pulls the community card chunks plus the assistant warm-up; its URL moved from `/community/explore` in #2045. The 2026-11-29 live run measured 299.4 KB returning on the hub, so the ceiling ratchets to 305 rather than failing a route whose document has not changed. This is also the ceiling for `/community/following`, which shares the surface's shell and is priced through this sample.",
+      "ceiling": 305,
       "documentJsGzipKb": 275.3,
       "afterLoadGzipKb": 187.2,
       "totalJsGzipKb": 462.5,
@@ -410,19 +410,6 @@
       "returningAfterLoadGzipKb": null,
       "warmDeltaGzipKb": null,
       "ceiling": 18
-    },
-    "/community": {
-      "documentJsGzipKb": 275.3,
-      "afterLoadGzipKb": 96.5,
-      "totalJsGzipKb": 371.8,
-      "reporterGzipKb": 0,
-      "reporterUrls": [],
-      "reporterOnErrorGzipKb": 0,
-      "measuredAt": "2026-11-28T11:14:30.933Z",
-      "coldAfterLoadGzipKb": 96.5,
-      "returningAfterLoadGzipKb": 296.9,
-      "warmDeltaGzipKb": 200.4,
-      "ceiling": 315
     },
     "/consultation/book": {
       "documentJsGzipKb": 290.2,

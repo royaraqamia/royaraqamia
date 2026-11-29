@@ -240,6 +240,14 @@ const nextConfig = {
         destination: '/community/:path*',
         permanent: true,
       },
+      {
+        // The Community tab opens the public hub now (#2045). Old bookmarks,
+        // the old canonical and links from other sites keep working in one
+        // permanent hop; the personal feed has its own URL instead.
+        source: '/community/explore',
+        destination: '/community',
+        permanent: true,
+      },
       // The release-notes page is gone: an installed shell and an old bookmark
       // both land on the account page instead of a 404 (ADR-0124).
       {
@@ -331,17 +339,17 @@ const nextConfig = {
           },
         ],
       },
-      // The feed is the member's own rows (`app/community/page.tsx` is
-      // `force-dynamic`), so it must never reach a shared cache. The old rule
+      // The feed is the member's own rows (`app/community/following/page.tsx`
+      // is `force-dynamic`), so it must never reach a shared cache. The old rule
       // here was `public, s-maxage=300` over all of `/community/:path*`, which
       // matched the feed itself: harmless only while nothing cached HTML at the
       // edge, and a cross-member leak the moment something did (ADR-0175).
       //
-      // `/community/explore` and `/community/[slug]` are public and keep the
-      // cache headers their own pages declare, so they are deliberately absent
-      // here — a config rule would only override them.
+      // `/community` and `/community/[slug]` are public and keep the cache
+      // headers their own pages declare, so they are deliberately absent here —
+      // a config rule would only override them (issue #2045).
       {
-        source: '/community',
+        source: '/community/following',
         headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
       },
       // The account area is the member's, and its pages are data-free shells:

@@ -139,7 +139,7 @@ export async function publicRoster(limit: number): Promise<PublicUser[]> {
 }
 
 /**
- * The "who's here" roster shown on `/community` and `/community/explore`.
+ * The "who's here" roster shown on `/community` and `/community/following`.
  *
  * It is a consequence of supply, not a directory of sign-ups (#1952): while the
  * product has fewer than three distinct authors, it lists only accounts that

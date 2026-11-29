@@ -37,7 +37,7 @@ class BrowserEscapeTest {
         BrowserEscape.publish(setOf("community"))
 
         assertTrue(BrowserEscape.opensInBrowser("/community"))
-        assertTrue(BrowserEscape.opensInBrowser("/community/explore"))
+        assertTrue(BrowserEscape.opensInBrowser("/community/following"))
         // The post is its own surface, so naming the feed does not take it too.
         assertFalse(BrowserEscape.opensInBrowser("/community/a-post"))
         assertFalse(BrowserEscape.opensInBrowser("/rates"))
@@ -53,9 +53,9 @@ class BrowserEscapeTest {
 
     @Test
     fun `a route name switches one page`() {
-        BrowserEscape.publish(setOf("/community/explore"))
+        BrowserEscape.publish(setOf("/community/following"))
 
-        assertTrue(BrowserEscape.opensInBrowser("/community/explore"))
+        assertTrue(BrowserEscape.opensInBrowser("/community/following"))
         // The route is narrower than the surface it belongs to.
         assertFalse(BrowserEscape.opensInBrowser("/community"))
     }
