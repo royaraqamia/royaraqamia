@@ -148,7 +148,11 @@ declare
   v_cap  integer;
   v_open integer;
 begin
-  if new.state not in ('queued', 'running') then
+  -- A scheduled run's row is created `running` by its own sweep (#1447). It
+  -- is not a member chat, so it neither takes nor is blocked by the member's
+  -- semaphore.
+  if new.state not in ('queued', 'running')
+     or coalesce(new.origin, 'member') = 'run' then
     return new;
   end if;
 
@@ -158,7 +162,8 @@ begin
   select count(*)::integer into v_open
     from public.agent_turns
    where member_id = new.member_id
-     and state in ('queued', 'running');
+     and state in ('queued', 'running')
+     and coalesce(origin, 'member') = 'member';
 
   if v_open >= v_cap then
     raise exception using

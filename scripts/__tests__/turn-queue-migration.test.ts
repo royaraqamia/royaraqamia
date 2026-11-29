@@ -6,7 +6,7 @@ import { turnQueueConfig } from '@/backend/config/turn-queue';
 import { waitingBand } from '@/shared/contracts/turn-queue';
 
 const SQL = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/20270122000000_turn_queue.sql'),
+  resolve(process.cwd(), 'supabase/migrations/20270126000000_turn_queue.sql'),
   'utf8'
 );
 const flat = SQL.replace(/--[^\n]*/g, ' ')
@@ -55,6 +55,7 @@ describe('the ceiling and fair admission migration (#2007)', () => {
 
   it('enforces the 2 / 4 semaphore at enqueue and reports queue depth', () => {
     expect(flat).toContain('before insert on public.agent_turns');
+    expect(flat).toContain("coalesce(origin, 'member') = 'member'");
     expect(flat).toContain("when v_plan = 'pro' then 4 else 2 end");
     expect(flat).toContain("errcode = '53402'");
     expect(flat).toContain('function public.agent_turn_queue_stats()');
