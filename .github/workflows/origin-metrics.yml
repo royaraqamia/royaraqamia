@@ -2,11 +2,17 @@
 #
 # The read goes through the deploy key's `metrics` verb: authorized_keys forces
 # `ci.sh` through sudo, and ci.sh accepts exactly `deploy` and `metrics [window]`
-# (ADR-0226). So this workflow holds one credential, and it can only redeploy the
-# origin or print its own numbers — never run a shell.
+# (ADR-0226). That key can only redeploy the origin or print its own numbers —
+# never run a shell. The second credential below, the service role key, writes
+# one row of those numbers into the database through a single table endpoint.
+# The key itself is a full service-role key, kept only in repository secrets.
 #
 # Secrets:  ORIGIN_SSH_KEY, ORIGIN_KNOWN_HOSTS  (shared with Publish origin image)
+#           SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL  (shared with the audit jobs)
 # Variables: VPS_HOST, VPS_PORT, VPS_USER
+#
+# The summary is still printed, but the same lines also land as one row in
+# `public.origin_samples` - the durable, 90-day half of this read (#2036).
 #
 # A request served from Cloudflare's cache never reaches the box, so these are the
 # origin's numbers, not the customers' — which is the number the 10x question asks.
@@ -78,6 +84,7 @@ jobs:
             -o ConnectTimeout=15 \
             "$USER@$HOST" "metrics $WINDOW")"
           printf '%s\n' "$out"
+          printf '%s\n' "$out" >"$RUNNER_TEMP/origin-metrics.txt"
           {
             echo "### Origin, last $WINDOW"
             echo '```'
@@ -87,3 +94,51 @@ jobs:
           if printf '%s\n' "$out" | grep -qx 'requests=0'; then
             echo "::warning::no requests reached the origin in $WINDOW — check that Caddy's access log is enabled and that the edge is not serving everything from cache."
           fi
+
+      - name: Keep the origin sample
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://ievboaylytxgtijconak.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "::warning::SUPABASE_SERVICE_ROLE_KEY is not set; this read stays in the run summary only."
+            exit 0
+          fi
+          file="$RUNNER_TEMP/origin-metrics.txt"
+          if [ ! -s "$file" ]; then
+            echo "::warning::no metrics.sh output to store"
+            exit 0
+          fi
+          value() { awk -F= -v key="$1" '$1 == key { print $2; exit }' "$file"; }
+          seconds=$(value seconds)
+          requests=$(value requests)
+          rps=$(value rps)
+          p50=$(value p50_ms)
+          p95=$(value p95_ms)
+          errors=$(value errors_5xx)
+          memory=$(value memory_mb)
+          for number in "$seconds" "$requests" "$rps" "$p50" "$p95" "$errors"; do
+            if ! printf '%s\n' "$number" | grep -Eq '^[0-9]+(\.[0-9]+)?$'; then
+              echo "::warning::metrics.sh output is missing a number; no origin sample stored"
+              exit 0
+            fi
+          done
+          day=$(date -u +%F)
+          payload=$(jq -n \
+            --arg day "$day" \
+            --argjson seconds "$seconds" \
+            --argjson requests "$requests" \
+            --argjson rps "$rps" \
+            --argjson p50 "$p50" \
+            --argjson p95 "$p95" \
+            --argjson errors "$errors" \
+            --arg memory "$memory" \
+            '{day: $day, window_seconds: $seconds, requests: $requests, rps: $rps, p50_ms: $p50, p95_ms: $p95, errors_5xx: $errors}
+             + (if ($memory | test("^[0-9]+$")) then {memory_mb: ($memory | tonumber)} else {} end)')
+          curl --fail-with-body --silent --show-error -X POST \
+            "$SUPABASE_URL/rest/v1/origin_samples?on_conflict=day,window_seconds,hour" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H 'Content-Type: application/json' \
+            -H 'Prefer: resolution=merge-duplicates,return=minimal' \
+            -d "[$payload]"
