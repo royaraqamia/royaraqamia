@@ -475,11 +475,20 @@ medians on the runner (the file's `notes` records the numbers).
 
 **The baseline is recorded where it is enforced.** These numbers are
 machine-sensitive the way `perf/baseline.json` is, so a baseline recorded on a
-laptop and enforced on a GitHub runner would fail every pull request. The file
-ships empty (`recorded: null`), which means the gate enforces the ceilings and
-skips the relative half until someone folds a CI run into it with
-`--from node_modules/.playwright/paint-measurements.json`. It then prints the
-deltas on every later run.
+laptop and enforced on a GitHub runner would fail every pull request.
+`E2E: Offline` therefore also runs on a schedule on `main` with `PAINT_E2E=1`,
+uploads `paint-measurements.json`, and its `record-baseline` job folds that
+artifact into `perf/paint-baseline.json` with `npm run perf:paint -- --from
+node_modules/.playwright/paint-measurements.json` and commits the result. A
+pull request only reads the floor; it never records it, and the recording job
+fails when the measurement artifact is missing. The floor is the upper decile
+of the last ten runner samples, whose dates stay in the file as provenance: one
+run's medians move by far more than the 10% tolerance on the same runner
+(SpendTrack's warm number was seen between 192 and 400 ms), so a single sample
+is not a floor. A budgeted surface with no `recorded` date or no row is a
+failure rather than a silent skip, so the gate cannot go back to enforcing only
+its ceilings. Every later run prints the delta (`+N` or `-N`) against the
+recorded number.
 
 **Flake control, stated rather than tuned away.** The medians come from
 `runs` samples with the first one always discarded (it pays the worker's install

@@ -45,6 +45,24 @@ function readJson(path) {
   }
 }
 
+/**
+ * The floor is a statistic of recent runner samples, not one run's medians:
+ * on the same runner image SpendTrack's warm number was seen between 192 and
+ * 400 ms and Quran's cold between 818 and 1350 ms, both far more than the
+ * gate's 10% tolerance. A window of ten keeps the floor representative while
+ * letting a retired runner image age out.
+ */
+const WINDOW = 10;
+/** The upper decile: ordinary noise stays under it, a real regression does not. */
+const PERCENTILE = 90;
+
+/** Nearest-rank percentile of the kept runner samples. */
+function percentile(values, pct) {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil((pct / 100) * sorted.length) - 1)];
+}
+
 /** Folds a measurement file into the committed baseline. */
 function record(source, label) {
   const budget = readJson(BUDGET);
@@ -53,7 +71,8 @@ function record(source, label) {
     return 1;
   }
 
-  const surfaces = {};
+  const recorded = source.recorded ?? new Date().toISOString().slice(0, 10);
+  const newest = {};
   const missing = [];
   for (const surface of budget.surfaces) {
     const row = source.surfaces?.[surface.id];
@@ -61,23 +80,45 @@ function record(source, label) {
       missing.push(surface.id);
       continue;
     }
-    surfaces[surface.id] = {
+    newest[surface.id] = {
       cold: row.cold,
       warm: row.warm,
       tap: surface.tap ? (row.tap ?? null) : null,
     };
   }
 
-  if (Object.keys(surfaces).length === 0) {
+  if (Object.keys(newest).length === 0) {
     console.error(`✗ ${label} carries no complete measurement — nothing recorded`);
     return 1;
   }
 
-  const baseline = {
-    version: 1,
-    recorded: source.recorded ?? new Date().toISOString().slice(0, 10),
-    surfaces,
-  };
+  // The samples are the file's provenance: which runner measurements, on which
+  // days, produced the floor. The floor is the upper decile of the window, so
+  // ordinary runner noise does not read as a pull request's regression.
+  const previous = readJson(BASELINE);
+  const samples = [...(previous?.samples ?? []), { recorded, surfaces: newest }].slice(-WINDOW);
+
+  const surfaces = {};
+  for (const surface of budget.surfaces) {
+    const values = { cold: [], warm: [], tap: [] };
+    for (const sample of samples) {
+      const row = sample.surfaces?.[surface.id];
+      if (!row) continue;
+      for (const name of ['cold', 'warm', 'tap']) {
+        if (row[name] !== null && row[name] !== undefined) values[name].push(row[name]);
+      }
+    }
+    const cold = percentile(values.cold, PERCENTILE);
+    const warm = percentile(values.warm, PERCENTILE);
+    if (cold === null || warm === null) continue;
+    surfaces[surface.id] = {
+      cold,
+      warm,
+      tap: surface.tap ? percentile(values.tap, PERCENTILE) : null,
+    };
+  }
+
+  const baseline = { version: 1, recorded, surfaces, samples };
   mkdirSync(dirname(BASELINE), { recursive: true });
   writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`, 'utf8');
 
@@ -86,7 +127,7 @@ function record(source, label) {
   }
   if (missing.length > 0) {
     // Not a failure: a surface the run could not measure (no account, a skipped
-    // fixture) simply keeps no baseline, and the matrix says it is ungated.
+    // fixture) simply keeps the floor from the earlier samples in the window.
     console.log(`  – not recorded (not measured this run): ${missing.join(', ')}`);
   }
   console.log(`  ✓ ${BASELINE.replace(`${ROOT}`, '')} updated from ${label}`);
