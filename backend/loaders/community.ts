@@ -17,6 +17,9 @@ const COMMUNITY_CACHE_SECONDS = 300;
 const pub = () => createBlogpressPostsModule(getPublicSupabase()).repository;
 
 const COMMUNITY_MEMBERS_LIMIT = 50;
+// The sitemap needs the whole directory, not the hub's display cap: 50,000 is
+// the sitemap protocol's per-file URL ceiling.
+const COMMUNITY_SITEMAP_MEMBER_LIMIT = 50_000;
 const COMMUNITY_SEARCH_PEOPLE_LIMIT = 5;
 const COMMUNITY_SEARCH_POSTS_LIMIT = 6;
 const COMMUNITY_MEMBER_POSTS_PAGE_SIZE = 9;
@@ -119,6 +122,23 @@ export function rosterForSupply<T extends { id: string }>(
 }
 
 /**
+ * The one read behind every public member roster (#2046).
+ *
+ * Both the hub and the sitemap draw their list from this helper, so the author
+ * floor cannot be applied to one surface and forgotten on the other. It is not
+ * cached itself: each caller wraps it with its own key and tags, and both wrap
+ * the same rule above.
+ */
+export async function publicRoster(limit: number): Promise<PublicUser[]> {
+  const [members, publishedAuthorIds] = await Promise.all([
+    createPublicUsersRepositoryServer().list(limit),
+    pub().getPublishedAuthorIds(),
+  ]);
+
+  return rosterForSupply(members, publishedAuthorIds);
+}
+
+/**
  * The "who's here" roster shown on `/community` and `/community/explore`.
  *
  * It is a consequence of supply, not a directory of sign-ups (#1952): while the
@@ -132,24 +152,23 @@ export function rosterForSupply<T extends { id: string }>(
  * (ADR-0172).
  */
 export const loadCommunityMembers = unstable_cache(
-  async (limit: number = COMMUNITY_MEMBERS_LIMIT): Promise<PublicUser[]> => {
-    const [members, publishedAuthorIds] = await Promise.all([
-      createPublicUsersRepositoryServer().list(limit),
-      pub().getPublishedAuthorIds(),
-    ]);
-
-    return rosterForSupply(members, publishedAuthorIds);
-  },
+  async (limit: number = COMMUNITY_MEMBERS_LIMIT): Promise<PublicUser[]> => publicRoster(limit),
   ['community-members'],
   { revalidate: COMMUNITY_CACHE_SECONDS, tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.index] }
 );
 
 /**
- * Every verified handle, for `sitemap.ts`. The roster's 50 is a display cap, so
- * the sitemap cannot reuse it; 50,000 is the protocol's own per-file URL ceiling.
+ * The `/u/` entries for `sitemap.ts` (#2046): the public roster projected down
+ * to handles, not a raw directory dump. The sitemap submits exactly the accounts
+ * the hub draws, so a reader arriving from search never meets a profile the
+ * roster itself hides for having nothing to read. The 50 is the hub's display
+ * cap, so the sitemap reads the full directory instead.
  */
 export const loadCommunityMemberHandles = unstable_cache(
-  (): Promise<string[]> => createPublicUsersRepositoryServer().listVerifiedHandles(50_000),
+  async (): Promise<string[]> => {
+    const roster = await publicRoster(COMMUNITY_SITEMAP_MEMBER_LIMIT);
+    return roster.map((member) => member.username);
+  },
   ['community-member-handles'],
   { revalidate: COMMUNITY_CACHE_SECONDS, tags: [COMMUNITY_TAGS.members] }
 );

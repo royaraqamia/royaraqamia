@@ -199,6 +199,9 @@ async function generateSurahEntries(baseUrl: string): Promise<MetadataRoute.Site
 
 async function generateMemberEntries(baseUrl: string): Promise<MetadataRoute.Sitemap> {
   try {
+    // The loader returns the public roster, not a raw directory dump (#2046):
+    // below the author floor these are the published accounts the hub draws,
+    // so the crawl surface and the human roster cannot disagree.
     const handles = await loadCommunityMemberHandles();
 
     return handles.map((handle) => ({
