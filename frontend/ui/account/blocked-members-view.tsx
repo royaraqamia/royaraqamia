@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useReducer } from 'react';
+import { useCallback, useReducer } from 'react';
 
 import { getBlockedChatMembers, unblockChatUser } from '@/frontend/api/chats';
+import { useGatedRead } from '@/frontend/state/use-gated-read';
 import { useSession } from '@/frontend/state/session-provider';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
@@ -37,37 +38,26 @@ function memberName(member: ChatPeer): string {
  */
 export function BlockedMembersView() {
   const { user, isLoading: isSessionLoading } = useSession();
-  const [{ members, isLoading, loadError, actionError, lifting }, dispatch] = useReducer(
+  const read = useCallback(() => getBlockedChatMembers(), []);
+  const gated = useGatedRead({
+    user,
+    isSessionLoading,
+    read,
+    fallbackError: BLOCKED_MEMBERS_COPY.loadFailed,
+  });
+  const [{ actionError, lifting }, dispatch] = useReducer(
     blockedMembersReducer,
     undefined,
     blockedMembersInitialState
   );
-
-  const load = useCallback(async () => {
-    try {
-      dispatch({ type: 'loadSucceeded', members: await getBlockedChatMembers() });
-    } catch (cause) {
-      dispatch({
-        type: 'loadFailed',
-        error:
-          cause instanceof Error && cause.message ? cause.message : BLOCKED_MEMBERS_COPY.loadFailed,
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!user) {
-      dispatch({ type: 'loadSkipped' });
-      return;
-    }
-    void load();
-  }, [load, user]);
+  const members = gated.data ?? [];
 
   async function unblock(peer: ChatPeer) {
     dispatch({ type: 'unblockStarted', id: peer.id });
     try {
       await unblockChatUser(peer.id);
-      dispatch({ type: 'unblockSucceeded', id: peer.id });
+      dispatch({ type: 'unblockSucceeded' });
+      gated.setData((current) => current.filter((member) => member.id !== peer.id));
     } catch (cause) {
       dispatch({
         type: 'unblockFailed',
@@ -110,20 +100,20 @@ export function BlockedMembersView() {
             {BLOCKED_MEMBERS_COPY.signIn}
           </SignInCta>
         </div>
-      ) : isLoading ? (
+      ) : gated.isBusy ? (
         <LoadingList
           data-visual="blocked-loading"
           label={BLOCKED_MEMBERS_COPY.loadingLabel}
           rows={3}
           showTrailing={false}
         />
-      ) : loadError ? (
+      ) : gated.status === 'error' ? (
         <p
           role="alert"
           data-visual="blocked-error"
           className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
         >
-          {loadError}
+          {gated.error}
         </p>
       ) : (
         <>
@@ -139,6 +129,9 @@ export function BlockedMembersView() {
           {members.length === 0 ? (
             <p
               data-visual="blocked-empty"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
               className="rounded-2xl border border-border/70 bg-card/60 px-4 py-5 text-center text-xs text-muted-foreground/80"
             >
               {BLOCKED_MEMBERS_COPY.empty}

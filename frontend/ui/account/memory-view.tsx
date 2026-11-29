@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import {
   MEMORY_EXPORT_PATH,
@@ -9,6 +9,7 @@ import {
   getAgentMemory,
   saveAgentMemorySettings,
 } from '@/frontend/api/account-memory';
+import { useGatedRead } from '@/frontend/state/use-gated-read';
 import { useSession } from '@/frontend/state/session-provider';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { Switch } from '@/frontend/ui/primitives/switch';
@@ -38,6 +39,13 @@ const SECTION_LABEL: Readonly<Record<AgentMemoryScope, string>> = {
 
 const DEFAULT_SETTINGS: AgentMemorySettings = { account: true, product: true, thread: true };
 
+/** The whole answer one read returns: rows, the scopes and the next cursor. */
+interface MemoryRead {
+  facts: AgentMemoryFact[];
+  settings: AgentMemorySettings;
+  nextCursor: string | null;
+}
+
 /** A fact's kind, in the member's words; a plain fact draws no badge at all. */
 function kindLabel(fact: AgentMemoryFact): string | null {
   if (!kindNeedsBadge(fact.kind)) return null;
@@ -65,7 +73,7 @@ function kindLabel(fact: AgentMemoryFact): string | null {
  */
 function MemorySkeleton({ label }: { label: string }) {
   return (
-    <div data-visual="memory-loading" className="space-y-6">
+    <div data-visual="memory-loading" aria-busy="true" className="space-y-6">
       <section className="rounded-2xl border border-border/70 bg-card/60 px-4 py-4">
         <Skeleton decorative className="h-3.5 w-36 max-w-full" />
         <Skeleton decorative className="mt-2.5 h-3 w-full" />
@@ -106,41 +114,25 @@ function MemorySkeleton({ label }: { label: string }) {
  */
 export function MemoryView() {
   const { user, isLoading: isSessionLoading } = useSession();
-  const [facts, setFacts] = useState<AgentMemoryFact[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [settings, setSettings] = useState<AgentMemorySettings>(DEFAULT_SETTINGS);
-  const [isLoading, setIsLoading] = useState(true);
+  const read = useCallback(() => getAgentMemory(), []);
+  const gated = useGatedRead<MemoryRead>({
+    user,
+    isSessionLoading,
+    read,
+    fallbackError: ACCOUNT_MEMORY_COPY.loadFailed,
+  });
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const answer = await getAgentMemory();
-      setFacts(answer.facts);
-      setNextCursor(answer.nextCursor);
-      setSettings(answer.settings);
-      setLoadError(null);
-    } catch (cause) {
-      setLoadError(
-        cause instanceof Error && cause.message ? cause.message : ACCOUNT_MEMORY_COPY.loadFailed
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!user) {
-      setIsLoading(false);
-      return;
-    }
-    void load();
-  }, [load, user]);
+  // Derived from the one settled answer; a view never holds its own copy that
+  // could drift out of step with the busy state (#1882).
+  const facts = gated.data?.facts ?? [];
+  const settings = gated.data?.settings ?? DEFAULT_SETTINGS;
+  const nextCursor = gated.data?.nextCursor ?? null;
 
   /**
    * One more keyset page, appended rather than replacing what is on screen.
@@ -152,11 +144,14 @@ export function MemoryView() {
     setIsLoadingMore(true);
     try {
       const answer = await getAgentMemory(nextCursor);
-      setFacts((current) => {
-        const seen = new Set(current.map((fact) => fact.id));
-        return [...current, ...answer.facts.filter((fact) => !seen.has(fact.id))];
+      gated.setData((current) => {
+        const seen = new Set(current.facts.map((fact) => fact.id));
+        return {
+          ...current,
+          facts: [...current.facts, ...answer.facts.filter((fact) => !seen.has(fact.id))],
+          nextCursor: answer.nextCursor,
+        };
       });
-      setNextCursor(answer.nextCursor);
       setActionError(null);
     } catch (cause) {
       setActionError(
@@ -171,7 +166,10 @@ export function MemoryView() {
     setBusy(fact.id);
     try {
       await forgetAgentMemory(fact.id);
-      setFacts((current) => current.filter((row) => row.id !== fact.id));
+      gated.setData((current) => ({
+        ...current,
+        facts: current.facts.filter((row) => row.id !== fact.id),
+      }));
       setActionError(null);
       setStatus(ACCOUNT_MEMORY_COPY.forgotten);
     } catch (cause) {
@@ -187,9 +185,12 @@ export function MemoryView() {
     setBusy(fact.id);
     try {
       await editAgentMemory(fact.id, { text: draft });
-      setFacts((current) =>
-        current.map((row) => (row.id === fact.id ? { ...row, text: draft.trim() } : row))
-      );
+      gated.setData((current) => ({
+        ...current,
+        facts: current.facts.map((row) =>
+          row.id === fact.id ? { ...row, text: draft.trim() } : row
+        ),
+      }));
       setEditing(null);
       setActionError(null);
       setStatus(ACCOUNT_MEMORY_COPY.saved);
@@ -214,7 +215,7 @@ export function MemoryView() {
         product: next,
         thread: next,
       });
-      setSettings(answer);
+      gated.setData((current) => ({ ...current, settings: answer }));
       setActionError(null);
     } catch (cause) {
       setActionError(
@@ -259,15 +260,15 @@ export function MemoryView() {
         </SectionTitle>
       </div>
 
-      {isLoading ? (
+      {gated.isBusy ? (
         <MemorySkeleton label={ACCOUNT_MEMORY_COPY.loadingLabel} />
-      ) : loadError ? (
+      ) : gated.status === 'error' ? (
         <p
           role="alert"
           data-visual="memory-error"
           className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
         >
-          {loadError}
+          {gated.error}
         </p>
       ) : (
         <>
@@ -335,6 +336,9 @@ export function MemoryView() {
           {facts.length === 0 ? (
             <div
               data-visual="memory-empty"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
               className="rounded-2xl border border-border/70 bg-card/60 px-4 py-8 text-center"
             >
               <p className="text-sm font-bold text-foreground">{ACCOUNT_MEMORY_COPY.emptyTitle}</p>

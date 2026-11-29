@@ -159,4 +159,48 @@ describe('MemoryView', () => {
     expect(link).toHaveAttribute('href', '/api/account/memory/export');
     expect(link).toHaveAttribute('download');
   });
+
+  it('keeps the empty sentence off screen until the read answers', async () => {
+    let release!: (answer: {
+      facts: (typeof FACT)[];
+      settings: typeof SWITCHES;
+      nextCursor: string | null;
+    }) => void;
+    mocks.getAgentMemory.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    );
+    render(<MemoryView />);
+
+    expect(document.querySelector('[data-visual="memory-empty"]')).toBeNull();
+    expect(document.querySelector('[data-visual="memory-loading"]')).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+
+    release({ facts: [], settings: SWITCHES, nextCursor: null });
+
+    const empty = await screen.findByText('لا أتذكّر شيئاً بعد.');
+    expect(empty.closest('[data-visual="memory-empty"]')).toHaveAttribute('role', 'status');
+    expect(document.querySelector('[data-visual="memory-loading"]')).toBeNull();
+  });
+
+  it('waits through a session that has not resolved yet', async () => {
+    session.useSession.mockReturnValue({ user: null, isLoading: true });
+    const { rerender } = render(<MemoryView />);
+
+    expect(document.querySelector('[data-visual="memory-empty"]')).toBeNull();
+    expect(document.querySelector('[data-visual="memory-loading"]')).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+    expect(mocks.getAgentMemory).not.toHaveBeenCalled();
+
+    session.useSession.mockReturnValue({ user: { id: 'user-1' }, isLoading: false });
+    rerender(<MemoryView />);
+
+    expect(document.querySelector('[data-visual="memory-empty"]')).toBeNull();
+    expect(await screen.findByText(FACT.text)).toBeInTheDocument();
+  });
 });
