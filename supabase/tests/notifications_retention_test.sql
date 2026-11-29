@@ -16,7 +16,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(17);
+select plan(19);
 
 -- --------------------------------------------------------------------------
 -- The routine pieces
@@ -94,28 +94,36 @@ values
   ('00000000-0000-0000-0000-00000000ab01', '00000000-0000-0000-0000-00000000ca01', 'one', 'daily'),
   ('00000000-0000-0000-0000-00000000ab02', '00000000-0000-0000-0000-00000000ca01', 'two', 'daily');
 
-insert into public.notifications (id, user_id, type, title, metadata, is_read, created_at)
+insert into public.notifications (id, user_id, type, title, metadata, is_read, created_at, reminder_day)
 values
   ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000ca03',
-   'link_clicked', 'old read', '{}', true, now() - interval '91 days'),
+   'link_clicked', 'old read', '{}', true, now() - interval '91 days', null),
   ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000ca03',
-   'link_clicked', 'fresh read', '{}', true, now() - interval '89 days'),
+   'link_clicked', 'fresh read', '{}', true, now() - interval '89 days', null),
   ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000ca03',
-   'habit_reminder', 'old unread', '{}', false, now() - interval '366 days'),
+   'habit_reminder', 'old unread', '{}', false, now() - interval '366 days', null),
   ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000ca03',
-   'habit_reminder', 'fresh unread', '{}', false, now() - interval '364 days'),
+   'habit_reminder', 'fresh unread', '{}', false, now() - interval '364 days', null),
   ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-00000000ca01',
    'habit_reminder', 'habit one', jsonb_build_object('habit_id', '00000000-0000-0000-0000-00000000ab01'),
-   false, now()),
+   false, now(), null),
   ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-00000000ca01',
    'recovery_nudge', 'habit one', jsonb_build_object('habit_id', '00000000-0000-0000-0000-00000000ab01'),
-   false, now()),
+   false, now(), null),
   ('00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-00000000ca01',
    'link_clicked', 'not a habit row', jsonb_build_object('habit_id', '00000000-0000-0000-0000-00000000ab01'),
-   false, now()),
+   false, now(), null),
   ('00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-00000000ca01',
    'habit_reminder', 'habit two', jsonb_build_object('habit_id', '00000000-0000-0000-0000-00000000ab02'),
-   false, now());
+   false, now(), null),
+  -- Fresh created_at, past Damascus day: only the machine-notice rule removes
+  -- these, and it does so whether or not the member ever read them.
+  ('00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-00000000ca03',
+   'habit_reminder', 'past-day unread', '{}', false, now(),
+   (now() at time zone 'Asia/Damascus')::date - 1),
+  ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000ca03',
+   'habit_reminder', 'today unread', '{}', false, now(),
+   (now() at time zone 'Asia/Damascus')::date);
 
 -- 150 unread rows for one account: more than the badge can distinguish.
 insert into public.notifications (user_id, type, title, created_at)
@@ -157,6 +165,20 @@ select is(
   (select count(*)::bigint from public.notifications where id = '00000000-0000-0000-0000-000000000004'),
   1::bigint,
   'an unread row inside 365 days stays'
+);
+
+-- A machine notice is not an inbox row: its day, not is_read or the inbox age,
+-- decides when the sweep may remove it.
+select is(
+  (select count(*)::bigint from public.notifications where id = '00000000-0000-0000-0000-000000000009'),
+  0::bigint,
+  'an unread habit reminder from a past Damascus day is swept'
+);
+
+select is(
+  (select count(*)::bigint from public.notifications where id = '00000000-0000-0000-0000-00000000000a'),
+  1::bigint,
+  'an unread habit reminder from today stays'
 );
 
 -- --------------------------------------------------------------------------

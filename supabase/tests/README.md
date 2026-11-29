@@ -36,7 +36,8 @@ test here.
 
 - The retention sweep is scheduled, declares a health expectation, has a `created_at` index,
   and drains every batch: read rows past 90 days and unread rows past 365 go, the fresh ones
-  stay.
+  stay. Machine notices are swept by their own day, not the inbox windows: an unread
+  `habit_reminder` whose Damascus day has passed goes, and one from today stays.
 - `notification_unread_count` is executable by `authenticated` and not by `anon`, returns the
   exact number below the cap, and stops at 100 for a 150-row backlog.
 - Tombstoning a habit removes its `habit_reminder` and `recovery_nudge` rows (but not other
@@ -279,6 +280,8 @@ cap; it seeds them with `session_replication_role = replica` and rolls the whole
   Damascus day does not.
 - The once-per-day dedupe reads the Damascus day: a second run in the same day sends nothing,
   and a reminder from the previous Damascus day does not suppress today's.
+- The dedupe is a unique index on the stored Damascus day: a second insert for the same
+  member, habit and day raises `23505` and leaves the first reminder in place (#2035).
 - `anon` cannot call either selection and `authenticated` cannot trigger the run.
 
 It asserts through `habit_reminder_is_due` / `habit_reminders_due` and
@@ -431,6 +434,12 @@ linked project inside a rolled-back transaction: `drop expression` left the tabl
 unchanged (25990) across 40,809 rows, the trigger wrote `vercel acme labs ...` for an overridden
 row, the eleven existing overrides were backfilled, and the partial trigram index survived. The
 pgTAP harness itself is unrun.
+
+The #2035 additions to `habit_reminders_damascus_test.sql` and
+`notifications_retention_test.sql` are unrun too (no Docker daemon on the writing machine). The
+unique index, the `on conflict` target and the sweep's day predicates were checked against the
+migration corpus and the drift/safety gates, but the new assertions in each file need
+`supabase test db` to confirm their `plan()` counts and SQL state.
 
 ## Worth adding next
 
