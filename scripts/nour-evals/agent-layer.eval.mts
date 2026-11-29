@@ -16,7 +16,10 @@ import {
 import { chatAgentTool } from '@/backend/services/chat/chat-agent-tools';
 import type { ChatAgentTool } from '@/backend/services/chat/chat-agent-tools';
 import type { ChatService } from '@/backend/services/chat/chat-service';
-import type { ChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
+import type {
+  AgentTurnRow,
+  ChatAgentRepository,
+} from '@/backend/repositories/chat/chat-agent-repository';
 import type { SkillTelemetryRepository } from '@/backend/repositories/chat/skill-telemetry-repository';
 import type { ChatAgentAllowance, ChatAgentEvent, ChatMessage } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
@@ -384,11 +387,21 @@ describe('نور agent-layer evals (real gateway, real turn assembly)', () => {
       async () => {
         const userMessage = testCase.messages.at(-1)?.content ?? '';
         const { service, rounds } = buildService(testCase.messages);
+        // The row is what the POST writes and what the worker claims. Driving
+        // the eval through it means the scored assembly is the shipped one, not
+        // the request-bound generator that no production route calls.
+        const turn: AgentTurnRow = {
+          id: 'eval-turn',
+          conversationId: 'eval-thread',
+          memberId: 'eval-user',
+          question: userMessage,
+          resumes: 1,
+        };
         const events: ChatAgentEvent[] = [];
         let error = '';
         let reply = '';
         try {
-          for await (const event of service.turn('eval-user', 'eval-thread', userMessage, {
+          for await (const event of service.executeTurn(turn, {
             supabase: {} as never,
             ip: '127.0.0.1',
           })) {

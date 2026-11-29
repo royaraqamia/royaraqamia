@@ -1133,14 +1133,18 @@ export class ChatAgentService {
   }
 
   /**
-   * The same answer, for a turn whose request is gone.
+   * The shipped turn executor: one row in, one answer out.
    *
-   * Nothing is taken twice: the member's message is already in the thread, and the
-   * allowance was reserved by the request that started the turn. The caller has
-   * claimed the row, and it acts as the member through a session this server
-   * minted for them — never a copy of the browser's (`docs/security.md`).
+   * This is the only assembly production runs. The POST only writes the row;
+   * the worker (`ChatTurnRunnerService`) and the cron fallback
+   * (`ChatAgentResumeService`) both claim it and call this method, as does the
+   * scored agent eval. Nothing is taken twice: the member's message is already
+   * in the thread, and the allowance was reserved by the request that started
+   * the turn. The caller has claimed the row, and it acts as the member through
+   * a session this server minted for them — never a copy of the browser's
+   * (`docs/security.md`).
    */
-  async *resume(
+  async *executeTurn(
     turn: AgentTurnRow,
     context: ChatAgentTurnContext
   ): AsyncGenerator<ChatAgentEvent, void, void> {

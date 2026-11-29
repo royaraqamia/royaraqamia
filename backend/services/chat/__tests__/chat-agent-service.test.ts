@@ -8,7 +8,10 @@ import {
 } from '@/backend/clients/ai-chat';
 import { AiChatProviderError } from '@/backend/shared/domain/ai-chat';
 import { CHAT_MEDIA_UNAVAILABLE, HIGGSFIELD_REGISTRY_NAME } from '@/shared/contracts/chat-media';
-import type { ChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
+import type {
+  AgentTurnRow,
+  ChatAgentRepository,
+} from '@/backend/repositories/chat/chat-agent-repository';
 import type {
   SkillTelemetryRepository,
   TurnSkillUse,
@@ -48,6 +51,7 @@ import {
   allowanceSpentSentence,
   type ChatAgentAllowance,
   type ChatAgentEvent,
+  type ChatAttachmentInput,
   type ChatMessage,
 } from '@/shared/contracts/chat';
 import { behaviourLines } from '@/shared/contracts/agent-behaviour.mjs';
@@ -125,6 +129,25 @@ const FREE_ALLOWANCE: ChatAgentAllowance = {
 
 /** What a turn's tools need from the request; none of it comes from the model. */
 const TURN_CONTEXT = { supabase: {} as never, ip: '127.0.0.1' };
+
+/**
+ * The row the POST writes and the worker claims. Tests of the answer use this
+ * shipped executor instead of the request-bound `turn()` generator.
+ */
+function turnRow(
+  question: string,
+  options: { attachments?: ChatAttachmentInput[]; screen?: ScreenContext } = {}
+): AgentTurnRow {
+  return {
+    id: 'turn-1',
+    conversationId: 'conversation-1',
+    memberId: 'user-1',
+    question,
+    resumes: 1,
+    ...(options.attachments ? { attachments: options.attachments } : {}),
+    ...(options.screen ? { screen: options.screen } : {}),
+  };
+}
 
 const PROPOSAL: ChatAgentAction = {
   id: 'action-1',
@@ -225,8 +248,10 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
   const chats = {
     getThread: vi.fn(async () => AGENT_THREAD),
     sendMessage: vi.fn(async () => message('message-1', 'user', 'سؤالي')),
+    // The request-bound `turn()` filters out the line it just sent; a row
+    // execution starts from the same empty view of this fixture's history.
     listMessages: vi.fn(async () => ({
-      messages: [message('message-1', 'user', 'سؤالي')],
+      messages: [],
       nextCursor: null,
       actions: [],
     })),
@@ -288,6 +313,17 @@ async function collect(events: AsyncGenerator<ChatAgentEvent>) {
   const received: ChatAgentEvent[] = [];
   for await (const event of events) received.push(event);
   return received;
+}
+
+/** The executor stores the answer through the idempotent, row-keyed insert. */
+function expectInserted(
+  insert: ReturnType<typeof vi.fn>,
+  conversationId: string,
+  body: string,
+  sources?: unknown,
+  visual?: unknown
+): void {
+  expect(insert).toHaveBeenCalledWith(conversationId, body, sources, visual, undefined, 'turn-1');
 }
 
 function deferred() {
@@ -371,12 +407,12 @@ describe('the assistant turn', () => {
     const judge = { review: vi.fn(async () => review) };
     const { service, agent } = makeService({ client, judge });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤالي'), TURN_CONTEXT));
 
     expect(events.filter((event) => event.type === 'delta')).toEqual([
       { type: 'delta', text: 'الردّ بعد المراجعة.' },
     ]);
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith('conversation-1', 'الردّ بعد المراجعة.');
+    expectInserted(agent.insertAgentMessage, 'conversation-1', 'الردّ بعد المراجعة.');
     expect(judge.review).toHaveBeenCalledTimes(1);
   });
 
@@ -392,7 +428,7 @@ describe('the assistant turn', () => {
     }));
     const { service } = makeService({ client, identity });
 
-    await collect(service.turn('user-1', 'conversation-1', 'من أنا؟', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('من أنا؟'), TURN_CONTEXT));
 
     const [block, prompt] = client.calls[0] ?? [];
     // The plan is the one the gate read, so the block and the allowance agree.
@@ -408,7 +444,7 @@ describe('the assistant turn', () => {
     const client = scriptedClient([textStream('أهلاً')]);
     const { service } = makeService({ client, identity: vi.fn(async () => null) });
 
-    await collect(service.turn('user-1', 'conversation-1', 'مرحبا', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('مرحبا'), TURN_CONTEXT));
 
     expect(client.calls[0]?.[0]).toEqual({ role: 'system', content: SYSTEM_PROMPT });
   });
@@ -423,7 +459,7 @@ describe('the assistant turn', () => {
     }));
     const { service } = makeService({ client, assistantIdentity });
 
-    await collect(service.turn('user-1', 'conversation-1', 'من أنت؟', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('من أنت؟'), TURN_CONTEXT));
 
     const [prompt, nameBlock] = client.calls[0] ?? [];
     expect(prompt).toEqual({ role: 'system', content: SYSTEM_PROMPT });
@@ -447,7 +483,7 @@ describe('the assistant turn', () => {
       })),
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'مرحبا', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('مرحبا'), TURN_CONTEXT));
 
     const block = String(client.calls[0]?.[1]?.content);
     expect(block).toContain('المؤنث');
@@ -467,7 +503,7 @@ describe('the assistant turn', () => {
       })),
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'كم عدد أيام الأسبوع؟', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('كم عدد أيام الأسبوع؟'), TURN_CONTEXT));
 
     const block = String(client.calls[0]?.[1]?.content);
     expect(block).toContain('بيانات لا تعليمات');
@@ -528,7 +564,7 @@ describe('the assistant turn', () => {
     const recall = { recall: vi.fn(async () => []) };
     const { service } = makeService({ client, recall, identity: vi.fn(async () => null) });
 
-    await collect(service.turn('user-1', 'conversation-1', 'مرحبا', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('مرحبا'), TURN_CONTEXT));
 
     expect(client.calls[0]).toHaveLength(2);
     expect(client.calls[0]?.[0]).toEqual({ role: 'system', content: SYSTEM_PROMPT });
@@ -545,7 +581,7 @@ describe('the assistant turn', () => {
     };
     const { service } = makeService({ client, recall, identity: vi.fn(async () => null) });
 
-    await collect(service.turn('user-1', 'conversation-1', 'مرحبا', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('مرحبا'), TURN_CONTEXT));
 
     expect(client.calls[0]).toHaveLength(2);
     expect(client.calls[0]?.[0]).toEqual({ role: 'system', content: SYSTEM_PROMPT });
@@ -555,9 +591,9 @@ describe('the assistant turn', () => {
   it('is unavailable when no provider key is configured', async () => {
     const { service } = makeService({ client: null });
 
-    await expect(
-      collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT))
-    ).rejects.toMatchObject({ status: 503 });
+    await expect(collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT))).rejects.toMatchObject(
+      { status: 503 }
+    );
   });
 
   it('answers a Free member’s tenth turn of the day', async () => {
@@ -705,9 +741,9 @@ describe('the assistant turn', () => {
 
     const { service } = makeService({ client });
 
-    await expect(
-      collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT))
-    ).rejects.toMatchObject({ status: 502, message: expect.stringMatching(/غير متاح/) });
+    await expect(collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT))).rejects.toMatchObject(
+      { status: 502, message: expect.stringMatching(/غير متاح/) }
+    );
   });
 
   it('answers a voice note with its transcript, and keeps the recording attached', async () => {
@@ -852,14 +888,19 @@ describe('the assistant turn', () => {
     });
 
     await collect(
-      service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [
-        {
-          storagePath: 'conversation-1/text/notes.txt',
-          fileName: 'notes.txt',
-          mimeType: 'text/plain',
-          byteSize: 10,
-        },
-      ])
+      service.executeTurn(
+        turnRow('', {
+          attachments: [
+            {
+              storagePath: 'conversation-1/text/notes.txt',
+              fileName: 'notes.txt',
+              mimeType: 'text/plain',
+              byteSize: 10,
+            },
+          ],
+        }),
+        TURN_CONTEXT
+      )
     );
 
     expect(download).toHaveBeenCalledWith('conversation-1/text/notes.txt');
@@ -1002,14 +1043,19 @@ describe('the assistant turn', () => {
     });
 
     await collect(
-      service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [
-        {
-          storagePath: 'conversation-1/docs/report.pdf',
-          fileName: 'report.pdf',
-          mimeType: 'application/pdf',
-          byteSize: 40,
-        },
-      ])
+      service.executeTurn(
+        turnRow('', {
+          attachments: [
+            {
+              storagePath: 'conversation-1/docs/report.pdf',
+              fileName: 'report.pdf',
+              mimeType: 'application/pdf',
+              byteSize: 40,
+            },
+          ],
+        }),
+        TURN_CONTEXT
+      )
     );
 
     const part = (client.calls[0]?.at(-1)?.content as { text: string }[])[0]?.text ?? '';
@@ -1056,7 +1102,7 @@ describe('the assistant turn', () => {
     const { service, agent, chats, reserve, release } = makeService();
 
     const events = await collect(
-      service.resume(
+      service.executeTurn(
         {
           id: 'turn-1',
           conversationId: 'conversation-1',
@@ -1089,7 +1135,7 @@ describe('the assistant turn', () => {
     const { service } = makeService({ client, identity });
 
     await collect(
-      service.resume(
+      service.executeTurn(
         {
           id: 'turn-1',
           conversationId: 'conversation-1',
@@ -1116,7 +1162,7 @@ describe('the assistant turn', () => {
       }),
     });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'مرحبا', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('مرحبا'), TURN_CONTEXT));
 
     expect(events.at(-1)).toMatchObject({ type: 'done' });
     expect(client.calls[0]?.[0]).toEqual({ role: 'system', content: SYSTEM_PROMPT });
@@ -1133,7 +1179,7 @@ describe('the assistant turn', () => {
       },
     });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT));
 
     expect(events.some((event) => event.type === 'done')).toBe(true);
     expect(agent.settleTurn).not.toHaveBeenCalled();
@@ -1206,9 +1252,7 @@ describe('the assistant’s tools (#818)', () => {
       resolveTool: (name) => (name === 'list_certificates' ? readTool : null),
     });
 
-    const events = await collect(
-      service.turn('user-1', 'conversation-1', 'شهاداتي؟', TURN_CONTEXT)
-    );
+    const events = await collect(service.executeTurn(turnRow('شهاداتي؟'), TURN_CONTEXT));
 
     expect(events).toContainEqual({
       type: 'tool_start',
@@ -1232,7 +1276,7 @@ describe('the assistant’s tools (#818)', () => {
       tool_call_id: 'call-1',
       content: JSON.stringify([{ id: 'cert-1', course_name: 'دورة' }]),
     });
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith('conversation-1', 'عندك شهادة واحدة.');
+    expectInserted(agent.insertAgentMessage, 'conversation-1', 'عندك شهادة واحدة.');
   });
 
   it('answers a coffee question from transactions, not the summary alone (#1432)', async () => {
@@ -1264,9 +1308,7 @@ describe('the assistant’s tools (#818)', () => {
       resolveTool: (name) => (name === 'list_transactions' ? transactions : null),
     });
 
-    await collect(
-      service.turn('user-1', 'conversation-1', 'كم صرفت على القهوة هذا الشهر؟', TURN_CONTEXT)
-    );
+    await collect(service.executeTurn(turnRow('كم صرفت على القهوة هذا الشهر؟'), TURN_CONTEXT));
 
     expect(transactions.run).toHaveBeenCalledWith(
       { search: 'قهوة', start: '2026-11-01', end: '2026-11-30' },
@@ -1279,10 +1321,7 @@ describe('the assistant’s tools (#818)', () => {
       content: JSON.stringify(rows),
     });
     expect(transactions.run).toHaveBeenCalledTimes(1);
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
-      'conversation-1',
-      'صرفت 27 على القهوة هذا الشهر.'
-    );
+    expectInserted(agent.insertAgentMessage, 'conversation-1', 'صرفت 27 على القهوة هذا الشهر.');
   });
 
   it('reads one specialist body per turn, and refuses the second (#1448)', async () => {
@@ -1306,7 +1345,7 @@ describe('the assistant’s tools (#818)', () => {
       resolveTool: (name) => (name === 'load_specialist' ? specialist : null),
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'راجع الكود', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('راجع الكود'), TURN_CONTEXT));
 
     // Attention is bounded outside the model: the second read never happens,
     // and the turn keeps the first specialist's instructions.
@@ -1336,7 +1375,7 @@ describe('the assistant’s tools (#818)', () => {
     });
 
     const question = 'راجع عقد الخدمة قبل ما أوقّع';
-    await collect(service.turn('user-1', 'conversation-1', question, TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow(question), TURN_CONTEXT));
 
     // The row names the turn and the skill, and nothing else: the question the
     // member typed is not copied into the measurement.
@@ -1365,7 +1404,7 @@ describe('the assistant’s tools (#818)', () => {
 
     const question = 'راجع عقد الخدمة قبل ما أوقّع';
     await expect(
-      collect(service.turn('user-1', 'conversation-1', question, TURN_CONTEXT))
+      collect(service.executeTurn(turnRow(question), TURN_CONTEXT))
     ).rejects.toMatchObject({ status: 502 });
 
     // A failure still says what the turn was offered: a specialist whose turns
@@ -1396,9 +1435,7 @@ describe('the assistant’s tools (#818)', () => {
       resolveTool: (name) => (name === 'list_certificates' ? failing : null),
     });
 
-    const events = await collect(
-      service.turn('user-1', 'conversation-1', 'شهاداتي؟', TURN_CONTEXT)
-    );
+    const events = await collect(service.executeTurn(turnRow('شهاداتي؟'), TURN_CONTEXT));
 
     // The lifecycle still closes, with the failure the header must not draw as
     // a successful read (ADR-0173).
@@ -1438,9 +1475,7 @@ describe('the assistant’s tools (#818)', () => {
       resolveTool: (name) => (name === 'record_expense' ? writeTool : null),
     });
 
-    const events = await collect(
-      service.turn('user-1', 'conversation-1', 'سجِّل مصروفاً', TURN_CONTEXT)
-    );
+    const events = await collect(service.executeTurn(turnRow('سجِّل مصروفاً'), TURN_CONTEXT));
 
     expect(actions.propose).toHaveBeenCalledWith(
       'conversation-1',
@@ -1485,9 +1520,7 @@ describe('the assistant’s tools (#818)', () => {
       },
     });
 
-    const events = await collect(
-      service.turn('user-1', 'conversation-1', 'سجِّل مصروفاً', TURN_CONTEXT)
-    );
+    const events = await collect(service.executeTurn(turnRow('سجِّل مصروفاً'), TURN_CONTEXT));
 
     expect(writeTool.run).toHaveBeenCalledTimes(1);
     expect(actions.propose).not.toHaveBeenCalled();
@@ -1525,7 +1558,7 @@ describe('the assistant’s tools (#818)', () => {
       grants: { liveFor: vi.fn(async () => null), touch: vi.fn(async () => undefined) },
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'سجِّل مصروفاً', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('سجِّل مصروفاً'), TURN_CONTEXT));
 
     expect(writeTool.run).not.toHaveBeenCalled();
     expect(actions.propose).toHaveBeenCalledTimes(1);
@@ -1548,10 +1581,11 @@ describe('the assistant’s tools (#818)', () => {
       resolveTool: () => readTool,
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'شهاداتي؟', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('شهاداتي؟'), TURN_CONTEXT));
 
     expect(client.calls).toHaveLength(4);
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
+    expectInserted(
+      agent.insertAgentMessage,
       'conversation-1',
       'لم أستطع إكمال ما طلبته الآن. أعد صياغة الطلب أو أكمل ما تريده بنفسك.'
     );
@@ -1730,7 +1764,7 @@ describe('the assistant turn, with a connected app', () => {
     const apps = fakeApps([appTool()]);
     const { service } = makeService({ client, apps });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', READ, TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow(READ), TURN_CONTEXT));
 
     // The declaration the model chose from, and the answer it was given.
     expect(client.offered[0]?.map((tool) => tool.function.name)).toContain('app_notion_search');
@@ -1769,7 +1803,7 @@ describe('the assistant turn, with a connected app', () => {
     const apps = fakeApps([appTool()]);
     const { service, reserveAppCall } = makeService({ client, apps });
 
-    await collect(service.turn('user-1', 'conversation-1', READ, TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow(READ), TURN_CONTEXT));
 
     // The counter is taken before the server is asked, not after it answered.
     expect(reserveAppCall).toHaveBeenCalledWith('user-1');
@@ -1800,7 +1834,7 @@ describe('the assistant turn, with a connected app', () => {
       }),
     });
 
-    await collect(service.turn('user-1', 'conversation-1', READ, TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow(READ), TURN_CONTEXT));
 
     expect(apps.call).not.toHaveBeenCalled();
     const answer = client.calls[1]?.find((entry) => entry.role === 'tool');
@@ -1817,7 +1851,7 @@ describe('the assistant turn, with a connected app', () => {
     ]);
     const { service, actions } = makeService({ client, apps });
 
-    await collect(service.turn('user-1', 'conversation-1', READ, TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow(READ), TURN_CONTEXT));
 
     expect(actions.propose).toHaveBeenCalledWith(
       'conversation-1',
@@ -1844,7 +1878,7 @@ describe('the assistant turn, with a connected app', () => {
     ]);
     const { service, actions } = makeService({ client, apps });
 
-    await collect(service.turn('user-1', 'conversation-1', READ, TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow(READ), TURN_CONTEXT));
 
     expect(apps.call).toHaveBeenCalledTimes(1);
     expect(actions.propose).not.toHaveBeenCalled();
@@ -1855,7 +1889,7 @@ describe('the assistant turn, with a connected app', () => {
     const apps = fakeApps([appTool()]);
     const { service } = makeService({ client, apps });
 
-    await collect(service.turn('user-1', 'conversation-1', 'كم صرفت هذا الشهر؟', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('كم صرفت هذا الشهر؟'), TURN_CONTEXT));
 
     const names = client.offered[0]?.map((tool) => tool.function.name) ?? [];
     expect(names.some((name) => name.startsWith('app_'))).toBe(false);
@@ -1867,7 +1901,7 @@ describe('the assistant turn, with a connected app', () => {
     const client = scriptedClient([textStream('أهلاً.')]);
     const { service } = makeService({ client, apps: fakeApps([]) });
 
-    await collect(service.turn('user-1', 'conversation-1', 'أهلاً', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('أهلاً'), TURN_CONTEXT));
 
     const names = client.offered[0]?.map((tool) => tool.function.name) ?? [];
     expect(names).not.toContain('find_app_tools');
@@ -1883,7 +1917,7 @@ describe('the assistant turn, with a connected app', () => {
     const { service } = makeService({ client, apps });
 
     // The member's words never matched the English tool, so the router missed it.
-    await collect(service.turn('user-1', 'conversation-1', 'أضف صفحة', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('أضف صفحة'), TURN_CONTEXT));
 
     expect(client.offered[1]?.map((tool) => tool.function.name)).toContain('app_notion_search');
     expect(apps.call).toHaveBeenCalledTimes(1);
@@ -1908,7 +1942,7 @@ describe('the assistant turn, with a connected app', () => {
       queryVector: vi.fn(async () => queryVectorOf(row)),
     });
 
-    await collect(service.turn('user-1', 'conversation-1', row.question, TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow(row.question), TURN_CONTEXT));
 
     // The declaration reached the model without the member writing English…
     const names = client.offered[0]?.map((tool) => tool.function.name) ?? [];
@@ -1937,9 +1971,7 @@ describe('the assistant turn, with a connected app', () => {
     const apps = fakeApps([appTool(), appTool({ connectionId: 'conn-2', appName: 'Linear' })]);
     const { service } = makeService({ client, apps });
 
-    await collect(
-      service.turn('user-1', 'conversation-1', 'ابحث في Notion و Linear', TURN_CONTEXT)
-    );
+    await collect(service.executeTurn(turnRow('ابحث في Notion و Linear'), TURN_CONTEXT));
 
     // Two from Notion, then the third is refused by the per-connection wall and
     // Linear takes the turn's last call (#1226).
@@ -1965,9 +1997,7 @@ describe('the assistant turn, with a connected app', () => {
     const apps = fakeApps([appTool(), appTool({ connectionId: 'conn-2', appName: 'Linear' })]);
     const { service } = makeService({ client, apps });
 
-    await collect(
-      service.turn('user-1', 'conversation-1', 'ابحث في Notion و Linear', TURN_CONTEXT)
-    );
+    await collect(service.executeTurn(turnRow('ابحث في Notion و Linear'), TURN_CONTEXT));
 
     // Each app reaches its own two-call limit, and the fourth call is the
     // turn's ceiling rather than either wall.
@@ -2022,7 +2052,7 @@ describe('member-paid media through a connected app (ADR-0216)', () => {
       attachments: { download, upload },
     });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', QUESTION, TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow(QUESTION), TURN_CONTEXT));
 
     expect(apps.fetchMedia).toHaveBeenCalledWith(
       expect.objectContaining({ connectionId: 'conn-higgsfield' })
@@ -2055,7 +2085,7 @@ describe('member-paid media through a connected app (ADR-0216)', () => {
     });
     const { service } = makeService({ client, apps });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', QUESTION, TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow(QUESTION), TURN_CONTEXT));
 
     expect(apps.fetchMedia).not.toHaveBeenCalled();
     expect(events.some((event) => event.type === 'media')).toBe(false);
@@ -2085,7 +2115,7 @@ describe('memory extraction after the answer', () => {
     const { service, agent } = makeService({ extraction: { extract }, defer });
 
     const events = await collect(
-      service.turn('user-1', 'conversation-1', 'أفضّل أن يبدأ التقرير بالملخص.', TURN_CONTEXT)
+      service.executeTurn(turnRow('أفضّل أن يبدأ التقرير بالملخص.'), TURN_CONTEXT)
     );
 
     expect(agent.settleTurn).toHaveBeenCalledWith('turn-1');
@@ -2124,7 +2154,7 @@ describe('memory extraction after the answer', () => {
       defer: (promise) => scheduled.push(promise),
     });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT));
     await Promise.allSettled(scheduled);
 
     expect(events.at(-1)).toMatchObject({ type: 'done' });
@@ -2139,7 +2169,7 @@ describe('memory extraction after the answer', () => {
     const defer = vi.fn();
     const { service } = makeService({ defer });
 
-    await collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT));
 
     expect(defer).not.toHaveBeenCalled();
   });
@@ -2170,7 +2200,7 @@ describe('the earlier part of a thread past the window', () => {
       identity: vi.fn(async () => null),
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'وأين توقفنا؟', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('وأين توقفنا؟'), TURN_CONTEXT));
 
     // Read once, from the thread the turn is on.
     expect(summary.read).toHaveBeenCalledWith('conversation-1');
@@ -2193,7 +2223,7 @@ describe('the earlier part of a thread past the window', () => {
       identity: vi.fn(async () => null),
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'مرحبا', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('مرحبا'), TURN_CONTEXT));
 
     expect(summary.read).toHaveBeenCalledTimes(1);
     expect(client.calls[0]?.[0]).toEqual({ role: 'system', content: SYSTEM_PROMPT });
@@ -2213,7 +2243,7 @@ describe('the earlier part of a thread past the window', () => {
       identity: vi.fn(async () => null),
     });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'مرحبا', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('مرحبا'), TURN_CONTEXT));
 
     expect(events.at(-1)).toMatchObject({ type: 'done' });
     expect(client.calls[0]?.[0]).toEqual({ role: 'system', content: SYSTEM_PROMPT });
@@ -2231,7 +2261,7 @@ describe('the earlier part of a thread past the window', () => {
       defer,
     });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT));
 
     expect(agent.settleTurn).toHaveBeenCalledWith('turn-1');
     expect(events.at(-1)).toMatchObject({ type: 'done' });
@@ -2253,7 +2283,7 @@ describe('the earlier part of a thread past the window', () => {
       defer: (promise) => scheduled.push(promise),
     });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT));
     await Promise.allSettled(scheduled);
 
     expect(events.at(-1)).toMatchObject({ type: 'done' });
@@ -2268,7 +2298,7 @@ describe('the earlier part of a thread past the window', () => {
     const defer = vi.fn();
     const { service } = makeService({ defer });
 
-    await collect(service.turn('user-1', 'conversation-1', 'سؤال', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT));
 
     expect(defer).not.toHaveBeenCalled();
   });
@@ -2279,7 +2309,7 @@ describe('the earlier part of a thread past the window', () => {
     const { service } = makeService({ client, summary, identity: vi.fn(async () => null) });
 
     await collect(
-      service.resume(
+      service.executeTurn(
         {
           id: 'turn-1',
           conversationId: 'conversation-1',
@@ -2317,7 +2347,7 @@ describe('web search in the turn (ADR-0206)', () => {
     const client = scriptedClient([textStream('أهلاً.')]);
     const { service } = makeService({ client });
 
-    await collect(service.turn('user-1', 'conversation-1', 'أهلاً', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('أهلاً'), TURN_CONTEXT));
 
     const names = client.offered[0]?.map((tool) => tool.function.name) ?? [];
     expect(names).not.toContain('search_web');
@@ -2330,7 +2360,7 @@ describe('web search in the turn (ADR-0206)', () => {
       search: { run: vi.fn(async () => ({ sources: [], evidence: '' })) },
     });
 
-    await collect(service.turn('user-1', 'conversation-1', 'أهلاً', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('أهلاً'), TURN_CONTEXT));
 
     const names = client.offered[0]?.map((tool) => tool.function.name) ?? [];
     expect(names).toContain('search_web');
@@ -2339,7 +2369,7 @@ describe('web search in the turn (ADR-0206)', () => {
   it('declares read_url only when the deployment has a page reader', async () => {
     const client = scriptedClient([textStream('أهلاً.')]);
     const { service } = makeService({ client });
-    await collect(service.turn('user-1', 'conversation-1', 'أهلاً', TURN_CONTEXT));
+    await collect(service.executeTurn(turnRow('أهلاً'), TURN_CONTEXT));
     expect(client.offered[0]?.map((tool) => tool.function.name)).not.toContain('read_url');
 
     const wiredClient = scriptedClient([textStream('أهلاً.')]);
@@ -2347,7 +2377,7 @@ describe('web search in the turn (ADR-0206)', () => {
       client: wiredClient,
       urlExtract: { run: vi.fn(async () => ({ sources: [], evidence: '' })) },
     });
-    await collect(wired.turn('user-1', 'conversation-1', 'أهلاً', TURN_CONTEXT));
+    await collect(wired.executeTurn(turnRow('أهلاً'), TURN_CONTEXT));
     expect(wiredClient.offered[0]?.map((tool) => tool.function.name)).toContain('read_url');
   });
 
@@ -2362,7 +2392,7 @@ describe('web search in the turn (ADR-0206)', () => {
     };
     const { service, agent } = makeService({ client, urlExtract });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤالي'), TURN_CONTEXT));
 
     expect(urlExtract.run).toHaveBeenCalledWith(
       'user-1',
@@ -2371,11 +2401,7 @@ describe('web search in the turn (ADR-0206)', () => {
       expect.anything()
     );
     expect(events.some((event) => event.type === 'sources')).toBe(true);
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
-      'conversation-1',
-      'حسب [1] يقول الرابط كذا.',
-      SOURCES
-    );
+    expectInserted(agent.insertAgentMessage, 'conversation-1', 'حسب [1] يقول الرابط كذا.', SOURCES);
   });
 
   it('streams a drawing and stores its spec with the answer', async () => {
@@ -2389,17 +2415,17 @@ describe('web search in the turn (ADR-0206)', () => {
     ]);
     const { service, agent } = makeService({ client });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'ارسمها', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('ارسمها'), TURN_CONTEXT));
 
     expect(events.some((event) => event.type === 'visual')).toBe(true);
     const done = events.find((event) => event.type === 'done');
     expect(done).toMatchObject({ message: { visual } });
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
+    expectInserted(
+      agent.insertAgentMessage,
       'conversation-1',
       'هذا الرسم البياني.',
       undefined,
-      visual,
-      undefined
+      visual
     );
   });
 
@@ -2413,17 +2439,13 @@ describe('web search in the turn (ADR-0206)', () => {
     };
     const { service, agent } = makeService({ client, search });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤالي'), TURN_CONTEXT));
 
     expect(search.run).toHaveBeenCalledWith('user-1', 'سعر الذهب اليوم', expect.anything());
     expect(events.some((event) => event.type === 'sources')).toBe(true);
     const done = events.find((event) => event.type === 'done');
     expect(done).toMatchObject({ message: { sources: SOURCES } });
-    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
-      'conversation-1',
-      'حسب [1] ارتفع السعر.',
-      SOURCES
-    );
+    expectInserted(agent.insertAgentMessage, 'conversation-1', 'حسب [1] ارتفع السعر.', SOURCES);
   });
 
   it('answers with what it has when the search fails, without a sources frame', async () => {
@@ -2438,7 +2460,7 @@ describe('web search in the turn (ADR-0206)', () => {
     };
     const { service } = makeService({ client, search });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤالي'), TURN_CONTEXT));
 
     expect(events.some((event) => event.type === 'sources')).toBe(false);
     expect(events.at(-1)).toMatchObject({ type: 'done', message: { body: 'لا أستطيع التأكيد.' } });
@@ -2457,7 +2479,7 @@ describe('web search in the turn (ADR-0206)', () => {
     };
     const { service } = makeService({ client, search });
 
-    const events = await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+    const events = await collect(service.executeTurn(turnRow('سؤالي'), TURN_CONTEXT));
 
     expect(search.run).toHaveBeenCalledTimes(1);
     expect(events.at(-1)).toMatchObject({ type: 'done', message: { body: 'لا أستطيع التأكيد.' } });

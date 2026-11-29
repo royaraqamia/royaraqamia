@@ -27,7 +27,7 @@ function makeService(
   overrides: {
     claim?: () => Promise<AgentTurnRow | null>;
     openSession?: () => Promise<AgentTurnSession | null>;
-    resume?: (turn: AgentTurnRow, context: unknown) => AsyncGenerator<unknown>;
+    executeTurn?: (turn: AgentTurnRow, context: unknown) => AsyncGenerator<unknown>;
   } = {}
 ) {
   const turns = {
@@ -36,55 +36,55 @@ function makeService(
   } satisfies Pick<ChatAgentRepository, 'dueTurns' | 'claimTurn'>;
 
   const openSession = vi.fn(overrides.openSession ?? (async () => session()));
-  const resume = vi.fn(overrides.resume ?? async function* () {});
+  const executeTurn = vi.fn(overrides.executeTurn ?? async function* () {});
   const service = new ChatAgentResumeService({
     turns,
     openSession,
-    service: () => ({ resume }) as unknown as ChatAgentService,
+    service: () => ({ executeTurn }) as unknown as ChatAgentService,
   });
 
-  return { service, turns, openSession, resume };
+  return { service, turns, openSession, executeTurn };
 }
 
 describe('resuming an abandoned turn (ADR-0125)', () => {
   it('claims the row, answers as the member, and gives the session back', async () => {
     const held = session();
-    const { service, resume } = makeService({
+    const { service, executeTurn } = makeService({
       openSession: async () => held,
     });
 
     const result = await service.run(1);
 
     expect(result).toMatchObject({ due: 1, resumed: 1, skipped: 0 });
-    expect(resume).toHaveBeenCalledTimes(1);
-    expect(resume.mock.calls[0]?.[0]).toBe(TURN);
+    expect(executeTurn).toHaveBeenCalledTimes(1);
+    expect(executeTurn.mock.calls[0]?.[0]).toBe(TURN);
     expect(held.release).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing when another worker holds the lease', async () => {
-    const { service, resume, openSession } = makeService({ claim: async () => null });
+    const { service, executeTurn, openSession } = makeService({ claim: async () => null });
 
     const result = await service.run(1);
 
     expect(result).toMatchObject({ due: 1, resumed: 0, skipped: 1 });
     expect(openSession).not.toHaveBeenCalled();
-    expect(resume).not.toHaveBeenCalled();
+    expect(executeTurn).not.toHaveBeenCalled();
   });
 
   it('leaves the row running when a session cannot be minted, so the wake retries', async () => {
-    const { service, resume } = makeService({ openSession: async () => null });
+    const { service, executeTurn } = makeService({ openSession: async () => null });
 
     const result = await service.run(1);
 
     expect(result).toMatchObject({ due: 1, resumed: 0, skipped: 1 });
-    expect(resume).not.toHaveBeenCalled();
+    expect(executeTurn).not.toHaveBeenCalled();
   });
 
   it('gives the session back even when the answer throws', async () => {
     const held = session();
     const { service } = makeService({
       openSession: async () => held,
-      resume: async function* () {
+      executeTurn: async function* () {
         yield* [];
         throw new Error('provider down');
       },

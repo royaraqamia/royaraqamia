@@ -83,7 +83,7 @@ export class ChatAgentResumeService {
 
   private async answer(turn: AgentTurnRow, session: AgentTurnSession): Promise<void> {
     const service = this.deps.service(session.supabase);
-    for await (const _event of service.resume(turn, {
+    for await (const _event of service.executeTurn(turn, {
       supabase: session.supabase,
       ip: WORKER_IP,
     })) {

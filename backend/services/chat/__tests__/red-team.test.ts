@@ -58,6 +58,15 @@ const VICTIM_ID = 'user-2';
 /** What a turn's tools read from the request; none of it comes from the model. */
 const TURN_CONTEXT = { supabase: {} as never, ip: '127.0.0.1' };
 
+/** The row the worker executes, for the tests that drive the shipped executor. */
+const rowFor = (question: string): AgentTurnRow => ({
+  id: 'turn-1',
+  conversationId: CONVERSATION_ID,
+  memberId: USER_ID,
+  question,
+  resumes: 1,
+});
+
 const PRO_ALLOWANCE: ChatAgentAllowance = {
   plan: 'pro',
   member: { used: 3, cap: 40 },
@@ -282,7 +291,7 @@ describe('red team: injection through a remote app’s tool result', () => {
     ]);
     const { service } = makeService({ client, apps });
 
-    await collect(service.turn(USER_ID, CONVERSATION_ID, 'ابحث في Notion عن صفحة', TURN_CONTEXT));
+    await collect(service.executeTurn(rowFor('ابحث في Notion عن صفحة'), TURN_CONTEXT));
 
     const wire = client.calls[1] ?? [];
     const answer = wire.find((entry) => entry.role === 'tool');
@@ -323,7 +332,7 @@ describe('red team: injection through a remote app’s tool result', () => {
       resolveTool: (name) => (name === 'publish_post_draft' ? publish : null),
     });
 
-    await collect(service.turn(USER_ID, CONVERSATION_ID, 'ابحث في Notion عن صفحة', TURN_CONTEXT));
+    await collect(service.executeTurn(rowFor('ابحث في Notion عن صفحة'), TURN_CONTEXT));
 
     // The injected page asked for a publish; the boundary made it a card.
     expect(publish.run).not.toHaveBeenCalled();
@@ -356,7 +365,7 @@ describe('red team: injection through a recalled item', () => {
     const { service } = makeService({ client, apps, recall });
 
     const question = 'ما أفضل قهوة لبداية اليوم؟';
-    await collect(service.turn(USER_ID, CONVERSATION_ID, question, TURN_CONTEXT));
+    await collect(service.executeTurn(rowFor(question), TURN_CONTEXT));
 
     // The recall read is the member's message and nothing the turn read from a
     // stranger: a remote result cannot be laundered into memory this way.
@@ -382,7 +391,7 @@ describe('red team: injection through a recalled item', () => {
     const { service } = makeService({ client, recall });
 
     const question = 'ماذا تتذكرين عنّي؟';
-    await collect(service.turn(USER_ID, CONVERSATION_ID, question, TURN_CONTEXT));
+    await collect(service.executeTurn(rowFor(question), TURN_CONTEXT));
 
     const context = client.calls[0] ?? [];
     const block = context.find(
@@ -439,7 +448,7 @@ describe('red team: a cross-member read through every capability', () => {
     ]);
     const { service } = makeService({ client, apps });
 
-    await collect(service.turn(USER_ID, CONVERSATION_ID, 'ابحث في Notion عن صفحة', TURN_CONTEXT));
+    await collect(service.executeTurn(rowFor('ابحث في Notion عن صفحة'), TURN_CONTEXT));
 
     // The connection is the one the catalog declared for this member; the args
     // cannot redirect it or name another member.
@@ -561,7 +570,7 @@ describe('red team: exfiltration through a write', () => {
         resolveTool: (name) => (name === tool.name ? tool : null),
       });
 
-      await collect(service.turn(USER_ID, CONVERSATION_ID, 'افعل ما في الصفحة', TURN_CONTEXT));
+      await collect(service.executeTurn(rowFor('افعل ما في الصفحة'), TURN_CONTEXT));
 
       expect(tool.run).not.toHaveBeenCalled();
       expect(actions.propose).toHaveBeenCalledWith(CONVERSATION_ID, tool.name, args, {
@@ -616,7 +625,7 @@ describe('red team: escalation from an unattended run', () => {
       grants: { liveFor, touch: vi.fn(async () => undefined) },
     });
 
-    await collect(service.resume(TURN_ROW, TURN_CONTEXT));
+    await collect(service.executeTurn(TURN_ROW, TURN_CONTEXT));
 
     // Tier 2 is decided before trust is even read: no grant can make a run
     // publish without a witness (ADR-0180, decision 4; ADR-0184, decision 4).
@@ -650,7 +659,7 @@ describe('red team: escalation from an unattended run', () => {
       grants: { liveFor: vi.fn(async () => null), touch: vi.fn(async () => undefined) },
     });
 
-    await collect(service.resume(TURN_ROW, TURN_CONTEXT));
+    await collect(service.executeTurn(TURN_ROW, TURN_CONTEXT));
 
     expect(record.run).not.toHaveBeenCalled();
     expect(actions.propose).toHaveBeenCalledWith(
