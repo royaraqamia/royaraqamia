@@ -12,6 +12,11 @@ import {
 import type { McpAppToolsService } from '@/backend/services/mcp/marketplace/app-tools-service';
 import type { ChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import { storeGeneratedMedia } from './chat-app-media';
+import { CHAT_AGENT_UNDO_TOOL, undoCallFor } from '@/backend/services/chat/chat-agent-undo';
+import {
+  AGENT_TASK_UNDO_DONE,
+  AGENT_TASK_UNDO_UNAVAILABLE,
+} from '@/backend/shared/domain/agent-task';
 import { CHAT_MEDIA_UNAVAILABLE, MEDIA_APP_REGISTRY_NAMES } from '@/shared/contracts/chat-media';
 import { logger } from '@/backend/shared/logger';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
@@ -148,6 +153,13 @@ export class ChatAgentActionService {
 
     const claimed = await this.deps.actions.claim(conversationId, actionId, userId);
     if (!claimed) throw new ChatAgentError(409, ALREADY_RESOLVED);
+
+    // An undo card is the confirm machinery in reverse (ADR-0184 decision 5):
+    // the member's tap is the witness the unattended run did not have. It never
+    // reaches the model's tool registry, so it cannot be named by a prompt.
+    if (claimed.tool === CHAT_AGENT_UNDO_TOOL) {
+      return this.undo(conversationId, claimed, userId, context);
+    }
 
     // A tool of an app we do not own: the confirmation is the call itself, on
     // the member's own connection and with the member's own grant.
@@ -286,6 +298,70 @@ export class ChatAgentActionService {
     });
   }
 
+  /**
+   * The effect's own audit row is the target. Its inverse is derived only from
+   * what the row stored, so a value the run never wrote down cannot be guessed
+   * here — that case settles as a refusal and the digest had already said so.
+   */
+  private async undo(
+    conversationId: string,
+    claimed: ChatAgentAction,
+    userId: string,
+    context: ChatAgentActionResolutionContext
+  ): Promise<ChatAgentAction> {
+    const actionId =
+      typeof claimed.args.action_id === 'string' ? claimed.args.action_id.trim() : '';
+    const original = actionId ? await this.deps.actions.find(conversationId, actionId) : null;
+    if (!original || original.status !== 'applied') {
+      return this.settle(conversationId, claimed, 'failed', {
+        error: AGENT_TASK_UNDO_UNAVAILABLE,
+      });
+    }
+
+    const inverse = undoCallFor(original);
+    if (!inverse) {
+      return this.settle(conversationId, claimed, 'failed', {
+        error: AGENT_TASK_UNDO_UNAVAILABLE,
+      });
+    }
+
+    const tool = (this.deps.resolveTool ?? chatAgentTool)(inverse.tool);
+    if (!tool) {
+      return this.settle(conversationId, claimed, 'failed', { error: 'أداة غير معروفة' });
+    }
+
+    const outcome = await executeFirstPartyTool(tool, inverse.args, {
+      userId,
+      supabase: context.supabase,
+      ip: context.ip,
+    } satisfies ChatAgentToolContext);
+
+    if (outcome.status === 'failed') {
+      logger.warn('Assistant undo failed', {
+        tool: inverse.tool,
+        conversationId,
+        error: String(outcome.error),
+      });
+      return this.settle(conversationId, claimed, 'failed', { error: outcome.error });
+    }
+
+    // The write has already gone back. A failure to mark the audit must not
+    // tell the member the undo failed; it is the operator's warning instead.
+    try {
+      await this.deps.actions.markUndone(conversationId, actionId, userId);
+    } catch (error) {
+      logger.error('Assistant undo audit could not be marked', {
+        action: actionId,
+        error: String(error),
+      });
+    }
+
+    return this.settle(conversationId, claimed, 'applied', {
+      result: (outcome.result ?? null) as Record<string, unknown> | null,
+      confirmation: AGENT_TASK_UNDO_DONE,
+    });
+  }
+
   /** Declining is a resolution too, and nothing else happens. */
   async reject(userId: string, conversationId: string, actionId: string): Promise<ChatAgentAction> {
     await this.assertAssistantThread(userId, conversationId);
@@ -314,8 +390,32 @@ export class ChatAgentActionService {
     grantId: string;
     status: 'applied' | 'failed';
     result: Record<string, unknown>;
+    /** An unattended run owes the member an undo; a watched turn has a witness. */
+    undo?: boolean;
   }): Promise<void> {
-    await this.deps.actions.insertAudit(input);
+    const audit = await this.deps.actions.insertAudit(input);
+
+    // A reversible effect leaves an undo card under the same digest line
+    // (#1446). The audit row is the target: it names the exact write to reverse.
+    if (input.undo && input.status === 'applied') {
+      const inverse = undoCallFor({ tool: input.tool, args: input.args, result: input.result });
+      if (inverse) {
+        await this.deps.actions
+          .insertProposal({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+            tool: CHAT_AGENT_UNDO_TOOL,
+            args: { action_id: audit.id, label: inverse.label },
+            tier: 1,
+          })
+          .catch((error: unknown) => {
+            logger.warn('Assistant undo card could not be written', {
+              tool: input.tool,
+              error: String(error),
+            });
+          });
+      }
+    }
   }
 
   private async settle(

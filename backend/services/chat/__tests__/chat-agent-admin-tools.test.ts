@@ -145,8 +145,13 @@ describe('the admin capabilities (#1435, ADR-0180 decision 10)', () => {
           current = { ...current, status, result, resolvedAt: '2026-11-23T04:00:00.000Z' };
           return { ...current };
         }),
+        markUndone: vi.fn(async (_conversationId, _actionId, userId) => ({
+          ...current,
+          status: 'undone' as const,
+          resolvedBy: userId,
+        })),
         insertProposal: vi.fn(async () => ({ ...current })),
-        insertAudit: vi.fn(async () => undefined),
+        insertAudit: vi.fn(async () => proposal()),
       };
       return repo;
     }

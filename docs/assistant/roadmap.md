@@ -199,6 +199,12 @@ counters. A run is `answer` with a synthetic context: identity, memory and the t
 screen and no history. The executor refuses a tool above the row's ceiling, a spent budget ends the
 digest with a sentence rather than an error, and a reminder is delivered verbatim without a model.
 
+**Landed:** the digest and the undo (#1446): every run writes one ordinary assistant message
+naming what it executed, what it refused and why, and what could not be rolled back — a run with
+no effect and no words says so. Each reversible tier-1 effect leaves an undo card against the
+same message; confirming it runs the inverse through the existing confirm path and moves the
+original audit row to `undone`. Only effects whose previous value the audit names get a card.
+
 **Landed:** reminders and their delivery (#1445): `create_reminder` is a tier-1 write the member
 confirms, and it snapshots `users.timezone` and the exact instant the member named — a delay is
 added on the server, a wall clock is read in their zone, and a spring-forward hour that does not

@@ -15,6 +15,9 @@ import type { ChatAgentAllowance, ChatAgentEvent, ChatMessage } from '@/shared/c
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import {
   AGENT_TASK_BUDGET_SPENT,
+  AGENT_TASK_DID_NOTHING,
+  AGENT_TASK_DIGEST_NO_UNDO,
+  AGENT_TASK_DIGEST_REFUSED,
   AGENT_TASK_TIER_REFUSED,
   createAgentTaskMeter,
 } from '@/backend/shared/domain/agent-task';
@@ -215,7 +218,7 @@ describe('a scheduled run (ADR-0184 decision 4)', () => {
       [toolCall('publish_post_draft', { post_id: 'post-1' })],
       textStream('لم أنشر شيئاً.'),
     ]);
-    const { service, actions, grants } = makeService({
+    const { service, agent, actions, grants } = makeService({
       client,
       resolveTool: () => publish,
     });
@@ -245,6 +248,12 @@ describe('a scheduled run (ADR-0184 decision 4)', () => {
     const refusal = wire.find((entry) => entry.role === 'tool');
     expect(String(refusal?.content)).toContain(AGENT_TASK_TIER_REFUSED);
     expect(events.at(-1)).toMatchObject({ type: 'done' });
+
+    // The refusal is written into the one digest message, even though the
+    // model's own sentence did not name the reason (#1446).
+    const body = agent.insertAgentMessage.mock.calls.at(-1)?.[1] ?? '';
+    expect(body).toContain(AGENT_TASK_DIGEST_REFUSED);
+    expect(body).toContain(AGENT_TASK_TIER_REFUSED);
   });
 
   it('runs a granted tier-1 tool inside the ceiling', async () => {
@@ -261,7 +270,7 @@ describe('a scheduled run (ADR-0184 decision 4)', () => {
       [toolCall('record_expense', { amount: 5 })],
       textStream('سجلت المصروف.'),
     ]);
-    const { service, actions, grants } = makeService({
+    const { service, agent, actions, grants } = makeService({
       client,
       resolveTool: () => record,
     });
@@ -284,9 +293,40 @@ describe('a scheduled run (ADR-0184 decision 4)', () => {
 
     expect(record.run).toHaveBeenCalledTimes(1);
     expect(actions.recordRun).toHaveBeenCalledWith(
-      expect.objectContaining({ tool: 'record_expense', tier: 1, status: 'applied' })
+      expect.objectContaining({ tool: 'record_expense', tier: 1, status: 'applied', undo: true })
     );
     expect(actions.propose).not.toHaveBeenCalled();
+
+    // The audit row has no description to name the expense, so no undo card is
+    // offered and the digest says plainly that it cannot be rolled back.
+    const body = agent.insertAgentMessage.mock.calls.at(-1)?.[1] ?? '';
+    expect(body).toContain('سجلت المصروف.');
+    expect(body).toContain(AGENT_TASK_DIGEST_NO_UNDO);
+  });
+
+  it('says so when a run did nothing', async () => {
+    const client = scriptedClient([textStream()]);
+    const { service, agent } = makeService({ client });
+
+    const events = await collect(
+      service.scheduledRun(
+        USER_ID,
+        CONVERSATION_ID,
+        {
+          prompt: 'لا تفعل شيئاً.',
+          kind: 'task',
+          ceiling: 1,
+          meter: generousMeter(),
+          timeoutMs: 5_000,
+        },
+        TURN_CONTEXT
+      )
+    );
+
+    expect(events.at(-1)).toMatchObject({ type: 'done' });
+    // One ordinary message, not a new surface or an empty line.
+    expect(agent.insertAgentMessage).toHaveBeenCalledTimes(1);
+    expect(agent.insertAgentMessage.mock.calls[0]?.[1]).toBe(AGENT_TASK_DID_NOTHING);
   });
 });
 

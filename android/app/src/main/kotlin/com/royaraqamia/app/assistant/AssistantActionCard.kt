@@ -101,4 +101,5 @@ private fun ChatAgentActionStatus.label(): String =
         ChatAgentActionStatus.REJECTED -> AssistantPanelCopy.ACTION_STATUS_REJECTED
         ChatAgentActionStatus.APPLIED -> AssistantPanelCopy.ACTION_STATUS_APPLIED
         ChatAgentActionStatus.FAILED -> AssistantPanelCopy.ACTION_STATUS_FAILED
+        ChatAgentActionStatus.UNDONE -> AssistantPanelCopy.ACTION_STATUS_UNDONE
     }

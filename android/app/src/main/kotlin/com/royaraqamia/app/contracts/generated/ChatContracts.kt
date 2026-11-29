@@ -34,6 +34,7 @@ enum class ChatAgentActionStatus {
     @SerialName("rejected") REJECTED,
     @SerialName("applied") APPLIED,
     @SerialName("failed") FAILED,
+    @SerialName("undone") UNDONE,
 }
 
 @Serializable
@@ -75,6 +76,7 @@ enum class ChatAgentActionResponseActionStatus {
     @SerialName("rejected") REJECTED,
     @SerialName("applied") APPLIED,
     @SerialName("failed") FAILED,
+    @SerialName("undone") UNDONE,
 }
 
 @Serializable
@@ -421,6 +423,7 @@ enum class ChatMessagePageResponseActionsItemStatus {
     @SerialName("rejected") REJECTED,
     @SerialName("applied") APPLIED,
     @SerialName("failed") FAILED,
+    @SerialName("undone") UNDONE,
 }
 
 @Serializable

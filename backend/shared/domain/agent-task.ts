@@ -108,6 +108,19 @@ export const AGENT_TASK_NO_SESSION = 'تعذّر فتح جلسة العضو له
 export const AGENT_TASK_FAILED = 'تعذّر إكمال هذه المهمة بعد ثلاث محاولات.';
 
 /**
+ * The digest's own lines (ADR-0184 decision 5, #1446). They are written by the
+ * server, not left to the model: a refusal and an effect that cannot be undone
+ * must survive a model that forgot to mention them. The digest is still one
+ * ordinary message in the assistant thread, with the cards drawn under it.
+ */
+export const AGENT_TASK_DIGEST_CHANGED = 'ما نُفِّذ:';
+export const AGENT_TASK_DIGEST_REFUSED = 'ما رُفض:';
+export const AGENT_TASK_DIGEST_NO_UNDO = 'لا يمكن التراجع عن:';
+export const AGENT_TASK_DID_NOTHING = 'لم يحدث شيء في هذا التشغيل.';
+export const AGENT_TASK_UNDO_UNAVAILABLE = 'لا يمكن التراجع عن هذا التأثير.';
+export const AGENT_TASK_UNDO_DONE = 'تم التراجع عن هذا التأثير.';
+
+/**
  * The run's meter.
  *
  * Every method returns whether the run may still continue: a provider call that

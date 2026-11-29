@@ -37,6 +37,7 @@ export const ASSISTANT_PANEL_COPY = {
   actionStatusRejected: 'أُلغي',
   actionStatusApplied: 'نُفِّذ',
   actionStatusFailed: 'لم يُنفَّذ',
+  actionStatusUndone: 'تم التراجع',
   actionAdminMark: 'إدارة',
   actionGrant: 'اسمح دائماً',
   actionGranted: 'تمّ منح الإذن: ستعمل هذه الأداة دون تأكيد في كل مرة.',
