@@ -4,6 +4,8 @@ import type { Database } from '@/backend/models/database.types';
 import { createSupabaseChatRepository } from '@/backend/repositories/chat/supabase-chat-repository';
 import { createSupabaseChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
 import { createSupabaseAgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
+import { createTurnCeilingAlerter } from '@/backend/config/turn-queue-alert';
+import { turnQueueConfig } from '@/backend/config/turn-queue';
 import { createSupabaseVisualRenderRepository } from '@/backend/repositories/chat/visual-render-repository';
 import { createSupabaseSkillTelemetryRepository } from '@/backend/repositories/chat/skill-telemetry-repository';
 import { createSupabaseChatAgentActionRepository } from '@/backend/repositories/chat/chat-agent-action-repository';
@@ -407,7 +409,10 @@ export function createChatTurnStartService(
   return new ChatTurnStartService({
     chats: createSupabaseChatService(supabase),
     agent: createSupabaseChatAgentRepository(getAdminSupabase()),
+    events: createSupabaseAgentTurnEventsRepository(getAdminSupabase()),
     reserve: (userId) => gate.reserve({ userId }, USAGE_COUNTERS.chatAgentTurns),
+    queue: turnQueueConfig(),
+    alert: createTurnCeilingAlerter(),
     ...deps,
   });
 }
@@ -428,6 +433,7 @@ export function createChatTurnRunnerService(
     events: createSupabaseAgentTurnEventsRepository(admin),
     openSession: (userId) => openAgentTurnSession(userId),
     service: (supabase) => createSupabaseChatAgentService(supabase),
+    queue: turnQueueConfig(),
     ...deps,
   });
 }

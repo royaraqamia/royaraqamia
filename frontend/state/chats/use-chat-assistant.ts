@@ -179,7 +179,14 @@ export function useChatAssistant(
         const resumed = await chatApi.resumePendingChatAgentTurn(
           conversationId,
           (event) => {
-            if (event.type === 'question') {
+            if (event.type === 'phase') {
+              const phase: ChatAgentPhase =
+                event.phase === 'waiting'
+                  ? { kind: 'waiting', band: event.band }
+                  : { kind: 'thinking' };
+              dispatch({ type: 'phaseSeen', phase });
+              setAssistantPhase(conversationId, phase);
+            } else if (event.type === 'question') {
               dispatch({ type: 'questionStored', message: event.message });
             } else if (event.type === 'delta') {
               dispatch({ type: 'delta', text: event.text });
@@ -262,7 +269,16 @@ export function useChatAssistant(
           target,
           question,
           (event: ChatAgentEvent) => {
-            if (event.type === 'question') {
+            if (event.type === 'phase') {
+              // A queued turn is «في الانتظار...», not a spinner that looks
+              // broken; a claimed turn goes back to thinking until a token.
+              const phase: ChatAgentPhase =
+                event.phase === 'waiting'
+                  ? { kind: 'waiting', band: event.band }
+                  : { kind: 'thinking' };
+              dispatch({ type: 'phaseSeen', phase });
+              setAssistantPhase(target, phase);
+            } else if (event.type === 'question') {
               questionStored = true;
               dispatch({ type: 'questionStored', message: event.message });
             } else if (event.type === 'delta') {

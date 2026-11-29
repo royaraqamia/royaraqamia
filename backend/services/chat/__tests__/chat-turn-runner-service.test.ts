@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentTurnRow } from '@/backend/repositories/chat/chat-agent-repository';
 import { ChatTurnRunnerService } from '@/backend/services/chat/chat-turn-runner-service';
@@ -14,6 +14,13 @@ const TURN: AgentTurnRow = {
   screen: null,
 };
 
+const SECOND: AgentTurnRow = {
+  ...TURN,
+  id: 'turn-2',
+  conversationId: 'conversation-2',
+  memberId: 'user-2',
+};
+
 const DONE = { type: 'done', message: { id: 'message-1' } } as never;
 
 function make(
@@ -22,6 +29,8 @@ function make(
     session?: unknown;
     events?: unknown[];
     fail?: boolean;
+    claim?: (excluded: string[]) => AgentTurnRow | null;
+    sleep?: () => Promise<void>;
   } = {}
 ) {
   const events = {
@@ -30,9 +39,16 @@ function make(
     latestSeq: vi.fn(async () => 0),
   };
   const turns = {
-    claimQueuedTurn: vi.fn(async () => (overrides.turn === undefined ? TURN : overrides.turn)),
+    claimQueuedTurn: vi.fn(async (excluded: string[] = []) =>
+      overrides.claim
+        ? overrides.claim(excluded)
+        : overrides.turn === undefined
+          ? TURN
+          : overrides.turn
+    ),
     failTurn: vi.fn(async () => undefined),
     settleTurn: vi.fn(async () => undefined),
+    queueStats: vi.fn(async () => ({ queued: 3, running: 2, oldestWaitMs: 900, oldestRunMs: 400 })),
   };
   const session = {
     supabase: {} as never,
@@ -50,10 +66,18 @@ function make(
     openSession: async () =>
       overrides.session === undefined ? session : (overrides.session as never),
     service: () => ({ resume }) as never,
-    sleep: async () => undefined,
+    queue: { poolSize: 16, queueMax: 128, alertPct: 80, metricsMs: 60000 },
+    sleep: overrides.sleep ? async () => overrides.sleep?.() : async () => undefined,
   });
   return { runner, events, turns, session, resume };
 }
+
+afterEach(() => {
+  delete process.env.TURN_POOL_SIZE;
+  delete process.env.TURN_QUEUE_MAX;
+  delete process.env.TURN_ALERT_PCT;
+  delete process.env.TURN_METRICS_MS;
+});
 
 describe('the durable turn runner (ADR-0233)', () => {
   it('claims one turn, coalesces deltas into a row, and keeps the terminal event', async () => {
@@ -64,14 +88,14 @@ describe('the durable turn runner (ADR-0233)', () => {
     expect(outcome).toBe('ran');
     expect(resume).toHaveBeenCalledTimes(1);
     expect(resume.mock.calls[0]?.[0]).toBe(TURN);
-    // Two deltas from the model become one buffer row; the card and the ending
-    // keep one row each.
-    expect(events.append).toHaveBeenCalledTimes(2);
-    expect(events.append).toHaveBeenNthCalledWith(1, TURN.id, {
+    // The claim's phase frame, one coalesced delta row and the ending.
+    expect(events.append).toHaveBeenCalledTimes(3);
+    expect(events.append).toHaveBeenNthCalledWith(1, TURN.id, { type: 'phase', phase: 'running' });
+    expect(events.append).toHaveBeenNthCalledWith(2, TURN.id, {
       type: 'delta',
       text: 'مرحبا بالعالم',
     });
-    expect(events.append).toHaveBeenNthCalledWith(2, TURN.id, DONE);
+    expect(events.append).toHaveBeenNthCalledWith(3, TURN.id, DONE);
     expect(session.release).toHaveBeenCalledTimes(1);
   });
 
@@ -105,5 +129,51 @@ describe('the durable turn runner (ADR-0233)', () => {
       error: 'provider down',
     });
     expect(session.release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the fair bounded pool (#2007)', () => {
+  it('passes the in-flight members to the claim so the next turn comes from another member', async () => {
+    const { runner, turns } = make({ turn: null });
+
+    await runner.runOnce(['user-2']);
+
+    expect(turns.claimQueuedTurn).toHaveBeenCalledWith(['user-2']);
+  });
+
+  it('fills the pool with one turn per member and round-robins the next claim', async () => {
+    process.env.TURN_POOL_SIZE = '2';
+    const claims: string[][] = [];
+    const events = { append: vi.fn(async () => 1) };
+    const resume = vi.fn(async function* (_turn: unknown) {
+      yield DONE;
+    });
+    const turns = {
+      claimQueuedTurn: vi.fn(async (excluded: string[] = []) => {
+        claims.push(excluded);
+        if (claims.length === 1) return TURN;
+        if (claims.length === 2) return SECOND;
+        return null;
+      }),
+      failTurn: vi.fn(async () => undefined),
+      settleTurn: vi.fn(async () => undefined),
+      queueStats: vi.fn(async () => ({ queued: 0, running: 0, oldestWaitMs: 0, oldestRunMs: 0 })),
+    };
+    const runner = new ChatTurnRunnerService({
+      turns,
+      events: events as never,
+      openSession: async () => ({ supabase: {} as never, release: vi.fn(async () => undefined) }),
+      service: () => ({ resume }) as never,
+      queue: { poolSize: 2, queueMax: 64, alertPct: 80, metricsMs: 60000 },
+      sleep: async () => runner.stop(),
+    });
+
+    await runner.run();
+
+    expect(claims[0]).toEqual([]);
+    expect(claims[1]).toEqual(['user-1']);
+    expect(resume).toHaveBeenCalledTimes(2);
+    expect(events.append).toHaveBeenCalledWith(TURN.id, { type: 'phase', phase: 'running' });
+    expect(events.append).toHaveBeenCalledWith(SECOND.id, { type: 'phase', phase: 'running' });
   });
 });

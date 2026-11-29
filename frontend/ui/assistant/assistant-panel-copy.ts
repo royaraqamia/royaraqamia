@@ -17,6 +17,7 @@ export const ASSISTANT_PANEL_COPY = {
   stop: 'إيقاف الرد',
   interrupted: 'توقّف الرد قبل أن يكتمل.',
   thinking: 'جاري التفكير...',
+  waiting: 'في الانتظار...',
   writing: 'جاري الكتابة...',
   needsYou: 'بانتظار موافقتك...',
   provenance: 'ما اطّلعت عليه',

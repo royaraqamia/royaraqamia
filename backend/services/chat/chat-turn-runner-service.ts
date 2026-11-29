@@ -8,6 +8,7 @@ import type {
 import type { AgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
 import type { AgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import type { ChatAgentEvent } from '@/shared/contracts/chat';
+import type { TurnQueueConfig } from '@/shared/contracts/turn-queue';
 import type { ChatAgentService } from '@/backend/services/chat/chat-agent-service';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
 import { logger } from '@/backend/shared/logger';
@@ -26,11 +27,13 @@ export const TURN_EVENT_FLUSH_MS = 1500;
 export const TURN_POLL_MS = 1000;
 
 export interface ChatTurnRunnerDeps {
-  turns: Pick<ChatAgentRepository, 'claimQueuedTurn' | 'failTurn' | 'settleTurn'>;
+  turns: Pick<ChatAgentRepository, 'claimQueuedTurn' | 'failTurn' | 'settleTurn' | 'queueStats'>;
   events: AgentTurnEventsRepository;
   /** A session minted for the length of one turn, never stored (docs/security.md). */
   openSession(userId: string): Promise<AgentTurnSession | null>;
   service(supabase: SupabaseClient<Database>): Pick<ChatAgentService, 'resume'>;
+  /** Deployment numbers, read by config and injected here. */
+  queue: TurnQueueConfig;
   sleep?(ms: number): Promise<void>;
 }
 
@@ -39,27 +42,94 @@ export type TurnRunOutcome = 'ran' | 'failed' | 'skipped' | 'idle';
 /**
  * The process that owns a turn after its request is gone (ADR-0233 decision 2).
  *
- * A claim is one database statement with `for update skip locked`, so two
- * runners take two different turns. The turn is executed into the event buffer:
- * deltas are coalesced on a bounded cadence, and every discrete event gets its
- * own row. The final answer is still the one `chat_messages` row the service
- * writes, idempotently, so a runner that died and came back cannot post twice.
+ * Claims are one database statement with `for update skip locked`, so two
+ * runners take two different turns. The long-lived loop is a bounded pool:
+ * each dispatch excludes the members already in flight, so the first pass
+ * takes one turn from each member and four parallel chats cannot starve one
+ * chat from another member (#2007). A turn executes into the event buffer;
+ * deltas are coalesced on a bounded cadence and the final answer is still the
+ * one `chat_messages` row the service writes idempotently.
  */
 export class ChatTurnRunnerService {
   private stopping = false;
+  private providerFailures = 0;
 
   constructor(private readonly deps: ChatTurnRunnerDeps) {}
 
-  /** Asks the loop to finish after the turn in flight. */
+  /** Asks the loop to finish after the turns in flight. */
   stop(): void {
     this.stopping = true;
   }
 
-  /** One claim and one run. A test calls this directly; the process loops it. */
-  async runOnce(): Promise<TurnRunOutcome> {
-    const turn = await this.deps.turns.claimQueuedTurn();
+  /**
+   * One claim and one run. The cron wake and a test call this directly; the
+   * process uses the pool below. Exclusions are the fair admission rule.
+   */
+  async runOnce(excludeMemberIds: string[] = []): Promise<TurnRunOutcome> {
+    const turn = await this.deps.turns.claimQueuedTurn(excludeMemberIds);
     if (!turn) return 'idle';
+    return this.execute(turn);
+  }
 
+  /**
+   * The long-lived loop. SIGTERM asks it to stop after the turns in flight, so
+   * a queued turn survives a runner restart instead of being lost (#2007).
+   */
+  async run(): Promise<void> {
+    const config = this.deps.queue;
+    const sleep = this.deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+    const active = new Set<Promise<unknown>>();
+    const inFlightMembers = new Set<string>();
+    let lastMetrics = Date.now();
+
+    while (!this.stopping || active.size > 0) {
+      // One dispatcher, not N workers racing: a claim adds its member to the
+      // exclusion set before the next claim, which is what makes the ordering
+      // provably round-robin rather than merely likely.
+      while (active.size < config.poolSize && !this.stopping) {
+        const turn = await this.deps.turns
+          .claimQueuedTurn([...inFlightMembers])
+          .catch((error: unknown) => {
+            logger.warn('Assistant turn runner claim failed', { error: String(error) });
+            return null;
+          });
+        if (!turn) break;
+
+        inFlightMembers.add(turn.memberId);
+        const task = this.execute(turn).finally(() => {
+          inFlightMembers.delete(turn.memberId);
+          active.delete(task);
+        });
+        active.add(task);
+      }
+
+      if (Date.now() - lastMetrics >= config.metricsMs) {
+        lastMetrics = Date.now();
+        await this.logQueueLine(config.poolSize);
+      }
+
+      if (active.size === 0) {
+        if (this.stopping) break;
+        await sleep(TURN_POLL_MS);
+        continue;
+      }
+      await Promise.race(active);
+    }
+  }
+
+  private async logQueueLine(poolSize: number): Promise<void> {
+    const stats = await this.deps.turns.queueStats().catch(() => null);
+    logger.info('Assistant turn queue', {
+      pool: poolSize,
+      queued: stats?.queued ?? 0,
+      running: stats?.running ?? 0,
+      oldestWaitMs: stats?.oldestWaitMs ?? 0,
+      oldestRunMs: stats?.oldestRunMs ?? 0,
+      providerFailures: this.providerFailures,
+    });
+  }
+
+  private async execute(turn: AgentTurnRow): Promise<TurnRunOutcome> {
     const session = await this.deps.openSession(turn.memberId);
     if (!session) {
       await this.endFailed(turn, 'جلسة العضو غير متاحة.');
@@ -68,21 +138,17 @@ export class ChatTurnRunnerService {
     }
 
     try {
+      await this.deps.events
+        .append(turn.id, { type: 'phase', phase: 'running' })
+        .catch((error: unknown) => {
+          logger.warn('Assistant turn running phase could not be buffered', {
+            turn: turn.id,
+            error: String(error),
+          });
+        });
       return await this.runTurn(turn, session);
     } finally {
       await session.release().catch(() => undefined);
-    }
-  }
-
-  /** The long-lived loop. SIGTERM asks it to stop after the current turn. */
-  async run(): Promise<void> {
-    const sleep = this.deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-    while (!this.stopping) {
-      const outcome = await this.runOnce().catch((error: unknown) => {
-        logger.warn('Assistant turn runner claim failed', { error: String(error) });
-        return 'skipped' as const;
-      });
-      if (outcome === 'idle') await sleep(TURN_POLL_MS);
     }
   }
 
@@ -117,6 +183,7 @@ export class ChatTurnRunnerService {
       await flush();
 
       if (!terminal) {
+        this.providerFailures += 1;
         await this.deps.events.append(turn.id, {
           type: 'error',
           error: FAILURE_SENTENCES.provider,
@@ -130,6 +197,7 @@ export class ChatTurnRunnerService {
 
       return 'ran';
     } catch (error) {
+      this.providerFailures += 1;
       pending = '';
       await this.endFailed(turn, error instanceof Error ? error.message : String(error));
       logger.warn('Assistant turn runner failed', { turn: turn.id, error: String(error) });

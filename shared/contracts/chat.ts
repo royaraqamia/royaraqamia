@@ -536,8 +536,24 @@ export interface ChatAssistantState {
  * `activity` is present tense (what the header says now); `label` is the gerund
  * the provenance line keeps afterwards.
  */
+/**
+ * A queued turn's position is a band, never an exact number: a runner may
+ * claim it while the digit is being drawn (#2007, ADR-0172's slot).
+ */
+export type TurnWaitingBand = 'soon' | 'queued' | 'long';
+
 export type ChatAgentEvent =
   | { type: 'delta'; text: string }
+  /**
+   * The turn's phase as the server asserts it: `waiting` when it is queued,
+   * `running` when a worker holds it. The composer, thread and list draw the
+   * conversation's projected phase on reload; this frame is what changes it
+   * live in an open thread (ADR-0233 decision 6).
+   */
+  | (
+      | { type: 'phase'; phase: 'waiting'; band: TurnWaitingBand }
+      | { type: 'phase'; phase: 'running' }
+    )
   /**
    * What the search read, before the answer is written (ADR-0206). The card
    * under the reply is drawn from this array, and the stored row carries the
@@ -572,6 +588,8 @@ export type ChatAgentEvent =
  * A phase is never stored: the turn is the only thing that can assert it.
  */
 export type ChatAgentPhase =
+  /** The turn is in the queue; ADR-0172's slot shows «في الانتظار...». */
+  | { kind: 'waiting'; band: TurnWaitingBand }
   | { kind: 'thinking' }
   | { kind: 'writing' }
   | { kind: 'tool'; label: string }

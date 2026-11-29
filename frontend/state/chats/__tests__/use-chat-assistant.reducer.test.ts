@@ -175,6 +175,21 @@ describe('the phase line', () => {
     expect(proposal.phase).toEqual({ kind: 'proposal' });
   });
 
+  it("draws the server's waiting band until the runner claims the turn", () => {
+    const started = chatAssistantReducer(stateOf(), { type: 'turnStarted', pending: PENDING });
+    const waiting = chatAssistantReducer(started, {
+      type: 'phaseSeen',
+      phase: { kind: 'waiting', band: 'long' },
+    });
+
+    expect(waiting.phase).toEqual({ kind: 'waiting', band: 'long' });
+    expect(
+      chatAssistantReducer(waiting, { type: 'phaseSeen', phase: { kind: 'thinking' } }).phase
+    ).toEqual({
+      kind: 'thinking',
+    });
+  });
+
   it('goes back to thinking when a tool returns and the model decides again', () => {
     const tool = chatAssistantReducer(stateOf({ phase: { kind: 'tool', label: 'تقرأ' } }), {
       type: 'toolFinished',

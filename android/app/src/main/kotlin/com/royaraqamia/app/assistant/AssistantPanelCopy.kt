@@ -19,6 +19,7 @@ object AssistantPanelCopy {
     const val STOP = "إيقاف الرد"
     const val INTERRUPTED = "توقّف الرد قبل أن يكتمل."
     const val THINKING = "جاري التفكير..."
+    const val WAITING = "في الانتظار..."
     const val WRITING = "جاري الكتابة..."
     const val NEEDS_YOU = "بانتظار موافقتك..."
     const val PROVENANCE = "ما اطّلعت عليه"

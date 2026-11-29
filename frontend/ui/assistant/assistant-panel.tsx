@@ -347,11 +347,13 @@ export function AssistantPanel({
   const phaseLine = assistant.isStreaming
     ? assistant.phase?.kind === 'tool'
       ? assistant.phase.label
-      : assistant.phase?.kind === 'writing'
-        ? ASSISTANT_PANEL_COPY.writing
-        : assistant.phase?.kind === 'proposal'
-          ? ASSISTANT_PANEL_COPY.needsYou
-          : ASSISTANT_PANEL_COPY.thinking
+      : assistant.phase?.kind === 'waiting'
+        ? ASSISTANT_PANEL_COPY.waiting
+        : assistant.phase?.kind === 'writing'
+          ? ASSISTANT_PANEL_COPY.writing
+          : assistant.phase?.kind === 'proposal'
+            ? ASSISTANT_PANEL_COPY.needsYou
+            : ASSISTANT_PANEL_COPY.thinking
     : openAction
       ? ASSISTANT_PANEL_COPY.needsYou
       : null;

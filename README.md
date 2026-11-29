@@ -284,6 +284,11 @@ Copy `example.env` to `.env.local` and set each value. All values below are **pl
 
 | `CRON_SECRET` | **Secret.** Bearer token the scheduled jobs send to `/api/rates/refresh` | `change-me` (random 32 bytes) | for the rates cron |
 
+| `TURN_POOL_SIZE` | How many assistant turns the runner executes at once (#2007); bounded by provider limits and memory, not CPU. See `docs/assistant/runner.md` | `16` | Turn runner |
+| `TURN_QUEUE_MAX` | Most queued + running turns before the start call answers 429; empty means eight times the pool, floor 64 | `128` | Turn runner |
+| `TURN_ALERT_PCT` | Project ceiling percentage that logs a warning and alerts the operator once a day | `80` | Turn runner |
+| `TURN_METRICS_MS` | Interval of the runner's one queue-depth / wait / run-time / failure line | `60000` | Turn runner |
+
 | `AI_CHAT_BASE_URL` | OpenAI-compatible base URL of the assistant's provider (empty = the OpenCode gateway) | `https://opencode.ai/inference/go/openai/v1` | Chats assistant only |
 | `AI_CHAT_MODEL` | The model id the assistant asks for (empty = `deepseek-v4.1-flash`) | `deepseek-v4.1-flash` | Chats assistant only |
 | `AI_CHAT_API_KEY` | **Secret.** Provider key for the assistant's turns; empty falls back to `OPENCODE_API_KEY`, and neither means the assistant is off, not broken | `change-me` | Chats assistant only |

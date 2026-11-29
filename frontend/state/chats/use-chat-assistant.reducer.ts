@@ -45,6 +45,8 @@ export interface ChatAssistantTurn {
 export type ChatAssistantAction =
   | { type: 'assistantLoaded'; available: boolean; allowance: ChatAgentAllowance | null }
   | { type: 'turnStarted'; pending: PendingTurn }
+  /** The server's own phase frame (waiting with a band, or running). */
+  | { type: 'phaseSeen'; phase: ChatAgentPhase }
   | { type: 'questionStored'; message: ChatMessage }
   | { type: 'delta'; text: string }
   | { type: 'toolStarted'; activity: string }
@@ -90,6 +92,9 @@ export function chatAssistantReducer(
         pending: action.pending,
         error: null,
       };
+
+    case 'phaseSeen':
+      return { ...state, phase: action.phase };
 
     case 'questionStored':
       return {

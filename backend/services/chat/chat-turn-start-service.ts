@@ -1,10 +1,13 @@
 import type { ChatService } from '@/backend/services/chat/chat-service';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import type { ChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
+import type { AgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
 import type { Reservation } from '@/backend/services/plans/plan-gate';
 import { UsageLimitReachedError } from '@/backend/services/plans/usage-service';
-import { isUniqueViolation } from '@/backend/shared/repository-error';
+import { isTurnCapViolation, isUniqueViolation } from '@/backend/shared/repository-error';
 import { logger } from '@/backend/shared/logger';
+import { TURN_CONCURRENCY, waitingBand, type TurnQueueConfig } from '@/shared/contracts/turn-queue';
+import type { TurnCeilingAlerter } from '@/backend/config/turn-queue-alert';
 import {
   allowanceSpentSentence,
   normalizeChatBody,
@@ -26,9 +29,21 @@ export interface ChatTurnStartDeps {
   chats: Pick<ChatService, 'getThread' | 'sendMessage' | 'listMessages'>;
   agent: Pick<
     ChatAgentRepository,
-    'allowance' | 'startTurn' | 'setConversationPhase' | 'findTurnByClientId' | 'openTurnForThread'
+    | 'allowance'
+    | 'startTurn'
+    | 'setConversationPhase'
+    | 'findTurnByClientId'
+    | 'openTurnForThread'
+    | 'openTurnCount'
+    | 'queueStats'
   >;
+  /** The new turn's first frame: the queue's band, in ADR-0172's slot. */
+  events: Pick<AgentTurnEventsRepository, 'append'>;
   reserve(userId: string): Promise<Reservation>;
+  /** A once-a-day warning when the project ceiling crosses its threshold. */
+  alert?: TurnCeilingAlerter;
+  /** Deployment numbers, read by config and injected here. */
+  queue: TurnQueueConfig;
 }
 
 export interface ChatTurnStartResult {
@@ -90,6 +105,33 @@ export class ChatTurnStartService {
       throw new ChatAgentError(402, allowanceSpentSentence(allowance.resetsAt));
     }
 
+    const queue = this.deps.queue;
+    const stats = await this.deps.agent.queueStats();
+
+    // Backpressure before the reservation: a full queue must not spend a
+    // member's turn on a row that would sit for an hour. The allowance sentence
+    // is the one the composer already owns (#1456).
+    if (stats.queued + stats.running >= queue.queueMax) {
+      throw new ChatAgentError(429, allowanceSpentSentence(allowance.resetsAt));
+    }
+
+    // The per-member semaphore is checked here, at enqueue, not at claim: the
+    // daily pool is the meter and four parallel Pro chats are four slots.
+    const cap = allowance.plan === 'pro' ? TURN_CONCURRENCY.pro : TURN_CONCURRENCY.free;
+    if ((await this.deps.agent.openTurnCount(userId)) >= cap) {
+      throw new ChatAgentError(429, FAILURE_SENTENCES.busy);
+    }
+
+    // The ceiling is a circuit breaker, not a ration (#2005). One warning and
+    // one operator alert a day when a turn crosses the threshold.
+    if (allowance.project.used + 1 >= Math.ceil((allowance.project.limit * queue.alertPct) / 100)) {
+      this.deps.alert?.({
+        used: allowance.project.used + 1,
+        limit: allowance.project.limit,
+        resetsAt: allowance.resetsAt,
+      });
+    }
+
     let reservation: Reservation;
     try {
       reservation = await this.deps.reserve(userId);
@@ -116,6 +158,20 @@ export class ChatTurnStartService {
         ...(input.clientId ? { clientId: input.clientId } : {}),
       });
       await this.deps.agent.setConversationPhase(conversationId, 'waiting');
+      // The column draws the phase on a reload; this frame changes it live in
+      // the thread that is already open. The band is deliberately coarse.
+      await this.deps.events
+        .append(turnId, {
+          type: 'phase',
+          phase: 'waiting',
+          band: waitingBand(stats.queued, queue.poolSize),
+        })
+        .catch((error: unknown) => {
+          logger.warn('Assistant turn waiting phase could not be buffered', {
+            turn: turnId,
+            error: String(error),
+          });
+        });
 
       return { turnId, threadId: conversationId, message, state: 'queued' };
     } catch (error) {
@@ -131,6 +187,9 @@ export class ChatTurnStartService {
       });
       if (isUniqueViolation(error)) {
         throw new ChatAgentError(409, FAILURE_SENTENCES.turnRunning);
+      }
+      if (isTurnCapViolation(error)) {
+        throw new ChatAgentError(429, FAILURE_SENTENCES.busy);
       }
       throw error;
     }
