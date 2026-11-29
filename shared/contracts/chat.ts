@@ -674,7 +674,9 @@ export const ChatAgentTurnSchema = z
     /**
      * The page the member is asking from (ADR-0181). It rides with the question
      * rather than a tool call, so the model does not spend a round discovering
-     * where it is — and it is dropped by the turn, never stored.
+     * where it is. The POST puts it on the turn row as a mailbox for its runner;
+     * only the first claim reads it and the row clears it when the turn ends
+     * (ADR-0181, decision 5). It is never logged or sent back to the thread.
      *
      * A tab that has no eyes sends no field; one on a screen it may not show
      * sends `{ blind: true }`, which is how the turn tells "opted out" from

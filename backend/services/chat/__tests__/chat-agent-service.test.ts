@@ -56,7 +56,7 @@ import {
 } from '@/shared/contracts/chat';
 import { behaviourLines } from '@/shared/contracts/agent-behaviour.mjs';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
-import type { ScreenContext } from '@/shared/contracts/screen-context';
+import type { ScreenContext, ScreenContextInput } from '@/shared/contracts/screen-context';
 import { pdfDocument, scannedPdf } from './document-fixtures';
 
 /**
@@ -136,14 +136,18 @@ const TURN_CONTEXT = { supabase: {} as never, ip: '127.0.0.1' };
  */
 function turnRow(
   question: string,
-  options: { attachments?: ChatAttachmentInput[]; screen?: ScreenContext } = {}
+  options: {
+    attachments?: ChatAttachmentInput[];
+    screen?: ScreenContextInput | null;
+    resumes?: number;
+  } = {}
 ): AgentTurnRow {
   return {
     id: 'turn-1',
     conversationId: 'conversation-1',
     memberId: 'user-1',
     question,
-    resumes: 1,
+    resumes: options.resumes ?? 1,
     ...(options.attachments ? { attachments: options.attachments } : {}),
     ...(options.screen ? { screen: options.screen } : {}),
   };
@@ -536,9 +540,7 @@ describe('the assistant turn', () => {
     };
     const { service } = makeService({ client, recall });
 
-    await collect(
-      service.turn('user-1', 'conversation-1', 'ما قهوتي المفضلة؟', TURN_CONTEXT, [], screen)
-    );
+    await collect(service.executeTurn(turnRow('ما قهوتي المفضلة؟', { screen }), TURN_CONTEXT));
 
     // Once per turn, from the member's message, scoped to this thread and page.
     expect(recall.recall).toHaveBeenCalledTimes(1);
@@ -1593,15 +1595,16 @@ describe('the assistant’s tools (#818)', () => {
 });
 
 /**
- * The eyes, refreshed (ADR-0181, decision 7).
+ * The eyes, on the shipped path and refreshed (ADR-0181, decisions 5 and 7).
  *
- * The block at the top of the turn is the normal path; this tool exists only
- * for the case where the model needs the screen again after a round or two.
- * What it must never do is answer from another turn's copy: the server has no
- * channel to the page while it streams, so the request's own snapshot is both
- * the newest one that exists and the only one worth answering.
+ * The POST parks the snapshot on the turn row and the runner opens it on the
+ * first claim. The block at the top of the turn is the normal path; the tool
+ * exists only for the case where the model needs the screen again after a
+ * round or two. What it must never do is answer from another turn's copy: the
+ * server has no channel to the page while it streams, so the one snapshot the
+ * row carried is both the newest that exists and the only one worth answering.
  */
-describe('the assistant’s screen refresh (#1423)', () => {
+describe('the assistant’s screen at execution time (#1423, #2040)', () => {
   const SCREEN: ScreenContext = {
     route: '/notes',
     product: 'notes',
@@ -1619,37 +1622,77 @@ describe('the assistant’s screen refresh (#1423)', () => {
     return (client.offered[0] ?? []).map((tool) => tool.function.name);
   }
 
-  it('declares the refresh only for a turn whose request carried a snapshot', async () => {
+  function openedScreen(client: ReturnType<typeof scriptedClient>): string | undefined {
+    return (client.calls[0] ?? [])
+      .filter((entry) => entry.role === 'system')
+      .map((entry) => String(entry.content))
+      .find((content) => content.includes('[شاشة العضو'));
+  }
+
+  it('opens the row’s snapshot on the first claim and declares the refresh', async () => {
+    const client = scriptedClient([textStream('نعم')]);
+
+    await collect(
+      makeService({ client }).service.executeTurn(
+        turnRow('ما هذه الشاشة؟', { screen: SCREEN }),
+        TURN_CONTEXT
+      )
+    );
+
+    expect(openedScreen(client)).toContain('المسار: /notes');
+    expect(declared(client)).toContain('get_screen_context');
+  });
+
+  it('does not reopen the snapshot on a later claim', async () => {
+    const client = scriptedClient([textStream('نعم')]);
+
+    await collect(
+      makeService({ client }).service.executeTurn(
+        turnRow('ما هذه الشاشة؟', { screen: SCREEN, resumes: 2 }),
+        TURN_CONTEXT
+      )
+    );
+
+    // A retry answers from where the member is, not where they were.
+    expect(openedScreen(client)).toBeUndefined();
+    expect(declared(client)).not.toContain('get_screen_context');
+  });
+
+  it('answers a row with no snapshot without eyes', async () => {
+    const client = scriptedClient([textStream('نعم')]);
+
+    await collect(
+      makeService({ client }).service.executeTurn(
+        turnRow('ما هذه الشاشة؟', { screen: null }),
+        TURN_CONTEXT
+      )
+    );
+
+    expect(openedScreen(client)).toBeUndefined();
+    expect(declared(client)).not.toContain('get_screen_context');
+  });
+
+  it('declares the refresh only for a row that carries a snapshot', async () => {
     const withEyes = scriptedClient([textStream('نعم')]);
     const withoutEyes = scriptedClient([textStream('نعم')]);
     const blind = scriptedClient([textStream('نعم')]);
 
     await collect(
-      makeService({ client: withEyes }).service.turn(
-        'user-1',
-        'conversation-1',
-        'ما هذه الشاشة؟',
-        TURN_CONTEXT,
-        [],
-        SCREEN
-      )
-    );
-    await collect(
-      makeService({ client: withoutEyes }).service.turn(
-        'user-1',
-        'conversation-1',
-        'ما هذه الشاشة؟',
+      makeService({ client: withEyes }).service.executeTurn(
+        turnRow('ما هذه الشاشة؟', { screen: SCREEN }),
         TURN_CONTEXT
       )
     );
     await collect(
-      makeService({ client: blind }).service.turn(
-        'user-1',
-        'conversation-1',
-        'ما هذه الشاشة؟',
-        TURN_CONTEXT,
-        [],
-        { blind: true }
+      makeService({ client: withoutEyes }).service.executeTurn(
+        turnRow('ما هذه الشاشة؟'),
+        TURN_CONTEXT
+      )
+    );
+    await collect(
+      makeService({ client: blind }).service.executeTurn(
+        turnRow('ما هذه الشاشة؟', { screen: { blind: true } }),
+        TURN_CONTEXT
       )
     );
 
@@ -1660,7 +1703,7 @@ describe('the assistant’s screen refresh (#1423)', () => {
     expect(declared(blind)).not.toContain('get_screen_context');
   });
 
-  it('hands the model the request’s own snapshot, never another turn’s', async () => {
+  it('hands the model the row’s own snapshot, never another turn’s', async () => {
     const notes = scriptedClient([
       [toolCall('get_screen_context', {})],
       textStream('عندك ملاحظة.'),
@@ -1671,30 +1714,24 @@ describe('the assistant’s screen refresh (#1423)', () => {
     ]);
 
     await collect(
-      makeService({ client: notes }).service.turn(
-        'user-1',
-        'conversation-1',
-        'أين أنا؟',
-        TURN_CONTEXT,
-        [],
-        SCREEN
+      makeService({ client: notes }).service.executeTurn(
+        turnRow('أين أنا؟', { screen: SCREEN }),
+        TURN_CONTEXT
       )
     );
     await collect(
-      makeService({ client: expenses }).service.turn(
-        'user-1',
-        'conversation-1',
-        'أين أنا؟',
-        TURN_CONTEXT,
-        [],
-        {
-          ...SCREEN,
-          route: '/spendtrack/expenses',
-          product: 'spendtrack',
-          screenId: 'spendtrack',
-          title: 'المصروفات',
-          updatedAt: '2026-11-15T10:00:00.000Z',
-        }
+      makeService({ client: expenses }).service.executeTurn(
+        turnRow('أين أنا؟', {
+          screen: {
+            ...SCREEN,
+            route: '/spendtrack/expenses',
+            product: 'spendtrack',
+            screenId: 'spendtrack',
+            title: 'المصروفات',
+            updatedAt: '2026-11-15T10:00:00.000Z',
+          },
+        }),
+        TURN_CONTEXT
       )
     );
 
@@ -2136,7 +2173,7 @@ describe('memory extraction after the answer', () => {
     const { service } = makeService({ extraction: { extract }, defer: (promise) => void promise });
 
     await collect(
-      service.turn('user-1', 'conversation-1', 'ما مجموع مصروفاتي؟', TURN_CONTEXT, [], SCREEN)
+      service.executeTurn(turnRow('ما مجموع مصروفاتي؟', { screen: SCREEN }), TURN_CONTEXT)
     );
 
     expect(extract).toHaveBeenCalledWith(expect.objectContaining({ product: 'spendtrack' }));

@@ -60,7 +60,7 @@ $$;
 comment on column public.agent_turns.attachments is
   'The files the member sent with the question. The runner reads them into the same prompt parts the request used to build.';
 comment on column public.agent_turns.screen is
-  'Where the question was asked (ADR-0181), kept for the runner that starts this turn. A resumed turn does not re-read it.';
+  'Where the question was asked (ADR-0181 decision 5). Written by the POST, read by the first claim, cleared when the turn settles, fails or is cancelled; never logged and never read again (see 20270201000000_turn_screen_retention.sql).';
 
 -- The refusal a second send reads: there is already a turn open in this thread.
 -- A unique partial index is the durable form of the advisory lock; it survives a

@@ -31,7 +31,11 @@ export interface AgentTurnRow {
   origin?: AgentTurnOrigin;
   /** The files the member sent with the question (ADR-0233 decision 7). */
   attachments?: ChatAttachmentInput[];
-  /** Where the question was asked, kept for the first runner only (ADR-0181). */
+  /**
+   * Where the question was asked (ADR-0181 decision 5). The POST writes it as
+   * a mailbox for the runner; only the first claim reads it, and the row
+   * clears it on the way to a terminal state.
+   */
   screen?: ScreenContextInput | null;
   clientId?: string | null;
 }

@@ -835,9 +835,10 @@ export class ChatAgentService {
    * after it fails — a turn that produced no answer must not spend the day's
    * allowance.
    *
-   * `screen` is the page the question was asked from (ADR-0181). It is the one
-   * layer that only exists for this request: it is read from the body, spent on
-   * the prompt, and never written to a row, a log or the thread.
+   * `screen` is the page the question was asked from (ADR-0181). This
+   * request-bound generator reads it from the call and spends it on the prompt;
+   * the shipped executor reads the POST's copy from the turn row instead
+   * (ADR-0181, decision 5). Neither writes it to a log or the thread.
    */
   async *turn(
     userId: string,
@@ -1167,21 +1168,23 @@ export class ChatAgentService {
     // A resumed turn opens exactly like the one the member was watching. The
     // request that started it is gone; the account row is not, and a turn that
     // lost the block would reintroduce itself in the middle of a thread
-    // (ADR-0182). The page is the layer that does not come back: a screen is
-    // where the member is, not where they were when the turn was written
-    // (ADR-0181, decision 5), so a resumed turn answers without it.
+    // (ADR-0182). The page is the one layer with a lifetime: the POST put the
+    // snapshot on this row as a mailbox for its runner, and only the first
+    // claim opens it (ADR-0181, decision 5). A page the member has since left
+    // is not context, so a retry answers without it.
+    const screen = turn.resumes <= 1 ? (turn.screen ?? undefined) : undefined;
     const plan = await this.planOf(turn.memberId);
     const identity = plan ? await this.turnIdentity(turn.memberId, plan) : null;
-    // The same memory the watched turn had, from the question it was asked. The
-    // page does not come back with a resumed turn (ADR-0181, decision 5), so a
-    // product-scoped fact stays out: the turn no longer knows which product it
-    // is about, and guessing one is worse than a quieter answer.
+    // The same memory the watched turn had, from the question it was asked.
+    // A product-scoped fact is read only when the row still carries the page
+    // it was asked from; guessing a product for a turn without eyes is worse
+    // than a quieter answer (ADR-0181, decision 5).
     const vector = await this.queryVector(question);
     const recalled = await this.remembered(
       turn.memberId,
       question,
       turn.conversationId,
-      null,
+      this.visibleProduct(screen),
       vector
     );
     const skills = this.skilled(question, vector);
@@ -1190,7 +1193,7 @@ export class ChatAgentService {
     // answer as if the conversation had just started — the exact failure the
     // summary exists to end.
     const summary = await this.summarised(turn.conversationId);
-    const contextMessages = turnContextMessages(identity, undefined, recalled, summary, skills);
+    const contextMessages = turnContextMessages(identity, screen, recalled, summary, skills);
     // The resumed turn paints the same name, voice, tone and note as the first
     // one (ADR-0224, ADR-0229): the member may have changed any of them between
     // turns.
@@ -1219,6 +1222,7 @@ export class ChatAgentService {
         turnId: turn.id,
         question,
         context,
+        screen,
         skills,
         vector,
         durable: true,
