@@ -1,5 +1,6 @@
 import { createAgentMemoryFor } from '@/backend/config/agent-memory';
 import { AppError } from '@/backend/shared/errors';
+import { MEMORY_PAGE_MAX, MEMORY_PAGE_SIZE } from '@/backend/shared/domain/agent-memory';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
@@ -43,17 +44,33 @@ function refusedSameOrigin(): HttpResult {
   return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
 }
 
-/** The page's read: the facts, newest first, and the three switches. */
-export async function readAgentMemory(): Promise<HttpResult> {
+/**
+ * The page's read: one keyset page of facts, newest first, and the three
+ * switches. `before` is the opaque cursor the previous answer handed out; an
+ * out-of-range page size is clamped rather than refused, so a hand-edited URL
+ * cannot turn this into a bulk read (#1936).
+ */
+export async function readAgentMemory(
+  before: string | null = null,
+  requestedLimit?: number
+): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       const memories = createAgentMemoryFor(supabase);
-      const [facts, settings] = await Promise.all([
-        memories.list(userId),
+      const limit = Number.isFinite(requestedLimit)
+        ? Math.min(MEMORY_PAGE_MAX, Math.max(1, Math.floor(requestedLimit as number)))
+        : MEMORY_PAGE_SIZE;
+      const [page, settings] = await Promise.all([
+        memories.list(userId, { before, limit }),
         memories.settings(userId),
       ]);
 
-      const body: AgentMemoryListResult = { success: true, facts, settings };
+      const body: AgentMemoryListResult = {
+        success: true,
+        facts: page.facts,
+        nextCursor: page.nextCursor,
+        settings,
+      };
       return jsonResult(200, body, { headers: NO_STORE });
     },
     { mapError: memoryFailure(FAILED) }
@@ -137,7 +154,7 @@ export async function exportAgentMemory(): Promise<HttpResult> {
     async ({ userId, supabase }) => {
       const memories = createAgentMemoryFor(supabase);
       const [facts, settings] = await Promise.all([
-        memories.list(userId),
+        memories.all(userId),
         memories.settings(userId),
       ]);
 

@@ -1,4 +1,8 @@
-import type { AgentMemoryRepository } from '@/backend/repositories/agent/agent-memories-repository';
+import type {
+  AgentMemoryPage,
+  AgentMemoryPageRequest,
+  AgentMemoryRepository,
+} from '@/backend/repositories/agent/agent-memories-repository';
 import type { MemoryEmbeddingsService } from '@/backend/services/agent/memory-embeddings-service';
 import { AppError } from '@/backend/shared/errors';
 import {
@@ -47,8 +51,10 @@ export class MemoryRefusalError extends AppError {
 
 export interface AgentMemoryService {
   remember(input: RememberFactInput): Promise<AgentMemory>;
-  /** The member's live facts, newest first. */
-  list(userId: string): Promise<AgentMemory[]>;
+  /** One keyset page of the member's live facts, newest first (#1936). */
+  list(userId: string, page?: AgentMemoryPageRequest): Promise<AgentMemoryPage>;
+  /** Every live fact, walked a page at a time: the export's read, not the page's. */
+  all(userId: string): Promise<AgentMemory[]>;
   edit(
     userId: string,
     id: string,
@@ -144,8 +150,12 @@ export function createAgentMemoryService({
       return memory;
     },
 
-    async list(userId) {
-      return repository.list(userId);
+    async list(userId, page) {
+      return repository.list(userId, page);
+    },
+
+    async all(userId) {
+      return repository.all(userId);
     },
 
     async edit(userId, id, patch) {

@@ -127,6 +127,31 @@ describe('MemoryView', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'إيقاف التذكّر' })).toBeChecked());
   });
 
+  it('draws one page of 50 and loads the next only on demand', async () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      ...FACT,
+      id: `memory-${index + 1}`,
+      text: `المحفوظ ${index + 1}`,
+    }));
+    const secondPage = { ...FACT, id: 'memory-51', text: 'المحفوظ 51' };
+    mocks.getAgentMemory
+      .mockResolvedValueOnce({ facts: firstPage, settings: SWITCHES, nextCursor: 'cursor-2' })
+      .mockResolvedValueOnce({ facts: [secondPage], settings: SWITCHES, nextCursor: null });
+
+    render(<MemoryView />);
+
+    expect(await screen.findByText('المحفوظ 1')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(50);
+    expect(screen.queryByText(secondPage.text)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'تحميل المزيد' }));
+
+    expect(await screen.findByText(secondPage.text)).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(51);
+    expect(mocks.getAgentMemory).toHaveBeenLastCalledWith('cursor-2');
+    expect(screen.queryByRole('button', { name: 'تحميل المزيد' })).not.toBeInTheDocument();
+  });
+
   it('offers the export as a download of the same rows', async () => {
     render(<MemoryView />);
 

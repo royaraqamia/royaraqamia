@@ -33,6 +33,7 @@ export const OWNED_ITEMS = {
   notes: 'notes',
   chatGroups: 'chat_groups',
   mcpConnectedApps: 'mcp_connected_apps',
+  memories: 'memories',
 } as const;
 
 export type OwnedItemKey = (typeof OWNED_ITEMS)[keyof typeof OWNED_ITEMS];
@@ -186,6 +187,9 @@ export const VISITOR_ITEM_CAPS: Record<OwnedItemKey, number> = {
   community_categories: 0,
   mcp_connected_apps: 0,
   chat_groups: 0,
+  // Memory is written by the assistant behind a settled turn: a visitor has no
+  // account, no turn and no store at all.
+  memories: 0,
 };
 
 /** The quota keys the code names; the numbers live in `plan_quotas`. */

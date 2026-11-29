@@ -8,6 +8,8 @@ interface Result {
   error?: unknown;
 }
 
+type RpcImpl = (name: string, args: Record<string, unknown>) => Result | Promise<Result>;
+
 /**
  * A PostgREST-shaped fake: it records the chain a call builds and answers one
  * scripted result. The shape of the request is the contract here — a read that
@@ -64,7 +66,8 @@ class Builder {
 
 function makeClient(
   results: Record<string, Result | Result[]> = {},
-  rpcResults: Record<string, Result | Result[]> = {}
+  rpcResults: Record<string, Result | Result[]> = {},
+  rpcImpl?: RpcImpl
 ) {
   const calls: string[] = [];
   const cursors: Record<string, number> = {};
@@ -80,12 +83,13 @@ function makeClient(
 
   const from = (table: string) => new Builder(table, calls, () => scripted(table, results[table]));
 
-  // The two forgets are functions, not table writes: the vector and the row are
-  // one transaction inside the database (#1428), so the fake answers an `rpc`
-  // and records the argument it was called with.
+  // Reads, the duplicate answer and the roll-off are functions, not table
+  // lists: the fake records the arguments and answers what the script says.
   const rpc = (name: string, args: Record<string, unknown>) => {
     calls.push(`rpc ${name} ${JSON.stringify(args)}`);
-    return Promise.resolve(scripted(`rpc:${name}`, rpcResults[name]));
+    return Promise.resolve(
+      rpcImpl ? rpcImpl(name, args) : scripted(`rpc:${name}`, rpcResults[name])
+    );
   };
 
   return { client: { from, rpc } as unknown as SupabaseClient, calls };
@@ -104,37 +108,69 @@ const row = {
   created_at: '2026-11-15T09:00:00.000Z',
   updated_at: '2026-11-15T09:00:00.000Z',
   deleted_at: null,
+  fact_key: 'hash',
+};
+
+const write = {
+  userId: 'member-1',
+  text: 'أحبّ القهوة السادة',
+  scope: 'account' as const,
+  product: null,
+  threadId: null,
+  kind: 'preference' as const,
+  sourceTurnId: null,
+  confidence: 1,
 };
 
 describe('the fact repository', () => {
-  it('reads one member’s live facts, newest first', async () => {
-    const { client, calls } = makeClient({
-      agent_memories: { data: [row], error: null },
+  it('answers one keyset page and a cursor from a store of 1,000 facts', async () => {
+    const allRows = Array.from({ length: 1000 }, (_, index) => ({
+      ...row,
+      id: `memory-${1000 - index}`,
+      created_at: new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString(),
+    })).reverse();
+    const { client, calls } = makeClient({}, {}, (name, args) => {
+      expect(name).toBe('agent_memory_page');
+      // The fake honours the keyset and the page size the RPC is asked for.
+      const before = args.p_before as string | null;
+      const live = before ? allRows.filter((candidate) => candidate.created_at < before) : allRows;
+      return { data: live.slice(0, args.p_limit as number), error: null };
     });
     const repository = createSupabaseAgentMemoriesRepository(client);
 
-    const memories = await repository.list('member-1');
+    const page = await repository.list('member-1');
 
-    expect(memories).toEqual([
-      {
-        id: 'memory-1',
-        scope: 'account',
-        product: null,
-        threadId: null,
-        kind: 'preference',
-        text: 'أحبّ القهوة السادة',
-        sourceTurnId: null,
-        confidence: 1,
-        createdAt: '2026-11-15T09:00:00.000Z',
-        updatedAt: '2026-11-15T09:00:00.000Z',
-      },
-    ]);
-    expect(calls).toEqual([
-      'agent_memories:select *',
-      'agent_memories:eq user_id=member-1',
-      'agent_memories:is deleted_at=null',
-      'agent_memories:order created_at desc',
-    ]);
+    expect(page.facts).toHaveLength(50);
+    expect(page.nextCursor).not.toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('"p_limit":51');
+    expect(calls[0]).toContain('"p_user_id":"member-1"');
+    expect(calls.some((call) => call.includes('agent_memories:select'))).toBe(false);
+
+    // The cursor is opaque to the page; the repository takes it apart for the
+    // next request and the keyset moves strictly forward.
+    const second = await repository.list('member-1', { before: page.nextCursor });
+    expect(second.facts).toHaveLength(50);
+    expect(second.facts[0]?.id).not.toBe(page.facts[0]?.id);
+    expect(calls[1]).toContain('"p_before":');
+  });
+
+  it('walks every page for the export without ever asking for the whole store', async () => {
+    const allRows = Array.from({ length: 500 }, (_, index) => ({
+      ...row,
+      id: `memory-${index}`,
+      created_at: new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString(),
+    })).reverse();
+    const { client, calls } = makeClient({}, {}, (_name, args) => {
+      const before = args.p_before as string | null;
+      const live = before ? allRows.filter((candidate) => candidate.created_at < before) : allRows;
+      return { data: live.slice(0, args.p_limit as number), error: null };
+    });
+
+    const facts = await createSupabaseAgentMemoriesRepository(client).all('member-1');
+
+    expect(facts).toHaveLength(500);
+    expect(calls.every((call) => call.includes('"p_limit":101'))).toBe(true);
   });
 
   it('writes the row as the caller, with the key its scope names', async () => {
@@ -143,16 +179,7 @@ describe('the fact repository', () => {
     });
     const repository = createSupabaseAgentMemoriesRepository(client);
 
-    const memory = await repository.insert({
-      userId: 'member-1',
-      text: 'أحبّ القهوة السادة',
-      scope: 'account',
-      product: null,
-      threadId: null,
-      kind: 'preference',
-      sourceTurnId: null,
-      confidence: 1,
-    });
+    const memory = await repository.insert(write);
 
     expect(memory.id).toBe('memory-1');
     expect(calls[0]).toContain('"user_id":"member-1"');
@@ -160,30 +187,46 @@ describe('the fact repository', () => {
     expect(calls[0]).toContain('"confidence":1');
   });
 
-  it('answers the live row when the same fact is saved twice', async () => {
-    const { client, calls } = makeClient({
-      agent_memories: [
-        { data: null, error: { code: '23505' } },
-        { data: [{ ...row, text: '  أحبّ القهوة السادة  ' }], error: null },
-      ],
-    });
+  it('answers a duplicate from one indexed lookup and never lists the store', async () => {
+    const { client, calls } = makeClient(
+      { agent_memories: { data: null, error: { code: '23505' } } },
+      {
+        agent_memory_find_duplicate: {
+          data: { ...row, text: '  أحبّ القهوة السادة  ' },
+          error: null,
+        },
+      }
+    );
     const repository = createSupabaseAgentMemoriesRepository(client);
 
-    const memory = await repository.insert({
-      userId: 'member-1',
-      text: 'أحبّ القهوة السادة',
-      scope: 'account',
-      product: null,
-      threadId: null,
-      kind: 'preference',
-      sourceTurnId: null,
-      confidence: 1,
-    });
+    const memory = await repository.insert(write);
 
     expect(memory.id).toBe('memory-1');
-    // The refusal was a duplicate, so the row it names is read back rather than
-    // raised: a member saying the same thing twice saved one fact.
-    expect(calls[1]).toContain('agent_memories:select *');
+    expect(calls.filter((call) => call.startsWith('rpc agent_memory_find_duplicate'))).toHaveLength(
+      1
+    );
+    expect(calls.find((call) => call.startsWith('rpc agent_memory_find_duplicate'))).toContain(
+      '"p_user_id":"member-1"'
+    );
+    expect(calls.some((call) => call.startsWith('rpc agent_memory_page'))).toBe(false);
+  });
+
+  it('rolls off at the cap and offers the fact once more', async () => {
+    const { client, calls } = makeClient(
+      {
+        agent_memories: [
+          { data: null, error: { code: 'PL001', message: 'the plan cap for memories is reached' } },
+          { data: row, error: null },
+        ],
+      },
+      { agent_memory_make_room: { data: 1, error: null } }
+    );
+
+    const memory = await createSupabaseAgentMemoriesRepository(client).insert(write);
+
+    expect(memory.id).toBe('memory-1');
+    expect(calls.some((call) => call.startsWith('rpc agent_memory_make_room'))).toBe(true);
+    expect(calls.filter((call) => call.includes('agent_memories:insert'))).toHaveLength(2);
   });
 
   it('edits only a live row of the caller', async () => {

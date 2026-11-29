@@ -35,7 +35,8 @@ function makeRepository(overrides: Partial<AgentMemoryRepository> = {}): {
 } {
   const inserted: AgentMemoryWrite[] = [];
   const repository: AgentMemoryRepository = {
-    list: async () => [saved],
+    list: async () => ({ facts: [saved], nextCursor: null }),
+    all: async () => [saved],
     find: async () => saved,
     insert: async (input) => {
       inserted.push(input);

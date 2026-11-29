@@ -40,6 +40,7 @@ export const ACCOUNT_MEMORY_COPY = {
   deleteAria: 'انسَ: {text}',
   export: 'تصدير المحفوظات',
   exportHint: 'ملف تنزّله، فيه كل ما في هذه الصفحة.',
+  loadMore: 'تحميل المزيد',
   saved: 'حُفظ.',
   forgotten: 'نُسي.',
 } as const;

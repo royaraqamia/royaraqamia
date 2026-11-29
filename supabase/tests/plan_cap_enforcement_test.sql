@@ -18,7 +18,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(70);
+select plan(81);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -182,6 +182,38 @@ select
   'body',
   'draft'
 from generate_series(1, 3) as n;
+
+-- Two more owners for the memory cap (#1936): 'mem-free' sits exactly on the
+-- Free allowance of 50, 'mem-pro' is a live Pro activation with the same 50.
+-- Their Auth rows are needed here, unlike the other fixtures: an agent_memories
+-- row references auth.users, and the inserts under test are live writes.
+insert into auth.users (id, email)
+values
+  ('00000000-0000-0000-0000-00000000ca10', 'cap-mem-free@example.invalid'),
+  ('00000000-0000-0000-0000-00000000ca11', 'cap-mem-pro@example.invalid');
+
+insert into public.user_plans (user_id, plan, expires_at)
+values ('00000000-0000-0000-0000-00000000ca11', 'pro', now() + interval '30 days');
+
+insert into public.agent_memories (id, user_id, scope, kind, text, created_at)
+select
+  gen_random_uuid(),
+  '00000000-0000-0000-0000-00000000ca10'::uuid,
+  'account',
+  'fact',
+  'free-fact-' || n,
+  now() - ((101 - n) || ' minutes')::interval
+from generate_series(1, 50) as n;
+
+insert into public.agent_memories (id, user_id, scope, kind, text, created_at)
+select
+  gen_random_uuid(),
+  '00000000-0000-0000-0000-00000000ca11'::uuid,
+  'account',
+  'fact',
+  'pro-fact-' || n,
+  now() - ((101 - n) || ' minutes')::interval
+from generate_series(1, 50) as n;
 
 set local session_replication_role = origin;
 
@@ -965,6 +997,125 @@ select lives_ok(
      where user_id = '00000000-0000-0000-0000-00000000ca0a'$$,
   'editing a row that already holds a slot is not a new slot, over cap or not'
 );
+
+-- ---------------------------------------------------------------------------
+-- Memories: the same trigger, with the recent exchange rolling off (#1936)
+-- ---------------------------------------------------------------------------
+
+reset role;
+
+select is(
+  private.owned_item_count('00000000-0000-0000-0000-00000000ca10', 'memories'),
+  50,
+  'the memory count is the live facts, one per capped fact'
+);
+
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000ca10","email":"cap-mem-free@example.invalid"}',
+  true
+);
+
+set local role authenticated;
+
+select throws_ok(
+  $$insert into public.agent_memories (id, user_id, scope, kind, text)
+    values (gen_random_uuid(), '00000000-0000-0000-0000-00000000ca10', 'account', 'fact', 'free-fact-51')$$,
+  'PL001',
+  null,
+  'the 51st fact is refused by the same cap trigger that guards habits'
+);
+
+-- The generated key and its lookup agree on the normal form, so a repeated
+-- fact is one indexed read instead of a list of the member's whole store.
+select is(
+  private.agent_memory_fact_key(
+    '00000000-0000-0000-0000-00000000ca10'::uuid,
+    'account', null, null, 'fact', '  FREE-FACT-1  '
+  ),
+  (select fact_key from public.agent_memories
+    where user_id = '00000000-0000-0000-0000-00000000ca10' and text = 'free-fact-1'),
+  'the generated fact_key is the same normal form the duplicate lookup hashes'
+);
+
+select is(
+  public.agent_memory_find_duplicate(
+    '00000000-0000-0000-0000-00000000ca10'::uuid,
+    'account', null, null, 'fact', '  FREE-FACT-1  '
+  ) ->> 'text',
+  'free-fact-1',
+  'the duplicate lookup answers the existing row by its fact key'
+);
+
+select ok(
+  public.agent_memory_find_duplicate(
+    '00000000-0000-0000-0000-00000000ca10'::uuid,
+    'product', 'x', null, 'fact', 'free-fact-1'
+  ) is null,
+  'a different scope is a different fact, so the lookup finds nothing'
+);
+
+reset role;
+
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000ca11","email":"cap-mem-pro@example.invalid"}',
+  true
+);
+
+set local role authenticated;
+
+select lives_ok(
+  $$insert into public.agent_memories (id, user_id, scope, kind, text)
+    values (gen_random_uuid(), '00000000-0000-0000-0000-00000000ca11', 'account', 'fact', 'pro-fact-51')$$,
+  'the same row is accepted on Pro, whose cap is 500'
+);
+
+reset role;
+
+select is(
+  private.owned_item_count('00000000-0000-0000-0000-00000000ca11', 'memories'),
+  51,
+  'the Pro fact took a live slot'
+);
+
+set local role authenticated;
+
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000ca10","email":"cap-mem-free@example.invalid"}',
+  true
+);
+
+select is(
+  public.agent_memory_make_room('00000000-0000-0000-0000-00000000ca10'::uuid, 1),
+  1,
+  'the write path rolls exactly one fact off at the Free ceiling'
+);
+
+reset role;
+
+select is(
+  private.owned_item_count('00000000-0000-0000-0000-00000000ca10', 'memories'),
+  50,
+  'the rolled fact no longer holds a slot'
+);
+
+select ok(
+  (select deleted_at is not null from public.agent_memories
+    where user_id = '00000000-0000-0000-0000-00000000ca10' and text = 'free-fact-1'),
+  'it is the oldest fact that rolled off, as a tombstone rather than a delete'
+);
+
+set local role authenticated;
+
+select lives_ok(
+  $$insert into public.agent_memories (id, user_id, scope, kind, text)
+    values (gen_random_uuid(), '00000000-0000-0000-0000-00000000ca10', 'account', 'fact', 'free-fact-52')$$,
+  'the freed slot accepts the new fact on the retry'
+);
+
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- Privileges
