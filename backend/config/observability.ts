@@ -4,12 +4,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { getAdminSupabase } from '@/backend/config/supabase';
 import { createPerfSamplesRepository } from '@/backend/repositories/observability/perf-samples-repository';
+import { createQueryCostRepository } from '@/backend/repositories/observability/query-cost-repository';
 import {
   AppFailureService,
   type AppFailureContext,
   type AppFailureSource,
 } from '@/backend/services/observability/app-failure-service';
 import { AppPerfService } from '@/backend/services/observability/app-perf-service';
+import { QueryCostService } from '@/backend/services/observability/query-cost-service';
 
 /**
  * The app's failures land in the same Sentry project as the web's (#667), under
@@ -41,4 +43,13 @@ export function createAppPerfService(supabase?: SupabaseClient<Database>): AppPe
   return new AppPerfService({
     samples: createPerfSamplesRepository(supabase ?? getAdminSupabase()),
   });
+}
+
+/**
+ * The internal dashboard's read of both bounded cost series (#2036). Like the
+ * beacon's sink, both tables grant nothing to a client role, so this reads with
+ * the service role through the repository seam.
+ */
+export function createQueryCostService(supabase?: SupabaseClient<Database>): QueryCostService {
+  return new QueryCostService(createQueryCostRepository(supabase ?? getAdminSupabase()));
 }

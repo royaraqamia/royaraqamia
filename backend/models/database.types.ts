@@ -1556,6 +1556,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      db_query_samples: {
+        Row: {
+          calls: number;
+          day: string;
+          dealloc: number;
+          id: string;
+          lens: string;
+          mean_exec_ms: number;
+          query: string;
+          queryid: number;
+          rank_no: number;
+          recorded_at: string;
+          rows: number;
+          stats_reset: string;
+          total_exec_ms: number;
+        };
+        Insert: {
+          calls: number;
+          day: string;
+          dealloc: number;
+          id?: string;
+          lens: string;
+          mean_exec_ms: number;
+          query: string;
+          queryid: number;
+          rank_no: number;
+          recorded_at?: string;
+          rows: number;
+          stats_reset: string;
+          total_exec_ms: number;
+        };
+        Update: {
+          calls?: number;
+          day?: string;
+          dealloc?: number;
+          id?: string;
+          lens?: string;
+          mean_exec_ms?: number;
+          query?: string;
+          queryid?: number;
+          rank_no?: number;
+          recorded_at?: string;
+          rows?: number;
+          stats_reset?: string;
+          total_exec_ms?: number;
+        };
+        Relationships: [];
+      };
       device_push_tokens: {
         Row: {
           created_at: string;
@@ -4071,6 +4119,48 @@ export type Database = {
           },
         ];
       };
+      origin_samples: {
+        Row: {
+          day: string;
+          errors_5xx: number;
+          hour: number;
+          id: string;
+          memory_mb: number | null;
+          p50_ms: number;
+          p95_ms: number;
+          recorded_at: string;
+          requests: number;
+          rps: number;
+          window_seconds: number;
+        };
+        Insert: {
+          day: string;
+          errors_5xx: number;
+          hour?: number;
+          id?: string;
+          memory_mb?: number | null;
+          p50_ms: number;
+          p95_ms: number;
+          recorded_at?: string;
+          requests: number;
+          rps: number;
+          window_seconds: number;
+        };
+        Update: {
+          day?: string;
+          errors_5xx?: number;
+          hour?: number;
+          id?: string;
+          memory_mb?: number | null;
+          p50_ms?: number;
+          p95_ms?: number;
+          recorded_at?: string;
+          requests?: number;
+          rps?: number;
+          window_seconds?: number;
+        };
+        Relationships: [];
+      };
       perf_samples: {
         Row: {
           cls: number | null;
@@ -4805,6 +4895,26 @@ export type Database = {
       schedule_post: {
         Args: { p_post_id: string; p_publish_at: string };
         Returns: string;
+      };
+      db_query_cost_delta: {
+        Args: { p_day_a: string; p_day_b: string; p_query: string };
+        Returns: {
+          calls_a: number;
+          calls_b: number;
+          day_a: string;
+          day_b: string;
+          dealloc_a: number;
+          dealloc_b: number;
+          delta_ms: number;
+          lens: string;
+          mean_a_ms: number;
+          mean_b_ms: number;
+          query: string;
+          queryid: number;
+          reset_between: boolean;
+          stats_reset_a: string;
+          stats_reset_b: string;
+        }[];
       };
       scheduled_job_health_rows: {
         Args: never;

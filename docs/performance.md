@@ -398,6 +398,41 @@ perf window and the runs that collected it stay joinable for exactly as long as
 both exist. Ask for anything inside that window; a longer trend belongs in the
 recorded baseline below, not in a query.
 
+### Database and origin cost
+
+`perf_samples` is the client half of the 10x question. The other two halves are
+bounded series with the same shape: a scheduled writer, a day key, 90 days of
+retention and a reader that compares days (#2036, ADR-0235).
+
+| Series             | Writer                                        | Sweep / expectation                  | Read                       |
+| ------------------ | --------------------------------------------- | ------------------------------------ | -------------------------- |
+| `db_query_samples` | `snapshot_db_query_samples()` at 03:35 UTC    | `db-query-samples-snapshot`, 90 days | `db_query_cost_delta(...)` |
+| `origin_samples`   | `origin-metrics.yml` hourly from `metrics.sh` | `origin-samples-sweep`, 90 days      | PostgREST, service role    |
+| `perf_samples`     | `POST /api/app-perf`                          | `perf-samples-sweep`, 60 days        | `npm run perf:field`       |
+
+The query snapshot takes the top 20 shapes by total time, by mean time and by
+mean time for shapes with more than 100 calls. It records `stats_reset` and
+`dealloc` with every row, so a reset between two days is reported rather than
+silently breaking the comparison. `pg_stat_statements_reset()` is never called.
+One-off DDL stays out of the member-facing lenses.
+
+```bash
+npm run perf:cost                            # day A vs day B, both series
+npm run perf:cost -- --query notifications    # one named shape
+npm run perf:cost -- --day-a 2026-11-22 --day-b 2026-11-29
+```
+
+The command prints "mean ms on day A vs day B" from `db_query_cost_delta` and
+the origin's request rate, p50/p95 and memory directly beneath it. When a
+comparison crosses a reset or an eviction it withholds that row instead of
+quoting a number. Both tables are service-role only, so the command needs
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
+A dashboard reads the same two halves from `GET /api/perf/cost?dayA=...&dayB=...`
+(`query` narrows to a named shape). The route is gated by `CRON_SECRET`, returns
+`{ deltas, withheld, origin }`, and carries `Cache-Control: no-store` like the
+other internal reads.
+
 **Baseline.** The baseline is this table, copied by hand from `npm run perf:field`
 after a deploy. Read it, then replace the row: the ceilings in the first table do
 not move, only the recorded number does. The table stays the live window; the row

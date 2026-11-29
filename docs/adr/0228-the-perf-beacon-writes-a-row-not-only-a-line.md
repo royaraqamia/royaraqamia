@@ -64,8 +64,9 @@ perf:field` reads `perf_samples` for the last 24 hours by default (`--since`
   criterion asks for; a seven-day read is `--since 7d`.
 - Storage is bounded: at ~120 bytes a row the table is tens of megabytes over its
   whole window, and the sweep is the only writer that deletes.
-- The `origin` kind is not stored yet. `metrics.sh` prints its numbers into a
-  workflow summary; adding the row later is one arm of the shape check and one
-  writer, with no migration of existing data.
+- The `origin` kind is not stored in this table. ADR-0235 supersedes that plan:
+  the origin's per-window numbers go to the sibling `origin_samples`, so the
+  query and origin halves share a day key, a 90-day window and a reader.
+  `metrics.sh` still prints its numbers into a workflow summary as well.
 - A future report may quote a number only from this table or from the recorded
   baseline; a number recovered from a log tail is now a diagnosis, not a record.

@@ -105,6 +105,7 @@
     "ingress:refresh": "node scripts/refresh-ingress.mjs",
     "prune:runs": "node scripts/prune-workflow-runs.mjs",
     "perf:field": "node --env-file-if-exists=.env scripts/perf-field.mjs",
+    "perf:cost": "node --env-file-if-exists=.env scripts/perf-cost.mjs",
     "perf:pages": "cross-env CI=1 PERF_PAGES=1 playwright test e2e/perf-pages.spec.ts --project=existing-tests --workers=1 --retries=0",
     "perf:paint": "node scripts/perf-paint.mjs",
     "perf:shell": "node scripts/perf-shell.mjs",

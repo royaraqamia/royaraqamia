@@ -8,7 +8,9 @@
 # app container sees what reached it, and Cloudflare's edge sees what did not.
 #
 # The output is one `key=value` per line so a workflow can drop it into a run
-# summary without parsing prose.
+# summary without parsing prose. `memory_mb` is `free -m`'s used column (the
+# host gauge monitor.sh watches as a percentage), so a slow window and a full
+# box land in one row.
 set -euo pipefail
 
 WINDOW=${1:-1h}
@@ -44,8 +46,11 @@ awk '
 ' "$tmp" >"$tmp.rows"
 
 requests=$(wc -l <"$tmp.rows" | tr -d ' ')
+memory_mb=$(free -m | awk '/^Mem:/ { print $3 }')
+
 if [ "$requests" -eq 0 ]; then
-  printf 'window=%s\nseconds=%s\nrequests=0\n' "$WINDOW" "$SECONDS_TOTAL"
+  printf 'window=%s\nseconds=%s\nrequests=0\nrps=0.00\np50_ms=0.0\np95_ms=0.0\nerrors_5xx=0\nmemory_mb=%s\n' \
+    "$WINDOW" "$SECONDS_TOTAL" "$memory_mb"
   echo "no access-log lines in the window: enable \`log\` in the Caddyfile and reload Caddy" >&2
   exit 0
 fi
@@ -64,5 +69,5 @@ read -r p50 p95 < <(
 
 rps=$(awk -v requests="$requests" -v seconds="$SECONDS_TOTAL" 'BEGIN { printf "%.2f", requests / seconds }')
 
-printf 'window=%s\nseconds=%s\nrequests=%s\nrps=%s\np50_ms=%s\np95_ms=%s\nerrors_5xx=%s\n' \
-  "$WINDOW" "$SECONDS_TOTAL" "$requests" "$rps" "$p50" "$p95" "$errors"
+printf 'window=%s\nseconds=%s\nrequests=%s\nrps=%s\np50_ms=%s\np95_ms=%s\nerrors_5xx=%s\nmemory_mb=%s\n' \
+  "$WINDOW" "$SECONDS_TOTAL" "$requests" "$rps" "$p50" "$p95" "$errors" "$memory_mb"
