@@ -25,7 +25,7 @@ import org.json.JSONObject
  * ```
  *
  * `browserSurfaces` names surfaces (`community`, `rates`, the ids in
- * `docs/mobile/screens.json`) or routes (`/community/explore`). A name is a
+ * `docs/mobile/screens.json`) or routes (`/community/following`). A name is a
  * switch for that surface only; an empty list is the app as shipped, so a
  * missing file, an empty file or an unreadable one all mean "draw it natively".
  *

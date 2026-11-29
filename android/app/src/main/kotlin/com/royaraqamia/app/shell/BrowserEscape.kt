@@ -53,7 +53,7 @@ object BrowserEscape {
     /**
      * Whether [route] is one of the switched surfaces.
      *
-     * A name may be a surface id (`community`) or a route (`/community/explore`).
+     * A name may be a surface id (`community`) or a route (`/community/following`).
      * A surface id covers everything `Screens.resolve` places on that surface —
      * including the dynamic rows a single route string could not — while an exact
      * route is the narrower switch for one page of a surface.
