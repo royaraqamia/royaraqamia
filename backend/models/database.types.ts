@@ -13,6 +13,7 @@ export type Database = {
           confidence: number;
           created_at: string;
           deleted_at: string | null;
+          fact_key: string;
           id: string;
           kind: string;
           product: string | null;
@@ -4150,9 +4151,47 @@ export type Database = {
       };
     };
     Functions: {
+      agent_memory_find_duplicate: {
+        Args: {
+          p_kind: string;
+          p_product: string | null;
+          p_scope: string;
+          p_text: string;
+          p_thread_id: string | null;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       agent_memory_forget: {
         Args: { p_memory_id: string };
         Returns: boolean;
+      };
+      agent_memory_make_room: {
+        Args: { p_incoming?: number; p_user_id: string };
+        Returns: number;
+      };
+      agent_memory_page: {
+        Args: {
+          p_before?: string | null;
+          p_before_id?: string | null;
+          p_limit?: number;
+          p_user_id: string;
+        };
+        Returns: {
+          confidence: number;
+          created_at: string;
+          deleted_at: string | null;
+          fact_key: string;
+          id: string;
+          kind: string;
+          product: string | null;
+          scope: string;
+          source_turn_id: string | null;
+          text: string;
+          thread_id: string | null;
+          updated_at: string;
+          user_id: string;
+        }[];
       };
       agent_memory_forget_thread: {
         Args: { p_thread_id: string };

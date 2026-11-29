@@ -71,6 +71,20 @@ export const RECALL_QUERY_TIMEOUT_MS = 2500;
 export const EMBEDDING_MAX_INPUT_CHARS = 2000;
 
 /**
+ * The memory page is a page, not the store: one Free allowance fits in the
+ * first request and a Pro member loads the rest on demand (#1936). A request
+ * may ask for at most 101 rows, the extra one being the cursor's evidence.
+ */
+export const MEMORY_PAGE_SIZE = 50;
+export const MEMORY_PAGE_MAX = 100;
+
+/** The keyset a memory page starts after. Null is the first page. */
+export interface AgentMemoryCursor {
+  createdAt: string;
+  id: string;
+}
+
+/**
  * What a vector describes. `fact` is the only source, and the only one this
  * store should have (ADR-0182's 2026-11-15 amendment, #1529): the thread summary
  * is context injected into the turn, not a recall item. A vector of it would

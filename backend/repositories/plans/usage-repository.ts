@@ -439,6 +439,16 @@ export class SupabaseUsageRepository implements UsageRepository {
           new Set((inbound.data ?? []).map((row) => row.client_id)).size + (outbound.count ?? 0)
         );
       }
+      case 'memories':
+        // The same live rows the cap trigger counts. Tombstones rolled off at
+        // the ceiling free a slot exactly as a forgotten fact does.
+        return this.headCount(
+          this.supabase
+            .from('agent_memories')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .is('deleted_at', null)
+        );
     }
   }
 

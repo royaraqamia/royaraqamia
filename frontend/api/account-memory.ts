@@ -20,13 +20,18 @@ import { request } from '@/frontend/transport/http';
 
 export const MEMORY_PATH = '/api/account/memory';
 
-export async function getAgentMemory(): Promise<{
+export async function getAgentMemory(before?: string | null): Promise<{
   facts: AgentMemoryFact[];
   settings: AgentMemorySettings;
+  nextCursor: string | null;
 }> {
-  const result = await request<AgentMemoryListResult>(MEMORY_PATH, { cache: 'no-store' });
+  // The cursor is opaque: it is sent back byte for byte, never taken apart here.
+  const query = before ? `?before=${encodeURIComponent(before)}` : '';
+  const result = await request<AgentMemoryListResult>(`${MEMORY_PATH}${query}`, {
+    cache: 'no-store',
+  });
   const settings = result.settings ?? { account: true, product: true, thread: true };
-  return { facts: result.facts ?? [], settings };
+  return { facts: result.facts ?? [], settings, nextCursor: result.nextCursor ?? null };
 }
 
 export async function editAgentMemory(id: string, patch: AgentMemoryEdit): Promise<void> {

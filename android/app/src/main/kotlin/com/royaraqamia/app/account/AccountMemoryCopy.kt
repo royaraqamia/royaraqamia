@@ -42,6 +42,7 @@ object AccountMemoryCopy {
     const val DELETE_ARIA = "انسَ: {text}"
     const val EXPORT = "تصدير المحفوظات"
     const val EXPORT_HINT = "ملف تنزّله، فيه كل ما في هذه الصفحة."
+    const val LOAD_MORE = "تحميل المزيد"
     const val SAVED = "حُفظ."
     const val FORGOTTEN = "نُسي."
 }

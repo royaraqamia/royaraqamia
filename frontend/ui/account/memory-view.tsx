@@ -107,8 +107,10 @@ function MemorySkeleton({ label }: { label: string }) {
 export function MemoryView() {
   const { user, isLoading: isSessionLoading } = useSession();
   const [facts, setFacts] = useState<AgentMemoryFact[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [settings, setSettings] = useState<AgentMemorySettings>(DEFAULT_SETTINGS);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -120,6 +122,7 @@ export function MemoryView() {
     try {
       const answer = await getAgentMemory();
       setFacts(answer.facts);
+      setNextCursor(answer.nextCursor);
       setSettings(answer.settings);
       setLoadError(null);
     } catch (cause) {
@@ -138,6 +141,31 @@ export function MemoryView() {
     }
     void load();
   }, [load, user]);
+
+  /**
+   * One more keyset page, appended rather than replacing what is on screen.
+   * The cursor is the server's; a row already drawn is never drawn twice, which
+   * is what makes a page that arrives during a forget harmless.
+   */
+  async function loadMore() {
+    if (!nextCursor || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const answer = await getAgentMemory(nextCursor);
+      setFacts((current) => {
+        const seen = new Set(current.map((fact) => fact.id));
+        return [...current, ...answer.facts.filter((fact) => !seen.has(fact.id))];
+      });
+      setNextCursor(answer.nextCursor);
+      setActionError(null);
+    } catch (cause) {
+      setActionError(
+        cause instanceof Error && cause.message ? cause.message : ACCOUNT_MEMORY_COPY.loadFailed
+      );
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }
 
   async function forget(fact: AgentMemoryFact) {
     setBusy(fact.id);
@@ -428,6 +456,20 @@ export function MemoryView() {
               </section>
             ))
           )}
+
+          {nextCursor ? (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                data-visual="memory-load-more"
+                onClick={() => void loadMore()}
+                disabled={isLoadingMore}
+                className="rounded-lg border border-border/70 px-4 py-2 text-xs font-bold text-foreground transition-safe hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50"
+              >
+                {isLoadingMore ? ACCOUNT_MEMORY_COPY.loadingLabel : ACCOUNT_MEMORY_COPY.loadMore}
+              </button>
+            </div>
+          ) : null}
         </>
       )}
     </div>

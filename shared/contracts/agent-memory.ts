@@ -57,6 +57,11 @@ export type AgentMemorySettings = z.infer<typeof AgentMemorySettingsSchema>;
 export const AgentMemoryListResultSchema = z.object({
   success: z.boolean(),
   facts: z.array(AgentMemoryFactSchema).optional(),
+  /**
+   * Opaque keyset cursor. Null means this was the last page; a string is sent
+   * back unchanged as `?before=`. The page never parses it (#1936).
+   */
+  nextCursor: z.string().nullable().optional(),
   settings: AgentMemorySettingsSchema.optional(),
   error: z.string().optional(),
 });

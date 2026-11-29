@@ -11,6 +11,7 @@ import kotlinx.serialization.SerialName
 data class AgentMemoryListResult(
     val success: Boolean,
     val facts: List<AgentMemoryListResultFactsItem>? = null,
+    val nextCursor: String? = null,
     val settings: AgentMemoryListResultSettings? = null,
     val error: String? = null,
 )

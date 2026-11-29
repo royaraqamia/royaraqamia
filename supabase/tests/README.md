@@ -96,6 +96,10 @@ test here.
   already over the cap keeps its rows (#1266).
 - A free reader cannot save more than five news sources, and a visitor cannot create a
   second live anonymous link (ADR-0093).
+- The 51st memory is refused by the same `PL001` trigger on Free and accepted on Pro;
+  the generated `fact_key` agrees with the indexed duplicate lookup (including a different
+  scope finding nothing), and `agent_memory_make_room` tombstones exactly one oldest fact so
+  the retry fits (#1936).
 - A client cannot write `status`, `published_at`, `community_visible`, `view_count` or
   `featured`; it keeps writing the editor-owned columns.
 - `publish_post`, `unpublish_post`, `set_post_featured` and `bulk_publish_posts` move the
