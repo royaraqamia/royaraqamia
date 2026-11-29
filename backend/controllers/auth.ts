@@ -81,6 +81,7 @@ export async function resendOtp(
   const authService = await createServerAuthService();
   const result: SimpleResult = await authService.resendOtp({
     email: (body.email ?? '') as string,
+    turnstileToken: (body.turnstileToken ?? '') as string,
     ipAddress,
   });
 
@@ -99,6 +100,7 @@ export async function resetPassword(
   const result: SimpleResult = await authService.resetPassword({
     email: (body.email ?? '') as string,
     redirectTo: (body.redirectTo ?? null) as string | null,
+    turnstileToken: (body.turnstileToken ?? '') as string,
     ipAddress,
   });
 

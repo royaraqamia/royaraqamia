@@ -386,8 +386,17 @@ export class AuthService {
     return { ok: true, redirectUrl: safeRedirect(input.redirectTo), consumedPendingLogin };
   }
 
-  async resendOtp(input: { email: string; ipAddress?: string | null }): Promise<SimpleResult> {
+  async resendOtp(input: {
+    email: string;
+    turnstileToken: string;
+    ipAddress?: string | null;
+  }): Promise<SimpleResult> {
     const email = normalizeEmail(input.email);
+
+    if (!(await this.verifyTurnstile(input.turnstileToken))) {
+      return { ok: false, message: 'فشل التحقق الأمني. يرجى تحديث الصفحة والمحاولة مرة أخرى' };
+    }
+
     const resendRateOk = await this.rateLimiter.checkRateLimit(
       `resend:${email}`,
       1,
@@ -430,9 +439,15 @@ export class AuthService {
   async resetPassword(input: {
     email: string;
     redirectTo?: string | null;
+    turnstileToken: string;
     ipAddress?: string | null;
   }): Promise<SimpleResult> {
     const email = normalizeEmail(input.email);
+
+    if (!(await this.verifyTurnstile(input.turnstileToken))) {
+      return { ok: false, message: 'فشل التحقق الأمني. يرجى تحديث الصفحة والمحاولة مرة أخرى' };
+    }
+
     const resetRateOk = await this.rateLimiter.checkRateLimit(`reset:${email}`, 3, 60 * 60 * 1000, {
       failClosed: true,
     });

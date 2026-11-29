@@ -189,13 +189,14 @@ export async function verifyOtp(data: {
   }
 }
 
-export async function resendOtp(
-  email: string
-): Promise<{ ok: true; message: string } | AuthFailure> {
+export async function resendOtp(data: {
+  email: string;
+  turnstileToken: string;
+}): Promise<{ ok: true; message: string } | AuthFailure> {
   try {
     const res = await request<{ message: string }>('/auth/api/resend-otp', {
       method: 'POST',
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(data),
     });
     return { ok: true, message: res.message ?? '' };
   } catch (error) {
@@ -203,14 +204,19 @@ export async function resendOtp(
   }
 }
 
-export async function resetPassword(
-  email: string,
-  redirectTo?: string | null
-): Promise<{ ok: true; message: string } | AuthFailure> {
+export async function resetPassword(data: {
+  email: string;
+  redirectTo?: string | null;
+  turnstileToken: string;
+}): Promise<{ ok: true; message: string } | AuthFailure> {
   try {
     const res = await request<{ message: string }>('/auth/api/reset-password', {
       method: 'POST',
-      body: JSON.stringify({ email, redirectTo: redirectTo ?? null }),
+      body: JSON.stringify({
+        email: data.email,
+        redirectTo: data.redirectTo ?? null,
+        turnstileToken: data.turnstileToken,
+      }),
     });
     return { ok: true, message: res.message ?? '' };
   } catch (error) {
