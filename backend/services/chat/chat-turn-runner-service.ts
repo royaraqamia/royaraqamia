@@ -31,7 +31,7 @@ export interface ChatTurnRunnerDeps {
   events: AgentTurnEventsRepository;
   /** A session minted for the length of one turn, never stored (docs/security.md). */
   openSession(userId: string): Promise<AgentTurnSession | null>;
-  service(supabase: SupabaseClient<Database>): Pick<ChatAgentService, 'resume'>;
+  service(supabase: SupabaseClient<Database>): Pick<ChatAgentService, 'executeTurn'>;
   /** Deployment numbers, read by config and injected here. */
   queue: TurnQueueConfig;
   sleep?(ms: number): Promise<void>;
@@ -167,7 +167,7 @@ export class ChatTurnRunnerService {
 
     try {
       const service = this.deps.service(session.supabase);
-      for await (const event of service.resume(turn, {
+      for await (const event of service.executeTurn(turn, {
         supabase: session.supabase,
         ip: WORKER_IP,
       })) {

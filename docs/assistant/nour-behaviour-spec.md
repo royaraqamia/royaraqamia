@@ -122,10 +122,15 @@ Two tiers, one spec, one suite:
    gateway and model as production with the **real `SYSTEM_PROMPT`** extracted
    from source. Fast enough for a CI gate. Cannot see attachment/tool/web
    context, so it cannot catch context-induced tone or verify orders.
-2. **Agent layer** (`scripts/nour-evals/run-agent-layer.test.ts`): calls the real
-   `ChatAgentService.turn()` with the real gateway client and mocked data
-   repositories. Slow, small subset. Catches context injection, tool proposals,
-   memory writes, search citations, and fallback sentences.
+2. **Agent layer** (`scripts/nour-evals/agent-layer.eval.mts`, run by
+   `npm run eval:agent`): builds the `AgentTurnRow` the POST writes and calls
+   `ChatAgentService.executeTurn()` with the real gateway client and mocked data
+   repositories. This is the path production runs: `POST /api/chats/[id]/assistant`
+   only writes a `queued` row, and `ChatTurnRunnerService` (the worker) or
+   `ChatAgentResumeService` (the cron fallback) claims that row and calls the
+   same `executeTurn()`. The older request-bound `ChatAgentService.turn()` has
+   no production caller. Slow, small subset. Catches context injection, tool
+   proposals, memory writes, search citations, and fallback sentences.
 
 Each reply is scored by deterministic checks and an LLM judge. The judge is a
 **different model** from the generator, and is anchored with human-written good

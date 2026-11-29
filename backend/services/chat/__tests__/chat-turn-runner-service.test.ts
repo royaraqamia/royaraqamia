@@ -54,7 +54,7 @@ function make(
     supabase: {} as never,
     release: vi.fn(async () => undefined),
   };
-  const resume = vi.fn(async function* (_turn: unknown) {
+  const executeTurn = vi.fn(async function* (_turn: unknown) {
     if (overrides.fail) throw new Error('provider down');
     yield { type: 'delta', text: 'مرحبا' };
     yield { type: 'delta', text: ' بالعالم' };
@@ -65,11 +65,11 @@ function make(
     events,
     openSession: async () =>
       overrides.session === undefined ? session : (overrides.session as never),
-    service: () => ({ resume }) as never,
+    service: () => ({ executeTurn }) as never,
     queue: { poolSize: 16, queueMax: 128, alertPct: 80, metricsMs: 60000 },
     sleep: overrides.sleep ? async () => overrides.sleep?.() : async () => undefined,
   });
-  return { runner, events, turns, session, resume };
+  return { runner, events, turns, session, executeTurn };
 }
 
 afterEach(() => {
@@ -81,13 +81,13 @@ afterEach(() => {
 
 describe('the durable turn runner (ADR-0233)', () => {
   it('claims one turn, coalesces deltas into a row, and keeps the terminal event', async () => {
-    const { runner, events, session, resume } = make();
+    const { runner, events, session, executeTurn } = make();
 
     const outcome = await runner.runOnce();
 
     expect(outcome).toBe('ran');
-    expect(resume).toHaveBeenCalledTimes(1);
-    expect(resume.mock.calls[0]?.[0]).toBe(TURN);
+    expect(executeTurn).toHaveBeenCalledTimes(1);
+    expect(executeTurn.mock.calls[0]?.[0]).toBe(TURN);
     // The claim's phase frame, one coalesced delta row and the ending.
     expect(events.append).toHaveBeenCalledTimes(3);
     expect(events.append).toHaveBeenNthCalledWith(1, TURN.id, { type: 'phase', phase: 'running' });
@@ -108,10 +108,10 @@ describe('the durable turn runner (ADR-0233)', () => {
   });
 
   it('fails the turn and writes a terminal sentence when no session can be minted', async () => {
-    const { runner, events, turns, resume } = make({ session: null });
+    const { runner, events, turns, executeTurn } = make({ session: null });
 
     expect(await runner.runOnce()).toBe('skipped');
-    expect(resume).not.toHaveBeenCalled();
+    expect(executeTurn).not.toHaveBeenCalled();
     expect(events.append).toHaveBeenCalledWith(TURN.id, {
       type: 'error',
       error: 'جلسة العضو غير متاحة.',
@@ -145,7 +145,7 @@ describe('the fair bounded pool (#2007)', () => {
     process.env.TURN_POOL_SIZE = '2';
     const claims: string[][] = [];
     const events = { append: vi.fn(async () => 1) };
-    const resume = vi.fn(async function* (_turn: unknown) {
+    const executeTurn = vi.fn(async function* (_turn: unknown) {
       yield DONE;
     });
     const turns = {
@@ -163,7 +163,7 @@ describe('the fair bounded pool (#2007)', () => {
       turns,
       events: events as never,
       openSession: async () => ({ supabase: {} as never, release: vi.fn(async () => undefined) }),
-      service: () => ({ resume }) as never,
+      service: () => ({ executeTurn }) as never,
       queue: { poolSize: 2, queueMax: 64, alertPct: 80, metricsMs: 60000 },
       sleep: async () => runner.stop(),
     });
@@ -172,7 +172,7 @@ describe('the fair bounded pool (#2007)', () => {
 
     expect(claims[0]).toEqual([]);
     expect(claims[1]).toEqual(['user-1']);
-    expect(resume).toHaveBeenCalledTimes(2);
+    expect(executeTurn).toHaveBeenCalledTimes(2);
     expect(events.append).toHaveBeenCalledWith(TURN.id, { type: 'phase', phase: 'running' });
     expect(events.append).toHaveBeenCalledWith(SECOND.id, { type: 'phase', phase: 'running' });
   });
