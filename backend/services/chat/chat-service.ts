@@ -236,6 +236,8 @@ export class ChatService {
             counterpart,
           }),
           specialistKey: row.specialistKey,
+          turnPhase: row.turnPhase ?? null,
+          archivedAt: row.archivedAt ?? null,
           counterpart,
           myStatus: row.myStatus as ChatParticipantStatus,
           lastMessage: row.lastMessageCreatedAt
@@ -656,6 +658,23 @@ export class ChatService {
 
     if (await this.repo.requestThread(conversationId)) {
       await this.notifyRequest(userId, peerId, conversationId);
+    }
+  }
+
+  /**
+   * Put a thread away, or bring it back (#2011).
+   *
+   * Archive is a column, never a delete: the messages, attachments, actions and
+   * report evidence stay, and restoring only clears the stamp. The membership
+   * check is the same one every write on a thread runs; the database repeats it
+   * inside the security-definer function, because that write bypasses the
+   * participant policy.
+   */
+  async setArchived(userId: string, conversationId: string, archived: boolean): Promise<void> {
+    await this.assertMember(userId, conversationId);
+
+    if (!(await this.repo.setThreadArchived(conversationId, archived))) {
+      throw new ChatError(404, 'المحادثة غير موجودة');
     }
   }
 

@@ -33,6 +33,8 @@ object ChatsListCopy {
     const val NO_MESSAGES = "لا رسائل بعد"
     const val TYPING_NOW = "يكتب الآن..."
     const val RECORDING_NOW = "يُسجِّل رسالة صوتيَّة..."
+    const val RUNNING_REPLY = "جاري الرد..."
+    const val WAITING_REPLY = "في الانتظار..."
     const val ATTACHMENT_ONLY = "مرفق"
     const val AGENT_PREFIX = "{name}: "
     const val UNREAD_OVERFLOW = "99+"

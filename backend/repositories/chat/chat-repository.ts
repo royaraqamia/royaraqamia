@@ -15,6 +15,14 @@ export interface ChatThreadRow {
   /** A catalogue key; null is the general assistant. Optional for an older
    * fixture row; the repository always projects it (#2008). */
   specialistKey?: string | null;
+  /**
+   * The server's own turn phase for this thread (#2011), from the conversation
+   * row the durable turn projects. `waiting` is queued, `running` is being
+   * answered, null is idle. Optional for a fixture row that predates it.
+   */
+  turnPhase?: 'waiting' | 'running' | null;
+  /** Null while the thread is live; set when it was put away (#2008). */
+  archivedAt?: string | null;
   status: string;
   createdAt: string;
   lastMessageAt: string | null;
@@ -167,6 +175,12 @@ export interface ChatRepository {
   listThreads(page?: ChatThreadsPageRequest): Promise<ChatThreadRow[]>;
   /** The badge's one aggregate, without the list's per-row projection (#1803). */
   chatUnreadCount(): Promise<number>;
+  /**
+   * Puts a thread away or restores it (#2011). Archive is a column, never a
+   * delete, so the messages, attachments and actions stay; `false` means the
+   * conversation is gone (or not the caller's, which the database refuses).
+   */
+  setThreadArchived(conversationId: string, archived: boolean): Promise<boolean>;
   findConversation(id: string): Promise<ChatConversationRecord | null>;
   findParticipants(conversationId: string): Promise<ChatParticipantRecord[]>;
   /**

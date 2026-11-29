@@ -109,6 +109,22 @@ const ASSISTANT: ChatConversationSummary = {
   createdAt: '2026-11-01T00:00:00.000Z',
 };
 
+/** A specialist thread: an agent with a catalogue key, named by its title. */
+const SPECIALIST: ChatConversationSummary = {
+  id: 's-1',
+  kind: 'agent',
+  status: 'active',
+  title: 'طبيب أسنان',
+  specialistKey: 'dentist',
+  counterpart: null,
+  myStatus: 'active',
+  lastMessage: null,
+  unreadCount: 0,
+  openActions: 0,
+  lastMessageAt: '2026-11-02T00:00:00.000Z',
+  createdAt: '2026-11-02T00:00:00.000Z',
+};
+
 /**
  * The member's own picture is the row's identity: the directory hands it over as
  * `avatarUrl` (ADR-0088), so a list that only draws initials has dropped half of
@@ -230,6 +246,38 @@ describe('ChatsPanel', () => {
 
     expect(rows[0]).toHaveAttribute('href', '/chats/agent-1');
     expect(rows.map((row) => row.getAttribute('href'))).toContain('/chats/c-1');
+  });
+
+  /**
+   * #2011: the general assistant is the one agent thread with no specialist
+   * key. A specialist is its own row, drawn under the title the service wrote
+   * from the catalogue, and its presence does not hide the general assistant's
+   * entry.
+   */
+  it('draws a specialist thread with its own name, not the general assistant’s', async () => {
+    hooks.threads = [SPECIALIST];
+
+    render(<ChatsPanel />);
+
+    const row = screen.getByText('طبيب أسنان').closest('a');
+    expect(row).toHaveAttribute('href', '/chats/s-1');
+    // The general assistant is still offered: the member has no general thread.
+    expect(await screen.findByRole('button', { name: /نور/ })).toBeInTheDocument();
+  });
+
+  /**
+   * #2011: the server projects the turn's phase onto the conversation, so a
+   * thread reopened (or opened on another device) still says it is working.
+   */
+  it('draws the server’s turn phase when this device has no live one', () => {
+    hooks.threads = [{ ...SPECIALIST, turnPhase: 'running' }];
+    const view = render(<ChatsPanel />);
+
+    expect(screen.getByText(/جاري الرد/)).toBeInTheDocument();
+
+    hooks.threads = [{ ...SPECIALIST, turnPhase: 'waiting' }];
+    view.rerender(<ChatsPanel />);
+    expect(screen.getByText(/في الانتظار/)).toBeInTheDocument();
   });
 
   it('offers the assistant row to every plan, free included', async () => {

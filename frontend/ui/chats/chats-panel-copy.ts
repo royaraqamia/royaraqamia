@@ -31,6 +31,8 @@ export const CHATS_LIST_COPY = {
   noMessages: 'لا رسائل بعد',
   typingNow: 'يكتب الآن...',
   recordingNow: 'يُسجِّل رسالة صوتيَّة...',
+  runningReply: 'جاري الرد...',
+  waitingReply: 'في الانتظار...',
   attachmentOnly: 'مرفق',
   agentPrefix: '{name}: ',
   unreadOverflow: '99+',

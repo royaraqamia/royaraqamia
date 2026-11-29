@@ -107,20 +107,26 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
       thread.kind !== 'group' && (thread.myStatus === 'requested' || thread.myStatus === 'invited')
   );
   /**
-   * The assistant is the list's first row, always: it is what the product is
-   * sold on, and leaving it to `last_message_at` buried it under every newer
-   * conversation. `list_chat_threads` sorts it first too; the client repeats the
-   * rule so a list read before that migration still draws it on top.
+   * The general assistant is the one agent thread with no specialist key, and
+   * it is the list's first row, always: it is what the product is sold on, and
+   * leaving it to `last_message_at` buried it under every newer conversation.
+   * A specialist is a different assistant, so it is ordered with everybody else
+   * by recency rather than pinned (#2011).
    */
-  const assistant = threads.find((thread) => thread.kind === 'agent') ?? null;
+  const assistant =
+    threads.find((thread) => thread.kind === 'agent' && !thread.specialistKey) ?? null;
   const open = threads.filter(
     (thread) =>
       thread.kind !== 'group' &&
-      thread.kind !== 'agent' &&
+      !(thread.kind === 'agent' && !thread.specialistKey) &&
       (thread.myStatus === 'active' || thread.myStatus === 'declined')
   );
   const hasAssistant = assistant !== null;
-  const visibleCount = threads.filter((thread) => thread.kind !== 'group').length;
+  // The count is the rows the list draws. A paged read appends, so a thread the
+  // server ever sends twice is one thread, not two (#2011).
+  const visibleCount = new Set(
+    threads.filter((thread) => thread.kind !== 'group').map((thread) => thread.id)
+  ).size;
 
   /**
    * The assistant's thread is created on first open, so the tab offers it once
@@ -350,22 +356,42 @@ function ThreadIdentity({
   presence: ChatPresenceState | null;
 }) {
   const { assistantName } = useSession();
-  const label = thread.counterpart?.name ?? thread.counterpart?.username ?? thread.title;
+  const isAgent = thread.kind === 'agent';
   /**
-   * نور's live line is the member's own turn, which may still be running after
-   * they backed out of the thread; a real member's arrives on the presence
-   * stream. One slot, so a row never grows a second line while it happens.
+   * The general assistant's name is the member's own; a specialist's title was
+   * written once by the service from the catalogue key, so the row reads it
+   * rather than inventing a second name (#2011). A row whose catalogue entry
+   * has retired still has its stored title, which is why it is never empty.
    */
-  const phase = useAssistantPhase(thread.kind === 'agent' ? thread.id : null);
-  const indicator =
-    thread.kind === 'agent'
-      ? (assistantPhaseText(phase) ??
-        ((thread.openActions ?? 0) > 0 ? ASSISTANT_PANEL_COPY.needsYou : null))
-      : presenceText(presence);
+  const label = isAgent
+    ? thread.specialistKey
+      ? thread.title
+      : assistantNameOr(assistantName)
+    : (thread.counterpart?.name ?? thread.counterpart?.username ?? thread.title);
+  /**
+   * An assistant thread's live line is the member's own turn, which may still be
+   * running after they backed out of the thread. This device's live phase is the
+   * freshest; when it has none, the server's projected `turnPhase` says whether
+   * the turn is queued or being answered, so a reload or another device still
+   * shows it. A real member's state arrives on the presence stream. One slot, so
+   * a row never grows a second line while it happens.
+   */
+  const phase = useAssistantPhase(isAgent ? thread.id : null);
+  const serverPhase =
+    thread.turnPhase === 'running'
+      ? CHATS_LIST_COPY.runningReply
+      : thread.turnPhase === 'waiting'
+        ? CHATS_LIST_COPY.waitingReply
+        : null;
+  const indicator = isAgent
+    ? (assistantPhaseText(phase) ??
+      serverPhase ??
+      ((thread.openActions ?? 0) > 0 ? ASSISTANT_PANEL_COPY.needsYou : null))
+    : presenceText(presence);
 
   return (
     <div className="flex min-w-0 flex-1 items-start gap-3">
-      {thread.kind === 'agent' ? (
+      {isAgent ? (
         <AssistantMark className="size-9" />
       ) : (
         <PresenceAvatar
@@ -377,9 +403,7 @@ function ThreadIdentity({
         />
       )}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-foreground">
-          {thread.kind === 'agent' ? assistantNameOr(assistantName) : thread.title}
-        </p>
+        <p className="truncate text-sm font-bold text-foreground">{label}</p>
         {thread.myStatus === 'requested' || thread.myStatus === 'invited' ? (
           <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground/80">
             {CHATS_LIST_COPY.requestDirect}
@@ -392,7 +416,7 @@ function ThreadIdentity({
           <PresenceIndicator label={indicator} className="mt-0.5 text-xs" />
         ) : (
           <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground/80">
-            {thread.lastMessage ? previewOf(thread, assistantName) : CHATS_LIST_COPY.noMessages}
+            {thread.lastMessage ? previewOf(thread, label) : CHATS_LIST_COPY.noMessages}
           </p>
         )}
       </div>
@@ -406,11 +430,11 @@ function presenceText(state: ChatPresenceState | null): string | null {
   return state === 'recording' ? CHATS_LIST_COPY.recordingNow : CHATS_LIST_COPY.typingNow;
 }
 
-function previewOf(thread: ChatConversationSummary, assistantName: string): string {
+function previewOf(thread: ChatConversationSummary, agentName: string): string {
   const line = thread.lastMessage;
   if (!line) return CHATS_LIST_COPY.noMessages;
   if (line.hasAttachments && !line.body) return CHATS_LIST_COPY.attachmentOnly;
   const who =
-    line.senderKind === 'agent' ? assistantNameIn(CHATS_LIST_COPY.agentPrefix, assistantName) : '';
+    line.senderKind === 'agent' ? assistantNameIn(CHATS_LIST_COPY.agentPrefix, agentName) : '';
   return `${who}${line.body ?? ''}`.trim();
 }

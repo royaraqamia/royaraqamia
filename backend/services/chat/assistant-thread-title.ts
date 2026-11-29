@@ -5,8 +5,8 @@ export const ASSISTANT_THREAD_TITLE_MAX = 80;
 
 /**
  * A thread whose key has no entry (a rolled-back deploy) still gets a name.
- * #2011 moves this word into `shared/copy/chats-list.json` with the list row;
- * the title path needs it before that surface exists.
+ * The catalogue holds every key it has ever written, so this is the last resort
+ * for a row whose key predates the catalogue; the list reads the stored title.
  */
 export const SPECIALIST_THREAD_FALLBACK_NAME = 'مختص';
 

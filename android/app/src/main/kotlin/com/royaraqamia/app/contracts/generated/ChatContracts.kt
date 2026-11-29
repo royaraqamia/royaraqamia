@@ -98,6 +98,8 @@ data class ChatThreadsResponseThreadsItem(
     val status: ChatThreadsResponseThreadsItemStatus,
     val title: String,
     val specialistKey: String? = null,
+    val turnPhase: ChatThreadsResponseThreadsItemTurnPhase? = null,
+    val archivedAt: String? = null,
     val counterpart: ChatThreadsResponseThreadsItemCounterpart?,
     val myStatus: ChatThreadsResponseThreadsItemMyStatus,
     val lastMessage: ChatThreadsResponseThreadsItemLastMessage?,
@@ -120,6 +122,12 @@ enum class ChatThreadsResponseThreadsItemStatus {
     @SerialName("active") ACTIVE,
     @SerialName("declined") DECLINED,
     @SerialName("archived") ARCHIVED,
+}
+
+@Serializable
+enum class ChatThreadsResponseThreadsItemTurnPhase {
+    @SerialName("waiting") WAITING,
+    @SerialName("running") RUNNING,
 }
 
 @Serializable
@@ -170,6 +178,8 @@ data class ChatThreadResponseThread(
     val status: ChatThreadResponseThreadStatus,
     val title: String,
     val specialistKey: String? = null,
+    val turnPhase: ChatThreadResponseThreadTurnPhase? = null,
+    val archivedAt: String? = null,
     val counterpart: ChatThreadResponseThreadCounterpart?,
     val myStatus: ChatThreadResponseThreadMyStatus,
     val lastMessage: ChatThreadResponseThreadLastMessage?,
@@ -177,7 +187,6 @@ data class ChatThreadResponseThread(
     val openActions: Long? = null,
     val lastMessageAt: String?,
     val createdAt: String,
-    val archivedAt: String? = null,
     val participants: List<ChatThreadResponseThreadParticipantsItem>,
     val me: ChatThreadResponseThreadMe?,
     val blockedByMe: Boolean,
@@ -198,6 +207,12 @@ enum class ChatThreadResponseThreadStatus {
     @SerialName("active") ACTIVE,
     @SerialName("declined") DECLINED,
     @SerialName("archived") ARCHIVED,
+}
+
+@Serializable
+enum class ChatThreadResponseThreadTurnPhase {
+    @SerialName("waiting") WAITING,
+    @SerialName("running") RUNNING,
 }
 
 @Serializable

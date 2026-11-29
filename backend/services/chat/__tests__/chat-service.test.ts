@@ -30,6 +30,7 @@ function makeRepository(
   const repository: ChatRepository = {
     listThreads: vi.fn(async () => []),
     chatUnreadCount: vi.fn(async () => 0),
+    setThreadArchived: vi.fn(async () => true),
     findConversation: vi.fn(async () => null),
     findParticipants: vi.fn(async () => []),
     findDirectPeer: vi.fn(async () => null),
@@ -659,6 +660,50 @@ describe('ChatService.reopen', () => {
 
     await expect(service.reopen(me, 'c-1')).rejects.toMatchObject({ status: 409 });
     expect(repository.requestThread).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChatService.setArchived', () => {
+  it('archives a thread the caller is an active member of', async () => {
+    const { repository, service } = makeRepository({
+      findParticipants: vi.fn(async () => myMembership),
+      setThreadArchived: vi.fn(async () => true),
+    });
+
+    await service.setArchived(me, 'c-1', true);
+
+    expect(repository.setThreadArchived).toHaveBeenCalledWith('c-1', true);
+  });
+
+  it('restores a thread by clearing the stamp', async () => {
+    const { repository, service } = makeRepository({
+      findParticipants: vi.fn(async () => myMembership),
+      setThreadArchived: vi.fn(async () => true),
+    });
+
+    await service.setArchived(me, 'c-1', false);
+
+    expect(repository.setThreadArchived).toHaveBeenCalledWith('c-1', false);
+  });
+
+  it('refuses a thread the caller has not joined', async () => {
+    const { repository, service } = makeRepository({
+      findParticipants: vi.fn(async () => [
+        { ...myMembership[0]!, status: 'requested', role: 'member' },
+      ]),
+    });
+
+    await expect(service.setArchived(me, 'c-1', true)).rejects.toMatchObject({ status: 403 });
+    expect(repository.setThreadArchived).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the thread vanished between the check and the write', async () => {
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => myMembership),
+      setThreadArchived: vi.fn(async () => false),
+    });
+
+    await expect(service.setArchived(me, 'c-1', true)).rejects.toMatchObject({ status: 404 });
   });
 });
 

@@ -4946,6 +4946,10 @@ export type Database = {
       };
       send_daily_habit_reminders: { Args: never; Returns: undefined };
       send_recovery_nudges: { Args: never; Returns: undefined };
+      set_chat_thread_archived: {
+        Args: { p_archived: boolean; p_conversation_id: string };
+        Returns: boolean;
+      };
       set_post_featured: {
         Args: { p_featured: boolean; p_post_id: string };
         Returns: string;
