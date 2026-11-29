@@ -86,7 +86,7 @@ export class BlogpressMediaService {
     const bounded = prepared.file;
 
     // A preflight, not the authority: private.enforce_storage_quota in
-    // 20270122000000 reads the size Storage recorded and is what actually
+    // 20270123000000 reads the size Storage recorded and is what actually
     // bounds the bucket. This answer arrives in the product's voice before a
     // doomed upload starts.
     const usage = await this.repository.usage();
