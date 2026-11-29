@@ -137,7 +137,12 @@ property of the model.
   `private.enforce_one_agent_thread` and its trigger are dropped; a partial
   unique index on `(created_by) where kind = 'agent' and specialist_key is null`
   keeps exactly one general thread and still lets the database arbitrate a
-  concurrent open with the `23505` the repository already maps.
+  concurrent open with the `23505` the repository already maps. The index
+  covers archived rows too: one general thread is for the member's whole life.
+  Duplicates left by #890 are therefore reclassified — all but the oldest get a
+  synthetic `legacy-general-…` key alongside `archived_at`, which takes them out
+  of the index without deleting a row or letting an archived thread free the
+  slot. (#2058)
 - **Archive is a column, never a delete.** Decision 5's tombstone rule is
   untouched: an archived thread keeps its messages, attachments, actions and
   report evidence, and it can be restored. A live-thread cap (20 Free / 200 Pro,

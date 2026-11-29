@@ -186,8 +186,11 @@ comment on column public.chat_conversations.archived_at is
 -- #890 refused to use an index because duplicates from before the trigger
 -- would have made it fail. Archiving all but the oldest general thread is the
 -- exit those rows never had: nothing is deleted, and the one the member was
--- reading stays live. There is no backfill for a normal database - a no-op
--- update when there are no duplicates.
+-- reading stays live. Archive alone does not clear the index: its predicate
+-- covers archived rows too (one general thread for the member's whole life),
+-- so the archived duplicates also get a key and leave the general thread's
+-- index. There is no backfill for a normal database - a no-op update when
+-- there are no duplicates.
 with duplicates as (
   select id,
          row_number() over (
@@ -199,7 +202,8 @@ with duplicates as (
      and specialist_key is null
 )
 update public.chat_conversations c
-   set archived_at = coalesce(c.archived_at, now())
+   set archived_at = coalesce(c.archived_at, now()),
+       specialist_key = 'legacy-general-' || c.id::text
   from duplicates d
  where c.id = d.id
    and d.position > 1;
