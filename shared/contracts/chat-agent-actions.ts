@@ -12,7 +12,7 @@ import {
   formatMemberClock,
   formatReminderDay,
   formatReminderDelay,
-} from '@/shared/contracts/agent-tasks';
+} from '@/shared/contracts/reminder-copy';
 
 export const CHAT_AGENT_ACTION_STATUSES = [
   'proposed',

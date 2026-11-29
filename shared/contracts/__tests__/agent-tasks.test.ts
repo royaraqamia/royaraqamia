@@ -4,14 +4,16 @@ import {
   AgentTaskScheduleSchema,
   MemberClockSchema,
   MemberTimeZoneSchema,
-  formatMemberClock,
-  formatReminderDay,
-  formatReminderDelay,
   isSupportedTimeZone,
   nextRunAt,
   parseAgentTaskSchedule,
   reminderMoment,
 } from '@/shared/contracts/agent-tasks';
+import {
+  formatMemberClock,
+  formatReminderDay,
+  formatReminderDelay,
+} from '@/shared/contracts/reminder-copy';
 import { damascusDateKey, dateKeyIn } from '@/shared/time';
 
 /**

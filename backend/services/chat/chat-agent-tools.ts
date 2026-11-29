@@ -95,11 +95,10 @@ import {
 import {
   MEMBER_TIME_ZONE_DEFAULT,
   MemberClockSchema,
-  formatMemberClock,
-  formatReminderDay,
   isSupportedTimeZone,
   reminderMoment,
 } from '@/shared/contracts/agent-tasks';
+import { formatMemberClock, formatReminderDay } from '@/shared/contracts/reminder-copy';
 import {
   PROJECT_REQUEST_TYPES,
   PROJECT_REQUEST_BUDGET_RANGES,
