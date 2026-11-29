@@ -85,10 +85,12 @@ grant select on public.widget_summary to anon, authenticated;
 grant usage, select on sequence public.widgets_id_seq to authenticated;
 ```
 
-The gate runs in two places: `scripts/check-migration-grants.mjs` vets the migrations a pull request
-adds or edits, and `scripts/check-migration-safety.mjs` refuses to apply a pending migration that
-creates a `public` object with no grant. Both read the files only. An `apply_migration` through MCP
-bypasses them, so the grant belongs in the statement list applied there **and** in the mirrored file.
+The gate runs in three places: `scripts/check-migration-grants.mjs` and
+`scripts/check-migration-safety-pr.mjs` vet the migrations a pull request adds or edits (grants and
+destructive statements respectively), and `scripts/check-migration-safety.mjs` applies the same
+rules to the pending migrations before anything is applied unattended. All three read files only.
+An `apply_migration` through MCP bypasses them, so the grant and any replacement declaration belong
+in the statement list applied there **and** in the mirrored file.
 
 ## Drift check and apply
 
@@ -123,9 +125,12 @@ therefore reviewed) still lands in production without anyone driving it:
   any of them drops a table or column, truncates, turns row level security off, writes to `auth.users`
   or Storage, drops an object it does not recreate, or deletes rows without a `WHERE`. A dropped
   policy counts as recreated when the same file creates a policy on the same table — the shape of a
-  merge that folds two permissive policies into one. Those are the
-  entries in "Forbidden without explicit human approval" below, and they stay pending: a person reads
-  the file and applies it with `supabase db push` after approving it.
+  merge that folds two permissive policies into one. A drop replaced by a _different kind_ of object
+  is declared in the file (below) rather than guessed. Those are the entries in "Forbidden without
+  explicit human approval" below; they stay pending, and a person reads the file and applies it with
+  `supabase db push` after approving it. `scripts/check-migration-safety-pr.mjs` runs the same rules
+  on the pull request's changed files, and a refusal here is published in the drift alert instead of
+  hiding the drift check — the job still verifies, so the alert says whether the files landed.
 - **Apply:** the Supabase GitHub integration applies the pending files on the push to `main` and is
   the only applier there. This workflow used to run `supabase db push --linked --yes` on that push
   too; two appliers raced on `supabase_migrations.schema_migrations` and the loser died with
@@ -178,6 +183,19 @@ not a review. See ADR 0040 (the check) and ADR 0041 (the apply).
 - Modifying `auth.users` data
 - Storage bucket changes
 - Data backfills over user tables
+
+A drop that removes one kind of object because a different kind now enforces the same rule — ADR-0113
+retires a trigger and its function in favour of a partial unique index — declares that replacement
+directly above the drop:
+
+```sql
+-- @safety-replace: private.enforce_one_agent_thread() -> chat_agent_general_thread_idx (ADR-0113)
+drop function if exists private.enforce_one_agent_thread();
+```
+
+The vet honours the declaration only when it names the exact dropped object, carries a reason, and
+the replacement is created by the same file. A vague, misplaced or mismatched declaration leaves the
+refusal in place; the gate does not try to judge SQL equivalence on its own (ADR-0236).
 
 ## Attachment allowances (Free-plan period)
 

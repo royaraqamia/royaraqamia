@@ -24,10 +24,12 @@
 # login role for a linked project, which is what "Finished supabase link" plus a
 # dry run that connects proves.
 #
-# `scripts/check-migration-grants.mjs` runs on the pull request too. Supabase
-# stopped granting the Data API roles on new objects in `public` on 2026-10-30, so
-# a migration that forgets its grant applies cleanly and then answers 42501; the
-# pull request is where that is cheap to catch, without the management API.
+# `scripts/check-migration-grants.mjs` and `scripts/check-migration-safety-pr.mjs`
+# run on the pull request too. Supabase stopped granting the Data API roles on
+# new objects in `public` on 2026-10-30, so a migration that forgets its grant
+# applies cleanly and then answers 42501; and a drop the pending vet would
+# refuse is cheap to catch here, before it becomes an alert on main. Neither
+# needs the management API.
 #
 # A pull-request run only checks, and is relaxed about being ahead: the migration
 # it adds is applied by the integration after the merge.
@@ -43,6 +45,7 @@ on:
       - 'supabase/migrations/**'
       - 'scripts/check-migration-drift.mjs'
       - 'scripts/check-migration-safety.mjs'
+      - 'scripts/check-migration-safety-pr.mjs'
       - 'scripts/check-migration-grants.mjs'
       - 'scripts/__tests__/migration-*.test.mjs'
       - '.github/workflows/migration-drift.yml'
@@ -52,6 +55,7 @@ on:
       - 'supabase/migrations/**'
       - 'scripts/check-migration-drift.mjs'
       - 'scripts/check-migration-safety.mjs'
+      - 'scripts/check-migration-safety-pr.mjs'
       - 'scripts/check-migration-grants.mjs'
       - '.github/workflows/migration-drift.yml'
   schedule:
@@ -109,6 +113,13 @@ jobs:
       - name: Vet grants on the migrations in this change
         run: node scripts/check-migration-grants.mjs
 
+      # The pending vet cannot see a pull request's migration until it is
+      # merged. Reuse its rules on the diff so a refusal is a review comment,
+      # not an alert on main (the failure that opened #2055).
+      - name: Vet safety of the migrations in this change
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-migration-safety-pr.mjs
+
       - name: Setup Supabase CLI
         if: github.event_name != 'pull_request'
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v1
@@ -129,8 +140,12 @@ jobs:
             && supabase db push --linked --dry-run \
             || echo "::warning::The plan step could not run; the verify step below is still the verdict."
 
+      # continue-on-error keeps the strict verify below running: a refusal must
+      # still say whether the integration applied the files. `outcome` stays
+      # `failure`, so the manual Apply step remains gated on a clean vet.
       - name: Vet the pending migrations
         id: guard
+        continue-on-error: true
         if: github.event_name != 'pull_request'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -193,6 +208,8 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
           DRIFT_OUTCOME: ${{ steps.drift.outcome }}
+          VET_OUTCOME: ${{ steps.guard.outcome }}
+          VET_FINDINGS: ${{ steps.guard.outputs.findings }}
         with:
           script: |
             const owner = context.repo.owner;
@@ -221,6 +238,8 @@ jobs:
               return;
             }
 
+            const vetFailed = process.env.VET_OUTCOME === 'failure';
+            const findings = (process.env.VET_FINDINGS || '').trim();
             const body = [
               'The migration job failed on `' + context.eventName + '`: `supabase/migrations` and the linked',
               'project do not agree, a pending migration was refused as unsafe to apply unattended, or the',
@@ -232,6 +251,14 @@ jobs:
               '',
               'See `docs/supabase.md` ("Drift check") and ADR 0040/0041.',
               '',
+              ...(vetFailed
+                ? [
+                    'The pending safety vet refused these statements:',
+                    ...(findings ? findings.split('\n').map((line) => '  ' + line) : []),
+                    'A different-kind replacement can be declared above the drop; see ADR 0236.',
+                    '',
+                  ]
+                : []),
               '_Maintained by `.github/workflows/migration-drift.yml`._',
             ].join('\n');
 
