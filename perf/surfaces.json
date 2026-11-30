@@ -202,7 +202,7 @@
       "write": "none",
       "shell": "swr",
       "specs": [],
-      "ungated": "A data-free shell: the catalogue, the member's live and archived threads, the identity and the grants are read on the client (`/api/chats/specialists`, `/api/account/assistant/...`), so with the radio off the page reports the missing connection rather than a roster it cannot verify. It is not in the precache list: the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document after the first live visit."
+      "ungated": "A data-free shell: the roster (`/api/chats/specialists`), the member's live threads (`/api/chats`), the archived ones (`/api/chats/archived`), the identity and the grants (`/api/account/assistant/...`) are read on the client, and starting a thread or restoring one is a request to those routes, so with the radio off the page reports the missing connection rather than a roster it cannot verify. It is not in the precache list: the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document after the first live visit."
     },
     {
       "id": "account-faq",

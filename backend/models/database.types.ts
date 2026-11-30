@@ -4678,6 +4678,27 @@ export type Database = {
           unread_count: number;
         }[];
       };
+      list_archived_chat_threads: {
+        Args: { p_limit?: number };
+        Returns: {
+          counterpart_id: string | null;
+          created_at: string;
+          id: string;
+          kind: string;
+          last_message_at: string | null;
+          last_message_body: string | null;
+          last_message_created_at: string | null;
+          last_message_has_attachments: boolean;
+          last_message_sender_kind: string | null;
+          my_last_read_at: string | null;
+          my_role: string;
+          my_status: string;
+          open_actions: number;
+          status: string;
+          title: string | null;
+          unread_count: number;
+        }[];
+      };
       report_chat_conversation: {
         Args: {
           p_conversation_id: string;

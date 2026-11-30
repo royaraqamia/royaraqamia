@@ -1,22 +1,23 @@
 /**
- * `/assistant` in the member's words (ADR-0224, ADR-0228, ADR-0229).
+ * «الفريق», the team hub's words (ADR-0224, ADR-0229, ADR-0234, #2012).
  *
- * The page is a document surface — the app opens it rather than drawing a second
- * copy of the form — so these strings have no generated Kotlin twin and live
- * here, beside the view that renders them, exactly like the grants block's copy
- * before it. A key the view does not draw is a key this file should not have;
- * `metaTitle` is the route's `<head>` until the view writes the member's own
- * name, and `openPage` names the panel's and the thread header's door.
+ * The hub is a document surface — the app opens it rather than drawing a second
+ * roster — so these strings have no generated Kotlin twin and live here, beside
+ * the view that renders them. The words it shares with the two ported surfaces
+ * (the phase lines, the unread cap, the reply prefix) are imported from the
+ * generated `chats-list` module, not repeated.
  *
- * Nothing here says «المساعد»: the page is about the member's own copy, and a
- * label that has to name it carries `{name}` — the member's choice, or «نور».
- * Sentences that describe the assistant are written without a gendered verb, so
- * they read correctly whether the voice is feminine or masculine.
+ * The page's title is static «الفريق»: the member's chosen name titles their
+ * general assistant's card and its thread, never the page (ADR-0229's
+ * amendment). Sentences about the assistant are written without a gendered
+ * verb, so they read correctly for either voice.
  */
 export const ASSISTANT_HOME_COPY = {
-  /** The tab title before the view writes the member's name (ADR-0229). */
-  metaTitle: 'نور',
-  openPage: 'افتح صفحة {name}',
+  /** The tab title and the page's `h1` (ADR-0229's amendment). */
+  metaTitle: 'الفريق',
+  pageTitle: 'الفريق',
+  pageLead: 'اختر مختصاً، أو تابع محادثة قائمة.',
+  openPage: 'افتح صفحة الفريق',
   guestTitle: 'بياناتك بعد تسجيل الدُّخول',
   guestBody: 'سجِّل الدُّخول لتغيّر الاسم والصُّورة، وتراجع ما يجري دون سؤالك.',
   signIn: 'تسجيل الدُّخول',
@@ -24,60 +25,78 @@ export const ASSISTANT_HOME_COPY = {
   loadFailed: 'تعذّر تحميل البيانات.',
   retry: 'إعادة المحاولة',
 
-  /** The name with its pen, and the dialog behind it. */
-  editName: 'تعديل الاسم',
-  nameLabel: 'الاسم',
-  nameHint: 'من 1 إلى 24 حرفاً: الحروف والأرقام والمسافة فقط. اتركه فارغاً ليعود إلى «نور».',
-  nameRequired: 'الاسم مطلوب',
-  nameTooLong: 'الاسم طويل جدًا',
-  invalidName: 'اسم غير صالح',
-  saveFailed: 'تعذَّر حفظ التغييرات',
-  changesSaved: 'تمَّ حفظ التغييرات',
-  save: 'حفظ',
-  saving: 'جاري الحفظ...',
+  /** The search, which filters the roster in place and never asks the server. */
+  searchLabel: 'ابحث في الفريق',
+  searchPlaceholder: 'ابحث باسم أو تخصص...',
+  searchNoResults: 'لا يوجد مختص يطابق «{query}».',
+  searchClear: 'مسح البحث',
 
-  /** How the assistant is addressed; the copy and the prompt follow it. */
-  voiceLabel: 'صيغة الخطاب',
-  voiceHint: 'تتبعها نصوص الموقع وردود المحادثة.',
-  voiceFeminine: 'مؤنث',
-  voiceMasculine: 'مذكر',
+  /** The roster and its cards. */
+  rosterTitle: 'المختصون',
+  rosterAria: 'قائمة المختصين',
+  rosterEmpty: 'لا مختصين في الفريق بعد.',
+  actsBadge: 'تنفيذ',
+  advisesBadge: 'مشورة',
+  newThread: 'محادثة جديدة',
+  newThreadFailed: 'تعذّر بدء المحادثة.',
+  requireApp: 'يتطلب ربط {app}',
+  connectApp: 'ربط التطبيق',
 
-  /** The tone preset and the one note the prompt keeps in view. */
-  toneLabel: 'الأسلوب',
-  toneHint: 'يغيّر شكل الرد ونبرته، لا صلاحياته.',
-  toneDefault: 'متوازن',
-  toneConcise: 'مختصر',
-  toneWarm: 'ودود',
-  toneFormal: 'رسمي',
-  noteLabel: 'ملاحظة دائمة (اختياري)',
-  noteHint: 'سطر واحد يبقى في نظر المساعد في كل رد: تفضيل أو سياق، لا تعليمات. حتى 120 حرفاً.',
-  notePlaceholder: 'مثال: أحبّ الإجابات التي تنتهي بخطوة واحدة',
+  /** The general assistant is a card, first in the roster. */
+  generalRole: 'المساعد العام',
+  generalBody: 'كل الأدوات، وكل ما يخصّك.',
+  generalEdit: 'تعديل',
+  faceLabel: 'صورة {name} — تعديل',
+  openThread: 'فتح المحادثة',
 
-  /** The face with its camera badge, and the dialog behind it. */
-  addAvatar: 'إضافة صُورة',
-  editAvatar: 'تعديل أو حذف الصُّورة',
-  avatarTitle: 'الصُّورة',
-  imageLimit: 'الحد الأقصى لحجم الصُّورة 5 ميغابايت',
-  changeAvatar: 'تغيير الصُّورة',
-  uploadAvatar: 'رفع صُورة',
-  uploading: 'جاري الرَّفع...',
-  removeAvatar: 'حذف الصُّورة',
-  removing: 'جاري الحذف...',
-  removeMessage: 'هل أنت متأكِّد أنَّك تريد حذف هذه الصُّورة؟',
-  confirmDelete: 'حذف',
-  cancel: 'إلغاء',
-  invalidImage: 'يجب أن يكون الملف صورة صالحة',
-  imageTooLarge: 'يجب أن تكون الصورة أقل من 5 ميغابايت',
-  avatarFailed: 'تعذَّر رفع الصُّورة',
-  avatarSaved: 'تمَّ تحديث الصُّورة',
-  avatarRemoveFailed: 'تعذَّر حذف الصُّورة',
-  avatarRemoved: 'تمَّ حذف الصُّورة',
+  /** The member's live and archived threads. */
+  liveTitle: 'محادثاتك',
+  liveEmpty: 'لا محادثات بعد.',
+  archivedTitle: 'المؤرشفة',
+  archivedEmpty: 'لا محادثات مؤرشفة.',
+  archivedCount: '{count} محادثة',
+  restoreThread: 'استعادة',
+  restoreFailed: 'تعذّرت الاستعادة.',
+  restored: 'أُعيدت المحادثة.',
+  archiveOldest: 'أرشفة الأقدم',
+  archiveFailed: 'تعذّرت الأرشفة.',
+  archivedToast: 'أُرشفت المحادثة.',
 
+  /** The first screen, when the member has no threads at all. */
+  firstRunTitle: 'هذا فريقك',
+  firstRunBody: 'اختر مختصاً لتبدأ، أو اسأل المساعد العام عن أي شيء.',
+
+  /** The cap is a state with an exit, never a disabled button without one. */
+  capReached: 'بلغت حدّ المحادثات المباشرة ({count}). أرشِف محادثة لتحرير مكان.',
+
+  /** The two rows the page already carried. */
   sectionsAria: 'روابط إضافية',
   memoryTitle: 'ما يتذكّره',
   memoryBody: 'الحقائق التي تُحفظ عنك، وتصديرها أو حذفها.',
   codingTitle: 'مهام البرمجة',
   codingBody: 'المستودعات والمهام وحالة كل منها.',
+
+  /** The catalogue's division ids, in the member's words. */
+  divisionLabels: {
+    academic: 'أكاديمي',
+    design: 'تصميم',
+    engineering: 'هندسة',
+    finance: 'مالية',
+    'game-development': 'تطوير ألعاب',
+    gis: 'نظم مكانية',
+    healthcare: 'صحة',
+    marketing: 'تسويق',
+    'paid-media': 'إعلانات مدفوعة',
+    product: 'منتج',
+    'project-management': 'إدارة مشاريع',
+    research: 'بحث',
+    sales: 'مبيعات',
+    security: 'أمن',
+    'spatial-computing': 'حوسبة مكانية',
+    specialized: 'متخصص',
+    support: 'دعم',
+    testing: 'اختبارات',
+  } as Record<string, string>,
 } as const;
 
 export type AssistantHomeCopy = typeof ASSISTANT_HOME_COPY;

@@ -29,6 +29,7 @@ function makeRepository(
 ) {
   const repository: ChatRepository = {
     listThreads: vi.fn(async () => []),
+    listArchivedThreads: vi.fn(async () => []),
     chatUnreadCount: vi.fn(async () => 0),
     setThreadArchived: vi.fn(async () => true),
     findConversation: vi.fn(async () => null),

@@ -46,6 +46,10 @@ import { createChatAttachmentSweepRepository } from '@/backend/repositories/chat
 import { ChatService, type ChatServiceDeps } from '@/backend/services/chat/chat-service';
 import { specialistByKey } from '@/backend/services/chat/specialist-catalogue';
 import {
+  createSpecialistDirectory,
+  type SpecialistDirectoryService,
+} from '@/backend/services/chat/specialist-directory';
+import {
   ChatAgentService,
   type ChatAgentServiceDeps,
 } from '@/backend/services/chat/chat-agent-service';
@@ -169,6 +173,30 @@ export function createSupabaseChatService(
       nameFor: (key) => specialistByKey(key),
     },
     ...deps,
+  });
+}
+
+/**
+ * The hub's roster read (#2012): the code catalogue plus this member's app
+ * connections and plan cap. The cap read is the service role's, because
+ * `chat_agent_allowance` is executable by `service_role` alone; a failure to
+ * read it falls back to the Free number, which is the same number the trigger
+ * enforces for a member with no Pro activation.
+ */
+export function createSpecialistDirectoryService(): SpecialistDirectoryService {
+  return createSpecialistDirectory({
+    connectedApps: (userId) => createDefaultMcpConnectedAppService().list(userId),
+    liveLimit: async (userId) => {
+      try {
+        const usage = createUsageService();
+        const state = await usage.state(userId);
+        return (await usage.capForPlan('chat_assistant_threads', state.plan)) ?? 20;
+      } catch {
+        // The roster must still draw; the trigger is the authority and answers
+        // its own cap in `detail`, so a failed hint is not a failed page.
+        return 20;
+      }
+    },
   });
 }
 

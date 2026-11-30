@@ -154,6 +154,65 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
     return data;
   }
 
+  /** The two list RPCs answer the same shape; one mapper keeps them one row. */
+  function toThreadRows(data: unknown): ChatThreadRow[] {
+    return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+      id: String(row.id),
+      kind: String(row.kind),
+      title: (row.title as string | null) ?? null,
+      specialistKey: (row.specialist_key as string | null) ?? null,
+      status: String(row.status),
+      createdAt: String(row.created_at),
+      lastMessageAt: (row.last_message_at as string | null) ?? null,
+      unreadCount: Number(row.unread_count ?? 0),
+      openActions: Number(row.open_actions ?? 0),
+      lastMessageBody: (row.last_message_body as string | null) ?? null,
+      lastMessageSenderKind:
+        (row.last_message_sender_kind as ChatThreadRow['lastMessageSenderKind']) ?? null,
+      lastMessageCreatedAt: (row.last_message_created_at as string | null) ?? null,
+      lastMessageHasAttachments: Boolean(row.last_message_has_attachments),
+      counterpartId: (row.counterpart_id as string | null) ?? null,
+      myStatus: String(row.my_status),
+      myRole: String(row.my_role),
+      myLastReadAt: (row.my_last_read_at as string | null) ?? null,
+    }));
+  }
+
+  /**
+   * The live turn's phase and the archive stamp are columns on the
+   * conversation, projected by the durable turn (#2011). One bounded read by
+   * primary key keeps each RPC single-purpose; the RLS policy the read already
+   * passed is the same one that admits these rows.
+   */
+  async function attachThreadExtras(rows: ChatThreadRow[]): Promise<ChatThreadRow[]> {
+    if (rows.length === 0) return rows;
+
+    const { data: extras, error } = await supabase
+      .from('chat_conversations')
+      .select('id, turn_phase, archived_at')
+      .in(
+        'id',
+        rows.map((row) => row.id)
+      );
+    if (error) throw repositoryFailure('chat.listThreads.phase', error);
+
+    const byId = new Map(
+      (extras ?? []).map((row) => [
+        row.id,
+        {
+          turnPhase: (row.turn_phase as ChatThreadRow['turnPhase']) ?? null,
+          archivedAt: row.archived_at ?? null,
+        },
+      ])
+    );
+
+    return rows.map((row) => ({
+      ...row,
+      turnPhase: byId.get(row.id)?.turnPhase ?? null,
+      archivedAt: byId.get(row.id)?.archivedAt ?? null,
+    }));
+  }
+
   return {
     async listThreads(page) {
       const { data, error } = await supabase.rpc('list_chat_threads', {
@@ -163,57 +222,16 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       });
       if (error) throw repositoryFailure('chat.listThreads', error);
 
-      const rows: ChatThreadRow[] = ((data ?? []) as Record<string, unknown>[]).map((row) => ({
-        id: String(row.id),
-        kind: String(row.kind),
-        title: (row.title as string | null) ?? null,
-        specialistKey: (row.specialist_key as string | null) ?? null,
-        status: String(row.status),
-        createdAt: String(row.created_at),
-        lastMessageAt: (row.last_message_at as string | null) ?? null,
-        unreadCount: Number(row.unread_count ?? 0),
-        openActions: Number(row.open_actions ?? 0),
-        lastMessageBody: (row.last_message_body as string | null) ?? null,
-        lastMessageSenderKind:
-          (row.last_message_sender_kind as ChatThreadRow['lastMessageSenderKind']) ?? null,
-        lastMessageCreatedAt: (row.last_message_created_at as string | null) ?? null,
-        lastMessageHasAttachments: Boolean(row.last_message_has_attachments),
-        counterpartId: (row.counterpart_id as string | null) ?? null,
-        myStatus: String(row.my_status),
-        myRole: String(row.my_role),
-        myLastReadAt: (row.my_last_read_at as string | null) ?? null,
-      }));
+      return attachThreadExtras(toThreadRows(data));
+    },
 
-      if (rows.length === 0) return rows;
+    async listArchivedThreads(limit = 100) {
+      const { data, error } = await supabase.rpc('list_archived_chat_threads', {
+        p_limit: limit,
+      });
+      if (error) throw repositoryFailure('chat.listArchivedThreads', error);
 
-      // The live turn's phase and the archive stamp are columns on the
-      // conversation, projected by the durable turn (#2011). One bounded read
-      // by primary key keeps the list's own RPC single-purpose; the RLS policy
-      // the list already passed is the same one that admits these rows.
-      const { data: extras, error: extraError } = await supabase
-        .from('chat_conversations')
-        .select('id, turn_phase, archived_at')
-        .in(
-          'id',
-          rows.map((row) => row.id)
-        );
-      if (extraError) throw repositoryFailure('chat.listThreads.phase', extraError);
-
-      const byId = new Map(
-        (extras ?? []).map((row) => [
-          row.id,
-          {
-            turnPhase: (row.turn_phase as ChatThreadRow['turnPhase']) ?? null,
-            archivedAt: row.archived_at ?? null,
-          },
-        ])
-      );
-
-      return rows.map((row) => ({
-        ...row,
-        turnPhase: byId.get(row.id)?.turnPhase ?? null,
-        archivedAt: byId.get(row.id)?.archivedAt ?? null,
-      }));
+      return attachThreadExtras(toThreadRows(data));
     },
 
     async setThreadArchived(conversationId, archived) {

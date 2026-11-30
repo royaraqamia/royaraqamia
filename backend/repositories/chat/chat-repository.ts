@@ -173,6 +173,12 @@ export interface ChatThreadsPageRequest {
 
 export interface ChatRepository {
   listThreads(page?: ChatThreadsPageRequest): Promise<ChatThreadRow[]>;
+  /**
+   * The member's archived threads, newest archive first (#2012). The same row
+   * shape as the live list, through the same participant rules and the same
+   * last-line projection, because the hub and the tab must not disagree.
+   */
+  listArchivedThreads(limit?: number): Promise<ChatThreadRow[]>;
   /** The badge's one aggregate, without the list's per-row projection (#1803). */
   chatUnreadCount(): Promise<number>;
   /**
