@@ -436,6 +436,7 @@ export type Database = {
       app_settings: {
         Row: {
           admin_emails: string[];
+          agent_runs_paused: boolean;
           chat_agent_project_daily_turns: number;
           chat_attachment_daily_bytes: number;
           chat_attachment_file_bytes: number;
@@ -445,6 +446,7 @@ export type Database = {
         };
         Insert: {
           admin_emails?: string[];
+          agent_runs_paused?: boolean;
           chat_agent_project_daily_turns?: number;
           chat_attachment_daily_bytes?: number;
           chat_attachment_file_bytes?: number;
@@ -454,6 +456,7 @@ export type Database = {
         };
         Update: {
           admin_emails?: string[];
+          agent_runs_paused?: boolean;
           chat_agent_project_daily_turns?: number;
           chat_attachment_daily_bytes?: number;
           chat_attachment_file_bytes?: number;

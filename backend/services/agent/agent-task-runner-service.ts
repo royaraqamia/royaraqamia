@@ -52,6 +52,13 @@ export interface AgentTaskRunnerDeps {
    * so a stopped deployment answers without taking a lease or spending a row.
    */
   paused: boolean;
+  /**
+   * The console's runtime stop (ADR-0184 decision 7, #1450). Read at the start
+   * of every sweep, so a toggle needs no redeploy. A read failure is treated as
+   * stopped: an unattended run has no witness, so it never proceeds on an
+   * unknown operator flag.
+   */
+  operatorPaused?: () => Promise<boolean>;
   /** The member's session, minted for the run and released afterwards. */
   openSession(userId: string): Promise<AgentTurnSession | null>;
   /** The member's own client, for the assistant thread the digest lives in. */
@@ -119,9 +126,14 @@ export class AgentTaskRunnerService {
       stopped: null,
     };
 
-    // The operator's stop is answered before anything is claimed, which is what
-    // "the cron answers without claiming" means (ADR-0184 decision 7).
-    if (this.deps.paused) {
+    // Both operator stops are answered before anything is claimed, which is
+    // what "the cron answers without claiming" means (ADR-0184 decision 7).
+    // The env flag is still a second stop. An unreadable console row answers as
+    // stopped: no witness is present to safe an unattended run.
+    const consoleStop = this.deps.operatorPaused
+      ? await this.deps.operatorPaused().catch(() => true)
+      : false;
+    if (this.deps.paused || consoleStop) {
       return { ...result, paused: true };
     }
 

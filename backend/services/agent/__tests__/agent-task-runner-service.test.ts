@@ -110,6 +110,26 @@ describe('the operator stop (ADR-0184 decision 7)', () => {
     expect(tasks.reap).not.toHaveBeenCalled();
     expect(tasks.claimDue).not.toHaveBeenCalled();
   });
+
+  it('obeys the console switch set at runtime (#1450)', async () => {
+    const operatorPaused = vi.fn(async () => true);
+    const { runner, tasks } = makeRunner({ operatorPaused });
+
+    await expect(runner.run()).resolves.toMatchObject({ paused: true, claimed: 0 });
+    expect(operatorPaused).toHaveBeenCalledOnce();
+    expect(tasks.reap).not.toHaveBeenCalled();
+    expect(tasks.claimDue).not.toHaveBeenCalled();
+  });
+
+  it('stops sweeping when the console switch cannot be read', async () => {
+    const operatorPaused = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const { runner, tasks } = makeRunner({ operatorPaused });
+
+    await expect(runner.run()).resolves.toMatchObject({ paused: true, claimed: 0 });
+    expect(tasks.claimDue).not.toHaveBeenCalled();
+  });
 });
 
 describe('the budgets (ADR-0184 decision 6)', () => {

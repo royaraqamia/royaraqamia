@@ -314,6 +314,13 @@ notifications and post to the push webhook.
 - Deleting the account removes its tasks (`auth.users` cascade).
 - The file rolls back.
 
+`agent_console_test.sql` (#1450, ADR-0184 decision 7):
+
+- The deployment-wide run stop is a column on the config row, defaulting to off.
+- A signed-in member has no update privilege on that column; the console writes it through the
+  service-role repository behind the Admin adapter.
+- The file rolls back.
+
 `publish_news_digest_test.sql` (#602):
 
 - A fresh day stores the stories the function was given, and the digest row carries that count.

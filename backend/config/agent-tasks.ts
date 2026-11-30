@@ -10,6 +10,7 @@ import { createFcmPushService } from '@/backend/config/push';
 import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import { createSupabaseChatAgentService, createSupabaseChatService } from '@/backend/config/chat';
 import { getAdminSupabase } from '@/backend/config/supabase';
+import { agentRunsPaused } from '@/backend/config/agent-console';
 import { env } from '@/backend/config/env';
 
 /**
@@ -28,8 +29,8 @@ function fcm(): ReturnType<typeof createFcmPushService> {
  *
  * The task table is read and written on the service role because one sweep spans
  * members; the run itself acts as the member through a session minted for it, so
- * every tool still runs under the member's own RLS. The operator's stop is read
- * here, once per sweep, from `AGENT_TASKS_DISABLED`.
+ * every tool still runs under the member's own RLS. Both operator stops are read
+ * here, once per sweep: `AGENT_TASKS_DISABLED` and the console's config row.
  *
  * The phone is the native shell's transport and no-ops until Firebase is
  * configured, exactly like every other FCM producer (#1445).
@@ -40,6 +41,7 @@ export function createAgentTaskRunnerService(
   return new AgentTaskRunnerService({
     tasks: createSupabaseAgentTaskRepository(getAdminSupabase()),
     paused: env.agentTasksDisabled,
+    operatorPaused: agentRunsPaused,
     openSession: (userId) => openAgentTurnSession(userId),
     chats: (supabase: SupabaseClient<Database>) => createSupabaseChatService(supabase),
     agent: (supabase: SupabaseClient<Database>) => createSupabaseChatAgentService(supabase),
