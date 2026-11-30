@@ -149,20 +149,20 @@ export function contrastRatio(fill, foreground) {
  * under 4.5:1 fails the generator with the pair and its measured ratio named,
  * instead of shipping green and being found on a live page later (#1669).
  */
-export function assertFillContrast(tokens) {
-  for (const pair of tokens.fillPairs ?? []) {
-    const fill = tokens.color?.[pair.fill];
-    const foreground = tokens.color?.[pair.foreground];
+export function assertFillContrast(palette, pairs, theme = 'dark') {
+  for (const pair of pairs ?? []) {
+    const fill = palette?.[pair.fill];
+    const foreground = palette?.[pair.foreground];
     if (typeof fill !== 'string' || typeof foreground !== 'string') {
       throw new Error(
-        `generate-tokens: fill pair ${pair.fill}/${pair.foreground} names a missing colour token`
+        `generate-tokens: ${theme} fill pair ${pair.fill}/${pair.foreground} names a missing colour token`
       );
     }
     const minimum = pair.minContrast ?? NORMAL_TEXT_MIN_CONTRAST;
     const ratio = contrastRatio(fill, foreground);
     if (ratio < minimum) {
       throw new Error(
-        `generate-tokens: fill pair ${pair.fill}/${pair.foreground} is ${ratio.toFixed(2)}:1, below ${minimum}:1 for normal text`
+        `generate-tokens: ${theme} fill pair ${pair.fill}/${pair.foreground} is ${ratio.toFixed(2)}:1, below ${minimum}:1 for normal text`
       );
     }
   }
@@ -275,7 +275,22 @@ export function validate(tokens) {
   if (!Array.isArray(tokens.fillPairs) || tokens.fillPairs.length === 0) {
     throw new Error('generate-tokens: the source declares no foreground/fill pairs');
   }
-  assertFillContrast(tokens);
+  assertFillContrast(tokens.color, tokens.fillPairs);
+  if (tokens.colorLight !== undefined) {
+    for (const [name, value] of Object.entries(tokens.colorLight)) {
+      if (!(name in tokens.color)) {
+        throw new Error(`generate-tokens: light palette declares unknown colour "${name}"`);
+      }
+      if (typeof value !== 'string') {
+        throw new Error(`generate-tokens: light colour "${name}" is not an HSL triplet`);
+      }
+      hslToArgb(value);
+    }
+    if (!Array.isArray(tokens.lightFillPairs) || tokens.lightFillPairs.length === 0) {
+      throw new Error('generate-tokens: the light palette declares no foreground/fill pairs');
+    }
+    assertFillContrast(tokens.colorLight, tokens.lightFillPairs, 'light');
+  }
   for (const required of ['ui', 'heading', 'digits']) {
     if (!tokens.font[required]?.family) {
       throw new Error(`generate-tokens: the source has no "${required}" font family`);
@@ -455,7 +470,24 @@ export function renderCss(tokens) {
     lines.push(`    --ease-${name}: ${value};`);
   }
 
-  lines.push('  }', '}', '');
+  lines.push('  }', '');
+
+  if (tokens.colorLight) {
+    // Only the values that actually change are emitted: the other seven fall
+    // through to the dark :root. Keeps the light palette inside the shell's
+    // shipped-CSS budget (the dark build is byte-identical without it).
+    lines.push(
+      '  /* Light palette (ADR-0239); the Android shell stays dark. */',
+      "  :root[data-theme='light'] {"
+    );
+    for (const [name, value] of Object.entries(tokens.colorLight)) {
+      if (tokens.color[name] === value) continue;
+      lines.push(`    --${name}:${value};`);
+    }
+    lines.push('  }');
+  }
+
+  lines.push('}', '');
   return lines.join('\n');
 }
 

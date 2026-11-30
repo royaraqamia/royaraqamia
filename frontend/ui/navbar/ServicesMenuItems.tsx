@@ -61,7 +61,7 @@ export function ServicesMenuItems({ subItems, query = '' }: ServicesMenuItemsPro
                   index < visible.length - 1 && 'border-b border-neutral-800/60'
                 )}
               >
-                <span className="flex min-w-0 flex-1 items-center gap-2.5 py-3 text-start text-sm font-medium text-neutral-200">
+                <span className="flex min-w-0 flex-1 items-center gap-2.5 py-3 text-start text-sm font-medium text-foreground dark:text-neutral-200">
                   {Icon && <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />}
                   <span className="truncate">{item.label}</span>
                 </span>

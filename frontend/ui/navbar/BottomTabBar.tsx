@@ -67,7 +67,7 @@ export function BottomTabBar() {
       data-bottom-tabbar
       data-visual="chrome-tabbar"
       aria-label={BOTTOM_TAB_BAR_COPY.navLabel}
-      className="safe-area-inset-bottom fixed inset-x-0 bottom-0 z-40 max-lg:border-t border-neutral-800/80 bg-neutral-950/95 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] print:hidden lg:mx-auto lg:w-[32rem] lg:max-w-[calc(100vw-3rem)] lg:rounded-full lg:border lg:bg-neutral-900 lg:shadow-2xl lg:shadow-neutral-950/70"
+      className="safe-area-inset-bottom fixed inset-x-0 bottom-0 z-40 max-lg:border-t max-lg:bg-background border-border print:hidden lg:mx-auto lg:w-[32rem] lg:max-w-[calc(100vw-3rem)] lg:rounded-full lg:border lg:bg-card"
     >
       {/* `border-t` and `max-w-md` are written as `max-lg:` variants on purpose: a
           bare base utility here loses to a surface's copy of it (ADR-0132), so a
@@ -85,10 +85,10 @@ export function BottomTabBar() {
                 data-visual={tab.visual}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'group relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-2 pt-2 pb-1.5 text-[11px] font-bold leading-none transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/80 focus-visible:ring-inset',
+                  'group relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-2 pt-2 pb-1.5 text-[11px] font-bold leading-none transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                   isActive
-                    ? 'text-violet-400'
-                    : 'text-neutral-400 hover:text-neutral-100 active:scale-95'
+                    ? 'text-primary'
+                    : 'text-muted-foreground hover:text-foreground active:scale-95'
                 )}
               >
                 <Icon

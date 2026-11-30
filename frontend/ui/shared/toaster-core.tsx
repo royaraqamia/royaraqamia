@@ -3,12 +3,15 @@
 import { Toaster } from 'sonner';
 import { CheckCircle2, CircleAlert, CircleX, Info, LoaderCircle, X } from 'lucide-react';
 
+import { useAppearance } from '@/frontend/state/use-appearance';
+
 export function RoyaToasterCore() {
+  const { appearance } = useAppearance();
   return (
     <Toaster
       position="top-center"
       dir="rtl"
-      theme="dark"
+      theme={appearance}
       richColors
       closeButton
       duration={5000}

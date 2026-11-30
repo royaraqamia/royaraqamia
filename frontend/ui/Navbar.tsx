@@ -106,9 +106,9 @@ function PrimaryNavbar({ reserveSpace }: { reserveSpace: boolean }) {
   // (and it stops costing anything once the page scrolls past it).
   const getNavbarClass = () => {
     if (isScrolled) {
-      return 'bg-neutral-950/90 border-b border-neutral-800/70 shadow-sm shadow-neutral-950/30';
+      return 'bg-background border-b border-border shadow-sm';
     }
-    return 'bg-neutral-950/40 border-b border-neutral-800/30 glass-navbar-hero';
+    return 'bg-background border-b border-border glass-navbar-hero';
   };
 
   return (

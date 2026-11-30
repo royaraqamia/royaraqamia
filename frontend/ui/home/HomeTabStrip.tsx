@@ -135,17 +135,20 @@ export function HomeTabStrip({ selected, onSelect, onReorder }: HomeTabStripProp
                         if (arranging) closeArrange();
                       }}
                       className={cn(
-                        'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950',
+                        'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:focus-visible:ring-violet-400 dark:focus-visible:ring-offset-neutral-950',
                         active
-                          ? 'border-violet-500/60 bg-violet-600/20 text-violet-200'
-                          : 'border-neutral-800 bg-neutral-900/70 text-neutral-200 hover:border-neutral-700 hover:bg-neutral-800',
+                          ? 'border-primary/60 bg-primary/20 text-primary dark:border-violet-500/60 dark:bg-violet-600/20 dark:text-violet-200'
+                          : 'border-border bg-card/70 text-foreground hover:border-primary/60 hover:bg-muted dark:border-neutral-800 dark:bg-neutral-900/70 dark:text-neutral-200 dark:hover:border-neutral-700 dark:hover:bg-neutral-800',
                         arranging && 'cursor-grab select-none',
                         dragging === item.href &&
                           'scale-105 cursor-grabbing shadow-lg shadow-violet-950/50 ring-1 ring-violet-400/50'
                       )}
                     >
                       {Icon && (
-                        <Icon className="size-4 shrink-0 text-violet-300" aria-hidden="true" />
+                        <Icon
+                          className="size-4 shrink-0 text-primary dark:text-violet-300"
+                          aria-hidden="true"
+                        />
                       )}
                       <span className="whitespace-nowrap">{item.label}</span>
                     </button>
@@ -161,10 +164,10 @@ export function HomeTabStrip({ selected, onSelect, onReorder }: HomeTabStripProp
                 data-visual="home-arrange"
                 onClick={toggleArrange}
                 className={cn(
-                  'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950',
+                  'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:focus-visible:ring-violet-400 dark:focus-visible:ring-offset-neutral-950',
                   arranging
-                    ? 'border-violet-500/60 bg-violet-600/20 text-violet-200'
-                    : 'border-neutral-800 bg-neutral-900/70 text-neutral-400 hover:border-violet-500/60 hover:text-violet-300'
+                    ? 'border-primary/60 bg-primary/20 text-primary dark:border-violet-500/60 dark:bg-violet-600/20 dark:text-violet-200'
+                    : 'border-border bg-card/70 text-muted-foreground hover:border-primary/60 hover:text-primary dark:border-neutral-800 dark:bg-neutral-900/70 dark:text-neutral-400 dark:hover:text-violet-300'
                 )}
               >
                 <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />
