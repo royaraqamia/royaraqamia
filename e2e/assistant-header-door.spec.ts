@@ -26,7 +26,7 @@ test('the header opens /assistant and closes the sheet', async ({ page }) => {
   const sheet = page.locator('[data-assistant-panel]');
   await expect(sheet).toBeVisible();
 
-  await sheet.getByRole('link', { name: 'افتح صفحة المساعد' }).click();
+  await sheet.getByRole('link', { name: 'افتح صفحة الفريق' }).click();
 
   await expect(page).toHaveURL(/\/assistant$/);
   await expect(sheet).toBeHidden();

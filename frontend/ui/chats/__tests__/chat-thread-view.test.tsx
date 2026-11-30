@@ -343,7 +343,7 @@ describe('ChatThreadView header profile link', () => {
     thread.current = { ...makeThread('agent'), counterpart: null };
     render(<ChatThreadView conversationId="c-1" />);
 
-    expect(screen.getByRole('link', { name: 'افتح صفحة نور' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'افتح صفحة الفريق' })).toHaveAttribute(
       'href',
       '/assistant'
     );
