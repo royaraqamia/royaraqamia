@@ -16,7 +16,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(10);
+select plan(12);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -100,6 +100,44 @@ select results_eq(
   $$ select plan, member_cap from public.chat_agent_allowance('00000000-0000-0000-0000-00000000dd01'::uuid) $$,
   $$ values ('free'::text, 30) $$,
   'a Free member reads as Free, against thirty turns a month'
+);
+
+-- ---------------------------------------------------------------------------
+-- Both meters count turns, not the project ceiling
+-- ---------------------------------------------------------------------------
+
+-- One turn for each fixture: the member's meter finds its own row, and the
+-- project's finds both. Both are inside the Free day cap, so the later
+-- record_usage assertions still pass.
+set local session_replication_role = replica;
+insert into public.usage_events (user_id, action_key, created_at)
+values
+  ('00000000-0000-0000-0000-00000000dd01'::uuid, 'chat.agent.turn', now()),
+  ('00000000-0000-0000-0000-00000000dd03'::uuid, 'chat.agent.turn', now());
+set local session_replication_role = origin;
+
+select results_eq(
+  $$ select member_used, member_cap, project_used, project_limit
+       from public.chat_agent_allowance('00000000-0000-0000-0000-00000000dd01'::uuid) $$,
+  $$
+    select
+      (select count(*)::integer from public.usage_events e
+        where e.action_key = 'chat.agent.turn'
+          and e.user_id = '00000000-0000-0000-0000-00000000dd01'::uuid
+          and e.created_at >= private.damascus_day_start()),
+      30,
+      (select count(*)::integer from public.usage_events e
+        where e.action_key = 'chat.agent.turn'
+          and e.created_at >= private.damascus_day_start()),
+      (select chat_agent_project_daily_turns::integer from public.app_settings where id)
+  $$,
+  'both meters count real turns: the member''s own and the project''s day'
+);
+
+select ok(
+  (select project_limit > project_used
+     from public.chat_agent_allowance('00000000-0000-0000-0000-00000000dd01'::uuid)),
+  'the project wall still has room, so a member who used one turn is not told zero remains'
 );
 
 -- ---------------------------------------------------------------------------
