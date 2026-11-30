@@ -1,23 +1,41 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   getAssistantIdentity: vi.fn(),
   saveAssistantIdentity: vi.fn(),
   uploadAssistantAvatar: vi.fn(),
   removeAssistantAvatar: vi.fn(),
+  getTeamSpecialists: vi.fn(),
+  getChatThreads: vi.fn(),
+  getArchivedChatThreads: vi.fn(),
+  startAssistantChat: vi.fn(),
+  startSpecialistThread: vi.fn(),
+  archiveChat: vi.fn(),
+  unarchiveChat: vi.fn(),
   writeAssistantSnapshot: vi.fn(),
+  push: vi.fn(),
   // One stable object: a fresh `user` per render would re-run the load effect
-  // and repaint the server's identity over every save the test just made.
-  session: { user: { id: 'u-1' }, isLoading: false },
+  // and repaint the server's read over every state the test just changed.
+  session: { user: { id: 'u-1' }, isLoading: false, refreshAssistantIdentity: vi.fn() },
   localIdentity: { userId: 'u-1' },
 }));
 
 vi.mock('@/frontend/api/assistant-identity', () => ({
-  getAssistantIdentity: () => mocks.getAssistantIdentity(),
+  getAssistantIdentity: (...args: unknown[]) => mocks.getAssistantIdentity(...args),
   saveAssistantIdentity: (...args: unknown[]) => mocks.saveAssistantIdentity(...args),
   uploadAssistantAvatar: (...args: unknown[]) => mocks.uploadAssistantAvatar(...args),
-  removeAssistantAvatar: () => mocks.removeAssistantAvatar(),
+  removeAssistantAvatar: (...args: unknown[]) => mocks.removeAssistantAvatar(...args),
+}));
+
+vi.mock('@/frontend/api/chats', () => ({
+  getTeamSpecialists: () => mocks.getTeamSpecialists(),
+  getChatThreads: (...args: unknown[]) => mocks.getChatThreads(...args),
+  getArchivedChatThreads: () => mocks.getArchivedChatThreads(),
+  startAssistantChat: () => mocks.startAssistantChat(),
+  startSpecialistThread: (...args: unknown[]) => mocks.startSpecialistThread(...args),
+  archiveChat: (...args: unknown[]) => mocks.archiveChat(...args),
+  unarchiveChat: (...args: unknown[]) => mocks.unarchiveChat(...args),
 }));
 
 vi.mock('@/frontend/api/chats/assistant-cache', () => ({
@@ -32,8 +50,16 @@ vi.mock('@/frontend/state/use-local-identity', () => ({
   useLocalIdentity: () => ({ identity: mocks.localIdentity }),
 }));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mocks.push }),
+}));
+
 vi.mock('@/frontend/ui/assistant/grants-view', () => ({
   AssistantGrantsView: () => null,
+}));
+
+vi.mock('@/frontend/ui/assistant/audit-view', () => ({
+  AssistantAuditView: () => null,
 }));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -51,6 +77,60 @@ const IDENTITY = {
   updatedAt: '2026-11-27T10:00:00.000Z',
 };
 
+const DENTIST = {
+  key: 'dentist',
+  division: 'healthcare',
+  nameAr: 'طبيب أسنان',
+  roleAr: 'يشرح الخيارات والعناية، ولا يشخّص',
+  markVariant: 3,
+  scope: 'advises' as const,
+  requiredApps: [],
+  suggestedAsks: ['كيف أعتني بأسناني؟'],
+};
+
+const ACCOUNTANT = {
+  key: 'accountant',
+  division: 'finance',
+  nameAr: 'محاسب',
+  roleAr: 'يسجّل ويحلّل مصاريف العضو',
+  markVariant: 7,
+  scope: 'acts' as const,
+  requiredApps: [{ id: 'spendtrack.create_expense', name: 'SpendTrack', connected: false }],
+  suggestedAsks: ['راجع مصاريفي'],
+};
+
+const GENERAL_THREAD = {
+  id: 't-general',
+  kind: 'agent' as const,
+  status: 'active' as const,
+  title: null,
+  specialistKey: null,
+  turnPhase: null,
+  archivedAt: null,
+  counterpart: null,
+  myStatus: 'active' as const,
+  lastMessage: null,
+  unreadCount: 0,
+  openActions: 0,
+  lastMessageAt: null,
+  createdAt: '2026-11-27T10:00:00.000Z',
+};
+
+const DENTIST_THREAD = {
+  ...GENERAL_THREAD,
+  id: 't-dentist',
+  title: 'طبيب أسنان',
+  specialistKey: 'dentist',
+  turnPhase: 'running' as const,
+  lastMessage: {
+    body: 'ابدأ بالفحص كل ستة أشهر',
+    senderKind: 'agent' as const,
+    createdAt: '2026-11-27T10:05:00.000Z',
+    hasAttachments: false,
+  },
+  lastMessageAt: '2026-11-27T10:05:00.000Z',
+};
+
 beforeAll(() => {
   if (!('ResizeObserver' in globalThis)) {
     globalThis.ResizeObserver = class {
@@ -64,162 +144,137 @@ beforeAll(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getAssistantIdentity.mockResolvedValue({ success: true, identity: IDENTITY });
-  mocks.saveAssistantIdentity.mockResolvedValue({
-    success: true,
-    identity: { ...IDENTITY, name: 'حكيم', customName: 'حكيم', voice: 'masculine' },
+  mocks.getTeamSpecialists.mockResolvedValue({
+    specialists: [DENTIST, ACCOUNTANT],
+    liveLimit: 20,
   });
-  mocks.uploadAssistantAvatar.mockResolvedValue({
-    success: true,
-    identity: { ...IDENTITY, avatarUrl: 'https://cdn.test/avatars/u-1/new.png' },
-  });
-  mocks.removeAssistantAvatar.mockResolvedValue({ success: true, identity: IDENTITY });
+  mocks.getChatThreads.mockResolvedValue({ threads: [GENERAL_THREAD], nextCursor: null });
+  mocks.getArchivedChatThreads.mockResolvedValue([]);
+  mocks.startAssistantChat.mockResolvedValue({ success: true, conversationId: 't-new-general' });
+  mocks.startSpecialistThread.mockResolvedValue({ success: true, conversationId: 't-new-dentist' });
+  mocks.unarchiveChat.mockResolvedValue({ success: true });
+  mocks.archiveChat.mockResolvedValue({ success: true });
 });
 
-describe('/assistant identity editing (ADR-0228)', () => {
-  it('edits the name and the voice from the pen beside the header name', async () => {
+describe('/assistant is «الفريق» (ADR-0234)', () => {
+  it('draws the static page title, the general card and the roster', async () => {
     render(<AssistantHomeView />);
 
-    await screen.findByRole('heading', { name: 'نور' });
-    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'الفريق' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'نور' })).toBeInTheDocument();
+    expect(screen.getByText('المساعد العام')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /طبيب أسنان — مشورة/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'محادثاتك' })).toBeInTheDocument();
+  });
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'الاسم' }), {
-      target: { value: 'حكيم' },
+  it('opens the identity editor from the general card’s pen', async () => {
+    render(<AssistantHomeView />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /تعديل: نور/ }));
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'الاسم' })).toBeInTheDocument();
+  });
+
+  it('starts a specialist thread and navigates to it', async () => {
+    render(<AssistantHomeView />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /طبيب أسنان — مشورة/ }));
+
+    await waitFor(() => expect(mocks.startSpecialistThread).toHaveBeenCalledWith('dentist'));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/chats/t-new-dentist'));
+  });
+
+  it('opens the general thread from its card', async () => {
+    render(<AssistantHomeView />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'فتح المحادثة' }));
+
+    await waitFor(() => expect(mocks.startAssistantChat).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/chats/t-new-general'));
+  });
+
+  it('filters the roster in place and echoes a query with no result', async () => {
+    render(<AssistantHomeView />);
+
+    const search = await screen.findByRole('searchbox', { name: 'ابحث في الفريق' });
+    fireEvent.change(search, { target: { value: 'أسنان' } });
+
+    expect(screen.getByRole('button', { name: /طبيب أسنان/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /محاسب/ })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'فلك' } });
+    expect(screen.getByText('لا يوجد مختص يطابق «فلك».')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'مسح البحث' }));
+    expect(screen.getByRole('link', { name: /محاسب/ })).toBeInTheDocument();
+  });
+
+  it('names the required app and links to the marketplace instead of starting', async () => {
+    render(<AssistantHomeView />);
+
+    const link = await screen.findByRole('link', {
+      name: /محاسب.*يتطلب ربط SpendTrack.*ربط التطبيق/,
     });
-    fireEvent.click(screen.getByRole('radio', { name: 'مذكر' }));
-    fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
+    expect(link).toHaveAttribute('href', '/mcp/apps');
+    expect(screen.getByText('يتطلب ربط SpendTrack')).toBeInTheDocument();
+    expect(mocks.startSpecialistThread).not.toHaveBeenCalled();
+  });
 
+  it('names the cap and disables the cards at the live limit', async () => {
+    mocks.getTeamSpecialists.mockResolvedValue({ specialists: [DENTIST], liveLimit: 1 });
+    mocks.getChatThreads.mockResolvedValue({
+      threads: [GENERAL_THREAD, DENTIST_THREAD],
+      nextCursor: null,
+    });
+    render(<AssistantHomeView />);
+
+    expect(await screen.findByText(/بلغت حدّ المحادثات المباشرة \(1\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'أرشفة الأقدم' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /طبيب أسنان — مشورة/ })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'أرشفة الأقدم' }));
+    await waitFor(() => expect(mocks.archiveChat).toHaveBeenCalledWith('t-dentist'));
     await waitFor(() =>
-      expect(mocks.saveAssistantIdentity).toHaveBeenCalledWith({
-        name: 'حكيم',
-        avatarVariant: null,
-        voice: 'masculine',
-        tone: 'default',
-        note: null,
-      })
+      expect(screen.getByRole('button', { name: /طبيب أسنان — مشورة/ })).not.toBeDisabled()
     );
-    expect(mocks.writeAssistantSnapshot).toHaveBeenCalledWith(expect.anything(), { name: 'حكيم' });
-    await screen.findByRole('heading', { name: 'حكيم' });
   });
 
-  it('saves the tone preset and the note through the same write (ADR-0224 decision 7)', async () => {
+  it('lists an archived thread and restores it into the live section', async () => {
+    mocks.getArchivedChatThreads.mockResolvedValue([{ ...DENTIST_THREAD, archivedAt: 'x' }]);
     render(<AssistantHomeView />);
 
-    await screen.findByRole('heading', { name: 'نور' });
-    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'مختصر' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'ملاحظة دائمة (اختياري)' }), {
-      target: { value: 'أحبّ الإجابات التي تنتهي بخطوة واحدة' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
+    fireEvent.click(await screen.findByText('المؤرشفة'));
+    const archived = screen.getByText('المؤرشفة').closest('details')!;
+    expect(within(archived).getByText('طبيب أسنان')).toBeInTheDocument();
 
+    fireEvent.click(within(archived).getByRole('button', { name: 'استعادة' }));
+
+    await waitFor(() => expect(mocks.unarchiveChat).toHaveBeenCalledWith('t-dentist'));
     await waitFor(() =>
-      expect(mocks.saveAssistantIdentity).toHaveBeenCalledWith({
-        name: null,
-        avatarVariant: null,
-        voice: 'feminine',
-        tone: 'concise',
-        note: 'أحبّ الإجابات التي تنتهي بخطوة واحدة',
-      })
+      expect(within(archived).queryByText('لا محادثات مؤرشفة.')).toBeInTheDocument()
     );
   });
 
-  it('opens with the saved tone and note already chosen, and sends null when the note is cleared', async () => {
-    mocks.getAssistantIdentity.mockResolvedValue({
-      success: true,
-      identity: { ...IDENTITY, tone: 'warm', note: 'سطر يبقى في النظر' },
-    });
+  it('draws the first-run lead and hides the empty thread sections', async () => {
+    mocks.getChatThreads.mockResolvedValue({ threads: [], nextCursor: null });
     render(<AssistantHomeView />);
 
-    await screen.findByRole('heading', { name: 'نور' });
-    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
-    expect(screen.getByRole('radio', { name: 'ودود' })).toBeChecked();
-    const note = screen.getByRole('textbox', { name: 'ملاحظة دائمة (اختياري)' });
-    expect(note).toHaveValue('سطر يبقى في النظر');
-
-    fireEvent.change(note, { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
-
-    await waitFor(() =>
-      expect(mocks.saveAssistantIdentity).toHaveBeenCalledWith(
-        expect.objectContaining({ tone: 'warm', note: null })
-      )
-    );
+    expect(await screen.findByText('هذا فريقك')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'محادثاتك' })).toBeNull();
+    expect(screen.queryByText('المؤرشفة')).toBeNull();
   });
 
-  it('sends null when the member clears the name back to the default', async () => {
+  it('shows a read failure with a retry', async () => {
+    mocks.getTeamSpecialists.mockRejectedValueOnce(new Error('offline'));
     render(<AssistantHomeView />);
 
-    await screen.findByRole('heading', { name: 'نور' });
-    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
-    fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
+    expect(await screen.findByText('تعذّر تحميل البيانات.')).toBeInTheDocument();
+    mocks.getTeamSpecialists.mockResolvedValue({ specialists: [DENTIST], liveLimit: 20 });
 
-    await waitFor(() =>
-      expect(mocks.saveAssistantIdentity).toHaveBeenCalledWith(
-        expect.objectContaining({ name: null })
-      )
-    );
-  });
+    fireEvent.click(screen.getByRole('button', { name: /إعادة المحاولة/ }));
 
-  it('refuses a reserved name in the dialog before the API is called', async () => {
-    render(<AssistantHomeView />);
-
-    await screen.findByRole('heading', { name: 'نور' });
-    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'الاسم' }), {
-      target: { value: 'رؤية' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('هذا الاسم محجوز');
-    expect(mocks.saveAssistantIdentity).not.toHaveBeenCalled();
-  });
-
-  it('uploads a face from the camera badge and shows it with the orb gone', async () => {
-    const { container } = render(<AssistantHomeView />);
-
-    await screen.findByRole('heading', { name: 'نور' });
-    fireEvent.click(screen.getByRole('button', { name: 'إضافة صُورة' }));
-
-    const fileInput = container.querySelector('input[type="file"]');
-    expect(fileInput).not.toBeNull();
-    const file = new File([new Uint8Array(2)], 'face.png', { type: 'image/png' });
-    fireEvent.change(fileInput!, { target: { files: [file] } });
-
-    await waitFor(() => expect(mocks.uploadAssistantAvatar).toHaveBeenCalledWith(file));
-    await screen.findByRole('button', { name: 'تعديل أو حذف الصُّورة' });
-  });
-
-  it('removes the face back to the orb after the confirmation', async () => {
-    mocks.getAssistantIdentity.mockResolvedValue({
-      success: true,
-      identity: { ...IDENTITY, avatarUrl: 'https://cdn.test/avatars/u-1/old.png' },
-    });
-    render(<AssistantHomeView />);
-
-    await screen.findByRole('button', { name: 'تعديل أو حذف الصُّورة' });
-    fireEvent.click(screen.getByRole('button', { name: 'تعديل أو حذف الصُّورة' }));
-    fireEvent.click(await screen.findByRole('button', { name: /حذف الصُّورة/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /^حذف$/ }));
-
-    await waitFor(() => expect(mocks.removeAssistantAvatar).toHaveBeenCalledTimes(1));
-    await screen.findByRole('button', { name: 'إضافة صُورة' });
-  });
-});
-
-describe('/assistant sections', () => {
-  /**
-   * The page is the index of what the assistant owns, not a second settings
-   * site: the rows that remain are memory and coding, and connected apps were
-   * removed from it — the apps sheet is that door (ADR-0159).
-   */
-  it('links memory and coding, and no longer lists connected apps', async () => {
-    render(<AssistantHomeView />);
-
-    expect(await screen.findByRole('link', { name: /ما يتذكّره/ })).toHaveAttribute(
-      'href',
-      '/account/memory'
-    );
-    expect(screen.getByRole('link', { name: /مهام البرمجة/ })).toHaveAttribute('href', '/coding');
-    expect(screen.queryByRole('link', { name: /تطبيقاته/ })).toBeNull();
+    expect(await screen.findByRole('button', { name: /طبيب أسنان/ })).toBeInTheDocument();
   });
 });

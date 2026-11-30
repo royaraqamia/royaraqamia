@@ -18,6 +18,7 @@ import {
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
+import type { TeamDirectory, TeamThreadStart } from '@/shared/contracts/team';
 import { ApiError, request } from '@/frontend/transport/http';
 import {
   joinBroadcastChannel,
@@ -84,6 +85,35 @@ export async function getChatThreads(cursor: string | null = null): Promise<Chat
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   const result = await request<ChatThreadsResponse>(`/api/chats${query}`, { cache: 'no-store' });
   return { threads: result.threads ?? [], nextCursor: result.nextCursor ?? null };
+}
+
+/** The hub's archive: the rows the tab hides, through the same projection (#2012). */
+export async function getArchivedChatThreads(): Promise<ChatConversationSummary[]> {
+  const result = await request<{ success: boolean; threads?: ChatConversationSummary[] }>(
+    '/api/chats/archived',
+    { cache: 'no-store' }
+  );
+  return result.threads ?? [];
+}
+
+/** The roster a member hires from: public catalogue fields plus app state (#2012). */
+export async function getTeamSpecialists(): Promise<TeamDirectory> {
+  const result = await request<{
+    success: boolean;
+    specialists?: TeamDirectory['specialists'];
+    liveLimit?: number;
+  }>('/api/chats/specialists', { cache: 'no-store' });
+  // A missing hint must not block a start the server would allow.
+  return { specialists: result.specialists ?? [], liveLimit: result.liveLimit ?? 200 };
+}
+
+/** One thread under a catalogue key; the hub navigates to the id (#2012). */
+export async function startSpecialistThread(specialistKey: string): Promise<TeamThreadStart> {
+  return request<TeamThreadStart>('/api/chats/specialist-threads', {
+    method: 'POST',
+    body: JSON.stringify({ specialistKey }),
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 /** The badge's one sum, deliberately not the list endpoint. */

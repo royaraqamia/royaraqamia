@@ -270,7 +270,7 @@ describe('AssistantPanel', () => {
     const onDismiss = vi.fn();
     render(<AssistantPanel open onDismiss={onDismiss} />);
 
-    const door = screen.getByRole('link', { name: 'افتح صفحة نور' });
+    const door = screen.getByRole('link', { name: 'افتح صفحة الفريق' });
     // The name and its line are one column inside the door, so the line starts
     // under the name rather than under the orb.
     expect(within(door).getByText('نور')).toBeInTheDocument();

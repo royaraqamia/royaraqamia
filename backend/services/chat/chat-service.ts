@@ -211,54 +211,75 @@ export class ChatService {
     });
     const hasMore = rows.length > limit;
     const pageRows = hasMore ? rows.slice(0, limit) : rows;
-    const peers = await this.loadPeers(
-      pageRows.map((row) => row.counterpartId).filter((id): id is string => Boolean(id))
-    );
-
-    const threads = pageRows
-      // A declined group invite is not a thread the member can enter: the room
-      // stays open for everyone else, and this side never agreed to be in it,
-      // so leaving the row in the list would be a dead entry that never closes.
-      .filter((row) => !(row.kind === 'group' && row.myStatus === 'declined'))
-      .map((row) => {
-        // A group is named by its title, so its "counterpart" — whichever
-        // member the list read happened to order first — is nobody's face.
-        const counterpart =
-          row.kind === 'direct' && row.counterpartId ? toPeer(peers.get(row.counterpartId)) : null;
-
-        return {
-          id: row.id,
-          kind: row.kind as ChatConversationSummary['kind'],
-          status: row.status as ChatConversationSummary['status'],
-          title: chatTitle({
-            kind: row.kind as ChatConversationSummary['kind'],
-            title: row.title,
-            counterpart,
-          }),
-          specialistKey: row.specialistKey,
-          turnPhase: row.turnPhase ?? null,
-          archivedAt: row.archivedAt ?? null,
-          counterpart,
-          myStatus: row.myStatus as ChatParticipantStatus,
-          lastMessage: row.lastMessageCreatedAt
-            ? {
-                body: row.lastMessageBody,
-                senderKind: row.lastMessageSenderKind ?? 'user',
-                createdAt: row.lastMessageCreatedAt,
-                hasAttachments: row.lastMessageHasAttachments,
-              }
-            : null,
-          unreadCount: row.unreadCount,
-          openActions: row.openActions,
-          lastMessageAt: row.lastMessageAt,
-          createdAt: row.createdAt,
-        };
-      });
 
     const last = pageRows[pageRows.length - 1];
     const nextCursor = hasMore && last ? `${last.lastMessageAt ?? '-infinity'}|${last.id}` : null;
 
-    return { threads, nextCursor };
+    return { threads: await this.presentThreads(pageRows), nextCursor };
+  }
+
+  /**
+   * The hub's archive, through the same row projection as the tab (#2012).
+   * There is no cursor: the archive is a shelf the member restores from, and
+   * the cap bounds it at 200 live-plus-archived assistant threads, so one
+   * bounded read is the whole list.
+   */
+  async listArchivedThreads(_userId: string, limit = 100): Promise<ChatThreadPage> {
+    const rows = await this.repo.listArchivedThreads(limit);
+    return { threads: await this.presentThreads(rows), nextCursor: null };
+  }
+
+  /** One row shape for both list reads: the tab and the hub cannot disagree. */
+  private async presentThreads(
+    rows: Awaited<ReturnType<ChatRepository['listThreads']>>
+  ): Promise<ChatConversationSummary[]> {
+    const peers = await this.loadPeers(
+      rows.map((row) => row.counterpartId).filter((id): id is string => Boolean(id))
+    );
+
+    return (
+      rows
+        // A declined group invite is not a thread the member can enter: the room
+        // stays open for everyone else, and this side never agreed to be in it,
+        // so leaving the row in the list would be a dead entry that never closes.
+        .filter((row) => !(row.kind === 'group' && row.myStatus === 'declined'))
+        .map((row) => {
+          // A group is named by its title, so its "counterpart" — whichever
+          // member the list read happened to order first — is nobody's face.
+          const counterpart =
+            row.kind === 'direct' && row.counterpartId
+              ? toPeer(peers.get(row.counterpartId))
+              : null;
+
+          return {
+            id: row.id,
+            kind: row.kind as ChatConversationSummary['kind'],
+            status: row.status as ChatConversationSummary['status'],
+            title: chatTitle({
+              kind: row.kind as ChatConversationSummary['kind'],
+              title: row.title,
+              counterpart,
+            }),
+            specialistKey: row.specialistKey,
+            turnPhase: row.turnPhase ?? null,
+            archivedAt: row.archivedAt ?? null,
+            counterpart,
+            myStatus: row.myStatus as ChatParticipantStatus,
+            lastMessage: row.lastMessageCreatedAt
+              ? {
+                  body: row.lastMessageBody,
+                  senderKind: row.lastMessageSenderKind ?? 'user',
+                  createdAt: row.lastMessageCreatedAt,
+                  hasAttachments: row.lastMessageHasAttachments,
+                }
+              : null,
+            unreadCount: row.unreadCount,
+            openActions: row.openActions,
+            lastMessageAt: row.lastMessageAt,
+            createdAt: row.createdAt,
+          };
+        })
+    );
   }
 
   /** The tab badge's own aggregate: one sum, never the list read (#1803). */

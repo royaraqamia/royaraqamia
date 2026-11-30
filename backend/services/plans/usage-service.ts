@@ -296,6 +296,19 @@ export class UsageService {
     return plan === 'pro' ? limit.proCap : limit.freeCap;
   }
 
+  /**
+   * A `plan_limits` row that is not an owned item: the hub's live assistant
+   * threads (`chat_assistant_threads`) are capped by a trigger, not by an
+   * insert in `owned_items`, so `capForPlan` reads the same table without
+   * widening `OwnedItemKey` (#2012).
+   */
+  async capForPlan(key: string, plan: PlanId): Promise<number | null> {
+    const limits = await this.repository.listLimits();
+    const limit = limits.find((entry) => entry.key === key);
+    if (!limit) return null;
+    return plan === 'pro' ? limit.proCap : limit.freeCap;
+  }
+
   async activate(
     input: Omit<ActivatePlanInput, 'userId'> & { userId: string },
     activatedBy: string

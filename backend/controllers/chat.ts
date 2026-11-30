@@ -7,6 +7,7 @@ import {
   createChatTurnStartService,
   createSupabaseChatAgentService,
   createSupabaseChatService,
+  createSpecialistDirectoryService,
   createVisualRenderService,
 } from '@/backend/config/chat';
 import * as Sentry from '@sentry/nextjs';
@@ -37,6 +38,7 @@ import {
   CreateGroupChatSchema,
   StartDirectChatSchema,
   type ChatAssistantState,
+  type ChatConversationSummary,
   type ChatMessage,
   type ChatMessagePage,
   type ChatPreview,
@@ -45,6 +47,12 @@ import {
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
+import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
+import { StartSpecialistThreadSchema, type TeamThreadStart } from '@/shared/contracts/team';
+import {
+  isKnownAssistantKey,
+  UNKNOWN_ASSISTANT_KEY,
+} from '@/backend/services/chat/assistant-identity-key';
 
 /**
  * The chats surface: what the notifications page's second tab and `/chats/[id]`
@@ -126,6 +134,26 @@ export async function listChatThreads(search: URLSearchParams): Promise<HttpResu
       );
     },
     { mapError: chatFailure('تعذّر تحميل المحادثات') }
+  );
+}
+
+/**
+ * The hub's archive (#2012): the same rows the tab hides, through the same
+ * projection. Bounded, because the live cap bounds how many a member can hold.
+ */
+export async function listArchivedChatThreads(): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const { threads } = await createSupabaseChatService(supabase).listArchivedThreads(userId);
+      return jsonResult(
+        200,
+        { success: true, threads } satisfies { success: true } & {
+          threads: ChatConversationSummary[];
+        },
+        { headers: NO_STORE }
+      );
+    },
+    { mapError: chatFailure('تعذّر تحميل المحادثات المؤرشفة') }
   );
 }
 
@@ -715,6 +743,71 @@ export async function startChatAssistant(headers: Headers): Promise<HttpResult> 
       return jsonResult(201, { success: true, ...result }, { headers: NO_STORE });
     },
     { mapError: chatFailure('تعذّر فتح المحادثة مع نور') }
+  );
+}
+
+/**
+ * The hub's roster (#2012): the code catalogue's public fields and, per entry,
+ * whether the apps its tools need are connected for this member. `no-store`
+ * because the connection state is the member's own, never a shared page.
+ */
+export async function listTeamSpecialists(): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId }) => {
+      const directory = await createSpecialistDirectoryService().list(userId);
+      return jsonResult(
+        200,
+        { success: true, ...directory } satisfies { success: true } & typeof directory,
+        { headers: NO_STORE }
+      );
+    },
+    { mapError: chatFailure('تعذّر تحميل الفريق') }
+  );
+}
+
+/**
+ * A specialist thread (#2012). The general assistant keeps its own route, so
+ * this one refuses `default` rather than becoming a second way to open it; a
+ * key the deployment does not ship is a 400, not a thread that resolves to the
+ * general assistant behind the member's back.
+ */
+export async function startSpecialistChat(
+  body: Record<string, unknown>,
+  headers: Headers
+): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      if (!isSameOrigin(headers)) {
+        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+      }
+
+      const parsed = StartSpecialistThreadSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonResult(
+          400,
+          { success: false, error: firstIssue(parsed.error) } satisfies TeamThreadStart,
+          { headers: NO_STORE }
+        );
+      }
+
+      const { specialistKey } = parsed.data;
+      if (specialistKey === ASSISTANT_KEY_DEFAULT || !isKnownAssistantKey(specialistKey)) {
+        return jsonResult(
+          400,
+          { success: false, error: UNKNOWN_ASSISTANT_KEY } satisfies TeamThreadStart,
+          { headers: NO_STORE }
+        );
+      }
+
+      const result = await createSupabaseChatService(supabase).startAssistantThread(
+        userId,
+        specialistKey
+      );
+      return jsonResult(201, { success: true, ...result } satisfies TeamThreadStart, {
+        headers: NO_STORE,
+      });
+    },
+    { mapError: chatFailure('تعذّر بدء المحادثة') }
   );
 }
 
