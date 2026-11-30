@@ -4328,6 +4328,31 @@ export type Database = {
         };
         Returns: Json;
       };
+      agent_action_audit_page: {
+        Args: {
+          p_before?: string | null;
+          p_before_id?: string | null;
+          p_limit?: number;
+          p_outcome?: string | null;
+          p_product?: string | null;
+          p_tool_products?: Json;
+          p_user_id: string;
+        };
+        Returns: {
+          args: Json;
+          conversation_id: string;
+          created_at: string;
+          grant_id: string | null;
+          id: string;
+          message_id: string;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          result: Json | null;
+          status: string;
+          tier: number | null;
+          tool: string;
+        }[];
+      };
       agent_memory_forget: {
         Args: { p_memory_id: string };
         Returns: boolean;
