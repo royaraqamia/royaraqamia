@@ -1,6 +1,6 @@
 import { createRef } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 
@@ -216,5 +216,83 @@ describe('ChatField emoji', () => {
 
     await screen.findByRole('textbox', { name: 'نص الرسالة' });
     expect(screen.queryByRole('button', { name: 'إضافة إيموجي' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatField tools by pointer', () => {
+  /** jsdom has no PointerEvent, so the press carries its own pointer type. */
+  function pointerDown(field: HTMLElement, pointerType: string) {
+    const event = new Event('pointerdown', { bubbles: true, cancelable: true });
+    Object.assign(event, { pointerType, pointerId: 1, clientX: 0, clientY: 0 });
+    act(() => field.dispatchEvent(event));
+  }
+
+  /** The global jsdom stub is fine for a mouse; a tablet needs a coarse answer. */
+  function coarse(enabled: boolean) {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: enabled && query === '(pointer: coarse)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  afterEach(() => coarse(false));
+
+  it('keeps the marks off the field until a pointer selects text', async () => {
+    const { field } = await open();
+    pointerDown(field, 'mouse');
+
+    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+  });
+
+  it('docks the same six marks under the field on a touch press', async () => {
+    const { field } = await open();
+    pointerDown(field, 'touch');
+
+    const toolbar = screen.getByRole('toolbar', { name: LABELS.toolbar });
+    expect(toolbar).toHaveAttribute('data-chat-tools', 'docked');
+    expect(within(toolbar).getAllByRole('button')).toHaveLength(6);
+    expect(within(toolbar).getByRole('button', { name: LABELS.bold })).toBeInTheDocument();
+  });
+
+  it('goes back to the floating marks when a mouse presses the field', async () => {
+    const { field } = await open();
+    pointerDown(field, 'touch');
+    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
+
+    pointerDown(field, 'mouse');
+    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+  });
+
+  it('starts docked on a coarse pointer before the first press', async () => {
+    coarse(true);
+    await open();
+
+    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toHaveAttribute(
+      'data-chat-tools',
+      'docked'
+    );
+  });
+
+  it('draws no tools in a disabled field', async () => {
+    render(
+      <ChatField
+        value=""
+        onChange={vi.fn()}
+        ariaLabel="نص الرسالة"
+        labels={LABELS}
+        maxLength={4000}
+        disabled
+      />
+    );
+    await screen.findByRole('textbox', { name: 'نص الرسالة' });
+    pointerDown(screen.getByRole('textbox', { name: 'نص الرسالة' }), 'touch');
+
+    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
   });
 });

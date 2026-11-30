@@ -67,10 +67,10 @@ export interface ChatFieldHandle {
  * words the bubble renders, and a message edited tomorrow opens on the same
  * marks.
  *
- * The selection bubble is Telegram's gesture, not a toolbar: select a word —
- * long-press on a phone, drag on a desktop — and the six commands appear over
- * the selection. A button acts on the press and cancels it, so the selection
- * survives the press that applies the mark.
+ * For a pointer the six marks float over the selection, Telegram's gesture:
+ * drag to select, and a button acts on the press so the selection survives it.
+ * On touch the native callout owns the space above the selection, so the same
+ * marks dock under the field instead (ADR-0237).
  */
 interface ChatFieldProps {
   value: string;
@@ -126,6 +126,22 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   const offersEmoji = Boolean(labels.emoji) && Boolean(onEmojiOpenChange) && !compact && !disabled;
   /** The newest value this field wrote, so an external reset is not mistaken for typing. */
   const emitted = useRef(value);
+
+  /**
+   * A touch press docks the tools under the field: the browser's selection
+   * callout is native UI and paints over anything drawn above the selection,
+   * so the marks move out of its way instead of fighting it (ADR-0237). The
+   * pointer that pressed last wins on a hybrid device, and a coarse primary
+   * pointer (a tablet) starts there.
+   */
+  const [touchTools, setTouchTools] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(pointer: coarse)');
+    const sync = () => setTouchTools(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
 
   const notify = useCallback(
     (next: string) => {
@@ -207,6 +223,16 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     if (editor) editor.setEditable(!disabled);
   }, [editor, disabled]);
 
+  // The first render draws the loading skeleton, so the root the press is
+  // heard on exists only once the editor does.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onPointerDown = (event: PointerEvent) => setTouchTools(event.pointerType === 'touch');
+    root.addEventListener('pointerdown', onPointerDown);
+    return () => root.removeEventListener('pointerdown', onPointerDown);
+  }, [editor]);
+
   // An external change — a send that clears the draft, a saved edit — reaches
   // the field here. Comparing the serialised document keeps a keystroke from
   // resetting the cursor it just moved.
@@ -226,6 +252,10 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     if (!editor) return;
 
     const place = () => {
+      if (touchTools) {
+        setBubble(null);
+        return;
+      }
       const root = rootRef.current;
       const selection = window.getSelection();
       if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) {
@@ -251,7 +281,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
 
     document.addEventListener('selectionchange', place);
     return () => document.removeEventListener('selectionchange', place);
-  }, [editor]);
+  }, [editor, touchTools]);
 
   /**
    * The first placement runs before the bubble has ever been drawn, so its width
@@ -316,6 +346,60 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     [insertEmoji]
   );
 
+  /** The same six marks, drawn over a pointer selection or docked on touch. */
+  const formatTools = (
+    <>
+      <FormatButton
+        label={labels.bold}
+        active={editor?.isActive('bold')}
+        onClick={() => run((chain) => chain.toggleBold())}
+      >
+        <span aria-hidden className="text-[13px] font-bold">
+          B
+        </span>
+      </FormatButton>
+      <FormatButton
+        label={labels.italic}
+        active={editor?.isActive('italic')}
+        onClick={() => run((chain) => chain.toggleItalic())}
+      >
+        <span aria-hidden className="text-[13px] italic">
+          I
+        </span>
+      </FormatButton>
+      <FormatButton
+        label={labels.underline}
+        active={editor?.isActive('underline')}
+        onClick={() => run((chain) => chain.toggleUnderline())}
+      >
+        <span aria-hidden className="text-[13px] underline underline-offset-2">
+          U
+        </span>
+      </FormatButton>
+      <FormatButton
+        label={labels.strike}
+        active={editor?.isActive('strike')}
+        onClick={() => run((chain) => chain.toggleStrike())}
+      >
+        <span aria-hidden className="text-[13px] line-through">
+          S
+        </span>
+      </FormatButton>
+      <FormatButton
+        label={labels.code}
+        active={editor?.isActive('code')}
+        onClick={() => run((chain) => chain.toggleCode())}
+      >
+        <span aria-hidden className="font-mono text-[10px]">
+          {'</>'}
+        </span>
+      </FormatButton>
+      <FormatButton label={labels.link} active={editor?.isActive('link')} onClick={setLink}>
+        <Link2 size={14} />
+      </FormatButton>
+    </>
+  );
+
   if (!editor) {
     return (
       <div
@@ -327,38 +411,53 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
 
   return (
     <div ref={rootRef} className="relative w-full" onFocusCapture={onFocus}>
-      <EditorContent editor={editor} />
+      <div className="relative">
+        <EditorContent editor={editor} />
 
-      {offersEmoji && labels.emoji ? (
-        <button
-          type="button"
-          // The tray's outside-press dismisser leaves this press alone: it is
-          // the switch, and closing here would reopen it on the same tap.
-          data-emoji-toggle=""
-          aria-label={emojiOpen ? labels.emoji.keyboard : labels.emoji.open}
-          aria-expanded={emojiOpen}
-          // The press that opens the tray is also the moment the chunk is worth
-          // fetching, so the panel is already there by the time it draws.
-          onPointerEnter={prefetchEmojiPicker}
-          onFocus={prefetchEmojiPicker}
-          onClick={() => {
-            const next = !emojiOpen;
-            onEmojiOpenChange?.(next);
-            // Closing is the keyboard switch: the caret goes back to the field
-            // and a phone raises the alphabet keyboard over it.
-            if (!next) editor.chain().focus().run();
-          }}
-          className="absolute right-1 bottom-1.5 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground"
+        {offersEmoji && labels.emoji ? (
+          <button
+            type="button"
+            // The tray's outside-press dismisser leaves this press alone: it is
+            // the switch, and closing here would reopen it on the same tap.
+            data-emoji-toggle=""
+            aria-label={emojiOpen ? labels.emoji.keyboard : labels.emoji.open}
+            aria-expanded={emojiOpen}
+            // The press that opens the tray is also the moment the chunk is worth
+            // fetching, so the panel is already there by the time it draws.
+            onPointerEnter={prefetchEmojiPicker}
+            onFocus={prefetchEmojiPicker}
+            onClick={() => {
+              const next = !emojiOpen;
+              onEmojiOpenChange?.(next);
+              // Closing is the keyboard switch: the caret goes back to the field
+              // and a phone raises the alphabet keyboard over it.
+              if (!next) editor.chain().focus().run();
+            }}
+            className="absolute right-1 bottom-1.5 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground"
+          >
+            {emojiOpen ? (
+              <Keyboard size={16} aria-hidden="true" />
+            ) : (
+              <Smile size={16} aria-hidden="true" />
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      {touchTools && !disabled ? (
+        <div
+          role="toolbar"
+          aria-label={labels.toolbar}
+          data-chat-tools="docked"
+          className="mt-1 flex w-fit items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1 py-0.5 shadow-lg"
+          // The docked row keeps the field's selection on a touch press too.
+          onPointerDown={(event) => event.preventDefault()}
         >
-          {emojiOpen ? (
-            <Keyboard size={16} aria-hidden="true" />
-          ) : (
-            <Smile size={16} aria-hidden="true" />
-          )}
-        </button>
+          {formatTools}
+        </div>
       ) : null}
 
-      {bubble && !disabled ? (
+      {bubble && !touchTools && !disabled ? (
         <div
           ref={bubbleRef}
           role="toolbar"
@@ -373,54 +472,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
           // the selection while still letting the press through.
           onMouseDown={(event) => event.preventDefault()}
         >
-          <FormatButton
-            label={labels.bold}
-            active={editor.isActive('bold')}
-            onClick={() => run((chain) => chain.toggleBold())}
-          >
-            <span aria-hidden className="text-[13px] font-bold">
-              B
-            </span>
-          </FormatButton>
-          <FormatButton
-            label={labels.italic}
-            active={editor.isActive('italic')}
-            onClick={() => run((chain) => chain.toggleItalic())}
-          >
-            <span aria-hidden className="text-[13px] italic">
-              I
-            </span>
-          </FormatButton>
-          <FormatButton
-            label={labels.underline}
-            active={editor.isActive('underline')}
-            onClick={() => run((chain) => chain.toggleUnderline())}
-          >
-            <span aria-hidden className="text-[13px] underline underline-offset-2">
-              U
-            </span>
-          </FormatButton>
-          <FormatButton
-            label={labels.strike}
-            active={editor.isActive('strike')}
-            onClick={() => run((chain) => chain.toggleStrike())}
-          >
-            <span aria-hidden className="text-[13px] line-through">
-              S
-            </span>
-          </FormatButton>
-          <FormatButton
-            label={labels.code}
-            active={editor.isActive('code')}
-            onClick={() => run((chain) => chain.toggleCode())}
-          >
-            <span aria-hidden className="font-mono text-[10px]">
-              {'</>'}
-            </span>
-          </FormatButton>
-          <FormatButton label={labels.link} active={editor.isActive('link')} onClick={setLink}>
-            <Link2 size={14} />
-          </FormatButton>
+          {formatTools}
         </div>
       ) : null}
     </div>
