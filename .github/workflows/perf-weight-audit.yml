@@ -1,0 +1,145 @@
+# Records the weight of the deployed documents once a day and keeps one alert
+# issue for drift against perf/budget.json.
+#
+# The live origin is shared by every branch: the surface in a pull request is
+# the last deployment from main, so a one-byte drift can fail a pull request
+# that did not touch the route (#2071). This workflow is the home of that
+# measurement now. It reports and records; it never gates a pull request.
+# A breach opens (or updates) one `opencode:alert` issue and a recovery closes
+# it, the same single-alert channel migration-drift.yml uses.
+#
+# No build and no dependencies are needed: perf-baseline.mjs reads the origin
+# with Node built-ins only. The raw report, the priced summary and the markdown
+# table are kept as a 90-day artifact beside the run summary.
+
+name: 'Live Weight Audit'
+
+on:
+  schedule:
+    # 04:41 UTC, clear of the other unattended jobs.
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: perf-weight-audit
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Record the deployed surface weight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Use Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      # No --check: an over-budget route is a finding to record, not a failed
+      # job. --json keeps stdout to one parseable document (notes go to stderr).
+      - name: Price every surface from the origin
+        run: node scripts/perf-baseline.mjs --live --json > "$RUNNER_TEMP/live-weight.json"
+        env:
+          PERF_ORIGIN: 'https://royaraqamia.com'
+
+      - name: Compare with perf/budget.json
+        run: |
+          node scripts/perf-weight-drift.mjs \
+            --report "$RUNNER_TEMP/live-weight.json" \
+            --budget perf/budget.json \
+            --surfaces perf/surfaces.json \
+            --output "$RUNNER_TEMP/live-weight-summary.json" \
+            --markdown "$RUNNER_TEMP/live-weight-summary.md"
+          cat "$RUNNER_TEMP/live-weight-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the measurement
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-weight-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/live-weight.json
+            ${{ runner.temp }}/live-weight-summary.json
+            ${{ runner.temp }}/live-weight-summary.md
+          retention-days: 90
+
+      # One issue for the class, updated in place: a daily measurement must not
+      # open a new issue every day while the same drift is still on the origin.
+      - name: Reconcile the drift alert
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          SUMMARY_PATH: ${{ runner.temp }}/live-weight-summary.json
+          TABLE_PATH: ${{ runner.temp }}/live-weight-summary.md
+        with:
+          script: |
+            const { readFileSync } = require('fs');
+            const summary = JSON.parse(readFileSync(process.env.SUMMARY_PATH, 'utf8'));
+            const table = readFileSync(process.env.TABLE_PATH, 'utf8').trimEnd().split('\n');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const LABEL = 'opencode:alert';
+            const TITLE = 'Live weight drift: deployed documents exceed perf/budget.json';
+            const runUrl = context.serverUrl + '/' + owner + '/' + repo + '/actions/runs/' + context.runId;
+
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'open', labels: LABEL, per_page: 100,
+            });
+            const existing = open.find((issue) => !issue.pull_request && issue.title === TITLE);
+
+            if (summary.ok) {
+              if (!existing) {
+                core.info('Every measured route is inside its ceiling; no alert to raise.');
+                return;
+              }
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: existing.number,
+                body: 'Recovered: the live weight audit found every route inside its ceiling (' + runUrl + ').',
+              });
+              await github.rest.issues.update({ owner, repo, issue_number: existing.number, state: 'closed' });
+              core.info('Closed drift alert #' + existing.number + '.');
+              return;
+            }
+
+            const body = [
+              'The live weight audit priced the deployed documents against `perf/budget.json` and found',
+              summary.drift.map((route) => '`' + route + '`').join(', ') + ' outside a ceiling.',
+              '',
+              'This records the deployed origin, not the pull request that happened to be built (#2071):',
+              'the origin is shared by every branch. Do not raise a ceiling by hand to silence it - trim',
+              'the surface, or ratchet the ceiling in a change whose build artifact proves the new weight.',
+              'See docs/performance.md.',
+              '',
+              ...table,
+              '',
+              'Run: ' + runUrl,
+              '',
+              '_Maintained by `.github/workflows/perf-weight-audit.yml`._',
+            ].join('\n');
+
+            if (existing) {
+              await github.rest.issues.update({ owner, repo, issue_number: existing.number, body });
+              core.info('Updated drift alert #' + existing.number + '.');
+              return;
+            }
+
+            try {
+              await github.rest.issues.createLabel({
+                owner, repo, name: LABEL, color: 'b60205',
+                description: 'An autonomous pipeline needs a human',
+              });
+            } catch (error) {
+              if (error.status !== 422) throw error;
+            }
+            const created = await github.rest.issues.create({
+              owner, repo, title: TITLE, body, labels: [LABEL],
+            });
+            core.info('Opened drift alert #' + created.data.number + '.');

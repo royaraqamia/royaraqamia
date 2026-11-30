@@ -23,6 +23,9 @@ Use the tools the repository already has, and quote their output:
   output. If no build is present, say so and use `perf/baseline.json` plus a live
   measurement instead of guessing. A build is allowed only when nothing cheaper settles
   the claim.
+- `npm run perf:weight:report -- --json` prices every surface from the deployed
+  origin. The daily `Live Weight Audit` records those numbers and files drift
+  issues (#2071, ADR 0240); a live breach is a finding, not a pull-request gate.
 - `npm run perf:pages`, `npm run perf:field` and `npm run perf:paint` cover runtime
   behaviour (INP, long tasks, dropped frames). Run the one your focus needs and record its
   output.

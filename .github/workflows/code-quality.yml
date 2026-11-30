@@ -249,13 +249,10 @@ jobs:
       - name: Shipped-weight budget
         run: npm run perf:check
 
-      # The check above reads prerendered .html only. This prices every route
-      # in perf/surfaces.json from the live origin, including the per-request
-      # signed-in documents it cannot see (#1662).
-      - name: Surface weight budget
-        run: npm run perf:weight
-        env:
-          PERF_ORIGIN: 'https://royaraqamia.com'
+      # Live-origin weight is not a pull-request gate: the origin is shared by
+      # every branch, so drift from `main` can fail a pull request that did not
+      # touch the route (#2071). `perf:check` above is the deterministic gate;
+      # the live measurement is recorded by .github/workflows/perf-weight-audit.yml.
 
       # The document-only gate cannot see a chunk pulled in after load; #1820
       # measured a 148.8 KB reporter chunk that way. This prices the same
