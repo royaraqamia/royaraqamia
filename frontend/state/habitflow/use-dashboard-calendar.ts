@@ -5,6 +5,7 @@ import {
   get30DayCalendarGrid,
 } from '@/frontend/shared/habitflow/habit-stats';
 import { damascusDateKey } from '@/shared/time';
+import { formatDisplayDate } from '@/frontend/shared/format';
 import { replaceSearch } from '@/frontend/shared/replace-search';
 import {
   habitflowDateFromSearch,
@@ -52,17 +53,13 @@ export function useDashboardCalendar(habits: Habit[], logs: HabitLog[]): Dashboa
     setActiveDate(current.toISOString().split('T')[0]!);
   };
 
-  const getReadableActiveDate = () => {
-    const d = new Date(activeDate);
-    return new Intl.DateTimeFormat('ar-SA', {
+  const getReadableActiveDate = () =>
+    formatDisplayDate(activeDate, {
       weekday: 'long',
       month: 'short',
       day: 'numeric',
       year: 'numeric',
-      calendar: 'islamic-umalqura',
-      numberingSystem: 'latn',
-    }).format(d);
-  };
+    });
 
   return {
     activeDate,

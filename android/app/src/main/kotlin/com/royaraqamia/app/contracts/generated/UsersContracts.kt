@@ -5,6 +5,7 @@
 package com.royaraqamia.app.contracts.generated
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 
 @Serializable
 data class MeResponse(
@@ -14,7 +15,14 @@ data class MeResponse(
     val avatarUrl: String?,
     val username: String?,
     val bio: String?,
+    val dateCalendar: MeResponseDateCalendar,
 )
+
+@Serializable
+enum class MeResponseDateCalendar {
+    @SerialName("hijri") HIJRI,
+    @SerialName("gregorian") GREGORIAN,
+}
 
 @Serializable
 data class UpdateName(

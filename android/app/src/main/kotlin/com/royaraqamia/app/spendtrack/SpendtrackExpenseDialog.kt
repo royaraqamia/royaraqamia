@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.royaraqamia.app.connectedapps.ConnectedAppsCopy
+import com.royaraqamia.app.plans.PlanDates
 import com.royaraqamia.app.shared.CurrencySymbols
 import com.royaraqamia.app.store.spendtrack.SpendtrackCategoryRow
 import com.royaraqamia.app.store.spendtrack.SpendtrackExpenseRow
@@ -174,7 +175,10 @@ fun SpendtrackExpenseDialog(
                 errorHeight = SpendtrackMetrics.EXPENSE_ERROR_HEIGHT,
             ) {
                 OutlinedTextField(
-                    value = date,
+                    // The row keeps the ISO day; the field reads it in the member's
+                    // calendar. Only the picker writes `date`, so the display is a
+                    // projection rather than a second value to keep in sync.
+                    value = PlanDates.labelDay(date),
                     onValueChange = { date = it },
                     readOnly = true,
                     singleLine = true,

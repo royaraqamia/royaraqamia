@@ -25,6 +25,7 @@ function profile(patch: Partial<MeResponse> = {}): MeResponse {
     avatarUrl: null,
     username: null,
     bio: null,
+    dateCalendar: 'hijri',
     ...patch,
   };
 }
@@ -44,6 +45,7 @@ describe('sessionInitialState', () => {
       profileAvatarUrl: null,
       profileUsername: null,
       profileBio: null,
+      dateCalendar: 'hijri',
       assistantName: null,
       assistantVoice: 'feminine',
       assistantAvatarUrl: null,
@@ -111,6 +113,21 @@ describe('the profile read', () => {
       profileUsername: 'ahmad',
       profileBio: 'كاتب',
     });
+  });
+
+  it('reads the calendar with the profile and publishes a new choice alone', () => {
+    const loaded = sessionReducer(stateOf(), {
+      type: 'profileLoaded',
+      profile: profile({ dateCalendar: 'gregorian' }),
+    });
+    expect(loaded.dateCalendar).toBe('gregorian');
+
+    const chosen = sessionReducer(loaded, {
+      type: 'dateCalendarChosen',
+      dateCalendar: 'hijri',
+    });
+    expect(chosen.dateCalendar).toBe('hijri');
+    expect(chosen.profileName).toBe(loaded.profileName);
   });
 
   it('clears the admin flag and the fields when nobody is signed in', () => {

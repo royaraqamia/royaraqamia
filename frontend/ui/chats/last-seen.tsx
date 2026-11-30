@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { cn } from '@/frontend/shared/cn';
+import { formatDisplayDate } from '@/frontend/shared/format';
 import { isOnline } from '@/frontend/shared/presence';
 import type { LastSeenLabels } from './last-seen-labels';
 
@@ -13,10 +14,6 @@ const timeFormat = new Intl.DateTimeFormat('ar-u-nu-latn', {
   hour: 'numeric',
   minute: '2-digit',
   hour12: true,
-});
-const dateFormat = new Intl.DateTimeFormat('ar-u-nu-latn', {
-  day: 'numeric',
-  month: 'long',
 });
 
 function isYesterday(date: Date, now: Date): boolean {
@@ -53,7 +50,9 @@ export function lastSeenLabel(
   if (isYesterday(seen, current)) {
     return labels.lastSeenYesterday.replace('{time}', time);
   }
-  return labels.lastSeenOn.replace('{date}', dateFormat.format(seen)).replace('{time}', time);
+  return labels.lastSeenOn
+    .replace('{date}', formatDisplayDate(seen, { day: 'numeric', month: 'long', year: undefined }))
+    .replace('{time}', time);
 }
 
 /**

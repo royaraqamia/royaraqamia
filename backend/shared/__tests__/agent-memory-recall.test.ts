@@ -90,17 +90,17 @@ describe('recallBlock', () => {
   });
 
   it('names each fact and its source on one line', () => {
-    const block = recallBlock([
-      fact('a', 0.9, '2026-10-03T09:00:00.000Z'),
-      fact('b', 0.8, '2026-10-04T09:00:00.000Z'),
-    ]);
+    const block = recallBlock(
+      [fact('a', 0.9, '2026-10-03T09:00:00.000Z'), fact('b', 0.8, '2026-10-04T09:00:00.000Z')],
+      'gregorian'
+    );
 
     const lines = block.split('\n');
     expect(lines).toHaveLength(3);
     expect(lines[1]).toContain('fact a');
     expect(lines[1]).toContain('من محادثتنا في');
-    expect(lines[1]).toMatch(/3 أكتوبر/);
-    expect(lines[2]).toMatch(/4 أكتوبر/);
+    expect(lines[1]).toMatch(/3 تشرين الأول/);
+    expect(lines[2]).toMatch(/4 تشرين الأول/);
   });
 
   it('keeps an unreadable date from inventing a source it cannot name', () => {
@@ -115,11 +115,11 @@ describe('formatMemoryDate', () => {
   it('names the Damascus day a fact was saved, not the UTC one', () => {
     // 22:30 UTC is already 00:30 on 16 November in Damascus, which is the date
     // the account page draws the same fact under (#1545).
-    expect(formatMemoryDate('2026-11-15T22:30:00.000Z')).toBe('16 نوفمبر');
+    expect(formatMemoryDate('2026-11-15T22:30:00.000Z', 'gregorian')).toBe('16 تشرين الثاني');
   });
 
   it('flips the day at Damascus midnight', () => {
-    expect(formatMemoryDate('2026-11-15T20:59:00.000Z')).toBe('15 نوفمبر');
-    expect(formatMemoryDate('2026-11-15T21:00:00.000Z')).toBe('16 نوفمبر');
+    expect(formatMemoryDate('2026-11-15T20:59:00.000Z', 'gregorian')).toBe('15 تشرين الثاني');
+    expect(formatMemoryDate('2026-11-15T21:00:00.000Z', 'gregorian')).toBe('16 تشرين الثاني');
   });
 });

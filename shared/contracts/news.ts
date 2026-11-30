@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import { damascusDateKey } from '@/shared/time';
+import { formatCalendarDate } from '@/shared/date-display';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
 import { toLatinDigits } from './text';
 
 /**
@@ -663,28 +665,35 @@ export function damascusDate(now: Date = new Date()): string {
   return damascusDateKey(now);
 }
 
-/** A digest date for display, read in UTC because the column is a plain date. */
-export function formatDigestDate(date: string): string {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return date;
-  return new Intl.DateTimeFormat('ar-SY-u-nu-latn', {
+/**
+ * A digest date for display, read in UTC because the column is a plain date.
+ * A browser passes the member's active calendar; server code passes the one it
+ * read for that member. A caller with neither reads the shipped Hijri default.
+ */
+export function formatDigestDate(
+  date: string,
+  calendar: DateCalendar = DEFAULT_DATE_CALENDAR
+): string {
+  return formatCalendarDate(date, calendar, {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
-  }).format(parsed);
+  });
 }
 
 /** A short form for the archive strip: the day and month only. */
-export function formatDigestDayShort(date: string): string {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return date;
-  return new Intl.DateTimeFormat('ar-SY-u-nu-latn', {
+export function formatDigestDayShort(
+  date: string,
+  calendar: DateCalendar = DEFAULT_DATE_CALENDAR
+): string {
+  return formatCalendarDate(date, calendar, {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
-  }).format(parsed);
+    year: undefined,
+  });
 }
 
 /**

@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,6 +29,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.royaraqamia.app.assistant.AssistantName
+import com.royaraqamia.app.contracts.ApiResult
+import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
+import com.royaraqamia.app.shared.DateCalendarState
 import com.royaraqamia.app.shared.SignInPrompt
 import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
@@ -37,6 +44,7 @@ object AccountTags {
     const val SIGN_OUT = "account-sign-out"
     const val SIGN_OUT_CONFIRM = "account-sign-out-confirm"
     const val SIGN_IN_PROMPT = "account-sign-in-prompt"
+    const val DATE_CALENDAR = "account-date-calendar"
 
     fun row(id: String): String = "account-row-$id"
 }
@@ -74,6 +82,7 @@ private data class AccountLink(
 fun AccountRows(
     state: AccountUiState,
     isAdmin: Boolean,
+    dateCalendarRepository: AccountProfileRepository,
     onOpenRoute: (String) -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
@@ -108,6 +117,7 @@ fun AccountRows(
         }
 
         if (state is AccountUiState.Member) {
+            DateCalendarRow(repository = dateCalendarRepository)
             SignOutRow(onClick = { confirmingSignOut = true })
         }
     }
@@ -236,6 +246,98 @@ private fun AccountRow(link: AccountLink, onClick: () -> Unit) {
                 color = RoyColors.foreground,
             )
             Text(text = "←", style = type.small, color = RoyColors.primary.copy(alpha = 0.7f))
+        }
+    }
+}
+
+/**
+ * The account's one calendar switch, the app's pair of the site's row.
+ *
+ * A guest has no account to store a choice on and reads Hijri, so the site
+ * draws no row for them and neither does this screen. The write goes through
+ * `/api/account/date-calendar`; the generated repository body is the same one
+ * the page sends, and the published state is what every formatter reads.
+ */
+@Composable
+private fun DateCalendarRow(repository: AccountProfileRepository) {
+    val spacing = LocalRoySpacing.current
+    val type = LocalRoyTypeScale.current
+    val scope = rememberCoroutineScope()
+    var selected by remember { mutableStateOf(DateCalendarState.current) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    // The profile read may land after this row first draws; follow it when it does.
+    LaunchedEffect(DateCalendarState.current) { selected = DateCalendarState.current }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag(AccountTags.DATE_CALENDAR),
+        shape = Recipes.Card.radius,
+        color = Recipes.Card.container,
+        border = Recipes.Card.border,
+    ) {
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = spacing.elementGap, vertical = spacing.elementGapSm),
+            verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = LucideVectors.CalendarDays,
+                    contentDescription = null,
+                    tint = RoyColors.primary,
+                    modifier = Modifier.size(Recipes.Glyph.sm),
+                )
+                Text(
+                    text = AccountRowsCopy.DATE_CALENDAR_TITLE,
+                    style = type.small.copy(fontWeight = FontWeight.Bold),
+                    color = RoyColors.foreground,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = AccountRowsCopy.DATE_CALENDAR_HIJRI,
+                    style = type.small,
+                    color =
+                        if (selected == MeResponseDateCalendar.HIJRI) RoyColors.foreground
+                        else RoyColors.mutedForeground,
+                )
+                Switch(
+                    checked = selected == MeResponseDateCalendar.HIJRI,
+                    onCheckedChange = { wantsHijri ->
+                        val next =
+                            if (wantsHijri) MeResponseDateCalendar.HIJRI
+                            else MeResponseDateCalendar.GREGORIAN
+                        saving = true
+                        scope.launch {
+                            when (val result = repository.setDateCalendar(next)) {
+                                is ApiResult.Success -> {
+                                    selected = next
+                                    DateCalendarState.set(next)
+                                    failed = false
+                                }
+                                is ApiResult.Failure -> failed = true
+                            }
+                            saving = false
+                        }
+                    },
+                    enabled = !saving,
+                )
+                Text(
+                    text = AccountRowsCopy.DATE_CALENDAR_GREGORIAN,
+                    style = type.small,
+                    color =
+                        if (selected == MeResponseDateCalendar.GREGORIAN) RoyColors.foreground
+                        else RoyColors.mutedForeground,
+                )
+            }
+            if (failed) {
+                Text(text = AccountRowsCopy.DATE_CALENDAR_ERROR, style = type.xs, color = RoyColors.destructive)
+            }
         }
     }
 }

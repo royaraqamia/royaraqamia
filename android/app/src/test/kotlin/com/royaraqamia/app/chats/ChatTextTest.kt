@@ -16,6 +16,9 @@ import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadParticipa
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadParticipantsItemRole
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadParticipantsItemStatus
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadStatus
+import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
+import com.royaraqamia.app.shared.DateCalendarState
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -33,6 +36,11 @@ import java.time.Instant
  */
 class ChatTextTest {
     private val line = "2026-11-01T10:00:00Z"
+
+    @After
+    fun restoreDefaultCalendar() {
+        DateCalendarState.set(MeResponseDateCalendar.HIJRI)
+    }
 
     private fun peer(id: String) =
         ChatThreadResponseThreadParticipantsItemPeer(
@@ -131,6 +139,14 @@ class ChatTextTest {
         assertEquals(true, ChatText.isNewDay(null, line))
         assertEquals(false, ChatText.isNewDay("2026-11-01T08:00:00Z", line))
         assertEquals(true, ChatText.isNewDay("2026-10-31T23:00:00Z", line))
+    }
+
+    @Test
+    fun `a day separator follows the member's calendar, not a fixed one`() {
+        // 12:00Z is the same local day in every offset the suite runs in.
+        assertEquals("الأحد 21 جمادى الأولى", ChatText.dayOf("2026-11-01T12:00:00Z"))
+        DateCalendarState.set(MeResponseDateCalendar.GREGORIAN)
+        assertEquals("الأحد 1 تشرين الثاني", ChatText.dayOf("2026-11-01T12:00:00Z"))
     }
 
     @Test

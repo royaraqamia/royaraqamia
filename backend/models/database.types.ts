@@ -3994,16 +3994,19 @@ export type Database = {
       user_settings: {
         Row: {
           currency: string;
+          date_calendar: string;
           updated_at: string;
           user_id: string;
         };
         Insert: {
           currency?: string;
+          date_calendar?: string;
           updated_at?: string;
           user_id: string;
         };
         Update: {
           currency?: string;
+          date_calendar?: string;
           updated_at?: string;
           user_id?: string;
         };

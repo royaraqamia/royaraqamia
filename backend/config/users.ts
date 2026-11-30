@@ -15,7 +15,9 @@ import {
   createHomeServicesRepository,
   type HomeServicesRepository,
 } from '@/backend/repositories/users/home-services-repository';
+import { createDateCalendarRepository } from '@/backend/repositories/users/date-calendar-repository';
 import { AdminUsersService } from '@/backend/services/users/admin-users-service';
+import { DateCalendarService } from '@/backend/services/users/date-calendar-service';
 import { ProfileService } from '@/backend/services/users/profile-service';
 import { HomeServicesService } from '@/backend/services/users/home-services-service';
 import { MentionsService } from '@/backend/services/users/mentions-service';
@@ -60,6 +62,16 @@ export function createProfileService(supabase?: SupabaseClient<Database>): Profi
  * guarded by RLS as well, so the service is not the only thing keeping one
  * member's strip off another's screen.
  */
+/**
+ * The member's calendar choice, read by `/api/me` and written by the account
+ * switch. Both clients resolve it from the same route (ADR-0098).
+ */
+export function createDateCalendarService(
+  supabase?: SupabaseClient<Database>
+): DateCalendarService {
+  return new DateCalendarService(createDateCalendarRepository(supabase ?? getAdminSupabase()));
+}
+
 export function createHomeServicesService(
   supabase?: SupabaseClient<Database>
 ): HomeServicesService {

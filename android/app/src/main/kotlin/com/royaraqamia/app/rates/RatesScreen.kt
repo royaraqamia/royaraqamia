@@ -209,8 +209,7 @@ private fun BoardLine(board: RatesBoard) {
     ) {
         Text(
             text =
-                "${RatesPageCopy.UPDATED_LABEL} ${RatesFormat.hijri(board.providerQuoteDate)} — " +
-                    RatesFormat.gregorian(board.providerQuoteDate),
+                "${RatesPageCopy.UPDATED_LABEL} ${RatesFormat.day(board.providerQuoteDate)}",
             style = TextStyle(fontSize = RatesMetrics.boardTextSize, lineHeight = RatesMetrics.boardTextLineHeight),
             color = Recipes.Row.labelColor,
             maxLines = 1,
@@ -385,8 +384,7 @@ internal fun RatesResultBox(
             Spacer(Modifier.height(RatesMetrics.resultNoteGap / 2f))
             Text(
                 text =
-                    "${copy.stalePrefix} ${RatesFormat.hijri(answer.staleMarketAsOf)} — " +
-                        RatesFormat.gregorian(answer.staleMarketAsOf),
+                    "${copy.stalePrefix} ${RatesFormat.day(answer.staleMarketAsOf)}",
                 style = TextStyle(fontSize = RatesMetrics.resultNoteSize),
                 color = RoyColors.warning,
             )

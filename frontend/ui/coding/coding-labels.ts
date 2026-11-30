@@ -1,3 +1,4 @@
+import { formatDisplayDate } from '@/frontend/shared/format';
 import type {
   CodingFailureCode,
   CodingStepKind,
@@ -69,15 +70,11 @@ export function isCodingTaskActive(status: CodingTaskStatus): boolean {
   return ACTIVE_CODING_TASK_STATUSES.includes(status);
 }
 
-/** Arabic month names, Latin digits — passes the repo's digit gate. */
+/** Arabic month names, Latin digits, in the calendar the member reads. */
 export function formatCodingDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
+  return formatDisplayDate(date, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** A pairing code expires within the hour, so the screen shows the clock. */

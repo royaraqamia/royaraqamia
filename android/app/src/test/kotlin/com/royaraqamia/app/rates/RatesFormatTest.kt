@@ -1,5 +1,8 @@
 package com.royaraqamia.app.rates
 
+import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
+import com.royaraqamia.app.shared.DateCalendarState
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Locale
@@ -14,6 +17,11 @@ import java.util.Locale
  * number the site draws as `13,800` (ADR-0054).
  */
 class RatesFormatTest {
+    @After
+    fun restoreDefaultCalendar() {
+        DateCalendarState.set(MeResponseDateCalendar.HIJRI)
+    }
+
     @Test
     fun `a figure is grouped and has no decimals`() {
         assertEquals("13,800", RatesFormat.value(13_800.0))
@@ -41,15 +49,16 @@ class RatesFormatTest {
     }
 
     @Test
-    fun `a quote day is the site's Hijri sentence and its Gregorian one`() {
+    fun `a quote day is one sentence, in the member's chosen calendar`() {
         // The Hijri string is the one `shared/fixtures/parity/hijri-dates.json` pins
         // for 2026-11-21, so this test reads the same calendar the site does.
-        assertEquals("11 جمادى الآخرة 1448 هـ", RatesFormat.hijri("2026-11-21"))
-        assertEquals("21 نوفمبر 2026 م", RatesFormat.gregorian("2026-11-21"))
+        assertEquals("11 جمادى الآخرة 1448 هـ", RatesFormat.day("2026-11-21"))
+        DateCalendarState.set(MeResponseDateCalendar.GREGORIAN)
+        assertEquals("21 تشرين الثاني 2026", RatesFormat.day("2026-11-21"))
     }
 
     @Test
     fun `a day that is not a date is shown as it came`() {
-        assertEquals("not-a-day", RatesFormat.gregorian("not-a-day"))
+        assertEquals("not-a-day", RatesFormat.day("not-a-day"))
     }
 }

@@ -9,6 +9,7 @@ import {
 } from '@/backend/shared/domain/conversation-summary';
 import type { PlanId } from '@/shared/contracts/plans';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
 
 /**
  * The first context layer of a turn: who the member is (ADR-0182, decision 1).
@@ -34,6 +35,8 @@ export interface TurnIdentity {
   hasEmail: boolean;
   plan: PlanId;
   connectedApps: number;
+  /** The member's calendar, used by the dates recall cites. */
+  dateCalendar?: DateCalendar;
 }
 
 /**
@@ -75,6 +78,7 @@ export function projectIdentity(input: {
   profile: Pick<UserProfile, 'name' | 'username' | 'avatar_url' | 'email'> | null;
   plan: PlanId;
   connectedApps?: number;
+  dateCalendar?: DateCalendar;
 }): TurnIdentity | null {
   const { profile } = input;
   if (!profile) return null;
@@ -89,6 +93,7 @@ export function projectIdentity(input: {
     hasEmail: Boolean(profile.email?.trim()),
     plan: input.plan,
     connectedApps: Math.max(0, Math.trunc(input.connectedApps ?? 0)),
+    dateCalendar: input.dateCalendar ?? DEFAULT_DATE_CALENDAR,
   };
 }
 
@@ -143,7 +148,7 @@ export function turnContextMessages(
   summary?: ConversationSummary | null,
   skills: readonly SkillHit[] = []
 ): AiChatMessage[] {
-  const memory = recallBlock(recalled);
+  const memory = recallBlock(recalled, identity?.dateCalendar ?? DEFAULT_DATE_CALENDAR);
   const earlier = summaryBlock(summary ?? null);
   const specialists = skillBlock(skills);
   return [

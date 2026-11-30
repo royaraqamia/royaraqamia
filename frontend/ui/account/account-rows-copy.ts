@@ -10,6 +10,12 @@
  * A `{name}` is a placeholder the caller substitutes, not a format string.
  */
 export const ACCOUNT_ROWS_COPY = {
+  dateCalendarTitle: 'نوع التقويم',
+  dateCalendarHijri: 'هجري',
+  dateCalendarGregorian: 'ميلادي',
+  dateCalendarSwitchOn: 'التقويم الهجري',
+  dateCalendarSwitchOff: 'التقويم الميلادي',
+  dateCalendarError: 'تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى.',
   navLabel: 'إجراءات الحساب',
   submissions: 'طلباتي',
   blocked: 'الأعضاء المحظورون',

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 
 import { LastSeenLine, lastSeenLabel } from '@/frontend/ui/chats/last-seen';
 import { LAST_SEEN_LABELS } from '@/frontend/ui/chats/last-seen-labels';
@@ -13,6 +14,14 @@ function ago(ms: number): string {
 function label(seen: string | null, now: number = NOW): string | null {
   return lastSeenLabel(LAST_SEEN_LABELS, seen, now);
 }
+
+beforeEach(() => {
+  setActiveDateCalendar('gregorian');
+});
+
+afterEach(() => {
+  setActiveDateCalendar('hijri');
+});
 
 describe('lastSeenLabel', () => {
   it('says nothing when the member has never been stamped', () => {
@@ -32,6 +41,13 @@ describe('lastSeenLabel', () => {
   it('distinguishes yesterday from an older date', () => {
     expect(label(ago(24 * 60 * 60_000 + 60_000))).toContain('آخر ظهور أمس الساعة');
     expect(label(ago(4 * 24 * 60 * 60_000))).toContain('آخر ظهور');
+  });
+
+  it('names an older date in the active calendar', () => {
+    const older = ago(4 * 24 * 60 * 60_000);
+    const gregorian = label(older);
+    setActiveDateCalendar('hijri');
+    expect(label(older)).not.toBe(gregorian);
   });
 
   it('keeps digits ASCII in every sentence (ADR 0212)', () => {

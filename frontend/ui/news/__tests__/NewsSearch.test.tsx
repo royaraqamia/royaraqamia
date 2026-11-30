@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { NewsSearch } from '../NewsSearch';
+import { formatDigestDayShort } from '../news-format';
 import {
   NEWS_CATEGORY_LABELS,
-  formatDigestDayShort,
   type NewsSearchSuggestion,
   type NewsSearchSuggestions,
 } from '@/shared/contracts/news';

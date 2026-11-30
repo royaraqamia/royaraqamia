@@ -22,11 +22,13 @@ import {
   userIdentity,
 } from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
+import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { sessionInitialState, sessionReducer } from '@/frontend/state/session-provider.reducer';
 import {
   ASSISTANT_DEFAULT_NAME,
   type AssistantVoice,
 } from '@/shared/contracts/assistant-identity-constants';
+import type { DateCalendar } from '@/shared/contracts/date-calendar';
 import type { Session, User } from '@supabase/supabase-js';
 
 // Auth machinery is loaded lazily so the auth wrapper module stays out of the
@@ -47,6 +49,10 @@ interface SessionContextType {
   profileUsername: string | null;
   /** Public-profile bio from the user's profile row, or null when unavailable. */
   profileBio: string | null;
+  /** The calendar every surface reads; the shipped default for a guest. */
+  dateCalendar: DateCalendar;
+  /** Persist the choice, then publish it to every formatter on this client. */
+  chooseDateCalendar: (calendar: DateCalendar) => Promise<void>;
   /**
    * The name the member gave their assistant, resolved to the deployment default
    * (ADR-0229). Every label that names the assistant reads this one string.
@@ -72,6 +78,8 @@ const SessionContext = createContext<SessionContextType>({
   profileAvatarUrl: null,
   profileUsername: null,
   profileBio: null,
+  dateCalendar: 'hijri',
+  chooseDateCalendar: async () => {},
   assistantName: ASSISTANT_DEFAULT_NAME,
   assistantVoice: 'feminine',
   assistantAvatarUrl: null,
@@ -226,6 +234,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [userId]);
 
+  // One client-side publication point: every display formatter reads this
+  // value, so a switch on the account page changes the whole app at once.
+  useEffect(() => {
+    setActiveDateCalendar(state.dateCalendar);
+  }, [state.dateCalendar]);
+
   // The assistant's name, face and voice are read once for the session, not per
   // surface (ADR-0229): the panel, the chats row, the account door and the
   // memory page all paint the member's own name, and each one asking would be
@@ -291,6 +305,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [userId]);
 
+  const chooseDateCalendar = useCallback(async (calendar: DateCalendar) => {
+    const { setDateCalendar } = await import('@/frontend/api/account-date-calendar');
+    const result = await setDateCalendar(calendar);
+    if (!result.success || result.dateCalendar !== calendar) {
+      throw new Error(result.error ?? 'تعذّر حفظ الإعداد.');
+    }
+    dispatch({ type: 'dateCalendarChosen', dateCalendar: calendar });
+  }, []);
+
   const refreshAssistantIdentity = useCallback(async () => {
     if (!userId) return;
     try {
@@ -314,6 +337,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       profileAvatarUrl: state.profileAvatarUrl,
       profileUsername: state.profileUsername,
       profileBio: state.profileBio,
+      dateCalendar: state.dateCalendar,
+      chooseDateCalendar,
       assistantName: state.assistantName ?? ASSISTANT_DEFAULT_NAME,
       assistantVoice: state.assistantVoice,
       assistantAvatarUrl: state.assistantAvatarUrl,
@@ -321,7 +346,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       refreshProfile,
       refreshAssistantIdentity,
     }),
-    [state, signOut, refreshProfile, refreshAssistantIdentity]
+    [state, signOut, refreshProfile, chooseDateCalendar, refreshAssistantIdentity]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

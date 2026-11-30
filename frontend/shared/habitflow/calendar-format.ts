@@ -1,36 +1,34 @@
 import type { HabitLog } from '@/shared/contracts/habitflow';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatDisplayDate } from '@/frontend/shared/format';
+import { isoToHijri, toHijriParts } from '@/frontend/shared/hijri';
 
 /**
- * Formats a date string (YYYY-MM-DD) into full localized Arabic text.
+ * Formats a date string (YYYY-MM-DD) into full localized Arabic text, in the
+ * calendar the member is currently reading.
  */
 export function formatArabicDate(dateStr: string): string {
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
     if (!y || !m || !d) return dateStr;
-    const dateObj = new Date(y, m - 1, d);
-    return new Intl.DateTimeFormat('ar-EG', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      numberingSystem: 'latn',
-    }).format(dateObj);
+    return formatDisplayDate(dateStr, { weekday: 'long' });
   } catch {
     return dateStr;
   }
 }
 
 /**
- * Extracts a safe day number from a date string.
+ * The day number a cell shows, in the calendar the member reads. A stored
+ * `YYYY-MM-DD` is a Gregorian day, so Hijri readers need the converted day.
  */
 export function extractDayNumber(dateStr: string): number {
-  if (dateStr.includes('-')) {
-    const parts = dateStr.split('-');
-    const day = parseInt(parts[parts.length - 1] ?? '', 10);
-    if (!isNaN(day)) return day;
+  const hijri = activeDateCalendar() === 'hijri';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return hijri ? isoToHijri(dateStr).day : Number(dateStr.slice(-2));
   }
-  const fallback = new Date(dateStr).getDate();
-  return isNaN(fallback) ? 1 : fallback;
+  const fallback = new Date(dateStr);
+  if (Number.isNaN(fallback.getTime())) return 1;
+  return hijri ? toHijriParts(fallback).day : fallback.getDate();
 }
 
 /**

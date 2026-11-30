@@ -8,11 +8,6 @@ import com.royaraqamia.app.plans.PlanDates
 import com.royaraqamia.app.shared.TimeAgoParts
 import com.royaraqamia.app.shared.timeAgoParts
 import java.time.Instant
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.DecimalStyle
-import java.util.Locale
 
 /**
  * The thread's words and its arithmetic, in the site's order (#819).
@@ -24,17 +19,6 @@ import java.util.Locale
  * same second the browser does.
  */
 object ChatText {
-    /**
-     * A day separator: `السبت 1 نوفمبر`.
-     *
-     * The site prints it with `Intl.DateTimeFormat('ar-u-nu-latn')`, so the digits
-     * are ASCII on a phone whose locale is not ([DecimalStyle.STANDARD] is the same
-     * restriction), and the month and weekday names come from the same CLDR data.
-     */
-    private val day: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("ar"))
-            .withDecimalStyle(DecimalStyle.STANDARD)
-
     /** What a past instant is, in this surface's words. */
     fun timeAgo(iso: String?, now: Instant = Instant.now()): String {
         if (iso == null) return ""
@@ -49,13 +33,13 @@ object ChatText {
         }
     }
 
-    /** The day a line belongs to, as the separator words it. */
-    fun dayOf(iso: String): String {
-        val local =
-            runCatching { ZonedDateTime.ofInstant(Instant.parse(iso), ZoneId.systemDefault()) }
-                .getOrElse { return iso }
-        return day.format(local)
-    }
+    /**
+     * The day a line belongs to, as the separator words it: `السبت 1 نوفمبر` in
+     * the chosen calendar. [PlanDates] resolves the instant in the device's zone
+     * and keeps the digits ASCII, the same constraints the separator has on the
+     * site.
+     */
+    fun dayOf(iso: String): String = PlanDates.labelWeekday(iso)
 
     /** Whether [iso] opens a day the previous line did not. */
     fun isNewDay(previousIso: String?, iso: String): Boolean =

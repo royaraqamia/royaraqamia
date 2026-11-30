@@ -1,8 +1,12 @@
 import { env } from '@/backend/config/env';
-import { createServerUserProfileRepository } from '@/backend/config/users';
+import {
+  createDateCalendarService,
+  createServerUserProfileRepository,
+} from '@/backend/config/users';
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { isAdmin } from '@/backend/shared/admin-validator';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
 
 /**
  * The calling user's display name, avatar and Admin status, for the header menu.
@@ -20,6 +24,7 @@ export async function getMe(): Promise<HttpResult> {
   let avatarUrl: string | null = null;
   let username: string | null = null;
   let bio: string | null = null;
+  let dateCalendar: DateCalendar = DEFAULT_DATE_CALENDAR;
   if (user) {
     try {
       const profile = await createServerUserProfileRepository().getById(user.id);
@@ -33,6 +38,7 @@ export async function getMe(): Promise<HttpResult> {
       username = null;
       bio = null;
     }
+    dateCalendar = await createDateCalendarService().read(user.id);
   }
 
   return jsonResult(
@@ -46,6 +52,9 @@ export async function getMe(): Promise<HttpResult> {
       avatarUrl,
       username,
       bio,
+      // The same field the app reads to choose its calendar; guests get the
+      // shipped default because they have no account to store one on.
+      dateCalendar,
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );

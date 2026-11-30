@@ -368,6 +368,11 @@ export const CONTRACTS = [
       'AvatarUploadResponseSchema',
     ],
   },
+  {
+    module: 'shared/contracts/date-calendar',
+    file: 'DateCalendarContracts.kt',
+    schemas: ['DateCalendarPatchSchema', 'DateCalendarPatchResponseSchema'],
+  },
 ];
 
 const KOTLIN_KEYWORDS = new Set([

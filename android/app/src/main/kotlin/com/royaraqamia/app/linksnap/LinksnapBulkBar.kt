@@ -123,8 +123,10 @@ internal fun LinksnapBulkBar(
                 icon = LucideVectors.Calendar,
                 enabled = enabled,
                 onClick = {
-                    // The page's bar owns the picker too; the chosen calendar day
-                    // becomes the instant the write carries, a moment later.
+                    // The page's bar owns the picker too. Android's own picker
+                    // returns a Gregorian grid; only the ISO day it returns is
+                    // kept, and any surface that shows it formats it through
+                    // `PlanDates` in the member's chosen calendar.
                     val today = LocalDate.now()
                     DatePickerDialog(
                             context,

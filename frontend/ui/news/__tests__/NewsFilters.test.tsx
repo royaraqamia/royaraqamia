@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { NewsFilters } from '../NewsFilters';
-import { formatDigestDayShort } from '@/shared/contracts/news';
+import { formatDigestDayShort } from '../news-format';
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 
@@ -29,6 +30,11 @@ function renderFilters(overrides: Partial<Parameters<typeof NewsFilters>[0]> = {
 describe('NewsFilters', () => {
   beforeEach(() => {
     replace.mockReset();
+    setActiveDateCalendar('hijri');
+  });
+
+  afterEach(() => {
+    setActiveDateCalendar('hijri');
   });
 
   it('pushes the picked day', async () => {
@@ -39,6 +45,17 @@ describe('NewsFilters', () => {
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith('/news?date=2026-10-26', { scroll: false })
     );
+  });
+
+  it('names the archive chip in the active calendar', () => {
+    const hijriLabel = formatDigestDayShort('2026-10-26');
+    setActiveDateCalendar('gregorian');
+    const gregorianLabel = formatDigestDayShort('2026-10-26');
+
+    expect(gregorianLabel).not.toBe(hijriLabel);
+    renderFilters({ date: '2026-10-25' });
+    expect(screen.getByRole('button', { name: gregorianLabel })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: hijriLabel })).not.toBeInTheDocument();
   });
 
   it('returns to the latest day', async () => {

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { RatesBoard } from '@/shared/contracts/rates';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
+import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatRateDateLabel } from '../rate-format';
 import { RATES_PAGE_COPY } from '../rates-page-copy';
 
 vi.mock('@/frontend/ui/rates/RatesExplorer', () => ({
@@ -47,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  setActiveDateCalendar('hijri');
 });
 
 describe('RatesSurface failed read', () => {
@@ -80,5 +83,21 @@ describe('RatesSurface failed read', () => {
 
     expect(screen.getByTestId('converter')).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('RatesSurface quote date', () => {
+  it('names only the active calendar and marks only a Gregorian day with «م.»', () => {
+    setActiveDateCalendar('hijri');
+    const { rerender } = render(<RatesSurface board={BOARD} />);
+    const hijriLabel = formatRateDateLabel(BOARD.providerQuoteDate);
+    expect(screen.getByText(hijriLabel)).toBeTruthy();
+
+    setActiveDateCalendar('gregorian');
+    rerender(<RatesSurface board={BOARD} />);
+    const gregorianLabel = formatRateDateLabel(BOARD.providerQuoteDate);
+    expect(gregorianLabel).not.toBe(hijriLabel);
+    expect(screen.getByText(`${gregorianLabel} م.`)).toBeTruthy();
+    expect(screen.queryByText(hijriLabel)).toBeNull();
   });
 });

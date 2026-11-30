@@ -1,5 +1,7 @@
 import type { AvailabilitySlot } from '@/shared/contracts/consultation';
 import { DAMASCUS_TIME_ZONE } from '@/shared/time';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { dateDisplayLocale, dateDisplayOptions } from '@/shared/date-display';
 
 export { DAMASCUS_TIME_ZONE };
 
@@ -8,8 +10,6 @@ const dateOptions: Intl.DateTimeFormatOptions = {
   year: 'numeric',
   month: 'long',
   day: 'numeric',
-  calendar: 'islamic-umalqura',
-  numberingSystem: 'latn',
 };
 
 const timeOptions: Intl.DateTimeFormatOptions = {
@@ -29,13 +29,21 @@ function localTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-function format(date: Date, timeZone: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat('ar-SA', { ...options, timeZone }).format(date);
+/** The date options are rebuilt at call time: the reader's calendar can change. */
+function resolvedDateOptions(): Intl.DateTimeFormatOptions {
+  return dateDisplayOptions(activeDateCalendar(), dateOptions);
 }
 
-/** e.g. "الأربعاء، 13 ربيع الأول 1448 هـ" (Hijri) in the visitor's timezone. */
+function format(date: Date, timeZone: string, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(dateDisplayLocale(activeDateCalendar()), {
+    ...options,
+    timeZone,
+  }).format(date);
+}
+
+/** e.g. "الأربعاء، 13 ربيع الأول 1448 هـ" in the active calendar and the visitor's timezone. */
 export function formatSessionDateLocal(iso: string): string {
-  return format(new Date(iso), localTimeZone(), dateOptions);
+  return format(new Date(iso), localTimeZone(), resolvedDateOptions());
 }
 
 /** e.g. "7:00 م" in the visitor's timezone. */
@@ -43,9 +51,9 @@ export function formatSessionTimeLocal(iso: string): string {
   return format(new Date(iso), localTimeZone(), timeOptions);
 }
 
-/** e.g. "الأربعاء، 13 ربيع الأول 1448 هـ" (Hijri) in Damascus time. */
+/** e.g. "الأربعاء، 13 ربيع الأول 1448 هـ" in the active calendar and Damascus time. */
 export function formatSessionDateDamascus(iso: string): string {
-  return format(new Date(iso), DAMASCUS_TIME_ZONE, dateOptions);
+  return format(new Date(iso), DAMASCUS_TIME_ZONE, resolvedDateOptions());
 }
 
 /** e.g. "7:00 م" in Damascus time. */
@@ -90,8 +98,8 @@ export function formatSessionDamascusHint(slot: AvailabilitySlot): string | null
 }
 
 /**
- * Single-line summary used across the booking UI (Hijri date + 12h range).
- * Damascus line kept for tooltips/receipts referencing Damascus time.
+ * Single-line summary used across the booking UI (date in the active calendar +
+ * 12h range). Damascus line kept for tooltips/receipts referencing Damascus time.
  */
 export function formatSessionDualLine(slot: AvailabilitySlot): {
   localLine: string;
