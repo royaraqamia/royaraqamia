@@ -403,6 +403,9 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         .from('chat_messages')
         .select('*')
         .eq('conversation_id', conversationId)
+        // A tombstone stays in the table for Realtime and replay, but it is not
+        // part of a thread: a deleted line vanishes for both parties (ADR-0113).
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .limit(limit);
 

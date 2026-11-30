@@ -36,6 +36,19 @@ class Builder {
   eq(column: string, value: unknown) {
     return this.log(`eq ${column}=${String(value)}`);
   }
+  is(column: string, value: unknown) {
+    return this.log(`is ${column}=${String(value)}`);
+  }
+  order(column: string) {
+    return this.log(`order ${column}`);
+  }
+  limit(count: number) {
+    this.log(`limit ${count}`);
+    return Promise.resolve(this.next());
+  }
+  lt(column: string, value: unknown) {
+    return this.log(`lt ${column}=${String(value)}`);
+  }
   single() {
     this.log('single');
     return Promise.resolve(this.next());
@@ -150,5 +163,21 @@ describe('SupabaseChatRepository.insertMessage — offline write contract (#1033
 
     // Nothing to reconcile without a client-minted id, so no lookup is made.
     expect(calls.some((call) => call.startsWith('chat_messages:eq'))).toBe(false);
+  });
+});
+
+describe('SupabaseChatRepository.findMessages', () => {
+  it('excludes tombstones so a deleted line vanishes for both parties', async () => {
+    const { client, calls } = makeClient({
+      chat_messages: { data: [messageRow], error: null },
+    });
+    const repository = createSupabaseChatRepository(client);
+
+    const rows = await repository.findMessages('c-1', null, 20);
+
+    expect(calls).toContain('chat_messages:eq conversation_id=c-1');
+    expect(calls).toContain('chat_messages:is deleted_at=null');
+    expect(calls).toContain('chat_messages:limit 20');
+    expect(rows).toHaveLength(1);
   });
 });

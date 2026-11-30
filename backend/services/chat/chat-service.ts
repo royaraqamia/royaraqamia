@@ -1083,10 +1083,13 @@ export class ChatService {
 
     return records.map((record) => {
       const quote = record.replyToId ? quotes.get(record.replyToId) : undefined;
+      // A reply to a vanished line keeps its `replyToId` but carries no quote:
+      // the tombstone is not sent to the client in any shape.
+      const liveQuote = quote && !quote.deletedAt ? quote : null;
       return toMessage(
         record,
         attachmentsByMessage.get(record.id) ?? [],
-        quote ? toMessage(quote, [], null) : null
+        liveQuote ? toMessage(liveQuote, [], null) : null
       );
     });
   }

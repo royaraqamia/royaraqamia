@@ -166,20 +166,23 @@ describe('editing and deleting', () => {
     ).toEqual([edited, SECOND]);
   });
 
-  it('leaves a tombstone where the deleted line was', () => {
+  it('removes the deleted line instead of leaving a tombstone', () => {
     const state = chatThreadReducer(stateOf({ messages: [FIRST, SECOND] }), {
-      type: 'messageTombstoned',
+      type: 'messageRemoved',
       messageId: 'm-1',
-      deletedAt: '2026-11-06T10:00:00.000Z',
     });
 
-    expect(state.messages[0]).toMatchObject({
-      id: 'm-1',
-      body: null,
-      deletedAt: '2026-11-06T10:00:00.000Z',
-      attachments: [],
+    expect(state.messages).toEqual([SECOND]);
+  });
+
+  it('drops a stale tombstone when the store repaints', () => {
+    const stale = stateOf({
+      messages: [SECOND, { ...FIRST, id: 'm-3', deletedAt: '2026-11-06T10:00:00.000Z' }],
     });
-    expect(state.messages[1]).toBe(SECOND);
+
+    expect(
+      chatThreadReducer(stale, { type: 'messagesMerged', messages: [SECOND] }).messages
+    ).toEqual([SECOND]);
   });
 });
 
