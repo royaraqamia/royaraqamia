@@ -225,6 +225,7 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
                   key={comment.id}
                   className="group/comment flex gap-3"
                   data-visual="community-comment"
+                  data-comment-id={comment.id}
                 >
                   <MemberAvatar
                     name={comment.author?.name ?? comment.author?.username ?? null}

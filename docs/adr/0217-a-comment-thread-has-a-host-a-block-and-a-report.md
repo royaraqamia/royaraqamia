@@ -124,3 +124,10 @@ The gap is closed on the same audit seam, not with a second table.
   removed post gets a 403 instead of a silent no-op.
 - **Staff still cannot edit.** Decision 5 is untouched: an honest removal with
   an audit reason remains the only act on a member's words.
+- **The write budget stays asymmetric on purpose.** Editing is capped at ten
+  writes per five minutes because this is a public surface and a member can
+  otherwise rewrite a thread cheaply. Deleting carries no such cap: it requires
+  ownership of the comment or the post, and a tombstone is idempotent, so a
+  repeat cannot create another row. Abuse is answered by a block or a report
+  and removal, not by a delete limiter. There is no edit _age_ window on a
+  comment — unlike a chat message — only this per-member rate budget.
