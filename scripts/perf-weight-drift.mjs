@@ -97,6 +97,11 @@ export function summarizeDrift(report, budget, weightSamples = {}) {
   return { origin: report?.origin ?? null, rows, drift, ok: drift.length === 0 };
 }
 
+/** An origin error is untrusted text: a pipe or backslash must not break the table. */
+function escapeCell(value) {
+  return value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+}
+
 /** The table that lands in the run summary and in the drift issue body. */
 export function formatMarkdown(summary) {
   const lines = [
@@ -108,7 +113,7 @@ export function formatMarkdown(summary) {
     const name =
       row.priced && row.priced !== row.route ? `${row.route} -> ${row.priced}` : row.route;
     if (row.error) {
-      lines.push(`| \`${name}\` | - | - | - | UNPRICED: ${row.error.replace(/\|/g, '\\|')} |`);
+      lines.push(`| \`${name}\` | - | - | - | UNPRICED: ${escapeCell(row.error)} |`);
       continue;
     }
     const js = row.jsGzipKb === null ? '-' : `${row.jsGzipKb.toFixed(1)} KB`;

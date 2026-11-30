@@ -80,14 +80,14 @@ describe('perf-weight-drift', () => {
     const summary = summarizeDrift(
       report(
         [measured('/', 250 * KB), measured('/assistant', 274433)],
-        [{ route: '/broken', surface: 'x', message: '404 | gone' }]
+        [{ route: '/broken', surface: 'x', message: '404 | C:\\temp\\gone' }]
       ),
       { default: { jsGzipKb: 260 }, routes: { '/assistant': { jsGzipKb: 268 } } }
     );
     const table = formatMarkdown(summary);
     expect(table).toContain('| `/` | 250.0 KB | 260 | +10.0 KB | OK |');
     expect(table).toContain('jsGzipKb 268.0/268');
-    expect(table).toContain('404 \\| gone');
+    expect(table).toContain('404 \\| C:\\\\temp\\\\gone');
   });
 });
 
