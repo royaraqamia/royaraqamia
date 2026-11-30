@@ -1,13 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Flag, RefreshCw } from 'lucide-react';
+import { Flag, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/frontend/ui/primitives/button';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
-import { decideAdminCommentReport, getAdminCommentReports } from '@/frontend/api/comment-reports';
+import {
+  decideAdminCommentReport,
+  getAdminCommentReports,
+  removeAdminCommentReport,
+} from '@/frontend/api/comment-reports';
+import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import type { CommentReportRow, CommentReportStatus } from '@/shared/contracts/comment-reports';
 
 const FILTERS: Array<{ value: CommentReportStatus | 'all'; label: string }> = [
@@ -23,6 +28,8 @@ export function CommentReportsView() {
   const [reports, setReports] = useState<CommentReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [removing, setRemoving] = useState<CommentReportRow | null>(null);
+  const [removingBusy, setRemovingBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,6 +46,21 @@ export function CommentReportsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const remove = async () => {
+    if (!removing) return;
+    setRemovingBusy(true);
+    try {
+      const updated = await removeAdminCommentReport(removing.id);
+      setReports((current) => current.map((row) => (row.id === updated.id ? updated : row)));
+      toast.success('حُذف التعليق وسُجّل الإبلاغ كمُراجَع.');
+      setRemoving(null);
+    } catch {
+      toast.error('تعذّر حذف التعليق. أعد المحاولة.');
+    } finally {
+      setRemovingBusy(false);
+    }
+  };
 
   const decide = async (report: CommentReportRow, status: 'reviewed' | 'dismissed') => {
     try {
@@ -140,11 +162,34 @@ export function CommentReportsView() {
                 >
                   استبعاد
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={report.status !== 'open'}
+                  onClick={() => setRemoving(report)}
+                  className="gap-2 text-destructive"
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  حذف التعليق
+                </Button>
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={removing !== null}
+        title="تأكيد حذف التعليق"
+        message="سيُحذف التعليق من عند الجميع ولا يمكن التراجع عن ذلك."
+        confirmLabel={removingBusy ? 'جاري الحذف...' : 'حذف'}
+        cancelLabel="إلغاء"
+        variant="danger"
+        isConfirming={removingBusy}
+        onConfirm={() => void remove()}
+        onCancel={() => setRemoving(null)}
+      />
     </div>
   );
 }

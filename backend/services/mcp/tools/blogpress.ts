@@ -713,7 +713,7 @@ export async function deletePostCommentHandler(
 ): Promise<ToolResult> {
   try {
     requireAnyScope(ctx, ['community.write']);
-    const userId = requireUserId(ctx, 'Deleting your comment');
+    const userId = requireUserId(ctx, 'Deleting your comment or a reply on your post');
     const result = await createPostEngagementService().deleteComment(userId, params.id);
     return params.format === 'json'
       ? structuredResponse(jsonText(result), result)
@@ -837,10 +837,10 @@ Returns (JSON): { "comment": PostComment }`,
     mcpCapabilityName('community.delete_comment'),
     {
       title: 'Delete Your Community Comment',
-      description: `Deletes a comment you wrote. Another member's comment is refused. Requires "community.write".
+      description: `Deletes a comment you wrote or a reply on a post you wrote. Another member's comment is refused. Requires "community.write".
       
 Args:
-  - id (string, required): your comment's id
+  - id (string, required): the comment's id
   - format ('markdown' | 'json', default 'markdown'): output format
 
 Returns (JSON): { "deleted": boolean, "commentCount": number }`,

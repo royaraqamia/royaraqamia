@@ -36,8 +36,9 @@ export interface PostEngagementServiceDeps {
  * Likes and comments, as rules.
  *
  * What the database already guarantees (only a public post may be liked or
- * commented on, an edit and a delete are the author's own, a throwaway delete
- * leaves the thread intact) is not re-checked here. What lives here is the one
+ * commented on, an edit is the author's own, a delete belongs to its author or
+ * the post's host (ADR-0217), and a throwaway delete leaves the thread intact)
+ * is not re-checked here. What lives here is the one
  * rule Postgres does not hold — the per-member write budget — and the join that
  * turns a stored row into the shape both clients draw.
  *

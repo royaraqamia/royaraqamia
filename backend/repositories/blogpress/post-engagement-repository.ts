@@ -87,7 +87,8 @@ export interface PostEngagementRepository {
   ): Promise<{ id: string; body: string; editedAt: string | null } | null>;
   deleteComment(
     commentId: string,
-    authorId: string
+    authorId: string,
+    reportId?: string | null
   ): Promise<{ postId: string; commentCount: number } | null>;
   /** File a report; the database freezes the evidence from the real rows. */
   reportComment(
@@ -303,6 +304,9 @@ export function createPostEngagementRepository(
         .from('posts')
         .select('author_id')
         .eq('id', postId)
+        // The delete RPC also requires a live post: a host of a tombstoned post
+        // cannot remove a reply through a silent no-op.
+        .is('deleted_at', null)
         .maybeSingle();
       if (error && !isNotFoundError(error)) throw error;
       return data?.author_id ?? null;
@@ -387,10 +391,11 @@ export function createPostEngagementRepository(
       return { id: row.id, body: row.body, editedAt: row.edited_at };
     },
 
-    async deleteComment(commentId, authorId) {
+    async deleteComment(commentId, authorId, reportId = null) {
       const { data, error } = await supabase.rpc('post_comment_delete', {
         p_comment_id: commentId,
         p_actor_id: authorId,
+        p_report_id: reportId,
       });
       if (error) throw error;
 
