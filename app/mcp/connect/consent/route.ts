@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { env } from '@/backend/config/env';
-import { createServerSupabaseClient } from '@/backend/config/supabase';
+import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import {
   createDefaultMcpConnectedAppService,
   createDefaultMcpOAuthProvider,

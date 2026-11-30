@@ -2,7 +2,8 @@ import 'server-only';
 
 import { cache } from 'react';
 import { cookies } from 'next/headers';
-import { createServerSupabaseClient, getAdminSupabase } from '@/backend/config/supabase';
+import { getAdminSupabase } from '@/backend/config/supabase';
+import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import { createSpendtrackService } from '@/backend/config/spendtrack';
 import type {
   Category,

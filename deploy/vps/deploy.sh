@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-docker compose pull app
+docker compose pull
 docker compose up -d --remove-orphans
 
 for attempt in $(seq 1 30); do

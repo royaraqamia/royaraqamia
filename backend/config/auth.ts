@@ -1,7 +1,8 @@
 import { AuthService, type AuthServiceDeps } from '@/backend/services/auth/auth-service';
 import type { AuthGateway } from '@/backend/clients/auth-gateway';
 import { createSupabaseAuthGateway } from '@/backend/clients/supabase-auth-gateway';
-import { createServerSupabaseClient, getAdminSupabase } from '@/backend/config/supabase';
+import { getAdminSupabase } from '@/backend/config/supabase';
+import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import { OTP_CONFIG } from '@/backend/config/otp';
 import {
   EMAIL_VALIDITY,

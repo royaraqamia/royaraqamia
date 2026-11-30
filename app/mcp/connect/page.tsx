@@ -1,7 +1,7 @@
 import '../app.css';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { createServerSupabaseClient } from '@/backend/config/supabase';
+import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import { createDefaultMcpOAuthProvider } from '@/backend/config/mcp';
 import { effectiveScopes, parseScopes, scopesToLabels } from '@/backend/services/mcp/scope';
 import { allowsRedirectUri } from '@/backend/services/mcp/redirect-uri';
