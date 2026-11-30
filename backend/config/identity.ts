@@ -1,11 +1,8 @@
 import 'server-only';
 
 import { cookies, headers } from 'next/headers';
-import {
-  createServerSupabaseClient,
-  createTokenSupabaseClient,
-  getPublicSupabase,
-} from '@/backend/config/supabase';
+import { createTokenSupabaseClient, getPublicSupabase } from '@/backend/config/supabase';
+import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import { syncAdminAllowlistMirror } from '@/backend/config/admin-allowlist';
 import { isAdmin } from '@/backend/shared/admin-validator';
 import { env } from '@/backend/config/env';

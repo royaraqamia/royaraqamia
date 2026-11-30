@@ -2,7 +2,7 @@ import 'server-only';
 
 import { cache } from 'react';
 import { cookies } from 'next/headers';
-import { createServerSupabaseClient } from '@/backend/config/supabase';
+import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import { createBlogpressPostsModule, type BlogpressPostsModule } from '@/backend/config/blogpress';
 
 // The dashboard/editor pages fan out to several reads per render. cache()

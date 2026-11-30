@@ -40,7 +40,7 @@ vi.mock('@/backend/config/plans', () => ({
   }),
 }));
 
-vi.mock('@/backend/config/supabase', () => ({
+vi.mock('@/backend/config/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     // No `getSession` on purpose: the consent route must take identity from
     // getUser() and mint its own bridge session, never read the browser's

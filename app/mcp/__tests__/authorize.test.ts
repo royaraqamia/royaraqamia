@@ -13,7 +13,7 @@ vi.mock('@/backend/config/mcp', () => ({
   createDefaultMcpOAuthProvider: () => ({ getClient: mockGetClient }),
 }));
 
-vi.mock('@/backend/config/supabase', () => ({
+vi.mock('@/backend/config/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     auth: { getUser: () => mockGetUser(), getSession: () => mockGetSession() },
   }),

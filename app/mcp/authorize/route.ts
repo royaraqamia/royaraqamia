@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { env } from '@/backend/config/env';
-import { createServerSupabaseClient } from '@/backend/config/supabase';
+import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import { createDefaultMcpOAuthProvider } from '@/backend/config/mcp';
 import { allowsRedirectUri } from '@/backend/services/mcp/redirect-uri';
 import { oauthErrorRedirect, noStore } from '@/backend/services/mcp/oauth-http';
