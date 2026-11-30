@@ -332,9 +332,10 @@ that source window. The sanity minimums and the table list live in
 (#1817) and attachment sweep (#1708) left 90 and 1 rows; those were legitimate
 deletions, not a bad dump. The verified directory is compressed, uploaded
 to a dedicated R2 bucket under `database/`, and checked by re-downloading it.
-A failed upload is a red job with a Telegram notice, and the job publishes the
-archive name as the repository variable `LATEST_DB_BACKUP`, which is how the
-drill finds it — the scoped token cannot list objects. Thirty-day retention comes
+A failed upload is a red job with a Telegram notice. The verified manifest is
+also published as a workflow artifact (`database-backup-manifest`), which is how
+the drill finds the newest archive: `GITHUB_TOKEN` cannot write repository
+variables, and the scoped R2 token cannot list objects. Thirty-day retention comes
 from an R2 **lifecycle rule** on the bucket — prefix `database/`, expire objects
 after 30 days — set up once in the dashboard; the workflow prunes older objects
 too when the token can list them, and warns when it cannot.
