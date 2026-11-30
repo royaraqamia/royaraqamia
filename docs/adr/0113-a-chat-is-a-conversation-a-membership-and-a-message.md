@@ -156,3 +156,25 @@ property of the model.
 The rest of the record — consent, the pair key, unread as a watermark, the
 fifteen-minute edit window, the frozen report snapshot, the byte caps — is
 unchanged, because an assistant thread is still a conversation.
+
+## Amendment (2026-11-30) — a longer edit window, enforced in one place
+
+Decision 6's fifteen-minute window was a product choice, not a storage or
+security requirement, but the number and its enforcement drifted apart:
+`20261115150000_chat_message_client_id.sql` recreated the guard without the age
+check while both clients kept hiding the action after fifteen minutes. The
+database was accepting edits of any age.
+
+- **The window is twenty-four hours.** `CHAT_EDIT_WINDOW_MS`, the Android
+  `EDIT_WINDOW` and `private.guard_chat_message_columns` all carry the same
+  value, and `scripts/__tests__/chat-edit-window-migration.test.ts` fails when
+  they drift apart.
+- **The guard is the only age check.** The RLS UPDATE policy stays identity-only,
+  and a tombstone stays final and body-free in the same write. A longer window
+  weakens what a read receipt promises: a peer may have marked a line read
+  before it changed. It also lets an old edit change the context future
+  assistant turns are answered from. A day bounds both costs, neither is undone
+  by an edit, and a report still freezes its own snapshot. An indefinite window
+  would make those costs permanent, so it is not the choice here.
+- **Nothing else changes.** Unread stays a watermark, staff still cannot read a
+  live thread, and a tombstone still cannot be undone.

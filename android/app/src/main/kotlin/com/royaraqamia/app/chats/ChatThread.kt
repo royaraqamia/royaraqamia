@@ -593,8 +593,8 @@ private const val NOT_FOUND = 404
 /** The site's burst window (`HINT_DEBOUNCE_MS`): many hints, one pull. */
 private const val HINT_DEBOUNCE_MS = 400L
 
-/** The site's edit window (`CHAT_EDIT_WINDOW_MS`), mirrored by the RLS policy. */
-private val EDIT_WINDOW: Duration = Duration.ofMinutes(15)
+/** The site's edit window (`CHAT_EDIT_WINDOW_MS`), mirrored by the SQL guard. */
+private val EDIT_WINDOW: Duration = Duration.ofHours(24)
 
 private sealed interface ChatDialog {
     data class Respond(val accept: Boolean) : ChatDialog
