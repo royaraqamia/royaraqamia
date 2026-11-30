@@ -103,7 +103,8 @@ export async function getTeamSpecialists(): Promise<TeamDirectory> {
     specialists?: TeamDirectory['specialists'];
     liveLimit?: number;
   }>('/api/chats/specialists', { cache: 'no-store' });
-  return { specialists: result.specialists ?? [], liveLimit: result.liveLimit ?? 20 };
+  // A missing hint must not block a start the server would allow.
+  return { specialists: result.specialists ?? [], liveLimit: result.liveLimit ?? 200 };
 }
 
 /** One thread under a catalogue key; the hub navigates to the id (#2012). */

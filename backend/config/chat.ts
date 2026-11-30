@@ -179,9 +179,9 @@ export function createSupabaseChatService(
 /**
  * The hub's roster read (#2012): the code catalogue plus this member's app
  * connections and plan cap. The cap read is the service role's, because
- * `chat_agent_allowance` is executable by `service_role` alone; a failure to
- * read it falls back to the Free number, which is the same number the trigger
- * enforces for a member with no Pro activation.
+ * `chat_agent_allowance` is executable by `service_role` alone; a failed hint
+ * falls back to the Pro ceiling so the hub never blocks a start the trigger
+ * would allow.
  */
 export function createSpecialistDirectoryService(): SpecialistDirectoryService {
   return createSpecialistDirectory({
@@ -194,7 +194,7 @@ export function createSpecialistDirectoryService(): SpecialistDirectoryService {
       } catch {
         // The roster must still draw; the trigger is the authority and answers
         // its own cap in `detail`, so a failed hint is not a failed page.
-        return 20;
+        return 200;
       }
     },
   });
