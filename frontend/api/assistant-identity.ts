@@ -1,6 +1,7 @@
-import type {
-  AssistantIdentityInput,
-  AssistantIdentityResult,
+import {
+  ASSISTANT_KEY_DEFAULT,
+  type AssistantIdentityInput,
+  type AssistantIdentityResult,
 } from '@/shared/contracts/assistant-identity';
 import { request } from '@/frontend/transport/http';
 
@@ -14,47 +15,62 @@ import { request } from '@/frontend/transport/http';
  *
  * The face has its own two calls for the reason the account page has two: a file
  * is not JSON, and one identity write must not carry bytes it never read.
+ *
+ * Every call names the assistant key. The default is the general assistant; a
+ * specialist's key writes the row all of that type's threads share (ADR-0234).
  */
 
-export async function getAssistantIdentity(): Promise<AssistantIdentityResult> {
-  return request<AssistantIdentityResult>('/api/account/assistant/identity', {
+const identitiesPath = (assistantKey: string) =>
+  `/api/account/assistant/identities/${encodeURIComponent(assistantKey)}`;
+const avatarsPath = (assistantKey: string) =>
+  `/api/account/assistant/avatars/${encodeURIComponent(assistantKey)}`;
+
+export async function getAssistantIdentity(
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
+): Promise<AssistantIdentityResult> {
+  return request<AssistantIdentityResult>(identitiesPath(assistantKey), {
     cache: 'no-store',
   });
 }
 
 export async function saveAssistantIdentity(
-  input: AssistantIdentityInput
+  input: AssistantIdentityInput,
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<AssistantIdentityResult> {
-  return write({ method: 'PUT', body: JSON.stringify(input) });
+  return write({ method: 'PUT', body: JSON.stringify(input), path: identitiesPath(assistantKey) });
 }
 
-export async function resetAssistantIdentity(): Promise<AssistantIdentityResult> {
-  return write({ method: 'DELETE' });
+export async function resetAssistantIdentity(
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
+): Promise<AssistantIdentityResult> {
+  return write({ method: 'DELETE', path: identitiesPath(assistantKey) });
 }
 
-export async function uploadAssistantAvatar(file: File): Promise<AssistantIdentityResult> {
+export async function uploadAssistantAvatar(
+  file: File,
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
+): Promise<AssistantIdentityResult> {
   const formData = new FormData();
   formData.append('file', file);
-  return write({ method: 'POST', body: formData });
+  return write({ method: 'POST', body: formData, path: avatarsPath(assistantKey) });
 }
 
-export async function removeAssistantAvatar(): Promise<AssistantIdentityResult> {
-  return write({ method: 'DELETE', path: '/api/account/assistant/avatar' });
+export async function removeAssistantAvatar(
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
+): Promise<AssistantIdentityResult> {
+  return write({ method: 'DELETE', path: avatarsPath(assistantKey) });
 }
 
 async function write(options: {
   method: 'PUT' | 'POST' | 'DELETE';
   body?: string | FormData;
-  path?: string;
+  path: string;
 }): Promise<AssistantIdentityResult> {
   try {
-    return await request<AssistantIdentityResult>(
-      options.path ?? '/api/account/assistant/identity',
-      {
-        method: options.method,
-        ...(options.body ? { body: options.body } : {}),
-      }
-    );
+    return await request<AssistantIdentityResult>(options.path, {
+      method: options.method,
+      ...(options.body ? { body: options.body } : {}),
+    });
   } catch (error) {
     return error instanceof Error ? { success: false, error: error.message } : { success: false };
   }

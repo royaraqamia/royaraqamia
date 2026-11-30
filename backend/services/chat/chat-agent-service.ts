@@ -111,6 +111,7 @@ import {
 } from '@/shared/contracts/web-search';
 import { behaviourLines } from '@/shared/contracts/agent-behaviour.mjs';
 import { assistantIdentityBlock } from '@/shared/contracts/assistant-identity-block.mjs';
+
 import { VisualRenderSpecSchema, type VisualSpec } from '@/shared/contracts/visual';
 import {
   CHAT_MEDIA_UNAVAILABLE,
@@ -119,7 +120,10 @@ import {
 } from '@/shared/contracts/chat-media';
 import { storeGeneratedMedia } from './chat-app-media';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
-import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
+import {
+  ASSISTANT_KEY_DEFAULT,
+  type AssistantIdentity,
+} from '@/shared/contracts/assistant-identity';
 import type { AgentTaskKind } from '@/shared/contracts/agent-tasks';
 import {
   AGENT_TASK_BUDGET_SPENT,
@@ -399,10 +403,12 @@ export interface ChatAgentServiceDeps {
    * is answered under the new shape on the next turn. The note is quoted data,
    * never an instruction, and the tone is a mapped preset rather than free text.
    * Absent in a test and in a deployment without the read; the turn then opens
-   * with the standing prompt alone.
+   * with the standing prompt alone. A specialist thread passes its key, so the
+   * member's own name and tone shape that specialist's voice too (ADR-0234).
    */
   assistantIdentity?(
-    userId: string
+    userId: string,
+    assistantKey: string
   ): Promise<Pick<AssistantIdentity, 'name' | 'voice' | 'tone' | 'note'> | null>;
   /**
    * What the member already asked to be remembered, recalled for this message
@@ -588,11 +594,12 @@ export class ChatAgentService {
    * label could not be read.
    */
   private async namedAssistant(
-    userId: string
+    userId: string,
+    assistantKey: string = ASSISTANT_KEY_DEFAULT
   ): Promise<Pick<AssistantIdentity, 'name' | 'voice' | 'tone' | 'note'> | null> {
     if (!this.deps.assistantIdentity) return null;
     try {
-      return await this.deps.assistantIdentity(userId);
+      return await this.deps.assistantIdentity(userId, assistantKey);
     } catch (error) {
       logger.warn('Assistant name block unavailable', { error: String(error) });
       return null;
@@ -890,7 +897,7 @@ export class ChatAgentService {
     // The member's name, voice, tone and note for their assistant, once per turn
     // (ADR-0224, ADR-0229). The block is quoted data next to the standing prompt,
     // never inside it.
-    const named = await this.namedAssistant(userId);
+    const named = await this.namedAssistant(userId, specialist?.key ?? ASSISTANT_KEY_DEFAULT);
     const assistantBlock = named
       ? [{ role: 'system' as const, content: assistantIdentityBlock(named) }]
       : [];
@@ -1250,7 +1257,10 @@ export class ChatAgentService {
     // The resumed turn paints the same name, voice, tone and note as the first
     // one (ADR-0224, ADR-0229): the member may have changed any of them between
     // turns.
-    const named = await this.namedAssistant(turn.memberId);
+    const named = await this.namedAssistant(
+      turn.memberId,
+      specialist?.key ?? ASSISTANT_KEY_DEFAULT
+    );
     const assistantBlock = named
       ? [{ role: 'system' as const, content: assistantIdentityBlock(named) }]
       : [];
@@ -1356,7 +1366,7 @@ export class ChatAgentService {
     // it is handed to `answer` so the executor can refuse it, never folded into
     // these messages (ADR-0184, decision 3).
     const contextMessages = turnContextMessages(identity, undefined, recalled);
-    const named = await this.namedAssistant(userId);
+    const named = await this.namedAssistant(userId, specialist?.key ?? ASSISTANT_KEY_DEFAULT);
     const assistantBlock = named
       ? [{ role: 'system' as const, content: assistantIdentityBlock(named) }]
       : [];

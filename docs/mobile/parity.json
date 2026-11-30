@@ -2054,7 +2054,8 @@
         "component": "frontend/ui/chats/chat-thread-view.tsx",
         "also": [
           "frontend/ui/chats/chat-message-list.tsx",
-          "frontend/ui/chats/chat-field-labels.ts"
+          "frontend/ui/chats/chat-field-labels.ts",
+          "frontend/ui/chats/specialist-identity-dialog.tsx"
         ],
         "copyModule": "frontend/ui/chats/chat-thread-copy.ts",
         "copyExport": "CHAT_THREAD_COPY"

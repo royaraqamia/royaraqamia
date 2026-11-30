@@ -15,13 +15,13 @@ import {
  */
 describe('the assistant name', () => {
   it('accepts Arabic and Latin letters, ASCII digits and a single space', () => {
-    for (const name of ['نور', 'Nour', 'نور 2', 'مساعدي']) {
+    for (const name of ['Nour', 'نور 2', 'مساعدي', 'حكيم']) {
       expect(AssistantNameSchema.parse(name)).toBe(name);
     }
   });
 
   it('trims the padding a member did not mean', () => {
-    expect(AssistantNameSchema.parse('  نور  ')).toBe('نور');
+    expect(AssistantNameSchema.parse('  حكيم  ')).toBe('حكيم');
   });
 
   it('refuses punctuation, an inner newline and a second space', () => {
@@ -41,7 +41,7 @@ describe('the assistant name', () => {
   });
 
   it('refuses the names that would answer as the site', () => {
-    for (const name of ['رؤية', 'رؤية رقمية', 'الإدارة', 'الدعم']) {
+    for (const name of ['نور', 'رؤية', 'رؤية رقمية', 'الإدارة', 'الدعم']) {
       expect(AssistantNameSchema.safeParse(name).success).toBe(false);
     }
   });

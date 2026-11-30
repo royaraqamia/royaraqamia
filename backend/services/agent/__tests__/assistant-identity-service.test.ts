@@ -35,10 +35,12 @@ function identity(overrides: Partial<AssistantIdentity> = {}): AssistantIdentity
 function repository(overrides: Partial<AssistantIdentityRepository> = {}) {
   const repo: AssistantIdentityRepository = {
     read: vi.fn(async () => null),
-    upsert: vi.fn(async (_userId, input, at) =>
+    upsert: vi.fn(async (_userId, _assistantKey, input, at) =>
       identity({ customName: input.name, voice: input.voice, updatedAt: at })
     ),
-    setAvatar: vi.fn(async (_userId, avatarUrl, at) => identity({ avatarUrl, updatedAt: at })),
+    setAvatar: vi.fn(async (_userId, _assistantKey, avatarUrl, at) =>
+      identity({ avatarUrl, updatedAt: at })
+    ),
     reset: vi.fn(async () => undefined),
     ...overrides,
   };
@@ -92,10 +94,55 @@ describe('saving the identity', () => {
 
     expect(repo.upsert).toHaveBeenCalledWith(
       'user-1',
+      'default',
       { name: 'حكيم', avatarVariant: 3, voice: 'masculine', tone: 'concise', note: null },
       '2026-11-27T10:00:00.000Z'
     );
     expect(saved.name).toBe('حكيم');
+  });
+
+  it('writes the named key, not the default row', async () => {
+    const repo = repository();
+    await service(repo).save(
+      'user-1',
+      {
+        name: 'طبيب الأسنان',
+        avatarVariant: null,
+        voice: 'masculine',
+        tone: 'warm',
+        note: null,
+      },
+      'dentist'
+    );
+
+    expect(repo.upsert).toHaveBeenCalledWith(
+      'user-1',
+      'dentist',
+      {
+        name: 'طبيب الأسنان',
+        avatarVariant: null,
+        voice: 'masculine',
+        tone: 'warm',
+        note: null,
+      },
+      '2026-11-27T10:00:00.000Z'
+    );
+  });
+
+  it('refuses the deployment name for a specialist too', async () => {
+    await expect(
+      service(repository()).save(
+        'user-1',
+        {
+          name: 'نور',
+          avatarVariant: null,
+          voice: 'feminine',
+          tone: 'default',
+          note: null,
+        },
+        'dentist'
+      )
+    ).rejects.toMatchObject({ statusCode: 400, message: 'هذا الاسم محجوز' });
   });
 
   it('refuses a name the contract rejects, before the row is touched', async () => {
@@ -143,10 +190,58 @@ describe('the face (ADR-0228)', () => {
     expect(saved.avatarUrl).toBe('https://cdn.test/avatars/u-1/new.png');
     expect(repo.setAvatar).toHaveBeenCalledWith(
       'user-1',
+      'default',
       'https://cdn.test/avatars/u-1/new.png',
       '2026-11-27T10:00:00.000Z'
     );
     expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/old.png');
+  });
+
+  it('reads the previous row by key, so a specialist upload leaves the default face', async () => {
+    const defaultFace = 'https://cdn.test/avatars/u-1/default.png';
+    const dentistFace = 'https://cdn.test/avatars/u-1/dentist.png';
+    const repo = repository({
+      read: vi.fn(async (_userId: string, assistantKey: string) =>
+        identity({ avatarUrl: assistantKey === 'default' ? defaultFace : dentistFace })
+      ),
+    });
+    const avatars = storage();
+
+    await service(repo, avatars).updateAvatar('user-1', png(), 'dentist');
+
+    expect(repo.read).toHaveBeenCalledWith('user-1', 'dentist');
+    expect(repo.read).not.toHaveBeenCalledWith('user-1', 'default');
+    expect(repo.setAvatar).toHaveBeenCalledWith(
+      'user-1',
+      'dentist',
+      'https://cdn.test/avatars/u-1/new.png',
+      '2026-11-27T10:00:00.000Z'
+    );
+    expect(avatars.remove).toHaveBeenCalledWith(dentistFace);
+    expect(avatars.remove).not.toHaveBeenCalledWith(defaultFace);
+  });
+
+  it('removes only this key’s object when a specialist face is cleared', async () => {
+    const repo = repository({
+      read: vi.fn(async (_userId: string, assistantKey: string) =>
+        assistantKey === 'dentist'
+          ? identity({ avatarUrl: 'https://cdn.test/avatars/u-1/dentist.png' })
+          : null
+      ),
+    });
+    const avatars = storage();
+
+    await service(repo, avatars).removeAvatar('user-1', 'dentist');
+
+    expect(repo.read).toHaveBeenCalledWith('user-1', 'dentist');
+    expect(repo.setAvatar).toHaveBeenCalledWith(
+      'user-1',
+      'dentist',
+      null,
+      '2026-11-27T10:00:00.000Z'
+    );
+    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/dentist.png');
+    expect(avatars.remove).not.toHaveBeenCalledWith('https://cdn.test/avatars/u-1/default.png');
   });
 
   it('rejects a non-image upload without touching storage', async () => {
@@ -182,7 +277,12 @@ describe('the face (ADR-0228)', () => {
     const saved = await service(repo, avatars).removeAvatar('user-1');
 
     expect(saved.avatarUrl).toBeNull();
-    expect(repo.setAvatar).toHaveBeenCalledWith('user-1', null, '2026-11-27T10:00:00.000Z');
+    expect(repo.setAvatar).toHaveBeenCalledWith(
+      'user-1',
+      'default',
+      null,
+      '2026-11-27T10:00:00.000Z'
+    );
     expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/old.png');
   });
 
@@ -200,6 +300,15 @@ describe('resetting the identity', () => {
   it('deletes the row and answers the default', async () => {
     const repo = repository();
     await expect(service(repo).reset('user-1')).resolves.toEqual(DEFAULT_ASSISTANT_IDENTITY);
-    expect(repo.reset).toHaveBeenCalledWith('user-1');
+    expect(repo.reset).toHaveBeenCalledWith('user-1', 'default');
+  });
+
+  it('resets only the named key', async () => {
+    const repo = repository();
+    await expect(service(repo).reset('user-1', 'dentist')).resolves.toEqual(
+      DEFAULT_ASSISTANT_IDENTITY
+    );
+    expect(repo.reset).toHaveBeenCalledWith('user-1', 'dentist');
+    expect(repo.reset).not.toHaveBeenCalledWith('user-1', 'default');
   });
 });

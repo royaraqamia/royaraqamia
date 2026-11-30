@@ -50,7 +50,13 @@ export const AssistantVoiceSchema = z.enum(ASSISTANT_VOICES, 'صيغة الخط�
  * The site's own names. A member's copy may not answer as the site, and the
  * reservation is checked here rather than in the form so the API refuses it too.
  */
-const RESERVED_ASSISTANT_NAMES: readonly string[] = ['رؤية', 'رؤية رقمية', 'الإدارة', 'الدعم'];
+const RESERVED_ASSISTANT_NAMES: readonly string[] = [
+  ASSISTANT_DEFAULT_NAME,
+  'رؤية',
+  'رؤية رقمية',
+  'الإدارة',
+  'الدعم',
+];
 
 /**
  * A display name the member owns. `trim()` runs first, so a padded value is the

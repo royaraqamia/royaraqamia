@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import {
   arg,
   callGateway,
+  caseSystemMessages,
   config,
   deterministic,
   judge,
@@ -22,7 +23,6 @@ import {
   summarize,
   writeReport,
 } from './lib.mjs';
-import { assistantIdentityBlock } from '../../shared/contracts/assistant-identity-block.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(arg('repo', resolve(here, '../..')));
@@ -66,11 +66,10 @@ for (let run = 0; run < runs; run += 1) {
       const userMessage = testCase.messages[testCase.messages.length - 1]?.content ?? '';
       // A case that exercises the identity block builds it from the same module
       // the turn imports, so the eval cannot grade a prompt nobody ships. A case
-      // without one runs the standing prompt alone, as every case did before.
-      const messages = [{ role: 'system', content: system }];
-      if (testCase.identity) {
-        messages.push({ role: 'system', content: assistantIdentityBlock(testCase.identity) });
-      }
+      // without one runs the standing prompt alone, as every case did before. A
+      // specialist case pins its body after the identity block, the order the
+      // turn uses for a specialist thread (ADR-0232 decision 3).
+      const messages = caseSystemMessages(testCase, system);
       messages.push(...testCase.messages);
       let reply = '';
       let error = '';
@@ -92,6 +91,7 @@ for (let run = 0; run < runs; run += 1) {
         slice: testCase.slice,
         topic: testCase.topic,
         identity: testCase.identity ?? null,
+        specialistKey: testCase.specialistKey ?? null,
         userMessage,
         reply,
         error,

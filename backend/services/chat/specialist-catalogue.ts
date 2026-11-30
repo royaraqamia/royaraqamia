@@ -1,4 +1,5 @@
 import { agentCapabilities } from '@/backend/services/tools/registry';
+import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
 
 /**
  * The product's specialist catalogue (ADR-0232, #2010).
@@ -157,6 +158,7 @@ export function validateSpecialists(entries: readonly Specialist[]): SpecialistP
     seen.add(entry.key);
 
     if (!KEY_PATTERN.test(entry.key)) fail('the key is not kebab-case');
+    if (entry.key === ASSISTANT_KEY_DEFAULT) fail('the key is reserved for the general assistant');
     // `agent_turn_skills.skill_id` stores the pinned key (1..80 in the schema).
     if (entry.key.length < 1 || entry.key.length > 80) {
       fail('the key is outside 1..80 characters');
