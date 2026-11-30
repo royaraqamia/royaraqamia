@@ -1,7 +1,9 @@
 # Monthly restore drill (#1700). A backup nobody has restored is a hope, so this
 # job replays the newest R2 artifact into a disposable scratch project and fails
-# on any row-count mismatch. The green run and its summary are the record of the
-# last successful restore; no claim in prose substitutes for it.
+# on any row-count mismatch. The backup's manifest travels as a workflow
+# artifact, because GITHUB_TOKEN cannot write repository variables; with an
+# explicit `archive` input the lookup is skipped. The green run and its summary
+# are the record of the last successful restore; no prose substitutes for it.
 #
 # Secrets (all required):
 #   SCRATCH_DB_URL         - direct Postgres URL of a disposable scratch project
@@ -18,12 +20,13 @@ on:
   workflow_dispatch:
     inputs:
       archive:
-        description: 'Archive key under database/ (default: LATEST_DB_BACKUP).'
+        description: 'Archive key under database/ (default: newest successful backup).'
         required: false
         type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: database-restore-drill
@@ -44,16 +47,36 @@ jobs:
 
       - name: Download newest artifact
         env:
+          GH_TOKEN: ${{ github.token }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
-          DRILL_ARCHIVE: ${{ inputs.archive || vars.LATEST_DB_BACKUP }}
+          DRILL_ARCHIVE: ${{ inputs.archive }}
         run: |
           set -euo pipefail
           archive="$DRILL_ARCHIVE"
-          test -n "$archive" || { echo 'No LATEST_DB_BACKUP variable and no archive input.' >&2; exit 1; }
+          if [[ -z "$archive" ]]; then
+            manifest="$RUNNER_TEMP/backup-manifest"
+            run_ids="$(gh run list --workflow database-backup.yml --status success --limit 5 \
+              --json databaseId --jq '.[].databaseId')"
+            for run_id in $run_ids; do
+              if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+                  -n database-backup-manifest --dir "$manifest" 2>/dev/null; then
+                break
+              fi
+            done
+            test -f "$manifest/manifest.json" || {
+              echo 'No successful backup published a manifest for the drill.' >&2
+              exit 1
+            }
+            archive="$(jq -r '.archive' "$manifest/manifest.json")"
+          fi
+          [[ "$archive" == royaraqamia-db-*.tar.gz ]] || {
+            echo "Bad archive name from the backup manifest: $archive" >&2
+            exit 1
+          }
           echo "Drilling $archive"
           aws s3 cp "s3://$R2_BACKUP_BUCKET/database/$archive" \
             "$RUNNER_TEMP/$archive" --endpoint-url "$R2_ENDPOINT"

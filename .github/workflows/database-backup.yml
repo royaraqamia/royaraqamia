@@ -122,12 +122,15 @@ jobs:
             echo "$listing"
           fi
 
-      - name: Publish newest archive for the drill
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh variable set LATEST_DB_BACKUP --repo "$GITHUB_REPOSITORY" --body "$ARCHIVE" ||
-            echo "::warning::Cannot publish LATEST_DB_BACKUP; pass the archive name to the drill manually."
+      # GITHUB_TOKEN cannot write repository variables (`actions: write` does not
+      # cover them), so the manifest travels as a workflow artifact. The drill
+      # reads the newest successful backup's artifact with `actions: read`.
+      - name: Publish manifest for the drill
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: database-backup-manifest
+          path: dump/manifest.json
+          retention-days: 40
 
       - name: Workflow summary
         run: |
