@@ -6,7 +6,7 @@
    first paint. Same preamble as every surface (`app/surface.css`), same tokens,
    nothing redefined.
 
-   Only the two components the page draws are named here. The launcher and orb
+   Only the three components the page draws are named here. The launcher and orb
    are shell chrome (`app/global.css`), and the conversation keeps its own
    `frontend/ui/assistant/assistant.css` so its utilities still arrive on first
    open. */
@@ -16,3 +16,4 @@
 @source '.';
 @source '../../frontend/ui/assistant/assistant-home-view.tsx';
 @source '../../frontend/ui/assistant/grants-view.tsx';
+@source '../../frontend/ui/assistant/audit-view.tsx';
