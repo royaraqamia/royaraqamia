@@ -1,6 +1,25 @@
-import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { DatePicker, DateRangePicker } from '@/frontend/ui/primitives/date-picker';
+
+/**
+ * The grids load when the popover opens in the app. The test resolves them
+ * synchronously so the grid's own behaviour, not the chunk boundary, is what
+ * these cases hold.
+ */
+vi.mock('next/dynamic', async () => {
+  const [{ Calendar }, { HijriCalendar }] = await Promise.all([
+    import('@/frontend/ui/primitives/calendar'),
+    import('@/frontend/ui/primitives/hijri-date-picker'),
+  ]);
+  return {
+    default: (loader: () => Promise<unknown>) =>
+      String(loader).includes('hijri-date-picker') ? HijriCalendar : Calendar,
+  };
+});
+import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatCalendarDate } from '@/shared/date-display';
+import { hijriToIso } from '@/frontend/shared/hijri';
 
 /* Radix Popper measures the trigger with ResizeObserver; jsdom does not ship it. */
 beforeAll(() => {
@@ -13,7 +32,13 @@ beforeAll(() => {
   }
 });
 
-afterEach(cleanup);
+/* The shipped default is Hijri; the original picker tests describe the Gregorian grid. */
+beforeEach(() => setActiveDateCalendar('gregorian'));
+
+afterEach(() => {
+  cleanup();
+  setActiveDateCalendar('hijri');
+});
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -143,5 +168,81 @@ describe('DateRangePicker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'مسح' }));
 
     expect(onChange).toHaveBeenCalledWith('', '');
+  });
+});
+
+describe('calendar choice', () => {
+  const hijriDay = hijriToIso({ year: 1445, month: 9, day: 10 });
+
+  it('emits the same ISO from either grid', () => {
+    const onGregorianChange = vi.fn();
+    render(
+      <DatePicker
+        value=""
+        onChange={onGregorianChange}
+        defaultMonth={hijriDay}
+        aria-label="التاريخ"
+      />
+    );
+    openTrigger(screen.getByRole('button', { name: 'التاريخ' }));
+    fireEvent.click(dayButton(hijriDay));
+    expect(onGregorianChange).toHaveBeenCalledWith(hijriDay);
+
+    cleanup();
+    setActiveDateCalendar('hijri');
+    const onHijriChange = vi.fn();
+    render(
+      <DatePicker value="" onChange={onHijriChange} defaultMonth={hijriDay} aria-label="التاريخ" />
+    );
+    openTrigger(screen.getByRole('button', { name: 'التاريخ' }));
+    fireEvent.click(dayButton(hijriDay));
+    expect(onHijriChange).toHaveBeenCalledWith(hijriDay);
+  });
+
+  it('changes the trigger label with the active calendar', () => {
+    const iso = '2024-03-15';
+    setActiveDateCalendar('gregorian');
+    const { rerender } = render(
+      <DatePicker value={iso} onChange={() => {}} aria-label="التاريخ" />
+    );
+    const gregorianLabel = screen.getByRole('button', { name: 'التاريخ' }).textContent;
+    expect(gregorianLabel).toContain(formatCalendarDate(iso, 'gregorian'));
+
+    setActiveDateCalendar('hijri');
+    rerender(<DatePicker value={iso} onChange={() => {}} aria-label="التاريخ" />);
+    const hijriLabel = screen.getByRole('button', { name: 'التاريخ' }).textContent;
+    expect(hijriLabel).toContain(formatCalendarDate(iso, 'hijri'));
+    expect(hijriLabel).not.toBe(gregorianLabel);
+  });
+
+  it('selects a range in the Hijri grid with ISO ends', () => {
+    setActiveDateCalendar('hijri');
+    const onChange = vi.fn();
+    const second = hijriToIso({ year: 1445, month: 9, day: 12 });
+    const { rerender } = render(
+      <DateRangePicker
+        from=""
+        to=""
+        onChange={onChange}
+        defaultMonth={hijriDay}
+        aria-label="الفترة"
+      />
+    );
+
+    openTrigger(screen.getByRole('button', { name: 'الفترة' }));
+    fireEvent.click(dayButton(hijriDay));
+    expect(onChange).toHaveBeenLastCalledWith(hijriDay, '');
+
+    rerender(
+      <DateRangePicker
+        from={hijriDay}
+        to=""
+        onChange={onChange}
+        defaultMonth={hijriDay}
+        aria-label="الفترة"
+      />
+    );
+    fireEvent.click(dayButton(second));
+    expect(onChange).toHaveBeenLastCalledWith(hijriDay, second);
   });
 });

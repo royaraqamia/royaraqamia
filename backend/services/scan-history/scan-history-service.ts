@@ -8,6 +8,8 @@ import {
   type ScanHistoryEntry,
   type ScanHistoryRecord,
 } from '@/shared/contracts/scan-history';
+import { formatCalendarDate } from '@/shared/date-display';
+import type { DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The scan history's rules, above the table (#1430, ADR-0205).
@@ -21,6 +23,8 @@ import {
 
 export interface ScanHistoryServiceDeps {
   scanHistory: ScanHistoryRepository;
+  /** The member's calendar, read per call; a module cannot hold per-request state. */
+  dateCalendarFor: (userId: string) => Promise<DateCalendar>;
 }
 
 export class ScanHistoryService {
@@ -28,13 +32,20 @@ export class ScanHistoryService {
 
   /** The member's history, newest read first. */
   async list(userId: string): Promise<ScanHistoryEntry[]> {
-    const rows = await this.deps.scanHistory.list(userId, SCAN_HISTORY_LIMIT);
-    return rows.map(toEntry);
+    const [rows, calendar] = await Promise.all([
+      this.deps.scanHistory.list(userId, SCAN_HISTORY_LIMIT),
+      this.deps.dateCalendarFor(userId),
+    ]);
+    return rows.map((row) => toEntry(row, calendar));
   }
 
   /** Where the code now sits in the history, after this read. */
-  async record(input: ScanHistoryRecord): Promise<ScanHistoryEntry> {
-    return toEntry(await this.deps.scanHistory.record(input));
+  async record(input: ScanHistoryRecord, userId: string): Promise<ScanHistoryEntry> {
+    const [row, calendar] = await Promise.all([
+      this.deps.scanHistory.record(input),
+      this.deps.dateCalendarFor(userId),
+    ]);
+    return toEntry(row, calendar);
   }
 
   /** Delete every row the member owns. Answers how many went. */
@@ -46,20 +57,21 @@ export class ScanHistoryService {
 /**
  * The day is formatted on the server rather than in either client: two
  * `Intl`/`java.time` implementations of "the Damascus day" is two chances to
- * disagree about a row that was read at 23:50.
+ * disagree about a row that was read at 23:50. The calendar alone follows the
+ * member's choice; the zone stays Damascus for both clients.
  */
-const DAMASCUS_DAY = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Damascus',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+const DAMASCUS_TIME_ZONE = 'Asia/Damascus';
 
-function damascusDate(iso: string): string {
-  return DAMASCUS_DAY.format(new Date(iso)).replace(/-/g, '/');
+function historyDate(iso: string, calendar: DateCalendar): string {
+  return formatCalendarDate(iso, calendar, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: DAMASCUS_TIME_ZONE,
+  }).replace(/[\u200E\u200F]/g, '');
 }
 
-function toEntry(row: ScanHistoryRow): ScanHistoryEntry {
+function toEntry(row: ScanHistoryRow, calendar: DateCalendar): ScanHistoryEntry {
   const kind = ScanHistoryKindSchema.safeParse(row.kind);
   if (!kind.success) {
     // A kind outside the Scanner's vocabulary is a write that bypassed the
@@ -72,7 +84,7 @@ function toEntry(row: ScanHistoryRow): ScanHistoryEntry {
     kind: kind.data,
     format: row.format,
     label: row.label,
-    lastSeenDate: damascusDate(row.lastSeenAt),
+    lastSeenDate: historyDate(row.lastSeenAt, calendar),
     lastSeenAt: row.lastSeenAt,
     seenCount: row.seenCount,
   };

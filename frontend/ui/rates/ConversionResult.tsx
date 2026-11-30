@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { cn } from '@/frontend/shared/cn';
-import { formatDateLabel, formatHijriDateLabel, formatRate } from '@/frontend/ui/rates/rate-format';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatRate, formatRateDateLabel } from '@/frontend/ui/rates/rate-format';
 import { SECTION_TITLE_HIGHLIGHT } from '@/frontend/ui/shared/section-title';
 import { getCurrencyDisplaySymbol } from '@/shared/currency';
 
@@ -96,8 +97,8 @@ export function ConversionResult({
           ) : null}
           {settled.staleMarketAsOf !== null ? (
             <p className="mt-1 text-xs font-medium text-warning">
-              {copy.stalePrefix} {formatHijriDateLabel(settled.staleMarketAsOf)}—
-              {formatDateLabel(settled.staleMarketAsOf)} م
+              {copy.stalePrefix} {formatRateDateLabel(settled.staleMarketAsOf)}
+              {activeDateCalendar() === 'gregorian' ? ' م' : ''}
             </p>
           ) : null}
         </>

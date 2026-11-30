@@ -1,3 +1,6 @@
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatCalendarDate } from '@/shared/date-display';
+
 export function formatDateArabic(dateStr: string): string {
   return formatHijriDate(dateStr);
 }
@@ -40,31 +43,25 @@ export function formatCount(value: number): string {
   return value.toLocaleString('en-US');
 }
 
-/** A bare calendar day (`2026-08-02`), carrying no time and no zone. */
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * A date as the member reads it. One seam for every surfaced date so the
+ * account's calendar choice reaches all of them, web and app alike.
+ *
+ * The old name stays as an alias for the call sites that have not been
+ * renamed yet; both names now ask the session which calendar is active.
+ */
+export function formatDisplayDate(
+  date: Date | string | number,
+  options: Intl.DateTimeFormatOptions = {}
+): string {
+  return formatCalendarDate(date, activeDateCalendar(), options);
+}
 
 export function formatHijriDate(
   date: Date | string | number,
   options: Intl.DateTimeFormatOptions = {}
 ): string {
-  const parsed = new Date(date);
-  if (isNaN(parsed.getTime())) return String(date);
-  const baseOptions: Intl.DateTimeFormatOptions = {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    calendar: 'islamic-umalqura',
-    numberingSystem: 'latn',
-    ...options,
-  };
-  // `new Date('2026-08-02')` is UTC midnight, and formatting it with no `timeZone`
-  // reads that instant on the reader's clock — one day earlier west of UTC. A
-  // calendar day has no zone, so it is read in the one it was parsed in. An instant
-  // keeps the reader's own zone, which is the only thing that instant means to them.
-  if (typeof date === 'string' && DATE_ONLY.test(date) && !baseOptions.timeZone) {
-    baseOptions.timeZone = 'UTC';
-  }
-  return new Intl.DateTimeFormat('ar-SA', baseOptions).format(parsed);
+  return formatDisplayDate(date, options);
 }
 
 /** What a past instant is, before any surface puts it into words (ADR-0104). */

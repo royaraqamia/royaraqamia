@@ -122,6 +122,11 @@ export const MeResponseSchema = z.object({
   username: z.string().nullable(),
   /** The public-profile bio, from the same row the account card edits. */
   bio: z.string().nullable(),
+  /**
+   * The calendar every surface reads for this member. Guests get `hijri`,
+   * because a visitor has no account to store a choice on.
+   */
+  dateCalendar: z.enum(['hijri', 'gregorian']),
 });
 
 export type MeResponse = z.infer<typeof MeResponseSchema>;

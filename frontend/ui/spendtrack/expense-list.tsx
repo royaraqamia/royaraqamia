@@ -19,17 +19,24 @@ import { parseISO } from 'date-fns';
 import { SPENDTRACK_EXPENSES_COPY } from './spendtrack-expenses-copy';
 
 import type { Category, ExpenseWithCategory } from '@/shared/contracts/spendtrack';
+import type { DateCalendar } from '@/shared/date-calendar';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { dateDisplayLocale, dateDisplayOptions } from '@/shared/date-display';
 import { formatMoney } from '@/shared/currency';
 
-// One formatter for the whole list: constructing one per row on every render
+// Two formatters, one per calendar: constructing one per row on every render
 // showed up as allocation work while scrolling a long history.
-const AR_SA_DATE = new Intl.DateTimeFormat('ar-SA', {
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  calendar: 'islamic-umalqura',
-  numberingSystem: 'latn',
-});
+const DATE_FORMATTERS = new Map<DateCalendar, Intl.DateTimeFormat>();
+function dateFormatter(calendar: DateCalendar): Intl.DateTimeFormat {
+  const cached = DATE_FORMATTERS.get(calendar);
+  if (cached) return cached;
+  const formatter = new Intl.DateTimeFormat(
+    dateDisplayLocale(calendar),
+    dateDisplayOptions(calendar)
+  );
+  DATE_FORMATTERS.set(calendar, formatter);
+  return formatter;
+}
 
 export function ExpenseList({
   expenses: initialExpenses,
@@ -135,7 +142,7 @@ function ExpenseRow({
 }) {
   const { formAction, pending, error } = useDeleteExpense(expense, expense.description || '');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const formattedDate = AR_SA_DATE.format(parseISO(expense.date));
+  const formattedDate = dateFormatter(activeDateCalendar()).format(parseISO(expense.date));
   const effectiveCurrency = expense.currency ?? currency;
   const description = expense.description || SPENDTRACK_EXPENSES_COPY.noDescription;
   const rowLabel = `${description}، ${formatMoney(expense.amount, effectiveCurrency)}، ${formattedDate}`;

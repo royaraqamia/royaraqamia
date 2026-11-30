@@ -1,26 +1,32 @@
 'use client';
 
 import { forwardRef, useState, type ComponentProps, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import type { DateRange, Matcher } from 'react-day-picker';
 import { CalendarDays, CalendarRange, X } from 'lucide-react';
 import { cn } from '@/frontend/shared/cn';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatDisplayDate } from '@/frontend/shared/format';
 import { Popover, PopoverContent, PopoverTrigger } from '@/frontend/ui/primitives/popover';
 import { Button } from '@/frontend/ui/primitives/button';
-import { Calendar } from '@/frontend/ui/primitives/calendar';
 
-const dateFormatter = new Intl.DateTimeFormat('ar', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  numberingSystem: 'latn',
-});
+/**
+ * The two grids load when the popover opens, not with the page.
+ *
+ * The calendar choice means a form carries both readings, but a route that
+ * merely draws a trigger must not pay for either. The trigger label needs the
+ * formatter alone; react-day-picker and the Hijri grid are only in the chunk a
+ * member actually opens (the shipped-weight budget enforces that).
+ */
+const HijriCalendar = dynamic(
+  () => import('@/frontend/ui/primitives/hijri-date-picker').then((module) => module.HijriCalendar),
+  { ssr: false }
+);
 
-const rangeFormatter = new Intl.DateTimeFormat('ar', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  numberingSystem: 'latn',
-});
+const Calendar = dynamic(
+  () => import('@/frontend/ui/primitives/calendar').then((module) => module.Calendar),
+  { ssr: false }
+);
 
 function toIsoDate(date?: Date | null): string {
   if (!date) return '';
@@ -38,18 +44,22 @@ function parseIsoDate(iso?: string | null): Date | undefined {
 }
 
 function formatDate(iso?: string | null): string {
-  const date = parseIsoDate(iso);
-  return date ? dateFormatter.format(date) : '';
+  return iso ? formatDisplayDate(iso) : '';
 }
 
 function formatRange(from?: string | null, to?: string | null): string {
-  const fromDate = parseIsoDate(from);
-  const toDate = parseIsoDate(to);
-  if (fromDate && toDate)
-    return `${rangeFormatter.format(fromDate)} — ${rangeFormatter.format(toDate)}`;
-  if (fromDate) return rangeFormatter.format(fromDate);
-  if (toDate) return `حتى ${rangeFormatter.format(toDate)}`;
+  const fromLabel = from ? formatDisplayDate(from, { month: 'short' }) : '';
+  const toLabel = to ? formatDisplayDate(to, { month: 'short' }) : '';
+  if (fromLabel && toLabel) return `${fromLabel} — ${toLabel}`;
+  if (fromLabel) return fromLabel;
+  if (toLabel) return `حتى ${toLabel}`;
   return '';
+}
+
+/** react-day-picker's range rule, expressed in the ISO strings we store. */
+function pickRangeDay(from: string, to: string, picked: string): { from: string; to: string } {
+  if (from && !to && picked > from) return { from, to: picked };
+  return { from: picked, to: '' };
 }
 
 const triggerClassNames = cn(
@@ -168,6 +178,10 @@ export function DatePicker({
   const label = formatDate(value);
   const disabledDays = disabledDayMatcher(parseIsoDate(min), parseIsoDate(max));
   const shownMonth = parseIsoDate(defaultMonth) ?? parseIsoDate(value);
+  const pick = (iso: string) => {
+    onChange(iso);
+    setIsOpen(false);
+  };
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -183,17 +197,25 @@ export function DatePicker({
         />
       </PopoverTrigger>
       <PopoverContent className={contentClassNames} align="start">
-        <Calendar
-          mode="single"
-          selected={parseIsoDate(value)}
-          onSelect={(date) => {
-            onChange(toIsoDate(date));
-            setIsOpen(false);
-          }}
-          disabled={disabledDays}
-          defaultMonth={shownMonth}
-          autoFocus
-        />
+        {activeDateCalendar() === 'hijri' ? (
+          <HijriCalendar
+            mode="single"
+            selectedIso={value}
+            onSelect={pick}
+            min={min}
+            max={max}
+            defaultMonth={defaultMonth ?? value}
+          />
+        ) : (
+          <Calendar
+            mode="single"
+            selected={parseIsoDate(value)}
+            onSelect={(date) => pick(toIsoDate(date))}
+            disabled={disabledDays}
+            defaultMonth={shownMonth}
+            autoFocus
+          />
+        )}
         {clearable && value && (
           <PickerFooter
             label={label}
@@ -243,6 +265,10 @@ export function DateRangePicker({
   const label = formatRange(from, to);
   const disabledDays = disabledDayMatcher(parseIsoDate(min), parseIsoDate(max));
   const shownMonth = parseIsoDate(defaultMonth) ?? parseIsoDate(from) ?? parseIsoDate(to);
+  const pickRange = (picked: string) => {
+    const next = pickRangeDay(from, to, picked);
+    onChange(next.from, next.to);
+  };
 
   const selected: DateRange | undefined =
     from || to ? { from: parseIsoDate(from), to: parseIsoDate(to) } : undefined;
@@ -261,14 +287,34 @@ export function DateRangePicker({
         />
       </PopoverTrigger>
       <PopoverContent className={contentClassNames} align="start">
-        <Calendar
-          mode="range"
-          selected={selected}
-          onSelect={(range) => onChange(toIsoDate(range?.from), toIsoDate(range?.to))}
-          disabled={disabledDays}
-          defaultMonth={shownMonth}
-          autoFocus
-        />
+        {activeDateCalendar() === 'hijri' ? (
+          <HijriCalendar
+            mode="range"
+            fromIso={from}
+            toIso={to}
+            onSelect={pickRange}
+            min={min}
+            max={max}
+            defaultMonth={defaultMonth ?? from ?? to}
+          />
+        ) : (
+          <Calendar
+            mode="range"
+            selected={selected}
+            onSelect={(range) => {
+              if (!range?.from) {
+                onChange('', '');
+                return;
+              }
+              const fromIso = toIsoDate(range.from);
+              if (range.to) onChange(fromIso, toIsoDate(range.to));
+              else pickRange(fromIso);
+            }}
+            disabled={disabledDays}
+            defaultMonth={shownMonth}
+            autoFocus
+          />
+        )}
         {clearable && hasSelection && (
           <PickerFooter
             label="الفترة المحددة"

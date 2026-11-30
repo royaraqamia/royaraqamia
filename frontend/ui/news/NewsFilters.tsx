@@ -5,8 +5,9 @@ import { useTransition } from 'react';
 
 import { cn } from '@/frontend/shared/cn';
 import { NEWS_ARCHIVE_COPY } from './news-archive-copy';
+import { formatDigestDayShort } from './news-format';
 import { newsHref, type NewsView } from './news-url';
-import { formatDigestDayShort, type NewsCategory } from '@/shared/contracts/news';
+import { type NewsCategory } from '@/shared/contracts/news';
 
 interface NewsFiltersProps {
   /** The selected day, or null for "latest". */

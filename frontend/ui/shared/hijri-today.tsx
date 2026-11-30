@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
+import { useSession } from '@/frontend/state/session-provider';
 import { formatHijriDate } from '@/frontend/shared/format';
+import { dateDisplayLocale } from '@/shared/date-display';
 
 /**
  * Today's Hijri date, read in the browser rather than at build time.
@@ -14,6 +16,7 @@ import { formatHijriDate } from '@/frontend/shared/format';
  * height (`min-h`) so the fill is not a layout shift.
  */
 export function HijriToday({ className }: { className?: string }) {
+  const { dateCalendar } = useSession();
   const [label, setLabel] = useState<string | null>(null);
 
   useEffect(() => {
@@ -21,7 +24,9 @@ export function HijriToday({ className }: { className?: string }) {
 
     const tick = () => {
       const now = new Date();
-      const weekday = new Intl.DateTimeFormat('ar-SA', { weekday: 'long' }).format(now);
+      const weekday = new Intl.DateTimeFormat(dateDisplayLocale(dateCalendar), {
+        weekday: 'long',
+      }).format(now);
       // `formatHijriDate` already carries the era suffix («… 1448 هـ»).
       setLabel(`${weekday} ${formatHijriDate(now)}`);
 
@@ -34,7 +39,7 @@ export function HijriToday({ className }: { className?: string }) {
 
     tick();
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [dateCalendar]);
 
   return (
     <p data-hijri-today className={className}>

@@ -1,6 +1,7 @@
 import type { Session, User } from '@supabase/supabase-js';
 import type { MeResponse } from '@/shared/contracts/users';
 import type { AssistantIdentity, AssistantVoice } from '@/shared/contracts/assistant-identity';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The session, the profile it resolves, and the assistant's identity (ADR-0229).
@@ -20,6 +21,8 @@ export interface SessionState {
   profileAvatarUrl: string | null;
   profileUsername: string | null;
   profileBio: string | null;
+  /** The calendar every surface reads; the shipped default until `/api/me` answers. */
+  dateCalendar: DateCalendar;
   /** The member's name for their assistant, or null before the read answers. */
   assistantName: string | null;
   /** How the assistant is addressed; the shipped default until the read answers. */
@@ -33,6 +36,7 @@ export type SessionAction =
   | { type: 'loadFailed' }
   | { type: 'profileLoaded'; profile: MeResponse }
   | { type: 'profileCleared' }
+  | { type: 'dateCalendarChosen'; dateCalendar: DateCalendar }
   | { type: 'assistantLoaded'; identity: AssistantIdentity }
   | { type: 'assistantCleared' };
 
@@ -46,6 +50,7 @@ export function sessionInitialState(): SessionState {
     profileAvatarUrl: null,
     profileUsername: null,
     profileBio: null,
+    dateCalendar: DEFAULT_DATE_CALENDAR,
     assistantName: null,
     assistantVoice: 'feminine',
     assistantAvatarUrl: null,
@@ -79,6 +84,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         profileAvatarUrl: action.profile.avatarUrl ?? null,
         profileUsername: action.profile.username ?? null,
         profileBio: action.profile.bio ?? null,
+        dateCalendar: action.profile.dateCalendar ?? DEFAULT_DATE_CALENDAR,
       };
 
     case 'profileCleared':
@@ -89,7 +95,11 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         profileAvatarUrl: null,
         profileUsername: null,
         profileBio: null,
+        dateCalendar: DEFAULT_DATE_CALENDAR,
       };
+
+    case 'dateCalendarChosen':
+      return { ...state, dateCalendar: action.dateCalendar };
 
     // The resolved name, not the custom one: every surface paints a string and
     // never branches on whether the member renamed their copy.

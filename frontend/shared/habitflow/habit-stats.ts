@@ -1,4 +1,6 @@
 import { Habit, HabitLog, HabitStats, AggregateStats } from '@/shared/contracts/habitflow';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatCalendarDate } from '@/shared/date-display';
 
 function getCompletedDateSet(habitId: string, logs: HabitLog[]): Set<string> {
   return new Set(logs.filter((l) => l.habitId === habitId && l.completed).map((l) => l.date));
@@ -178,8 +180,13 @@ export function get30DayCalendarGrid(
     const dStr = d.toISOString().split('T')[0]!;
     grid.push({
       date: dStr,
-      dayLabel: d.toLocaleDateString('ar-SA-u-nu-latn', {
+      // Weekday names are calendar-neutral, but their locale still follows the
+      // choice so one grid never reads in a different language than its date.
+      dayLabel: formatCalendarDate(d, activeDateCalendar(), {
         weekday: 'short',
+        year: undefined,
+        month: undefined,
+        day: undefined,
         timeZone: 'UTC',
       }),
       isToday: dStr === todayStr,

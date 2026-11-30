@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Calendar, Clock } from 'lucide-react';
+import { formatDisplayDate } from '@/frontend/shared/format';
 
-const calendar = 'islamic-umalqura' as const;
 const numberingSystem = 'latn' as const;
 
 /**
@@ -16,14 +16,12 @@ function formatLocal(iso: string): { date: string; time: string } {
   const date = new Date(iso);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return {
-    date: new Intl.DateTimeFormat('ar-SA', {
+    date: formatDisplayDate(date, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
-      calendar,
-      numberingSystem,
       timeZone,
-    }).format(date),
+    }),
     time: new Intl.DateTimeFormat('ar-SA', {
       hour: 'numeric',
       minute: '2-digit',

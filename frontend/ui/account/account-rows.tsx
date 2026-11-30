@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Brain,
+  CalendarDays,
   ClipboardList,
   CircleQuestionMark,
   LogOut,
@@ -17,6 +18,7 @@ import {
 import { cn } from '@/frontend/shared/cn';
 import { SUPPORT_USERNAME } from '@/frontend/shared/constants';
 import { useSession } from '@/frontend/state/session-provider';
+import { Switch } from '@/frontend/ui/primitives/switch';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { PushNotificationToggle } from '@/frontend/ui/shared/push-notification-toggle';
 import { SignInPromptDialog } from '@/frontend/ui/shared/sign-in-prompt-dialog';
@@ -31,6 +33,66 @@ interface AccountRowsProps {
   onSignOut: () => void;
   /** Rows that belong between the account actions and the public links. */
   children?: ReactNode;
+}
+
+/**
+ * The account's one calendar switch.
+ *
+ * A guest has no account to store a choice on and reads Hijri like the rest of
+ * the site (ADR-0176: no per-visitor cookie on a document), so the row is drawn
+ * only for a member. The choice itself lives on the account and reaches every
+ * formatter through the session, not through this component.
+ */
+function DateCalendarToggle({ signedIn }: { signedIn: boolean }) {
+  const { dateCalendar, chooseDateCalendar } = useSession();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (!signedIn) return null;
+
+  const hijri = dateCalendar === 'hijri';
+
+  async function change(next: boolean) {
+    setSaving(true);
+    setFailed(false);
+    try {
+      await chooseDateCalendar(next ? 'hijri' : 'gregorian');
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className={cn(rowClasses, 'flex-wrap gap-y-2')}>
+      <span className="flex items-center gap-2.5">
+        <CalendarDays aria-hidden="true" className="w-4 h-4 shrink-0 text-primary" />
+        <span>{ACCOUNT_ROWS_COPY.dateCalendarTitle}</span>
+      </span>
+      <span className="mr-auto inline-flex items-center gap-2 text-sm">
+        <span className={hijri ? 'font-bold text-foreground' : 'text-muted-foreground'}>
+          {ACCOUNT_ROWS_COPY.dateCalendarHijri}
+        </span>
+        <Switch
+          checked={hijri}
+          label={
+            hijri ? ACCOUNT_ROWS_COPY.dateCalendarSwitchOn : ACCOUNT_ROWS_COPY.dateCalendarSwitchOff
+          }
+          onChange={(next) => void change(next)}
+          disabled={saving}
+        />
+        <span className={hijri ? 'text-muted-foreground' : 'font-bold text-foreground'}>
+          {ACCOUNT_ROWS_COPY.dateCalendarGregorian}
+        </span>
+      </span>
+      {failed && (
+        <span className="w-full text-xs text-destructive" role="alert">
+          {ACCOUNT_ROWS_COPY.dateCalendarError}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -68,6 +130,7 @@ export function AccountRows({ onSignOut, children }: AccountRowsProps) {
         <PushNotificationToggle onRequireAuth={() => setPromptHref('/account')} />
 
         <AppearanceToggle />
+        <DateCalendarToggle signedIn={user !== null} />
 
         <AccountRow
           href="/account/submissions"

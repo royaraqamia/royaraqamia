@@ -41,13 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royaraqamia.app.contracts.generated.LinksnapAnalyticsResponseAnalyticsClicksByDateItem
+import com.royaraqamia.app.plans.PlanDates
 import com.royaraqamia.app.theme.RoyColors
-import java.time.LocalDate
-import java.time.chrono.HijrahChronology
-import java.time.chrono.HijrahDate
-import java.time.format.DateTimeFormatter
-import java.time.format.DecimalStyle
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -55,7 +50,7 @@ import kotlin.math.roundToInt
  * `frontend/ui/linksnap/analytics-chart.tsx`.
  *
  * The page draws an area chart over the period's days: five dashed grid lines
- * with the click total on the y axis, one marker per day, and the Hijri day under
+ * with the click total on the y axis, one marker per day, and the chosen calendar's
  * each marker. The geometry is [LinksnapChartGeometry], the same numbers the
  * page's SVG viewBox uses, so a day lands at the same fraction of the plot on
  * both clients. A period with one day puts that day at the midpoint and a period
@@ -262,7 +257,7 @@ private fun Plot(
                 )
             }
 
-            // The Hijri day under each marker.
+            // The chosen calendar's day under each marker.
             points.forEachIndexed { index, point ->
                 val label =
                     textMeasurer.measure(
@@ -363,16 +358,12 @@ internal object LinksnapChartGeometry {
             (maxClicks * (1 - ratio)).roundToInt()
         }
 
-    /** `2026-11-08` as the page's `Intl` prints it: `8 جمادى الأولى`, ASCII digits. */
-    fun dateLabel(day: String): String {
-        val date = runCatching { LocalDate.parse(day) }.getOrElse { return day }
-        return datePattern.format(HijrahDate.from(date))
-    }
-
-    private val datePattern: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("ar"))
-            .withChronology(HijrahChronology.INSTANCE)
-            .withDecimalStyle(DecimalStyle.STANDARD)
+    /**
+     * `2026-11-08` as the page's `Intl` prints it in the chosen calendar:
+     * `8 جمادى الأولى` or `8 نوفمبر`, ASCII digits. [PlanDates] owns the calendar,
+     * so the axis cannot keep printing Hijri after the member chose Gregorian.
+     */
+    fun dateLabel(day: String): String = PlanDates.labelAxis(day)
 }
 
 internal object LinksnapAnalyticsChartMetrics {

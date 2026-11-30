@@ -1,4 +1,4 @@
-import { formatHijriDate } from '@/frontend/shared/format';
+import { CalendarYear } from '@/frontend/ui/shared/calendar-year';
 
 const TelegramIcon = ({
   size = '1em',
@@ -113,7 +113,7 @@ export function Footer() {
 
           {/* Copyright */}
           <p className="text-xs sm:text-sm text-muted-foreground font-medium text-center leading-relaxed">
-            © {formatHijriDate(new Date(), { year: 'numeric', month: undefined, day: undefined })}
+            © <CalendarYear />
             <span className="mx-2 text-primary/40" aria-hidden="true">
               •
             </span>

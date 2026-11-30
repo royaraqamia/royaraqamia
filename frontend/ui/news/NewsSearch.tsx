@@ -11,11 +11,11 @@ import { request } from '@/frontend/transport/http';
 import {
   NEWS_CATEGORY_LABELS,
   NEWS_RETENTION_DAYS,
-  formatDigestDayShort,
   sanitizeNewsQuery,
   type NewsCategory,
   type NewsSearchSuggestions,
 } from '@/shared/contracts/news';
+import { formatDigestDayShort } from '@/frontend/ui/news/news-format';
 import { newsSearchInitialState, newsSearchReducer } from '@/frontend/ui/news/news-search.reducer';
 
 const SEARCH_ERROR = 'تعذَّر تحميل نتائج البحث. أعد المحاولة.';

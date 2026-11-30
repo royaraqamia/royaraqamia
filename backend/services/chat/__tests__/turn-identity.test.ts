@@ -42,6 +42,7 @@ describe('projectIdentity', () => {
       hasEmail: true,
       plan: 'pro',
       connectedApps: 3,
+      dateCalendar: 'hijri',
     });
   });
 
@@ -133,7 +134,7 @@ describe('turnContextMessages', () => {
   });
 
   it('opens recall as its own block, after identity and before the prompt', () => {
-    const messages = turnContextMessages(identity(), undefined, [
+    const messages = turnContextMessages(identity({ dateCalendar: 'gregorian' }), undefined, [
       {
         memoryId: 'memory-1',
         text: 'أحب القهوة السادة',
@@ -149,7 +150,7 @@ describe('turnContextMessages', () => {
     // The fact, its source sentence, and the date it was saved — one line each.
     expect(String(messages[1]?.content)).toContain('أحب القهوة السادة');
     expect(String(messages[1]?.content)).toContain('من محادثتنا في');
-    expect(String(messages[1]?.content)).toMatch(/3 أكتوبر/);
+    expect(String(messages[1]?.content)).toMatch(/3 تشرين الأول/);
   });
 
   it('injects no recall block when recall found nothing', () => {

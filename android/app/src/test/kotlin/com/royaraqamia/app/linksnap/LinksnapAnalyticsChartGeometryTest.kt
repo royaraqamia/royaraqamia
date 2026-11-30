@@ -1,6 +1,9 @@
 package com.royaraqamia.app.linksnap
 
 import com.royaraqamia.app.contracts.generated.LinksnapAnalyticsResponseAnalyticsClicksByDateItem
+import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
+import com.royaraqamia.app.shared.DateCalendarState
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +18,11 @@ import org.junit.Test
  * so a shape that changes is caught here rather than only in a raster.
  */
 class LinksnapAnalyticsChartGeometryTest {
+    @After
+    fun restoreDefaultCalendar() {
+        DateCalendarState.set(MeResponseDateCalendar.HIJRI)
+    }
+
     private fun stat(date: String, clicks: Long) =
         LinksnapAnalyticsResponseAnalyticsClicksByDateItem(date = date, clicks = clicks)
 
@@ -50,6 +58,13 @@ class LinksnapAnalyticsChartGeometryTest {
                 0.001f,
             )
         }
+    }
+
+    @Test
+    fun `a day under a marker follows the member's calendar`() {
+        assertEquals("28 جمادى الأولى", LinksnapChartGeometry.dateLabel("2026-11-08"))
+        DateCalendarState.set(MeResponseDateCalendar.GREGORIAN)
+        assertEquals("8 تشرين الثاني", LinksnapChartGeometry.dateLabel("2026-11-08"))
     }
 
     @Test

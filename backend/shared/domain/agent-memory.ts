@@ -20,6 +20,8 @@
  */
 
 import { DAMASCUS_TIME_ZONE } from '@/shared/time';
+import { formatCalendarDate } from '@/shared/date-display';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 export const EMBEDDING_GENERATION = {
   /** Where the vectors live. A new width is a new table, not the same one reindexed. */
@@ -196,30 +198,39 @@ export function rankRecall(
 export const RECALL_BLOCK_HEADER =
   'هذه محفوظات العضو التي اخترتها لأنها تتصل بسؤاله. استخدمي منها ما يخصّه فقط، وانسبي كل بند إلى مصدره كما هو مكتوب.';
 
-/** A fact's date as the member reads dates: «3 أكتوبر», never a raw timestamp. */
-const RECALL_DATE = new Intl.DateTimeFormat('ar-SA-u-nu-latn', {
-  day: 'numeric',
-  month: 'long',
-  calendar: 'gregory',
-  timeZone: DAMASCUS_TIME_ZONE,
-});
-
-export function formatMemoryDate(value: string): string {
+/** A fact's date as this member reads dates, never a raw timestamp. */
+export function formatMemoryDate(
+  value: string,
+  calendar: DateCalendar = DEFAULT_DATE_CALENDAR
+): string {
   const at = Date.parse(value);
-  return Number.isFinite(at) ? RECALL_DATE.format(at) : '';
+  if (!Number.isFinite(at)) return '';
+  // The fact was saved in Damascus time; only the calendar follows the member.
+  return formatCalendarDate(at, calendar, {
+    day: 'numeric',
+    month: 'long',
+    year: undefined,
+    timeZone: DAMASCUS_TIME_ZONE,
+  });
 }
 
 /** One injected item: the fact, then where it came from and when it was saved. */
-export function recallLine(item: RecalledMemory): string {
-  const date = formatMemoryDate(item.updatedAt);
+export function recallLine(
+  item: RecalledMemory,
+  calendar: DateCalendar = DEFAULT_DATE_CALENDAR
+): string {
+  const date = formatMemoryDate(item.updatedAt, calendar);
   const source = date ? `من محادثتنا في ${date}` : 'من محفوظاتك';
   return `- «${item.text}» — ${source}`;
 }
 
 /** The one system block recall injects, or the empty string when it has nothing. */
-export function recallBlock(items: readonly RecalledMemory[]): string {
+export function recallBlock(
+  items: readonly RecalledMemory[],
+  calendar: DateCalendar = DEFAULT_DATE_CALENDAR
+): string {
   if (items.length === 0) return '';
-  return [RECALL_BLOCK_HEADER, ...items.map(recallLine)].join('\n');
+  return [RECALL_BLOCK_HEADER, ...items.map((item) => recallLine(item, calendar))].join('\n');
 }
 
 /**

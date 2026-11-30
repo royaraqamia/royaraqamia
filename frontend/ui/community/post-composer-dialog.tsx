@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import { Label } from '@/frontend/ui/primitives/label';
 import { Button } from '@/frontend/ui/primitives/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/frontend/ui/primitives/dialog';
-import { HijriDatePicker } from '@/frontend/ui/primitives/hijri-date-picker';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
@@ -96,6 +95,19 @@ const NoteBodyEditor = dynamic(
       <div className="min-h-40 animate-pulse rounded-xl bg-muted/20" aria-hidden="true" />
     ),
   }
+);
+
+/**
+ * The schedule field is lazy like the editor: most composers never open it, and
+ * the picker carries both calendar grids behind another lazy boundary.
+ */
+const DatePicker = dynamic(
+  tolerateChunkFailure('schedule picker', () =>
+    import('@/frontend/ui/primitives/date-picker').then((module) => ({
+      default: module.DatePicker,
+    }))
+  ),
+  { ssr: false }
 );
 
 /** What a host needs to reopen a draft it just watched being saved. */
@@ -620,7 +632,7 @@ export function PostComposerDialog({
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="schedule-date">تاريخ النَّشر</Label>
-              <HijriDatePicker
+              <DatePicker
                 id="schedule-date"
                 value={scheduleDate}
                 onChange={setScheduleDate}

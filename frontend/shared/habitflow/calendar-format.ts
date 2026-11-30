@@ -1,36 +1,38 @@
 import type { HabitLog } from '@/shared/contracts/habitflow';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { formatCalendarDate } from '@/shared/date-display';
 
 /**
- * Formats a date string (YYYY-MM-DD) into full localized Arabic text.
+ * Formats a date string (YYYY-MM-DD) into full localized Arabic text, in the
+ * calendar the member is currently reading.
  */
 export function formatArabicDate(dateStr: string): string {
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
     if (!y || !m || !d) return dateStr;
-    const dateObj = new Date(y, m - 1, d);
-    return new Intl.DateTimeFormat('ar-EG', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      numberingSystem: 'latn',
-    }).format(dateObj);
+    return formatCalendarDate(dateStr, activeDateCalendar(), { weekday: 'long' });
   } catch {
     return dateStr;
   }
 }
 
 /**
- * Extracts a safe day number from a date string.
+ * The day number a cell shows, in the calendar the member reads. A stored
+ * `YYYY-MM-DD` is a Gregorian day, so Hijri readers need the converted day.
  */
 export function extractDayNumber(dateStr: string): number {
-  if (dateStr.includes('-')) {
-    const parts = dateStr.split('-');
-    const day = parseInt(parts[parts.length - 1] ?? '', 10);
-    if (!isNaN(day)) return day;
-  }
-  const fallback = new Date(dateStr).getDate();
-  return isNaN(fallback) ? 1 : fallback;
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : new Date(dateStr);
+  if (typeof parsed !== 'string' && Number.isNaN(parsed.getTime())) return 1;
+  // The formatted day is already in the member's calendar; reading it back as a
+  // number keeps the grid from carrying a second converter into this route.
+  const day = Number(
+    formatCalendarDate(parsed, activeDateCalendar(), {
+      day: 'numeric',
+      month: undefined,
+      year: undefined,
+    })
+  );
+  return Number.isFinite(day) && day > 0 ? day : 1;
 }
 
 /**

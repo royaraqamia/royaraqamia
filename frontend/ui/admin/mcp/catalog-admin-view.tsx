@@ -38,6 +38,9 @@ import { Label } from '@/frontend/ui/primitives/label';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { Textarea } from '@/frontend/ui/primitives/textarea';
 import { cn } from '@/frontend/shared/cn';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import type { DateCalendar } from '@/shared/date-calendar';
+import { dateDisplayLocale } from '@/shared/date-display';
 import {
   MCP_CATALOG_ADMIN_COPY as COPY,
   type McpCatalogAdminRow,
@@ -58,12 +61,24 @@ import {
 
 type RowActionMode = 'block' | 'unblock' | 'arabic' | 'mark' | 'verify' | 'remote' | 'auth';
 
-/** The log's dates, in Damascus time and Latin digits (ADR-0054). */
-const CHECKED_AT = new Intl.DateTimeFormat('ar-SY-u-nu-latn', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Damascus',
-});
+/** The log's dates, in Damascus time and Latin digits, in the active calendar (ADR-0054). */
+const CHECKED_AT = new Map<DateCalendar, Intl.DateTimeFormat>();
+
+function checkedAt(at: string): string {
+  const calendar = activeDateCalendar();
+  let formatter = CHECKED_AT.get(calendar);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(dateDisplayLocale(calendar), {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      calendar: calendar === 'hijri' ? 'islamic-umalqura' : 'gregory',
+      numberingSystem: 'latn',
+      timeZone: 'Asia/Damascus',
+    });
+    CHECKED_AT.set(calendar, formatter);
+  }
+  return formatter.format(new Date(at));
+}
 
 interface RowAction {
   row: McpCatalogAdminRow;
@@ -177,7 +192,7 @@ export function McpCatalogAdminView() {
                 </span>
                 <span className="text-muted-foreground">
                   {COPY.waitingReasonLabels[row.reason]} · {COPY.waitingSinceLabel}{' '}
-                  {CHECKED_AT.format(new Date(row.at))}
+                  {checkedAt(row.at)}
                 </span>
               </li>
             ))}
@@ -370,15 +385,14 @@ export function McpCatalogAdminView() {
                         ? COPY.lastVerificationWithdrawn
                         : COPY.lastVerificationLabel}
                       {': '}
-                      {CHECKED_AT.format(new Date(row.lastVerification.at))} ·{' '}
-                      {COPY.lastVerificationByLabel}{' '}
+                      {checkedAt(row.lastVerification.at)} · {COPY.lastVerificationByLabel}{' '}
                       <span dir="ltr">{row.lastVerification.actor}</span>
                     </p>
                   ) : row.verifiedAt ? (
                     <p className="mt-1 text-xs text-muted-foreground">
                       {COPY.lastVerificationLabel}
                       {': '}
-                      {CHECKED_AT.format(new Date(row.verifiedAt))} · {COPY.lastVerificationMissing}
+                      {checkedAt(row.verifiedAt)} · {COPY.lastVerificationMissing}
                     </p>
                   ) : null}
 

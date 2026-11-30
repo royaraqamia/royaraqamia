@@ -70,7 +70,7 @@ class AccountScreenTest {
                     RecordingTransport {
                         HttpResponse(
                             200,
-                            """{"isAdmin":$isAdmin,"name":"أحمد","email":"a@b.test","avatarUrl":null,"username":"ahmad"}""",
+                            """{"isAdmin":$isAdmin,"name":"أحمد","email":"a@b.test","avatarUrl":null,"username":"ahmad","bio":null,"dateCalendar":"hijri"}""",
                         )
                     },
                 ),

@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import com.royaraqamia.app.contracts.ApiResult
+import com.royaraqamia.app.shared.DateCalendarState
 import com.royaraqamia.app.theme.LocalRoySpacing
 import kotlinx.coroutines.launch
 
@@ -80,6 +81,7 @@ fun AccountScreen(
         AccountRows(
             state = state,
             isAdmin = isAdmin,
+            dateCalendarRepository = profileRepository,
             onOpenRoute = onOpenRoute,
             onSignIn = onSignIn,
             onSignOut = onSignOut,
@@ -109,8 +111,11 @@ private fun AccountProfileRoute(
             when (val result = repository.profile()) {
                 is ApiResult.Success -> {
                     // The same read that names the member also answers whether
-                    // they are an admin; only the boolean reaches the rows.
+                    // they are an admin and which calendar they read; the rows
+                    // receive the admin boolean, while the formatter reads the
+                    // published calendar on its next call.
                     onAdmin(result.value.isAdmin)
+                    DateCalendarState.set(result.value.dateCalendar)
                     AccountProfile(
                         name = result.value.name,
                         email = result.value.email,

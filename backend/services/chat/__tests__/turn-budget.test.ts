@@ -93,7 +93,7 @@ describe('the per-turn context budget', () => {
     const layers = {
       identity: approximateTokens(identityBlock(identity)),
       screen: tokensOf(screenContextMessages(screen)),
-      recall: approximateTokens(recallBlock(recalled)),
+      recall: approximateTokens(recallBlock(recalled, identity.dateCalendar)),
       summary: approximateTokens(summaryBlock(summary)),
       skills: approximateTokens(skillBlock(skills)),
     };

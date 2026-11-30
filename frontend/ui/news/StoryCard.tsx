@@ -1,10 +1,14 @@
 import { ArrowUpLeft } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import { NEWS_CATEGORY_ICONS, NEWS_CATEGORY_TONES, formatRelativeTime } from './news-format';
+import {
+  NEWS_CATEGORY_ICONS,
+  NEWS_CATEGORY_TONES,
+  formatDigestDayShort,
+  formatRelativeTime,
+} from './news-format';
 import { NEWS_STORY_COPY } from './news-story-copy';
 import {
-  formatDigestDayShort,
   type NewsCategory,
   type NewsRegion,
   type NewsSearchHit,

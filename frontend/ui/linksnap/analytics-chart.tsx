@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { DailyClickStat } from '@/shared/contracts/linksnap';
 import { m, useReducedMotion } from 'motion/react';
+import { formatDisplayDate } from '@/frontend/shared/format';
 import { LINK_ANALYTICS_CHART_COPY } from './analytics-chart-copy';
 
 interface AnalyticsChartProps {
@@ -216,11 +217,14 @@ export function AnalyticsChart({ stats, rangeLabel }: AnalyticsChartProps) {
           {stats.map((stat, index) => {
             const t = stats.length === 1 ? 0.5 : index / (stats.length - 1);
             const x = paddingLeft + t * chartWidth;
-            // Format to show 'Jul 8'
+            // A short month/day label, in the calendar the member reads.
             const dateParts = stat.date.split('-');
             const labelStr =
               dateParts.length === 3
-                ? `${new Intl.DateTimeFormat('ar-SA', { month: 'short', day: 'numeric', calendar: 'islamic-umalqura', numberingSystem: 'latn' }).format(new Date(Number(dateParts[0]), Number(dateParts[1]) - 1, Number(dateParts[2])))}`
+                ? formatDisplayDate(
+                    new Date(Number(dateParts[0]), Number(dateParts[1]) - 1, Number(dateParts[2])),
+                    { month: 'short', day: 'numeric', year: undefined }
+                  )
                 : stat.date;
 
             return (

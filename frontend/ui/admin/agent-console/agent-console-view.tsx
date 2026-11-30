@@ -8,6 +8,7 @@ import {
   revokeAgentConsoleGrant,
   setAgentConsolePaused,
 } from '@/frontend/api/agent-console';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { AdminPageHeader } from '@/frontend/ui/admin/admin-page-header';
 import { Button } from '@/frontend/ui/primitives/button';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
@@ -21,17 +22,29 @@ import {
   type AgentConsoleGrant,
   type AgentConsoleSnapshot,
 } from '@/shared/contracts/agent-console';
+import type { DateCalendar } from '@/shared/date-calendar';
+import { dateDisplayLocale } from '@/shared/date-display';
 
-/** Arabic words with Latin digits: the operator reads numbers in the same shape. */
-const WHEN = new Intl.DateTimeFormat('ar-SY-u-nu-latn', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
+/** Arabic words with Latin digits, in the calendar the operator is reading. */
+const WHEN = new Map<DateCalendar, Intl.DateTimeFormat>();
+
+function whenFormatter(calendar: DateCalendar): Intl.DateTimeFormat {
+  const cached = WHEN.get(calendar);
+  if (cached) return cached;
+  const formatter = new Intl.DateTimeFormat(dateDisplayLocale(calendar), {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    calendar: calendar === 'hijri' ? 'islamic-umalqura' : 'gregory',
+    numberingSystem: 'latn',
+  });
+  WHEN.set(calendar, formatter);
+  return formatter;
+}
 
 function when(value: string | null): string {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : WHEN.format(date);
+  return Number.isNaN(date.getTime()) ? '—' : whenFormatter(activeDateCalendar()).format(date);
 }
 
 function shortId(value: string): string {

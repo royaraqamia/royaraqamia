@@ -58,6 +58,7 @@ import { attachAppNames } from '@/backend/services/chat/chat-app-tools';
 import { appToolParts } from '@/shared/contracts/chat-agent-actions';
 import {
   createAdminUsersService,
+  createDateCalendarService,
   createProfileService,
   createPublicUsersRepositoryServer,
   createServerUserProfileRepository,
@@ -393,11 +394,12 @@ export function createSupabaseChatAgentService(
     // no tool call. A read that fails leaves the block out; it never refuses the
     // answer, and the address never enters the block (see `turn-identity`).
     identity: async (userId, plan) => {
-      const [profile, connected] = await Promise.all([
+      const [profile, connected, dateCalendar] = await Promise.all([
         profiles.getById(userId).catch(() => null),
         apps.connectedCount(userId).catch(() => 0),
+        createDateCalendarService(supabase).read(userId),
       ]);
-      return projectIdentity({ profile, plan, connectedApps: connected });
+      return projectIdentity({ profile, plan, connectedApps: connected, dateCalendar });
     },
     // The name and gender the member gave their assistant (ADR-0229): the turn
     // answers as the page drew it, and the voice decides the Arabic it uses

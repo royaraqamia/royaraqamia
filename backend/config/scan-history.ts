@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
 import { getAdminSupabase } from '@/backend/config/supabase';
+import { createDateCalendarService } from '@/backend/config/users';
 import { createScanHistoryRepository } from '@/backend/repositories/scan-history/scan-history-repository';
 import { ScanHistoryService } from '@/backend/services/scan-history/scan-history-service';
 
@@ -18,7 +19,9 @@ import { ScanHistoryService } from '@/backend/services/scan-history/scan-history
 export { createScanHistoryRepository };
 
 export function createScanHistoryService(supabase?: SupabaseClient<Database>): ScanHistoryService {
+  const client = supabase ?? getAdminSupabase();
   return new ScanHistoryService({
-    scanHistory: createScanHistoryRepository(supabase ?? getAdminSupabase()),
+    scanHistory: createScanHistoryRepository(client),
+    dateCalendarFor: (userId) => createDateCalendarService(client).read(userId),
   });
 }

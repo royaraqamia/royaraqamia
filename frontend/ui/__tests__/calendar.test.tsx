@@ -1,8 +1,16 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, fireEvent, cleanup } from '@testing-library/react';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { render, fireEvent, cleanup, screen } from '@testing-library/react';
+import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { Calendar } from '@/frontend/ui/primitives/calendar';
 
-afterEach(cleanup);
+beforeEach(() => {
+  setActiveDateCalendar('gregorian');
+});
+
+afterEach(() => {
+  cleanup();
+  setActiveDateCalendar('hijri');
+});
 
 /* `data-day` is a locale-independent `yyyy-MM-dd` hook rendered by
    react-day-picker, so tests never depend on the Arabic day labels. */
@@ -113,6 +121,18 @@ describe('Calendar', () => {
 
     expect(dayCell(container, iso)).toHaveAttribute('data-today');
     expect(dayButton(container, iso).className).toContain('ring-primary/40');
+  });
+
+  it('draws the Hijri month grid when that is the active calendar', () => {
+    setActiveDateCalendar('hijri');
+    const onSelect = vi.fn();
+    render(<Calendar mode="single" month={MARCH_2024} onSelect={onSelect} />);
+
+    // 2024-03-01 is 20 شعبان 1445, so the dedicated grid shows that month and
+    // still emits the ISO day the caller expects.
+    expect(screen.getByText('شعبان 1445')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '20' }));
+    expect(onSelect).toHaveBeenCalledWith(new Date(2024, 2, 1));
   });
 
   it('lets a caller override the day button through the components prop', () => {

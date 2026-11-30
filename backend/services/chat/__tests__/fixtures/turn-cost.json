@@ -6,7 +6,8 @@
     "avatarUrl": "https://cdn.royaraqamia.test/avatars/reem.png",
     "hasEmail": true,
     "plan": "pro",
-    "connectedApps": 3
+    "connectedApps": 3,
+    "dateCalendar": "gregorian"
   },
   "screen": {
     "route": "/spendtrack/expenses",
@@ -115,12 +116,12 @@
   "expected": {
     "identity": 85,
     "screen": 124,
-    "recall": 76,
+    "recall": 78,
     "summary": 103,
     "skills": 121,
-    "context": 509,
-    "historyBudget": 5491,
-    "historyBudgetWithSearch": 4191,
+    "context": 511,
+    "historyBudget": 5489,
+    "historyBudgetWithSearch": 4189,
     "longThreadDropped": 2
   },
   "specialist": {

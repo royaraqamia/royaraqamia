@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { SPENDTRACK_TOTAL_COPY } from '../spendtrack-total-copy';
 import { TotalSpendCard } from '../total-spend-card';
@@ -22,6 +23,19 @@ function expectRange(start: string, end: string): void {
 afterEach(() => {
   if (ORIGINAL_TZ === undefined) delete process.env.TZ;
   else process.env.TZ = ORIGINAL_TZ;
+  setActiveDateCalendar('hijri');
+});
+
+it('reads the range in the active calendar', () => {
+  const hijri = formatHijriDate('2026-11-01');
+  setActiveDateCalendar('gregorian');
+  const gregorian = formatHijriDate('2026-11-01');
+  expect(gregorian).not.toBe(hijri);
+
+  render(<TotalSpendCard total={10} start="2026-11-01" end="2026-11-30" currency="USD" />);
+  screen.getByText(
+    `${gregorian} ${SPENDTRACK_TOTAL_COPY.rangeSeparator} ${formatHijriDate('2026-11-30')}`
+  );
 });
 
 // #1159: a date-only range is a calendar day, so the sentence must not move

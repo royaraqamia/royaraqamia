@@ -6,10 +6,11 @@ import { LINK_ROW_SUMMARY_COPY } from './link-row-summary-copy';
 
 import type { LinkStatus } from '@/shared/contracts/linksnap';
 import { cn } from '@/frontend/shared/cn';
+import { formatDisplayDate } from '@/frontend/shared/format';
 
 /**
  * The owned link's resting details (#941): the code chip, the status pill, the
- * protected pill, the Hijri date pill and the destination.
+ * protected pill, the date pill in the active calendar and the destination.
  *
  * The row's actions, its selection checkbox and its dialogs are other slices;
  * this is the part a member reads at rest, and the part the app draws natively
@@ -107,13 +108,7 @@ export function LinkRowSummary({
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-neutral-200/70 bg-neutral-50/80 px-2.5 py-0.5 text-xs font-medium text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-400"
         >
           <Calendar aria-hidden="true" className="h-3 w-3 text-neutral-400 dark:text-neutral-500" />
-          {new Intl.DateTimeFormat('ar-SA', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-            calendar: 'islamic-umalqura',
-            numberingSystem: 'latn',
-          }).format(new Date(createdAt))}
+          {formatDisplayDate(createdAt, { month: 'short', day: 'numeric', year: 'numeric' })}
         </span>
       </div>
 

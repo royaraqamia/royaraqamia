@@ -1,14 +1,20 @@
+'use client';
+
 import {
   Chevron as RdpChevron,
   DayButton as RdpDayButton,
   DayPicker,
   type ChevronProps,
   type ClassNames,
+  type DateRange,
   type DayButtonProps,
+  type Matcher,
   type Modifiers,
 } from 'react-day-picker';
 import { ar } from 'react-day-picker/locale';
 import { cn } from '@/frontend/shared/cn';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
+import { HijriCalendar } from '@/frontend/ui/primitives/hijri-date-picker';
 
 const navButtonClassNames = cn(
   'pointer-events-auto group inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-foreground/85',
@@ -112,7 +118,89 @@ const calendarClassNames: Partial<ClassNames> = {
    mode so single mode stays uncluttered). All three stay overridable via props. */
 type CalendarProps = React.ComponentProps<typeof DayPicker> & { className?: string };
 
+function toIsoDate(date?: Date | null): string | undefined {
+  if (!date) return undefined;
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function fromIsoDate(iso: string): Date {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(year!, month! - 1, day!);
+}
+
+/**
+ * The only boundaries the native grids use are `{ before }` / `{ after }`
+ * matchers. They become inclusive ISO bounds for the Hijri grid, whose cells
+ * are ISO strings rather than `Date`s.
+ */
+function boundsOf(disabled: Matcher | Matcher[] | undefined): { min?: string; max?: string } {
+  const matchers = Array.isArray(disabled) ? disabled : disabled ? [disabled] : [];
+  let min: string | undefined;
+  let max: string | undefined;
+  for (const matcher of matchers) {
+    if (typeof matcher !== 'object' || matcher === null) continue;
+    if ('before' in matcher && matcher.before instanceof Date) {
+      const last = new Date(matcher.before);
+      last.setDate(last.getDate() - 1);
+      max = toIsoDate(last);
+    }
+    if ('after' in matcher && matcher.after instanceof Date) {
+      const first = new Date(matcher.after);
+      first.setDate(first.getDate() + 1);
+      min = toIsoDate(first);
+    }
+  }
+  return { min, max };
+}
+
 export function Calendar({ className, classNames, components, ...props }: CalendarProps) {
+  // react-day-picker's date math is Gregorian. A Hijri reader gets the dedicated
+  // grid instead; the selector stays an ISO day, so every caller emits the same
+  // value whichever grid is showing (ADR-0098).
+  if (activeDateCalendar() === 'hijri' && (props.mode === 'single' || props.mode === 'range')) {
+    const { min, max } = boundsOf(props.disabled);
+    const defaultMonth = toIsoDate(props.month ?? props.defaultMonth);
+    if (props.mode === 'single') {
+      const onSelect = props.onSelect as ((date: Date | undefined) => void) | undefined;
+      return (
+        <div className={cn('w-fit', className)}>
+          <HijriCalendar
+            mode="single"
+            selectedIso={toIsoDate(props.selected as Date | undefined)}
+            onSelect={(iso) => onSelect?.(fromIsoDate(iso))}
+            min={min}
+            max={max}
+            defaultMonth={defaultMonth}
+          />
+        </div>
+      );
+    }
+    const onSelect = props.onSelect as ((range: DateRange | undefined) => void) | undefined;
+    const selected = props.selected as DateRange | undefined;
+    return (
+      <div className={cn('w-fit', className)}>
+        <HijriCalendar
+          mode="range"
+          fromIso={toIsoDate(selected?.from)}
+          toIso={toIsoDate(selected?.to)}
+          onSelect={(iso) => {
+            const from = selected?.from ? toIsoDate(selected.from) : undefined;
+            const to = selected?.to ? toIsoDate(selected.to) : undefined;
+            if (from && !to && iso > from)
+              onSelect?.({ from: selected?.from, to: fromIsoDate(iso) });
+            else onSelect?.({ from: fromIsoDate(iso), to: undefined });
+          }}
+          min={min}
+          max={max}
+          defaultMonth={defaultMonth}
+        />
+      </div>
+    );
+  }
+
   return (
     <DayPicker
       dir="rtl"

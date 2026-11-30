@@ -3,7 +3,10 @@ package com.royaraqamia.app.account
 import com.royaraqamia.app.api.ApiClient
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
+import com.royaraqamia.app.contracts.generated.DateCalendarPatchResponseDateCalendar
+import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
 import com.royaraqamia.app.net.HttpResponse
+import com.royaraqamia.app.shared.DateCalendarState
 import com.royaraqamia.app.session.MemoryTokenStore
 import com.royaraqamia.app.session.RefreshOutcome
 import com.royaraqamia.app.session.Session
@@ -143,7 +146,7 @@ class AccountProfileRepositoryTest {
             RecordingTransport {
                 HttpResponse(
                     200,
-                    """{"isAdmin":false,"name":"أحمد","email":"a@b.test","avatarUrl":null,"username":"ahmad"}""",
+                    """{"isAdmin":false,"name":"أحمد","email":"a@b.test","avatarUrl":null,"username":"ahmad","bio":null,"dateCalendar":"hijri"}""",
                 )
             }
 
@@ -157,6 +160,34 @@ class AccountProfileRepositoryTest {
         assertEquals("GET", request.method)
         assertEquals("https://app.test/api/me", request.url)
         assertEquals("Bearer access-1", request.bearer)
+    }
+
+    @Test
+    fun `the calendar write is the page's PATCH with its generated body`() {
+        val transport =
+            RecordingTransport { HttpResponse(200, """{"success":true,"dateCalendar":"gregorian"}""") }
+        try {
+            val result =
+                runBlocking {
+                    repository(transport).setDateCalendar(MeResponseDateCalendar.GREGORIAN)
+                }
+
+            assertTrue(result is ApiResult.Success)
+            assertEquals(
+                DateCalendarPatchResponseDateCalendar.GREGORIAN,
+                (result as ApiResult.Success).value.dateCalendar,
+            )
+
+            val request = transport.requests.single()
+            assertEquals("PATCH", request.method)
+            assertEquals("https://app.test/api/account/date-calendar", request.url)
+            assertEquals("Bearer access-1", request.bearer)
+            assertEquals("application/json", request.headers["Content-Type"])
+            assertEquals("""{"dateCalendar":"gregorian"}""", request.body)
+            assertEquals(MeResponseDateCalendar.GREGORIAN, DateCalendarState.current)
+        } finally {
+            DateCalendarState.set(MeResponseDateCalendar.HIJRI)
+        }
     }
 
     @Test

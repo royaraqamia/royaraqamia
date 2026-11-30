@@ -63,7 +63,7 @@ export async function recordScan(
         });
       }
 
-      const entry = await createScanHistoryService(supabase).record(parsed.data);
+      const entry = await createScanHistoryService(supabase).record(parsed.data, userId);
       const answer: ScanHistoryRecordResult = { success: true, entry };
       return jsonResult(200, answer);
     },

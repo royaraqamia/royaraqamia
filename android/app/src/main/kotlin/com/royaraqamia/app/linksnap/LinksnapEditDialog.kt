@@ -53,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
+import com.royaraqamia.app.plans.PlanDates
 import com.royaraqamia.app.store.linksnap.LinksnapEdit
 import com.royaraqamia.app.store.linksnap.LinksnapLinkRow
 import com.royaraqamia.app.store.linksnap.LinksnapRepository
@@ -322,7 +323,9 @@ internal fun LinksnapEditContent(
                 ) {
                     PickerChip(
                         icon = LucideVectors.Calendar,
-                        label = expiryDate,
+                        // The chip reads the chosen calendar; `expiryDate` stays
+                        // the ISO day the picker returns and the write carries.
+                        label = PlanDates.labelDay(expiryDate),
                         onClick = {
                             val today = LocalDate.now()
                             DatePickerDialog(

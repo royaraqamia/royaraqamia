@@ -7,42 +7,11 @@ import { RatesExplorer } from '@/frontend/ui/rates/RatesExplorer';
 import { Button } from '@/frontend/ui/primitives/button';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
+import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
 import type { RatesBoard } from '@/shared/contracts/rates';
 
+import { formatRateDateLabel } from './rate-format';
 import { RATES_PAGE_COPY } from './rates-page-copy';
-
-function toDate(value: string): { date: Date; isDateOnly: boolean } | null {
-  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
-  const date = new Date(isDateOnly ? `${value}T00:00:00Z` : value);
-  if (Number.isNaN(date.getTime())) return null;
-  return { date, isDateOnly };
-}
-
-function formatDate(value: string): string {
-  const parsed = toDate(value);
-  if (!parsed) return value;
-  return new Intl.DateTimeFormat('ar-SY-u-nu-latn', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    ...(parsed.isDateOnly ? { timeZone: 'UTC' } : {}),
-  }).format(parsed.date);
-}
-
-function formatHijriDate(value: string): string | null {
-  const parsed = toDate(value);
-  if (!parsed) return null;
-  try {
-    return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      ...(parsed.isDateOnly ? { timeZone: 'UTC' } : {}),
-    }).format(parsed.date);
-  } catch {
-    return null;
-  }
-}
 
 /** What the board read is doing, when this surface owns the read. */
 type BoardRead = { kind: 'loading' } | { kind: 'ready'; board: RatesBoard } | { kind: 'failed' };
@@ -93,7 +62,8 @@ export function RatesSurface({ board }: RatesSurfaceProps) {
   const retry = () => setAttempts((value) => value + 1);
 
   const live = owned ? (read.kind === 'ready' ? read.board : null) : board;
-  const hijriDate = live ? formatHijriDate(live.providerQuoteDate) : null;
+  // «م.» names the Gregorian calendar; it would be false beside a Hijri day.
+  const gregorian = activeDateCalendar() === 'gregorian';
 
   return (
     <div className="cv-auto mx-auto max-w-3xl px-4">
@@ -111,16 +81,9 @@ export function RatesSurface({ board }: RatesSurfaceProps) {
           >
             <span>
               {RATES_PAGE_COPY.updatedLabel}{' '}
-              {hijriDate ? (
-                <>
-                  <strong className="font-bold text-foreground">{hijriDate}</strong>
-                  <span className="mx-1.5" aria-hidden="true">
-                    —
-                  </span>
-                </>
-              ) : null}
               <strong className="font-bold text-foreground">
-                {formatDate(live.providerQuoteDate)} م.
+                {formatRateDateLabel(live.providerQuoteDate)}
+                {gregorian ? ' م.' : ''}
               </strong>
             </span>
             {live.isStale ? (

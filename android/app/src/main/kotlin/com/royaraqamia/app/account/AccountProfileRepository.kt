@@ -4,12 +4,19 @@ import com.royaraqamia.app.api.ApiClient
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.ContractCodec
 import com.royaraqamia.app.contracts.generated.AvatarUploadResponse
+import com.royaraqamia.app.contracts.generated.DateCalendarPatch
+import com.royaraqamia.app.contracts.generated.DateCalendarPatchDateCalendar
+import com.royaraqamia.app.contracts.generated.DateCalendarPatchResponse
 import com.royaraqamia.app.contracts.generated.MeResponse
+import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
 import com.royaraqamia.app.contracts.generated.UpdateBio
 import com.royaraqamia.app.contracts.generated.UpdateBioResponse
 import com.royaraqamia.app.contracts.generated.UpdateName
 import com.royaraqamia.app.contracts.generated.UpdateNameResponse
 import com.royaraqamia.app.net.MultipartFile
+import com.royaraqamia.app.shared.DateCalendarState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** One image the member chose for their avatar, before a byte is sent (#945). */
 data class AvatarUpload(
@@ -19,7 +26,7 @@ data class AvatarUpload(
 )
 
 /**
- * The account profile's two writes and its avatar read (#945), on the routes the
+ * The account profile's writes and its avatar read (#945), on the routes the
  * page's own `ProfileEditor` uses.
  *
  * This is the seam the profile card (#946) draws through: the name is a
@@ -38,6 +45,36 @@ class AccountProfileRepository(
 ) : AvatarLoader {
     /** The member the card draws: the same read the page's session provider makes. */
     suspend fun profile(): ApiResult<MeResponse> = client.get(PATH_ME)
+
+    /**
+     * Sets the calendar every surface reads.
+     *
+     * The page patches `/api/account/date-calendar` with one generated field; the
+     * app sends the same body through [ApiClient.send] so a server that accepts
+     * the write is not turned into a retry by a body the drainer could not read.
+     * A 2xx publishes the choice to [DateCalendarState] immediately — the next
+     * formatter call, on this screen or the next, reads it without a new profile
+     * request.
+     */
+    suspend fun setDateCalendar(calendar: MeResponseDateCalendar): ApiResult<DateCalendarPatchResponse> =
+        withContext(Dispatchers.IO) {
+            val body =
+                ContractCodec.encode(
+                    DateCalendarPatch(
+                        when (calendar) {
+                            MeResponseDateCalendar.HIJRI -> DateCalendarPatchDateCalendar.HIJRI
+                            MeResponseDateCalendar.GREGORIAN -> DateCalendarPatchDateCalendar.GREGORIAN
+                        },
+                    ),
+                )
+            when (val answer = client.send("PATCH", PATH_DATE_CALENDAR, body)) {
+                is ApiResult.Success -> {
+                    DateCalendarState.set(calendar)
+                    ContractCodec.decode<DateCalendarPatchResponse>(answer.value)
+                }
+                is ApiResult.Failure -> answer
+            }
+        }
 
     suspend fun updateName(name: String): ApiResult<UpdateNameResponse> =
         client.patch<UpdateNameResponse>(PATH_NAME, ContractCodec.encode(UpdateName(name)))
@@ -61,6 +98,7 @@ class AccountProfileRepository(
 
     companion object {
         const val PATH_ME = "/api/me"
+        const val PATH_DATE_CALENDAR = "/api/account/date-calendar"
         const val PATH_NAME = "/api/me/name"
         const val PATH_BIO = "/api/me/bio"
         const val PATH_AVATAR = "/api/me/avatar"
