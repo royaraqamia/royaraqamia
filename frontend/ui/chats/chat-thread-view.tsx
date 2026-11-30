@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
 
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
@@ -13,7 +14,13 @@ import { useChatPresence } from '@/frontend/state/chats/use-chat-presence';
 import { usePeerLastSeen } from '@/frontend/state/chats/use-peer-last-seen';
 import { useSession } from '@/frontend/state/session-provider';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
-import { blockChatUser, getChatAssistant, reportChat } from '@/frontend/api/chats';
+import {
+  archiveChat,
+  blockChatUser,
+  getChatAssistant,
+  reportChat,
+  unarchiveChat,
+} from '@/frontend/api/chats';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
@@ -136,6 +143,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     grantTool,
     refresh,
   } = useChatThread(conversationId);
+  const router = useRouter();
   const { user } = useSession();
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -331,6 +339,29 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     }
   }
 
+  /**
+   * Archive is a column, never a delete (#2011), so the thread leaves the list
+   * and its messages stay. The member goes back to the Chats tab after putting
+   * it away; a restore, which happens from the hub, refreshes in place.
+   */
+  async function setArchived(archived: boolean) {
+    await run(async () => {
+      try {
+        const result = archived
+          ? await archiveChat(conversationId)
+          : await unarchiveChat(conversationId);
+        if (!result.success) return result.error ?? CHAT_THREAD_COPY.requestFailed;
+        if (archived) router.push('/notifications?tab=chats');
+        else await refresh();
+        return null;
+      } catch (error) {
+        return error instanceof Error && error.message
+          ? error.message
+          : CHAT_THREAD_COPY.requestFailed;
+      }
+    }, false);
+  }
+
   const dialogs: Record<Confirm['kind'], { title: string; message: string; label: string }> = {
     accept: {
       title: CHATS_LIST_COPY.confirmAcceptTitle,
@@ -368,6 +399,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         lastSeenAt={peerLastSeenAt}
         onReport={() => setReporting(true)}
         onBlock={() => setConfirm({ kind: 'block' })}
+        onArchive={() => void setArchived(thread.archivedAt == null)}
       />
 
       {(notice || error) && (
@@ -549,6 +581,7 @@ function ThreadHeader({
   lastSeenAt,
   onReport,
   onBlock,
+  onArchive,
 }: {
   thread: ChatThread;
   counterpart: ReturnType<typeof counterpartOf>;
@@ -558,9 +591,17 @@ function ThreadHeader({
   lastSeenAt: string | null;
   onReport: () => void;
   onBlock: () => void;
+  /** Put the thread away, or bring it back (#2011). */
+  onArchive: () => void;
 }) {
   const goBack = useBackAction('/notifications?tab=chats');
   const { assistantName, assistantVoice } = useSession();
+  /**
+   * The general assistant is named by the member; a specialist thread carries
+   * the title the service wrote once from its catalogue key (#2011), so the
+   * header reads that instead of calling every assistant by the general name.
+   */
+  const agentLabel = thread.specialistKey ? thread.title : assistantNameOr(assistantName);
 
   // The header is the site's reference for these words (ADR 0212): one object,
   // read from the thread's own copy source and handed to the line it draws. The
@@ -612,7 +653,7 @@ function ThreadHeader({
 
       <div className="min-w-0 flex-1 text-start">
         <p className="truncate text-sm font-bold text-foreground">
-          {thread.kind === 'agent' ? assistantNameOr(assistantName) : thread.title}
+          {thread.kind === 'agent' ? agentLabel : thread.title}
         </p>
         {/*
           One slot, three sentences: writing/recording wins while it lasts,
@@ -636,12 +677,18 @@ function ThreadHeader({
   );
 
   /**
-   * An empty menu is not a menu. The assistant's thread has nothing reportable
-   * (the only other writer is the server's model, #817) and no counterpart to
-   * block, so it draws no trigger at all.
+   * Archive belongs to the specialist fleet (#2011): archiving one frees its
+   * slot. The general assistant is the product's front door and stays; a
+   * person-to-person thread is the pair, so its exits are leave, decline and
+   * block rather than one side hiding it for both. A member thread adds report;
+   * a direct one adds block. The assistant's thread has nothing reportable (the
+   * only other writer is the server's model, #817) and no counterpart to block.
    */
+  const canArchive = thread.kind === 'agent' && Boolean(thread.specialistKey);
   const menuItems =
-    (thread.kind !== 'agent' ? 1 : 0) + (thread.kind === 'direct' && counterpart ? 1 : 0);
+    (thread.kind !== 'agent' ? 1 : 0) +
+    (thread.kind === 'direct' && counterpart ? 1 : 0) +
+    (canArchive ? 1 : 0);
 
   return (
     <>
@@ -669,7 +716,7 @@ function ThreadHeader({
             href={headingHref}
             aria-label={
               thread.kind === 'agent'
-                ? assistantNameIn(ASSISTANT_HOME_COPY.openPage, assistantName)
+                ? assistantNameIn(ASSISTANT_HOME_COPY.openPage, agentLabel)
                 : undefined
             }
             className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 transition-safe hover:bg-muted/40 focus-ring"
@@ -692,6 +739,14 @@ function ThreadHeader({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
+              {canArchive && (
+                <DropdownMenuItem
+                  onSelect={onArchive}
+                  className="text-xs font-medium text-foreground"
+                >
+                  {thread.archivedAt ? CHAT_THREAD_COPY.unarchive : CHAT_THREAD_COPY.archive}
+                </DropdownMenuItem>
+              )}
               {/* Nothing in an assistant thread is reportable: the only other
                 writer is the server's own model (#817). */}
               {thread.kind !== 'agent' && (

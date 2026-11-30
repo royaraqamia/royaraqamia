@@ -215,6 +215,16 @@ export async function leaveChat(id: string): Promise<ChatOkResponse> {
   return request<ChatOkResponse>(`/api/chats/${id}/leave`, { method: 'POST' });
 }
 
+/** Put a thread away; it leaves the list and frees a specialist slot (#2011). */
+export async function archiveChat(id: string): Promise<ChatOkResponse> {
+  return request<ChatOkResponse>(`/api/chats/${id}/archive`, { method: 'POST' });
+}
+
+/** Bring an archived thread back (#2011). */
+export async function unarchiveChat(id: string): Promise<ChatOkResponse> {
+  return request<ChatOkResponse>(`/api/chats/${id}/unarchive`, { method: 'POST' });
+}
+
 export async function reportChat(
   id: string,
   reason: string,

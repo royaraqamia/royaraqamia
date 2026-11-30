@@ -384,6 +384,14 @@ export interface ChatConversationSummary {
    * list read always sends it (#2008).
    */
   specialistKey?: string | null;
+  /**
+   * The server's live turn phase for this thread (#2011): `waiting` while the
+   * turn is queued, `running` while it is answered, absent or null when idle.
+   * The row draws it when this device has no fresher live phase of its own.
+   */
+  turnPhase?: 'waiting' | 'running' | null;
+  /** Null while the thread is live; set when it was put away (#2008). */
+  archivedAt?: string | null;
   counterpart: ChatPeer | null;
   /** The caller's own membership: a request waiting for them, or accepted. */
   myStatus: ChatParticipantStatus;
@@ -407,8 +415,6 @@ export interface ChatConversationSummary {
 }
 
 export interface ChatThread extends ChatConversationSummary {
-  /** Null while the thread is live; set when it was put away (#2008). */
-  archivedAt?: string | null;
   participants: ChatParticipant[];
   /** The caller's own row: what the composer and the receipts read. */
   me: ChatParticipant | null;
@@ -829,6 +835,8 @@ export const ChatConversationSummarySchema = z.object({
   status: z.enum(['requested', 'active', 'declined', 'archived']),
   title: z.string(),
   specialistKey: z.string().nullable().optional(),
+  turnPhase: z.enum(['waiting', 'running']).nullable().optional(),
+  archivedAt: z.string().nullable().optional(),
   counterpart: ChatPeerSchema.nullable(),
   myStatus: z.enum(['requested', 'invited', 'active', 'declined', 'left']),
   lastMessage: z
@@ -846,7 +854,6 @@ export const ChatConversationSummarySchema = z.object({
 });
 
 export const ChatThreadSchema = ChatConversationSummarySchema.extend({
-  archivedAt: z.string().nullable().optional(),
   participants: z.array(ChatParticipantSchema),
   me: ChatParticipantSchema.nullable(),
   blockedByMe: z.boolean(),

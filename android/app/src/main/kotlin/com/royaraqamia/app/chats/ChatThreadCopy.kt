@@ -17,6 +17,8 @@ object ChatThreadCopy {
     const val BACK_TO_CHATS = "العودة إلى المحادثات"
     const val LOAD_OLDER = "تحميل رسائل أقدم"
     const val OPTIONS = "خيارات المحادثة"
+    const val ARCHIVE = "أرشفة المحادثة"
+    const val UNARCHIVE = "استعادة المحادثة"
     const val REPORT = "إبلاغ عن المحادثة"
     const val BLOCK_USER = "حظر @{username}"
     const val INVITE = "دعوة"

@@ -528,6 +528,37 @@ export async function leaveChat(id: string, headers: Headers): Promise<HttpResul
   );
 }
 
+/**
+ * Put a thread away, or bring it back (#2011). Archive is a column, never a
+ * delete, so the thread and its messages stay; the list read hides it and the
+ * specialist cap counts only live threads.
+ */
+export async function archiveChat(id: string, headers: Headers): Promise<HttpResult> {
+  return setChatArchived(id, true, headers);
+}
+
+export async function unarchiveChat(id: string, headers: Headers): Promise<HttpResult> {
+  return setChatArchived(id, false, headers);
+}
+
+async function setChatArchived(
+  id: string,
+  archived: boolean,
+  headers: Headers
+): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      if (!isSameOrigin(headers)) {
+        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+      }
+
+      await createSupabaseChatService(supabase).setArchived(userId, id, archived);
+      return jsonResult(200, { success: true }, { headers: NO_STORE });
+    },
+    { mapError: chatFailure(archived ? 'تعذّر أرشفة المحادثة' : 'تعذّر استعادة المحادثة') }
+  );
+}
+
 export async function markChatRead(
   id: string,
   body: Record<string, unknown>,

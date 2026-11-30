@@ -15,6 +15,8 @@ export const CHAT_THREAD_COPY = {
   backToChats: 'العودة إلى المحادثات',
   loadOlder: 'تحميل رسائل أقدم',
   options: 'خيارات المحادثة',
+  archive: 'أرشفة المحادثة',
+  unarchive: 'استعادة المحادثة',
   report: 'إبلاغ عن المحادثة',
   blockUser: 'حظر @{username}',
   invite: 'دعوة',

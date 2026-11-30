@@ -163,7 +163,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       });
       if (error) throw repositoryFailure('chat.listThreads', error);
 
-      return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+      const rows: ChatThreadRow[] = ((data ?? []) as Record<string, unknown>[]).map((row) => ({
         id: String(row.id),
         kind: String(row.kind),
         title: (row.title as string | null) ?? null,
@@ -183,6 +183,46 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         myRole: String(row.my_role),
         myLastReadAt: (row.my_last_read_at as string | null) ?? null,
       }));
+
+      if (rows.length === 0) return rows;
+
+      // The live turn's phase and the archive stamp are columns on the
+      // conversation, projected by the durable turn (#2011). One bounded read
+      // by primary key keeps the list's own RPC single-purpose; the RLS policy
+      // the list already passed is the same one that admits these rows.
+      const { data: extras, error: extraError } = await supabase
+        .from('chat_conversations')
+        .select('id, turn_phase, archived_at')
+        .in(
+          'id',
+          rows.map((row) => row.id)
+        );
+      if (extraError) throw repositoryFailure('chat.listThreads.phase', extraError);
+
+      const byId = new Map(
+        (extras ?? []).map((row) => [
+          row.id,
+          {
+            turnPhase: (row.turn_phase as ChatThreadRow['turnPhase']) ?? null,
+            archivedAt: row.archived_at ?? null,
+          },
+        ])
+      );
+
+      return rows.map((row) => ({
+        ...row,
+        turnPhase: byId.get(row.id)?.turnPhase ?? null,
+        archivedAt: byId.get(row.id)?.archivedAt ?? null,
+      }));
+    },
+
+    async setThreadArchived(conversationId, archived) {
+      const { data, error } = await supabase.rpc('set_chat_thread_archived', {
+        p_conversation_id: conversationId,
+        p_archived: archived,
+      });
+      if (error) throw repositoryFailure('chat.setThreadArchived', error);
+      return data === true;
     },
 
     async chatUnreadCount() {
