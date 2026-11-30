@@ -250,8 +250,12 @@ export const CHAT_TYPING_TIMEOUT_MS = 5_000;
 export const CHAT_RECORDING_HEARTBEAT_MS = 4_000;
 export const CHAT_RECORDING_TIMEOUT_MS = 6_000;
 
-/** Mirrors the RLS window on `chat_messages`: after this, an edit is refused. */
-export const CHAT_EDIT_WINDOW_MS = 15 * 60 * 1000;
+/**
+ * Mirrors the guard on `chat_messages`: after this, an edit is refused (ADR-0113).
+ * The native client and the SQL guard are checked against this value in
+ * `scripts/__tests__/chat-edit-window-migration.test.ts`.
+ */
+export const CHAT_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type ChatConversationKind = 'direct' | 'group' | 'agent';
 export type ChatConversationStatus = 'requested' | 'active' | 'declined' | 'archived';

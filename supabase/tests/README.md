@@ -151,12 +151,13 @@ cap; it seeds them with `session_replication_role = replica` and rolls the whole
 
 `chats_test.sql` (#843, ADR-0113):
 
-- A message older than fifteen minutes can be tombstoned: the window bounds an edit, not a
-  delete.
+- A message older than the twenty-four-hour edit window can be tombstoned: the window bounds an
+  edit, not a delete.
 - The tombstone clears the body in the same write and does not stamp `edited_at`.
 - A second tombstone changes no row, so the repository tells the client no row changed instead
   of reporting a success the refresh undoes.
-- A body change past the window raises `42501`; one inside it is stored and stamps `edited_at`.
+- A body change past twenty-four hours raises `42501`; one inside it is stored and stamps
+  `edited_at`.
 - A tombstone is final: the body cannot come back and `deleted_at` cannot be cleared.
 - A member can neither edit nor tombstone the other side of the thread, and a message keeps its
   identity.

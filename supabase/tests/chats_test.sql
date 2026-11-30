@@ -51,7 +51,7 @@ values
     'active'
   );
 
--- One message well past the fifteen-minute window, one inside it, and one the
+-- One message well past the twenty-four-hour window, one inside it, and one the
 -- other member wrote. The old one is the whole point: it used to be undeletable.
 insert into public.chat_messages (id, conversation_id, sender_id, body, created_at)
 values
@@ -60,7 +60,7 @@ values
     '00000000-0000-0000-0000-0000000c0201',
     '00000000-0000-0000-0000-0000000c0101',
     'قديمة',
-    now() - interval '2 hours'
+    now() - interval '2 days'
   ),
   (
     '00000000-0000-0000-0000-0000000c0302',
@@ -103,7 +103,7 @@ select is(
     select count(*)::integer from tombstoned
   ),
   1,
-  'a message older than fifteen minutes can be tombstoned'
+  'a message older than the edit window can be tombstoned'
 );
 
 select is(
@@ -157,7 +157,7 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------------
--- Fifteen minutes still bounds the edit
+-- Twenty-four hours still bounds the edit
 -- ---------------------------------------------------------------------------
 
 select throws_ok(
@@ -167,7 +167,7 @@ select throws_ok(
      where id = '00000000-0000-0000-0000-0000000c0301'
   $$,
   '42501',
-  'a message is edited within fifteen minutes',
+  'a message is edited within twenty-four hours',
   'a body change after the window is refused by the guard'
 );
 
