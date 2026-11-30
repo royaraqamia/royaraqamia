@@ -3,16 +3,18 @@ import { Check } from 'lucide-react';
 import { FreePlanCta, PaidPlanCta, PlanViewerProvider } from '@/frontend/ui/plans/plan-ctas';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { formatCount } from '@/frontend/shared/format';
-import type { PlanCatalog } from '@/shared/contracts/plans';
+import { CHAT_APP_CALLS_PER_TURN, CHAT_VOICE_NOTE_MAX_MS } from '@/shared/contracts/chat';
+import type { PlanCatalog, UsageLimit } from '@/shared/contracts/plans';
 
 const FREE = 'free' as const;
 const PRO = 'pro' as const;
 
 /**
- * MCP is the one cap the page states on its own line, so the "every service"
- * sentence leaves it out: its allowance is three numbers, not the plan's width.
+ * MCP is the one owned-item cap the page states on its own line. The old
+ * combined key is kept for old ledgers; the two live caps are per direction.
  */
-const MCP_KEY = 'mcp_connected_apps';
+const MCP_KEYS = ['mcp_connected_apps', 'mcp_inbound_apps', 'mcp_outbound_apps'];
+const TURN_KEY = 'chat.agent.turn';
 
 /** The catalogue's price, as the plan cards and the subscribe form print it. */
 export function planPriceLabel(cents: number, currency: string): string {
@@ -26,38 +28,54 @@ export function planPriceLabel(cents: number, currency: string): string {
 
 /**
  * The one number every owned-item cap shares — the value the "every service"
- * sentence prints.
- *
- * The sentence is only true while the catalogue's caps are uniform, which is how
- * `plan_limits` is seeded (5 free / 50 pro, MCP apart) and what
- * `pricing-view.test.tsx` pins. If a catalog row ever breaks that, the smallest
- * cap is printed: understating a limit is a stale sentence, overstating it is a
- * promise the database refuses. That rule is why the group cap had to move onto
- * the same step (`20261113200000_chat_groups_cap_five.sql`): a single 3 / 20 row
- * quietly became the number the page printed for every service.
+ * sentence prints. MCP is excluded because its allowance is per direction and
+ * is stated on its own line.
  */
 export function itemCapOf(catalog: PlanCatalog, plan: typeof FREE | typeof PRO): number {
   const caps = catalog.limits
-    .filter((limit) => limit.key !== MCP_KEY)
+    .filter((limit) => !MCP_KEYS.includes(limit.key))
     .map((limit) => (plan === PRO ? limit.proCap : limit.freeCap));
 
   return caps.length === 0 ? 0 : Math.min(...caps);
 }
 
+function capOf(catalog: PlanCatalog, key: string, plan: typeof FREE | typeof PRO): number {
+  const counter = catalog.counters.find((entry) => entry.key === key);
+  if (!counter) return 0;
+  return plan === PRO ? counter.proCap : counter.freeCap;
+}
+
+function limitOf(catalog: PlanCatalog, key: string, plan: typeof FREE | typeof PRO): number {
+  const limit = catalog.limits.find((entry) => entry.key === key);
+  if (!limit) return 0;
+  return plan === PRO ? limit.proCap : limit.freeCap;
+}
+
+function secondaryCapOf(counter: UsageLimit | undefined, plan: typeof FREE | typeof PRO): number {
+  if (!counter) return 0;
+  return plan === PRO ? (counter.secondaryProCap ?? 0) : (counter.secondaryFreeCap ?? 0);
+}
+
+function turnLine(catalog: PlanCatalog, plan: typeof FREE | typeof PRO): string {
+  const counter = catalog.counters.find((entry) => entry.key === TURN_KEY);
+  if (plan === PRO) {
+    return `${formatCount(secondaryCapOf(counter, PRO))} سؤال شهرياً بلا حد يومي.`;
+  }
+  return `${formatCount(capOf(catalog, TURN_KEY, FREE))} أسئلة يومياً، و${formatCount(secondaryCapOf(counter, FREE))} سؤالاً شهرياً.`;
+}
+
+function mcpLine(catalog: PlanCatalog, plan: typeof FREE | typeof PRO): string {
+  const inbound = limitOf(catalog, 'mcp_inbound_apps', plan);
+  const outbound = limitOf(catalog, 'mcp_outbound_apps', plan);
+  return `${formatCount(inbound)} تطبيق MCP وارد و${formatCount(outbound)} تطبيق صادر.`;
+}
+
 /**
- * The public pricing page. Every number comes from the plan catalog
- * (`plan_settings`, `plan_limits`, `usage_limits`), so the page cannot promise an
- * allowance the database does not enforce (ADR-0093).
- *
- * The card is one line — what the account can hold — because that is the whole
- * difference the plan sells here. The counted actions (downloads, scans, surahs,
- * the assistant) and the news quotas are enforced by the same catalogue and
- * stated where a member meets them — the refusal that names what is left —
- * rather than as nine bullets above the price.
- *
- * It is deliberately reachable without an account: the account row links here
- * for guests too, and the visitor allowance is stated where a visitor meets it —
- * in the product, when a create is refused — rather than as a third column.
+ * The public pricing page. Every plan number comes from the plan catalog
+ * (`plan_settings`, `plan_limits`, `usage_limits`); the two bounds that are not
+ * per plan — five app calls in one turn and a sixty-second voice note — come
+ * from the same shared contracts the executor and the recorder read, so the
+ * page cannot promise an allowance the product does not enforce (ADR-0093).
  */
 export function PricingView({ catalog }: { catalog: PlanCatalog }) {
   const { settings } = catalog;
@@ -83,6 +101,14 @@ export function PricingView({ catalog }: { catalog: PlanCatalog }) {
             </p>
 
             <ul className="mt-4 flex-1 space-y-2 text-sm text-muted-foreground">
+              <PlanPoint>{turnLine(catalog, FREE)}</PlanPoint>
+              <PlanPoint>{mcpLine(catalog, FREE)}</PlanPoint>
+              <PlanPoint>
+                {formatCount(CHAT_APP_CALLS_PER_TURN)} استدعاءات تطبيقات في السؤال الواحد.
+              </PlanPoint>
+              <PlanPoint>
+                رسالة صوتية حتى {formatCount(CHAT_VOICE_NOTE_MAX_MS / 1_000)} ثانية.
+              </PlanPoint>
               <PlanPoint>
                 {formatCount(itemCapOf(catalog, FREE))} عناصر كحد أقصى من كل خدمة.
               </PlanPoint>
@@ -108,6 +134,18 @@ export function PricingView({ catalog }: { catalog: PlanCatalog }) {
             </p>
 
             <ul className="mt-4 flex-1 space-y-2 text-sm text-muted-foreground">
+              <PlanPoint>{turnLine(catalog, PRO)}</PlanPoint>
+              <PlanPoint>{mcpLine(catalog, PRO)}</PlanPoint>
+              <PlanPoint>
+                حزمة {formatCount(150)} دوراً إضافياً بـ {planPriceLabel(500, settings.currency)}،
+                قابلة للتكرار ولا تنتهي.
+              </PlanPoint>
+              <PlanPoint>
+                {formatCount(CHAT_APP_CALLS_PER_TURN)} استدعاءات تطبيقات في السؤال الواحد.
+              </PlanPoint>
+              <PlanPoint>
+                رسالة صوتية حتى {formatCount(CHAT_VOICE_NOTE_MAX_MS / 1_000)} ثانية.
+              </PlanPoint>
               <PlanPoint>حتَّى {formatCount(itemCapOf(catalog, PRO))} عنصر من كل خدمة.</PlanPoint>
             </ul>
 

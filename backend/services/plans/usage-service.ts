@@ -20,6 +20,7 @@ import {
   type PlanQuota,
   type PlanQuotaKey,
   type PlanSettings,
+  type TurnTopupInput,
   type UsageCounterKey,
   type UsageCounterState,
   type UsageLimit,
@@ -304,6 +305,14 @@ export class UsageService {
     }
 
     return this.repository.activate({ ...input, activatedBy });
+  }
+
+  /** Grant a stackable turn pack after the operator confirms off-system money. */
+  async grantTopup(input: TurnTopupInput): Promise<{ id: string }> {
+    if (!(await this.repository.userExists(input.userId))) {
+      throw new PlanTargetNotFoundError();
+    }
+    return { id: await this.repository.grantTopup(input) };
   }
 
   listUsers(query: AdminPlansQuery): Promise<AdminUserUsagePage> {

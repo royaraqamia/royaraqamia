@@ -24,7 +24,7 @@ export const VOICE_COPY = {
   lockRecording: 'تثبيت التسجيل',
   unlockRecording: 'إلغاء التثبيت',
   stopAndSend: 'إيقاف وإرسال',
-  limitReached: 'بلغت المدة القصوى (5 دقائق)، يُرسل التسجيل الآن.',
+  limitReached: 'بلغت المدة القصوى (60 ثانية)، يُرسل التسجيل الآن.',
   preparing: 'جاري تجهيز التسجيل...',
   voiceNote: 'رسالة صوتية',
   removeRecording: 'إزالة التسجيل',

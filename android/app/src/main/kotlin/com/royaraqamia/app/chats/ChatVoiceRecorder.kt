@@ -32,15 +32,15 @@ import kotlinx.coroutines.withContext
 
 /**
  * The gateway transcribes WAV natively, so the clip is WAV on both clients
- * (#933). 16 kHz mono keeps a five-minute note under the default 10 MiB
- * per-file allowance; 24 kHz made it 14.4 MB, which the composer refused.
+ * (#933). 16 kHz mono keeps a sixty-second note well under the default 10 MiB
+ * per-file allowance.
  */
 private const val SAMPLE_RATE = 16_000
 private const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
 private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
 
 /** The web's ceiling and floor, mirrored (`CHAT_VOICE_NOTE_*`). */
-const val VOICE_NOTE_MAX_MS = 5 * 60 * 1_000L
+const val VOICE_NOTE_MAX_MS = 60 * 1_000L
 const val VOICE_NOTE_MIN_MS = 1_000L
 const val VOICE_LEVEL_BARS = 16
 

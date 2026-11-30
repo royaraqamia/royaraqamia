@@ -1,6 +1,6 @@
 'use client';
 
-import { useReducer } from 'react';
+import { useReducer, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Inbox, Search, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,8 +22,9 @@ import {
   plansViewReducer,
 } from '@/frontend/ui/admin/plans/plans-view.reducer';
 import { useAdminPlans } from '@/frontend/state/plans/use-admin-plans';
+import { grantTurnTopup } from '@/frontend/api/admin/plans';
 import { formatCount, formatHijriDate } from '@/frontend/shared/format';
-import type { PlanLimit } from '@/shared/contracts/plans';
+import type { AdminUserUsage, PlanActivationMethod, PlanLimit } from '@/shared/contracts/plans';
 
 const PLAN_LABELS = { free: 'مجاني', pro: 'مدفوع' } as const;
 
@@ -35,6 +36,7 @@ function limitOf(limits: PlanLimit[], key: string, plan: 'free' | 'pro'): number
 
 export function PlansView() {
   const [state, dispatch] = useReducer(plansViewReducer, undefined, plansViewInitialState);
+  const [topupUser, setTopupUser] = useState<AdminUserUsage | null>(null);
   const { page, searchInput, search, selected } = state;
 
   const { result, loading, error, reload } = useAdminPlans({
@@ -142,6 +144,11 @@ export function PlansView() {
                   >
                     تفعيل 30 يوماً
                   </Button>
+                  {user.plan === 'pro' && (
+                    <Button variant="outline" size="sm" onClick={() => setTopupUser(user)}>
+                      حزمة 150 دوراً
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -221,7 +228,78 @@ export function PlansView() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={topupUser !== null} onOpenChange={(next) => !next && setTopupUser(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogTitle className="leading-snug!">حزمة أدوار إضافية</DialogTitle>
+          <DialogDescription className="text-pretty">
+            تُضاف 150 دوراً إلى رصيد العضو. تُستهلك الأدوار المضمونة في الخطَّة أولاً، ولا تنتهي الحزمة.
+          </DialogDescription>
+          {topupUser && (
+            <TurnTopupForm
+              user={topupUser}
+              onDone={() => {
+                setTopupUser(null);
+                toast.success('تم منح الأدوار الإضافية.');
+                void reload();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+function TurnTopupForm({ user, onDone }: { user: AdminUserUsage; onDone: () => void }) {
+  const [method, setMethod] = useState<PlanActivationMethod>('shamcash');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await grantTurnTopup({
+        userId: user.userId,
+        turns: 150,
+        amountCents: 500,
+        method,
+        note: note.trim() || undefined,
+      });
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذّر منح الأدوار الإضافية.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <label className="block text-xs font-bold text-foreground">
+        طريقة الدفع
+        <select
+          value={method}
+          onChange={(event) => setMethod(event.target.value as PlanActivationMethod)}
+          className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+        >
+          <option value="shamcash">ShamCash</option>
+          <option value="efendim">Efendim Pay</option>
+          <option value="other">أخرى</option>
+        </select>
+      </label>
+      <label className="block text-xs font-bold text-foreground">
+        ملاحظة
+        <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} />
+      </label>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <Button type="submit" disabled={busy} className="w-full">
+        {busy ? 'جاري المنح' : 'منح 150 دوراً'}
+      </Button>
+    </form>
   );
 }
 

@@ -160,7 +160,7 @@ export function createMcpConnectService({
   const checkSlot =
     assertConnectionSlot ??
     (async (userId: string) => {
-      await createPlanGate().cap(userId, OWNED_ITEMS.mcpConnectedApps, 1);
+      await createPlanGate().cap(userId, OWNED_ITEMS.mcpOutboundApps, 1);
     });
 
   /**

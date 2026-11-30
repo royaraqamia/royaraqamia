@@ -3,7 +3,11 @@ import { PlanTargetNotFoundError } from '@/backend/services/plans/usage-service'
 import { zodFieldErrors } from '@/backend/shared/zod-field-errors';
 import { withAdminUser } from '@/backend/transport/admin-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { ActivatePlanSchema, AdminPlansQuerySchema } from '@/shared/contracts/plans';
+import {
+  ActivatePlanSchema,
+  AdminPlansQuerySchema,
+  GrantTurnTopupSchema,
+} from '@/shared/contracts/plans';
 
 /**
  * The Admin Console's plans page. Reading is one paginated RPC over
@@ -58,6 +62,32 @@ export async function activateUserPlan(body: unknown): Promise<HttpResult> {
           ? jsonResult(404, { success: false, error: error.message })
           : null,
       whenFailed: { success: false, error: 'تعذّر تفعيل الاشتراك.' },
+    }
+  );
+}
+
+/** A manual $5 Top-Up Pack: turns are credited, the plan itself is unchanged. */
+export async function grantTurnTopup(body: unknown): Promise<HttpResult> {
+  return withAdminUser(
+    async () => {
+      const parsed = GrantTurnTopupSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonResult(400, {
+          success: false,
+          error: 'تحقّق من بيانات حزمة الأدوار الإضافية.',
+          fieldErrors: zodFieldErrors(parsed.error),
+        });
+      }
+
+      const topup = await createUsageService().grantTopup(parsed.data);
+      return jsonResult(200, { success: true, topup });
+    },
+    {
+      mapError: (error) =>
+        error instanceof PlanTargetNotFoundError
+          ? jsonResult(404, { success: false, error: error.message })
+          : null,
+      whenFailed: { success: false, error: 'تعذّر منح الأدوار الإضافية.' },
     }
   );
 }

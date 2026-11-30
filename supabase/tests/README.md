@@ -122,18 +122,24 @@ test here.
   `/account/plan` for every account when the switch lost `mcp_connected_apps`.
 - An Admin's owned-item caps read as the unlimited placeholder and `get_usage_counters` reports
   `unlimited`.
-- `chat_agent_allowance` answers an Admin as `pro` with the Pro cap, a live Pro activation as
-  `pro`, and a Free member as `free` with the free day's ten turns (#1456).
+- `chat_agent_allowance` answers an Admin as `pro` with the 300-turn cap, a live Pro activation as
+  `pro`, and a Free member as `free` against thirty turns a month (ADR 0238).
 - `record_usage` lets an Admin's assistant turn through and lets a Free member's first turn of the
   day through too, inside that allowance.
 
-`mcp_call_counter_test.sql` (#1226, ADR-0155):
+`mcp_call_counter_test.sql` (#1226, ADR-0155 as amended by ADR 0238):
 
-- `mcp.call` is seeded daily at 5 on Free and 50 on Pro, with no visitor allowance, and
-  `get_usage_counters` answers the same cap the wall enforces — one catalogue row for the composer,
-  the pricing page and `record_usage`.
-- A Free member's five calls of the day are allowed and the sixth is refused before the remote call;
-  a live Pro activation spends against 50; a visitor is refused; an Admin is let through.
+- `mcp.call` is a lifetime ledger row with no member cap and no visitor allowance; the executor's
+  five-call-per-turn ceiling is the only bound.
+- Member calls are recorded without a daily refusal, a visitor is refused, and an Admin is let
+  through.
+
+`turn_windows_and_topups_test.sql` (ADR 0238):
+
+- `chat.agent.turn` carries two windows: 5 a day and 30 a month on Free, 300 a month on Pro, and the
+  monthly window is read beside the daily one on the account card.
+- A sixth turn in a day is refused until a top-up is drawn; two operator grants stack into a
+  balance, and the turn that uses one reports it.
 
 `mcp_catalog_search_test.sql` (#1268):
 

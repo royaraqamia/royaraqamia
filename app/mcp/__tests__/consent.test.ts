@@ -213,7 +213,7 @@ describe('POST /mcp/connect/consent', () => {
     // The form's public string is what resolves the registration...
     expect(mockGetClient).toHaveBeenCalledWith(client.client_id);
     // ...and the grant it is matched against is asked to consume no new slot.
-    expect(mockCap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpConnectedApps, 0);
+    expect(mockCap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpInboundApps, 0);
     expect(res.status).toBe(302);
     expect(res.headers.get('location') ?? '').toContain('code=auth-code-123');
   });
@@ -236,7 +236,7 @@ describe('POST /mcp/connect/consent', () => {
       makeReq(makeForm(), new Headers({ origin: 'https://royaraqamia.com' }))
     )) as NextResponse & { headers: Headers; status: number };
 
-    expect(mockCap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpConnectedApps, 1);
+    expect(mockCap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpInboundApps, 1);
     expect(res.status).toBe(302);
     expect(res.headers.get('location') ?? '').toContain('error=access_denied');
     expect(mockCreateAuthorizationCode).not.toHaveBeenCalled();

@@ -86,20 +86,20 @@ select ok(
 
 select results_eq(
   $$ select plan, member_cap from public.chat_agent_allowance('00000000-0000-0000-0000-00000000dd02'::uuid) $$,
-  $$ values ('pro'::text, 40) $$,
+  $$ values ('pro'::text, 300) $$,
   'an Admin is answered as Pro with the Pro allowance, so the assistant is not locked behind an upgrade'
 );
 
 select results_eq(
   $$ select plan, member_cap from public.chat_agent_allowance('00000000-0000-0000-0000-00000000dd03'::uuid) $$,
-  $$ values ('pro'::text, 40) $$,
+  $$ values ('pro'::text, 300) $$,
   'a live Pro activation still reads as Pro'
 );
 
 select results_eq(
   $$ select plan, member_cap from public.chat_agent_allowance('00000000-0000-0000-0000-00000000dd01'::uuid) $$,
-  $$ values ('free'::text, 10) $$,
-  'a Free member reads as Free, with the free day''s ten turns (#1456)'
+  $$ values ('free'::text, 30) $$,
+  'a Free member reads as Free, against thirty turns a month'
 );
 
 -- ---------------------------------------------------------------------------

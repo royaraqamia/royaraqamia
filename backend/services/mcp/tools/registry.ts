@@ -1,6 +1,7 @@
 ﻿import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { createPlanGate } from '@/backend/config/plans';
 import { OWNED_ITEMS, type OwnedItemKey } from '@/shared/contracts/plans';
+import { CHAT_APP_CALLS_PER_TURN, CHAT_APP_CALLS_SPENT } from '@/shared/contracts/chat';
 import type { McpUserContext } from '../session';
 import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from '../constants';
 import { mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
@@ -74,6 +75,34 @@ function meteredWrites(server: McpServer, ctx: McpUserContext): McpServer {
 }
 
 /**
+ * The inbound half of the per-turn app-call ceiling (ADR 0238). A fresh server
+ * is built for each HTTP request, so this is one request's budget: the sixth
+ * tool call in a batched inbound request is refused with the same sentence the
+ * assistant's outbound executor uses. One-call requests never notice it.
+ */
+function callCeiling(server: McpServer): McpServer {
+  const register = server.registerTool.bind(server) as RegisterTool;
+  let calls = 0;
+
+  return new Proxy(server, {
+    get(target, property, receiver) {
+      if (property !== 'registerTool') return Reflect.get(target, property, receiver);
+
+      return (name: string, config: unknown, handler: ToolHandler) => {
+        const countedHandler = async (...args: unknown[]): Promise<unknown> => {
+          calls += 1;
+          if (calls > CHAT_APP_CALLS_PER_TURN) {
+            return toolErrorResponse(new Error(CHAT_APP_CALLS_SPENT));
+          }
+          return handler(...args);
+        };
+        return register(name, config, countedHandler);
+      };
+    },
+  }) as unknown as McpServer;
+}
+
+/**
  * Tool registry for the public royaraqamia MCP server.
  *
  * A fresh McpServer is created per request (stateless transport), so tools are
@@ -82,10 +111,12 @@ function meteredWrites(server: McpServer, ctx: McpUserContext): McpServer {
  * scopes with the `requireScope` guard in each product module.
  */
 export function createMcpServer(ctx: McpUserContext): McpServer {
-  const server = new McpServer({
-    name: MCP_SERVER_NAME,
-    version: MCP_SERVER_VERSION,
-  });
+  const server = callCeiling(
+    new McpServer({
+      name: MCP_SERVER_NAME,
+      version: MCP_SERVER_VERSION,
+    })
+  );
 
   const writes = meteredWrites(server, ctx);
 

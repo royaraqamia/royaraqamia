@@ -4060,6 +4060,10 @@ export type Database = {
           key: string;
           label_ar: string;
           pro_cap: number;
+          secondary_free_cap: number | null;
+          secondary_pro_cap: number | null;
+          secondary_visitor_cap: number | null;
+          secondary_window: string | null;
           sort_order: number;
           updated_at: string;
           visitor_cap: number;
@@ -4070,6 +4074,10 @@ export type Database = {
           key: string;
           label_ar: string;
           pro_cap: number;
+          secondary_free_cap?: number | null;
+          secondary_pro_cap?: number | null;
+          secondary_visitor_cap?: number | null;
+          secondary_window?: string | null;
           sort_order?: number;
           updated_at?: string;
           visitor_cap: number;
@@ -4080,12 +4088,60 @@ export type Database = {
           key?: string;
           label_ar?: string;
           pro_cap?: number;
+          secondary_free_cap?: number | null;
+          secondary_pro_cap?: number | null;
+          secondary_visitor_cap?: number | null;
+          secondary_window?: string | null;
           sort_order?: number;
           updated_at?: string;
           visitor_cap?: number;
           window?: string;
         };
         Relationships: [];
+      };
+      plan_turn_topups: {
+        Row: {
+          amount_cents: number;
+          consumed: number;
+          created_at: string;
+          id: string;
+          method: string;
+          note: string | null;
+          provider_event_id: string | null;
+          turns: number;
+          user_id: string;
+        };
+        Insert: {
+          amount_cents: number;
+          consumed?: number;
+          created_at?: string;
+          id?: string;
+          method: string;
+          note?: string | null;
+          provider_event_id?: string | null;
+          turns: number;
+          user_id: string;
+        };
+        Update: {
+          amount_cents?: number;
+          consumed?: number;
+          created_at?: string;
+          id?: string;
+          method?: string;
+          note?: string | null;
+          provider_event_id?: string | null;
+          turns?: number;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'plan_turn_topups_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       usage_events: {
         Row: {
@@ -4095,6 +4151,7 @@ export type Database = {
           dedupe_key: string | null;
           id: string;
           ip_hash: string | null;
+          topup: boolean;
           user_id: string | null;
           visitor_key: string | null;
         };
@@ -4105,6 +4162,7 @@ export type Database = {
           dedupe_key?: string | null;
           id?: string;
           ip_hash?: string | null;
+          topup?: boolean;
           user_id?: string | null;
           visitor_key?: string | null;
         };
@@ -4115,6 +4173,7 @@ export type Database = {
           dedupe_key?: string | null;
           id?: string;
           ip_hash?: string | null;
+          topup?: boolean;
           user_id?: string | null;
           visitor_key?: string | null;
         };
@@ -4898,6 +4957,29 @@ export type Database = {
       recompute_admin_flags: {
         Args: { p_emails: string[] };
         Returns: undefined;
+      };
+      grant_turn_topup: {
+        Args: {
+          p_amount_cents: number;
+          p_method: string;
+          p_note?: string | null;
+          p_provider_event_id?: string | null;
+          p_turns: number;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
+      consume_turn_topup: {
+        Args: { p_user_id: string };
+        Returns: boolean;
+      };
+      restore_turn_topup: {
+        Args: { p_user_id: string };
+        Returns: boolean;
+      };
+      turn_topup_balance: {
+        Args: { p_user_id: string };
+        Returns: number;
       };
       record_usage: {
         Args: {

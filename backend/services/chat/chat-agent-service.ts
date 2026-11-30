@@ -84,6 +84,7 @@ import {
   CHAT_AGENT_MAX_ROUNDS,
   CHAT_AGENT_TOKEN_BUDGET,
   CHAT_AGENT_TURN_TIMEOUT_MS,
+  CHAT_APP_CALLS_PER_TURN,
   CHAT_APP_CALLS_SPENT,
   allowanceSpentSentence,
   chatAttachmentIsAudio,
@@ -98,7 +99,7 @@ import {
   type ChatAttachmentInput,
   type ChatMessage,
 } from '@/shared/contracts/chat';
-import { USAGE_COUNTERS, type PlanId, type UsageState } from '@/shared/contracts/plans';
+import { type PlanId, type UsageState } from '@/shared/contracts/plans';
 import { isScreenContextBlind, type ScreenContextInput } from '@/shared/contracts/screen-context';
 import { CHAT_AGENT_TOOLS, chatAgentToolIsAdmin } from '@/shared/contracts/chat-agent-actions';
 import {
@@ -233,31 +234,12 @@ export const SYSTEM_PROMPT = [
 const ROUNDS_EXHAUSTED = 'لم أستطع إكمال ما طلبته الآن. أعد صياغة الطلب أو أكمل ما تريده بنفسك.';
 
 /**
- * How many remote calls one turn may make (ADR-0155, decision 9's budget).
- *
- * A stranger's server is bounded by the same number as our own loop: three is
- * enough to read what a question needs and short enough that a looping server
- * cannot spend a member's allowance on its own. A turn that hits it answers with
- * what it has, exactly like the round limit.
+ * What the model is told when the turn's remote budget is spent. The number is
+ * the shared `CHAT_APP_CALLS_PER_TURN`, so the public pricing page cannot promise
+ * a different ceiling from the one the executor enforces. There is no daily
+ * member allowance any more — `mcp.call` is a ledger row, not a gate.
  */
-const APP_CALLS_PER_TURN = 3;
-
-/**
- * And how many of those one server may take (#1226).
- *
- * The day's allowance is five calls on Free, so a turn's total of three would
- * let one chatty app spend most of it before the member asked anything else.
- * Two from one connection leaves the third call for another app, which is what
- * "one server cannot consume the allowance on its own" means in one number.
- */
-const APP_CALLS_PER_CONNECTION = 2;
-
-/** What the model is told when the turn's remote budget is spent. */
 const APP_BUDGET_SPENT = 'تجاوزنا عدد استدعاءات التطبيقات في هذه الرسالة. أجب بما لديك.';
-
-/** What it is told when one app took its share of that budget. */
-const APP_CONNECTION_BUDGET_SPENT =
-  'تجاوز هذا التطبيق حصّته من الاستدعاءات في هذه الرسالة. أجب بما لديك.';
 
 /** The last thing the member said, which is what the app router scores against. */
 function lastUserWords(messages: AiChatWireMessage[]): string {
@@ -561,26 +543,16 @@ export class ChatAgentService {
   }
 
   /**
-   * The day's app calls, read from the catalogue like every other allowance
-   * (ADR-0093) — never counted in the composer.
-   *
-   * A counter that cannot be read, an Admin (whose counters read as cap 0) and a
-   * deployment before the migration all answer zero, and a cap of zero is what
-   * tells the composer not to draw the meter at all. `connected` is the same
-   * read's answer: a member with no app has no allowance worth a line.
+   * App calls are now bounded per turn, not per day. There is nothing to draw
+   * before a turn starts, so the composer hides the meter: the refusal at the
+   * fifth call names the bound instead. `connected` still tells the composer
+   * whether the app line belongs on the toolbar at all.
    */
   private async appMeter(userId: string): Promise<ChatAgentAppMeter> {
-    const [state, connected] = await Promise.all([
-      this.deps.usageState(userId).catch((error: unknown) => {
-        logger.warn('Assistant app allowance unavailable', { error: String(error) });
-        return null;
-      }),
-      this.deps.apps ? this.deps.apps.connectedCount(userId).catch(() => 0) : Promise.resolve(0),
-    ]);
-
-    const counter = state?.counters.find((entry) => entry.key === USAGE_COUNTERS.mcpCalls);
-
-    return { used: counter?.used ?? 0, cap: counter?.cap ?? 0, connected };
+    const connected = this.deps.apps
+      ? await this.deps.apps.connectedCount(userId).catch(() => 0)
+      : 0;
+    return { used: 0, cap: 0, connected };
   }
 
   /** The tool registry, unless a test pinned its own. */
@@ -1620,7 +1592,6 @@ export class ChatAgentService {
     /** The specialist whose body this turn already read (#1448). */
     let loadedSkill: string | null = specialist?.key ?? null;
     /** How many of those came from each connection (#1226). */
-    const connectionCalls = new Map<string, number>();
 
     try {
       for (;;) {
@@ -1777,19 +1748,9 @@ export class ChatAgentService {
               continue;
             }
 
-            if (appCalls >= APP_CALLS_PER_TURN) {
+            if (appCalls >= CHAT_APP_CALLS_PER_TURN) {
               messages.push(
                 toolAnswer(call.id, { status: 'limit_reached', note: APP_BUDGET_SPENT })
-              );
-              continue;
-            }
-
-            if ((connectionCalls.get(declaration.connectionId) ?? 0) >= APP_CALLS_PER_CONNECTION) {
-              messages.push(
-                toolAnswer(call.id, {
-                  status: 'limit_reached',
-                  note: APP_CONNECTION_BUDGET_SPENT,
-                })
               );
               continue;
             }
@@ -1816,10 +1777,6 @@ export class ChatAgentService {
             }
 
             appCalls += 1;
-            connectionCalls.set(
-              declaration.connectionId,
-              (connectionCalls.get(declaration.connectionId) ?? 0) + 1
-            );
 
             try {
               yield {

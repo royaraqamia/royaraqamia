@@ -18,6 +18,7 @@ data class MyUsageResponseState(
     val plan: MyUsageResponseStatePlan,
     val unlimited: Boolean,
     val expiresAt: String?,
+    val topupRemaining: Long,
     val counters: List<MyUsageResponseStateCountersItem>,
 )
 
@@ -35,12 +36,14 @@ data class MyUsageResponseStateCountersItem(
     val cap: Long,
     val used: Long,
     val remaining: Long,
+    val topup: Boolean,
 )
 
 @Serializable
 enum class MyUsageResponseStateCountersItemWindow {
     @SerialName("lifetime") LIFETIME,
     @SerialName("daily") DAILY,
+    @SerialName("monthly") MONTHLY,
 }
 
 @Serializable
@@ -56,6 +59,7 @@ data class MyPlanResponseState(
     val plan: MyPlanResponseStatePlan,
     val unlimited: Boolean,
     val expiresAt: String?,
+    val topupRemaining: Long,
     val counters: List<MyPlanResponseStateCountersItem>,
 )
 
@@ -73,12 +77,14 @@ data class MyPlanResponseStateCountersItem(
     val cap: Long,
     val used: Long,
     val remaining: Long,
+    val topup: Boolean,
 )
 
 @Serializable
 enum class MyPlanResponseStateCountersItemWindow {
     @SerialName("lifetime") LIFETIME,
     @SerialName("daily") DAILY,
+    @SerialName("monthly") MONTHLY,
 }
 
 @Serializable
