@@ -178,3 +178,22 @@ database was accepting edits of any age.
   would make those costs permanent, so it is not the choice here.
 - **Nothing else changes.** Unread stays a watermark, staff still cannot read a
   live thread, and a tombstone still cannot be undone.
+
+## Amendment (2026-11-30) — a deleted line vanishes from the thread
+
+Decision 5 still holds: a message is tombstoned, never hard-deleted. What changes
+is what a tombstone looks like to a reader. The row remains for Realtime, offline
+replay, reply ids and the frozen report snapshot, but no client draws a
+placeholder for it.
+
+- **The thread read filters tombstones.** `findMessages` asks for
+  `deleted_at is null`, and a stale tombstone in the device's local store is
+  dropped on the next repaint. The quote of a deleted message is not sent either,
+  so a reply keeps its `replyToId` but carries no visible quote.
+- **Both clients draw nothing.** The web row and the Android list remove a
+  deleted line from what they render; confirmation copy says it will not appear
+  in the conversation. The delete-for-me idea stays rejected: a deletion is
+  still for both parties, as it was before this amendment.
+- **The cost is accepted.** A reader can no longer see that something was
+  deleted, so an in-thread trace exists only in the report snapshot. This is a
+  presentation decision, not a change to retention or to who may delete.

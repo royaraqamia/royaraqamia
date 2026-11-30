@@ -114,6 +114,9 @@ fun ChatMessageList(
 ) {
     val spacing = LocalRoySpacing.current
     val type = LocalRoyTypeScale.current
+    // The server keeps a tombstone for Realtime and replay; the thread draws
+    // nothing for it, so a deleted line vanishes for both parties (ADR-0113).
+    val visible = remember(messages) { messages.filter { it.deletedAt == null } }
 
     /**
      * The line the reader was looking at when they asked for an older page, and
@@ -133,9 +136,9 @@ fun ChatMessageList(
         }
     }
 
-    LaunchedEffect(messages.firstOrNull()?.id) {
+    LaunchedEffect(visible.firstOrNull()?.id) {
         val key = anchorKey ?: return@LaunchedEffect
-        val index = messages.indexOfFirst { it.id == key }
+        val index = visible.indexOfFirst { it.id == key }
         anchorKey = null
         if (index >= 0) listState.scrollToItem(index, anchorOffset)
     }
@@ -173,13 +176,13 @@ fun ChatMessageList(
             }
         }
 
-        if (messages.isEmpty() && intro != null) {
+        if (visible.isEmpty() && intro != null) {
             item(key = "intro") { intro() }
         }
 
-        itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+        itemsIndexed(visible, key = { _, message -> message.id }) { index, message ->
             Column {
-                if (ChatText.isNewDay(messages.getOrNull(index - 1)?.createdAt, message.createdAt)) {
+                if (ChatText.isNewDay(visible.getOrNull(index - 1)?.createdAt, message.createdAt)) {
                     DaySeparator(at = message.createdAt)
                 }
                 MessageRow(
@@ -259,17 +262,6 @@ private fun MessageRow(
                     .padding(horizontal = spacing.elementGapSm, vertical = 6.dp),
         ) {
             when {
-                deleted ->
-                    Text(
-                        text = ChatThreadCopy.DELETED_MESSAGE,
-                        style = type.xs,
-                        color =
-                            if (mine) {
-                                RoyColors.primaryForeground.copy(alpha = 0.7f)
-                            } else {
-                                RoyColors.mutedForeground
-                            },
-                    )
                 editing ->
                     Column(verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2)) {
                         OutlinedTextField(

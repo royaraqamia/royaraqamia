@@ -517,25 +517,18 @@ export function useChatThread(
   }, []);
 
   /**
-   * A tombstone of a message of any age. The backend answers 403 only when the
-   * row is not the caller's or is already deleted, and that sentence is what the
-   * dialog shows — a silent no-op was the bug (#843).
+   * Removal of a message of any age; the line then disappears from the thread
+   * while the server keeps its tombstone (ADR-0113). The backend answers 403
+   * only when the row is not the caller's or is already deleted, and that
+   * sentence is what the dialog shows — a silent no-op was the bug (#843).
    */
   const remove = useCallback(async (messageId: string): Promise<string | null> => {
     try {
       const result = await deleteChatMessage(messageId);
       if (!result.success) return result.error ?? 'تعذّر حذف الرسالة';
 
-      dispatch({
-        type: 'messageTombstoned',
-        messageId,
-        deletedAt: new Date().toISOString(),
-      });
-      void storeRef.current?.patchMessage(messageId, {
-        body: null,
-        deletedAt: new Date().toISOString(),
-        attachments: [],
-      });
+      dispatch({ type: 'messageRemoved', messageId });
+      void storeRef.current?.removeMessage(messageId);
       return null;
     } catch (error) {
       return failureOf(error, 'تعذّر حذف الرسالة');

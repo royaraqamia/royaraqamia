@@ -48,7 +48,7 @@ export type ChatThreadAction =
       type: 'messagesMerged';
       messages: ChatMessage[];
     }
-  | { type: 'messageTombstoned'; messageId: string; deletedAt: string }
+  | { type: 'messageRemoved'; messageId: string }
   | { type: 'actionReplaced'; action: ChatAgentAction }
   | { type: 'errorSet'; message: string | null };
 
@@ -120,7 +120,9 @@ export function chatThreadReducer(state: ChatThreadData, action: ChatThreadActio
       );
       const kept = state.messages.filter(
         (message) =>
-          !incoming.has(message.id) && !(message.clientId && replaced.has(message.clientId))
+          !message.deletedAt &&
+          !incoming.has(message.id) &&
+          !(message.clientId && replaced.has(message.clientId))
       );
       return {
         ...state,
@@ -130,14 +132,11 @@ export function chatThreadReducer(state: ChatThreadData, action: ChatThreadActio
       };
     }
 
-    case 'messageTombstoned':
+    case 'messageRemoved':
+      // The server keeps a tombstone; the thread does not draw one (ADR-0113).
       return {
         ...state,
-        messages: state.messages.map((message) =>
-          message.id === action.messageId
-            ? { ...message, body: null, deletedAt: action.deletedAt, attachments: [] }
-            : message
-        ),
+        messages: state.messages.filter((message) => message.id !== action.messageId),
       };
 
     case 'actionReplaced':

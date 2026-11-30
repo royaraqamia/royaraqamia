@@ -349,7 +349,12 @@ export class ChatsLocalStore {
       );
   }
 
-  /** Records one message — an edit, a tombstone, or the line a send answered. */
+  /** A deleted line leaves the device too: the thread draws no tombstone. */
+  async removeMessage(id: string): Promise<void> {
+    await this.records.delete(MESSAGES_STORE, [id]);
+  }
+
+  /** Records one message — an edit or the line a send answered. */
   async patchMessage(id: string, patch: Partial<ChatMessage>): Promise<void> {
     const existing = await this.connection.run(async (db) => {
       const transaction = db.transaction(MESSAGES_STORE, 'readonly');

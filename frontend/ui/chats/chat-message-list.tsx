@@ -405,22 +405,23 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const settled = state === undefined;
   const editable = mine && !deleted && settled && canEditChatMessage(message.createdAt);
 
+  // The server keeps a tombstone for Realtime and replay; the thread draws
+  // nothing for it, so a deleted line vanishes for both parties (ADR-0113).
+  if (deleted) return null;
+
   return (
     <div
       data-chat-message={message.id}
       className={cn('flex w-full flex-col gap-1', mine ? 'items-end' : 'items-start')}
     >
-      {message.replyTo && (
+      {message.replyTo && !message.replyTo.deletedAt && message.replyTo.body ? (
         <p
           dir="auto"
           className="bidi-lines max-w-[85%] truncate rounded-lg bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground"
         >
-          {message.replyTo.deletedAt ? CHAT_THREAD_COPY.deletedReply : null}
-          {!message.replyTo.deletedAt && message.replyTo.body ? (
-            <ChatBody text={message.replyTo.body} dismissOnNavigate={dismissOnNavigate} />
-          ) : null}
+          <ChatBody text={message.replyTo.body} dismissOnNavigate={dismissOnNavigate} />
         </p>
-      )}
+      ) : null}
 
       {action ? (
         <ActionCard
@@ -440,9 +441,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               : 'rounded-bl-md bg-muted text-foreground dark:bg-muted/70'
           )}
         >
-          {deleted ? (
-            <span className="text-xs italic opacity-70">{CHAT_THREAD_COPY.deletedMessage}</span>
-          ) : editing ? (
+          {editing ? (
             <div className="space-y-2">
               {/* The same field the composer is: a message is edited with the
                   marks it was written in, not with its markdown showing
