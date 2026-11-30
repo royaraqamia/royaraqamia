@@ -89,6 +89,11 @@ export interface UsageLimit {
   freeCap: number;
   proCap: number;
   sortOrder: number;
+  /** A second window checked in the same `record_usage` call, when any. */
+  secondaryWindow?: UsageWindow | null;
+  secondaryVisitorCap?: number;
+  secondaryFreeCap?: number;
+  secondaryProCap?: number;
 }
 
 /** Where one counted action stands for one account. */
@@ -99,6 +104,8 @@ export interface UsageCounterState {
   cap: number;
   used: number;
   remaining: number;
+  /** True when the last counted action drew a purchased top-up turn. */
+  topup?: boolean;
 }
 
 /** Where one owned-item cap stands for one account. */
@@ -115,6 +122,8 @@ export interface UsageState {
   plan: PlanId;
   unlimited: boolean;
   expiresAt: string | null;
+  /** Stackable purchased turns still available after the included allowance. */
+  topupRemaining?: number;
   counters: UsageCounterState[];
 }
 
@@ -144,6 +153,22 @@ export const ActivatePlanSchema = z.object({
 });
 
 export type ActivatePlanInput = z.infer<typeof ActivatePlanSchema>;
+
+/**
+ * A manual $5 Top-Up Pack. The money is recorded off-system like a plan
+ * activation; `providerEventId` is reserved for a future payment webhook and
+ * makes a replayed notification grant nothing twice.
+ */
+export const GrantTurnTopupSchema = z.object({
+  userId: z.string().uuid('معرِّف مستخدم غير صالح'),
+  turns: z.number().int('عدد الأدوار يجب أن يكون عددًا صحيحًا').min(1).max(1000).default(150),
+  amountCents: z.number().int('المبلغ يجب أن يكون عددًا صحيحًا').min(0).max(10_000_000).default(500),
+  method: PlanActivationMethodSchema.default('other'),
+  note: z.string().trim().max(500, 'الملاحظة طويلة جدًا').optional(),
+  providerEventId: z.string().trim().max(200).optional(),
+});
+
+export type TurnTopupInput = z.infer<typeof GrantTurnTopupSchema>;
 
 export const AdminPlansQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
@@ -220,12 +245,14 @@ export const UsageCounterStatePayloadSchema = z.object({
   cap: z.number().int().nonnegative(),
   used: z.number().int().nonnegative(),
   remaining: z.number().int().nonnegative(),
+  topup: z.boolean().optional(),
 });
 
 export const UsageStatePayloadSchema = z.object({
   plan: z.enum(PLAN_IDS),
   unlimited: z.boolean(),
   expiresAt: z.string().nullable(),
+  topupRemaining: z.number().int().nonnegative().optional(),
   counters: z.array(UsageCounterStatePayloadSchema),
 });
 

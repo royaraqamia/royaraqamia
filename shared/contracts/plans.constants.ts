@@ -33,6 +33,8 @@ export const OWNED_ITEMS = {
   notes: 'notes',
   chatGroups: 'chat_groups',
   mcpConnectedApps: 'mcp_connected_apps',
+  mcpInboundApps: 'mcp_inbound_apps',
+  mcpOutboundApps: 'mcp_outbound_apps',
   memories: 'memories',
 } as const;
 
@@ -91,10 +93,17 @@ export const ASSISTANT_EVENTS = {
 
 export type AssistantEventKey = (typeof ASSISTANT_EVENTS)[keyof typeof ASSISTANT_EVENTS];
 
-/** A lifetime count never refills; a daily count resets at Damascus midnight. */
-export type UsageWindow = 'lifetime' | 'daily';
+/**
+ * A lifetime count never refills; a daily count resets at Damascus midnight;
+ * a monthly count resets on the first of the Damascus calendar month.
+ */
+export type UsageWindow = 'lifetime' | 'daily' | 'monthly';
 
-export const USAGE_WINDOWS = ['lifetime', 'daily'] as const satisfies readonly UsageWindow[];
+export const USAGE_WINDOWS = [
+  'lifetime',
+  'daily',
+  'monthly',
+] as const satisfies readonly UsageWindow[];
 
 /**
  * The caps a visitor gets, mirrored from the seeded `usage_limits` rows. A
@@ -186,6 +195,8 @@ export const VISITOR_ITEM_CAPS: Record<OwnedItemKey, number> = {
   community_tags: 0,
   community_categories: 0,
   mcp_connected_apps: 0,
+  mcp_inbound_apps: 0,
+  mcp_outbound_apps: 0,
   chat_groups: 0,
   // Memory is written by the assistant behind a settled turn: a visitor has no
   // account, no turn and no store at all.

@@ -63,6 +63,7 @@ function makeRepository(overrides: Partial<UsageRepository> = {}): UsageReposito
       expiresAt: '2026-11-21T12:00:00.000Z',
       days: 30,
     })),
+    grantTopup: vi.fn(async () => 'topup-1'),
     userExists: vi.fn(async () => true),
     listUsers: vi.fn(),
     ...overrides,

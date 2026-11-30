@@ -1998,7 +1998,7 @@ describe('the assistant turn, with a connected app', () => {
     expect(apps.nearest).toHaveBeenCalled();
   });
 
-  it('stops one app at two calls, so a single server cannot spend the turn’s whole allowance', async () => {
+  it('lets one app take more than two calls, bounded only by the turn ceiling', async () => {
     const client = scriptedClient([
       [
         toolCall('app_notion_search', { query: 'a' }, 'call-1'),
@@ -2015,16 +2015,17 @@ describe('the assistant turn, with a connected app', () => {
 
     await collect(service.executeTurn(turnRow('ابحث في Notion و Linear'), TURN_CONTEXT));
 
-    // Two from Notion, then the third is refused by the per-connection wall and
-    // Linear takes the turn's last call (#1226).
+    // There is no per-connection wall any more: the turn's five calls are the
+    // only bound, so Notion keeps its slot and Linear still gets one.
     expect(apps.call.mock.calls.map(([input]) => input.connectionId)).toEqual([
+      'conn-1',
       'conn-1',
       'conn-1',
       'conn-2',
     ]);
   });
 
-  it('stops at three remote calls in one turn', async () => {
+  it('stops at five remote calls in one turn', async () => {
     const client = scriptedClient([
       [
         toolCall('app_notion_search', { query: 'a' }, 'call-1'),
@@ -2034,6 +2035,10 @@ describe('the assistant turn, with a connected app', () => {
         toolCall('app_notion_search', { query: 'c' }, 'call-3'),
         toolCall('app_linear_search', { query: 'd' }, 'call-4'),
       ],
+      [
+        toolCall('app_notion_search', { query: 'e' }, 'call-5'),
+        toolCall('app_linear_search', { query: 'f' }, 'call-6'),
+      ],
       textStream('هذا ما وجدته.'),
     ]);
     const apps = fakeApps([appTool(), appTool({ connectionId: 'conn-2', appName: 'Linear' })]);
@@ -2041,9 +2046,9 @@ describe('the assistant turn, with a connected app', () => {
 
     await collect(service.executeTurn(turnRow('ابحث في Notion و Linear'), TURN_CONTEXT));
 
-    // Each app reaches its own two-call limit, and the fourth call is the
-    // turn's ceiling rather than either wall.
-    expect(apps.call).toHaveBeenCalledTimes(3);
+    // The sixth tool call is answered with the shared refusal sentence; five
+    // is the ceiling for the whole turn, across both connections.
+    expect(apps.call).toHaveBeenCalledTimes(5);
   });
 });
 

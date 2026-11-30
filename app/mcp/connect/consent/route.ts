@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
   const connected = await createDefaultMcpConnectedAppService().list(user.id);
   const alreadyConnected = connected.some((app) => app.clientId === client.id);
   try {
-    await createPlanGate().cap(user.id, OWNED_ITEMS.mcpConnectedApps, alreadyConnected ? 0 : 1);
+    await createPlanGate().cap(user.id, OWNED_ITEMS.mcpInboundApps, alreadyConnected ? 0 : 1);
   } catch {
     return oauthErrorRedirect(
       redirectUri,

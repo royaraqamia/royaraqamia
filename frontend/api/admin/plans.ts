@@ -5,6 +5,7 @@ import type {
   AdminUserUsagePage,
   PlanLimit,
   PlanSettings,
+  TurnTopupInput,
   UsageLimit,
 } from '@/shared/contracts/plans';
 import { request } from '@/frontend/transport/http';
@@ -31,4 +32,12 @@ export async function activatePlan(input: ActivatePlanInput): Promise<Activation
     { method: 'POST', body: JSON.stringify(input) }
   );
   return data.activation;
+}
+
+export async function grantTurnTopup(input: TurnTopupInput): Promise<{ id: string }> {
+  const data = await request<{ success: boolean; topup: { id: string } }>(
+    '/api/admin/plans/topup',
+    { method: 'POST', body: JSON.stringify(input) }
+  );
+  return data.topup;
 }

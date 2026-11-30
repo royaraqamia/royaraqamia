@@ -18,6 +18,7 @@ import {
   type PlanQuota,
   type PlanSettings,
   type PlanActivationRecord,
+  type TurnTopupInput,
   type UsageCounterKey,
   type UsageLimit,
   type UsageOutcome,
@@ -73,6 +74,8 @@ export interface UsageRepository {
   /** How many of an owned item the account currently holds (tombstones excluded). */
   countOwned(item: OwnedItemKey, userId: string): Promise<number>;
   activate(input: ActivatePlanInput & { activatedBy: string }): Promise<ActivationResult>;
+  /** Grant a stackable pack of extra turns. A repeated provider event is idempotent. */
+  grantTopup(input: TurnTopupInput): Promise<string>;
   userExists(userId: string): Promise<boolean>;
   listUsers(query: AdminPlansQuery): Promise<AdminUserUsagePage>;
 }
@@ -108,14 +111,26 @@ function toQuota(row: PlanQuotaRow): PlanQuota {
 }
 
 function toUsageLimit(row: UsageLimitRow): UsageLimit {
+  const window = row.window === 'monthly' || row.window === 'daily' ? row.window : 'lifetime';
+  const secondary =
+    row.secondary_window === 'monthly' || row.secondary_window === 'daily'
+      ? row.secondary_window
+      : row.secondary_window === 'lifetime'
+        ? 'lifetime'
+        : null;
+
   return {
     key: row.key,
     label: row.label_ar,
-    window: row.window === 'daily' ? 'daily' : 'lifetime',
+    window,
     visitorCap: row.visitor_cap,
     freeCap: row.free_cap,
     proCap: row.pro_cap,
     sortOrder: row.sort_order,
+    secondaryWindow: secondary,
+    secondaryVisitorCap: row.secondary_visitor_cap ?? undefined,
+    secondaryFreeCap: row.secondary_free_cap ?? undefined,
+    secondaryProCap: row.secondary_pro_cap ?? undefined,
   };
 }
 
@@ -203,6 +218,7 @@ export class SupabaseUsageRepository implements UsageRepository {
       plan: payload.plan,
       unlimited: payload.unlimited,
       expiresAt: payload.expiresAt,
+      topupRemaining: payload.topupRemaining,
       counters: payload.counters.map((counter) => ({
         ...counter,
         key: counter.key as UsageCounterKey,
@@ -413,6 +429,24 @@ export class SupabaseUsageRepository implements UsageRepository {
         if (leftError) throw leftError;
         return ids.length - new Set((left ?? []).map((row) => row.conversation_id)).size;
       }
+      case 'mcp_inbound_apps': {
+        const { data, error } = await this.supabase
+          .from('mcp_oauth_tokens')
+          .select('client_id')
+          .eq('user_id', userId)
+          .is('revoked_at', null)
+          .gt('expires_at', new Date().toISOString());
+        if (error) throw error;
+        return new Set((data ?? []).map((row) => row.client_id)).size;
+      }
+      case 'mcp_outbound_apps':
+        return this.headCount(
+          this.supabase
+            .from('mcp_connections')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .neq('status', 'revoked')
+        );
       case 'mcp_connected_apps': {
         // One pool for both directions (ADR-0155): the inbound half counts the
         // app rather than the token (one grant may hold an access and a refresh
@@ -463,6 +497,23 @@ export class SupabaseUsageRepository implements UsageRepository {
 
     if (error) throw error;
     return ActivationPayloadSchema.parse(data);
+  }
+
+  async grantTopup(input: TurnTopupInput): Promise<string> {
+    const { data, error } = await this.supabase.rpc('grant_turn_topup', {
+      p_user_id: input.userId,
+      p_turns: input.turns,
+      p_amount_cents: input.amountCents,
+      p_method: input.method,
+      p_note: input.note ?? null,
+      p_provider_event_id: input.providerEventId ?? null,
+    });
+
+    if (error) throw error;
+    if (typeof data !== 'string') {
+      throw new Error('The top-up grant did not return an id');
+    }
+    return data;
   }
 
   async userExists(userId: string): Promise<boolean> {

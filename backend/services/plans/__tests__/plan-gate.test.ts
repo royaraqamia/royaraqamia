@@ -42,6 +42,7 @@ function makeRepository(overrides: Partial<UsageRepository> = {}): UsageReposito
     release: vi.fn(async () => true),
     countOwned: vi.fn(async () => 0),
     activate: vi.fn(),
+    grantTopup: vi.fn(async () => 'topup-1'),
     userExists: vi.fn(async () => true),
     listUsers: vi.fn(),
     ...overrides,

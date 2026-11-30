@@ -74,14 +74,16 @@ export function standingMeters(limits: OwnedItemState[]): StandingMeter[] {
 }
 
 /**
- * The counted actions that reset daily, closest to their cap first. The body
- * names them — no key is listed here — so a cap added to `usage_limits` reaches
- * the page without a second change. Four lines are enough to say where the day
- * stands; a cap of zero is an Admin's unlimited placeholder, not a meter.
+ * The counted actions that reset, closest to their cap first. Daily and monthly
+ * windows both belong here: Free's turn allowance is enforced in both, and a
+ * member needs to see the tighter one. Four lines are enough; a cap of zero is
+ * an Admin's unlimited placeholder, not a meter.
  */
 export function dailyCounters(counters: UsageCounterState[], limit = 4): UsageCounterState[] {
   return counters
-    .filter((counter) => counter.window === 'daily' && counter.cap > 0)
+    .filter(
+      (counter) => (counter.window === 'daily' || counter.window === 'monthly') && counter.cap > 0
+    )
     .sort(
       (a, b) => b.used / b.cap - a.used / a.cap || b.used - a.used || a.key.localeCompare(b.key)
     )
@@ -246,6 +248,12 @@ function PlanBody() {
             </ul>
             <p className="text-fluid-xs text-muted-foreground">{PLAN_CARD_COPY.dailyReset}</p>
           </section>
+        )}
+
+        {(state.topupRemaining ?? 0) > 0 && (
+          <p className="text-fluid-xs text-muted-foreground">
+            {PLAN_CARD_COPY.topupLine.replace('{count}', formatCount(state.topupRemaining ?? 0))}
+          </p>
         )}
 
         {state.unlimited ? (

@@ -85,17 +85,22 @@ export const CHAT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
  * (ADR-0127). A hold shorter than a second is discarded.
  */
 export const CHAT_VOICE_NOTE_MIN_MS = 1_000;
-export const CHAT_VOICE_NOTE_MAX_MS = 5 * 60 * 1_000;
+/** Remote app calls one assistant turn may make, across both app directions. */
+export const CHAT_APP_CALLS_PER_TURN = 5;
+
+/** One Mimo input is at most a minute, on both the client and the server. */
+export const CHAT_VOICE_NOTE_MAX_MS = 60 * 1_000;
 /**
- * The clip's sample rate. 16 kHz mono is what speech needs; at 24 kHz a
- * five-minute note was 14.4 MB and the default per-file allowance (10 MiB) threw
- * it away with «حجم الملف يتجاوز...» — a full-length note could never be sent.
- * The same five minutes at 16 kHz is 9.6 MB, inside the default and still
- * readable by the transcription model.
+ * The clip's sample rate. 16 kHz mono is what speech needs; at 24 kHz the same
+ * clip is half again as large for no gain in transcription. At 16 kHz a full
+ * sixty-second note is about 1.9 MB, well inside the per-file allowance.
  */
 export const CHAT_VOICE_NOTE_SAMPLE_RATE = 16_000;
 /** What a recorded second costs in the WAV: mono, 16-bit PCM. */
 export const CHAT_VOICE_NOTE_BYTES_PER_SECOND = CHAT_VOICE_NOTE_SAMPLE_RATE * 2;
+/** The server's duration check: a byte ceiling on the same 16 kHz WAV. */
+export const CHAT_VOICE_NOTE_MAX_BYTES =
+  44 + (CHAT_VOICE_NOTE_MAX_MS / 1_000) * CHAT_VOICE_NOTE_BYTES_PER_SECOND;
 
 /**
  * The longest note the member's allowance can carry, never past the contract's
@@ -244,8 +249,8 @@ export const CHAT_TYPING_TIMEOUT_MS = 5_000;
 /**
  * A recording is a longer state than a keystroke, so it is re-announced while it
  * runs and expires after a window wider than the heartbeat. A member who locks
- * the recorder hands-free can hold it for five minutes; the microphone's own
- * ceiling is the only bound (`CHAT_VOICE_NOTE_MAX_MS`).
+ * the recorder hands-free can hold it for a minute; the contract's own ceiling
+ * is the bound (`CHAT_VOICE_NOTE_MAX_MS`).
  */
 export const CHAT_RECORDING_HEARTBEAT_MS = 4_000;
 export const CHAT_RECORDING_TIMEOUT_MS = 6_000;
@@ -480,15 +485,14 @@ export interface ChatAgentAllowance extends ChatAgentMeters {
 }
 
 /**
- * The sentence an app call answers with once the day's allowance is spent.
+ * The sentence an app call answers with once this turn's allowance is spent.
  *
  * It is shared rather than copied so the refusal a turn hands back and the line
- * the composer draws are the same words (#1226). A reset time is not named: the
- * counter's row resets at Damascus midnight like every other daily count, and a
- * turn does not read the clock again to say so.
+ * the composer draws are the same words (#1226). The bound is five calls in one
+ * turn, across inbound and outbound apps, so no clock is named.
  */
 export const CHAT_APP_CALLS_SPENT =
-  'انتهى حدّ استدعاءات التطبيقات لليوم. يعود الحد بعد منتصف الليل.';
+  'انتهى حدّ استدعاءات التطبيقات في هذه الرسالة (5 استدعاءات). أجب بما لديك.';
 
 /** The Damascus wall clock, the one place a daily reset is read as a time. */
 const ALLOWANCE_RESET_FORMAT = new Intl.DateTimeFormat('ar-u-nu-latn', {
@@ -636,16 +640,27 @@ export const CreateGroupChatSchema = z.object({
     .max(CHAT_GROUP_MEMBERS_MAX - 1, 'عدد الأعضاء يتجاوز الحد'),
 });
 
-export const ChatAttachmentInputSchema = z.object({
-  storagePath: z.string().min(1).max(400),
-  fileName: z.string().trim().min(1).max(200),
-  mimeType: z.string().trim().min(1).max(120),
-  byteSize: z
-    .number()
-    .int()
-    .positive()
-    .max(CHAT_ATTACHMENT_MAX_BYTES, 'حجم الملف يتجاوز 25 ميغابايت'),
-});
+export const ChatAttachmentInputSchema = z
+  .object({
+    storagePath: z.string().min(1).max(400),
+    fileName: z.string().trim().min(1).max(200),
+    mimeType: z.string().trim().min(1).max(120),
+    byteSize: z
+      .number()
+      .int()
+      .positive()
+      .max(CHAT_ATTACHMENT_MAX_BYTES, 'حجم الملف يتجاوز 25 ميغابايت'),
+  })
+  .superRefine((value, ctx) => {
+    // A client can be bypassed; the byte ceiling on a 16 kHz WAV is the server's
+    // sixty-second bound on a Mimo input.
+    if (chatAttachmentIsAudio(value.mimeType) && value.byteSize > CHAT_VOICE_NOTE_MAX_BYTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'الرسالة الصوتية تتجاوز 60 ثانية',
+      });
+    }
+  });
 
 /**
  * The pictures among a turn's files — the ones the model sees as image parts.
