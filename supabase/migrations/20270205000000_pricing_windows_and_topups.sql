@@ -103,7 +103,7 @@ update public.usage_limits
 -- The daily member counter is retired. The row stays so older ledgers still
 -- read, but no gate spends it: the executor bounds app calls per turn.
 update public.usage_limits
-   set window = 'lifetime',
+   set "window" = 'lifetime',
        visitor_cap = 0,
        free_cap = 2147483647,
        pro_cap = 2147483647,
