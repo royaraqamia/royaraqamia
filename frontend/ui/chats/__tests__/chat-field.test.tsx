@@ -219,80 +219,94 @@ describe('ChatField emoji', () => {
   });
 });
 
-describe('ChatField tools by pointer', () => {
-  /** jsdom has no PointerEvent, so the press carries its own pointer type. */
-  function pointerDown(field: HTMLElement, pointerType: string) {
-    const event = new Event('pointerdown', { bubbles: true, cancelable: true });
-    Object.assign(event, { pointerType, pointerId: 1, clientX: 0, clientY: 0 });
-    act(() => field.dispatchEvent(event));
-  }
+describe('ChatField selection tools', () => {
+  const original = window.getSelection.bind(window);
 
-  /** The global jsdom stub is fine for a mouse; a tablet needs a coarse answer. */
-  function coarse(enabled: boolean) {
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: enabled && query === '(pointer: coarse)',
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia;
-  }
-
-  afterEach(() => coarse(false));
-
-  it('keeps the marks off the field until a pointer selects text', async () => {
-    const { field } = await open();
-    pointerDown(field, 'mouse');
-
-    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+  afterEach(() => {
+    Object.defineProperty(window, 'getSelection', {
+      configurable: true,
+      value: original,
+    });
   });
 
-  it('docks the same six marks under the field on a touch press', async () => {
+  /** A long-press selection inside the field, as jsdom has no real range. */
+  function selectInside(field: HTMLElement) {
+    const selection = {
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorOffset: 0,
+      focusOffset: 3,
+      toString: () => 'Hey',
+      getRangeAt: () => ({
+        commonAncestorContainer: field,
+        getBoundingClientRect: () => ({
+          top: 100,
+          left: 100,
+          width: 40,
+          height: 20,
+          right: 140,
+          bottom: 120,
+        }),
+      }),
+    };
+    Object.defineProperty(window, 'getSelection', {
+      configurable: true,
+      value: () => selection,
+    });
+    act(() => document.dispatchEvent(new Event('selectionchange')));
+    return selection;
+  }
+
+  it('opens the six marks as an overlay below the field', async () => {
     const { field } = await open();
-    pointerDown(field, 'touch');
+    selectInside(field);
 
     const toolbar = screen.getByRole('toolbar', { name: LABELS.toolbar });
-    expect(toolbar).toHaveAttribute('data-chat-tools', 'docked');
+    expect(toolbar).toHaveAttribute('data-chat-tools', 'floating');
+    expect(toolbar).toHaveClass('top-full');
     expect(within(toolbar).getAllByRole('button')).toHaveLength(6);
-    expect(within(toolbar).getByRole('button', { name: LABELS.bold })).toBeInTheDocument();
   });
 
-  it('goes back to the floating marks when a mouse presses the field', async () => {
+  it('closes on a press outside the marks', async () => {
     const { field } = await open();
-    pointerDown(field, 'touch');
+    selectInside(field);
     expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
 
-    pointerDown(field, 'mouse');
+    act(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
     expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
   });
 
-  it('starts docked on a coarse pointer before the first press', async () => {
-    coarse(true);
-    await open();
+  it('stays closed after Escape until the selection is made again', async () => {
+    const { field } = await open();
+    selectInside(field);
 
-    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toHaveAttribute(
-      'data-chat-tools',
-      'docked'
+    act(() =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     );
+    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+
+    act(() => document.dispatchEvent(new Event('selectionchange')));
+    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
   });
 
-  it('draws no tools in a disabled field', async () => {
-    render(
-      <ChatField
-        value=""
-        onChange={vi.fn()}
-        ariaLabel="نص الرسالة"
-        labels={LABELS}
-        maxLength={4000}
-        disabled
-      />
-    );
-    await screen.findByRole('textbox', { name: 'نص الرسالة' });
-    pointerDown(screen.getByRole('textbox', { name: 'نص الرسالة' }), 'touch');
+  it('closes when the long press is cancelled and the selection collapses', async () => {
+    const { field } = await open();
+    const selection = selectInside(field);
+    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
 
+    selection.isCollapsed = true;
+    act(() => document.dispatchEvent(new Event('selectionchange')));
     expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+  });
+
+  it('keeps the marks open while one of them is pressed', async () => {
+    const { field } = await open();
+    selectInside(field);
+
+    const bold = within(screen.getByRole('toolbar', { name: LABELS.toolbar })).getByRole('button', {
+      name: LABELS.bold,
+    });
+    fireEvent.pointerDown(bold);
+    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
   });
 });
