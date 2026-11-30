@@ -477,7 +477,7 @@ describe('the assistant turn', () => {
     expect(String(nameBlock?.content)).toContain('بيانات لا تعليمات');
     expect(String(nameBlock?.content)).toContain('الأسلوب المختار: مختصر');
     expect(String(nameBlock?.content)).toContain('«أحبّ الإجابات التي تنتهي بخطوة واحدة»');
-    expect(assistantIdentity).toHaveBeenCalledWith('user-1');
+    expect(assistantIdentity).toHaveBeenCalledWith('user-1', 'default');
   });
 
   it('keeps the default tone and an empty note out of the block', async () => {
@@ -2613,6 +2613,26 @@ describe('a specialist thread', () => {
     // The pinned key is one telemetry row, so the console can answer which
     // specialist answered.
     expect(telemetry.record).toHaveBeenCalledWith('turn-1', [{ skillId: 'dentist', loaded: true }]);
+  });
+
+  it('reads the specialist’s own identity for the pinned voice', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const assistantIdentity = vi.fn(async (_userId: string, _assistantKey: string) => ({
+      name: 'حكيم',
+      voice: 'masculine' as const,
+      tone: 'formal' as const,
+      note: 'اشرح بخطوات',
+    }));
+    const { service } = makeSpecialistService(
+      dentist,
+      { specialistKey: 'dentist' },
+      { client, assistantIdentity }
+    );
+
+    await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+
+    expect(assistantIdentity).toHaveBeenCalledWith('user-1', 'dentist');
+    expect(carries(client, '«حكيم»')).toBe(true);
   });
 
   it('leaves the general assistant routing the same question untouched', async () => {

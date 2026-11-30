@@ -19,7 +19,19 @@ vi.mock('next/image', () => ({
 }));
 
 vi.mock('@/frontend/state/session-provider', () => ({
-  useSession: () => ({ user: { id: 'peer-1' } }),
+  useSession: () => ({
+    user: { id: 'peer-1' },
+    assistantName: null,
+    assistantVoice: 'feminine',
+    refreshAssistantIdentity: vi.fn(async () => undefined),
+  }),
+}));
+
+vi.mock('@/frontend/api/assistant-identity', () => ({
+  getAssistantIdentity: vi.fn(async () => ({ success: false })),
+  saveAssistantIdentity: vi.fn(),
+  uploadAssistantAvatar: vi.fn(),
+  removeAssistantAvatar: vi.fn(),
 }));
 
 /**

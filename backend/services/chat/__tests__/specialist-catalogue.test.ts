@@ -72,6 +72,12 @@ describe('the specialist catalogue contract', () => {
     expect(problemsOf(entry({ key: 'Dentist_One' }))).toContain('the key is not kebab-case');
   });
 
+  it('refuses the key reserved for the general assistant', () => {
+    expect(problemsOf(entry({ key: 'default' }))).toContain(
+      'the key is reserved for the general assistant'
+    );
+  });
+
   it('refuses a mark variant outside 1..12', () => {
     expect(problemsOf(entry({ markVariant: 0 }))).toContain('the mark variant is outside 1..12');
     expect(problemsOf(entry({ markVariant: 13 }))).toContain('the mark variant is outside 1..12');

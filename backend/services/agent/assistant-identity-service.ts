@@ -3,6 +3,7 @@ import type { AvatarStorageRepository } from '@/backend/repositories/users/avata
 import { AvatarValidationError, prepareAvatarFile } from '@/backend/services/users/avatar-file';
 import { AppError } from '@/backend/shared/errors';
 import {
+  ASSISTANT_KEY_DEFAULT,
   AssistantIdentityInputSchema,
   DEFAULT_ASSISTANT_IDENTITY,
   type AssistantIdentity,
@@ -15,6 +16,11 @@ import {
  * which is how every existing member sees نور unchanged on the deploy. A write
  * is validated here — the contract's rules, not the form's — so a hand-written
  * request cannot store a name the prompt must not receive.
+ *
+ * Every method takes the assistant key (ADR-0234 decision 2). Two dentist
+ * chats share the dentist's row and face, and neither may touch the general
+ * assistant's row or object. The previous row is therefore read by the same
+ * key as the write, before an uploaded object is deleted.
  *
  * The face is the second write, and it is the account avatar's write: validate
  * the file, store it under the member's own folder, point the row at it, and
@@ -36,8 +42,11 @@ const AVATAR_REMOVE_FAILED = 'تعذّر حذف الصُّورة. الرجاء �
 export class AssistantIdentityService {
   constructor(private readonly deps: AssistantIdentityServiceDeps) {}
 
-  async read(userId: string): Promise<AssistantIdentity> {
-    return (await this.deps.identities.read(userId)) ?? DEFAULT_ASSISTANT_IDENTITY;
+  async read(
+    userId: string,
+    assistantKey: string = ASSISTANT_KEY_DEFAULT
+  ): Promise<AssistantIdentity> {
+    return (await this.deps.identities.read(userId, assistantKey)) ?? DEFAULT_ASSISTANT_IDENTITY;
   }
 
   /**
@@ -46,7 +55,11 @@ export class AssistantIdentityService {
    * "the field that was absent", and the page always holds all five. The face is
    * not among them — it has its own endpoints, below.
    */
-  async save(userId: string, body: unknown): Promise<AssistantIdentity> {
+  async save(
+    userId: string,
+    body: unknown,
+    assistantKey: string = ASSISTANT_KEY_DEFAULT
+  ): Promise<AssistantIdentity> {
     const parsed = AssistantIdentityInputSchema.safeParse(body);
     if (!parsed.success) {
       throw new AppError(parsed.error.issues[0]?.message ?? INVALID_REQUEST, 400);
@@ -54,15 +67,19 @@ export class AssistantIdentityService {
 
     const at = this.clock();
     try {
-      return await this.deps.identities.upsert(userId, parsed.data, at);
+      return await this.deps.identities.upsert(userId, assistantKey, parsed.data, at);
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError(FAILED, 500);
     }
   }
 
-  /** Replace the face with an uploaded image and delete the one it replaced. */
-  async updateAvatar(userId: string, file: File): Promise<AssistantIdentity> {
+  /** Replace this key's face with an uploaded image and delete the one it replaced. */
+  async updateAvatar(
+    userId: string,
+    file: File,
+    assistantKey: string = ASSISTANT_KEY_DEFAULT
+  ): Promise<AssistantIdentity> {
     let bounded: File;
     try {
       bounded = await prepareAvatarFile(file);
@@ -71,7 +88,7 @@ export class AssistantIdentityService {
       throw new AppError(AVATAR_SAVE_FAILED, 500);
     }
 
-    const previous = await this.deps.identities.read(userId).catch(() => null);
+    const previous = await this.deps.identities.read(userId, assistantKey).catch(() => null);
 
     let avatarUrl: string;
     try {
@@ -82,7 +99,7 @@ export class AssistantIdentityService {
 
     let saved: AssistantIdentity;
     try {
-      saved = await this.deps.identities.setAvatar(userId, avatarUrl, this.clock());
+      saved = await this.deps.identities.setAvatar(userId, assistantKey, avatarUrl, this.clock());
     } catch (error) {
       await this.deps.avatars.remove(avatarUrl).catch(() => {});
       if (error instanceof AppError) throw error;
@@ -96,13 +113,16 @@ export class AssistantIdentityService {
     return saved;
   }
 
-  /** Clear the face back to the orb and delete the stored object. */
-  async removeAvatar(userId: string): Promise<AssistantIdentity> {
-    const previous = await this.deps.identities.read(userId).catch(() => null);
+  /** Clear this key's face back to the orb and delete its stored object. */
+  async removeAvatar(
+    userId: string,
+    assistantKey: string = ASSISTANT_KEY_DEFAULT
+  ): Promise<AssistantIdentity> {
+    const previous = await this.deps.identities.read(userId, assistantKey).catch(() => null);
 
     let saved: AssistantIdentity;
     try {
-      saved = await this.deps.identities.setAvatar(userId, null, this.clock());
+      saved = await this.deps.identities.setAvatar(userId, assistantKey, null, this.clock());
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError(AVATAR_REMOVE_FAILED, 500);
@@ -115,9 +135,12 @@ export class AssistantIdentityService {
     return saved;
   }
 
-  /** Back to the deployment's default: the row is deleted, not blanked. */
-  async reset(userId: string): Promise<AssistantIdentity> {
-    await this.deps.identities.reset(userId);
+  /** Back to the deployment's default: this key's row is deleted, not blanked. */
+  async reset(
+    userId: string,
+    assistantKey: string = ASSISTANT_KEY_DEFAULT
+  ): Promise<AssistantIdentity> {
+    await this.deps.identities.reset(userId, assistantKey);
     return DEFAULT_ASSISTANT_IDENTITY;
   }
 

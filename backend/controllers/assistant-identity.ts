@@ -6,18 +6,26 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import {
+  isKnownAssistantKey,
+  UNKNOWN_ASSISTANT_KEY,
+} from '@/backend/services/chat/assistant-identity-key';
 import { AvatarValidationError } from '@/backend/services/users/avatar-file';
-import type { AssistantIdentityResult } from '@/shared/contracts/assistant-identity';
+import {
+  ASSISTANT_KEY_DEFAULT,
+  type AssistantIdentityResult,
+} from '@/shared/contracts/assistant-identity';
 
 /**
  * The member's own assistant identity (ADR-0224, ADR-0228).
  *
- * Three handlers over one row — read it, replace it, reset it — and two over its
- * face. The rules — the name's alphabet and length, the voice's closed set, the
- * tone's closed set, the reservation on the site's names — are the contract's and
- * are re-run here, so a request written by hand is refused exactly as the form's
- * would be. The answer is never cached: a name is the member's, and a shared
- * cache would hand it to the next reader.
+ * Three handlers over a row — read it, replace it, reset it — and two over its
+ * face. Each names the row by its assistant key: `default` for the general
+ * assistant, a catalogue key for a specialist. The rules — the name's alphabet
+ * and length, the voice's closed set, the tone's closed set, the reservation on
+ * the site's names — are the contract's and are re-run here, so a request written
+ * by hand is refused exactly as the form's would be. The answer is never cached:
+ * a name is the member's, and a shared cache would hand it to the next reader.
  */
 
 const CROSS_ORIGIN_REFUSAL = 'طلب من أصل غير معروف.';
@@ -32,10 +40,24 @@ function identityFailure(fallback: string) {
   };
 }
 
-export async function readAssistantIdentity(): Promise<HttpResult> {
+/** A key that is neither the general assistant nor a catalogue entry is refused. */
+function unknownKey(assistantKey: string): HttpResult | null {
+  return isKnownAssistantKey(assistantKey)
+    ? null
+    : jsonResult(400, { success: false, error: UNKNOWN_ASSISTANT_KEY });
+}
+
+export async function readAssistantIdentity(
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
+): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
-      const identity = await createSupabaseAssistantIdentityService(supabase).read(userId);
+      const refused = unknownKey(assistantKey);
+      if (refused) return refused;
+      const identity = await createSupabaseAssistantIdentityService(supabase).read(
+        userId,
+        assistantKey
+      );
       const body: AssistantIdentityResult = { success: true, identity };
       return jsonResult(200, body, { headers: NO_STORE });
     },
@@ -45,15 +67,22 @@ export async function readAssistantIdentity(): Promise<HttpResult> {
 
 export async function saveAssistantIdentity(
   body: Record<string, unknown>,
-  headers: Headers
+  headers: Headers,
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
         return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
       }
+      const refused = unknownKey(assistantKey);
+      if (refused) return refused;
 
-      const identity = await createSupabaseAssistantIdentityService(supabase).save(userId, body);
+      const identity = await createSupabaseAssistantIdentityService(supabase).save(
+        userId,
+        body,
+        assistantKey
+      );
       const answer: AssistantIdentityResult = { success: true, identity };
       return jsonResult(200, answer, { headers: NO_STORE });
     },
@@ -61,14 +90,22 @@ export async function saveAssistantIdentity(
   );
 }
 
-export async function resetAssistantIdentity(headers: Headers): Promise<HttpResult> {
+export async function resetAssistantIdentity(
+  headers: Headers,
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
+): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
         return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
       }
+      const refused = unknownKey(assistantKey);
+      if (refused) return refused;
 
-      const identity = await createSupabaseAssistantIdentityService(supabase).reset(userId);
+      const identity = await createSupabaseAssistantIdentityService(supabase).reset(
+        userId,
+        assistantKey
+      );
       const answer: AssistantIdentityResult = { success: true, identity };
       return jsonResult(200, answer, { headers: NO_STORE });
     },
@@ -77,19 +114,22 @@ export async function resetAssistantIdentity(headers: Headers): Promise<HttpResu
 }
 
 /**
- * `POST /api/account/assistant/avatar`: store a face for the member's assistant
- * and answer the whole identity, so the page needs no second read (ADR-0228).
- * The bucket and the size limits are the member avatar's, not a second policy.
+ * `POST /api/account/assistant/avatars/[key]`: store this key's face and answer
+ * the whole identity, so the dialog needs no second read (ADR-0228). The bucket
+ * and the size limits are the member avatar's, not a second policy.
  */
 export async function uploadAssistantAvatar(
   formData: FormData,
-  headers: Headers
+  headers: Headers,
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
         return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
       }
+      const refused = unknownKey(assistantKey);
+      if (refused) return refused;
 
       const rateLimitResult = await checkRateLimitApi(avatarUploadRateLimitPolicy(userId));
       if (rateLimitResult) return rateLimitResult;
@@ -102,7 +142,8 @@ export async function uploadAssistantAvatar(
       try {
         const identity = await createSupabaseAssistantIdentityService(supabase).updateAvatar(
           userId,
-          file
+          file,
+          assistantKey
         );
         const answer: AssistantIdentityResult = { success: true, identity };
         return jsonResult(200, answer, { headers: NO_STORE });
@@ -117,15 +158,23 @@ export async function uploadAssistantAvatar(
   );
 }
 
-/** `DELETE /api/account/assistant/avatar`: back to the orb. */
-export async function removeAssistantAvatar(headers: Headers): Promise<HttpResult> {
+/** `DELETE /api/account/assistant/avatars/[key]`: this key's face back to the orb. */
+export async function removeAssistantAvatar(
+  headers: Headers,
+  assistantKey: string = ASSISTANT_KEY_DEFAULT
+): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
         return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
       }
+      const refused = unknownKey(assistantKey);
+      if (refused) return refused;
 
-      const identity = await createSupabaseAssistantIdentityService(supabase).removeAvatar(userId);
+      const identity = await createSupabaseAssistantIdentityService(supabase).removeAvatar(
+        userId,
+        assistantKey
+      );
       const answer: AssistantIdentityResult = { success: true, identity };
       return jsonResult(200, answer, { headers: NO_STORE });
     },

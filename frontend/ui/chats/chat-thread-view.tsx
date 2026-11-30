@@ -21,6 +21,7 @@ import {
   reportChat,
   unarchiveChat,
 } from '@/frontend/api/chats';
+import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
@@ -35,6 +36,7 @@ import {
 } from '@/frontend/ui/primitives/dropdown-menu';
 import { useKeyboardInset } from '@/frontend/ui/shared/keyboard-inset';
 import { ReportChatDialog } from './report-chat-dialog';
+import { SpecialistIdentityDialog } from './specialist-identity-dialog';
 import { AssistantMark } from './assistant-mark';
 import { ASSISTANT_HOME_COPY } from '@/frontend/ui/assistant/assistant-home-copy';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
@@ -50,6 +52,7 @@ import { CHAT_FIELD_LABELS } from './chat-field-labels';
 import { stageFiles } from './attachment-quota';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
+import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
 import {
   chatVoiceNoteMaxMs,
   type AssistantOpening,
@@ -144,7 +147,10 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     refresh,
   } = useChatThread(conversationId);
   const router = useRouter();
-  const { user } = useSession();
+  const { user, assistantName, refreshAssistantIdentity } = useSession();
+  const [identityDialogOpen, setIdentityDialogOpen] = useState(false);
+  /** A specialist's member-chosen name, shared by every thread of its type. */
+  const [specialistName, setSpecialistName] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -153,6 +159,29 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const [busy, setBusy] = useState(false);
 
   const isAssistant = thread?.kind === 'agent';
+  const assistantKey = thread?.specialistKey ?? ASSISTANT_KEY_DEFAULT;
+
+  // The header calls a specialist by the name its member chose, not the title
+  // the service wrote from the catalogue: every chat of the same type reads the
+  // same row (ADR-0234 decision 2). A failed read leaves the title standing.
+  useEffect(() => {
+    if (!isAssistant || !thread?.specialistKey) {
+      setSpecialistName(null);
+      return;
+    }
+    let alive = true;
+    void getAssistantIdentity(thread.specialistKey)
+      .then((result) => {
+        if (alive && result.success && result.identity?.customName) {
+          setSpecialistName(result.identity.customName);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isAssistant, thread?.specialistKey]);
+
   const assistant = useChatAssistant(conversationId, Boolean(isAssistant), () => {
     void refresh();
   });
@@ -400,6 +429,23 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onReport={() => setReporting(true)}
         onBlock={() => setConfirm({ kind: 'block' })}
         onArchive={() => void setArchived(thread.archivedAt == null)}
+        onEditIdentity={() => setIdentityDialogOpen(true)}
+        specialistName={specialistName}
+      />
+
+      <SpecialistIdentityDialog
+        open={identityDialogOpen}
+        onOpenChange={setIdentityDialogOpen}
+        assistantKey={assistantKey}
+        displayName={
+          thread.specialistKey ? (specialistName ?? thread.title) : assistantNameOr(assistantName)
+        }
+        onSaved={(identity) => {
+          if (thread.specialistKey && identity.customName) {
+            setSpecialistName(identity.customName);
+          }
+          if (!thread.specialistKey) void refreshAssistantIdentity();
+        }}
       />
 
       {(notice || error) && (
@@ -582,6 +628,8 @@ function ThreadHeader({
   onReport,
   onBlock,
   onArchive,
+  onEditIdentity,
+  specialistName,
 }: {
   thread: ChatThread;
   counterpart: ReturnType<typeof counterpartOf>;
@@ -593,6 +641,10 @@ function ThreadHeader({
   onBlock: () => void;
   /** Put the thread away, or bring it back (#2011). */
   onArchive: () => void;
+  /** Open the identity editor for this thread's assistant key. */
+  onEditIdentity: () => void;
+  /** A specialist's member-chosen name; shared by every chat of its type. */
+  specialistName?: string | null;
 }) {
   const goBack = useBackAction('/notifications?tab=chats');
   const { assistantName, assistantVoice } = useSession();
@@ -601,7 +653,9 @@ function ThreadHeader({
    * the title the service wrote once from its catalogue key (#2011), so the
    * header reads that instead of calling every assistant by the general name.
    */
-  const agentLabel = thread.specialistKey ? thread.title : assistantNameOr(assistantName);
+  const agentLabel = thread.specialistKey
+    ? (specialistName ?? thread.title)
+    : assistantNameOr(assistantName);
 
   // The header is the site's reference for these words (ADR 0212): one object,
   // read from the thread's own copy source and handed to the line it draws. The
@@ -725,6 +779,24 @@ function ThreadHeader({
           </Link>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">{heading}</div>
+        )}
+
+        {/*
+          The header is the temporary door to the identity editor until the team
+          hub lands (#2012). One action serves the general assistant and every
+          specialist; the dialog writes that key's row in one request.
+        */}
+        {thread.kind === 'agent' && (
+          <button
+            type="button"
+            onClick={onEditIdentity}
+            aria-label={
+              thread.specialistKey ? CHAT_THREAD_COPY.specialistEdit : CHAT_THREAD_COPY.identityEdit
+            }
+            className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-safe hover:bg-accent hover:text-foreground focus-ring"
+          >
+            {CHAT_THREAD_COPY.identityEdit}
+          </button>
         )}
 
         {menuItems > 0 && (

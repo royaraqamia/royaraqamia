@@ -10,8 +10,8 @@ import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport
 import { AVATAR_MAX_BYTES } from '@/shared/contracts/users';
 
 /**
- * `POST|DELETE /api/account/assistant/avatar`: the member's face for their own
- * assistant (ADR-0228).
+ * `POST|DELETE /api/account/assistant/avatar`: the general assistant's face —
+ * the `default` alias of `/api/account/assistant/avatars/[key]` (ADR-0234).
  *
  * The same multipart guard, size ceiling and bucket as `/api/me/avatar`; the
  * difference is which row the public URL is written to. Both answer `no-store`,

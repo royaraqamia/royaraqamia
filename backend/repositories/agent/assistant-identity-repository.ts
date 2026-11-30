@@ -16,21 +16,33 @@ type IdentityRow = Database['public']['Tables']['assistant_identities']['Row'];
 /**
  * The member's own assistant identity (ADR-0224, ADR-0228).
  *
- * One row per member, read and written on the caller's own client: RLS is the
- * whole boundary, because nothing here is public and the service role never
- * needs another member's name. There is no history table and no second read —
- * the row is the record, and `updated_at` is written by this repository rather
- * than a trigger so the only writer stays visible in one file.
+ * One row per member and assistant key, read and written on the caller's own
+ * client: RLS is the whole boundary, because nothing here is public and the
+ * service role never needs another member's name. The key is part of the primary
+ * key (ADR-0224 decision 1), so every statement carries it: a specialist's face
+ * is a different row from the general assistant's. There is no history table and
+ * no second read — the row is the record, and `updated_at` is written by this
+ * repository rather than a trigger so the only writer stays visible in one file.
  */
 export interface AssistantIdentityRepository {
-  read(userId: string): Promise<AssistantIdentity | null>;
-  upsert(userId: string, input: AssistantIdentityInput, at: string): Promise<AssistantIdentity>;
+  read(userId: string, assistantKey?: string): Promise<AssistantIdentity | null>;
+  upsert(
+    userId: string,
+    assistantKey: string,
+    input: AssistantIdentityInput,
+    at: string
+  ): Promise<AssistantIdentity>;
   /**
    * Point the row at an uploaded face, or clear it. Separate from `upsert` so a
    * name save — which carries no file — cannot blank a face it never read.
    */
-  setAvatar(userId: string, avatarUrl: string | null, at: string): Promise<AssistantIdentity>;
-  reset(userId: string): Promise<void>;
+  setAvatar(
+    userId: string,
+    assistantKey: string,
+    avatarUrl: string | null,
+    at: string
+  ): Promise<AssistantIdentity>;
+  reset(userId: string, assistantKey?: string): Promise<void>;
 }
 
 const TONES: readonly AssistantTone[] = ['default', 'concise', 'warm', 'formal'];
@@ -53,25 +65,25 @@ export function createSupabaseAssistantIdentityRepository(
   supabase: SupabaseClient<Database>
 ): AssistantIdentityRepository {
   return {
-    async read(userId) {
+    async read(userId, assistantKey = ASSISTANT_KEY_DEFAULT) {
       const { data, error } = await supabase
         .from('assistant_identities')
         .select('*')
         .eq('user_id', userId)
-        .eq('assistant_key', ASSISTANT_KEY_DEFAULT)
+        .eq('assistant_key', assistantKey)
         .maybeSingle();
 
       if (error) throw repositoryFailure('assistant.identity.read', error);
       return data ? toIdentity(data) : null;
     },
 
-    async upsert(userId, input, at) {
+    async upsert(userId, assistantKey, input, at) {
       const { data, error } = await supabase
         .from('assistant_identities')
         .upsert(
           {
             user_id: userId,
-            assistant_key: ASSISTANT_KEY_DEFAULT,
+            assistant_key: assistantKey,
             name: input.name,
             avatar_variant: input.avatarVariant,
             voice: input.voice,
@@ -93,13 +105,13 @@ export function createSupabaseAssistantIdentityRepository(
      * leaves the rest of the row alone; a member who uploads before ever saving
      * a name gets a row whose other fields are the table's defaults.
      */
-    async setAvatar(userId, avatarUrl, at) {
+    async setAvatar(userId, assistantKey, avatarUrl, at) {
       const { data, error } = await supabase
         .from('assistant_identities')
         .upsert(
           {
             user_id: userId,
-            assistant_key: ASSISTANT_KEY_DEFAULT,
+            assistant_key: assistantKey,
             avatar_url: avatarUrl,
             updated_at: at,
           },
@@ -112,12 +124,12 @@ export function createSupabaseAssistantIdentityRepository(
       return toIdentity(data);
     },
 
-    async reset(userId) {
+    async reset(userId, assistantKey = ASSISTANT_KEY_DEFAULT) {
       const { error } = await supabase
         .from('assistant_identities')
         .delete()
         .eq('user_id', userId)
-        .eq('assistant_key', ASSISTANT_KEY_DEFAULT);
+        .eq('assistant_key', assistantKey);
 
       if (error) throw repositoryFailure('assistant.identity.reset', error);
     },

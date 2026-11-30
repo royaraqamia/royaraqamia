@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as prettier from 'prettier';
 import { behaviourLines } from '../../shared/contracts/agent-behaviour.mjs';
+import { assistantIdentityBlock } from '../../shared/contracts/assistant-identity-block.mjs';
 import {
   ANCHORS as SHARED_ANCHORS,
   AXIS_HELP as SHARED_AXIS_HELP,
@@ -23,6 +24,24 @@ const DEFAULT_BASE = 'https://opencode.ai/inference/go/openai/v1';
 const DEFAULT_MODEL = 'deepseek-v4.1-flash';
 const DEFAULT_JUDGE = 'claude-haiku-5-5';
 const TIMEOUT_MS = 120_000;
+
+/**
+ * The system layers a model-layer case receives, in the turn's order: the
+ * standing prompt, the member's identity block, then a pinned specialist body
+ * when the case names one (ADR-0232 decision 3, ADR-0234 decision 6). Cases carry
+ * the block as data so the eval can grade the persona before the content waves
+ * author its catalogue entry (#2017).
+ */
+export function caseSystemMessages(testCase, system) {
+  const messages = [{ role: 'system', content: system }];
+  if (testCase.identity) {
+    messages.push({ role: 'system', content: assistantIdentityBlock(testCase.identity) });
+  }
+  if (testCase.specialistBlock) {
+    messages.push({ role: 'system', content: testCase.specialistBlock });
+  }
+  return messages;
+}
 
 export function arg(name, fallback = '') {
   const at = process.argv.indexOf(`--${name}`);
