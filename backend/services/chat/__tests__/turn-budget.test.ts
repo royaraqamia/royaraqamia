@@ -25,6 +25,10 @@ import {
 } from '@/shared/contracts/chat';
 import type { ScreenContext } from '@/shared/contracts/screen-context';
 import { WEB_SEARCH_TOKEN_RESERVE } from '@/shared/contracts/web-search';
+import {
+  SPECIALIST_BODY_CHARS_MAX,
+  specialistPromptBlock,
+} from '@/backend/services/chat/specialist-catalogue';
 import fixture from './fixtures/turn-cost.json';
 
 /**
@@ -170,6 +174,38 @@ describe('the history the smaller window holds', () => {
     expect(after).toHaveLength(before.length - fixture.expected.longThreadDropped);
     expect(after.at(-1)?.content).toBe(longThread().at(-1)?.body);
     expect(summaryBlock(summary)).toContain('ميزانية الشهر');
+  });
+});
+
+describe('the pinned specialist body', () => {
+  const body = fixture.specialist.body.repeat(fixture.specialist.repeat);
+  const block = specialistPromptBlock({
+    nameAr: fixture.specialist.nameAr,
+    scope: fixture.specialist.scope as 'acts' | 'advises',
+    body,
+  });
+
+  it('is a body at or under the ceiling, measured not asserted', () => {
+    expect(body.length).toBeGreaterThan(0);
+    expect(body.length).toBeLessThanOrEqual(SPECIALIST_BODY_CHARS_MAX);
+  });
+
+  it('is paid for out of the same window as every other layer', () => {
+    const layers = [
+      ...turnContextMessages(identity, screen, recalled, summary, skills),
+      { role: 'system' as const, content: block },
+    ];
+    const pinned = approximateTokens(block);
+
+    // A ceiling-sized body costs about a thousand tokens, and the history is
+    // the remainder of the one budget — never an addition on top of it.
+    expect(pinned).toBeLessThanOrEqual(1_100);
+    expect(historyTokenBudget(layers)).toBe(
+      historyTokenBudget([...turnContextMessages(identity, screen, recalled, summary, skills)]) -
+        pinned
+    );
+    expect(historyTokenBudget(layers)).toBeGreaterThan(4_000);
+    expect(contextTokenCount(layers) + historyTokenBudget(layers)).toBe(CHAT_AGENT_TOKEN_BUDGET);
   });
 });
 
