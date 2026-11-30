@@ -13,6 +13,7 @@ import { formatVoiceDuration, VOICE_COPY } from './voice-copy';
 import { ChatAttachButton, ChatStagedFiles } from './chat-attach-control';
 import { ChatField, type ChatFieldHandle, type ChatFieldLabels } from './chat-field';
 import { EmojiTray } from './emoji-tray';
+import { ToolsTray } from './tools-tray';
 
 /** How far a pressed pointer travels before the release counts as a cancel. */
 const CANCEL_DISTANCE_PX = 64;
@@ -114,6 +115,14 @@ export function ChatComposer({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const closeEmoji = useCallback((focusField: boolean) => {
     setEmojiOpen(false);
+    if (focusField) fieldRef.current?.focus();
+  }, []);
+  // The marks are docked here, as the emoji tray is; the field only reports the
+  // selection that asks for them (ADR-0238).
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const closeTools = useCallback((focusField: boolean) => {
+    fieldRef.current?.dismissTools();
+    setToolsOpen(false);
     if (focusField) fieldRef.current?.focus();
   }, []);
   const [locked, setLocked] = useState(false);
@@ -382,6 +391,7 @@ export function ChatComposer({
                   maxLength={CHAT_BODY_MAX}
                   emojiOpen={emojiOpen}
                   onEmojiOpenChange={setEmojiOpen}
+                  onToolsOpenChange={setToolsOpen}
                   className="w-full min-h-11 resize-none rounded-xl border border-border/70 bg-background py-2 pl-10 pr-3 text-base leading-[26px] text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
                 />
                 <ChatAttachButton
@@ -434,6 +444,13 @@ export function ChatComposer({
             </>
           )}
         </div>
+
+        <ToolsTray
+          open={toolsOpen && !disabled}
+          labels={fieldLabels}
+          field={fieldRef}
+          onClose={closeTools}
+        />
 
         {fieldLabels.emoji ? (
           <EmojiTray

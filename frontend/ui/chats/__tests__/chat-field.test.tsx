@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 
@@ -257,56 +257,58 @@ describe('ChatField selection tools', () => {
     return selection;
   }
 
-  it('opens the six marks as an overlay below the field', async () => {
-    const { field } = await open();
-    selectInside(field);
-
-    const toolbar = screen.getByRole('toolbar', { name: LABELS.toolbar });
-    expect(toolbar).toHaveAttribute('data-chat-tools', 'floating');
-    expect(toolbar).toHaveClass('top-full');
-    expect(within(toolbar).getAllByRole('button')).toHaveLength(6);
-  });
-
-  it('closes on a press outside the marks', async () => {
-    const { field } = await open();
-    selectInside(field);
-    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
-
-    act(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
-    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
-  });
-
-  it('stays closed after Escape until the selection is made again', async () => {
-    const { field } = await open();
-    selectInside(field);
-
-    act(() =>
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  async function renderField(onToolsOpenChange = vi.fn()) {
+    render(
+      <ChatField
+        value=""
+        onChange={vi.fn()}
+        ariaLabel="نص الرسالة"
+        labels={LABELS}
+        maxLength={4000}
+        onToolsOpenChange={onToolsOpenChange}
+      />
     );
-    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+    const field = await screen.findByRole('textbox', { name: 'نص الرسالة' });
+    return { field, onToolsOpenChange };
+  }
 
-    act(() => document.dispatchEvent(new Event('selectionchange')));
+  it('asks its surface to dock the marks on a selection', async () => {
+    const { field, onToolsOpenChange } = await renderField();
+    selectInside(field);
+
+    expect(onToolsOpenChange).toHaveBeenCalledWith(true);
+    // The field itself draws no section: the surface owns what sits under it.
     expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
   });
 
-  it('closes when the long press is cancelled and the selection collapses', async () => {
-    const { field } = await open();
+  it('asks its surface to take the marks away when the selection collapses', async () => {
+    const { field, onToolsOpenChange } = await renderField();
     const selection = selectInside(field);
-    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
 
     selection.isCollapsed = true;
     act(() => document.dispatchEvent(new Event('selectionchange')));
-    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+    expect(onToolsOpenChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('keeps the marks open while one of them is pressed', async () => {
-    const { field } = await open();
+  it('does not reopen on the same selection the tray dismissed', async () => {
+    const ref = createRef<ChatFieldHandle>();
+    const onToolsOpenChange = vi.fn();
+    render(
+      <ChatField
+        ref={ref}
+        value=""
+        onChange={vi.fn()}
+        ariaLabel="نص الرسالة"
+        labels={LABELS}
+        maxLength={4000}
+        onToolsOpenChange={onToolsOpenChange}
+      />
+    );
+    const field = await screen.findByRole('textbox', { name: 'نص الرسالة' });
     selectInside(field);
 
-    const bold = within(screen.getByRole('toolbar', { name: LABELS.toolbar })).getByRole('button', {
-      name: LABELS.bold,
-    });
-    fireEvent.pointerDown(bold);
-    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
+    act(() => ref.current?.dismissTools());
+    act(() => document.dispatchEvent(new Event('selectionchange')));
+    expect(onToolsOpenChange).toHaveBeenCalledTimes(1);
   });
 });

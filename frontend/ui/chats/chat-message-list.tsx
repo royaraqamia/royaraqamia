@@ -11,7 +11,8 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { ActionCard, type ActionCardLabels } from './chat-agent-action-card';
 import { AttachmentChip } from './attachment-chip';
 import { ChatBody } from './chat-body';
-import { ChatField } from './chat-field';
+import { ChatField, type ChatFieldHandle } from './chat-field';
+import { ToolsTray } from './tools-tray';
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHAT_FIELD_LABELS } from './chat-field-labels';
@@ -399,6 +400,12 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.body ?? '');
+  const fieldRef = useRef<ChatFieldHandle>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const closeTools = () => {
+    fieldRef.current?.dismissTools();
+    setToolsOpen(false);
+  };
 
   const deleted = message.deletedAt !== null;
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
@@ -448,13 +455,21 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                   marks it was written in, not with its markdown showing
                   (ADR-0193). */}
               <ChatField
+                ref={fieldRef}
                 compact
                 value={draft}
                 onChange={setDraft}
                 ariaLabel={CHAT_THREAD_COPY.editLabel}
                 labels={CHAT_FIELD_LABELS}
                 maxLength={CHAT_BODY_MAX}
+                onToolsOpenChange={setToolsOpen}
                 className="w-full rounded-lg bg-background/90 px-2 py-1 text-foreground"
+              />
+              <ToolsTray
+                open={toolsOpen}
+                labels={CHAT_FIELD_LABELS}
+                field={fieldRef}
+                onClose={closeTools}
               />
               <div className="flex justify-end gap-2">
                 <button
