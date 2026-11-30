@@ -1,7 +1,7 @@
 import type { Session, User } from '@supabase/supabase-js';
 import type { MeResponse } from '@/shared/contracts/users';
 import type { AssistantIdentity, AssistantVoice } from '@/shared/contracts/assistant-identity';
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The session, the profile it resolves, and the assistant's identity (ADR-0229).

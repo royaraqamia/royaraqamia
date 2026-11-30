@@ -1,5 +1,5 @@
 import type { DateCalendarRepository } from '@/backend/repositories/users/date-calendar-repository';
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The account's calendar choice. A member with no row reads the shipped

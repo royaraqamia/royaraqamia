@@ -6,7 +6,7 @@ import {
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { isAdmin } from '@/backend/shared/admin-validator';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The calling user's display name, avatar and Admin status, for the header menu.

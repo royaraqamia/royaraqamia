@@ -1,4 +1,4 @@
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The one way a calendar day or an instant becomes text, on every surface.

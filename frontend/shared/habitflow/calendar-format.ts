@@ -1,7 +1,6 @@
 import type { HabitLog } from '@/shared/contracts/habitflow';
 import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
-import { formatDisplayDate } from '@/frontend/shared/format';
-import { isoToHijri, toHijriParts } from '@/frontend/shared/hijri';
+import { formatCalendarDate } from '@/shared/date-display';
 
 /**
  * Formats a date string (YYYY-MM-DD) into full localized Arabic text, in the
@@ -11,7 +10,7 @@ export function formatArabicDate(dateStr: string): string {
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
     if (!y || !m || !d) return dateStr;
-    return formatDisplayDate(dateStr, { weekday: 'long' });
+    return formatCalendarDate(dateStr, activeDateCalendar(), { weekday: 'long' });
   } catch {
     return dateStr;
   }
@@ -22,13 +21,18 @@ export function formatArabicDate(dateStr: string): string {
  * `YYYY-MM-DD` is a Gregorian day, so Hijri readers need the converted day.
  */
 export function extractDayNumber(dateStr: string): number {
-  const hijri = activeDateCalendar() === 'hijri';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    return hijri ? isoToHijri(dateStr).day : Number(dateStr.slice(-2));
-  }
-  const fallback = new Date(dateStr);
-  if (Number.isNaN(fallback.getTime())) return 1;
-  return hijri ? toHijriParts(fallback).day : fallback.getDate();
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : new Date(dateStr);
+  if (typeof parsed !== 'string' && Number.isNaN(parsed.getTime())) return 1;
+  // The formatted day is already in the member's calendar; reading it back as a
+  // number keeps the grid from carrying a second converter into this route.
+  const day = Number(
+    formatCalendarDate(parsed, activeDateCalendar(), {
+      day: 'numeric',
+      month: undefined,
+      year: undefined,
+    })
+  );
+  return Number.isFinite(day) && day > 0 ? day : 1;
 }
 
 /**

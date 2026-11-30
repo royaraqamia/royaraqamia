@@ -72,7 +72,7 @@ export function HijriCalendar({
   const rangeEnd = fromIso && toIso && fromIso > toIso ? fromIso : toIso || '';
 
   return (
-    <div className="w-fit select-none px-2 pt-2 sm:p-3">
+    <div className="w-fit select-none max-sm:px-2 max-sm:pt-2 sm:p-3">
       <div className="flex items-center justify-between gap-3 border-b border-border/50 px-1 pb-2">
         <button
           type="button"

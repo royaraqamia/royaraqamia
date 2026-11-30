@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { damascusDateKey } from '@/shared/time';
 import { formatCalendarDate } from '@/shared/date-display';
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 import { toLatinDigits } from './text';
 
 /**

@@ -1,6 +1,22 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { DatePicker, DateRangePicker } from '@/frontend/ui/primitives/date-picker';
+
+/**
+ * The grids load when the popover opens in the app. The test resolves them
+ * synchronously so the grid's own behaviour, not the chunk boundary, is what
+ * these cases hold.
+ */
+vi.mock('next/dynamic', async () => {
+  const [{ Calendar }, { HijriCalendar }] = await Promise.all([
+    import('@/frontend/ui/primitives/calendar'),
+    import('@/frontend/ui/primitives/hijri-date-picker'),
+  ]);
+  return {
+    default: (loader: () => Promise<unknown>) =>
+      String(loader).includes('hijri-date-picker') ? HijriCalendar : Calendar,
+  };
+});
 import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { formatCalendarDate } from '@/shared/date-display';
 import { hijriToIso } from '@/frontend/shared/hijri';

@@ -1,4 +1,4 @@
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The calendar the browser is currently reading, as one client-side value.
@@ -14,22 +14,17 @@ import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/dat
  * what a guest sees.
  */
 let active: DateCalendar = DEFAULT_DATE_CALENDAR;
-const listeners = new Set<() => void>();
 
 export function activeDateCalendar(): DateCalendar {
   return active;
 }
 
-/** For `useSyncExternalStore`: a change repaints every surface that shows a date. */
-export function subscribeDateCalendar(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
+/**
+ * Set by the session provider. A component that must repaint the moment the
+ * choice changes reads `useSession().dateCalendar`, which is the same value in
+ * React's own subscription; this module is for the formatters those components
+ * call.
+ */
 export function setActiveDateCalendar(value: DateCalendar): void {
-  if (active === value) return;
   active = value;
-  for (const listener of listeners) listener();
 }

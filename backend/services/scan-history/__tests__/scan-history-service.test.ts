@@ -5,7 +5,7 @@ import type {
   ScanHistoryRow,
 } from '@/backend/repositories/scan-history/scan-history-repository';
 import { ScanHistoryService } from '@/backend/services/scan-history/scan-history-service';
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The service is the seam that turns a row into what both clients draw (#1430).

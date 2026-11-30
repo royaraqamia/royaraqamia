@@ -9,7 +9,7 @@ import {
 } from '@/backend/shared/domain/conversation-summary';
 import type { PlanId } from '@/shared/contracts/plans';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The first context layer of a turn: who the member is (ADR-0182, decision 1).

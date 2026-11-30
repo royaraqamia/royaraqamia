@@ -22,7 +22,7 @@ import {
   type AgentConsoleGrant,
   type AgentConsoleSnapshot,
 } from '@/shared/contracts/agent-console';
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 import { dateDisplayLocale } from '@/shared/date-display';
 
 /** Arabic words with Latin digits, in the calendar the operator is reading. */

@@ -9,7 +9,7 @@ import {
   type ScanHistoryRecord,
 } from '@/shared/contracts/scan-history';
 import { formatCalendarDate } from '@/shared/date-display';
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 
 /**
  * The scan history's rules, above the table (#1430, ADR-0205).

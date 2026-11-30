@@ -19,7 +19,7 @@ import { parseISO } from 'date-fns';
 import { SPENDTRACK_EXPENSES_COPY } from './spendtrack-expenses-copy';
 
 import type { Category, ExpenseWithCategory } from '@/shared/contracts/spendtrack';
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { dateDisplayLocale, dateDisplayOptions } from '@/shared/date-display';
 import { formatMoney } from '@/shared/currency';

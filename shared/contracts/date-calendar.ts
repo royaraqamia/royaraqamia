@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { DATE_CALENDARS, type DateCalendar } from '@/shared/date-calendar';
+
 /**
  * The one calendar a member reads on every surface, web and app.
  *
@@ -7,12 +9,14 @@ import { z } from 'zod';
  * `gregorian` is the Gregorian calendar, both with Latin digits and Arabic
  * month names. A guest and a brand-new account read `hijri`, which is what
  * the product showed before the switch existed.
+ *
+ * The values live in `shared/date-calendar.ts` so a client that only needs the
+ * type or the default does not pull this validator into its bundle.
  */
-export const DateCalendarSchema = z.enum(['hijri', 'gregorian']);
+export const DateCalendarSchema = z.enum(DATE_CALENDARS);
 
-export type DateCalendar = z.infer<typeof DateCalendarSchema>;
-
-export const DEFAULT_DATE_CALENDAR: DateCalendar = 'hijri';
+export type { DateCalendar };
+export { DATE_CALENDARS, DEFAULT_DATE_CALENDAR } from '@/shared/date-calendar';
 
 export const DateCalendarPatchSchema = z.object({
   dateCalendar: DateCalendarSchema,

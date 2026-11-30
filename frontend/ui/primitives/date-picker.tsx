@@ -1,6 +1,7 @@
 'use client';
 
 import { forwardRef, useState, type ComponentProps, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import type { DateRange, Matcher } from 'react-day-picker';
 import { CalendarDays, CalendarRange, X } from 'lucide-react';
 import { cn } from '@/frontend/shared/cn';
@@ -8,8 +9,24 @@ import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { formatDisplayDate } from '@/frontend/shared/format';
 import { Popover, PopoverContent, PopoverTrigger } from '@/frontend/ui/primitives/popover';
 import { Button } from '@/frontend/ui/primitives/button';
-import { Calendar } from '@/frontend/ui/primitives/calendar';
-import { HijriCalendar } from '@/frontend/ui/primitives/hijri-date-picker';
+
+/**
+ * The two grids load when the popover opens, not with the page.
+ *
+ * The calendar choice means a form carries both readings, but a route that
+ * merely draws a trigger must not pay for either. The trigger label needs the
+ * formatter alone; react-day-picker and the Hijri grid are only in the chunk a
+ * member actually opens (the shipped-weight budget enforces that).
+ */
+const HijriCalendar = dynamic(
+  () => import('@/frontend/ui/primitives/hijri-date-picker').then((module) => module.HijriCalendar),
+  { ssr: false }
+);
+
+const Calendar = dynamic(
+  () => import('@/frontend/ui/primitives/calendar').then((module) => module.Calendar),
+  { ssr: false }
+);
 
 function toIsoDate(date?: Date | null): string {
   if (!date) return '';

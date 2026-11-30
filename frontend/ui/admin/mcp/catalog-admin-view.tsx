@@ -39,7 +39,7 @@ import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { Textarea } from '@/frontend/ui/primitives/textarea';
 import { cn } from '@/frontend/shared/cn';
 import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 import { dateDisplayLocale } from '@/shared/date-display';
 import {
   MCP_CATALOG_ADMIN_COPY as COPY,

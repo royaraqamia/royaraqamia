@@ -21,7 +21,7 @@
 
 import { DAMASCUS_TIME_ZONE } from '@/shared/time';
 import { formatCalendarDate } from '@/shared/date-display';
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/contracts/date-calendar';
+import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 
 export const EMBEDDING_GENERATION = {
   /** Where the vectors live. A new width is a new table, not the same one reindexed. */

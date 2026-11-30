@@ -3,7 +3,7 @@ import type {
   AgentMemoryKind,
   AgentMemoryScope,
 } from '@/shared/contracts/agent-memory';
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { DAMASCUS_TIME_ZONE } from '@/shared/time';
 import { dateDisplayLocale, dateDisplayOptions } from '@/shared/date-display';

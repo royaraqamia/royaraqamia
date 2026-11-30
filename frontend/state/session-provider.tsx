@@ -28,7 +28,7 @@ import {
   ASSISTANT_DEFAULT_NAME,
   type AssistantVoice,
 } from '@/shared/contracts/assistant-identity-constants';
-import type { DateCalendar } from '@/shared/contracts/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 import type { Session, User } from '@supabase/supabase-js';
 
 // Auth machinery is loaded lazily so the auth wrapper module stays out of the
