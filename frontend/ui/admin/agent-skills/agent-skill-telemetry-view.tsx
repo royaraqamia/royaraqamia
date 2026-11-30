@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Sparkles } from 'lucide-react';
 
@@ -67,6 +68,13 @@ export function AgentSkillTelemetryView() {
         <p className="text-xs text-muted-foreground">
           المتخصصون مرتبون بحسب عدد الأجوبة التي حملته، من الأكثر إلى الأقل.
         </p>
+
+        <Link
+          href="/admin/agent/console"
+          className="text-xs font-bold text-primary underline underline-offset-4"
+        >
+          لوحة الوكيل
+        </Link>
 
         <Button
           type="button"
