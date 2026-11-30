@@ -293,6 +293,14 @@ export const CONTRACTS = [
     file: 'AgentMemoryContracts.kt',
     schemas: ['AgentMemoryListResultSchema', 'AgentMemoryActionResultSchema'],
   },
+  // The audit trail (#1439, ADR-0180 consequences): one projection for the
+  // home page and the app. The app opens the page today, but decoding the same
+  // body is what lets it draw the list later without a second contract.
+  {
+    module: 'shared/contracts/agent-action-audit',
+    file: 'AgentActionAuditContracts.kt',
+    schemas: ['AgentActionAuditListResultSchema', 'AgentActionAuditRowSchema'],
+  },
   {
     // The Scanner's history (#1430, ADR-0205): the list the screen draws, the
     // summary a scan writes, and the clear. The write carries no payload, so the

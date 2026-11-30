@@ -25,6 +25,7 @@ import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
+import { AssistantAuditView } from '@/frontend/ui/assistant/audit-view';
 import { AssistantGrantsView } from '@/frontend/ui/assistant/grants-view';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
@@ -373,6 +374,8 @@ export function AssistantHomeView() {
       </ProfileHeader>
 
       <AssistantGrantsView />
+
+      <AssistantAuditView />
 
       <nav aria-label={COPY.sectionsAria} className="flex flex-col gap-2.5">
         <HomeRow
