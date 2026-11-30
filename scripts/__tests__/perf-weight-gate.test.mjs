@@ -1,0 +1,54 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/** Issue #2071: the pull-request gate reads the build; the origin is audited. */
+const read = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
+
+describe('the live weight gate is a scheduled audit', () => {
+  const quality = read('.github/workflows/code-quality.yml');
+  const audit = read('.github/workflows/perf-weight-audit.yml');
+  const budget = JSON.parse(read('perf/budget.json'));
+
+  it('leaves perf:check as the weight gate on pull requests', () => {
+    expect(quality).toContain('run: npm run perf:check');
+    expect(quality).not.toContain('npm run perf:weight');
+    expect(quality).not.toContain('Surface weight budget');
+  });
+
+  it('runs the live measurement on a schedule, never on a pull request', () => {
+    expect(audit).toMatch(/^\s*- cron: '41 4 \* \* \*'$/m);
+    expect(audit).toContain('workflow_dispatch:');
+    expect(audit).not.toContain('pull_request:');
+    expect(audit).toContain('issues: write');
+    expect(audit).toContain('node scripts/perf-baseline.mjs --live --json');
+    expect(audit).toContain('node scripts/perf-weight-drift.mjs');
+  });
+
+  it('records the number and reconciles one drift issue', () => {
+    expect(audit).toContain('--output "$RUNNER_TEMP/live-weight-summary.json"');
+    expect(audit).toContain('--markdown "$RUNNER_TEMP/live-weight-summary.md"');
+    expect(audit).toContain('retention-days: 90');
+    expect(audit).toContain('$GITHUB_STEP_SUMMARY');
+    expect(audit).toContain('github.paginate(github.rest.issues.listForRepo');
+    expect(audit).toContain("const LABEL = 'opencode:alert'");
+    expect(audit).toContain('github.rest.issues.create({');
+    expect(audit).toContain('github.rest.issues.createLabel(');
+    expect(audit).toContain("state: 'closed'");
+    expect(audit).toContain('SUMMARY_PATH');
+  });
+
+  it('keeps the dynamic assistant ceiling in the audit only', () => {
+    expect(budget.note).toContain('live ceiling');
+    expect(budget.measure).not.toContain('/assistant');
+    expect(budget.routes['/assistant'].jsGzipKb).toBe(268);
+    expect(read('app/assistant/page.tsx')).toContain("export const dynamic = 'force-dynamic'");
+  });
+
+  it('records the decision in an ADR', () => {
+    const adr = read('docs/adr/0240-the-live-weight-check-is-an-audit-not-a-gate.md');
+    expect(adr).toContain('## Decision');
+    expect(adr).toContain('perf-weight-audit.yml');
+    expect(adr).toContain('no longer fails on deployed weight');
+  });
+});

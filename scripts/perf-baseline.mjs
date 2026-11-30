@@ -706,6 +706,12 @@ function signedKb(bytes) {
   return `${sign}${(Math.abs(bytes) / KB).toFixed(1)} KB`;
 }
 
+/** In --json mode stdout is one document; human notes belong on stderr. */
+function note(message, jsonMode) {
+  if (jsonMode) console.error(message);
+  else console.log(message);
+}
+
 export function formatReport(results, baselineByRoute, shell = null) {
   const lines = [];
   for (const { route, summary } of results) {
@@ -868,13 +874,13 @@ async function runLive(args, budget) {
         errors: [],
       };
   if (errors.length > 0) {
-    for (const error of errors) console.log(`  ${error}`);
+    for (const error of errors) note(`  ${error}`, args.json);
     throw new Error(
       `${errors.length} surface route(s) cannot be priced — add weightSamples to ${args.surfacesPath}`
     );
   }
 
-  console.log(`Live document weight from ${args.origin} (${routes.length} route(s))`);
+  note(`Live document weight from ${args.origin} (${routes.length} route(s))`, args.json);
   const cache = new Map();
   const results = [];
   const failures = [];
@@ -936,8 +942,9 @@ async function runLive(args, budget) {
   );
   let failed = failures.length > 0;
   if (missing.length > 0) {
-    console.log(
-      `\nCoverage check failed: ${missing.length} route(s) in ${args.surfacesPath} were not priced: ${missing.join(', ')}`
+    note(
+      `\nCoverage check failed: ${missing.length} route(s) in ${args.surfacesPath} were not priced: ${missing.join(', ')}`,
+      args.json
     );
     failed = true;
   }
@@ -947,11 +954,12 @@ async function runLive(args, budget) {
 
   if (failed) {
     if (args.check) {
-      console.log('\nWeight check failed.');
+      note('\nWeight check failed.', args.json);
       process.exitCode = 1;
     } else {
-      console.log(
-        '\nWeight budget exceeded. Run with --check to fail the gate, or update perf/budget.json.'
+      note(
+        '\nWeight budget exceeded. This is an audit, not a merge gate; see docs/performance.md.',
+        args.json
       );
     }
   }

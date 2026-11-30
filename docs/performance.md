@@ -46,8 +46,8 @@ npm run build                  # perf tooling reads .next, so build first
 npm run perf:baseline          # report the current numbers + budget status
 npm run perf:check             # same, but exit 1 on a budget breach (used in CI)
 npm run perf:baseline:update   # re-record perf/baseline.json after an intended change
-npm run perf:weight            # price every surface from the live origin, exit 1 on a breach
-npm run perf:weight:report     # same, but report only
+npm run perf:weight            # live drill: exit 1 on a breach (not a merge gate)
+npm run perf:weight:report     # same, but report only (the daily audit uses this)
 npm run perf:runtime           # price scripts fetched after load in Chromium, report only
 npm run perf:runtime -- --check # same, but exit 1 above perf/runtime-weight.json
 npm run perf:runtime -- --update # re-record the measured values, keeping the ceilings
@@ -567,7 +567,7 @@ prerendered routes. A document rendered per request — `/notifications`,
 `/community`, `/u/<handle>`, `/mcp/apps`, `/chats/new` — has no such file and
 was invisible to the gate while still shipping bytes to users (#1662).
 
-`npm run perf:weight` closes that hole. It derives the concrete path list from
+`npm run perf:weight:report` closes that hole. It derives the concrete path list from
 `perf/surfaces.json`: every declared route is measured, and a dynamic segment
 (`[username]`, `[surah]`, `[code]`) resolves through `weightSamples` in that same
 file. A sample is normally one concrete path, but it can be a list: the surah
@@ -586,14 +586,24 @@ Coverage is part of the check, not an afterthought: a route in the matrix that
 does not appear in the output fails the command just as an uncovered `page.tsx`
 fails `check:surfaces`. A route whose anonymous response redirects is priced
 against the final document and the redirect is printed beside its verdict — the
-bytes are real, but the ceiling has to describe what was served. The gate reads
+bytes are real, but the ceiling has to describe what was served. The audit reads
 the deployed origin, so a reduction in a pull request is reflected only after
-that branch is deployed; use the static gate to prove a build-local win.
+that branch is deployed; use `perf:check` to prove a build-local win.
 
-The ceilings for routes the live gate found over the 260 KB default were raised
-in the pull request that added the gate, each with its 2026-11-22 measurement in
-`perf/budget.json`, per the ratchet policy above. Lower them as those surfaces
-are trimmed rather than treating the new number as a target.
+The origin is shared by every branch, so this measurement is a scheduled audit
+and not a merge gate (#2071, ADR 0240). `.github/workflows/perf-weight-audit.yml`
+runs `npm run perf:weight:report -- --json` at 04:41 UTC daily, prices each
+document through `scripts/perf-weight-drift.mjs` with the same `checkBudget`
+the static gate uses, writes the table to the run summary and keeps the raw
+report as a 90-day artifact. A route outside its ceiling opens - or updates -
+one `opencode:alert` issue; a later clean run closes it. `npm run perf:weight`
+keeps the `--check` form for a deliberate local drill, but no required check
+runs it.
+
+The ceilings for routes the live audit found over the 260 KB default were
+recorded with their 2026-11-22 measurements in `perf/budget.json`. A later
+hand-raise that chased a live snapshot was reverted: do not move a ceiling to
+silence a daily observation, lower it as the surface is trimmed.
 
 ## Post-paint script weight
 
@@ -698,13 +708,15 @@ records both columns and holds each surface to the heavier one.
 ## CI
 
 The `Code Quality` workflow runs `npm run build` and then `npm run perf:check`
-for the prerendered routes. It also runs `npm run perf:weight` against the
-public origin, so a budget breach on a per-request surface fails the same
-pipeline (and therefore blocks a release, which gates on Code Quality). The
-Chromium step after it runs `npm run perf:runtime -- --check` over the same
-surface list, so a chunk fetched after load fails that pipeline too. To raise
-a ceiling, change `perf/budget.json` or `perf/runtime-weight.json` in the same
-PR and paste the measurement that justifies it there.
+for the prerendered routes; that artifact-based check is the deterministic
+weight gate a pull request has to pass. Live document weight moved to the daily
+`Live Weight Audit` workflow (#2071, ADR 0240), where origin drift files an
+issue instead of failing unrelated work. The Chromium step still runs
+`npm run perf:runtime -- --check` over the same surface list, so a chunk
+fetched after load fails that pipeline too; it also reads the origin and is a
+separate follow-up for the same drift problem. To move a ceiling, change
+`perf/budget.json` or `perf/runtime-weight.json` in the same PR and paste the
+build-artifact measurement that justifies it there.
 
 ## Rendering policy
 

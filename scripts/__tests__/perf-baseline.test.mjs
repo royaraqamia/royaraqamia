@@ -970,6 +970,18 @@ describe('perf-baseline CLI --live', () => {
     expect(result.stdout).toContain('jsGzipKb');
   });
 
+  it('keeps --json parseable when a route is over budget', async () => {
+    const { origin } = await makeLiveServer();
+    const { root } = makeFixture();
+    writeFileSync(join(root, 'budget.json'), '{"default":{"jsGzipKb":0.01}}');
+    const result = await runCliAsync(
+      ['--live', '--origin', origin, '--routes', '/account', '--budget', 'budget.json', '--json'],
+      root
+    );
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).routes[0].route).toBe('/account');
+  });
+
   it('fails before fetching when a matrix route has no weight sample', async () => {
     const { root } = makeFixture();
     mkdirSync(join(root, 'perf'), { recursive: true });
