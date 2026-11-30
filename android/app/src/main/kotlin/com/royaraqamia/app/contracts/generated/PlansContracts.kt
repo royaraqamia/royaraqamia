@@ -18,7 +18,7 @@ data class MyUsageResponseState(
     val plan: MyUsageResponseStatePlan,
     val unlimited: Boolean,
     val expiresAt: String?,
-    val topupRemaining: Long,
+    val topupRemaining: Long? = null,
     val counters: List<MyUsageResponseStateCountersItem>,
 )
 
@@ -36,7 +36,7 @@ data class MyUsageResponseStateCountersItem(
     val cap: Long,
     val used: Long,
     val remaining: Long,
-    val topup: Boolean,
+    val topup: Boolean? = null,
 )
 
 @Serializable
@@ -59,7 +59,7 @@ data class MyPlanResponseState(
     val plan: MyPlanResponseStatePlan,
     val unlimited: Boolean,
     val expiresAt: String?,
-    val topupRemaining: Long,
+    val topupRemaining: Long? = null,
     val counters: List<MyPlanResponseStateCountersItem>,
 )
 
@@ -77,7 +77,7 @@ data class MyPlanResponseStateCountersItem(
     val cap: Long,
     val used: Long,
     val remaining: Long,
-    val topup: Boolean,
+    val topup: Boolean? = null,
 )
 
 @Serializable

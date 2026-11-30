@@ -207,6 +207,9 @@
       "anon": ["SELECT"],
       "authenticated": ["SELECT"]
     },
+    "plan_turn_topups": {
+      "authenticated": ["SELECT"]
+    },
     "post_categories": {
       "anon": ["SELECT"],
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]

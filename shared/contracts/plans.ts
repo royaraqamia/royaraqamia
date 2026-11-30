@@ -245,14 +245,14 @@ export const UsageCounterStatePayloadSchema = z.object({
   cap: z.number().int().nonnegative(),
   used: z.number().int().nonnegative(),
   remaining: z.number().int().nonnegative(),
-  topup: z.boolean().default(false),
+  topup: z.boolean().optional(),
 });
 
 export const UsageStatePayloadSchema = z.object({
   plan: z.enum(PLAN_IDS),
   unlimited: z.boolean(),
   expiresAt: z.string().nullable(),
-  topupRemaining: z.number().int().nonnegative().default(0),
+  topupRemaining: z.number().int().nonnegative().optional(),
   counters: z.array(UsageCounterStatePayloadSchema),
 });
 
