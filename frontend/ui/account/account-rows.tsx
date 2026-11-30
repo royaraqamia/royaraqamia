@@ -21,6 +21,7 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { PushNotificationToggle } from '@/frontend/ui/shared/push-notification-toggle';
 import { SignInPromptDialog } from '@/frontend/ui/shared/sign-in-prompt-dialog';
 import { AccountRow } from './account-row';
+import { AppearanceToggle } from './appearance-toggle';
 import { rowClasses } from './row-classes';
 import { ACCOUNT_ROWS_COPY } from './account-rows-copy';
 import { assistantNameIn } from '@/frontend/ui/assistant/assistant-name';
@@ -65,6 +66,8 @@ export function AccountRows({ onSignOut, children }: AccountRowsProps) {
             the component draws this page's gated row instead of a switch whose
             only reachable answer is "انتهت جلستك". */}
         <PushNotificationToggle onRequireAuth={() => setPromptHref('/account')} />
+
+        <AppearanceToggle />
 
         <AccountRow
           href="/account/submissions"

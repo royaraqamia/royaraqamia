@@ -2,13 +2,13 @@
    Toasts — «رؤيَة رقَميَّة» Design Restyle (Sonner override)
    Sonner injects its own stylesheet at runtime (after Next CSS),
    so every override below raises specificity by scoping under
-   [data-sonner-theme='dark'] and re-uses the design tokens from
+   [data-sonner-theme] and re-uses the design tokens from
    app/global.css (--card, --border, --success, --warning,
    --info, --destructive, --radius-*, --shadow-elevated).
    ============================================================ */
 
 /* ---- Theme palettes (drive sonner's internal vars) ---- */
-html [data-sonner-toaster][data-sonner-theme='dark'] {
+html [data-sonner-toaster][data-sonner-theme] {
   --normal-bg: hsl(var(--card) / 0.92);
   --normal-bg-hover: hsl(var(--card) / 0.97);
   --normal-border: hsl(var(--border) / 0.6);
@@ -34,7 +34,7 @@ html [data-sonner-toaster][data-sonner-theme='dark'] {
 }
 
 /* Glass card shell */
-html [data-sonner-toaster][data-sonner-theme='dark'] [data-sonner-toast][data-styled='true'] {
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] {
   background: hsl(var(--card) / 0.92);
   border: 1px solid hsl(var(--border) / 0.6);
   border-radius: var(--radius-xl);
@@ -50,39 +50,36 @@ html [data-sonner-toaster][data-sonner-theme='dark'] [data-sonner-toast][data-st
 
 /* Accent strip per type (start = right in RTL) */
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='success'][data-styled='true'] {
   border-inline-start: 3px solid hsl(var(--success));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='info'][data-styled='true'] {
   border-inline-start: 3px solid hsl(var(--info));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='warning'][data-styled='true'] {
   border-inline-start: 3px solid hsl(var(--warning));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='error'][data-styled='true'] {
   border-inline-start: 3px solid hsl(var(--destructive));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='default'][data-styled='true'],
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='loading'][data-styled='true'] {
   border-inline-start: 3px solid hsl(var(--primary));
 }
 
 /* Icon chip */
-html
-  [data-sonner-toaster][data-sonner-theme='dark']
-  [data-sonner-toast][data-styled='true']
-  [data-icon] {
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-icon] {
   width: 24px;
   height: 24px;
   margin: 0;
@@ -93,7 +90,7 @@ html
   flex-shrink: 0;
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-icon]
   svg {
@@ -101,39 +98,39 @@ html
   height: 15px;
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='success'][data-styled='true']
   [data-icon] {
   background: hsl(var(--success) / 0.14);
   color: hsl(var(--success));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='info'][data-styled='true']
   [data-icon] {
   background: hsl(var(--info) / 0.14);
   color: hsl(var(--info));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='warning'][data-styled='true']
   [data-icon] {
   background: hsl(var(--warning) / 0.14);
   color: hsl(var(--warning));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='error'][data-styled='true']
   [data-icon] {
   background: hsl(var(--destructive) / 0.14);
   color: hsl(var(--destructive));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='default'][data-styled='true']
   [data-icon],
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='loading'][data-styled='true']
   [data-icon] {
   background: hsl(var(--primary) / 0.14);
@@ -142,17 +139,14 @@ html
 
 /* Loading spinner bars */
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-type='loading'][data-styled='true']
   .sonner-loading-bar {
   background: hsl(var(--primary));
 }
 
 /* Typography */
-html
-  [data-sonner-toaster][data-sonner-theme='dark']
-  [data-sonner-toast][data-styled='true']
-  [data-title] {
+html [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-title] {
   font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 700;
@@ -161,7 +155,7 @@ html
   color: hsl(var(--foreground));
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-description] {
   font-family: var(--font-sans);
@@ -172,7 +166,7 @@ html
 
 /* Close button (circular, mirrors confirm-dialog) */
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button] {
   background: hsl(var(--card));
@@ -185,7 +179,7 @@ html
     color var(--duration-fast) var(--ease-smooth);
 }
 html
-  [data-sonner-toaster][data-sonner-theme='dark']
+  [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button]:hover {
   background: hsl(var(--muted));

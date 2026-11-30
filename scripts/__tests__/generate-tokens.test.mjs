@@ -98,8 +98,12 @@ const BEFORE = `
 
 /** `--name: value;` pairs from a stylesheet fragment. */
 function declarations(block) {
+  // A full stylesheet has a dark `:root` and a light `:root[data-theme]`. These
+  // assertions are about the root palette, so read only the first block.
+  const root = block.match(/:root\s*\{([\s\S]*?)\n  \}/);
+  const source = root ? root[1] : block;
   return new Map(
-    [...block.matchAll(/^\s*(--[a-z0-9-]+):\s*(.+);$/gm)].map((match) => [match[1], match[2]])
+    [...source.matchAll(/^\s*(--[a-z0-9-]+):\s*(.+);$/gm)].map((match) => [match[1], match[2]])
   );
 }
 
@@ -124,8 +128,8 @@ describe('the filled-control pair', () => {
 
   it('fails the generator with the pair and its ratio when a pair is too light', () => {
     const lighter = { ...tokens, color: { ...tokens.color, selected: '256 70% 67%' } };
-    expect(() => assertFillContrast(lighter)).toThrow(
-      /fill pair selected\/selected-foreground is 3\.73:1, below 4\.5:1/
+    expect(() => assertFillContrast(lighter.color, lighter.fillPairs)).toThrow(
+      /dark fill pair selected\/selected-foreground is 3\.73:1, below 4\.5:1/
     );
   });
 
@@ -300,6 +304,41 @@ describe('renderCss', () => {
     for (const name of emitted.keys()) {
       expect(ownedProperties(tokens), name).toContain(name);
     }
+  });
+
+  it('emits the light palette under data-theme, not as a second root', () => {
+    const light = css.match(/:root\[data-theme='light'\] \{([\s\S]*?)\n  \}/);
+    expect(light).not.toBeNull();
+    const values = declarations(light[1]);
+    expect(values.get('--background')).toBe(tokens.colorLight.background);
+    expect(values.get('--primary')).toBe(tokens.colorLight.primary);
+    const changed = Object.entries(tokens.colorLight).filter(
+      ([name, value]) => tokens.color[name] !== value
+    );
+    expect(values.size).toBe(changed.length);
+  });
+
+  it('keeps the Kotlin theme on the dark palette', () => {
+    expect(renderKotlin(tokens)).toContain(
+      `const val background: Long = ${hslToArgb(tokens.color.background)}`
+    );
+    expect(renderKotlin(tokens)).not.toContain(hslToArgb(tokens.colorLight.background));
+  });
+});
+
+describe('the light palette', () => {
+  it('clears AA on every declared light fill pair', () => {
+    expect(() =>
+      assertFillContrast(tokens.colorLight, tokens.lightFillPairs, 'light')
+    ).not.toThrow();
+  });
+
+  it('fails generation when a light pair loses contrast', () => {
+    const lighter = {
+      ...tokens,
+      colorLight: { ...tokens.colorLight, placeholder: '0 0% 80%' },
+    };
+    expect(() => validate(lighter)).toThrow(/light fill pair background\/placeholder/);
   });
 });
 

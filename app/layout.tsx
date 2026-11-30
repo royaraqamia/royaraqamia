@@ -28,6 +28,7 @@ import { WebVitalsReporter } from '@/frontend/ui/WebVitalsReporter';
 import { ScrollbarReveal } from '@/frontend/ui/ScrollbarReveal';
 import { AssistantLauncher } from '@/frontend/ui/assistant/assistant-launcher';
 import { LastSeenHeartbeat } from '@/frontend/ui/presence/last-seen-heartbeat';
+import { APPEARANCE_BOOTSTRAP, APPEARANCE_THEME_COLOR } from '@/frontend/state/appearance';
 
 const designTokensCss = (() => {
   try {
@@ -141,16 +142,17 @@ export const viewport = {
   // its footer stays below the keyboard, and Chrome pans the focused field up —
   // which is what slid the note/post composer's bottom bar over its text.
   interactiveWidget: 'resizes-content',
-  themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
-    { media: '(prefers-color-scheme: light)', color: '#0f172a' },
-  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir={DIRECTION} className={`dark ${ibmPlexSansArabic.variable}`}>
+    <html lang="ar" dir={DIRECTION} className={ibmPlexSansArabic.variable} suppressHydrationWarning>
       <head>
+        {/* Paint the stored appearance before the body exists (ADR-0239). The
+            class and attribute are both written here: `dark:` variants key off
+            the class, the generated light palette keys off the attribute. */}
+        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP }} />
+        <meta name="theme-color" content={APPEARANCE_THEME_COLOR.dark} />
         {/* The digits face is in the body stack on every route, so it is the
             only Aref file worth preloading. Its own 2.4 KB subset means the
             58.6 KB Arabic heading face arrives only where a heading draws it. */}

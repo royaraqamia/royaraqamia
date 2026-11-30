@@ -46,6 +46,11 @@ site that renders dark unconditionally (`app/global.css` declares its tokens in 
 `.dark` class, and there is no light set to switch to). Nothing about this app follows the system
 theme, and the one surface that did was the one with a decision in it. Both themes are now dark.
 
+ADR-0239 gives the **site** a light palette and a control on `/account`, but
+deliberately leaves the shell's theme alone: the generated Kotlin colours still
+read the dark token set, so the app's first frame, its dialogs and its visual
+baselines keep the colour they were measured with.
+
 `AppTheme`'s `colorPrimary`/`colorPrimaryDark`/`colorAccent` also pointed at `@color/colorPrimary` and
 friends, which this repository has never defined. They resolved out of a dependency that happens to
 ship those names, which is why nothing ever failed loudly. They now name the brand.

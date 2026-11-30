@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { captureClientError } from '@/frontend/shared/sentry';
+import { APPEARANCE_BOOTSTRAP, APPEARANCE_THEME_COLOR } from '@/frontend/state/appearance';
 
 export default function GlobalError({
   error,
@@ -15,8 +16,12 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <html lang="ar" dir="rtl" className="h-full dark">
-      <body className="h-full bg-zinc-950 font-sans text-zinc-100 antialiased selection:bg-purple-500/30 selection:text-purple-200">
+    <html lang="ar" dir="rtl" className="h-full" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP }} />
+        <meta name="theme-color" content={APPEARANCE_THEME_COLOR.dark} />
+      </head>
+      <body className="h-full bg-background font-sans text-foreground antialiased selection:bg-primary/30 selection:text-foreground">
         <main className="relative flex min-h-dvh w-full items-center justify-center overflow-hidden p-4 sm:p-6 lg:p-8">
           {/* Ambient Radial Gradient Glow & Subtle Mesh Grid */}
           <div
@@ -27,22 +32,22 @@ export default function GlobalError({
           </div>
 
           {/* Elevated Glassmorphic Container Card */}
-          <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-zinc-800/80 bg-zinc-900/60 p-6 sm:p-10 text-center shadow-2xl shadow-black/80 ring-1 ring-white/10">
+          <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-border/80 bg-card/60 p-6 sm:p-10 text-center shadow-2xl shadow-black/10 ring-1 ring-border/40">
             {/* Top Edge Gradient Accent Line */}
-            <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-purple-500/50 to-transparent" />
+            <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-primary/50 to-transparent" />
 
             {/* System Status Pill Badge */}
-            <div className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full border border-rose-500/20 bg-rose-500/10 px-3.5 py-1 text-xs font-medium text-rose-300">
+            <div className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full border border-destructive/20 bg-destructive/10 px-3.5 py-1 text-xs font-medium text-destructive">
               <span className="relative flex h-2 w-2">
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-destructive" />
               </span>
               <span>خطأ غير مُتوقَّع</span>
             </div>
 
             {/* Glowing Icon Container Badge */}
-            <div className="group relative mx-auto mb-6 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-2xl border border-purple-500/30 bg-linear-to-b from-purple-500/15 via-violet-500/10 to-transparent shadow-[0_0_40px_-5px_rgba(168,85,247,0.3)] transition-safe duration-300 hover:scale-105">
+            <div className="group relative mx-auto mb-6 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-2xl border border-primary/30 bg-linear-to-b from-primary/15 via-accent-purple/10 to-transparent shadow-[0_0_40px_-5px_rgba(168,85,247,0.3)] transition-safe duration-300 hover:scale-105">
               <svg
-                className="relative h-10 w-10 sm:h-12 sm:w-12 text-purple-300 transition-transform duration-300 ease-out group-hover:scale-110"
+                className="relative h-10 w-10 sm:h-12 sm:w-12 text-primary transition-transform duration-300 ease-out group-hover:scale-110"
                 viewBox="0 0 24 24"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
@@ -62,17 +67,15 @@ export default function GlobalError({
             <h1 className="mb-3 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
               حدث خطأ غير مُتوقَّع
             </h1>
-            <p className="mx-auto mb-6 max-w-xs text-sm leading-relaxed text-zinc-400 sm:text-base">
+            <p className="mx-auto mb-6 max-w-xs text-sm leading-relaxed text-muted-foreground sm:text-base">
               عذرًا، حدث خطأ جذري في التَّطبيق. يُرجَى تحديث الصَّفحة أو إعادة المحاولة.
             </p>
 
             {/* Dynamic Error Digest Metadata Pill */}
             {error.digest && (
-              <div className="mb-6 inline-flex max-w-full items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-2 text-xs font-mono text-zinc-400 shadow-inner">
-                <span className="shrink-0 select-none text-zinc-500">رمز المعرِّف:</span>
-                <code className="truncate font-mono text-purple-300 select-all">
-                  {error.digest}
-                </code>
+              <div className="mb-6 inline-flex max-w-full items-center gap-2 rounded-xl border border-border bg-card/80 px-3.5 py-2 text-xs font-mono text-muted-foreground shadow-inner">
+                <span className="shrink-0 select-none text-muted-foreground">رمز المعرِّف:</span>
+                <code className="truncate font-mono text-primary select-all">{error.digest}</code>
               </div>
             )}
 
@@ -81,7 +84,7 @@ export default function GlobalError({
               <button
                 type="button"
                 onClick={() => reset()}
-                className="group relative inline-flex w-full sm:w-auto flex-1 items-center justify-center gap-2.5 rounded-xl bg-linear-to-r from-purple-600 via-purple-500 to-violet-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-purple-500/25 transition-safe duration-300 ease-out hover:shadow-purple-500/40 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 cursor-pointer"
+                className="group relative inline-flex w-full sm:w-auto flex-1 items-center justify-center gap-2.5 rounded-xl bg-linear-to-r from-accent-purple to-primary px-6 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition-safe duration-300 ease-out hover:shadow-primary/40 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background cursor-pointer"
               >
                 <svg
                   className="h-4 w-4 transition-transform duration-500 group-hover:rotate-180"
@@ -103,10 +106,10 @@ export default function GlobalError({
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="inline-flex w-full sm:w-auto flex-1 items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-5 py-3.5 text-sm font-medium text-zinc-300 transition-safe duration-300 ease-out hover:border-zinc-700 hover:bg-zinc-800 hover:text-white active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 cursor-pointer"
+                className="inline-flex w-full sm:w-auto flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-card/80 px-5 py-3.5 text-sm font-medium text-foreground transition-safe duration-300 ease-out hover:border-ring hover:bg-muted hover:text-foreground active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background cursor-pointer"
               >
                 <svg
-                  className="h-4 w-4 text-zinc-400"
+                  className="h-4 w-4 text-muted-foreground"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -124,7 +127,7 @@ export default function GlobalError({
             </div>
 
             {/* Secondary Support Context */}
-            <p className="mt-8 text-xs text-zinc-500">
+            <p className="mt-8 text-xs text-muted-foreground">
               إذا استمرَّت المشكلة، يُرجَى التَّواصل مع الدَّعم الفنِّي.
             </p>
           </div>
