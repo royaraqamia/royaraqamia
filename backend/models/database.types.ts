@@ -3014,6 +3014,7 @@ export type Database = {
           deleted_at: string | null;
           deleted_by: string | null;
           deleted_reason: string | null;
+          deleted_report_id: string | null;
           edited_at: string | null;
           id: string;
           post_id: string;
@@ -3025,6 +3026,7 @@ export type Database = {
           deleted_at?: string | null;
           deleted_by?: string | null;
           deleted_reason?: string | null;
+          deleted_report_id?: string | null;
           edited_at?: string | null;
           id?: string;
           post_id: string;
@@ -3036,6 +3038,7 @@ export type Database = {
           deleted_at?: string | null;
           deleted_by?: string | null;
           deleted_reason?: string | null;
+          deleted_report_id?: string | null;
           edited_at?: string | null;
           id?: string;
           post_id?: string;
@@ -4801,7 +4804,7 @@ export type Database = {
         Returns: string;
       };
       post_comment_delete: {
-        Args: { p_actor_id: string; p_comment_id: string };
+        Args: { p_actor_id: string; p_comment_id: string; p_report_id?: string | null };
         Returns: {
           comment_count: number;
           post_id: string;

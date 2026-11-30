@@ -11,6 +11,7 @@ const COLUMNS = 'id, comment_id, post_id, reporter_id, reason, snapshot, status,
 /** The Admin Console's report reads and the one status write. */
 export interface CommentReportsAdminRepository {
   list(status: CommentReportStatus | null, limit: number): Promise<Row[]>;
+  get(id: string): Promise<Row | null>;
   decide(id: string, status: 'reviewed' | 'dismissed'): Promise<Row | null>;
 }
 
@@ -29,6 +30,16 @@ export function createCommentReportsAdminRepository(
       const { data, error } = await builder;
       if (error) throw error;
       return data ?? [];
+    },
+
+    async get(id) {
+      const { data, error } = await supabase
+        .from('post_comment_reports')
+        .select(COLUMNS)
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ?? null;
     },
 
     async decide(id, status) {

@@ -99,3 +99,28 @@ pointer, never a work item.
   sentence to the member who never wrote it.
 - **A per-post cap.** Punishes popular posts without closing an abuse path; the read side is already
   bounded by the page size.
+
+## Amendment (2026-11-30) — the staff removal is implemented
+
+Decision 4 promised a removal carrying the report id and the reason, but the
+queue shipped with only `reviewed` and `dismissed`: a report had no outcome.
+The gap is closed on the same audit seam, not with a second table.
+
+- **One removal function, three actors.** `post_comment_delete` now takes an
+  optional report id. The author and the post author keep their existing paths;
+  an admin may remove only through an **open** report on that exact comment.
+  The admin check reads the email allowlist (ADR-0003) for the acting user id,
+  not the derived `users.is_admin` mirror. Removing the comment also reviews
+  the report in the same transaction, so the queue cannot show an open report
+  for a line already gone.
+- **`deleted_reason` has three values.** `null` for the writer, `post_author`
+  for the host, `staff` for an admin, and `deleted_report_id` points at the
+  report that authorised the last one. The columns stay audit-only: reads still
+  filter every tombstone out, and no author-facing history is built here. This
+  settles the open question about what to do with them — keep them as the one
+  audit seam, and do not surface them as a visible comment state.
+- **The service agrees with the database.** `postAuthor()` ignores tombstoned
+  posts, matching the RPC's `p.deleted_at is null` predicate, so a host of a
+  removed post gets a 403 instead of a silent no-op.
+- **Staff still cannot edit.** Decision 5 is untouched: an honest removal with
+  an audit reason remains the only act on a member's words.

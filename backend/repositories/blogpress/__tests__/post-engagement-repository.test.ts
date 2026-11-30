@@ -331,6 +331,24 @@ describe('deleteComment', () => {
     expect(rpc).toHaveBeenCalledWith('post_comment_delete', {
       p_comment_id: 'c1',
       p_actor_id: AUTHOR_ID,
+      p_report_id: null,
+    });
+  });
+
+  it('passes the report id when an admin removes a reported comment', async () => {
+    const rpc = vi.fn(async () => ({
+      data: [{ post_id: POST_ID, comment_count: 1 }],
+      error: null,
+    }));
+    const supabase = { rpc } as unknown as SupabaseClient<Database>;
+    const repo = createPostEngagementRepository(supabase);
+
+    await repo.deleteComment('c1', 'admin-1', 'r1');
+
+    expect(rpc).toHaveBeenCalledWith('post_comment_delete', {
+      p_comment_id: 'c1',
+      p_actor_id: 'admin-1',
+      p_report_id: 'r1',
     });
   });
 });
@@ -359,7 +377,8 @@ describe('reportComment', () => {
 describe('postAuthor', () => {
   it('reads the post owner for the host-removal check', async () => {
     const maybeSingle = vi.fn(async () => ({ data: { author_id: AUTHOR_ID }, error: null }));
-    const eq = vi.fn(() => ({ maybeSingle }));
+    const is = vi.fn(() => ({ maybeSingle }));
+    const eq = vi.fn(() => ({ is }));
     const supabase = {
       from: vi.fn(() => ({ select: () => ({ eq }) })),
     } as unknown as SupabaseClient<Database>;
@@ -367,6 +386,7 @@ describe('postAuthor', () => {
 
     await expect(repo.postAuthor(POST_ID)).resolves.toBe(AUTHOR_ID);
     expect(eq).toHaveBeenCalledWith('id', POST_ID);
+    expect(is).toHaveBeenCalledWith('deleted_at', null);
   });
 });
 

@@ -2006,7 +2006,7 @@ const tools: ChatAgentTool[] = [
     product: 'community',
     capabilityName: 'delete_comment',
     tier: 1,
-    description: 'حذف تعليق كتبه العضو بنفسه.',
+    description: 'حذف تعليق كتبه العضو بنفسه أو تعليق على منشوره.',
     schema: DeleteCommentArgs,
     async run(args, context) {
       const input = DeleteCommentArgs.parse(args);

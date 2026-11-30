@@ -43,6 +43,28 @@ export async function listCommentReports(query: { status?: string | null }): Pro
   );
 }
 
+/** The one staff action on a report (ADR-0217 decision 4): remove the comment. */
+export async function removeCommentReport(id: string): Promise<HttpResult> {
+  return withAdminUser(
+    async (identity) => {
+      const report = await createDefaultCommentReportsAdminService().remove(id, identity.userId);
+      if (!report) {
+        return jsonResult(
+          404,
+          { success: false, error: 'الإبلاغ غير موجود أو تمت مراجعته.' },
+          { headers: NO_STORE }
+        );
+      }
+      return jsonResult(
+        200,
+        { success: true, report } satisfies { success: true; report: CommentReportRow },
+        { headers: NO_STORE }
+      );
+    },
+    { mapError: (error) => fail(error, 'Failed to remove a reported comment') }
+  );
+}
+
 export async function decideCommentReport(id: string, body: unknown): Promise<HttpResult> {
   return withAdminUser(
     async () => {

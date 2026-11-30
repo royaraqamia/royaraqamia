@@ -28,6 +28,15 @@ export async function getAdminCommentReports(
   return result.reports;
 }
 
+/** Removes the reported comment and returns the now-reviewed report. */
+export async function removeAdminCommentReport(id: string): Promise<CommentReportRow> {
+  const result = await request<{ success: boolean; report: CommentReportRow }>(
+    `/api/admin/comment-reports/${encodeURIComponent(id)}/remove`,
+    { method: 'POST' }
+  );
+  return result.report;
+}
+
 /** Records `reviewed` or `dismissed` and returns the row. */
 export async function decideAdminCommentReport(
   id: string,
