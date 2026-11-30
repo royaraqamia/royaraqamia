@@ -1833,6 +1833,19 @@ body {
   );
 }
 
+/* A phone composer runs under the fixed assistant orb. While a field holds the
+   focus the orb sits on its words, so it steps aside until the field is blurred.
+   The watch reads the body rather than a particular surface: a comment in the
+   page needs it as much as a field in a dialog, and neither has to publish the
+   keyboard for it to work (ADR-0238). */
+@media (max-width: 1023px) {
+  body:has(input:focus, textarea:focus, [contenteditable='true']:focus) [data-assistant-launcher] {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+  }
+}
+
 /* ========================================
    BOTTOM TAB BAR
    ======================================== */

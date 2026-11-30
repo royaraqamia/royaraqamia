@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-30). Amends the alternative ADR-0225 rejected and applies ADR-0109's phone rule to the message field.
+Superseded by ADR-0238 (2026-11-30). Accepted (2026-11-30). Amends the alternative ADR-0225 rejected and applies ADR-0109's phone rule to the message field.
 
 ## Context
 

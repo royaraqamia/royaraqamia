@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 
@@ -219,67 +219,45 @@ describe('ChatField emoji', () => {
   });
 });
 
-describe('ChatField tools by pointer', () => {
-  /** jsdom has no PointerEvent, so the press carries its own pointer type. */
-  function pointerDown(field: HTMLElement, pointerType: string) {
-    const event = new Event('pointerdown', { bubbles: true, cancelable: true });
-    Object.assign(event, { pointerType, pointerId: 1, clientX: 0, clientY: 0 });
-    act(() => field.dispatchEvent(event));
+describe('ChatField selection tools', () => {
+  const original = window.getSelection.bind(window);
+
+  afterEach(() => {
+    Object.defineProperty(window, 'getSelection', {
+      configurable: true,
+      value: original,
+    });
+  });
+
+  /** A long-press selection inside the field, as jsdom has no real range. */
+  function selectInside(field: HTMLElement) {
+    const selection = {
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorOffset: 0,
+      focusOffset: 3,
+      toString: () => 'Hey',
+      getRangeAt: () => ({
+        commonAncestorContainer: field,
+        getBoundingClientRect: () => ({
+          top: 100,
+          left: 100,
+          width: 40,
+          height: 20,
+          right: 140,
+          bottom: 120,
+        }),
+      }),
+    };
+    Object.defineProperty(window, 'getSelection', {
+      configurable: true,
+      value: () => selection,
+    });
+    act(() => document.dispatchEvent(new Event('selectionchange')));
+    return selection;
   }
 
-  /** The global jsdom stub is fine for a mouse; a tablet needs a coarse answer. */
-  function coarse(enabled: boolean) {
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: enabled && query === '(pointer: coarse)',
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia;
-  }
-
-  afterEach(() => coarse(false));
-
-  it('keeps the marks off the field until a pointer selects text', async () => {
-    const { field } = await open();
-    pointerDown(field, 'mouse');
-
-    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
-  });
-
-  it('docks the same six marks under the field on a touch press', async () => {
-    const { field } = await open();
-    pointerDown(field, 'touch');
-
-    const toolbar = screen.getByRole('toolbar', { name: LABELS.toolbar });
-    expect(toolbar).toHaveAttribute('data-chat-tools', 'docked');
-    expect(within(toolbar).getAllByRole('button')).toHaveLength(6);
-    expect(within(toolbar).getByRole('button', { name: LABELS.bold })).toBeInTheDocument();
-  });
-
-  it('goes back to the floating marks when a mouse presses the field', async () => {
-    const { field } = await open();
-    pointerDown(field, 'touch');
-    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toBeInTheDocument();
-
-    pointerDown(field, 'mouse');
-    expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
-  });
-
-  it('starts docked on a coarse pointer before the first press', async () => {
-    coarse(true);
-    await open();
-
-    expect(screen.getByRole('toolbar', { name: LABELS.toolbar })).toHaveAttribute(
-      'data-chat-tools',
-      'docked'
-    );
-  });
-
-  it('draws no tools in a disabled field', async () => {
+  async function renderField(onToolsOpenChange = vi.fn()) {
     render(
       <ChatField
         value=""
@@ -287,12 +265,50 @@ describe('ChatField tools by pointer', () => {
         ariaLabel="نص الرسالة"
         labels={LABELS}
         maxLength={4000}
-        disabled
+        onToolsOpenChange={onToolsOpenChange}
       />
     );
-    await screen.findByRole('textbox', { name: 'نص الرسالة' });
-    pointerDown(screen.getByRole('textbox', { name: 'نص الرسالة' }), 'touch');
+    const field = await screen.findByRole('textbox', { name: 'نص الرسالة' });
+    return { field, onToolsOpenChange };
+  }
 
+  it('asks its surface to dock the marks on a selection', async () => {
+    const { field, onToolsOpenChange } = await renderField();
+    selectInside(field);
+
+    expect(onToolsOpenChange).toHaveBeenCalledWith(true);
+    // The field itself draws no section: the surface owns what sits under it.
     expect(screen.queryByRole('toolbar', { name: LABELS.toolbar })).not.toBeInTheDocument();
+  });
+
+  it('asks its surface to take the marks away when the selection collapses', async () => {
+    const { field, onToolsOpenChange } = await renderField();
+    const selection = selectInside(field);
+
+    selection.isCollapsed = true;
+    act(() => document.dispatchEvent(new Event('selectionchange')));
+    expect(onToolsOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('does not reopen on the same selection the tray dismissed', async () => {
+    const ref = createRef<ChatFieldHandle>();
+    const onToolsOpenChange = vi.fn();
+    render(
+      <ChatField
+        ref={ref}
+        value=""
+        onChange={vi.fn()}
+        ariaLabel="نص الرسالة"
+        labels={LABELS}
+        maxLength={4000}
+        onToolsOpenChange={onToolsOpenChange}
+      />
+    );
+    const field = await screen.findByRole('textbox', { name: 'نص الرسالة' });
+    selectInside(field);
+
+    act(() => ref.current?.dismissTools());
+    act(() => document.dispatchEvent(new Event('selectionchange')));
+    expect(onToolsOpenChange).toHaveBeenCalledTimes(1);
   });
 });

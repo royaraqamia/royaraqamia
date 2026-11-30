@@ -10,6 +10,7 @@ import {
   type ChatFieldLabels,
 } from '@/frontend/ui/chats/chat-field';
 import { EmojiTray } from '@/frontend/ui/chats/emoji-tray';
+import { ToolsTray } from '@/frontend/ui/chats/tools-tray';
 import { Button } from '@/frontend/ui/primitives/button';
 import { POST_COMMENT_MAX_LENGTH } from '@/shared/contracts/community';
 import { COMMUNITY_POST_COPY } from '../community-post-copy';
@@ -82,18 +83,25 @@ export function PostCommentField({
     setEmojiOpen(false);
     if (focusField) fieldRef.current?.focus();
   }, []);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const closeTools = useCallback((focusField: boolean) => {
+    fieldRef.current?.dismissTools();
+    setToolsOpen(false);
+    if (focusField) fieldRef.current?.focus();
+  }, []);
 
-  // The tray is in the page's flow here, so opening it grows the document: put
-  // the row and the tray at the screen's foot rather than below the fold. The
-  // thread's own footer is viewport-bound and needs none of this.
+  // Either tray is in the page's flow here, so opening one grows the document:
+  // put the row and its tray at the screen's foot rather than below the fold.
+  // The thread's own footer is viewport-bound and needs none of this.
   useEffect(() => {
-    if (!emojiOpen) return;
+    if (!emojiOpen && !toolsOpen) return;
     rootRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [emojiOpen]);
+  }, [emojiOpen, toolsOpen]);
 
   useEffect(() => {
     if (!disabled) return;
     setEmojiOpen(false);
+    setToolsOpen(false);
   }, [disabled]);
 
   const emoji = COMMENT_FIELD_LABELS.emoji;
@@ -114,6 +122,7 @@ export function PostCommentField({
             className="w-full min-h-11 resize-none rounded-xl border border-border/70 bg-background py-2 pl-3 pr-3 text-base leading-[26px] text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
             emojiOpen={emojiOpen}
             onEmojiOpenChange={setEmojiOpen}
+            onToolsOpenChange={setToolsOpen}
           />
         </div>
         <Button
@@ -141,6 +150,13 @@ export function PostCommentField({
           {COMMUNITY_POST_COPY.commentRemaining.replace('{count}', String(remaining))}
         </p>
       )}
+      <ToolsTray
+        open={toolsOpen && !disabled}
+        labels={COMMENT_FIELD_LABELS}
+        field={fieldRef}
+        onClose={closeTools}
+      />
+
       {emoji ? (
         <EmojiTray
           open={emojiOpen}

@@ -1,18 +1,10 @@
 'use client';
 
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
-import { Keyboard, Link2, Smile } from 'lucide-react';
+import { Keyboard, Smile } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import {
@@ -55,6 +47,16 @@ export interface ChatFieldHandle {
   insertEmoji: (glyph: string) => void;
   /** Puts the caret back in the field, raising the keyboard on a phone. */
   focus: () => void;
+  /** The six marks the composer's tools tray applies on the field's own selection. */
+  toggleBold: () => void;
+  toggleItalic: () => void;
+  toggleUnderline: () => void;
+  toggleStrike: () => void;
+  toggleCode: () => void;
+  setLink: () => void;
+  isActive: (mark: string) => boolean;
+  /** Remembers a dismissal so the same selection does not reopen the tray. */
+  dismissTools: () => void;
 }
 
 /**
@@ -67,10 +69,12 @@ export interface ChatFieldHandle {
  * words the bubble renders, and a message edited tomorrow opens on the same
  * marks.
  *
- * For a pointer the six marks float over the selection, Telegram's gesture:
- * drag to select, and a button acts on the press so the selection survives it.
- * On touch the native callout owns the space above the selection, so the same
- * marks dock under the field instead (ADR-0237).
+ * Selecting a word — long-press on a phone, drag on a desktop — opens the six
+ * marks in a section docked under the field, the way the emoji tray opens: it
+ * comes up from the bottom, the field makes room for it, and it goes away on an
+ * outside press, Escape or a cancelled selection (ADR-0238). Below the field it
+ * never competes with the browser's own callout above the words. A button acts
+ * on the press and cancels it, so the selection survives the mark.
  */
 interface ChatFieldProps {
   value: string;
@@ -97,6 +101,8 @@ interface ChatFieldProps {
   emojiOpen?: boolean;
   /** The smiley asks the composer to open or close the tray it draws. */
   onEmojiOpenChange?: (open: boolean) => void;
+  /** The tools section belongs to the surface that docks it under the row. */
+  onToolsOpenChange?: (open: boolean) => void;
 }
 
 export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function ChatField(
@@ -115,33 +121,28 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     maxLength,
     emojiOpen = false,
     onEmojiOpenChange,
+    onToolsOpenChange,
   },
   ref
 ) {
   const editorRef = useRef<Editor | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const bubbleRef = useRef<HTMLDivElement | null>(null);
-  const [bubble, setBubble] = useState<{ top: number; left: number } | null>(null);
+  /** The selection a dismissal closed on, so it does not reopen without a new one. */
+  const dismissedFor = useRef<string | null>(null);
+  const toolsOpen = useRef(false);
+  /** The surface docks the section; the field only says when a selection asks for it. */
+  const setToolsOpen = useCallback(
+    (open: boolean) => {
+      if (toolsOpen.current === open) return;
+      toolsOpen.current = open;
+      onToolsOpenChange?.(open);
+    },
+    [onToolsOpenChange]
+  );
   /** The bubble a line is edited in is not a composer, so it draws no smiley. */
   const offersEmoji = Boolean(labels.emoji) && Boolean(onEmojiOpenChange) && !compact && !disabled;
   /** The newest value this field wrote, so an external reset is not mistaken for typing. */
   const emitted = useRef(value);
-
-  /**
-   * A touch press docks the tools under the field: the browser's selection
-   * callout is native UI and paints over anything drawn above the selection,
-   * so the marks move out of its way instead of fighting it (ADR-0237). The
-   * pointer that pressed last wins on a hybrid device, and a coarse primary
-   * pointer (a tablet) starts there.
-   */
-  const [touchTools, setTouchTools] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia('(pointer: coarse)');
-    const sync = () => setTouchTools(query.matches);
-    sync();
-    query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, []);
 
   const notify = useCallback(
     (next: string) => {
@@ -215,23 +216,13 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
       current.commands.setContent(chatMarkdownToDoc(emitted.current), { emitUpdate: false });
       current.commands.focus('end');
     },
-    onFocus: () => setBubble(null),
+    onFocus: () => setToolsOpen(false),
   });
 
   useEffect(() => {
     editorRef.current = editor ?? null;
     if (editor) editor.setEditable(!disabled);
   }, [editor, disabled]);
-
-  // The first render draws the loading skeleton, so the root the press is
-  // heard on exists only once the editor does.
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const onPointerDown = (event: PointerEvent) => setTouchTools(event.pointerType === 'touch');
-    root.addEventListener('pointerdown', onPointerDown);
-    return () => root.removeEventListener('pointerdown', onPointerDown);
-  }, [editor]);
 
   // An external change — a send that clears the draft, a saved edit — reaches
   // the field here. Comparing the serialised document keeps a keystroke from
@@ -244,83 +235,58 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     editor.commands.setContent(chatMarkdownToDoc(value), { emitUpdate: false });
   }, [editor, value]);
 
-  // The bubble follows the selection, measured against the field rather than
-  // the viewport: the panel it opens in is a dialog whose `contain-layout` makes
-  // it the containing block for anything `fixed`, so a viewport coordinate was
-  // read as a panel coordinate and landed below the panel's edge on a desktop.
+  // A selection asks the surface to dock the section; a collapsed or outside
+  // selection, or a cancelled long press, asks it to take the section away.
+  // The field does not draw the section — its surface owns what sits under the
+  // row, the same seam the emoji tray uses (ADR-0238).
   useEffect(() => {
     if (!editor) return;
 
     const place = () => {
-      if (touchTools) {
-        setBubble(null);
-        return;
-      }
-      const root = rootRef.current;
       const selection = window.getSelection();
-      if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) {
-        setBubble(null);
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+        dismissedFor.current = null;
+        setToolsOpen(false);
         return;
       }
       const range = selection.getRangeAt(0);
       if (!editor.view.dom.contains(range.commonAncestorContainer)) {
-        setBubble(null);
+        setToolsOpen(false);
         return;
       }
       const rect = range.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) {
-        setBubble(null);
+        setToolsOpen(false);
         return;
       }
-      const box = root.getBoundingClientRect();
-      setBubble({
-        top: rect.top - box.top - 46,
-        left: rect.left - box.left + rect.width / 2,
-      });
+      const key = `${selection.anchorOffset}|${selection.focusOffset}|${selection.toString()}`;
+      if (dismissedFor.current === key) return;
+      dismissedFor.current = null;
+      setToolsOpen(true);
     };
 
     document.addEventListener('selectionchange', place);
     return () => document.removeEventListener('selectionchange', place);
-  }, [editor, touchTools]);
+  }, [editor, setToolsOpen]);
 
-  /**
-   * The first placement runs before the bubble has ever been drawn, so its width
-   * is not known yet. One layout pass puts it back inside the field: the panel
-   * clips at its own edge, and a bubble centred on a word near that edge would
-   * otherwise be drawn half outside it.
-   */
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    const element = bubbleRef.current;
-    if (!root || !element || !bubble) return;
-    const half = element.offsetWidth / 2;
-    const min = half + 4;
-    const max = Math.max(min, root.clientWidth - half - 4);
-    const left = Math.min(Math.max(bubble.left, min), max);
-    if (left !== bubble.left) setBubble({ ...bubble, left });
-  }, [bubble]);
-
-  const run = (action: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
-    if (!editor) return;
-    // The callback builds the chain; this is where it is committed.
-    action(editor.chain().focus()).run();
-    // The selection survives a mark toggle; the bubble is re-placed on the next
-    // selectionchange, which the toggle itself fires.
-  };
-
-  const setLink = () => {
+  const setLink = useCallback(() => {
     if (!editor) return;
     const previous = editor.getAttributes('link').href as string | undefined;
     const href = window.prompt(labels.linkPrompt, previous ?? 'https://');
     if (href === null) return;
     const trimmed = href.trim();
     if (trimmed === '') {
-      run((chain) => chain.extendMarkRange('link').unsetLink());
+      editor.chain().focus().extendMarkRange('link').unsetLink().run();
       return;
     }
     if (!isSafeHref(trimmed)) return;
-    run((chain) => chain.extendMarkRange('link').setLink({ href: trimmed, class: 'mention' }));
-  };
+    editor
+      .chain()
+      .focus()
+      .extendMarkRange('link')
+      .setLink({ href: trimmed, class: 'mention' })
+      .run();
+  }, [editor, labels.linkPrompt]);
 
   /**
    * A picked glyph goes in at the caret, and the tray stays open so three
@@ -335,70 +301,33 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     editorRef.current?.chain().insertContent(glyph).run();
   }, []);
 
-  useImperativeHandle(
-    ref,
-    () => ({
+  const dismissTools = useCallback(() => {
+    const selection = window.getSelection();
+    dismissedFor.current = selection
+      ? `${selection.anchorOffset}|${selection.focusOffset}|${selection.toString()}`
+      : null;
+  }, []);
+
+  useImperativeHandle(ref, () => {
+    const act = (apply: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
+      const current = editorRef.current;
+      if (current) apply(current.chain().focus()).run();
+    };
+    return {
       insertEmoji,
       focus: () => {
         editorRef.current?.chain().focus().run();
       },
-    }),
-    [insertEmoji]
-  );
-
-  /** The same six marks, drawn over a pointer selection or docked on touch. */
-  const formatTools = (
-    <>
-      <FormatButton
-        label={labels.bold}
-        active={editor?.isActive('bold')}
-        onClick={() => run((chain) => chain.toggleBold())}
-      >
-        <span aria-hidden className="text-[13px] font-bold">
-          B
-        </span>
-      </FormatButton>
-      <FormatButton
-        label={labels.italic}
-        active={editor?.isActive('italic')}
-        onClick={() => run((chain) => chain.toggleItalic())}
-      >
-        <span aria-hidden className="text-[13px] italic">
-          I
-        </span>
-      </FormatButton>
-      <FormatButton
-        label={labels.underline}
-        active={editor?.isActive('underline')}
-        onClick={() => run((chain) => chain.toggleUnderline())}
-      >
-        <span aria-hidden className="text-[13px] underline underline-offset-2">
-          U
-        </span>
-      </FormatButton>
-      <FormatButton
-        label={labels.strike}
-        active={editor?.isActive('strike')}
-        onClick={() => run((chain) => chain.toggleStrike())}
-      >
-        <span aria-hidden className="text-[13px] line-through">
-          S
-        </span>
-      </FormatButton>
-      <FormatButton
-        label={labels.code}
-        active={editor?.isActive('code')}
-        onClick={() => run((chain) => chain.toggleCode())}
-      >
-        <span aria-hidden className="font-mono text-[10px]">
-          {'</>'}
-        </span>
-      </FormatButton>
-      <FormatButton label={labels.link} active={editor?.isActive('link')} onClick={setLink}>
-        <Link2 size={14} />
-      </FormatButton>
-    </>
-  );
+      toggleBold: () => act((chain) => chain.toggleBold()),
+      toggleItalic: () => act((chain) => chain.toggleItalic()),
+      toggleUnderline: () => act((chain) => chain.toggleUnderline()),
+      toggleStrike: () => act((chain) => chain.toggleStrike()),
+      toggleCode: () => act((chain) => chain.toggleCode()),
+      setLink,
+      isActive: (mark: string) => editorRef.current?.isActive(mark) ?? false,
+      dismissTools,
+    };
+  }, [insertEmoji, setLink, dismissTools]);
 
   if (!editor) {
     return (
@@ -411,108 +340,36 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
 
   return (
     <div ref={rootRef} className="relative w-full" onFocusCapture={onFocus}>
-      <div className="relative">
-        <EditorContent editor={editor} />
+      <EditorContent editor={editor} />
 
-        {offersEmoji && labels.emoji ? (
-          <button
-            type="button"
-            // The tray's outside-press dismisser leaves this press alone: it is
-            // the switch, and closing here would reopen it on the same tap.
-            data-emoji-toggle=""
-            aria-label={emojiOpen ? labels.emoji.keyboard : labels.emoji.open}
-            aria-expanded={emojiOpen}
-            // The press that opens the tray is also the moment the chunk is worth
-            // fetching, so the panel is already there by the time it draws.
-            onPointerEnter={prefetchEmojiPicker}
-            onFocus={prefetchEmojiPicker}
-            onClick={() => {
-              const next = !emojiOpen;
-              onEmojiOpenChange?.(next);
-              // Closing is the keyboard switch: the caret goes back to the field
-              // and a phone raises the alphabet keyboard over it.
-              if (!next) editor.chain().focus().run();
-            }}
-            className="absolute right-1 bottom-1.5 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground"
-          >
-            {emojiOpen ? (
-              <Keyboard size={16} aria-hidden="true" />
-            ) : (
-              <Smile size={16} aria-hidden="true" />
-            )}
-          </button>
-        ) : null}
-      </div>
-
-      {touchTools && !disabled ? (
-        <div
-          role="toolbar"
-          aria-label={labels.toolbar}
-          data-chat-tools="docked"
-          className="mt-1 flex w-fit items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1 py-0.5 shadow-lg"
-          // The docked row keeps the field's selection on a touch press too.
-          onPointerDown={(event) => event.preventDefault()}
+      {offersEmoji && labels.emoji ? (
+        <button
+          type="button"
+          // The tray's outside-press dismisser leaves this press alone: it is
+          // the switch, and closing here would reopen it on the same tap.
+          data-emoji-toggle=""
+          aria-label={emojiOpen ? labels.emoji.keyboard : labels.emoji.open}
+          aria-expanded={emojiOpen}
+          // The press that opens the tray is also the moment the chunk is worth
+          // fetching, so the panel is already there by the time it draws.
+          onPointerEnter={prefetchEmojiPicker}
+          onFocus={prefetchEmojiPicker}
+          onClick={() => {
+            const next = !emojiOpen;
+            onEmojiOpenChange?.(next);
+            // Closing is the keyboard switch: the caret goes back to the field
+            // and a phone raises the alphabet keyboard over it.
+            if (!next) editor.chain().focus().run();
+          }}
+          className="absolute right-1 bottom-1.5 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground"
         >
-          {formatTools}
-        </div>
-      ) : null}
-
-      {bubble && !touchTools && !disabled ? (
-        <div
-          ref={bubbleRef}
-          role="toolbar"
-          aria-label={labels.toolbar}
-          // Above the selection, centred on it, in the field's own coordinates.
-          // It is a sibling of the editor rather than a child, so the field's
-          // scroll box cannot clip it.
-          style={{ top: bubble.top, left: bubble.left }}
-          className="absolute z-50 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-popover px-1 py-0.5 shadow-lg"
-          // The press that applies a mark must not move focus out of the field:
-          // `mousedown` is where a button takes it, and cancelling *that* keeps
-          // the selection while still letting the press through.
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {formatTools}
-        </div>
+          {emojiOpen ? (
+            <Keyboard size={16} aria-hidden="true" />
+          ) : (
+            <Smile size={16} aria-hidden="true" />
+          )}
+        </button>
       ) : null}
     </div>
   );
 });
-
-function FormatButton({
-  label,
-  active,
-  onClick,
-  children,
-}: {
-  label: string;
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={active}
-      // The press is the action: by the time a `click` fires the field may have
-      // lost the selection it was meant to mark. Keyboard activation has no
-      // press, so it keeps its own path.
-      onPointerDown={(event) => {
-        event.preventDefault();
-        onClick();
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        onClick();
-      }}
-      className={cn(
-        'inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/70 hover:text-foreground',
-        active && 'bg-primary/10 text-primary'
-      )}
-    >
-      {children}
-    </button>
-  );
-}
