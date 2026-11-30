@@ -6,13 +6,29 @@
  * between the job that writes a backup and the job that proves it restores.
  */
 
-/** Lower bounds measured on the production project on 2026-11-21. */
-export const TABLE_FLOORS = Object.freeze({
-  'public.users': 20,
-  'public.notifications': 10000,
-  'public.chat_messages': 50,
-  'public.chat_attachments': 5,
-  'supabase_migrations.schema_migrations': 255,
+/** Tables whose row counts the backup records and verifies. */
+export const TRACKED_TABLES = Object.freeze([
+  'public.users',
+  'public.notifications',
+  'public.chat_messages',
+  'public.chat_attachments',
+  'supabase_migrations.schema_migrations',
+]);
+
+/**
+ * Sanity minimums, not business-volume targets: a dump with no users or no
+ * migration history is not a backup. The other tables have a floor of zero
+ * because retention legitimately drains them — measured on 2026-11-30, the
+ * notification sweep left 90 rows where the 2026-11-21 measurement saw over
+ * 10,000, and the attachment sweep left 1. The live-source count, not this
+ * floor, is what proves the dump captured what was there.
+ */
+export const SANITY_FLOORS = Object.freeze({
+  'public.users': 1,
+  'public.notifications': 0,
+  'public.chat_messages': 0,
+  'public.chat_attachments': 0,
+  'supabase_migrations.schema_migrations': 1,
 });
 
 /** A file below these sizes is an empty or truncated dump, not a backup. */
@@ -85,8 +101,8 @@ export function sizeViolations(sizes, minimums = MIN_FILE_BYTES) {
   return violations;
 }
 
-/** Tables whose row count is below the recorded floor. */
-export function floorViolations(counts, floors = TABLE_FLOORS) {
+/** Tables whose row count is below the recorded sanity floor. */
+export function floorViolations(counts, floors = SANITY_FLOORS) {
   const violations = [];
   for (const [table, floor] of Object.entries(floors)) {
     const count = counts instanceof Map ? counts.get(table) : counts[table];
@@ -94,6 +110,34 @@ export function floorViolations(counts, floors = TABLE_FLOORS) {
       violations.push(`${table}: absent from dump`);
     } else if (count < floor) {
       violations.push(`${table}: ${count} rows, floor ${floor}`);
+    }
+  }
+  return violations;
+}
+
+/**
+ * Compare the dump's counts with the live source measured immediately before
+ * and after it. pg_dump takes a snapshot somewhere inside that window, so a
+ * row written or swept during the dump may legitimately move the source
+ * count; the artifact is sound when its count lands inside the window.
+ *
+ * A table absent from the dump is `floorViolations`' job, not this one's.
+ */
+export function sourceCountViolations(dumped, before, after, tables = TRACKED_TABLES) {
+  const violations = [];
+  for (const table of tables) {
+    const dumpedRows = dumped instanceof Map ? dumped.get(table) : dumped?.[table];
+    if (!Number.isFinite(dumpedRows)) continue;
+    const first = before instanceof Map ? before.get(table) : before?.[table];
+    const second = after instanceof Map ? after.get(table) : after?.[table];
+    if (!Number.isFinite(first) || !Number.isFinite(second)) {
+      violations.push(`${table}: missing a live-source count`);
+      continue;
+    }
+    const low = Math.min(first, second);
+    const high = Math.max(first, second);
+    if (dumpedRows < low || dumpedRows > high) {
+      violations.push(`${table}: dumped ${dumpedRows} rows, source ${low}-${high}`);
     }
   }
   return violations;

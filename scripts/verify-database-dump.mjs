@@ -10,27 +10,47 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DumpError,
-  TABLE_FLOORS,
+  SANITY_FLOORS,
+  TRACKED_TABLES,
   floorViolations,
   parseCopyRowCounts,
   sizeViolations,
+  sourceCountViolations,
   summaryMarkdown,
 } from './backup-contract.mjs';
 
 function options(argv) {
-  const result = { dir: null, manifest: null, archive: null, source: null };
+  const result = {
+    dir: null,
+    manifest: null,
+    archive: null,
+    source: null,
+    sourceBefore: null,
+    sourceAfter: null,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--dir') result.dir = argv[++i];
     else if (argv[i] === '--manifest') result.manifest = argv[++i];
     else if (argv[i] === '--archive') result.archive = argv[++i];
     else if (argv[i] === '--source') result.source = argv[++i];
+    else if (argv[i] === '--source-before') result.sourceBefore = argv[++i];
+    else if (argv[i] === '--source-after') result.sourceAfter = argv[++i];
     else throw new DumpError(`unknown argument: ${argv[i]}`);
   }
   if (!result.dir) throw new DumpError('--dir is required');
+  if (!result.sourceBefore || !result.sourceAfter) {
+    throw new DumpError('--source-before and --source-after are required');
+  }
   return result;
 }
 
-export function verifyDump(dir, { archive, source } = {}) {
+function sourceCounts(path) {
+  if (!path) return null;
+  const parsed = JSON.parse(readFileSync(path, 'utf8'));
+  return parsed?.counts ?? null;
+}
+
+export function verifyDump(dir, { archive, source, sourceBefore, sourceAfter } = {}) {
   const sizes = {};
   for (const file of [
     'roles.sql',
@@ -51,9 +71,14 @@ export function verifyDump(dir, { archive, source } = {}) {
     ...parseCopyRowCounts(readFileSync(join(dir, 'history_data.sql'), 'utf8')),
   ]);
   const counts = Object.fromEntries(
-    Object.keys(TABLE_FLOORS).map((table) => [table, parsed.get(table) ?? null])
+    TRACKED_TABLES.map((table) => [table, parsed.get(table) ?? null])
   );
-  const badCounts = floorViolations(counts);
+  const before = sourceCounts(sourceBefore);
+  const after = sourceCounts(sourceAfter);
+  const badCounts = [
+    ...floorViolations(counts, SANITY_FLOORS),
+    ...sourceCountViolations(counts, before, after),
+  ];
   if (badCounts.length) {
     throw new DumpError(`${badCounts.join('\n')}\nFound: ${[...parsed.keys()].join(', ')}`);
   }
@@ -64,6 +89,7 @@ export function verifyDump(dir, { archive, source } = {}) {
     archive: archive ?? null,
     sizes,
     counts,
+    sourceCounts: { before, after },
   };
 }
 
@@ -79,7 +105,12 @@ function main() {
 
   const dir = resolve(opts.dir);
   try {
-    const stats = verifyDump(dir, { archive: opts.archive, source: opts.source });
+    const stats = verifyDump(dir, {
+      archive: opts.archive,
+      source: opts.source,
+      sourceBefore: opts.sourceBefore,
+      sourceAfter: opts.sourceAfter,
+    });
     console.log(summaryMarkdown(stats));
     if (opts.manifest) writeFileSync(opts.manifest, `${JSON.stringify(stats, null, 2)}\n`);
   } catch (error) {

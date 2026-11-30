@@ -3,9 +3,9 @@
  * Restore drill for the scheduled database backup (#1700).
  *
  * Replays a verified dump into a scratch project with psql, then asserts that
- * every recorded table has exactly the row count the artifact carries and is
- * above its floor. Any mismatch is a non-zero exit, so a scheduled drill that
- * silently restores half a database cannot be mistaken for a pass.
+ * every recorded table has exactly the row count the artifact carries and
+ * clears its sanity minimum. Any mismatch is a non-zero exit, so a scheduled
+ * drill that silently restores half a database cannot be mistaken for a pass.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,7 +13,8 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DumpError,
-  TABLE_FLOORS,
+  SANITY_FLOORS,
+  TRACKED_TABLES,
   countMismatches,
   floorViolations,
   parseCopyRowCounts,
@@ -57,9 +58,7 @@ function expectedCounts(dir) {
     ...parseCopyRowCounts(readFileSync(join(dir, 'data.sql'), 'utf8')),
     ...parseCopyRowCounts(readFileSync(join(dir, 'history_data.sql'), 'utf8')),
   ]);
-  return Object.fromEntries(
-    Object.keys(TABLE_FLOORS).map((table) => [table, parsed.get(table) ?? null])
-  );
+  return Object.fromEntries(TRACKED_TABLES.map((table) => [table, parsed.get(table) ?? null]));
 }
 
 function quoted(table) {
@@ -172,7 +171,7 @@ export function restoreDump(dir, dbUrl) {
   const actual = restoredCounts(dbUrl, Object.keys(expected));
   const problems = [
     ...countMismatches(actual, expected),
-    ...floorViolations(actual).map((line) => `floor: ${line}`),
+    ...floorViolations(actual, SANITY_FLOORS).map((line) => `floor: ${line}`),
   ];
   if (problems.length) throw new DumpError(problems.join('\n'));
 

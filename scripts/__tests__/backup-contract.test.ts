@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   PLATFORM_ROLES,
-  TABLE_FLOORS,
+  SANITY_FLOORS,
+  TRACKED_TABLES,
   countMismatches,
   floorViolations,
   parseCopyRowCounts,
@@ -11,6 +12,7 @@ import {
   rolesInDump,
   schemasToReset,
   sizeViolations,
+  sourceCountViolations,
   tablesInDump,
   truncateTablesSql,
 } from '../backup-contract.mjs';
@@ -49,21 +51,42 @@ describe('database backup contract (#1700)', () => {
     expect(counts.get('public.schema_migrations')).toBeUndefined();
   });
 
-  it('fails a dump whose recorded tables fall below their floor', () => {
-    const counts = new Map([
-      ['public.users', 24],
-      ['public.notifications', 9999],
-      ['public.chat_messages', 96],
-      ['public.chat_attachments', 8],
-      ['supabase_migrations.schema_migrations', 255],
+  it('fails a dump with no users or no migration history, not one with fewer notifications', () => {
+    const counts = new Map(TRACKED_TABLES.map((table) => [table, 90]));
+    expect(floorViolations(counts)).toEqual([]);
+    counts.set('public.users', 0);
+    counts.set('supabase_migrations.schema_migrations', 0);
+    expect(floorViolations(counts)).toEqual([
+      'public.users: 0 rows, floor 1',
+      'supabase_migrations.schema_migrations: 0 rows, floor 1',
     ]);
-    expect(floorViolations(counts)).toEqual(['public.notifications: 9999 rows, floor 10000']);
+    expect(SANITY_FLOORS['public.notifications']).toBe(0);
   });
 
   it('fails a dump that lost a recorded table altogether', () => {
-    const counts = new Map(Object.entries(TABLE_FLOORS));
+    const counts = new Map(TRACKED_TABLES.map((table) => [table, 10]));
     counts.delete('public.chat_attachments');
     expect(floorViolations(counts)).toEqual(['public.chat_attachments: absent from dump']);
+  });
+
+  it('accepts a dump whose count falls inside the live-source window', () => {
+    const dumped = { 'public.users': 24, 'public.notifications': 95 };
+    const before = { 'public.users': 24, 'public.notifications': 100 };
+    const after = { 'public.users': 24, 'public.notifications': 90 };
+    expect(
+      sourceCountViolations(dumped, before, after, ['public.users', 'public.notifications'])
+    ).toEqual([]);
+  });
+
+  it('rejects a dump whose count is outside the live-source window', () => {
+    const before = { 'public.users': 24 };
+    const after = { 'public.users': 24 };
+    expect(sourceCountViolations({ 'public.users': 23 }, before, after, ['public.users'])).toEqual([
+      'public.users: dumped 23 rows, source 24-24',
+    ]);
+    expect(sourceCountViolations({ 'public.users': 99 }, before, null, ['public.users'])).toEqual([
+      'public.users: missing a live-source count',
+    ]);
   });
 
   it('compares restored counts exactly against the artifact', () => {
