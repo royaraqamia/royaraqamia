@@ -318,10 +318,19 @@ is the artifact plus a drill, not a plan in prose.
 With CLI v3 it uses `--remote=<project ref>` and `SUPABASE_ACCESS_TOKEN` — the
 CLI mints a temporary login role, so no database-password secret is needed —
 and writes five files: `roles.sql`, `schema.sql`, `data.sql` (COPY data), and
-the `supabase_migrations` schema and data. `scripts/verify-database-dump.mjs`
-fails the run when any file is missing, below its size floor, or when any of
-the five recorded tables is below its row floor; the floors live in
-`scripts/backup-contract.mjs`. The verified directory is compressed, uploaded
+the `supabase_migrations` schema and data. `scripts/source-row-counts.mjs`
+queries the live row counts for the five tracked tables immediately before and
+after the dump through the Management API with the scoped access token — no
+database password, and no RLS-filtered read-only role — so the snapshot has a
+measured window. `scripts/verify-database-dump.mjs` fails the run when any file
+is missing or below its size floor, when a tracked table is absent, when
+`users` or the migration history is empty, or when a dumped count falls outside
+that source window. The sanity minimums and the table list live in
+`scripts/backup-contract.mjs`; business volume is deliberately not a gate. On
+2026-11-30 the first scheduled run failed because the 2026-11-21 volume floors
+(10,000 notifications, 5 attachments) no longer held after the retention sweep
+(#1817) and attachment sweep (#1708) left 90 and 1 rows; those were legitimate
+deletions, not a bad dump. The verified directory is compressed, uploaded
 to a dedicated R2 bucket under `database/`, and checked by re-downloading it.
 A failed upload is a red job with a Telegram notice, and the job publishes the
 archive name as the repository variable `LATEST_DB_BACKUP`, which is how the

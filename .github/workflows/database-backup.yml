@@ -43,6 +43,16 @@ jobs:
         with:
           version: '^3'
 
+      - name: Read source row counts (before dump)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          mkdir -p dump
+          node scripts/source-row-counts.mjs --at before \
+            --source "$SUPABASE_PROJECT_REF" --out dump/source-before.json
+
       - name: Dump schema and data
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -59,6 +69,15 @@ jobs:
           supabase db dump --remote="$ref" -f dump/history_data.sql --use-copy --data-only \
             --schema supabase_migrations
 
+      - name: Read source row counts (after dump)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          node scripts/source-row-counts.mjs --at after \
+            --source "$SUPABASE_PROJECT_REF" --out dump/source-after.json
+
       - name: Verify and package
         env:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -68,7 +87,9 @@ jobs:
           node scripts/verify-database-dump.mjs --dir dump \
             --manifest dump/manifest.json \
             --archive "$archive" \
-            --source "${SUPABASE_PROJECT_REF:-production}"
+            --source "${SUPABASE_PROJECT_REF:-production}" \
+            --source-before dump/source-before.json \
+            --source-after dump/source-after.json
           tar -czf "$archive" -C dump .
           test -s "$archive"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
@@ -116,6 +137,7 @@ jobs:
             jq -r '"- Created: \(.createdAt)\n- Source: \(.source)\n- Archive: \(.archive)"' dump/manifest.json
             jq -r '.sizes | to_entries[] | "- \(.key): \(.value) bytes"' dump/manifest.json
             jq -r '.counts | to_entries[] | "- \(.key): \(.value) rows"' dump/manifest.json
+            jq -r '.sourceCounts | to_entries[] | "- Source \(.key): \(.value | to_entries | map("\(.key)=\(.value)") | join(", "))"' dump/manifest.json
             echo "- Uploaded bytes: $ARCHIVE_BYTES"
           } >> "$GITHUB_STEP_SUMMARY"
 
