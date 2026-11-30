@@ -8,7 +8,6 @@ import {
   revokeAgentConsoleGrant,
   setAgentConsolePaused,
 } from '@/frontend/api/agent-console';
-import { cn } from '@/frontend/shared/cn';
 import { AdminPageHeader } from '@/frontend/ui/admin/admin-page-header';
 import { Button } from '@/frontend/ui/primitives/button';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
@@ -201,10 +200,10 @@ export function AgentConsoleView() {
               variant="outline"
               size="sm"
               onClick={() => void load()}
-              disabled={loading || busy}
+              disabled={busy}
               className="ms-auto gap-2 rounded-full"
             >
-              <RefreshCw className={cn('size-4', loading && 'animate-spin')} aria-hidden="true" />
+              <RefreshCw className="size-4" aria-hidden="true" />
               تحديث
             </Button>
           </div>
