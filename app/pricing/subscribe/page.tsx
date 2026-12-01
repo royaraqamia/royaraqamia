@@ -12,8 +12,7 @@ import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { SubscribeFlow } from '@/frontend/ui/subscriptions/subscribe-flow';
 import { SubscribePageHeading } from '@/frontend/ui/subscriptions/subscribe-page-heading';
 import { SubscribePlanSummary } from '@/frontend/ui/subscriptions/subscribe-plan-summary';
-import { itemCapOf, planPriceLabel } from '@/frontend/ui/plans/pricing-view';
-import { SUBSCRIPTION_PLAN } from '@/shared/contracts/subscriptions';
+import { planPriceLabel } from '@/frontend/ui/plans/pricing-view';
 
 export const metadata: Metadata = {
   title: 'الاشتراك في الخطَّة المدفوعة',
@@ -87,9 +86,7 @@ async function MemberSubscribeForm({ userId }: { userId: string }) {
     <SubscribeFlow
       defaultName=""
       accountId={userId}
-      summary={
-        <SubscribePlanSummary price={price} itemCap={itemCapOf(catalog, SUBSCRIPTION_PLAN)} />
-      }
+      summary={<SubscribePlanSummary price={price} />}
     />
   );
 }

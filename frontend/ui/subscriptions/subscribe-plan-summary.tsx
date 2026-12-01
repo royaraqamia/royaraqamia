@@ -1,15 +1,10 @@
-import { Check } from 'lucide-react';
-
 import { CollapsibleText } from '@/frontend/ui/shared/collapsible-text';
 import { SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
-import { formatCount } from '@/frontend/shared/format';
 import { SubscribePageHeading } from './subscribe-page-heading';
 
 interface SubscribePlanSummaryProps {
   /** The catalogue's price, already formatted for the page. */
   price: string;
-  /** What the plan holds in each service, from the same catalogue. */
-  itemCap: number;
 }
 
 /**
@@ -20,11 +15,11 @@ interface SubscribePlanSummaryProps {
  * divider — because this screen is one of a family and used to be the odd one
  * out: a bare price floating in a card with no heading of its own.
  *
- * The discount and the connected-apps line are not sold here: this screen asks
- * for a name and a number, and every other allowance is stated where the member
- * meets its limit.
+ * The card states only what the pricing page states. Its per-service item cap
+ * row is gone with the pricing card's: an allowance sold here but not there (or
+ * the reverse) is two pages promising different plans.
  */
-export function SubscribePlanSummary({ price, itemCap }: SubscribePlanSummaryProps) {
+export function SubscribePlanSummary({ price }: SubscribePlanSummaryProps) {
   return (
     <section
       aria-label="تفاصيل الخطَّة المدفوعة"
@@ -47,13 +42,6 @@ export function SubscribePlanSummary({ price, itemCap }: SubscribePlanSummaryPro
         </p>
         <span className="text-xs text-muted-foreground">شهريًّا</span>
       </div>
-
-      <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
-        <li className="flex items-start gap-2">
-          <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
-          <span>حتَّى {formatCount(itemCap)} عنصر من كل خدمة.</span>
-        </li>
-      </ul>
     </section>
   );
 }
