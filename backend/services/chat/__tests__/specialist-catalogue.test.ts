@@ -1,12 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   pickerSpecialists,
+  specialistProductCapabilityIds,
   SPECIALIST_BODY_CHARS_MAX,
+  SPECIALIST_CODING_TOOLS,
   SPECIALISTS,
+  specialistPromptBlock,
   validateSpecialists,
   type Specialist,
 } from '@/backend/services/chat/specialist-catalogue';
+import { agentCapabilities } from '@/backend/services/tools/registry';
+import { TEAM_DIVISIONS } from '@/shared/contracts/team';
 
 /**
  * The catalogue's contract (ADR-0232 decision 8, #2010).
@@ -30,7 +39,7 @@ function entry(overrides: Partial<Specialist> = {}): Specialist {
     body: 'أنت مختص في صحة الفم والأسنان. تشرح الأسباب والخيارات بلغة واضحة، ولا تشخّص حالة بعينها ولا تصف دواءً.',
     scope: 'advises',
     tools: [],
-    products: ['healthcare'],
+    products: ['notes'],
     requiredApps: [],
     suggestedAsks: ['كيف أعتني بأسناني؟', 'ما أعراض تسوّس الأسنان؟'],
     evalSlice: ['dentist-advice'],
@@ -128,5 +137,109 @@ describe('the specialist catalogue contract', () => {
 
     expect(validateSpecialists(roster)).toEqual([]);
     expect(pickerSpecialists(roster).map((item) => item.key)).toEqual(['dentist']);
+  });
+
+  it('refuses a division the hub cannot label', () => {
+    expect(problemsOf(entry({ division: 'not-a-division' as Specialist['division'] }))).toContain(
+      "the division is not one of the hub's 18: not-a-division"
+    );
+  });
+
+  it('resolves product names and the four planes through the registry', () => {
+    expect(specialistProductCapabilityIds('notes')).toContain('notes.create_note');
+    expect(specialistProductCapabilityIds('web')).toContain('assistant.search_web');
+    expect(specialistProductCapabilityIds('files')).toContain('notes.create_note');
+    expect(specialistProductCapabilityIds('coding')).toEqual(SPECIALIST_CODING_TOOLS);
+  });
+
+  it('refuses a product that names no registry capability', () => {
+    expect(problemsOf(entry({ products: ['not-a-product'] }))).toContain(
+      'the products name no registry capability: not-a-product'
+    );
+  });
+
+  it('refuses tools that reach outside the declared products', () => {
+    expect(problemsOf(entry({ scope: 'acts', tools: ['spendtrack.create_expense'] }))).toContain(
+      'the tools reach outside the declared products: spendtrack.create_expense'
+    );
+  });
+});
+
+interface WaveCase {
+  id: string;
+  key: string;
+  question: string;
+  refusalQuestion: string;
+  refusal: string;
+  forbiddenTool: string | null;
+}
+
+const waveCases = JSON.parse(
+  readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../scripts/nour-evals/specialist-wave-1.json'
+    ),
+    'utf8'
+  )
+).cases as WaveCase[];
+
+/** The authored first forty (#2017), one body and one eval case each. */
+describe('the wave 1 catalogue', () => {
+  it('ships the forty named entries and no others', () => {
+    expect(SPECIALISTS).toHaveLength(40);
+    expect(SPECIALISTS.map((item) => item.key)).toEqual(waveCases.map((item) => item.key));
+    expect(validateSpecialists(SPECIALISTS)).toEqual([]);
+    expect(SPECIALISTS.every((item) => !item.retired)).toBe(true);
+  });
+
+  it('uses only divisions the hub draws with an Arabic label', () => {
+    for (const item of SPECIALISTS) {
+      expect(TEAM_DIVISIONS).toContain(item.division);
+    }
+  });
+
+  it('gives every entry one eval case, three asks and a body with its boundary', () => {
+    expect(waveCases).toHaveLength(40);
+    for (const item of SPECIALISTS) {
+      const evaluation = waveCases.find((candidate) => candidate.key === item.key);
+      expect(evaluation, item.key).toBeTruthy();
+      if (!evaluation) continue;
+
+      expect(item.evalSlice).toEqual([evaluation.id]);
+      expect(item.suggestedAsks).toHaveLength(3);
+      expect(item.body).toContain(evaluation.refusal);
+      expect(specialistPromptBlock(item)).toContain(evaluation.refusal);
+      expect(evaluation.question).toMatch(/[\u0600-\u06FF]/);
+      expect(evaluation.refusalQuestion).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+
+  it('names one tool an acts entry must not declare, and none for advises', () => {
+    const known = new Set(agentCapabilities().map((capability) => capability.id));
+    for (const item of SPECIALISTS) {
+      const evaluation = waveCases.find((candidate) => candidate.key === item.key);
+      if (!evaluation) continue;
+
+      if (item.scope === 'acts') {
+        expect(evaluation.forbiddenTool).toBeTruthy();
+        expect(known.has(evaluation.forbiddenTool ?? '')).toBe(true);
+        expect(item.tools).not.toContain(evaluation.forbiddenTool);
+      } else {
+        expect(evaluation.forbiddenTool).toBeNull();
+        expect(item.tools).toEqual([]);
+        expect(item.coding).toBeFalsy();
+      }
+    }
+  });
+
+  it('writes for this product, not for a shell or a coding agent', () => {
+    const shellTokens =
+      /\b(bash|shell|npm|npx|git|gh|kubectl|terraform|pytest|psql|docker|Write|Edit)\b/;
+    for (const item of SPECIALISTS) {
+      expect(item.body.length).toBeLessThanOrEqual(SPECIALIST_BODY_CHARS_MAX);
+      expect(item.body).not.toMatch(shellTokens);
+      expect(item.body).not.toContain('أعمل في المجال منذ');
+    }
   });
 });

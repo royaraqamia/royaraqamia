@@ -46,7 +46,7 @@ import {
   type AssistantIdentity,
 } from '@/shared/contracts/assistant-identity';
 import type { ChatConversationSummary } from '@/shared/contracts/chat';
-import type { TeamSpecialist } from '@/shared/contracts/team';
+import type { TeamDivision, TeamSpecialist } from '@/shared/contracts/team';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 import { SpecialistCard } from './specialist-card';
@@ -99,7 +99,7 @@ function normalizeArabic(value: string): string {
     .toLowerCase();
 }
 
-function divisionLabel(division: string): string {
+function divisionLabel(division: TeamDivision): string {
   return COPY.divisionLabels[division] ?? division;
 }
 
@@ -255,7 +255,7 @@ export function AssistantHomeView() {
   );
 
   const groups = useMemo(() => {
-    const byDivision = new Map<string, TeamSpecialist[]>();
+    const byDivision = new Map<TeamDivision, TeamSpecialist[]>();
     for (const entry of filtered) {
       const list = byDivision.get(entry.division) ?? [];
       list.push(entry);

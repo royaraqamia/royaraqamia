@@ -1,3 +1,5 @@
+import type { TeamDivision } from '@/shared/contracts/team';
+
 /**
  * «الفريق», the team hub's words (ADR-0224, ADR-0229, ADR-0234, #2012).
  *
@@ -96,7 +98,7 @@ export const ASSISTANT_HOME_COPY = {
     specialized: 'متخصص',
     support: 'دعم',
     testing: 'اختبارات',
-  } as Record<string, string>,
+  } satisfies Record<TeamDivision, string>,
 } as const;
 
 export type AssistantHomeCopy = typeof ASSISTANT_HOME_COPY;

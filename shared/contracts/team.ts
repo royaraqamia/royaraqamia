@@ -12,6 +12,36 @@ import { z } from 'zod';
 export type TeamScope = 'acts' | 'advises';
 
 /**
+ * The hub's eighteen divisions (ADR-0232 decision 1, the roster's own grouping).
+ *
+ * One list serves the catalogue's contract, the hub's Arabic labels and the
+ * `TeamSpecialist` wire shape, so a wave cannot introduce a division the hub
+ * would draw as a raw id (or an empty heading).
+ */
+export const TEAM_DIVISIONS = [
+  'academic',
+  'design',
+  'engineering',
+  'finance',
+  'game-development',
+  'gis',
+  'healthcare',
+  'marketing',
+  'paid-media',
+  'product',
+  'project-management',
+  'research',
+  'sales',
+  'security',
+  'spatial-computing',
+  'specialized',
+  'support',
+  'testing',
+] as const;
+
+export type TeamDivision = (typeof TEAM_DIVISIONS)[number];
+
+/**
  * The required app that stands for the coding plane's GitHub connection
  * (#2016). It is not an MCP capability: the catalogue entry declares
  * `coding: true` and the directory resolves the member's installation here.
@@ -41,7 +71,7 @@ export interface TeamRequiredApp {
 /** One hireable catalogue entry, as the hub draws it. */
 export interface TeamSpecialist {
   key: string;
-  division: string;
+  division: TeamDivision;
   nameAr: string;
   roleAr: string;
   markVariant: number;
