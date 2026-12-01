@@ -36,7 +36,7 @@ const DOOR = { turn: 'Turn', mcp: 'MCP' };
  * is TypeScript that imports the assistant's tools: bundling it is the same
  * seam `generate-contracts.mjs` uses rather than a second copy of the rows.
  */
-async function loadRegistry() {
+export async function loadRegistry() {
   const entry = [
     "export { PRODUCTS, TOOL_TIERS, agentCapabilities } from './backend/services/tools/registry.ts';",
     "export { mcpCapabilities } from './backend/services/tools/mcp-capabilities.ts';",
@@ -237,8 +237,25 @@ export function render({ products, tiers, agent, mcp }) {
 }
 
 async function main(argv) {
+  const parity = argv.includes('--parity');
   const check = argv.includes('--check');
-  const rendered = render(await loadRegistry());
+  const registry = await loadRegistry();
+
+  // The registry parity gate `npm run check:tools` runs, separate from the
+  // document: `mergeCapabilities` refuses an id the two doors declare with
+  // different owner, kind or tier, and the two registry test files prove every
+  // declared tool is in the contract's name list. Keeping this mode here means
+  // the assertion has one owner rather than a second copy in another script.
+  if (parity) {
+    const merged = mergeCapabilities(registry.agent, registry.mcp);
+    process.stdout.write(
+      `check:tools: ${registry.agent.length} turn and ${registry.mcp.length} MCP capabilities ` +
+        `agree on every shared id (${merged.length} distinct).\n`
+    );
+    return 0;
+  }
+
+  const rendered = render(registry);
   const target = path.join(ROOT, OUTPUT);
 
   if (!check) {
