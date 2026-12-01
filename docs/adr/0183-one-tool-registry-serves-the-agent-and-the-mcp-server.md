@@ -69,9 +69,11 @@ run as the member. The difference between the two doors is shape, not permission
    configuration depends on them. The 22 agent names are in prompts and eval fixtures. Neither is
    derived from the other; the entry carries both, and a rename is an explicit, reviewed change.
 
-5. **Parity is tested.** `npm run check:tools` asserts every entry projects to both doors, and
-   that no product operation exists on one door only. An exemption (a tool that only makes sense
-   to an external client, such as `get_server_info`) is a row with a reason, not a comment.
+5. **Parity is tested.** `npm run check:tools` runs the two registry test files, refuses an id the
+   two doors declare with a different owner, kind or tier, and requires every id declared on one
+   door only to be a row with a reason in
+   `backend/services/tools/one-door-exemptions.json`. A row is retired by the change that closes
+   its gap, and a row that no longer describes one fails the gate (#1858).
 
 6. **The turn loop declares nothing.** It reads the registry, filters by tier and grants, and
    dispatches. A product's service is called from a handler, never from `chat-agent-service.ts`.
@@ -141,3 +143,26 @@ same change, and a member who has never opened a product is never asked about it
 
 The review trigger is a measurement, not a wording: after 30 days, if suggestion tap-through is
 below 5% the suggestions are decoration and belong to the member's recent threads instead.
+
+## Amendment (2026-12-01, #1858)
+
+Decision 5 described a gate that did not exist: `npm run check:tools` was named in this ADR, in
+ADR-0180 and in the roadmap, and `package.json` defined no such script. #1858 traced the three
+references and found the substitute (`check:capabilities`) narrower than the decision it was
+standing in for — it compared ids the two doors both declare, and said nothing about an id only
+one of them declares.
+
+The gate now exists, and decision 5 above states what it tests rather than what it was meant to.
+On the tree that landed it: 91 turn capabilities and 42 MCP capabilities over 99 distinct ids, of
+which 34 project to both doors, 57 are declared on the turn door only and 8 on the MCP door only.
+Those 65 are not a rounding error to wave through; each is a row in
+`backend/services/tools/one-door-exemptions.json` with a reason code that says why the door is
+missing and what retires the row. Two examples of the shapes it records: `assistant.server_info`
+is external-client-only (the case decision 5 already named), and `community.create_post` is
+MCP-only because the turn drafts with `create_post_draft` and `publish_post_draft` instead.
+
+The table is a ratchet in both directions: a one-door capability with no row fails, and a row
+whose id reached both doors — or disappeared — also fails, so the record cannot outlive the gap it
+describes. `check:capabilities` chains `check:tools`, so the assertion runs wherever the
+capability report already ran, and `check:tools` runs the fixture test that proves each refusal
+rather than only the merge assertion it started with.

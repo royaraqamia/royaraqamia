@@ -74,7 +74,9 @@
     "contracts:generate": "node scripts/generate-contracts.mjs",
     "check:grants": "node scripts/check-grants.mjs",
     "grants:generate": "node scripts/check-grants.mjs --generate",
-    "check:capabilities": "node scripts/generate-capabilities.mjs --check",
+    "check:capabilities": "node scripts/generate-capabilities.mjs --check && npm run --silent check:tools && npm run --silent check:doc-commands",
+    "check:tools": "vitest run backend/services/tools/__tests__/registry.test.ts backend/services/chat/__tests__/chat-agent-tools.test.ts scripts/__tests__/check-tools.test.mjs && node scripts/generate-capabilities.mjs --parity",
+    "check:doc-commands": "node scripts/check-doc-commands.mjs",
     "capabilities:generate": "node scripts/generate-capabilities.mjs",
     "check:tokens": "node scripts/generate-tokens.mjs --check",
     "tokens:generate": "node scripts/generate-tokens.mjs",
@@ -216,7 +218,8 @@
     "@hono/node-server": ">=2.1.6",
     "ip-address": ">=10.7.4",
     "glob": ">=14.0.2",
-    "minimatch": ">=11.0.1"
+    "minimatch": ">=11.0.1",
+    "cross-spawn": "^7.1.0"
   },
   "devDependencies": {
     "@babel/eslint-parser": "^8.1.2",

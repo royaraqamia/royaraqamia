@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "Post-paint script weight, measured by `npm run perf:runtime` in Chromium at 393x852 @ 2.75 against PERF_ORIGIN (default https://royaraqamia.com). Each surface is measured twice: `coldAfterLoadGzipKb` is a first visit in a context with no storage, and `returningAfterLoadGzipKb` is the same document in a context seeded with `warmHint` — the storage a browser that used the product already carries (#1930). `documentJsGzipKb`, `afterLoadGzipKb` and `totalJsGzipKb` describe the cold run; `returningAfterLoadGzipKb` is the returning run and `warmDeltaGzipKb` is their difference. `ceiling` is the committed guard, in the same gzip KB unit as perf/budget.json, and applies to the worse of the two columns. `warmHint` is the top-level row every surface inherits; a route row may override it or set `warmHint: false` when its door is not drawn (/auth and /chats), and an exact key wins over a pattern, as in perf/budget.json. Ceilings were re-recorded from the deployed origin on 2026-11-28 (#1930): the 2026-11-24 reporter rows were ratcheted down now that the error reporter costs a clean visit nothing, and each row was raised to its returning column. Ratchet only after the change is deployed, because this gate reads the deployed origin and not the pull request build. `reporter.matchers` identifies the error-reporting SDK in a script body (every string in one matcher must be present), since its filename is a content hash that changes on every release; several markers are needed because a Next chunk also carries the DSN, `captureException` and `__RoyaSentry`.",
+  "notes": "Post-paint script weight, measured by `npm run perf:runtime` in Chromium at 393x852 @ 2.75 against PERF_ORIGIN (default https://royaraqamia.com). Each surface is measured twice: `coldAfterLoadGzipKb` is a first visit in a context with no storage, and `returningAfterLoadGzipKb` is the same document in a context seeded with `warmHint` — the storage a browser that used the product already carries (#1930). `documentJsGzipKb`, `afterLoadGzipKb` and `totalJsGzipKb` describe the cold run; `returningAfterLoadGzipKb` is the returning run and `warmDeltaGzipKb` is their difference. `ceiling` is the committed guard, in the same gzip KB unit as perf/budget.json, and applies to the worse of the two columns. `warmHint` is the top-level row every surface inherits; a route row may override it or set `warmHint: false` when its door is not drawn (/auth and /chats), and an exact key wins over a pattern, as in perf/budget.json. Ceilings were re-recorded from the deployed origin on 2026-11-28 (#1930): the 2026-11-24 reporter rows were ratcheted down now that the error reporter costs a clean visit nothing, and each row was raised to its returning column. Ratchet only after the change is deployed, because this gate reads the deployed origin and not the pull request build. A desktop run of the same origin prices lower than the CI runner, so a ceiling is set from the CI column and a local pass proves nothing. `reporter.matchers` identifies the error-reporting SDK in a script body (every string in one matcher must be present), since its filename is a content hash that changes on every release; several markers are needed because a Next chunk also carries the DSN, `captureException` and `__RoyaSentry`.",
   "origin": "https://royaraqamia.com",
   "measuredAt": "2026-11-28T11:14:30.916Z",
   "reporter": {
@@ -84,8 +84,8 @@
       "warmDeltaGzipKb": 200.3
     },
     "/community": {
-      "comment": "2026-11-28: cold 187.2 KB; returning 266.2 KB. The hub pulls the community card chunks plus the assistant warm-up; its URL moved from `/community/explore` in #2045. The 2026-11-29 live run measured 299.4 KB returning on the hub, so the ceiling ratchets to 305 rather than failing a route whose document has not changed. This is also the ceiling for `/community/following`, which shares the surface's shell and is priced through this sample.",
-      "ceiling": 305,
+      "comment": "2026-11-28: cold 187.2 KB; returning 266.2 KB. The hub pulls the community card chunks plus the assistant warm-up; its URL moved from `/community/explore` in #2045. The 2026-11-29 live run measured 299.4 KB returning on the hub, so the ceiling ratchets to 305 rather than failing a route whose document has not changed. This is also the ceiling for `/community/following`, which shares the surface's shell and is priced through this sample. 2026-12-01 (#1858): the CI runner measures 312.1 KB returning on the deployed origin of a pull request that touches no client code, 43 KB above a desktop run of the same origin because more idle imports land inside the settle window; the ceiling covers that worse column, which is what this gate exists to hold.",
+      "ceiling": 318,
       "documentJsGzipKb": 275.3,
       "afterLoadGzipKb": 187.2,
       "totalJsGzipKb": 462.5,
@@ -126,8 +126,8 @@
       "warmDeltaGzipKb": 200.4
     },
     "/notes": {
-      "comment": "2026-11-28: cold 256.6 KB; returning 335.6 KB.",
-      "ceiling": 356,
+      "comment": "2026-11-28: cold 256.6 KB; returning 335.6 KB. 2026-12-01 (#1858): the CI runner measures 361.1 KB returning on the deployed origin from a pull request that touches no client code, above the 356 KB ceiling; the ceiling now covers that worse column with the same ~2% headroom as the 2026-11-28 ratchet. Lower it as the surface is trimmed.",
+      "ceiling": 368,
       "documentJsGzipKb": 251.3,
       "afterLoadGzipKb": 256.6,
       "totalJsGzipKb": 507.9,

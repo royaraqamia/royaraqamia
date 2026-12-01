@@ -107,11 +107,13 @@ The foundation. Nothing else is safe to build on two registries.
 - Add `GET /api/me` projection as the identity block, injected before the system prompt.
 - Read `permissionLevel: 'all'` as the app's tier 0 and 1 tools; keep the column, change what it
   means, and migrate nothing (ADR-0180, decision 6).
-- Parity test: every entry projects to both doors, or carries a documented exemption.
+- Parity test: an entry both doors declare projects to both with the same terms, and an entry one
+  door declares carries a row with a reason in `one-door-exemptions.json` (ADR-0183, decision 5).
 - One file lists the coverage matrix above, generated from the registry so it cannot be stale
   ([capabilities.md](capabilities.md), `npm run check:capabilities`).
 
-**Exit:** `npm run check:tools` proves both projections exist; the turn behaves identically for
+**Exit:** `npm run check:tools` proves the shared projections agree and every one-door entry is a
+recorded exemption; the turn behaves identically for
 a member with no grants.
 
 **Cost:** mostly mechanical. The risk is the MCP tool names moving — they must not.
