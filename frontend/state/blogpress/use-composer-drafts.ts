@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BlogpressLocalStore, type DraftSaveInput } from '@/frontend/api/blogpress/local-store';
+import {
+  BlogpressLocalStore,
+  type BlogpressDraft,
+  type DraftSaveInput,
+} from '@/frontend/api/blogpress/local-store';
 import { BlogpressSyncEngine } from '@/frontend/api/blogpress/sync-engine';
 import { createBlogpressHttpSyncTransport } from '@/frontend/api/blogpress/sync-transport';
 import { publishPost, schedulePost } from '@/frontend/api/blogpress';
@@ -25,6 +29,8 @@ export interface ComposerDraftInput {
 export interface ComposerDrafts {
   ready: boolean;
   online: boolean;
+  /** The local copy of a draft, when this device holds one. */
+  getDraft: (id: string) => Promise<BlogpressDraft | null>;
   /** Creates or updates a draft in the Local Store and queues its replay. */
   saveDraft: (input: ComposerDraftInput) => Promise<{ id: string; slug: string }>;
   /** Deletes a draft locally and queues the tombstone. */
@@ -146,6 +152,11 @@ export function useComposerDrafts(identity: LocalIdentity, enabled = true): Comp
     };
   }, [ready, identity]);
 
+  const getDraft = useCallback(
+    async (id: string) => (await storeRef.current?.getDraft(id)) ?? null,
+    []
+  );
+
   const saveDraft = useCallback(async (input: ComposerDraftInput) => {
     const store = storeRef.current;
     if (!store) throw new Error('draft store is not ready');
@@ -187,7 +198,7 @@ export function useComposerDrafts(identity: LocalIdentity, enabled = true): Comp
   }, []);
 
   return useMemo(
-    () => ({ ready, online, saveDraft, deleteDraft, publishDraft, scheduleDraft, flush }),
-    [ready, online, saveDraft, deleteDraft, publishDraft, scheduleDraft, flush]
+    () => ({ ready, online, getDraft, saveDraft, deleteDraft, publishDraft, scheduleDraft, flush }),
+    [ready, online, getDraft, saveDraft, deleteDraft, publishDraft, scheduleDraft, flush]
   );
 }

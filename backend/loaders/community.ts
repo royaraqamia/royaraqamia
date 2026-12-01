@@ -1,7 +1,9 @@
 import 'server-only';
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { unstable_cache } from 'next/cache';
 import { getPublicSupabase } from '@/backend/config/supabase';
+import type { Database } from '@/backend/models/database.types';
 import {
   createBlogpressAdminPostsModule,
   createBlogpressPostsModule,
@@ -193,6 +195,22 @@ export interface CommunityMemberPage {
   member: MemberProfile;
   posts: PostSummary[];
   nextCursor: string | null;
+}
+
+/**
+ * The owner's private rows on their own profile: drafts and future-dated
+ * scheduled posts. The caller passes the viewer's own client, so RLS - not a
+ * service role - decides which rows come back, and the read is deliberately
+ * uncached: it is one person's working set, not the cached public page.
+ */
+export async function loadOwnUnpublishedPosts(
+  client: SupabaseClient<Database>,
+  authorId: string
+): Promise<Post[]> {
+  const rows = await createBlogpressPostsModule(client).repository.listPostsByAuthor(authorId);
+  return rows
+    .filter((post) => post.status === 'draft' || post.status === 'scheduled')
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
 /**

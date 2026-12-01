@@ -2909,6 +2909,10 @@
     {
       "path": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountAvatar.kt",
       "reason": "The shared avatar the account profile card composes (#945). It draws the site's circle and initial and has no copy source or state of its own, so the card's row in this file owns the pair; the two files are one drawing (#946, ADR-0103)."
+    },
+    {
+      "path": "app/u/[username]/_components/own-unpublished-posts.tsx",
+      "reason": "Web-only owner affordance on the public profile: only the signed-in author sees their own drafts and future-dated scheduled posts here. It is not a port and has no app counterpart, so adding states to the `profile` row would make the native screen answer for words and controls it never draws (ADR-0098). Its copy stays out of `shared/copy/profile.json` for that reason; retire this exemption if the app ever gains an owned-posts list."
     }
   ]
 }

@@ -77,6 +77,18 @@ function defaultSchedule(): { date: string; hour: string; minute: string } {
   };
 }
 
+/** When rescheduling, start from the date already stored rather than next hour. */
+function scheduleFrom(publishAt: string | null): { date: string; hour: string; minute: string } {
+  if (!publishAt) return defaultSchedule();
+  const date = new Date(publishAt);
+  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) return defaultSchedule();
+  return {
+    date: localIsoDate(date),
+    hour: twoDigits(date.getHours()),
+    minute: twoDigits(date.getMinutes()),
+  };
+}
+
 /**
  * The editor is Tiptap, `marked` and `turndown` — a third of `/community`'s
  * budget, and a reader who only scrolls the feed never needs it. It arrives as
@@ -134,6 +146,8 @@ export interface PostComposerDialogProps {
   /** The status the post is in when opened from the account list. */
   initialStatus?: PostStatus;
   initialPublishAt?: string | null;
+  /** Open the schedule picker immediately, for a host offering "reschedule". */
+  initialScheduleOpen?: boolean;
   /**
    * Called after a draft is saved or scheduled. A host that wants to own what
    * happens next — a toast with a way back into the draft, for instance — gets
@@ -168,6 +182,7 @@ export function PostComposerDialog({
   metaTitle = '',
   initialStatus = 'published',
   initialPublishAt = null,
+  initialScheduleOpen = false,
   onDraftSaved,
 }: PostComposerDialogProps) {
   const isEdit = mode === 'edit';
@@ -187,10 +202,10 @@ export function PostComposerDialog({
   const [draftSlug, setDraftSlug] = useState(slug ?? null);
   const [draftStatus, setDraftStatus] = useState<PostStatus>(isEdit ? initialStatus : 'draft');
   const [publishAt, setPublishAt] = useState<string | null>(initialPublishAt);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [scheduleDate, setScheduleDate] = useState(() => defaultSchedule().date);
-  const [scheduleHour, setScheduleHour] = useState(() => defaultSchedule().hour);
-  const [scheduleMinute, setScheduleMinute] = useState(() => defaultSchedule().minute);
+  const [scheduleOpen, setScheduleOpen] = useState(initialScheduleOpen);
+  const [scheduleDate, setScheduleDate] = useState(() => scheduleFrom(initialPublishAt).date);
+  const [scheduleHour, setScheduleHour] = useState(() => scheduleFrom(initialPublishAt).hour);
+  const [scheduleMinute, setScheduleMinute] = useState(() => scheduleFrom(initialPublishAt).minute);
   const edited = useRef(false);
   const lastSavedBody = useRef(initialBody);
 
@@ -203,9 +218,23 @@ export function PostComposerDialog({
     setDraftSlug(slug ?? null);
     setDraftStatus(isEdit ? initialStatus : 'draft');
     setPublishAt(initialPublishAt);
+    const schedule = scheduleFrom(initialPublishAt);
+    setScheduleDate(schedule.date);
+    setScheduleHour(schedule.hour);
+    setScheduleMinute(schedule.minute);
+    setScheduleOpen(initialScheduleOpen);
     edited.current = false;
     lastSavedBody.current = initialBody;
-  }, [open, initialBody, postId, slug, isEdit, initialStatus, initialPublishAt]);
+  }, [
+    open,
+    initialBody,
+    postId,
+    slug,
+    isEdit,
+    initialStatus,
+    initialPublishAt,
+    initialScheduleOpen,
+  ]);
 
   const charCount = body.length;
   const description = stripMarkdown(body.trim()).slice(0, DESCRIPTION_PREVIEW);
@@ -424,7 +453,7 @@ export function PostComposerDialog({
       toast.error(COMMUNITY_EDITOR_COPY.emptyBody);
       return;
     }
-    const next = defaultSchedule();
+    const next = scheduleFrom(publishAt);
     setScheduleDate(next.date);
     setScheduleHour(next.hour);
     setScheduleMinute(next.minute);
