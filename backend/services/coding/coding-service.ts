@@ -13,6 +13,7 @@ import { logger } from '@/backend/shared/logger';
 import { generateOpaqueToken, hashToken } from '@/backend/shared/mcp-token-crypto';
 import {
   CODING_PLAN_CAPS,
+  CODING_TASKS_SPENT,
   type ClaimCodingLocalPairInput,
   type CodingAvailableRepoDto,
   type CodingLocalClaimResponse,
@@ -29,7 +30,9 @@ import {
   type CodingStepDto,
   type CodingTaskDto,
   type CodingTaskListQuery,
+  type CodingTaskMeter,
   type CodingTaskPage,
+  type CodingTaskPreview,
   type CodingTaskRepoDto,
   type CodingTaskStatus,
   type CodingWorkspaceDto,
@@ -117,6 +120,18 @@ export interface CodingService {
   listWorkspaces(userId: string): Promise<CodingWorkspaceDto[]>;
   /** Repos the member's GitHub App can reach, for the picker that creates workspaces. */
   listAvailableRepos(userId: string): Promise<CodingAvailableRepoDto[]>;
+  /**
+   * The task card's server-resolved facts (#2016): which repositories a task
+   * would touch, the branch it starts from, the runner's minutes and the
+   * month's count. The model cannot supply these, so the card and the refusal
+   * read one authority.
+   */
+  previewTask(
+    userId: string,
+    input: Pick<CreateCodingTaskInput, 'workspaceId' | 'baseBranch'>
+  ): Promise<CodingTaskPreview>;
+  /** The month's task count and whether a GitHub installation exists (#2016). */
+  taskMeter(userId: string): Promise<CodingTaskMeter>;
   addWorkspace(userId: string, input: CreateCodingWorkspaceInput): Promise<CodingWorkspaceDto>;
   removeWorkspace(userId: string, workspaceId: string): Promise<void>;
   createTask(userId: string, input: CreateCodingTaskInput): Promise<CodingTaskDto>;
@@ -612,6 +627,41 @@ export function createCodingService(deps: CodingServiceDeps): CodingService {
       return available;
     },
 
+    async previewTask(userId, input) {
+      const caps = await capsFor(userId);
+      const used = await deps.repo.countTasksSince(userId, isoMonthStart(now()));
+      const workspace = await deps.repo.findWorkspace(userId, input.workspaceId);
+      if (!workspace) {
+        throw new CodingError('workspace_not_found', 'مساحة العمل غير موجودة.', 404);
+      }
+
+      const repos =
+        workspace.kind === 'group'
+          ? (await deps.repo.listWorkspaceRepos(userId, workspace.id)).map((repo) =>
+              fullName(repo.repo_owner, repo.repo_name)
+            )
+          : workspace.repo_owner && workspace.repo_name
+            ? [fullName(workspace.repo_owner, workspace.repo_name)]
+            : [];
+
+      return {
+        repos,
+        baseBranch: input.baseBranch || workspace.default_branch || 'main',
+        runnerMinutes: caps.runnerMinutes,
+        tasksUsed: used,
+        tasksCap: caps.tasksPerMonth,
+      };
+    },
+
+    async taskMeter(userId) {
+      const caps = await capsFor(userId);
+      const [used, connected] = await Promise.all([
+        deps.repo.countTasksSince(userId, isoMonthStart(now())),
+        deps.admin.hasInstallationForUser(userId).catch(() => false),
+      ]);
+      return { used, cap: caps.tasksPerMonth, runnerMinutes: caps.runnerMinutes, connected };
+    },
+
     async addWorkspace(userId, input) {
       if (!('kind' in input)) return addSingleWorkspace(userId, input);
 
@@ -666,7 +716,7 @@ export function createCodingService(deps: CodingServiceDeps): CodingService {
       const caps = await capsFor(userId);
       const used = await deps.repo.countTasksSince(userId, isoMonthStart(now()));
       if (used >= caps.tasksPerMonth) {
-        throw new CodingError('usage_limit', 'بلغت الحد الأعلى للمهام لهذا الشهر.', 402);
+        throw new CodingError('usage_limit', CODING_TASKS_SPENT, 402);
       }
 
       const workspace = await deps.repo.findWorkspace(userId, input.workspaceId);

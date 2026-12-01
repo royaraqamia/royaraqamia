@@ -21,6 +21,7 @@ const ALLOWANCE: ChatAgentAllowance = {
   project: { used: 10, limit: 900 },
   resetsAt: '2026-11-10T00:00:00.000Z',
   apps: { used: 0, cap: 0, connected: 0 },
+  coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
 };
 
 /**
@@ -82,6 +83,21 @@ describe('assistant cache', () => {
       `royaraqamia:assistant:${IDENTITY}`,
       JSON.stringify({ threadId: 'a-1', allowance: { plan: 40 } })
     );
+    expect(readAssistantSnapshot(IDENTITY)).toEqual({
+      threadId: 'a-1',
+      available: true,
+      allowance: null,
+      name: null,
+    });
+  });
+
+  it('drops a snapshot written before the coding meter (#2016)', () => {
+    const { coding: _coding, ...older } = ALLOWANCE;
+    window.localStorage.setItem(
+      `royaraqamia:assistant:${IDENTITY}`,
+      JSON.stringify({ threadId: 'a-1', available: true, allowance: older })
+    );
+
     expect(readAssistantSnapshot(IDENTITY)).toEqual({
       threadId: 'a-1',
       available: true,

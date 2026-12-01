@@ -131,3 +131,22 @@ control plane. A specialist that does not declare them cannot propose one, and
 an `advises` entry cannot at all. The execution plane, its per-task isolation,
 its short-lived GitHub credential, its budgets and its pull-request handoff are
 unchanged; the specialist is a declaration of scope, not a second runner.
+
+## Amendment (2026-12-01) — the thread names its repository, and GitHub comes first
+
+The declaration is one field, `coding: true`, rather than five ids a wave would
+have to keep in step with the registry: the turn resolves the five through the
+catalogue, and an entry without it declares none of them (#2016).
+
+Two reads join the turn, neither a primitive. The specialist's turn carries the
+member's own GitHub workspaces with their default branches and the month's count,
+so the model proposes a real `workspaceId`; the proposal card carries the
+repository, the branch, the runner's minutes and the month's count, resolved by
+the control plane when the card is written, never supplied by the model. The
+composer draws the same monthly count before a task can run.
+
+A coding entry is also a connection. Without a GitHub installation the hub draws
+it as «يتطلب ربط GitHub» and sends the member to the existing connect flow; a
+thread cannot open, and `start_coding_task` refuses, in the same sentence. The
+member's local folder stays a `/coding` path, not a specialist handoff: this
+plane's deliverable is a branch and a pull request.

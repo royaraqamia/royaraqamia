@@ -24,8 +24,10 @@ import {
   type ChatAgentServiceDeps,
 } from '@/backend/services/chat/chat-agent-service';
 import { chatAgentTool, type ChatAgentTool } from '@/backend/services/chat/chat-agent-tools';
+import type { ChatAgentToolsDeps } from '@/backend/services/chat/chat-agent-tools-deps';
 import { routeSkills } from '@/backend/services/chat/skill-router';
 import {
+  SPECIALIST_CODING_TOOLS,
   UNKNOWN_SPECIALIST_LINE,
   type Specialist,
 } from '@/backend/services/chat/specialist-catalogue';
@@ -122,6 +124,7 @@ const PRO_ALLOWANCE: ChatAgentAllowance = {
   project: { used: 10, limit: 200 },
   resetsAt: '2026-11-03T00:00:00.000Z',
   apps: { used: 0, cap: 0, connected: 0 },
+  coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
 };
 
 /** The free day as the plan gate reports it: ten turns, the tenth not yet taken. */
@@ -601,6 +604,28 @@ describe('the assistant turn', () => {
     await expect(collect(service.executeTurn(turnRow('سؤال'), TURN_CONTEXT))).rejects.toMatchObject(
       { status: 503 }
     );
+  });
+
+  it('draws the month’s coding tasks beside the turn’s meters (#2016)', async () => {
+    const taskMeter = vi.fn(async () => ({
+      used: 1,
+      cap: 3,
+      runnerMinutes: 15,
+      connected: true,
+    }));
+    const { service } = makeService({
+      toolsDeps: { coding: { taskMeter } } as unknown as ChatAgentToolsDeps,
+    });
+
+    const state = await service.state('user-1');
+
+    expect(taskMeter).toHaveBeenCalledWith('user-1');
+    expect(state.allowance.coding).toEqual({
+      used: 1,
+      cap: 3,
+      runnerMinutes: 15,
+      connected: true,
+    });
   });
 
   it('answers a Free member’s tenth turn of the day', async () => {
@@ -2559,6 +2584,20 @@ describe('a specialist thread', () => {
     retired: false,
   };
 
+  const developer: Specialist = {
+    ...dentist,
+    key: 'web-developer',
+    division: 'engineering',
+    nameAr: 'مطور ويب',
+    roleAr: 'يسلّم تغييراً على مستودع العضو.',
+    scope: 'acts',
+    tools: [],
+    coding: true,
+    requiredApps: [],
+    suggestedAsks: ['أصلح لي خطأ في المشروع'],
+    evalSlice: ['web-developer'],
+  };
+
   function makeSpecialistService(
     entry: Specialist | null,
     thread: Record<string, unknown>,
@@ -2613,6 +2652,124 @@ describe('a specialist thread', () => {
     // The pinned key is one telemetry row, so the console can answer which
     // specialist answered.
     expect(telemetry.record).toHaveBeenCalledWith('turn-1', [{ skillId: 'dentist', loaded: true }]);
+  });
+
+  it('declares the five coding tools for a coding entry (#2016)', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const { service } = makeSpecialistService(
+      developer,
+      { specialistKey: 'web-developer' },
+      {
+        client,
+        toolsDeps: {
+          coding: {
+            listWorkspaces: vi.fn(async () => [
+              {
+                id: '00000000-0000-4000-8000-000000000010',
+                kind: 'github' as const,
+                repoOwner: 'royaraqamia',
+                repoName: 'royaraqamia',
+                defaultBranch: 'main',
+                deviceLabel: null,
+                name: null,
+                repos: [],
+                bootstrapPrUrls: [],
+                createdAt: '2026-11-01T10:00:00.000Z',
+              },
+            ]),
+            taskMeter: vi.fn(async () => ({
+              used: 1,
+              cap: 3,
+              runnerMinutes: 15,
+              connected: true,
+            })),
+          },
+        } as unknown as ChatAgentToolsDeps,
+      }
+    );
+
+    await collect(service.turn('user-1', 'conversation-1', 'أصلح لي خطأ في المشروع', TURN_CONTEXT));
+
+    // The entry names the plane, not five ids: the declaration is resolved from
+    // the registry, and it is exactly those five (#2016).
+    expect(offeredNames(client)).toEqual(
+      SPECIALIST_CODING_TOOLS.map((id) => id.replace(/^assistant\./, '')).sort()
+    );
+    expect(carries(client, developer.body)).toBe(true);
+    // The turn names the repository and the cap before the card exists, so the
+    // model proposes a real workspace instead of inventing one.
+    expect(carries(client, 'royaraqamia/royaraqamia')).toBe(true);
+    expect(carries(client, 'حتى 15 دقيقة')).toBe(true);
+    expect(carries(client, '1 من 3 مهمة')).toBe(true);
+  });
+
+  it('writes the repository and the cap into the coding card (#2016)', async () => {
+    const client = scriptedClient([
+      [
+        toolCall('start_coding_task', {
+          workspaceId: '00000000-0000-4000-8000-000000000010',
+          title: 'إصلاح البحث',
+          instruction: 'أصلح ترتيب النتائج',
+          mode: 'plan',
+        }),
+      ],
+      textStream('عرضت المهمة'),
+    ]);
+    const { service, actions } = makeSpecialistService(
+      developer,
+      { specialistKey: 'web-developer' },
+      {
+        client,
+        toolsDeps: {
+          coding: {
+            listWorkspaces: vi.fn(async () => []),
+            previewTask: vi.fn(async () => ({
+              repos: ['royaraqamia/royaraqamia'],
+              baseBranch: 'main',
+              runnerMinutes: 15,
+              tasksUsed: 1,
+              tasksCap: 3,
+            })),
+            taskMeter: vi.fn(async () => ({
+              used: 1,
+              cap: 3,
+              runnerMinutes: 15,
+              connected: true,
+            })),
+          },
+        } as unknown as ChatAgentToolsDeps,
+      }
+    );
+
+    await collect(service.turn('user-1', 'conversation-1', 'أصلح ترتيب النتائج', TURN_CONTEXT));
+
+    // The row the card is drawn from carries the server's facts, so the
+    // transcript names the repository and the minutes before the member says
+    // yes (#2016).
+    expect(actions.propose).toHaveBeenCalledWith(
+      'conversation-1',
+      'start_coding_task',
+      expect.objectContaining({
+        repo: 'royaraqamia/royaraqamia',
+        branch: 'main',
+        runnerMinutes: 15,
+        tasksUsed: 1,
+        tasksCap: 3,
+      }),
+      { tier: 2 }
+    );
+  });
+
+  it('declares none of the five to a dentist thread (#2016)', async () => {
+    const client = scriptedClient([textStream('حاضر')]);
+    const { service } = makeSpecialistService(dentist, { specialistKey: 'dentist' }, { client });
+
+    await collect(service.turn('user-1', 'conversation-1', 'سؤالي', TURN_CONTEXT));
+
+    for (const id of SPECIALIST_CODING_TOOLS) {
+      expect(offeredNames(client)).not.toContain(id.replace(/^assistant\./, ''));
+    }
+    expect(carries(client, 'مستودعات العضو المتاحة للتنفيذ')).toBe(false);
   });
 
   it('reads the specialist’s own identity for the pinned voice', async () => {

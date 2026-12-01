@@ -39,7 +39,7 @@ export const ASSISTANT_HOME_COPY = {
   advisesBadge: 'مشورة',
   newThread: 'محادثة جديدة',
   newThreadFailed: 'تعذّر بدء المحادثة.',
-  requireApp: 'يتطلب ربط {app}',
+  /** `requireApp` lives in `shared/contracts/team.ts`: the refusal uses it too (#2016). */
   connectApp: 'ربط التطبيق',
 
   /** The general assistant is a card, first in the roster. */

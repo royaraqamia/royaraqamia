@@ -6,6 +6,7 @@ import { ChatMessageSourceSchema, type WebSource } from '@/shared/contracts/web-
 import { VisualSpecSchema, type VisualSpec } from '@/shared/contracts/visual';
 import { ChatMediaSchema, type ChatMedia } from '@/shared/contracts/chat-media';
 import { ScreenContextInputSchema } from '@/shared/contracts/screen-context-schema';
+import type { CodingTaskMeter } from '@/shared/contracts/coding-agent';
 import { toLatinDigits } from '@/shared/contracts/text';
 
 // Re-exported so `scripts/generate-contracts.mjs` loads them from this module:
@@ -495,9 +496,11 @@ export interface ChatAgentAppMeter {
   connected: number;
 }
 
-/** The assistant's allowance: the turn's meters plus the app calls' (#1226). */
+/** The assistant's allowance: the turn's meters, the app calls', and a task's. */
 export interface ChatAgentAllowance extends ChatAgentMeters {
   apps: ChatAgentAppMeter;
+  /** The month's coding tasks, drawn before one runs (#2016). */
+  coding: CodingTaskMeter;
 }
 
 /**
@@ -914,6 +917,16 @@ export const ChatAssistantAllowanceSchema = z.object({
   // (#1226) still decodes on the app that ships after it; this build always
   // sends it.
   apps: z.object({ used: z.number(), cap: z.number(), connected: z.number() }).optional(),
+  // The month's coding tasks (#2016). Optional for the same reason: a client
+  // that predates the meter still decodes the allowance it always read.
+  coding: z
+    .object({
+      used: z.number(),
+      cap: z.number(),
+      runnerMinutes: z.number(),
+      connected: z.boolean(),
+    })
+    .optional(),
 });
 
 export const ChatAssistantStateSchema = z.object({

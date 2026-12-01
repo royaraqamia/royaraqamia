@@ -38,6 +38,7 @@ const assistant = vi.hoisted(() => ({
     project: { used: 10, limit: 900 },
     resetsAt: '2026-11-10T00:00:00.000Z',
     apps: { used: 0, cap: 0, connected: 0 },
+    coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
   },
 }));
 
@@ -161,6 +162,7 @@ describe('AssistantPanel', () => {
       project: { used: 10, limit: 900 },
       resetsAt: '2026-11-10T00:00:00.000Z',
       apps: { used: 0, cap: 0, connected: 0 },
+      coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
     };
     api.startAssistantChat.mockReset().mockResolvedValue({ success: true, conversationId: 'a-1' });
     api.getChatAssistant.mockReset().mockImplementation(async () => ({
@@ -202,6 +204,7 @@ describe('AssistantPanel', () => {
       project: { used: 0, limit: 900 },
       resetsAt: '2026-11-10T00:00:00.000Z',
       apps: { used: 0, cap: 0, connected: 0 },
+      coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
     };
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 

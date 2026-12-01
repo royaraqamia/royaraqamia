@@ -24,11 +24,13 @@ function entry(overrides: Partial<Specialist> = {}): Specialist {
 
 function directoryOf(
   connected: { clientId: string; clientName: string | null }[],
-  specialists: Specialist[] = [entry()]
+  specialists: Specialist[] = [entry()],
+  githubConnected = false
 ) {
   return createSpecialistDirectory({
     specialists,
     connectedApps: async () => connected,
+    githubConnected: async () => githubConnected,
     liveLimit: async () => 200,
     capabilities: () => [{ id: 'spendtrack.create_expense', mcpName: 'spendtrack_record_expense' }],
   });
@@ -79,5 +81,26 @@ describe('the hub’s roster projection (#2012)', () => {
     });
     expect(result.specialists[0]).not.toHaveProperty('body');
     expect(result.specialists[0]).not.toHaveProperty('tools');
+  });
+
+  it('draws a coding entry’s GitHub installation as a required app (#2016)', async () => {
+    const developer = entry({
+      key: 'web-developer',
+      nameAr: 'مطور ويب',
+      scope: 'acts',
+      tools: [],
+      coding: true,
+      requiredApps: [],
+    });
+
+    const missing = await directoryOf([], [developer], false).list('u-1');
+    expect(missing.specialists[0]?.requiredApps).toEqual([
+      { id: 'github', name: 'GitHub', connected: false },
+    ]);
+
+    const connected = await directoryOf([], [developer], true).list('u-1');
+    expect(connected.specialists[0]?.requiredApps).toEqual([
+      { id: 'github', name: 'GitHub', connected: true },
+    ]);
   });
 });

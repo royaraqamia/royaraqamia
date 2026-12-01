@@ -84,6 +84,48 @@ export const CODING_PLAN_CAPS: Record<'free' | 'pro', CodingPlanCaps> = {
   },
 };
 
+/**
+ * The sentence a member reads when code work is proposed before a GitHub
+ * installation exists (ADR-0219 decision 2, #2016). A specialist that declares
+ * the coding plane is drawn as «يتطلب ربط GitHub» and refused here, rather than
+ * failing inside a task the member already confirmed.
+ */
+export const CODING_GITHUB_REQUIRED = 'يتطلب ربط GitHub قبل تشغيل مهمة برمجية.';
+
+/**
+ * The month's cap in one wording: the service refuses with it and the composer
+ * draws it, so the member never reads two different numbers for one bound.
+ */
+export const CODING_TASKS_SPENT = 'بلغت الحد الأعلى للمهام لهذا الشهر.';
+
+/**
+ * What the control plane resolves about a task before the card is drawn
+ * (ADR-0219 decision 7): the repositories it will touch, the branch it starts
+ * from, the runner's minutes and the month's count. The model never supplies
+ * these; the card is the server's promise.
+ */
+export interface CodingTaskPreview {
+  /** The repositories the task will touch, as `owner/name`. */
+  repos: string[];
+  /** The branch the work starts from and the pull request targets. */
+  baseBranch: string;
+  /** The runner's cap for this plan, in minutes. */
+  runnerMinutes: number;
+  /** The tasks already counted in the month, against the plan's cap. */
+  tasksUsed: number;
+  tasksCap: number;
+}
+
+/** The monthly task count, beside the turn's meters (#2016). */
+export interface CodingTaskMeter {
+  used: number;
+  cap: number;
+  /** The runner's cap for this plan, in minutes. */
+  runnerMinutes: number;
+  /** Whether the member has a GitHub App installation at all. */
+  connected: boolean;
+}
+
 /** A GitHub repository the member connected through the GitHub App. */
 export const CodingRepoInputSchema = z.strictObject({
   owner: z.string().min(1).max(100),

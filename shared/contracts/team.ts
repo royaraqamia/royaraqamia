@@ -11,6 +11,23 @@ import { z } from 'zod';
 
 export type TeamScope = 'acts' | 'advises';
 
+/**
+ * The required app that stands for the coding plane's GitHub connection
+ * (#2016). It is not an MCP capability: the catalogue entry declares
+ * `coding: true` and the directory resolves the member's installation here.
+ */
+export const TEAM_GITHUB_APP_ID = 'github';
+export const TEAM_GITHUB_APP_NAME = 'GitHub';
+
+/**
+ * The one sentence a card and a refusal use when an app is missing (#2016).
+ * The hub draws it, and the thread start refuses with the same words, so a
+ * member never reads two explanations for one requirement.
+ */
+export function teamRequiresAppSentence(names: string): string {
+  return `يتطلب ربط ${names}`;
+}
+
 /** One app a catalogue entry's tools need before it can act. */
 export interface TeamRequiredApp {
   /** The registry capability id the entry names; never a display label. */

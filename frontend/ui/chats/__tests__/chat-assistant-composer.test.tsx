@@ -10,6 +10,7 @@ vi.mock('@/frontend/ui/chats/image-downscale', () => shrink);
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
 import { ATTACHMENT_REFUSALS } from '@/frontend/ui/chats/attachment-quota';
 import { CHAT_APP_CALLS_SPENT, type ChatAttachmentQuota } from '@/shared/contracts/chat';
+import { CODING_TASKS_SPENT } from '@/shared/contracts/coding-agent';
 
 const QUOTA: ChatAttachmentQuota = {
   fileBytes: 10 * 1024 * 1024,
@@ -26,6 +27,7 @@ const ASSISTANT = {
     project: { used: 2, limit: 200 },
     resetsAt: '2026-11-09T00:00:00.000Z',
     apps: { used: 0, cap: 0, connected: 0 },
+    coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
   },
   isStreaming: false,
   phase: null,
@@ -185,5 +187,51 @@ describe('AssistantComposer app meter', () => {
     const { container } = draw({ used: 0, cap: 5, connected: 0 });
 
     expect(container.querySelector('[data-assistant-app-meter]')).toBeNull();
+  });
+});
+
+/**
+ * The month's coding tasks (#2016): drawn before a card can start one, so the
+ * cap is never discovered after the run.
+ */
+describe('AssistantComposer coding meter', () => {
+  function draw(coding: { used: number; cap: number; connected: boolean; runnerMinutes?: number }) {
+    return render(
+      <AssistantComposer
+        assistant={{
+          ...ASSISTANT,
+          allowance: {
+            ...ASSISTANT.allowance,
+            coding: { runnerMinutes: 15, ...coding },
+          },
+        }}
+        quota={QUOTA}
+        draft=""
+        onDraft={() => undefined}
+        onAsk={() => undefined}
+      />
+    );
+  }
+
+  it('draws the month’s tasks when a coding connection exists', () => {
+    const { container } = draw({ used: 1, cap: 3, connected: true });
+
+    expect(container.querySelector('[data-assistant-coding-meter]')?.textContent).toBe(
+      'مهام البرمجة: 1 من 3 هذا الشهر'
+    );
+  });
+
+  it('says the month is spent in the service’s own words', () => {
+    const { container } = draw({ used: 3, cap: 3, connected: true });
+
+    expect(container.querySelector('[data-assistant-coding-meter]')?.textContent).toBe(
+      CODING_TASKS_SPENT
+    );
+  });
+
+  it('draws nothing before a GitHub connection exists', () => {
+    const { container } = draw({ used: 0, cap: 3, connected: false });
+
+    expect(container.querySelector('[data-assistant-coding-meter]')).toBeNull();
   });
 });

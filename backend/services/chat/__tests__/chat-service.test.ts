@@ -380,6 +380,44 @@ describe('ChatService.startAssistantThread', () => {
     expect(title).toMatch(/[0-9]$/);
   });
 
+  it('refuses a coding specialist before its GitHub connection exists (#2016)', async () => {
+    const { repository, service } = makeRepository(
+      { createConversation: vi.fn(async () => agentRow) },
+      {
+        specialists: {
+          nameFor: () => ({ nameAr: 'مطور ويب', retired: false }),
+          canStart: async () => 'يتطلب ربط GitHub',
+        },
+      }
+    );
+
+    await expect(service.startAssistantThread(me, 'web-developer')).rejects.toMatchObject({
+      status: 409,
+      message: 'يتطلب ربط GitHub',
+    });
+    expect(repository.createConversation).not.toHaveBeenCalled();
+    expect(repository.countAssistantThreads).not.toHaveBeenCalled();
+  });
+
+  it('opens the coding thread once the connection exists (#2016)', async () => {
+    const { repository, service } = makeRepository(
+      { createConversation: vi.fn(async () => agentRow) },
+      {
+        specialists: {
+          nameFor: () => ({ nameAr: 'مطور ويب', retired: false }),
+          canStart: async () => null,
+        },
+      }
+    );
+
+    await expect(service.startAssistantThread(me, 'web-developer')).resolves.toEqual({
+      conversationId: 'a-1',
+    });
+    expect(repository.createConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ specialistKey: 'web-developer' })
+    );
+  });
+
   it('answers a full plan with the cap in the refusal sentence', async () => {
     const { service } = makeRepository({
       createConversation: vi.fn(async () => {

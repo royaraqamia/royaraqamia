@@ -17,7 +17,7 @@ import {
 } from '@/backend/services/coding/coding-service';
 import type { SandboxRunner } from '@/backend/services/coding/sandbox-runner';
 import { encryptSecret, hashToken } from '@/backend/shared/mcp-token-crypto';
-import type { CodingRunnerTask } from '@/shared/contracts/coding-agent';
+import { CODING_TASKS_SPENT, type CodingRunnerTask } from '@/shared/contracts/coding-agent';
 
 /** The real crypto helper needs a real key; the installation token never leaves plaintext here. */
 beforeAll(() => {
@@ -215,6 +215,7 @@ function harness(overrides: Partial<CodingServiceDeps> = {}, task = makeTask()):
     revokeLocalGrant: vi.fn().mockResolvedValue(true),
     claimNextLocalTask: vi.fn().mockResolvedValue(null),
     failActiveTasksForWorkspace: vi.fn().mockResolvedValue(undefined),
+    hasInstallationForUser: vi.fn().mockResolvedValue(true),
   };
   const runner = { start: vi.fn().mockResolvedValue({ runId: TASK }) };
   const llm = {
@@ -280,6 +281,38 @@ describe('CodingService repo picker', () => {
   });
 });
 
+describe('CodingService task card preview (#2016)', () => {
+  it('names the repository, the branch, the minutes and the month count', async () => {
+    const { deps, repo } = harness();
+    (repo.countTasksSince as ReturnType<typeof vi.fn>).mockResolvedValue(1);
+    const service = createCodingService(deps);
+
+    await expect(
+      service.previewTask(USER, { workspaceId: WORKSPACE, baseBranch: 'main' })
+    ).resolves.toEqual({
+      repos: ['member/repo'],
+      baseBranch: 'main',
+      runnerMinutes: 15,
+      tasksUsed: 1,
+      tasksCap: 3,
+    });
+  });
+
+  it('reads the meter and whether a GitHub installation exists', async () => {
+    const { deps, repo, admin } = harness();
+    (repo.countTasksSince as ReturnType<typeof vi.fn>).mockResolvedValue(2);
+    (admin.hasInstallationForUser as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    const service = createCodingService(deps);
+
+    await expect(service.taskMeter(USER)).resolves.toEqual({
+      used: 2,
+      cap: 3,
+      runnerMinutes: 15,
+      connected: false,
+    });
+  });
+});
+
 describe('CodingService monthly caps and dispatch', () => {
   it('refuses a fourth free task before dispatching anything', async () => {
     const { deps, repo, runner } = harness();
@@ -289,6 +322,7 @@ describe('CodingService monthly caps and dispatch', () => {
     await expect(service.createTask(USER, createInput)).rejects.toMatchObject({
       code: 'usage_limit',
       statusCode: 402,
+      message: CODING_TASKS_SPENT,
     });
     expect(runner.start).not.toHaveBeenCalled();
   });

@@ -3,7 +3,11 @@ import { ArrowUpLeft, Loader2, Plug } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
-import type { TeamSpecialist } from '@/shared/contracts/team';
+import {
+  TEAM_GITHUB_APP_ID,
+  teamRequiresAppSentence,
+  type TeamSpecialist,
+} from '@/shared/contracts/team';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 
@@ -36,7 +40,14 @@ export function SpecialistCard({
   const missingApps = entry.requiredApps.filter((app) => !app.connected);
   const needsApp = missingApps.length > 0;
   const missingNames = missingApps.map((app) => app.name).join('، ');
+  const requireApp = teamRequiresAppSentence(missingNames);
   const actionName = `${entry.nameAr} — ${scopeLabel}`;
+  // The GitHub App flow is its own door (ADR-0219): a coding entry's missing
+  // connection is repaired on `/coding`, where the installation button lives,
+  // and every other required app opens the marketplace.
+  const connectHref = missingApps.some((app) => app.id === TEAM_GITHUB_APP_ID)
+    ? '/coding'
+    : '/mcp/apps';
 
   const content = (
     <>
@@ -60,7 +71,7 @@ export function SpecialistCard({
         <span className="block text-xs leading-relaxed text-muted-foreground">{entry.roleAr}</span>
         {needsApp && (
           <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">
-            {COPY.requireApp.replace('{app}', missingNames)}
+            {requireApp}
           </span>
         )}
       </span>
@@ -106,9 +117,9 @@ export function SpecialistCard({
     return (
       <li>
         <Link
-          href="/mcp/apps"
+          href={connectHref}
           data-specialist-key={entry.key}
-          aria-label={`${actionName}. ${COPY.requireApp.replace('{app}', missingNames)}. ${COPY.connectApp}`}
+          aria-label={`${actionName}. ${requireApp}. ${COPY.connectApp}`}
           className={className}
         >
           {content}

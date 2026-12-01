@@ -9,7 +9,7 @@ import {
   type ChatAgentToolContext,
 } from '@/backend/services/chat/chat-agent-tools';
 import type { ChatAgentToolsDeps } from '@/backend/services/chat/chat-agent-tools-deps';
-import type { CodingTaskDto } from '@/shared/contracts/coding-agent';
+import { CODING_GITHUB_REQUIRED, type CodingTaskDto } from '@/shared/contracts/coding-agent';
 import type { ScreenContext } from '@/shared/contracts/screen-context';
 import { URL_EXTRACT_UNAVAILABLE, WEB_SEARCH_UNAVAILABLE } from '@/shared/contracts/web-search';
 import {
@@ -185,6 +185,20 @@ describe('the assistant’s tool registry (#818)', () => {
     expect(chatAgentActionSentence('start_coding_task', { title: 'إصلاح البحث' })).toBe(
       'بدء مهمة برمجية — «إصلاح البحث»'
     );
+    // The server resolves the rest before the card is drawn (#2016): the
+    // repository, the branch and the cap are what the member confirms.
+    expect(
+      chatAgentActionSentence('start_coding_task', {
+        title: 'إصلاح البحث',
+        repo: 'royaraqamia/royaraqamia',
+        branch: 'main',
+        runnerMinutes: 15,
+        tasksUsed: 1,
+        tasksCap: 3,
+      })
+    ).toBe(
+      'بدء مهمة برمجية — «إصلاح البحث» — مستودع royaraqamia/royaraqamia — فرع main — حتى 15 دقيقة — 1 من 3 هذا الشهر'
+    );
     expect(chatAgentActionSentence('coding_task_status', { taskId })).toBe(
       `قراءة حالة مهمة برمجية — ${taskId}`
     );
@@ -290,6 +304,18 @@ describe('the coding agent’s control plane (ADR-0219)', () => {
       getTask?: (...args: unknown[]) => Promise<CodingTaskDto>;
       listTasks?: (...args: unknown[]) => Promise<{ tasks: CodingTaskDto[]; nextCursor: null }>;
       decideStep?: (...args: unknown[]) => Promise<CodingTaskDto>;
+      previewTask?: (...args: unknown[]) => Promise<{
+        repos: string[];
+        baseBranch: string;
+        runnerMinutes: number;
+        tasksUsed: number;
+        tasksCap: number;
+      }>;
+      taskMeter?: (...args: unknown[]) => Promise<{
+        used: number;
+        cap: number;
+        connected: boolean;
+      }>;
     } = {}
   ): ChatAgentToolsDeps {
     return {
@@ -297,6 +323,16 @@ describe('the coding agent’s control plane (ADR-0219)', () => {
         createTask: overrides.createTask ?? vi.fn(async () => task),
         getTask: overrides.getTask ?? vi.fn(async () => task),
         listTasks: overrides.listTasks ?? vi.fn(async () => ({ tasks: [task], nextCursor: null })),
+        previewTask:
+          overrides.previewTask ??
+          vi.fn(async () => ({
+            repos: ['royaraqamia/royaraqamia'],
+            baseBranch: 'main',
+            runnerMinutes: 15,
+            tasksUsed: 1,
+            tasksCap: 3,
+          })),
+        taskMeter: overrides.taskMeter ?? vi.fn(async () => ({ used: 1, cap: 3, connected: true })),
         decideStep: overrides.decideStep ?? vi.fn(async () => task),
       },
     } as unknown as ChatAgentToolsDeps;
@@ -320,6 +356,73 @@ describe('the coding agent’s control plane (ADR-0219)', () => {
 
     expect(answer).toEqual({ taskId, status: 'awaiting_plan', branch: 'noor/12345678' });
     expect(createTask).toHaveBeenCalledWith('user-1', { ...args, baseBranch: 'main' });
+  });
+
+  it('resolves the card’s repository, branch and minutes before the member confirms (#2016)', async () => {
+    const previewTask = vi.fn(async () => ({
+      repos: ['royaraqamia/royaraqamia'],
+      baseBranch: 'main',
+      runnerMinutes: 15,
+      tasksUsed: 1,
+      tasksCap: 3,
+    }));
+    const tool = chatAgentTool('start_coding_task')!;
+    const args = { workspaceId, title: 'إصلاح البحث', instruction: 'أصلح', mode: 'plan' };
+
+    const details = await tool.describe!(args, turnContext({ deps: wiredDeps({ previewTask }) }));
+
+    expect(previewTask).toHaveBeenCalledWith('user-1', { workspaceId, baseBranch: 'main' });
+    expect(details).toEqual({
+      repo: 'royaraqamia/royaraqamia',
+      branch: 'main',
+      runnerMinutes: 15,
+      tasksUsed: 1,
+      tasksCap: 3,
+    });
+  });
+
+  it('never draws a repository or a cap the model wrote (#2016)', async () => {
+    const previewTask = vi.fn(async () => {
+      throw new Error('the workspace could not be read');
+    });
+    const tool = chatAgentTool('start_coding_task')!;
+
+    const details = await tool.describe!(
+      {
+        workspaceId,
+        title: 'إصلاح البحث',
+        instruction: 'أصلح',
+        mode: 'plan',
+        repo: 'someone-else/repo',
+        branch: 'main',
+        runnerMinutes: 999,
+      },
+      turnContext({ deps: wiredDeps({ previewTask }) })
+    );
+
+    expect(details).toEqual({
+      repo: '',
+      branch: '',
+      runnerMinutes: undefined,
+      tasksUsed: undefined,
+      tasksCap: undefined,
+    });
+  });
+
+  it('refuses to start a task before a GitHub connection exists (#2016)', async () => {
+    const createTask = vi.fn(async () => task);
+    const context = turnContext({
+      deps: wiredDeps({
+        createTask,
+        taskMeter: vi.fn(async () => ({ used: 0, cap: 3, connected: false })),
+      }),
+    });
+    const tool = chatAgentTool('start_coding_task')!;
+
+    await expect(
+      tool.run({ workspaceId, title: 'إصلاح البحث', instruction: 'أصلح', mode: 'plan' }, context)
+    ).rejects.toThrow(CODING_GITHUB_REQUIRED);
+    expect(createTask).not.toHaveBeenCalled();
   });
 
   it('refuses a task that tries to name another member or skip a uuid', () => {
