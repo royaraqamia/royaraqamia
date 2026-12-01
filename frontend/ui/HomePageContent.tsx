@@ -122,7 +122,7 @@ function HomeSkeleton() {
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="h-11 w-32 animate-pulse rounded-full border border-neutral-800 bg-neutral-900/70"
+            className="h-11 w-32 animate-pulse rounded-full border border-border bg-muted/70"
           />
         ))}
       </div>

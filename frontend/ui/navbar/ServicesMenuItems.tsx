@@ -58,10 +58,10 @@ export function ServicesMenuItems({ subItems, query = '' }: ServicesMenuItemsPro
                 data-visual="services-row"
                 className={cn(
                   'flex items-center gap-3 px-4 py-1',
-                  index < visible.length - 1 && 'border-b border-neutral-800/60'
+                  index < visible.length - 1 && 'border-b border-border'
                 )}
               >
-                <span className="flex min-w-0 flex-1 items-center gap-2.5 py-3 text-start text-sm font-medium text-foreground dark:text-neutral-200">
+                <span className="flex min-w-0 flex-1 items-center gap-2.5 py-3 text-start text-sm font-medium text-foreground">
                   {Icon && <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />}
                   <span className="truncate">{item.label}</span>
                 </span>
@@ -91,8 +91,8 @@ export function ServicesMenuItems({ subItems, query = '' }: ServicesMenuItemsPro
                     'inline-flex min-h-9 min-w-20 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-bold transition-safe duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/80',
                     pending && 'opacity-60',
                     added
-                      ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15'
-                      : 'border border-violet-500/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+                      ? 'border border-emerald-600/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
+                      : 'border border-violet-600/40 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-200'
                   )}
                 >
                   {added && <Check className="size-3.5" aria-hidden="true" />}
@@ -104,7 +104,11 @@ export function ServicesMenuItems({ subItems, query = '' }: ServicesMenuItemsPro
         </ul>
       )}
 
-      <p role="status" aria-live="polite" className="px-4 pt-2 text-center text-xs text-red-300">
+      <p
+        role="status"
+        aria-live="polite"
+        className="px-4 pt-2 text-center text-xs text-destructive"
+      >
         {error || ' '}
       </p>
     </div>

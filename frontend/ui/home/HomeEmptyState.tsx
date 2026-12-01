@@ -24,7 +24,7 @@ export function HomeEmptyState() {
       <h1 id="home-empty-title" className="text-3xl font-bold text-foreground sm:text-4xl">
         {HOME_EMPTY_COPY.emptyTitle}
       </h1>
-      <p className="mt-4 max-w-md text-base leading-relaxed text-neutral-400">
+      <p className="mt-4 max-w-md text-base leading-relaxed text-muted-foreground">
         {HOME_EMPTY_COPY.emptyBody}
       </p>
 
@@ -43,7 +43,7 @@ export function HomeEmptyState() {
         }
       />
 
-      <p className="mt-3 text-xs text-neutral-500">{HOME_EMPTY_COPY.emptyNote}</p>
+      <p className="mt-3 text-xs text-metadata">{HOME_EMPTY_COPY.emptyNote}</p>
     </section>
   );
 }

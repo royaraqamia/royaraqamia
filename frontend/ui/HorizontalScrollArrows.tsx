@@ -17,7 +17,7 @@ interface ScrollArrowsProps {
  * stylesheets end up in (ADR-0132).
  */
 const arrowBase =
-  'max-md:hidden md:flex absolute top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full items-center justify-center border cursor-pointer transition-safe duration-300 hover:scale-110 bg-black/60 hover:bg-[#7766EE] border-white/15 hover:border-[#7766EE]';
+  'max-md:hidden md:flex absolute top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full items-center justify-center border cursor-pointer transition-safe duration-300 hover:scale-110 bg-card/90 text-foreground hover:bg-primary hover:text-primary-foreground border-border hover:border-primary';
 
 export function HorizontalScrollArrows({
   onScroll,
@@ -35,7 +35,7 @@ export function HorizontalScrollArrows({
           aria-label={ariaLabelLeft}
           type="button"
         >
-          <ChevronLeft className="w-6 h-6 text-white" />
+          <ChevronLeft className="w-6 h-6" />
         </button>
       )}
 
@@ -46,7 +46,7 @@ export function HorizontalScrollArrows({
           aria-label={ariaLabelRight}
           type="button"
         >
-          <ChevronRight className="w-6 h-6 text-white" />
+          <ChevronRight className="w-6 h-6" />
         </button>
       )}
     </>
