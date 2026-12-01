@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FileText } from 'lucide-react';
-import { loadCommunityMember } from '@/backend/loaders/community';
+import { loadCommunityMember, loadOwnUnpublishedPosts } from '@/backend/loaders/community';
 import { identity } from '@/backend/config/identity';
 import { createFollowsService } from '@/backend/config/follows';
 import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
@@ -15,6 +15,7 @@ import { FollowCountsBar } from '@/frontend/ui/shared/follow-counts';
 import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { PostCard } from '@/app/community/_components/post-card';
+import { OwnUnpublishedPosts } from './_components/own-unpublished-posts';
 import { MemberChatCta } from '@/app/community/_components/member-chat-cta';
 import { COMMUNITY_FEED_COPY } from '@/app/community/_components/community-feed-copy';
 import { PROFILE_COPY } from './profile-copy';
@@ -79,9 +80,13 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
   // One read for the two numbers and the viewer's standing. A guest reads the
   // numbers too - they are public - and `not_following`, which is true of
   // everyone they are not signed in as.
-  const { user } = await identity.resolveSession();
+  const { user, client } = await identity.resolveSession();
   const viewerId = user?.id ?? null;
   const follow = await createFollowsService().viewerState(viewerId, member.id);
+  // Drafts and scheduled posts belong to this viewer alone, so they are read
+  // with the viewer's own client and never enter the cached public profile.
+  const ownUnpublished =
+    viewerId === member.id ? await loadOwnUnpublishedPosts(client, member.id) : [];
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -167,7 +172,7 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
           {PROFILE_COPY.postsHeading}
         </h2>
 
-        {posts.length === 0 ? (
+        {ownUnpublished.length === 0 && posts.length === 0 ? (
           <EmptyState
             icon={FileText}
             variant="card"
@@ -176,6 +181,7 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
           />
         ) : (
           <div className="flex flex-col gap-6">
+            {ownUnpublished.length > 0 && <OwnUnpublishedPosts posts={ownUnpublished} />}
             {posts.map((post, index) => (
               <div key={post.id} data-visual={index === 0 ? 'profile-first-post' : undefined}>
                 <PostCard post={post} index={index} showPinned />
