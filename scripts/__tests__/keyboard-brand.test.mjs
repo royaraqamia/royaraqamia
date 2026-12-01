@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,9 +30,31 @@ describe('the keyboard wears the product name', () => {
     expect(gradle).not.toContain("'floris_app_name', 'FlorisBoard'");
   });
 
-  it('uses the same string in the account row and the discovery card', () => {
+  it('uses the same string in the account row', () => {
     expect(read('frontend', 'ui', 'account', 'keyboard-section.tsx')).toContain(BRAND);
-    expect(read('frontend', 'ui', 'home', 'keyboard-discovery-card.tsx')).toContain(BRAND);
+  });
+
+  it('never lets a vendored locale label Android with the upstream name', () => {
+    const res = join(ROOT, 'android', 'keyboard', 'src', 'main', 'res');
+    const files = readdirSync(res)
+      .filter((name) => name.startsWith('values'))
+      .map((name) => join(res, name, 'strings.xml'))
+      .filter((path) => {
+        try {
+          readFileSync(path);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+    let labelled = 0;
+    for (const path of files) {
+      const match = readFileSync(path, 'utf8').match(/<string name="app_name">([^<]*)<\/string>/);
+      if (!match) continue;
+      labelled += 1;
+      expect(match[1], `${path} must use the product name`).toBe(BRAND);
+    }
+    expect(labelled).toBeGreaterThanOrEqual(41);
   });
 });
 

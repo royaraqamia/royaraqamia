@@ -28,7 +28,9 @@ import androidx.core.os.UserManagerCompat
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.ime.clipboard.ClipboardManager
+import dev.patrickgold.florisboard.ime.core.SubtypeJsonConfig
 import dev.patrickgold.florisboard.ime.core.SubtypeManager
+import dev.patrickgold.florisboard.ime.core.SubtypeSeed
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.editor.EditorInstance
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardManager
@@ -100,6 +102,7 @@ open class FlorisApplication : Application() {
     val nlpManager = lazy { NlpManager(this) }
     val subtypeManager = lazy { SubtypeManager(this) }
     val themeManager = lazy { ThemeManager(this) }
+    private val prefs by FlorisPreferenceStore
 
     override fun onCreate() {
         super.onCreate()
@@ -161,11 +164,27 @@ open class FlorisApplication : Application() {
                 datastoreName = FlorisPreferenceModel.NAME,
             )
             Log.i("PREFS", result.toString())
+            seedSubtypesIfNeeded()
             preferenceStoreLoaded.value = true
         }
         extensionManager.value.init()
         clipboardManager.value.initializeForContext(this)
         DictionaryManager.init(this)
+    }
+
+    /**
+     * Give a fresh install the two languages it promises, before the settings
+     * screen or the IME can observe an empty subtype list. A member who already
+     * chose their own list keeps it; a member who deliberately cleared it is not
+     * re-seeded on the next cold start.
+     */
+    private suspend fun seedSubtypesIfNeeded() {
+        if (prefs.localization.subtypesSeeded.get()) return
+        val raw = prefs.localization.subtypes.get()
+        if (raw.isBlank() || raw == "[]") {
+            prefs.localization.subtypes.set(SubtypeJsonConfig.encodeToString(SubtypeSeed.defaults()))
+        }
+        prefs.localization.subtypesSeeded.set(true)
     }
 
     private inner class BootComplete : BroadcastReceiver() {

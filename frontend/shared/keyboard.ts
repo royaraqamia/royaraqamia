@@ -13,6 +13,9 @@ import { logger } from '@/frontend/shared/logger';
  * gestures. Android alone enables an IME and decides which one is the default;
  * the page only reads that decision and opens the system control that changes it.
  */
+/** The shell dispatches this on resume so the row re-reads Android's answer. */
+export const KEYBOARD_STATE_EVENT = 'roy:keyboard-state';
+
 interface KeyboardBridge {
   available?: () => boolean;
   enabled?: () => boolean;

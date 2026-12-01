@@ -166,6 +166,14 @@ fun ComputingEvaluator.computeLabel(data: KeyData): String? {
             KeyCode.VIEW_SYMBOLS2 -> {
                 evaluator.context()?.getString(R.string.key__view_symbols2)
             }
+            KeyCode.LANGUAGE_SWITCH -> {
+                // A short tag fits beside the spacebar, where the full locale
+                // name does not. The icon is dropped so only this is drawn.
+                when (evaluator.subtype.primaryLocale.language) {
+                    "ar" -> "ع"
+                    else -> evaluator.subtype.primaryLocale.language.uppercase()
+                }
+            }
             KeyCode.TOGGLE_TASHKEEL_ROW -> {
                 // The Arabic layout is the only place this key exists, so its
                 // label travels with that asset instead of the English strings.
@@ -253,8 +261,10 @@ fun ComputingEvaluator.computeImageVector(data: KeyData): ImageVector? {
         KeyCode.IME_UI_MODE_CLIPBOARD -> {
             Icons.AutoMirrored.Outlined.Assignment
         }
+        // The language key draws its short text tag, not a globe: the label is
+        // what tells the member which language the next tap will select.
         KeyCode.LANGUAGE_SWITCH -> {
-            Icons.Default.Language
+            null
         }
         KeyCode.SETTINGS -> {
             Icons.Default.Settings

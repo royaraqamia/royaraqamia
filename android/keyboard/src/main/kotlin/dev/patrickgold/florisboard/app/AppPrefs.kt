@@ -318,7 +318,7 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         )
         val spaceBarLongPress = enum(
             key = "gestures__space_bar_long_press",
-            default = SwipeAction.SHOW_INPUT_METHOD_PICKER,
+            default = SwipeAction.SHOW_SUBTYPE_PICKER,
         )
         val deleteKeySwipeLeft = enum(
             key = "gestures__delete_key_swipe_left",
@@ -628,6 +628,11 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
         val subtypes = string(
             key = "localization__subtypes",
             default = "[]",
+        )
+        /** A member who deliberately clears the list must not be re-seeded. */
+        val subtypesSeeded = boolean(
+            key = "localization__subtypes_seeded",
+            default = false,
         )
     }
 

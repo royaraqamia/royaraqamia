@@ -86,6 +86,68 @@ describe('the Arabic tashkeel layout', () => {
   });
 });
 
+describe('the language key the member can reach', () => {
+  const engine = [
+    'android',
+    'keyboard',
+    'src',
+    'main',
+    'kotlin',
+    'dev',
+    'patrickgold',
+    'florisboard',
+  ];
+
+  it('sits immediately left of the spacebar in both character layouts', () => {
+    for (const mod of ['default.json', 'arabic.json']) {
+      const row = readJson(...LAYOUTS, 'layouts', 'charactersMod', mod).find((keys) =>
+        keys.some((key) => key.code === 32)
+      );
+      const codes = row.map((key) => key.code);
+      expect(codes[codes.indexOf(-227) + 1], `${mod}: language key must touch space`).toBe(32);
+      expect(row.find((key) => key.code === -227).type).toBe('system_gui');
+    }
+  });
+
+  it('seeds English and Arabic so the key is live on a fresh install', () => {
+    const seed = read(...engine, 'ime', 'core', 'SubtypeSeed.kt');
+    expect(seed).toContain(`FlorisLocale.from("en", "US")`);
+    expect(seed).toContain(`FlorisLocale.from("ar")`);
+    expect(seed).toContain(`extCoreLayout("qwerty")`);
+    expect(seed).toContain(`extCoreLayout("arabic")`);
+
+    const application = read(...engine, 'FlorisApplication.kt');
+    expect(application).toContain('seedSubtypesIfNeeded()');
+    expect(application).toContain('prefs.localization.subtypesSeeded.get()');
+  });
+
+  it('draws a short language tag and opens the subtype list on long-press', () => {
+    const evaluator = read(...engine, 'ime', 'keyboard', 'ComputingEvaluator.kt');
+    expect(evaluator).toContain('KeyCode.LANGUAGE_SWITCH -> {');
+    expect(evaluator).toContain('"ar" -> "ع"');
+    const prefs = read(...engine, 'app', 'AppPrefs.kt');
+    expect(prefs).toContain('default = SwipeAction.SHOW_SUBTYPE_PICKER');
+  });
+
+  it('refreshes the account switch when the shell resumes', () => {
+    const main = read(
+      'android',
+      'app',
+      'src',
+      'main',
+      'java',
+      'com',
+      'royaraqamia',
+      'app',
+      'MainActivity.java'
+    );
+    expect(main).toContain("new Event('roy:keyboard-state')");
+    expect(read('frontend', 'shared', 'keyboard.ts')).toContain(
+      "KEYBOARD_STATE_EVENT = 'roy:keyboard-state'"
+    );
+  });
+});
+
 describe('the ASCII digit rule on the commit path', () => {
   const source = read(
     'android',
