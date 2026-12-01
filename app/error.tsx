@@ -91,7 +91,7 @@ export default function Error({
             >
               {copied ? (
                 <svg
-                  className="h-3.5 w-3.5 text-emerald-500"
+                  className="h-3.5 w-3.5 text-success"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"

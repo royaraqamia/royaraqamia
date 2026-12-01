@@ -179,7 +179,7 @@ export function AdminBookingsView() {
                     type="button"
                     onClick={() => void act(b.id, 'confirm')}
                     disabled={actingId === b.id}
-                    className="focus-visible:outline-ring inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60 sm:w-auto"
+                    className="focus-visible:outline-ring inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-selected px-5 py-2 text-sm font-bold text-selected-foreground transition-colors hover:bg-selected/85 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60 sm:w-auto"
                   >
                     {actingId === b.id ? (
                       <Loader2 className="size-4 animate-spin" />

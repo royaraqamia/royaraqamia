@@ -345,7 +345,7 @@ function CertificateFound({ certificate }: { certificate: PublicCertificate }) {
                     <span className="relative flex h-2 w-2">
                       <span
                         className={`relative inline-flex h-2 w-2 rounded-full ${
-                          isExpired ? 'bg-red-500' : 'bg-primary'
+                          isExpired ? 'bg-destructive' : 'bg-primary'
                         }`}
                       />
                     </span>

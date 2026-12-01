@@ -64,7 +64,7 @@ export default function GlobalError({
             </div>
 
             {/* Typography Hierarchy */}
-            <h1 className="mb-3 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            <h1 className="mb-3 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
               حدث خطأ غير مُتوقَّع
             </h1>
             <p className="mx-auto mb-6 max-w-xs text-sm leading-relaxed text-muted-foreground sm:text-base">
