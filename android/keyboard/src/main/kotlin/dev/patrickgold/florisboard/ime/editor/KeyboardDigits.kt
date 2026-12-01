@@ -30,3 +30,15 @@ internal fun String.toAsciiDigits(): String = buildString(length) {
         append(if (Character.isDigit(char) && value in 0..9) ('0'.code + value).toChar() else char)
     }
 }
+
+/**
+ * The one gate every committed string passes through.
+ *
+ * `toAsciiDigits` alone was not enough: the single-character commit path (every
+ * key on the character layout's number row) and the composing finaliser reached
+ * the `InputConnection` without it, so `١` above the Arabic letters and `1` on
+ * the numeric screen were the same key doing two different things. Folding in
+ * `commitTextInternal` and `finalizeComposingText` closes both; this alias is
+ * what the tests and those two call sites name.
+ */
+internal fun String.sanitizeCommittedText(): String = toAsciiDigits()

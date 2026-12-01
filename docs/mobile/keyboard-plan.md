@@ -54,7 +54,7 @@ device is the **RMX3195** (realme C25s, Android 13, 360 dp, Helio G85, 4 GB), th
 | ----------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Field focus to first key drawn      | < 150 ms on the RMX3195           | proposed at phase 0                                                                                                                                       |
 | Keystroke to committed character    | < 40 ms, entirely on device       | proposed at phase 0                                                                                                                                       |
-| Prediction candidates after a word  | < 80 ms, no network               | proposed at phase 2                                                                                                                                       |
+| Prediction candidates after a word  | < 80 ms, no network               | deferred: the pinned engine ships a stub provider, so no candidates exist yet (2026-12-01)                                                                |
 | AI tap to suggestion                | < 3 s, hard timeout 5 s           | proposed at phase 4                                                                                                                                       |
 | Network packets from the IME typing | 0, in every phase                 | captured on device, asserted by a test                                                                                                                    |
 | Release APK size                    | delta recorded, never unexplained | 11.4 MiB before the IME ([ADR-0094](../adr/0094-the-release-build-is-minified.md)); 15,072,211 bytes after the vendored module, minified and R8-processed |
@@ -99,7 +99,12 @@ pass. The pull request carries its Arabic release note.
 - Keep the forked Arabic and English layouts; emit ASCII digits only and leave shaping and bidi to
   the platform and the renderer.
 - Tune on-device autocorrect and next-word prediction so no candidate requires a network call.
+  **Amended 2026-12-01:** the pinned engine's `LatinLanguageProvider.suggest()` returns no candidates
+  and its only bundled word list is English, so this item is deferred and tracked under "Still open".
+  What phase 2 does ship is the ASCII-digit fold on every commit path and the tashkeel row.
 - Tune swipe decoding on the reference phone and enforce the keystroke and prediction budgets.
+  With no provider there is no prediction budget yet; glide execution exists and is limited to the
+  English word list, which is why Arabic glide output is part of the open NLP item.
 - Test by typing into at least three third-party apps, including a mid-word Arabic edit and an edit
   that mixes Arabic and ASCII digits.
 
@@ -183,6 +188,25 @@ pushed or released.
   the home door carries a one-time discovery card, and the four shell interfaces are removed when
   the WebView leaves the site's origin.
 
+### 2026-12-01 — the host, the digits and the tashkeel
+
+- The IME, its spell checker and its settings now run in `:ime`, and `RoyApplication` extends the
+  engine's `FlorisApplication` with setup deferred to `ensureEngineReady()`
+  ([ADR-0241](../adr/0241-the-keyboard-runs-in-its-own-process.md)). Before this, selecting the
+  keyboard constructed `FlorisImeService` without the engine's Application, so it could not start;
+  no device had ever confirmed it, and the release exception is why. `dummyAdd` (whose Rust library
+  is not compiled) and the engine's own crash handler are gone from the start-up path.
+- The ASCII-digit fold moved into `commitTextInternal` and `finalizeComposingText`. It used to live
+  on `commitText` only, so the character layout's number row - which commits through `commitChar` -
+  wrote Arabic-Indic numerals while the numeric screen wrote `123`. The Arabic preset now shows `0-9`.
+- The Arabic layout has a `تشكيل` key that swaps the number row for the eight core marks
+  (fatha, damma, kasra, sukun, shadda and the three tanweens); the six extended marks (maddah, hamza
+  above and below, superscript and subscript alef, tatweel) stay on the period key's popup. A mark
+  never takes a phantom or automatic space before it.
+- `scripts/__tests__/keyboard-arabic.test.mjs` pins the mark inventory, the digit choke point, the
+  `:ime` declaration and the rule that the app process reaches only the host class and the credential
+  store.
+
 ## Still open
 
 These need a device, a release cut or an owner decision; none was assumed.
@@ -196,13 +220,17 @@ These need a device, a release cut or an owner decision; none was assumed.
   vendored engine yet.
 - **Funnel:** nothing counts how many members see the row, reach settings, enable the keyboard or
   choose it, so discovery changes cannot be judged.
-
 - **Device gates:** first-key and keystroke latency, swipe acceptance and the mid-word Arabic caret
   test on the RMX3195. The release APK delta is measured (15,072,211 bytes after R8 against the
   11.4 MiB pre-keyboard baseline); the latency rows stay proposed until a device witnesses them.
+  The IME now starts a `:ime` process, so the first-key row includes that cold start; if it fails,
+  the same-process fallback is a manifest revert plus one call at the IME's `onCreate`
+  ([ADR-0241](../adr/0241-the-keyboard-runs-in-its-own-process.md)).
 - **Network capture:** assertion on a real device that typing alone produces no packet and only a
   rewrite tap makes a request. The code-level tap capability is tested; the device capture is not.
 - **Release cut:** Arabic release-note fragments are staged but have not been folded; signing and
   dispatch stay the owner's manual steps (phase 5).
-- **Arabic prediction corpus:** the upstream dictionary is vendored as published; no decision has
-  been taken about contributing member data to it.
+- **Arabic prediction and autocorrect:** the pinned engine's suggestion provider is a stub - its
+  `suggest()` returns nothing and the one bundled word list is English, so the glide decoder can only
+  produce English words. The product promise in ADR-0219 decision 4 is corrected to match, and the
+  corpus work is tracked as #2111.

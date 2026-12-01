@@ -277,6 +277,9 @@ class FlorisImeService : LifecycleInputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        // The engine's preference store, extension manager and dictionary are
+        // started here, in `:ime`, before this service reads anything (ADR-0221).
+        (application as FlorisApplication).ensureEngineReady()
         FlorisImeServiceReference = WeakReference(this)
         WindowCompat.setDecorFitsSystemWindows(window.window!!, false)
         subtypeManager.activeSubtypeFlow.collectIn(lifecycleScope) { subtype ->

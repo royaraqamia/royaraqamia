@@ -102,6 +102,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     var smartbarVisibleDynamicActionsCount by mutableIntStateOf(0)
     private var lastToastReference = WeakReference<Toast>(null)
 
+    /**
+     * Whether the number row shows the Arabic tashkeel instead of digits
+     * (ADR-0219). Runtime state, not a preference: it is a typing mode for one
+     * word, and it resets when the subtype changes.
+     */
+    private var tashkeelRowVisible = false
+
     private val activeEvaluatorGuard = Mutex(locked = false)
     private var activeEvaluatorVersion = AtomicInteger(0)
     private val _activeEvaluator = MutableStateFlow<ComputingEvaluator>(DefaultComputingEvaluator)
@@ -155,6 +162,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 updateActiveEvaluators()
             }
             subtypeManager.activeSubtypeFlow.collectLatestIn(scope) {
+                tashkeelRowVisible = false
                 reevaluateInputShiftState()
                 updateActiveEvaluators()
                 editorInstance.refreshComposing()
@@ -191,6 +199,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 layoutManager.computeKeyboardAsync(
                     keyboardMode = mode,
                     subtype = subtype,
+                    numericRowOverride = if (mode == KeyboardMode.CHARACTERS && tashkeelRowVisible) {
+                        extCoreLayout("arabic_tashkeel")
+                    } else {
+                        null
+                    },
                 ).await()
             }
             val computingEvaluator = ComputingEvaluatorImpl(
@@ -210,6 +223,20 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 _lastCharactersEvaluator.value = computingEvaluator
             }
         }
+    }
+
+    /**
+     * Swaps the number row for the Arabic tashkeel row, or back (ADR-0219).
+     *
+     * No extra row is added and no letter moves: the one row above the letters
+     * changes, so a vocalized word is typed without the keyboard shifting under
+     * the thumb. The marks themselves are on the layout asset, one tap each.
+     */
+    private fun toggleTashkeelRow() {
+        if (!prefs.keyboard.numberRow.get()) return
+        tashkeelRowVisible = !tashkeelRowVisible
+        keyboardCache.clear(KeyboardMode.CHARACTERS)
+        updateActiveEvaluators()
     }
 
     fun reevaluateInputShiftState() {
@@ -772,6 +799,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             }
             KeyCode.TOGGLE_INCOGNITO_MODE -> scope.launch { handleToggleIncognitoMode() }
             KeyCode.TOGGLE_AUTOCORRECT -> handleToggleAutocorrect()
+            KeyCode.TOGGLE_TASHKEEL_ROW -> toggleTashkeelRow()
             KeyCode.UNDO -> editorInstance.performUndo()
             KeyCode.VIEW_CHARACTERS -> activeState.keyboardMode = KeyboardMode.CHARACTERS
             KeyCode.VIEW_NUMERIC -> activeState.keyboardMode = KeyboardMode.NUMERIC

@@ -328,6 +328,7 @@ class LayoutManager(context: Context) {
     fun computeKeyboardAsync(
         keyboardMode: KeyboardMode,
         subtype: Subtype,
+        numericRowOverride: ExtensionComponentName? = null,
     ): Deferred<TextKeyboard> = ioScope.async {
         var main: LTN? = null
         var modifier: LTN? = null
@@ -336,7 +337,13 @@ class LayoutManager(context: Context) {
         when (keyboardMode) {
             KeyboardMode.CHARACTERS -> {
                 if (prefs.keyboard.numberRow.get()) {
-                    extension = LTN(LayoutType.NUMERIC_ROW, subtype.layoutMap.numericRow)
+                    // The Arabic layout's tashkeel key swaps this one row for the
+                    // marks, so the letters never move and no extra row is added
+                    // (ADR-0219).
+                    extension = LTN(
+                        LayoutType.NUMERIC_ROW,
+                        numericRowOverride ?: subtype.layoutMap.numericRow,
+                    )
                 }
                 main = LTN(LayoutType.CHARACTERS, subtype.layoutMap.characters)
                 modifier = LTN(LayoutType.CHARACTERS_MOD, extCoreLayout("default"))

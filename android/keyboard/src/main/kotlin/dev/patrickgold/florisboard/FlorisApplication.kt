@@ -37,7 +37,6 @@ import dev.patrickgold.florisboard.ime.nlp.NlpManager
 import dev.patrickgold.florisboard.ime.text.gestures.GlideTypingManager
 import dev.patrickgold.florisboard.ime.theme.ThemeManager
 import dev.patrickgold.florisboard.lib.cache.CacheManager
-import dev.patrickgold.florisboard.lib.crashutility.CrashUtility
 import dev.patrickgold.florisboard.lib.devtools.Flog
 import dev.patrickgold.florisboard.lib.devtools.LogTopic
 import dev.patrickgold.florisboard.lib.devtools.flogError
@@ -49,7 +48,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.florisboard.lib.kotlin.io.deleteContentsRecursively
 import org.florisboard.lib.kotlin.tryOrNull
-import org.florisboard.libnative.dummyAdd
 import java.lang.ref.WeakReference
 
 /**
@@ -58,19 +56,39 @@ import java.lang.ref.WeakReference
  */
 private var FlorisApplicationReference = WeakReference<FlorisApplication?>(null)
 
+/**
+ * The engine's process host (ADR-0221).
+ *
+ * The shell's `RoyApplication` extends this class, so one Application serves
+ * both processes and the engine's `Context.florisApplication()` resolves in
+ * either. Nothing heavy runs in [onCreate]: the app process never needs the
+ * keyboard, and the IME and its settings screen call [ensureEngineReady] before
+ * they read a preference. That is what keeps the engine off the shell's
+ * 550 ms cold-start budget.
+ */
 @Suppress("unused")
-class FlorisApplication : Application() {
+open class FlorisApplication : Application() {
     companion object {
         init {
             try {
                 System.loadLibrary("fl_native")
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+                // The Rust library is vendored but not compiled in this fork, so
+                // the failure is `UnsatisfiedLinkError`, not an `Exception`.
+                // Catching only `Exception` here failed the class initialiser and
+                // took every consumer of this Application with it.
             }
         }
     }
 
     private val mainHandler by lazy { Handler(mainLooper) }
     private val scope = CoroutineScope(Dispatchers.Default)
+    private val engineReadyLock = Any()
+
+    /** Written by the component that starts the engine and by the unlock receiver. */
+    @Volatile
+    private var engineReady = false
+    private var unlockReceiverRegistered = false
     val preferenceStoreLoaded = MutableStateFlow(false)
 
     val cacheManager = lazy { CacheManager(this) }
@@ -85,34 +103,57 @@ class FlorisApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The reference is the only thing every process needs: `appContext()` and
+        // the manager accessors resolve through it. The engine itself is started
+        // by the component that needs it, not by a launch that does not.
         FlorisApplicationReference = WeakReference(this)
-        try {
-            Flog.install(
-                context = this,
-                isFloggingEnabled = BuildConfig.DEBUG,
-                flogTopics = LogTopic.ALL,
-                flogLevels = Flog.LEVEL_ALL,
-                flogOutputs = Flog.OUTPUT_CONSOLE,
-            )
-            CrashUtility.install(this)
-            FlorisEmojiCompat.init(this)
-            flogError { "dummy result: ${dummyAdd(3,4)}" }
+    }
 
-            if (!UserManagerCompat.isUserUnlocked(this)) {
-                cacheDir?.deleteContentsRecursively()
-                extensionManager.value.init()
-                registerReceiver(BootComplete(), IntentFilter(Intent.ACTION_USER_UNLOCKED))
-                return
+    /**
+     * Runs the engine's one-time setup, exactly once.
+     *
+     * Idempotent and safe from any thread: the IME service and the settings
+     * activity can both reach it, and the locked-user branch re-enters after
+     * `ACTION_USER_UNLOCKED`. Returns only when the engine is usable; a failure
+     * is logged rather than thrown, so a broken preference store cannot take the
+     * keyboard process down before it has drawn a key.
+     */
+    fun ensureEngineReady() {
+        if (engineReady) return
+        synchronized(engineReadyLock) {
+            if (engineReady) return
+            engineReady = try {
+                Flog.install(
+                    context = this,
+                    isFloggingEnabled = BuildConfig.DEBUG,
+                    flogTopics = LogTopic.ALL,
+                    flogLevels = Flog.LEVEL_ALL,
+                    flogOutputs = Flog.OUTPUT_CONSOLE,
+                )
+                // The shell owns crash reporting (ADR-0066, #667): installing the
+                // engine's own CrashUtility here would replace that handler.
+                FlorisEmojiCompat.init(this)
+
+                if (!UserManagerCompat.isUserUnlocked(this)) {
+                    cacheDir?.deleteContentsRecursively()
+                    extensionManager.value.init()
+                    if (!unlockReceiverRegistered) {
+                        registerReceiver(BootComplete(), IntentFilter(Intent.ACTION_USER_UNLOCKED))
+                        unlockReceiverRegistered = true
+                    }
+                    false
+                } else {
+                    init()
+                    true
+                }
+            } catch (e: Exception) {
+                flogError { "the keyboard engine did not start: $e" }
+                false
             }
-
-            init()
-        } catch (e: Exception) {
-            CrashUtility.stageException(e)
-            return
         }
     }
 
-    fun init() {
+    private fun init() {
         cacheDir?.deleteContentsRecursively()
         scope.launch {
             val result = FlorisPreferenceStore.initAndroid(
@@ -133,10 +174,12 @@ class FlorisApplication : Application() {
             if (intent.action == Intent.ACTION_USER_UNLOCKED) {
                 try {
                     unregisterReceiver(this)
+                    unlockReceiverRegistered = false
                 } catch (e: Exception) {
                     flogError { e.toString() }
                 }
-                mainHandler.post { init() }
+                engineReady = false
+                mainHandler.post { ensureEngineReady() }
             }
         }
     }

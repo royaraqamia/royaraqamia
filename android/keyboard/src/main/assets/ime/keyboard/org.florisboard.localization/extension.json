@@ -364,7 +364,7 @@
         "characters": "org.florisboard.layouts:arabic",
         "symbols": "org.florisboard.layouts:eastern",
         "symbols2": "org.florisboard.layouts:eastern",
-        "numericRow": "org.florisboard.layouts:eastern_arabic"
+        "numericRow": "org.florisboard.layouts:western_arabic"
       }
     },
     {

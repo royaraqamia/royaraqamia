@@ -622,6 +622,12 @@
     ],
     "numericRow": [
       {
+        "id": "arabic_tashkeel",
+        "label": "Arabic tashkeel",
+        "authors": ["royaraqamia"],
+        "direction": "rtl"
+      },
+      {
         "id": "bengali",
         "label": "Bengali",
         "authors": ["yashpalgoyal1304"],
