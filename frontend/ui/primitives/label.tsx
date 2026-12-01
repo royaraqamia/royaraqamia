@@ -63,9 +63,7 @@ const Label = React.forwardRef<React.ElementRef<typeof LabelPrimitive.Root>, Lab
         </span>
       )}
       {!required && optional && (
-        <span className="ml-1 text-xs font-normal text-neutral-400 select-none dark:text-neutral-500">
-          (optional)
-        </span>
+        <span className="ml-1 text-xs font-normal text-metadata select-none">(optional)</span>
       )}
     </LabelPrimitive.Root>
   )

@@ -63,7 +63,7 @@ const CommandInput = React.forwardRef<
       ref={ref}
       data-slot="command-input"
       className={cn(
-        'flex h-13 w-full rounded-none bg-transparent py-3.5 text-sm font-medium outline-none text-foreground placeholder:text-muted-foreground/50 placeholder:font-normal disabled:cursor-not-allowed disabled:opacity-50 tracking-tight transition-colors',
+        'flex h-13 w-full rounded-none bg-transparent py-3.5 text-sm font-medium outline-none text-foreground placeholder:text-placeholder placeholder:font-normal disabled:cursor-not-allowed disabled:opacity-50 tracking-tight transition-colors',
         className
       )}
       {...props}
@@ -121,7 +121,7 @@ const CommandGroup = React.forwardRef<
     ref={ref}
     data-slot="command-group"
     className={cn(
-      'text-foreground overflow-hidden p-1.5 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:py-2 **:[[cmdk-group-heading]]:text-[10px] **:[[cmdk-group-heading]]:font-bold **:[[cmdk-group-heading]]:uppercase **:[[cmdk-group-heading]]:tracking-widest **:[[cmdk-group-heading]]:text-muted-foreground/60 select-none',
+      'text-foreground overflow-hidden p-1.5 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:py-2 **:[[cmdk-group-heading]]:text-[10px] **:[[cmdk-group-heading]]:font-bold **:[[cmdk-group-heading]]:uppercase **:[[cmdk-group-heading]]:tracking-widest **:[[cmdk-group-heading]]:text-metadata select-none',
       className
     )}
     {...props}

@@ -37,7 +37,7 @@ const dayButtonClassNames = cn(
 function dayStateClassNames(modifiers: Modifiers): string {
   const { selected, range_middle, range_start, range_end, today, disabled, outside } = modifiers;
   return cn(
-    outside && 'text-muted-foreground/40',
+    outside && 'text-placeholder',
     disabled && 'line-through',
     today &&
       !selected &&

@@ -84,7 +84,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
             // Sizing, Padding & Responsive Typography
             'flex min-h-27.5 w-full rounded-2xl border px-4 py-3.5 max-sm:text-sm/[1.625] sm:text-base/[1.625]',
             // High-Contrast Typography & Text Selection
-            'text-foreground placeholder:text-muted-foreground/50 selection:bg-primary/20 selection:text-primary font-sans antialiased tracking-tight',
+            'text-foreground placeholder:text-placeholder selection:bg-primary/20 selection:text-primary font-sans antialiased tracking-tight',
             // Surface Styling & Modern Glassmorphism
             'bg-background/80 border-border/80 shadow-xs',
             // Interactive Hover & Transition States
@@ -149,7 +149,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
                 countState === 'at-limit'
                   ? 'bg-destructive'
                   : countState === 'near-limit' || countState === 'below-min'
-                    ? 'bg-amber-500'
+                    ? 'bg-warning'
                     : countState === 'met'
                       ? 'bg-success'
                       : 'bg-muted-foreground/40'
@@ -161,14 +161,14 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
                 countState === 'at-limit'
                   ? 'text-destructive font-bold'
                   : countState === 'near-limit' || countState === 'below-min'
-                    ? 'text-amber-500 font-medium'
+                    ? 'text-warning font-medium'
                     : 'text-muted-foreground'
               )}
             >
               {charCount}
             </span>
-            <span className="text-muted-foreground/30 font-sans">/</span>
-            <span className="text-muted-foreground/60 tabular-nums">{maxLength}</span>
+            <span className="text-placeholder font-sans">/</span>
+            <span className="text-metadata tabular-nums">{maxLength}</span>
           </div>
         )}
       </div>
