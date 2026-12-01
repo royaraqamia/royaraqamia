@@ -83,6 +83,20 @@ describe('the hub’s roster projection (#2012)', () => {
     expect(result.specialists[0]).not.toHaveProperty('tools');
   });
 
+  it('projects a Latin alias for the hub’s search (#2015)', async () => {
+    const historian = entry({
+      key: 'academic-historian',
+      aliasLatin: 'academic historian',
+      scope: 'advises',
+      tools: [],
+      products: [],
+      requiredApps: [],
+    });
+    const result = await directoryOf([], [historian]).list('u-1');
+
+    expect(result.specialists[0]?.aliasLatin).toBe('academic historian');
+  });
+
   it('draws a coding entry’s GitHub installation as a required app (#2016)', async () => {
     const developer = entry({
       key: 'web-developer',

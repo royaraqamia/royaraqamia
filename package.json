@@ -58,6 +58,8 @@
     "check:fusha": "node scripts/check-fusha.mjs",
     "check:agent-behaviour": "node scripts/check-agent-behaviour.mjs",
     "check:agent-evals": "node scripts/nour-evals/check-integrity.mjs",
+    "roster:classify": "node scripts/roster-classification.mjs",
+    "check:roster-classification": "node scripts/roster-classification.mjs --check",
     "check:coding-reviewer": "node scripts/check-coding-reviewer-gate.mjs",
     "eval:agent": "node scripts/nour-evals/eval-agent.mjs",
     "eval:agent:live": "node scripts/nour-evals/eval-agent.mjs --live",

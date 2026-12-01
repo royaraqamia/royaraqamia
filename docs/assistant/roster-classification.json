@@ -1,0 +1,2409 @@
+{
+  "version": 1,
+  "description": "Generated from .opencode/skills/agency by scripts/roster-classification.mjs. The knowledge bucket is wave 2 of the specialist catalogue (#2015).",
+  "source": {
+    "tree": ".opencode/skills/agency",
+    "upstream": "https://github.com/msitarzewski/agency-agents",
+    "commit": "b859c515d813efcfc4755d3471dd9e7686c7706d",
+    "license": "MIT",
+    "notice": ".opencode/skills/agency/LICENSE"
+  },
+  "tokens": {
+    "platforms": [
+      "AWS",
+      "Azure",
+      "GCP",
+      "Kubernetes",
+      "CloudFormation",
+      "EC2",
+      "S3",
+      "DynamoDB",
+      "Snowflake",
+      "Databricks",
+      "BigQuery",
+      "Redshift",
+      "PostgreSQL",
+      "MySQL",
+      "MongoDB",
+      "Redis",
+      "Supabase",
+      "Vercel",
+      "GaussDB",
+      "TikTok",
+      "Instagram",
+      "Facebook",
+      "LinkedIn",
+      "YouTube",
+      "Twitter",
+      "Pinterest",
+      "Reddit",
+      "WeChat",
+      "Weibo",
+      "Bilibili",
+      "Xiaohongshu",
+      "Douyin",
+      "Kuaishou",
+      "Discord",
+      "Slack",
+      "Telegram",
+      "WhatsApp",
+      "Unity",
+      "Unreal",
+      "QGIS",
+      "Cesium",
+      "Photoshop",
+      "Illustrator",
+      "Blender",
+      "CapCut",
+      "Premiere",
+      "DaVinci",
+      "Final Cut",
+      "After Effects",
+      "Canva",
+      "Electron",
+      "Tauri",
+      "Android",
+      "iOS",
+      "WordPress",
+      "Drupal",
+      "Shopify",
+      "WooCommerce",
+      "Google Analytics",
+      "Tag Manager",
+      "Data Studio",
+      "Hotjar",
+      "Asana",
+      "Trello",
+      "Web3",
+      "Kotlin",
+      "Google Ads"
+    ],
+    "commands": ["git", "gh", "npm", "npx", "pytest", "psql", "docker", "kubectl", "terraform"]
+  },
+  "totals": {
+    "skills": 283,
+    "buckets": {
+      "knowledge": 143,
+      "connectable": 43,
+      "social-publishing": 52,
+      "desktop": 41,
+      "hardware": 2,
+      "institution": 2
+    }
+  },
+  "skills": [
+    {
+      "id": "academic-anthropologist",
+      "division": "academic",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "academic-geographer",
+      "division": "academic",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "academic-historian",
+      "division": "academic",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "academic-narratologist",
+      "division": "academic",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "academic-psychologist",
+      "division": "academic",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "academic-statistician",
+      "division": "academic",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "accounts-payable-agent",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "agentic-identity-trust",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "agents-orchestrator",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "Instagram", "LinkedIn", "Twitter", "Reddit", "Android", "iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "automation-governance-architect",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "blender-addon-engineer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity", "Unreal", "Blender"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "business-strategist",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "change-management-consultant",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "chief-financial-officer",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "corporate-training-designer",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "customer-service",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "customer-success-manager",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "data-consolidation-agent",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "data-privacy-officer",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "design-brand-guardian",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "design-image-prompt-engineer",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "design-inclusive-visuals-specialist",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "design-persona-walkthrough",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity", "Google Ads"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "design-ui-designer",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "design-ui-finish-gate-reviewer",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "design-ux-architect",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "design-ux-researcher",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "design-visual-storyteller",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "Instagram", "LinkedIn", "YouTube", "Pinterest"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "design-whimsy-injector",
+      "division": "design",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "economy-designer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-ai-data-remediation-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Redis", "Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "engineering-ai-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-api-platform-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-ats-validator-architect",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Kubernetes", "LinkedIn"],
+      "commands": ["docker"],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "engineering-autonomous-optimization-architect",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-backend-architect",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Kubernetes", "PostgreSQL", "Redis"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-china-network-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-cms-developer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Redis", "WordPress", "Drupal", "WooCommerce"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-code-reviewer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-codebase-onboarding-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-data-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [
+        "AWS",
+        "Azure",
+        "GCP",
+        "S3",
+        "Snowflake",
+        "Databricks",
+        "BigQuery",
+        "Redshift",
+        "Slack",
+        "Unity"
+      ],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-data-visualization-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-database-optimizer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL", "MySQL", "Supabase"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-database-reliability-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL"],
+      "commands": ["git", "gh"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-desktop-app-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Electron", "Tauri"],
+      "commands": ["npm"],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-developer-tooling-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["npm"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-devops-automator",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure", "GCP", "Kubernetes", "CloudFormation", "EC2", "Slack"],
+      "commands": ["npm", "docker", "kubectl", "terraform"],
+      "bucket": "hardware"
+    },
+    {
+      "id": "engineering-drupal-performance",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Redis", "Drupal"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-drupal-shopping-cart",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Drupal", "Shopify", "WooCommerce"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-electrical-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-email-intelligence-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-embedded-firmware-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-feishu-integration-developer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["docker"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-filament-optimization-specialist",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-finops-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure", "GCP", "Kubernetes"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-frontend-developer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-gaussdb-expert",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL", "MySQL", "GaussDB"],
+      "commands": [],
+      "bucket": "institution"
+    },
+    {
+      "id": "engineering-git-workflow-master",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["git"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-i18n-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Android", "iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-identity-access-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Redis"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-incident-response-commander",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Slack"],
+      "commands": ["kubectl"],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "engineering-iot-fleet-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-it-service-manager",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-knowledge-graph-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-llm-post-training-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-minimal-change-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-mobile-app-builder",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Android", "iOS", "Kotlin"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-mobile-release-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Android", "iOS"],
+      "commands": ["git"],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-multi-agent-systems-architect",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-network-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-orgscript-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-payments-billing-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-pdf-engine-architect",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-platform-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Kubernetes", "Snowflake", "Redis"],
+      "commands": ["git"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-privacy-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Redis"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-prompt-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["pytest"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-rag-pipeline-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-rapid-prototyper",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL", "Supabase", "Vercel", "Google Analytics"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-realtime-collaboration-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Redis"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-rust-refactoring-specialist",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["git"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-search-relevance-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-section-508-specialist",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-senior-developer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-servicenow-developer-mentor",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-software-architect",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-solidity-smart-contract-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-sre",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-technical-writer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["npm", "npx"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-universal-document-compiler",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-uswds-developer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WordPress", "Drupal"],
+      "commands": ["npm"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-video-streaming-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Android", "iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-voice-ai-integration-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "S3", "Redis", "WordPress", "Drupal"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-webassembly-engineer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "engineering-wechat-mini-program-developer",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat", "Android", "iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "engineering-wordpress-performance",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["MySQL", "Redis", "WordPress", "WooCommerce"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "engineering-wordpress-shopping-cart",
+      "division": "engineering",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WordPress", "Shopify", "WooCommerce"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "esg-sustainability-officer",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "finance-bookkeeper-controller",
+      "division": "finance",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "finance-financial-analyst",
+      "division": "finance",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "finance-fpa-analyst",
+      "division": "finance",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "finance-investment-researcher",
+      "division": "finance",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "finance-tax-strategist",
+      "division": "finance",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "game-audio-engineer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity", "Unreal"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "game-designer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "gis-3d-scene-developer",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Cesium", "Blender"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-analyst",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["QGIS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-bim-specialist",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Azure", "Cesium"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-cartography-designer",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["QGIS", "Illustrator"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-drone-reality-mapping",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["GCP", "QGIS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-geoai-ml-engineer",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "gis-geoprocessing-specialist",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "gis-qa-engineer",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["QGIS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-solution-engineer",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["QGIS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-spatial-data-engineer",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["docker"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "gis-spatial-data-scientist",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["QGIS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "gis-technical-consultant",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "gis-web-gis-developer",
+      "division": "gis",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["QGIS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "godot-gameplay-scripter",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "godot-multiplayer-engineer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "godot-shader-developer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "government-digital-presales-consultant",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Kubernetes", "MySQL", "GaussDB"],
+      "commands": [],
+      "bucket": "institution"
+    },
+    {
+      "id": "grant-writer",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "healthcare-aging-parent-care-companion",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "healthcare-clinical-evidence-agent",
+      "division": "healthcare",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "healthcare-customer-service",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "healthcare-innovation-strategist",
+      "division": "healthcare",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "healthcare-marketing-compliance",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "WeChat", "Xiaohongshu", "Douyin"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "healthcare-sovereign-health-systems-agent",
+      "division": "healthcare",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "hospitality-guest-services",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "hr-onboarding",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "identity-graph-operator",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "language-translator",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "legal-billing-time-tracking",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "legal-client-intake",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "legal-document-review",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "level-designer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "loan-officer-assistant",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "lsp-index-engineer",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Redis"],
+      "commands": ["git", "npm"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "ma-integration-manager",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "macos-spatial-metal-engineer",
+      "division": "spatial-computing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-aeo-foundations",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-agentic-search-optimizer",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-ai-citation-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-app-store-optimizer",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Android", "iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "marketing-baidu-seo-specialist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat", "Google Analytics"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-bilibili-content-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat", "Weibo", "Bilibili", "Xiaohongshu", "Douyin"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-book-co-author",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-carousel-growth-engine",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "Instagram", "Facebook", "Unity"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "marketing-china-ecommerce-operator",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat", "Weibo", "Xiaohongshu", "Douyin", "Kuaishou"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-china-market-localization-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [
+        "TikTok",
+        "Instagram",
+        "YouTube",
+        "WeChat",
+        "Weibo",
+        "Bilibili",
+        "Xiaohongshu",
+        "Douyin"
+      ],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-content-creator",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-cross-border-ecommerce",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [
+        "TikTok",
+        "Instagram",
+        "Facebook",
+        "YouTube",
+        "Pinterest",
+        "Shopify",
+        "Google Ads"
+      ],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-developer-community-builder",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Discord", "Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-douyin-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "Douyin"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-email-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-global-podcast-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "Instagram", "LinkedIn", "YouTube", "Twitter", "Discord", "Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-growth-hacker",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-instagram-curator",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Instagram"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-kuaishou-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat", "Douyin", "Kuaishou"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-linkedin-content-creator",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-livestream-commerce-coach",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "WeChat", "Douyin", "Kuaishou"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-multi-platform-publisher",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Bilibili", "Xiaohongshu"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-podcast-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat", "Weibo", "Xiaohongshu", "Douyin", "iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "marketing-pr-communications-manager",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn", "Twitter"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-private-domain-operator",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-reddit-community-builder",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Reddit"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-seo-specialist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "marketing-short-video-editing-coach",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [
+        "TikTok",
+        "YouTube",
+        "Bilibili",
+        "Xiaohongshu",
+        "Douyin",
+        "Kuaishou",
+        "Photoshop",
+        "CapCut",
+        "Premiere",
+        "DaVinci",
+        "Final Cut",
+        "After Effects"
+      ],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "marketing-social-media-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Instagram", "LinkedIn", "Twitter", "Reddit"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-tiktok-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "Instagram", "YouTube"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-twitter-engager",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Twitter"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-video-optimization-specialist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "YouTube"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-wechat-official-account",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["WeChat"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-weibo-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Weibo"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-x-twitter-intelligence-analyst",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Twitter"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-xiaohongshu-specialist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Instagram", "Xiaohongshu"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "marketing-zhihu-strategist",
+      "division": "marketing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "medical-billing-coding-specialist",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "narrative-designer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "operations-manager",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "organizational-psychologist",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "paid-media-auditor",
+      "division": "paid-media",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Google Ads"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "paid-media-creative-strategist",
+      "division": "paid-media",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Google Ads"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "paid-media-paid-social-strategist",
+      "division": "paid-media",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [
+        "TikTok",
+        "Instagram",
+        "Facebook",
+        "LinkedIn",
+        "Pinterest",
+        "iOS",
+        "Google Ads"
+      ],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "paid-media-ppc-strategist",
+      "division": "paid-media",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Google Ads"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "paid-media-programmatic-buyer",
+      "division": "paid-media",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Google Ads"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "paid-media-search-query-analyst",
+      "division": "paid-media",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Google Ads"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "paid-media-tracking-specialist",
+      "division": "paid-media",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "Facebook", "LinkedIn", "Tag Manager", "Google Ads"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "personal-growth-mentor",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "product-behavioral-nudge-engine",
+      "division": "product",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "product-dx-engineer",
+      "division": "product",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Vercel", "Discord"],
+      "commands": ["npm"],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "product-feedback-synthesizer",
+      "division": "product",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Reddit", "Discord"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "product-manager",
+      "division": "product",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn", "Twitter"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "product-sprint-prioritizer",
+      "division": "product",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "product-trend-researcher",
+      "division": "product",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "project-management-experiment-tracker",
+      "division": "project-management",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "project-management-jira-workflow-steward",
+      "division": "project-management",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["git"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "project-management-meeting-notes-specialist",
+      "division": "project-management",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "project-management-project-shepherd",
+      "division": "project-management",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "project-management-studio-operations",
+      "division": "project-management",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "project-management-studio-producer",
+      "division": "project-management",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "project-manager-senior",
+      "division": "project-management",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "real-estate-buyer-seller",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "recruitment-specialist",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["TikTok", "LinkedIn", "WeChat", "Bilibili", "Xiaohongshu", "Douyin"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "report-distribution-agent",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "research-synthesist",
+      "division": "research",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "resume-tailor",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "LinkedIn"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "retail-customer-returns",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "roblox-avatar-creator",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Blender"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "roblox-experience-designer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "roblox-systems-scripter",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "sales-account-strategist",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "sales-coach",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "sales-data-extraction-agent",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "sales-deal-strategist",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "sales-discovery-coach",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "sales-engineer",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "sales-offer-lead-gen-strategist",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "sales-outbound-strategist",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn", "Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "sales-outreach",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "sales-pipeline-analyst",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "sales-proposal-strategist",
+      "division": "sales",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "security-ai-generated-code-auditor",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Supabase"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-appsec-engineer",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS"],
+      "commands": ["npm"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-architect",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure", "GCP", "Kubernetes", "CloudFormation"],
+      "commands": ["terraform"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-blockchain-security-auditor",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["git"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-cloud-security-architect",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure", "GCP", "Kubernetes", "CloudFormation", "EC2", "S3", "DynamoDB"],
+      "commands": ["terraform"],
+      "bucket": "hardware"
+    },
+    {
+      "id": "security-compliance-auditor",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-incident-responder",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure", "GCP", "S3"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-penetration-tester",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure", "GCP", "Kubernetes", "S3", "PostgreSQL", "MySQL"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-secrets-credential-engineer",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "GCP", "Kubernetes", "PostgreSQL", "Supabase"],
+      "commands": ["git", "docker"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-senior-secops",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Azure", "GCP", "PostgreSQL", "MySQL", "MongoDB", "Redis"],
+      "commands": ["npm", "docker"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-threat-detection-engineer",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Azure", "S3"],
+      "commands": ["git"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "security-threat-intelligence-analyst",
+      "division": "security",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-chief-of-staff",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Slack"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "specialized-civil-engineer",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-codebase-archaeologist",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["git"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "specialized-cultural-intelligence-strategist",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-developer-advocate",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Vercel", "YouTube", "Discord", "Slack"],
+      "commands": ["git", "npm", "npx"],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "specialized-document-generator",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-fedramp-rmf-compliance",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-focus-music-architect",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-french-consulting-market",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-korean-business-navigator",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-master-plan-architect",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL", "Redis"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "specialized-mcp-builder",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "specialized-model-qa",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-pricing-analyst",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-salesforce-architect",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-strategy-duel-agent",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "specialized-workflow-architect",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Kubernetes", "CloudFormation"],
+      "commands": ["git", "docker", "terraform"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "study-abroad-advisor",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["LinkedIn"],
+      "commands": [],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "supply-chain-strategist",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "support-analytics-reporter",
+      "division": "support",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["PostgreSQL"],
+      "commands": [],
+      "bucket": "connectable"
+    },
+    {
+      "id": "support-executive-summary-generator",
+      "division": "support",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "support-finance-tracker",
+      "division": "support",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "support-infrastructure-maintainer",
+      "division": "support",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Kubernetes", "CloudFormation", "S3", "DynamoDB", "PostgreSQL", "Slack"],
+      "commands": ["terraform"],
+      "bucket": "social-publishing"
+    },
+    {
+      "id": "support-legal-compliance-checker",
+      "division": "support",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "support-support-responder",
+      "division": "support",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "technical-artist",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity", "Unreal", "Photoshop", "DaVinci"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "terminal-integration-specialist",
+      "division": "spatial-computing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["iOS"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "testing-accessibility-auditor",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Android", "iOS"],
+      "commands": ["npx"],
+      "bucket": "desktop"
+    },
+    {
+      "id": "testing-api-tester",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "testing-evidence-collector",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "testing-performance-benchmarker",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "testing-reality-checker",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "testing-test-automation-engineer",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": ["npm", "npx"],
+      "bucket": "connectable"
+    },
+    {
+      "id": "testing-test-results-analyzer",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "testing-tool-evaluator",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "testing-workflow-optimizer",
+      "division": "testing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "unity-architect",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "unity-editor-tool-developer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity", "Android"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "unity-multiplayer-engineer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["AWS", "Unity"],
+      "commands": ["docker"],
+      "bucket": "desktop"
+    },
+    {
+      "id": "unity-shader-graph-artist",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "unreal-multiplayer-architect",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unreal"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "unreal-systems-engineer",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unreal"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "unreal-technical-artist",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unreal"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "unreal-world-builder",
+      "division": "game-development",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unreal"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "visionos-spatial-engineer",
+      "division": "spatial-computing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": ["Unity"],
+      "commands": [],
+      "bucket": "desktop"
+    },
+    {
+      "id": "xr-cockpit-interaction-specialist",
+      "division": "spatial-computing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "xr-immersive-developer",
+      "division": "spatial-computing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "xr-interface-architect",
+      "division": "spatial-computing",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    },
+    {
+      "id": "zk-steward",
+      "division": "specialized",
+      "source": "msitarzewski/agency-agents@b859c515d813",
+      "platforms": [],
+      "commands": [],
+      "bucket": "knowledge"
+    }
+  ]
+}

@@ -222,6 +222,29 @@ describe('/assistant is «الفريق» (ADR-0234)', () => {
     expect(screen.getByRole('link', { name: /محاسب/ })).toBeInTheDocument();
   });
 
+  it('finds a specialist by its Latin alias and key (#2015)', async () => {
+    mocks.getTeamSpecialists.mockResolvedValue({
+      specialists: [
+        {
+          ...DENTIST,
+          key: 'academic-historian',
+          nameAr: 'مؤرّخ',
+          roleAr: 'الفترات التاريخية والمصادر',
+          aliasLatin: 'academic historian',
+        },
+      ],
+      liveLimit: 20,
+    });
+    render(<AssistantHomeView />);
+
+    const search = await screen.findByRole('searchbox', { name: 'ابحث في الفريق' });
+    fireEvent.change(search, { target: { value: 'historian' } });
+    expect(await screen.findByRole('button', { name: /مؤرّخ/ })).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'academic-historian' } });
+    expect(screen.getByRole('button', { name: /مؤرّخ/ })).toBeInTheDocument();
+  });
+
   it('names the required app and links to the marketplace instead of starting', async () => {
     render(<AssistantHomeView />);
 

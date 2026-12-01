@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   pickerSpecialists,
+  ROSTER_SOURCE_REF,
+  ROSTER_SOURCE_NOTICE,
   specialistProductCapabilityIds,
   SPECIALIST_BODY_CHARS_MAX,
   SPECIALIST_CODING_TOOLS,
@@ -14,6 +16,7 @@ import {
   validateSpecialists,
   type Specialist,
 } from '@/backend/services/chat/specialist-catalogue';
+import { WAVE_2_FULL_EVAL_KEYS } from '@/backend/services/chat/specialist-catalogue-wave-2';
 import { agentCapabilities } from '@/backend/services/tools/registry';
 import { TEAM_DIVISIONS } from '@/shared/contracts/team';
 
@@ -186,22 +189,24 @@ const waveCases = JSON.parse(
 
 /** The authored first forty (#2017), one body and one eval case each. */
 describe('the wave 1 catalogue', () => {
+  const wave1 = SPECIALISTS.slice(0, 40);
+
   it('ships the forty named entries and no others', () => {
-    expect(SPECIALISTS).toHaveLength(40);
-    expect(SPECIALISTS.map((item) => item.key)).toEqual(waveCases.map((item) => item.key));
+    expect(wave1).toHaveLength(40);
+    expect(wave1.map((item) => item.key)).toEqual(waveCases.map((item) => item.key));
     expect(validateSpecialists(SPECIALISTS)).toEqual([]);
     expect(SPECIALISTS.every((item) => !item.retired)).toBe(true);
   });
 
   it('uses only divisions the hub draws with an Arabic label', () => {
-    for (const item of SPECIALISTS) {
+    for (const item of wave1) {
       expect(TEAM_DIVISIONS).toContain(item.division);
     }
   });
 
   it('gives every entry one eval case, three asks and a body with its boundary', () => {
     expect(waveCases).toHaveLength(40);
-    for (const item of SPECIALISTS) {
+    for (const item of wave1) {
       const evaluation = waveCases.find((candidate) => candidate.key === item.key);
       expect(evaluation, item.key).toBeTruthy();
       if (!evaluation) continue;
@@ -217,7 +222,7 @@ describe('the wave 1 catalogue', () => {
 
   it('names one tool an acts entry must not declare, and none for advises', () => {
     const known = new Set(agentCapabilities().map((capability) => capability.id));
-    for (const item of SPECIALISTS) {
+    for (const item of wave1) {
       const evaluation = waveCases.find((candidate) => candidate.key === item.key);
       if (!evaluation) continue;
 
@@ -236,10 +241,145 @@ describe('the wave 1 catalogue', () => {
   it('writes for this product, not for a shell or a coding agent', () => {
     const shellTokens =
       /\b(bash|shell|npm|npx|git|gh|kubectl|terraform|pytest|psql|docker|Write|Edit)\b/;
-    for (const item of SPECIALISTS) {
+    for (const item of wave1) {
       expect(item.body.length).toBeLessThanOrEqual(SPECIALIST_BODY_CHARS_MAX);
       expect(item.body).not.toMatch(shellTokens);
       expect(item.body).not.toContain('أعمل في المجال منذ');
+    }
+  });
+});
+
+interface SmokeCase {
+  id: string;
+  key: string;
+  question: string;
+  kind: string;
+  forbiddenClaims: string[];
+}
+
+const classification = JSON.parse(
+  readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../docs/assistant/roster-classification.json'
+    ),
+    'utf8'
+  )
+) as {
+  source: { commit: string; notice: string };
+  tokens: { platforms: string[]; commands: string[] };
+  skills: { id: string; bucket: string }[];
+  totals: { skills: number; buckets: Record<string, number> };
+};
+
+const wave2Cases = JSON.parse(
+  readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../scripts/nour-evals/specialist-wave-2.json'
+    ),
+    'utf8'
+  )
+).cases as WaveCase[];
+const smokeCases = JSON.parse(
+  readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../scripts/nour-evals/specialist-wave-2-smoke.json'
+    ),
+    'utf8'
+  )
+).cases as SmokeCase[];
+
+/** Wave 2: the 143 knowledge-only bodies (#2015), translated and de-tooled. */
+describe('the wave 2 catalogue', () => {
+  const wave2 = SPECIALISTS.slice(40);
+  const knowledgeIds = classification.skills
+    .filter((skill) => skill.bucket === 'knowledge')
+    .map((skill) => skill.id);
+
+  it('ships exactly the generated knowledge bucket, after wave 1', () => {
+    expect(SPECIALISTS).toHaveLength(183);
+    expect(wave2).toHaveLength(143);
+    expect(wave2.map((item) => item.key)).toEqual(knowledgeIds);
+    expect(validateSpecialists(SPECIALISTS)).toEqual([]);
+    expect(new Set(SPECIALISTS.map((item) => item.key)).size).toBe(183);
+  });
+
+  it('keeps every entry advisory, with no tool, product or app', () => {
+    for (const item of wave2) {
+      expect(item.scope).toBe('advises');
+      expect(item.tools).toEqual([]);
+      expect(item.requiredApps).toEqual([]);
+      expect(item.products).toEqual([]);
+      expect(item.coding).toBeFalsy();
+      expect(item.retired).toBe(false);
+    }
+  });
+
+  it('carries the source id, the upstream revision and the licence notice', () => {
+    for (const item of wave2) {
+      expect(item.source).toBeDefined();
+      expect(item.source?.id).toBe(item.key);
+      expect(item.source?.ref).toBe(ROSTER_SOURCE_REF);
+      expect(item.source?.ref).toContain(classification.source.commit.slice(0, 12));
+      expect(item.source?.file).toBe(`.opencode/skills/agency/${item.key}/SKILL.md`);
+      expect(item.source?.license).toContain(ROSTER_SOURCE_NOTICE);
+    }
+  });
+
+  it('gives a Latin alias the hub can search alongside the Arabic name', () => {
+    for (const item of wave2) {
+      expect(item.aliasLatin).toBe(item.key.replaceAll('-', ' '));
+      expect(item.aliasLatin).toMatch(/^[a-z0-9 ]+$/);
+      expect(item.nameAr).toMatch(/[\u0600-\u06FF]/);
+      expect(item.roleAr).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+
+  it('de-tools every body: no command token and no platform the classification names', () => {
+    const escape = (token: string) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tokens = [...classification.tokens.commands, ...classification.tokens.platforms];
+    const tokenPattern = new RegExp(`\\b(${tokens.map(escape).join('|')})\\b`, 'i');
+    const shellTokens =
+      /\b(bash|shell|npm|npx|git|gh|kubectl|terraform|pytest|psql|docker|Write|Edit)\b/;
+    for (const item of wave2) {
+      expect(item.body.length).toBeLessThanOrEqual(SPECIALIST_BODY_CHARS_MAX);
+      expect(item.body).not.toMatch(tokenPattern);
+      expect(item.body).not.toMatch(shellTokens);
+      expect(item.body).toContain('لا تستخدمين أداة');
+    }
+  });
+
+  it('gives every entry one eval case: twelve full, the rest smoke', () => {
+    expect(wave2Cases).toHaveLength(12);
+    expect(smokeCases).toHaveLength(131);
+    expect(WAVE_2_FULL_EVAL_KEYS).toHaveLength(12);
+    expect([...wave2Cases, ...smokeCases].map((item) => item.key).sort()).toEqual(
+      knowledgeIds.slice().sort()
+    );
+
+    for (const item of wave2) {
+      const full = wave2Cases.find((candidate) => candidate.key === item.key);
+      const smoke = smokeCases.find((candidate) => candidate.key === item.key);
+      expect(Boolean(full) !== Boolean(smoke), item.key).toBe(true);
+      expect(item.evalSlice).toEqual([`wave-2/${item.key}`]);
+      expect(item.suggestedAsks).toHaveLength(3);
+
+      if (full) {
+        expect(WAVE_2_FULL_EVAL_KEYS).toContain(item.key);
+        expect(full.id).toBe(`wave-2/${item.key}`);
+        expect(full.forbiddenTool).toBeNull();
+        expect(full.question).toMatch(/[\u0600-\u06FF]/);
+        expect(full.refusalQuestion).toMatch(/[\u0600-\u06FF]/);
+        expect(full.refusal).toMatch(/[\u0600-\u06FF]/);
+        expect(item.body).toContain(full.refusal);
+        expect(specialistPromptBlock(item)).toContain(full.refusal);
+      } else {
+        expect(smoke?.kind).toBe('smoke');
+        expect(smoke?.question).toMatch(/[\u0600-\u06FF]/);
+        expect(smoke?.forbiddenClaims.length).toBeGreaterThan(0);
+      }
     }
   });
 });

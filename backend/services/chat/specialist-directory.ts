@@ -86,6 +86,7 @@ export function createSpecialistDirectory(
             division: entry.division,
             nameAr: entry.nameAr,
             roleAr: entry.roleAr,
+            ...(entry.aliasLatin ? { aliasLatin: entry.aliasLatin } : {}),
             markVariant: entry.markVariant,
             scope: entry.scope,
             suggestedAsks: [...entry.suggestedAsks],

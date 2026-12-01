@@ -3,6 +3,14 @@ import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
 import { TEAM_DIVISIONS, type TeamDivision } from '@/shared/contracts/team';
 
 import { WAVE_1_SPECIALISTS } from './specialist-catalogue-wave-1';
+import { WAVE_2_SPECIALISTS, type SpecialistSource } from './specialist-catalogue-wave-2';
+
+export {
+  ROSTER_SOURCE_NOTICE,
+  ROSTER_SOURCE_REF,
+  rosterSource,
+  type SpecialistSource,
+} from './specialist-catalogue-wave-2';
 
 /**
  * The product's specialist catalogue (ADR-0232, #2010).
@@ -50,6 +58,13 @@ export interface Specialist {
   suggestedAsks: readonly string[];
   /** The eval cases that gate this body and its persona. */
   evalSlice: readonly string[];
+  /**
+   * A Latin search alias, for a member who types a roster name instead of an
+   * Arabic one. The hub matches it alongside `nameAr` (#2015).
+   */
+  aliasLatin?: string;
+  /** Provenance of a body derived from the vendored MIT roster (#2015). */
+  source?: SpecialistSource;
   /** The picker hides it; every existing thread keeps answering with it. */
   retired: boolean;
   /**
@@ -131,7 +146,7 @@ export const UNKNOWN_SPECIALIST_LINE = 'تعذّر العثور على هذا ا
  * waves append their own reviewed entries here. `SPECIALISTS` is the only list
  * a wave extends — no second resolver and no table.
  */
-export const SPECIALISTS: readonly Specialist[] = WAVE_1_SPECIALISTS;
+export const SPECIALISTS: readonly Specialist[] = [...WAVE_1_SPECIALISTS, ...WAVE_2_SPECIALISTS];
 
 /** One entry by key, retired included; `null` is not in the catalogue. */
 export function specialistByKey(key: string): Specialist | null {
@@ -271,6 +286,16 @@ export function validateSpecialists(entries: readonly Specialist[]): SpecialistP
 
     if (entry.evalSlice.length === 0) fail('the entry names no eval slice');
     if (entry.evalSlice.some((name) => !name.trim())) fail('an eval slice name is empty');
+
+    if (entry.aliasLatin !== undefined && !/^[a-z0-9]+(?: [a-z0-9]+)*$/.test(entry.aliasLatin)) {
+      fail('the Latin alias is not lowercase words');
+    }
+    if (entry.source) {
+      if (entry.source.id !== entry.key) fail('the source id is not the entry key');
+      if (!entry.source.ref.trim() || !entry.source.file.trim() || !entry.source.license.trim()) {
+        fail('the source attribution is incomplete');
+      }
+    }
 
     if (entry.retired && pickerKeys.has(entry.key)) {
       fail('a retired entry is still drawn by the picker');
