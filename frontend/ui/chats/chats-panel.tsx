@@ -25,6 +25,8 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
+import { chatRowIdentity, chatsSections } from './chats-rows';
+import { SpecialistMark } from './specialist-mark';
 import type { ChatConversationSummary, ChatPresenceState } from '@/shared/contracts/chat';
 
 /**
@@ -111,22 +113,11 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
    * it is the list's first row, always: it is what the product is sold on, and
    * leaving it to `last_message_at` buried it under every newer conversation.
    * A specialist is a different assistant, so it is ordered with everybody else
-   * by recency rather than pinned (#2011).
+   * by recency rather than pinned (#2011). The rule lives in `chats-rows.ts` so
+   * the app can be held against it (#2013).
    */
-  const assistant =
-    threads.find((thread) => thread.kind === 'agent' && !thread.specialistKey) ?? null;
-  const open = threads.filter(
-    (thread) =>
-      thread.kind !== 'group' &&
-      !(thread.kind === 'agent' && !thread.specialistKey) &&
-      (thread.myStatus === 'active' || thread.myStatus === 'declined')
-  );
+  const { assistant, open, count: visibleCount } = chatsSections(threads);
   const hasAssistant = assistant !== null;
-  // The count is the rows the list draws. A paged read appends, so a thread the
-  // server ever sends twice is one thread, not two (#2011).
-  const visibleCount = new Set(
-    threads.filter((thread) => thread.kind !== 'group').map((thread) => thread.id)
-  ).size;
 
   /**
    * The assistant's thread is created on first open, so the tab offers it once
@@ -361,13 +352,14 @@ function ThreadIdentity({
    * The general assistant's name is the member's own; a specialist's title was
    * written once by the service from the catalogue key, so the row reads it
    * rather than inventing a second name (#2011). A row whose catalogue entry
-   * has retired still has its stored title, which is why it is never empty.
+   * has retired still has its stored title, which is why it is never empty. The
+   * mark's variant and scope are the catalogue's, projected through the row
+   * rather than fetched again (#2013).
    */
-  const label = isAgent
-    ? thread.specialistKey
-      ? thread.title
-      : assistantNameOr(assistantName)
-    : (thread.counterpart?.name ?? thread.counterpart?.username ?? thread.title);
+  const { label, markVariant, markName, scope, serverPhase } = chatRowIdentity(
+    thread,
+    assistantNameOr(assistantName)
+  );
   /**
    * An assistant thread's live line is the member's own turn, which may still be
    * running after they backed out of the thread. This device's live phase is the
@@ -377,22 +369,26 @@ function ThreadIdentity({
    * a row never grows a second line while it happens.
    */
   const phase = useAssistantPhase(isAgent ? thread.id : null);
-  const serverPhase =
-    thread.turnPhase === 'running'
+  const serverLabel =
+    serverPhase === 'running'
       ? CHATS_LIST_COPY.runningReply
-      : thread.turnPhase === 'waiting'
+      : serverPhase === 'waiting'
         ? CHATS_LIST_COPY.waitingReply
         : null;
   const indicator = isAgent
     ? (assistantPhaseText(phase) ??
-      serverPhase ??
+      serverLabel ??
       ((thread.openActions ?? 0) > 0 ? ASSISTANT_PANEL_COPY.needsYou : null))
     : presenceText(presence);
 
   return (
     <div className="flex min-w-0 flex-1 items-start gap-3">
       {isAgent ? (
-        <AssistantMark className="size-9" />
+        markVariant !== null ? (
+          <SpecialistMark variant={markVariant} name={markName} />
+        ) : (
+          <AssistantMark className="size-9" />
+        )
       ) : (
         <PresenceAvatar
           name={label}
@@ -403,7 +399,20 @@ function ThreadIdentity({
         />
       )}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-foreground">{label}</p>
+        <p className="flex items-center gap-1.5 truncate text-sm font-bold text-foreground">
+          <span className="min-w-0 truncate">{label}</span>
+          {scope ? (
+            <span
+              className={
+                scope === 'acts'
+                  ? 'shrink-0 rounded-full border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary'
+                  : 'shrink-0 rounded-full border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground'
+              }
+            >
+              {scope === 'acts' ? CHATS_LIST_COPY.actsBadge : CHATS_LIST_COPY.advisesBadge}
+            </span>
+          ) : null}
+        </p>
         {thread.myStatus === 'requested' || thread.myStatus === 'invited' ? (
           <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground/80">
             {CHATS_LIST_COPY.requestDirect}

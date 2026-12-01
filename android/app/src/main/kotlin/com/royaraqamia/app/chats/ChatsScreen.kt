@@ -50,7 +50,9 @@ import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItem
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemKind
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemLastMessageSenderKind
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemMyStatus
+import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemSpecialistScope
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemStatus
+import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemTurnPhase
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.royaraqamia.app.shared.NeedsConnection
 import com.royaraqamia.app.shared.NeedsConnectionState
@@ -320,20 +322,18 @@ private fun ChatsList(
                     it.myStatus == ChatThreadsResponseThreadsItemMyStatus.INVITED)
         }
     /**
-     * The assistant is the list's first row, always (chats-panel.tsx and
+     * The general assistant is the list's first row, always (chats-panel.tsx and
      * `list_chat_threads` carry the same rule): it is what the product is sold
      * on, and `last_message_at` order buried it under every newer conversation.
+     * A specialist is a different assistant, so it is ordered with everybody
+     * else by recency rather than pinned (#2011). The rule is in [chatsSections]
+     * so the site and the app are held to one answer (#2013).
      */
-    val assistant = threads.firstOrNull { it.kind == ChatThreadsResponseThreadsItemKind.AGENT }
-    val open =
-        threads.filter {
-            it.kind != ChatThreadsResponseThreadsItemKind.AGENT &&
-                it.kind != ChatThreadsResponseThreadsItemKind.GROUP &&
-                (it.myStatus == ChatThreadsResponseThreadsItemMyStatus.ACTIVE ||
-                    it.myStatus == ChatThreadsResponseThreadsItemMyStatus.DECLINED)
-        }
+    val sections = chatsSections(threads)
+    val assistant = sections.assistant
+    val open = sections.open
     val hasAssistant = assistant != null
-    val visibleCount = threads.count { it.kind != ChatThreadsResponseThreadsItemKind.GROUP }
+    val visibleCount = sections.count
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -634,8 +634,17 @@ private fun ThreadRow(
             ?.takeIf { it.userId == thread.counterpart?.id }
             ?.presence
     /**
+     * One row's identity: the pinned general assistant's name, a specialist's
+     * numbered title with the catalogue's mark and act/advise badge, or a
+     * person's face (#2013). The mark glyph is the catalogue name, never a word
+     * this file retypes.
+     */
+    val identity = chatRowIdentity(thread, AssistantName.DEFAULT)
+    /**
      * نور's row draws her turn's phase, or "waiting for you" from the server's
      * own open-proposal count; a member's draws the presence stream (ADR-0173).
+     * This device's live turn is the freshest; the server's projected phase
+     * covers a cold start or another device (#2011).
      */
     val liveText =
         if (thread.kind == ChatThreadsResponseThreadsItemKind.AGENT) {
@@ -644,7 +653,13 @@ private fun ThreadRow(
                 AssistantPhase.Writing -> AssistantPanelCopy.WRITING
                 AssistantPhase.Tool -> assistantTurn?.toolLabel
                 AssistantPhase.Proposal -> AssistantPanelCopy.NEEDS_YOU
-                null -> if ((thread.openActions ?: 0) > 0) AssistantPanelCopy.NEEDS_YOU else null
+                null ->
+                    when (identity.serverPhase) {
+                        ChatThreadsResponseThreadsItemTurnPhase.RUNNING -> ChatsListCopy.RUNNING_REPLY
+                        ChatThreadsResponseThreadsItemTurnPhase.WAITING -> ChatsListCopy.WAITING_REPLY
+                        null ->
+                            if ((thread.openActions ?: 0) > 0) AssistantPanelCopy.NEEDS_YOU else null
+                    }
             }
         } else {
             when (live) {
@@ -662,23 +677,58 @@ private fun ThreadRow(
         horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm),
         verticalAlignment = Alignment.Top,
     ) {
-        if (thread.kind == ChatThreadsResponseThreadsItemKind.AGENT) {
-            AssistantMark(size = 36.dp)
-        } else {
-            GroupMark(dimmed = thread.kind != ChatThreadsResponseThreadsItemKind.GROUP)
+        val variant = identity.markVariant
+        when {
+            variant != null -> SpecialistMark(variant = variant, name = identity.markName)
+            thread.kind == ChatThreadsResponseThreadsItemKind.AGENT -> AssistantMark(size = 36.dp)
+            else -> GroupMark(dimmed = thread.kind != ChatThreadsResponseThreadsItemKind.GROUP)
         }
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = thread.title,
-                style = type.small.copy(fontWeight = FontWeight.Bold),
-                color = RoyColors.foreground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = identity.label,
+                    style = type.small.copy(fontWeight = FontWeight.Bold),
+                    color = RoyColors.foreground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                identity.scope?.let { scope ->
+                    Text(
+                        text =
+                            if (scope == ChatThreadsResponseThreadsItemSpecialistScope.ACTS) {
+                                ChatsListCopy.ACTS_BADGE
+                            } else {
+                                ChatsListCopy.ADVISES_BADGE
+                            },
+                        style = type.xs.copy(fontWeight = FontWeight.Bold),
+                        color =
+                            if (scope == ChatThreadsResponseThreadsItemSpecialistScope.ACTS) {
+                                RoyColors.primary
+                            } else {
+                                RoyColors.mutedForeground
+                            },
+                        maxLines = 1,
+                        modifier =
+                            Modifier.background(
+                                if (scope == ChatThreadsResponseThreadsItemSpecialistScope.ACTS) {
+                                    RoyColors.primary.copy(alpha = 0.1f)
+                                } else {
+                                    RoyColors.muted.copy(alpha = 0.5f)
+                                },
+                                CircleShape,
+                            )
+                            .padding(horizontal = spacing.elementGapSm, vertical = 1.dp),
+                    )
+                }
+            }
             if (thread.status == ChatThreadsResponseThreadsItemStatus.DECLINED) {
                 Text(
-                    text = previewOf(thread),
+                    text = previewOf(thread, identity.label),
                     style = type.xs,
                     color = RoyColors.mutedForeground,
                     maxLines = 1,
@@ -694,7 +744,7 @@ private fun ThreadRow(
                 )
             } else {
                 Text(
-                    text = previewOf(thread),
+                    text = previewOf(thread, identity.label),
                     style = type.xs,
                     color = RoyColors.mutedForeground,
                     maxLines = 1,
@@ -736,7 +786,7 @@ private fun ThreadRow(
 }
 
 /** The line under a row's title: the tombstone, the file, or the last words. */
-private fun previewOf(thread: ChatThreadsResponseThreadsItem): String {
+private fun previewOf(thread: ChatThreadsResponseThreadsItem, agentName: String): String {
     val line = thread.lastMessage
     if (thread.status == ChatThreadsResponseThreadsItemStatus.DECLINED) {
         return ChatsListCopy.DECLINED_LABEL
@@ -745,12 +795,16 @@ private fun previewOf(thread: ChatThreadsResponseThreadsItem): String {
     if (line.hasAttachments && line.body.isNullOrBlank()) return ChatsListCopy.ATTACHMENT_ONLY
     val prefix =
         if (line.senderKind == ChatThreadsResponseThreadsItemLastMessageSenderKind.AGENT) {
-            AssistantName.inText(ChatsListCopy.AGENT_PREFIX)
+            assistantNameIn(ChatsListCopy.AGENT_PREFIX, agentName)
         } else {
             ""
         }
     return (prefix + (line.body ?: "")).trim()
 }
+
+/** Fill a shared sentence's `{name}` with the row's own name (ADR-0229). */
+private fun assistantNameIn(template: String, name: String): String =
+    template.replace("{name}", name)
 
 /** A group is a room rather than one member's face, so it draws the site's glyph. */
 @Composable

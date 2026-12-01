@@ -1,0 +1,163 @@
+{
+  "notes": "The Chats tab's rows, as both clients project them (#2013). The body is one `GET /api/chats` answer, pinned in the server's order; `frontend/ui/chats/chats-rows.ts` and the app's `ChatsRows.kt` must answer the same pinned row, the same open order, the same count and the same per-row identity from it. The mark's variant, the scope badge and the server phase come from the row's projected specialist fields, never from a client's own catalogue lookup; a key with no entry draws the assistant's own mark. The web suite (`frontend/ui/chats/__tests__/chats-rows.test.ts`) and the app suite (`android/app/src/test/kotlin/com/royaraqamia/app/chats/ChatsRowsTest.kt`) both read this file.",
+  "assistantName": "نور",
+  "body": {
+    "success": true,
+    "threads": [
+      {
+        "id": "c-dentist",
+        "kind": "agent",
+        "status": "active",
+        "title": "طبيب أسنان",
+        "specialistKey": "dentist",
+        "specialistName": "طبيب أسنان",
+        "specialistMarkVariant": 7,
+        "specialistScope": "advises",
+        "turnPhase": "running",
+        "counterpart": null,
+        "myStatus": "active",
+        "lastMessage": null,
+        "unreadCount": 0,
+        "openActions": 0,
+        "lastMessageAt": "2026-11-03T09:00:00.000Z",
+        "createdAt": "2026-11-03T08:00:00.000Z"
+      },
+      {
+        "id": "a-general",
+        "kind": "agent",
+        "status": "active",
+        "title": "نور",
+        "specialistKey": null,
+        "counterpart": null,
+        "myStatus": "active",
+        "lastMessage": null,
+        "unreadCount": 0,
+        "openActions": 0,
+        "lastMessageAt": null,
+        "createdAt": "2026-11-01T08:00:00.000Z"
+      },
+      {
+        "id": "a-developer",
+        "kind": "agent",
+        "status": "active",
+        "title": "مطوّر — 2",
+        "specialistKey": "developer",
+        "specialistName": "مطوّر",
+        "specialistMarkVariant": 3,
+        "specialistScope": "acts",
+        "turnPhase": "waiting",
+        "counterpart": null,
+        "myStatus": "active",
+        "lastMessage": null,
+        "unreadCount": 2,
+        "openActions": 0,
+        "lastMessageAt": "2026-11-04T09:00:00.000Z",
+        "createdAt": "2026-11-04T08:00:00.000Z"
+      },
+      {
+        "id": "c-direct",
+        "kind": "direct",
+        "status": "active",
+        "title": "سارة",
+        "counterpart": {
+          "id": "0d6a1b51-52a1-4c1f-8a4e-9b0b3d8f6a11",
+          "username": "sara",
+          "name": "سارة",
+          "avatarUrl": null,
+          "verified": true
+        },
+        "myStatus": "active",
+        "lastMessage": {
+          "body": "كيف حالك؟",
+          "senderKind": "user",
+          "createdAt": "2026-11-02T10:05:00.000Z",
+          "hasAttachments": false
+        },
+        "unreadCount": 0,
+        "openActions": 0,
+        "lastMessageAt": "2026-11-02T10:05:00.000Z",
+        "createdAt": "2026-11-02T10:00:00.000Z"
+      },
+      {
+        "id": "g-1",
+        "kind": "group",
+        "status": "active",
+        "title": "فريق التصميم",
+        "counterpart": null,
+        "myStatus": "active",
+        "lastMessage": null,
+        "unreadCount": 0,
+        "openActions": 0,
+        "lastMessageAt": null,
+        "createdAt": "2026-11-02T08:00:00.000Z"
+      },
+      {
+        "id": "a-rolled-back",
+        "kind": "agent",
+        "status": "active",
+        "title": "مختص قديم",
+        "specialistKey": "rolled-back",
+        "specialistName": null,
+        "specialistMarkVariant": null,
+        "specialistScope": null,
+        "turnPhase": null,
+        "counterpart": null,
+        "myStatus": "active",
+        "lastMessage": null,
+        "unreadCount": 0,
+        "openActions": 0,
+        "lastMessageAt": "2026-11-01T20:00:00.000Z",
+        "createdAt": "2026-11-01T20:00:00.000Z"
+      }
+    ]
+  },
+  "expect": {
+    "pinned": "a-general",
+    "open": ["c-dentist", "a-developer", "c-direct", "a-rolled-back"],
+    "count": 5,
+    "rows": {
+      "a-general": {
+        "label": "نور",
+        "markVariant": null,
+        "markName": "نور",
+        "scope": null,
+        "serverPhase": null
+      },
+      "c-dentist": {
+        "label": "طبيب أسنان",
+        "markVariant": 7,
+        "markName": "طبيب أسنان",
+        "scope": "advises",
+        "serverPhase": "running"
+      },
+      "a-developer": {
+        "label": "مطوّر — 2",
+        "markVariant": 3,
+        "markName": "مطوّر",
+        "scope": "acts",
+        "serverPhase": "waiting"
+      },
+      "c-direct": {
+        "label": "سارة",
+        "markVariant": null,
+        "markName": "سارة",
+        "scope": null,
+        "serverPhase": null
+      },
+      "g-1": {
+        "label": "فريق التصميم",
+        "markVariant": null,
+        "markName": "فريق التصميم",
+        "scope": null,
+        "serverPhase": null
+      },
+      "a-rolled-back": {
+        "label": "مختص قديم",
+        "markVariant": null,
+        "markName": "مختص قديم",
+        "scope": null,
+        "serverPhase": null
+      }
+    }
+  }
+}

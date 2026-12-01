@@ -394,6 +394,22 @@ export interface ChatConversationSummary {
    */
   specialistKey?: string | null;
   /**
+   * The catalogue name the specialist's mark is drawn from (#2013). The row's
+   * label stays `title` — the service numbers a member's second dentist thread —
+   * but the mark's glyph is the shared catalogue name, not a value retyped on
+   * either client. Null when the key has no catalogue entry (a retired entry
+   * rolled back with its deploy), which falls back to the assistant's own mark.
+   */
+  specialistName?: string | null;
+  /**
+   * The catalogue's deterministic face, 1-12 (ADR-0232 decision 5). Null draws
+   * the assistant's orb, so an unknown key degrades instead of borrowing a
+   * specialist's face.
+   */
+  specialistMarkVariant?: number | null;
+  /** Whether this specialist acts or only advises; the row's badge (#2013). */
+  specialistScope?: 'acts' | 'advises' | null;
+  /**
    * The server's live turn phase for this thread (#2011): `waiting` while the
    * turn is queued, `running` while it is answered, absent or null when idle.
    * The row draws it when this device has no fresher live phase of its own.
@@ -854,6 +870,9 @@ export const ChatConversationSummarySchema = z.object({
   status: z.enum(['requested', 'active', 'declined', 'archived']),
   title: z.string(),
   specialistKey: z.string().nullable().optional(),
+  specialistName: z.string().nullable().optional(),
+  specialistMarkVariant: z.number().int().min(1).max(12).nullable().optional(),
+  specialistScope: z.enum(['acts', 'advises']).nullable().optional(),
   turnPhase: z.enum(['waiting', 'running']).nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   counterpart: ChatPeerSchema.nullable(),

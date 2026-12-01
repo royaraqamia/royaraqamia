@@ -80,12 +80,18 @@ export interface ChatServiceDeps {
     listForMessages(userId: string, messageIds: string[]): Promise<ChatAgentAction[]>;
   };
   /**
-   * The catalogue's name lookup, used once when a specialist thread's title is
-   * written. The full catalogue arrives with #2010; a retired key resolves
-   * here too (ADR-0232 decision 7), so an old thread keeps its name.
+   * The catalogue's lookup, used when a specialist thread's title is written and
+   * when a row projects its mark and scope (#2013). A retired key resolves here
+   * too (ADR-0232 decision 7), so an old thread keeps its name; the mark and
+   * scope are optional because a test may inject only the name.
    */
   specialists?: {
-    nameFor(key: string): { nameAr: string; retired: boolean } | null;
+    nameFor(key: string): {
+      nameAr: string;
+      retired: boolean;
+      markVariant?: number;
+      scope?: 'acts' | 'advises';
+    } | null;
   };
   /**
    * In-app notification producer (the request stage, ADR-0113). Wired to the
@@ -250,6 +256,12 @@ export class ChatService {
             row.kind === 'direct' && row.counterpartId
               ? toPeer(peers.get(row.counterpartId))
               : null;
+          // The row's mark and scope are projected from the catalogue, never
+          // stored twice (#2013). A key with no entry — retired and rolled back
+          // — leaves all three null, which draws the assistant's own mark.
+          const specialist = row.specialistKey
+            ? (this.deps.specialists?.nameFor(row.specialistKey) ?? null)
+            : null;
 
           return {
             id: row.id,
@@ -261,6 +273,9 @@ export class ChatService {
               counterpart,
             }),
             specialistKey: row.specialistKey,
+            specialistName: specialist?.nameAr ?? null,
+            specialistMarkVariant: specialist?.markVariant ?? null,
+            specialistScope: specialist?.scope ?? null,
             turnPhase: row.turnPhase ?? null,
             archivedAt: row.archivedAt ?? null,
             counterpart,
