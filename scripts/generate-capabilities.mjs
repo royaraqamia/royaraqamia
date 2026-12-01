@@ -27,6 +27,9 @@ const ROOT = path.resolve(process.cwd());
 /** The generated document, repo-relative. Prettier is told to leave it alone. */
 const OUTPUT = 'docs/assistant/capabilities.md';
 
+/** Every capability one door holds and the other does not, with its reason. */
+const ONE_DOOR = 'backend/services/tools/one-door-exemptions.json';
+
 const DOOR = { turn: 'Turn', mcp: 'MCP' };
 
 /**
@@ -153,6 +156,76 @@ export function mergeCapabilities(agent, mcp) {
   return [...merged.values()];
 }
 
+/**
+ * The both-doors half of `npm run check:tools` (#1858, ADR-0183 decision 5).
+ *
+ * `mergeCapabilities` refuses an id the doors declare with different terms; it
+ * says nothing about an id only one of them declares, which is the gap the ADR
+ * had been claiming was tested. This function reads the recorded gaps: every id
+ * declared on one door only is a row in `ONE_DOOR` with a reason, and a row is
+ * retired by the change that closes its gap. A row that no longer describes a
+ * gap fails, so the table cannot outlive the debt it records.
+ *
+ * Pure, so a fixture can prove each failure without touching the registry.
+ */
+export function assertDoorParity(agent, mcp, exemptions) {
+  const errors = [];
+  const reasons = exemptions?.reasons ?? {};
+  const rows = exemptions?.entries ?? [];
+
+  const turn = new Set(agent.map((entry) => entry.id));
+  const mcpIds = new Set(mcp.map((entry) => entry.id));
+
+  const recorded = new Map();
+  for (const row of rows) {
+    if (!row?.id || !row?.door || !row?.reason) {
+      errors.push(`a one-door row needs an id, a door and a reason: ${JSON.stringify(row)}`);
+      continue;
+    }
+    if (row.door !== 'turn' && row.door !== 'mcp') {
+      errors.push(`${row.id} names door "${row.door}"; a row is "turn" or "mcp"`);
+    }
+    if (recorded.has(row.id)) errors.push(`${row.id} has two rows in ${ONE_DOOR}`);
+    if (!Object.hasOwn(reasons, row.reason)) {
+      errors.push(`${row.id} names reason "${row.reason}", which ${ONE_DOOR} does not define`);
+    }
+    recorded.set(row.id, row);
+  }
+
+  const gaps = [
+    ...agent
+      .filter((entry) => !mcpIds.has(entry.id))
+      .map((entry) => ({ id: entry.id, door: 'turn' })),
+    ...mcp.filter((entry) => !turn.has(entry.id)).map((entry) => ({ id: entry.id, door: 'mcp' })),
+  ];
+  for (const gap of gaps) {
+    const row = recorded.get(gap.id);
+    if (!row) {
+      errors.push(
+        `${gap.id} is declared on the ${gap.door} door only: project it to the other door, ` +
+          `or record it in ${ONE_DOOR} with a reason`
+      );
+    } else if (row.door !== gap.door) {
+      errors.push(
+        `${gap.id} is recorded as ${row.door}-only but is declared on the ${gap.door} door only`
+      );
+    }
+  }
+
+  for (const id of recorded.keys()) {
+    const onTurn = turn.has(id);
+    const onMcp = mcpIds.has(id);
+    if (!onTurn && !onMcp) {
+      errors.push(`${id} is recorded in ${ONE_DOOR} but neither door declares it: delete the row`);
+    } else if (onTurn && onMcp) {
+      errors.push(`${id} projects to both doors now: delete its one-door row`);
+    }
+  }
+
+  const shared = agent.filter((entry) => mcpIds.has(entry.id)).length;
+  return { errors, gaps: gaps.length, shared, distinct: new Set([...turn, ...mcpIds]).size };
+}
+
 const table = (headers, rows) =>
   [
     `| ${headers.join(' | ')} |`,
@@ -243,14 +316,25 @@ async function main(argv) {
 
   // The registry parity gate `npm run check:tools` runs, separate from the
   // document: `mergeCapabilities` refuses an id the two doors declare with
-  // different owner, kind or tier, and the two registry test files prove every
-  // declared tool is in the contract's name list. Keeping this mode here means
-  // the assertion has one owner rather than a second copy in another script.
+  // different owner, kind or tier, `assertDoorParity` refuses an id only one of
+  // them declares without a recorded reason, and the two registry test files
+  // prove every declared tool is in the contract's name list. Keeping this mode
+  // here means the assertion has one owner rather than a second copy elsewhere.
   if (parity) {
-    const merged = mergeCapabilities(registry.agent, registry.mcp);
+    const exemptions = JSON.parse(await readFile(path.join(ROOT, ONE_DOOR), 'utf8'));
+    mergeCapabilities(registry.agent, registry.mcp);
+    const { errors, gaps, shared, distinct } = assertDoorParity(
+      registry.agent,
+      registry.mcp,
+      exemptions
+    );
+    if (errors.length > 0) {
+      for (const error of errors) process.stderr.write(`✗ ${error}\n`);
+      return 1;
+    }
     process.stdout.write(
-      `check:tools: ${registry.agent.length} turn and ${registry.mcp.length} MCP capabilities ` +
-        `agree on every shared id (${merged.length} distinct).\n`
+      `check:tools: ${shared} of ${distinct} capability ids project to both doors, ` +
+        `${gaps} one-door entries each have a reasoned row in ${ONE_DOOR}.\n`
     );
     return 0;
   }

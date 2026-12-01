@@ -1,0 +1,340 @@
+{
+  "note": "One door holds this capability, the other does not (#1858, ADR-0183 decision 5). `npm run check:tools` fails when an id is declared on one door only and has no row here, and also when a row goes stale because the id reached both doors or disappeared. A row is a recorded gap with the reason it is allowed and the change that retires it, never a comment. The list may only shrink, and a new one-door capability needs a row in the same change that declares it.",
+  "reasons": {
+    "assistant-mechanism": "The turn's own mechanism (ADR-0183, decision 6): the model calls it during a turn, and no external client has a use for it.",
+    "external-client-only": "Only an external client calls it; the turn projects nothing for it (ADR-0183, decision 5 names `get_server_info`).",
+    "admin-turn-only": "Admin scope, tier 2 or 3 (ADR-0183, decision 7): declared to an admin's turn only, never registered on the MCP door.",
+    "store-administration": "The apps store's administration (#1436, #1437): the turn manages app connections and inbound client grants, which are not product content the MCP door publishes.",
+    "read-not-published": "Declared on the turn door only (`mcpName: null`): the product has not published this read to external clients yet. Publish it, then delete this row.",
+    "write-not-published": "Declared on the turn door only (`mcpName: null`): the assistant performs it after the member grants it, and the MCP door has no scope for it yet. Publish it, then delete this row.",
+    "mcp-only-certificate-issue": "Published to external clients only: certificates are issued through the MCP door, and the assistant's turn has no certificates surface.",
+    "mcp-only-direct-post": "Published to external clients only: the turn drafts with `community.create_post_draft` and publishes with `community.publish_post_draft`, so the direct write has no turn projection."
+  },
+  "entries": [
+    {
+      "id": "account.change_display_name",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "account.get_usage_state",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "account.remember",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "admin.decide_report",
+      "door": "turn",
+      "reason": "admin-turn-only"
+    },
+    {
+      "id": "admin.list_members",
+      "door": "turn",
+      "reason": "admin-turn-only"
+    },
+    {
+      "id": "admin.list_reports",
+      "door": "turn",
+      "reason": "admin-turn-only"
+    },
+    {
+      "id": "assistant.approve_coding_step",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.coding_task_diff",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.coding_task_status",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.create_reminder",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.find_app_tools",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.get_screen_context",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.list_specialists",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.load_specialist",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.read_url",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.reject_coding_step",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.render_visual",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.search_web",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "assistant.server_info",
+      "door": "mcp",
+      "reason": "external-client-only"
+    },
+    {
+      "id": "assistant.start_coding_task",
+      "door": "turn",
+      "reason": "assistant-mechanism"
+    },
+    {
+      "id": "athkar.get_athkar",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "athkar.list_athkar_sets",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "certificates.create",
+      "door": "mcp",
+      "reason": "mcp-only-certificate-issue"
+    },
+    {
+      "id": "certificates.delete",
+      "door": "mcp",
+      "reason": "mcp-only-certificate-issue"
+    },
+    {
+      "id": "certificates.list",
+      "door": "mcp",
+      "reason": "mcp-only-certificate-issue"
+    },
+    {
+      "id": "certificates.update",
+      "door": "mcp",
+      "reason": "mcp-only-certificate-issue"
+    },
+    {
+      "id": "client-work.list_project_requests",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "client-work.submit_project_request",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "community.create_post",
+      "door": "mcp",
+      "reason": "mcp-only-direct-post"
+    },
+    {
+      "id": "community.create_post_draft",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "community.edit_post_draft",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "community.publish_post",
+      "door": "mcp",
+      "reason": "mcp-only-direct-post"
+    },
+    {
+      "id": "community.publish_post_draft",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "community.update_post",
+      "door": "mcp",
+      "reason": "mcp-only-direct-post"
+    },
+    {
+      "id": "consultations.book_consultation",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "consultations.cancel_consultation",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "consultations.list_consultation_bookings",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "consultations.list_consultation_options",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "habitflow.get_habits_summary",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "habitflow.set_habit_reminder",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "mcp-store.connect_app",
+      "door": "turn",
+      "reason": "store-administration"
+    },
+    {
+      "id": "mcp-store.disconnect_app",
+      "door": "turn",
+      "reason": "store-administration"
+    },
+    {
+      "id": "mcp-store.list_app_tools",
+      "door": "turn",
+      "reason": "store-administration"
+    },
+    {
+      "id": "mcp-store.list_apps",
+      "door": "turn",
+      "reason": "store-administration"
+    },
+    {
+      "id": "mcp-store.list_inbound_clients",
+      "door": "turn",
+      "reason": "store-administration"
+    },
+    {
+      "id": "mcp-store.revoke_app",
+      "door": "turn",
+      "reason": "store-administration"
+    },
+    {
+      "id": "mcp-store.revoke_inbound_client",
+      "door": "turn",
+      "reason": "store-administration"
+    },
+    {
+      "id": "news.get_latest_news",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "news.get_news_item",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "notes.create_note",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "notes.delete_note",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "notes.get_note",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "notes.list_notes",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "notes.update_note",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "quran.get_surah",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "quran.get_verse",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "quran.list_surahs",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "quran.search_quran",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "rates.get_rate",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "rates.get_rate_history",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "scan.get_scan_history",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "spendtrack.get_expenses_summary",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "training.apply_training",
+      "door": "turn",
+      "reason": "write-not-published"
+    },
+    {
+      "id": "training.list_training_applications",
+      "door": "turn",
+      "reason": "read-not-published"
+    },
+    {
+      "id": "training.list_training_cohorts",
+      "door": "turn",
+      "reason": "read-not-published"
+    }
+  ]
+}
