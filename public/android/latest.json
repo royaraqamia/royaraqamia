@@ -1,11 +1,11 @@
 {
-  "versionCode": 20600,
-  "versionName": "1.6.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.6.0.apk",
-  "sha256": "916f3a2ede81b4601a16e555ad2ec46fb4af9a3688fa5e0f4ad7a742c3b2480f",
-  "sizeBytes": 17316023,
+  "versionCode": 20700,
+  "versionName": "1.7.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.7.0.apk",
+  "sha256": "ceb85ec9fcf250e42ef7760ebe15db9f2b1bc8b9669bfe2d15321e98d029fb69",
+  "sizeBytes": 17315927,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "تحسين: تحسينات عامة في الأداء والاستقرار",
+  "notes": "ميزة: يمكنك التبديل بين العربية والإنجليزية من مفتاح اللغة بجانب مسافة لوحة المفاتيح، والضغط المطوّل عليه يعرض قائمة اللغات.",
   "releasedAt": "2026-12-01"
 }
