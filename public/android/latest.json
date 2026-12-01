@@ -1,11 +1,11 @@
 {
-  "versionCode": 20500,
-  "versionName": "1.5.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.5.0.apk",
-  "sha256": "3b3bb392fb1e843e6cff321d9b8b213fa55d584e35bc2d66d025365cd24e1db6",
-  "sizeBytes": 8285412,
+  "versionCode": 20600,
+  "versionName": "1.6.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.6.0.apk",
+  "sha256": "916f3a2ede81b4601a16e555ad2ec46fb4af9a3688fa5e0f4ad7a742c3b2480f",
+  "sizeBytes": 17316023,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: يبقى تنبيه تحديث التطبيق ظاهرًا حتى يختار المستخدم التثبيت أو التأجيل.",
-  "releasedAt": "2026-11-24"
+  "notes": "تحسين: تحسينات عامة في الأداء والاستقرار",
+  "releasedAt": "2026-12-01"
 }
