@@ -98,12 +98,10 @@ export function BudgetCard({
     >
       <CardHeader className="flex flex-row items-center justify-between pb-3 pt-6 px-6">
         <div className="space-y-0.5">
-          <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground/80">
+          <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             {SPENDTRACK_BUDGET_COPY.title}
           </CardTitle>
-          {month && (
-            <p className="text-xs font-medium text-muted-foreground/60 capitalize">{month}</p>
-          )}
+          {month && <p className="text-xs font-medium text-metadata capitalize">{month}</p>}
         </div>
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 border border-primary/15 text-primary shadow-xs transition-safe duration-300 group-hover:scale-105 group-hover:bg-primary/20">
           <Wallet className="h-5 w-5 transition-transform duration-300 group-hover:rotate-6" />
@@ -129,7 +127,7 @@ export function BudgetCard({
             <div className="space-y-3">
               <div className="flex items-baseline justify-between gap-2">
                 <div>
-                  <span className="text-xs font-medium text-muted-foreground/80 block mb-1">
+                  <span className="text-xs font-medium text-muted-foreground block mb-1">
                     {SPENDTRACK_BUDGET_COPY.current}
                   </span>
                   <p
