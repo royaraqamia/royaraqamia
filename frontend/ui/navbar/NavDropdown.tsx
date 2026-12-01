@@ -104,10 +104,10 @@ export function NavDropdown({ link, isActive, className = '', visual }: NavDropd
         onPointerEnter={prefetchSheet}
         onFocus={prefetchSheet}
         className={cn(
-          'group relative inline-flex items-center gap-2 text-sm font-medium rounded-full px-3.5 py-2 min-h-10 transition-safe duration-200 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/80 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 active:scale-95',
+          'group relative inline-flex items-center gap-2 text-sm font-medium rounded-full px-3.5 py-2 min-h-10 transition-safe duration-200 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95',
           isActive
-            ? 'bg-neutral-800 text-violet-300 shadow-sm border border-neutral-700/80 font-bold'
-            : 'text-neutral-300 hover:text-white hover:bg-neutral-800/60',
+            ? 'bg-secondary text-primary shadow-sm border border-border font-bold'
+            : 'text-foreground hover:bg-muted',
           className
         )}
       >
@@ -115,12 +115,12 @@ export function NavDropdown({ link, isActive, className = '', visual }: NavDropd
           <IconComponent
             className={cn(
               'w-4 h-4 transition-transform duration-200',
-              isActive ? 'text-violet-400' : 'text-neutral-400'
+              isActive ? 'text-primary' : 'text-muted-foreground'
             )}
           />
         )}
         <span>{link.label}</span>
-        <ChevronDown className="w-3.5 h-3.5 text-neutral-500 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-data-[state=open]:rotate-180 group-data-[state=open]:text-violet-400" />
+        <ChevronDown className="w-3.5 h-3.5 text-placeholder transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
       </button>
 
       {isSheetMounted && (

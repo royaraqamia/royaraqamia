@@ -92,3 +92,98 @@ test('light text clears AA on the page and on a card', async ({ page }) => {
   expect(ratios.hint).toBeGreaterThanOrEqual(4.5);
   expect(ratios.selected).toBeGreaterThanOrEqual(4.5);
 });
+
+/**
+ * The chrome and the apps sheet are the two places a dark-only class string is
+ * easiest to miss: both are drawn before any page content, and both were
+ * grey-on-grey in light until #2114. A token assertion cannot see a component
+ * that names `neutral-300` directly, so this measures the rendered pair.
+ */
+test('the shell trigger and the apps sheet clear AA in light', async ({ page }) => {
+  await page.addInitScript((key) => localStorage.setItem(key, 'light'), STORAGE_KEY);
+  await page.goto('/');
+
+  /** Text over its own composited background, the way the eye reads it. */
+  const textRatio = (element: Element) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('no 2d canvas');
+    const rgba = (value: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, 1, 1);
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const overWhite = [...context.getImageData(0, 0, 1, 1).data];
+      context.fillStyle = '#000000';
+      context.fillRect(0, 0, 1, 1);
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const overBlack = [...context.getImageData(0, 0, 1, 1).data];
+      const [whiteRed = 0, whiteGreen = 0, whiteBlue = 0] = overWhite;
+      const [blackRed = 0, blackGreen = 0, blackBlue = 0] = overBlack;
+      const delta = Math.max(whiteRed - blackRed, whiteGreen - blackGreen, whiteBlue - blackBlue);
+      const alpha = 1 - delta / 255;
+      return {
+        r: blackRed / alpha,
+        g: blackGreen / alpha,
+        b: blackBlue / alpha,
+        a: alpha,
+      };
+    };
+    const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
+      const linear = (channel: number) => {
+        const srgb = channel / 255;
+        return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    };
+
+    const root = rgba(getComputedStyle(document.body).backgroundColor);
+    if (root.a < 0.99) Object.assign(root, rgba('#ffffff'));
+
+    const layers: ReturnType<typeof rgba>[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      if (getComputedStyle(node).backgroundImage !== 'none') continue;
+      const layer = rgba(getComputedStyle(node).backgroundColor);
+      if (layer.a <= 0.004) continue;
+      layers.push(layer);
+      if (layer.a > 0.99) break;
+    }
+    const background = layers.reduceRight(
+      (base, layer) => ({
+        r: layer.r * layer.a + base.r * (1 - layer.a),
+        g: layer.g * layer.a + base.g * (1 - layer.a),
+        b: layer.b * layer.a + base.b * (1 - layer.a),
+        a: 1,
+      }),
+      root
+    );
+
+    const color = rgba(getComputedStyle(element).color);
+    const text =
+      color.a < 1
+        ? {
+            r: color.r * color.a + background.r * (1 - color.a),
+            g: color.g * color.a + background.g * (1 - color.a),
+            b: color.b * color.a + background.b * (1 - color.a),
+            a: 1,
+          }
+        : color;
+
+    const first = luminance(text);
+    const second = luminance(background);
+    return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+  };
+
+  const trigger = page.locator('[data-visual="chrome-services"] span').first();
+  await expect(trigger).toBeVisible();
+  expect(await trigger.evaluate(textRatio)).toBeGreaterThanOrEqual(4.5);
+
+  await page.locator('[data-visual="chrome-services"]').click();
+  const action = page.locator('[data-visual="services-row-action"]').first();
+  await expect(action).toBeVisible();
+  expect(await action.evaluate(textRatio)).toBeGreaterThanOrEqual(4.5);
+});
