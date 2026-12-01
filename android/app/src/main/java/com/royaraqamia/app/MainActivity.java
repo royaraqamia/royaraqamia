@@ -629,6 +629,22 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         DocumentForeground.set(true);
+        announceKeyboardState();
+    }
+
+    /**
+     * The IME picker and Android's keyboard settings are separate activities.
+     * The account row cannot rely on a WebView focus event when they hand
+     * control back, so the shell announces the resume and the row re-reads the
+     * system's answer (ADR-0219).
+     */
+    private void announceKeyboardState() {
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null || !isOwnDocument(webView.getUrl())) return;
+        webView.evaluateJavascript(
+            "window.dispatchEvent(new Event('roy:keyboard-state'))", null
+        );
     }
 
     @Override

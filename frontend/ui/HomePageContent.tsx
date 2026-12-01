@@ -16,7 +16,6 @@ import { homeTabHref, type HomeServiceKey } from '@/shared/contracts/home-servic
 import { HomeAppSurface } from './home/HomeAppSurface';
 import { HomeEmptyState } from './home/HomeEmptyState';
 import { HomeTabStrip } from './home/HomeTabStrip';
-import { KeyboardDiscoveryCard } from './home/keyboard-discovery-card';
 import { ShellUpdateBridgeBanner } from './home/shell-update-bridge-banner';
 
 /**
@@ -96,7 +95,6 @@ export function HomePageContent() {
   return (
     <main id="main-content">
       <ShellUpdateBridgeBanner />
-      <KeyboardDiscoveryCard />
       {status === 'loading' ? (
         <HomeSkeleton />
       ) : selected ? (

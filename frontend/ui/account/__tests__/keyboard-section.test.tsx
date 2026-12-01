@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
+import { KEYBOARD_STATE_EVENT } from '@/frontend/shared/keyboard';
 import { KeyboardSection } from '../keyboard-section';
 
 /** The bridge Android injects into the WebView, with its answers under the test's control. */
-function installBridge({ enabled = false, isDefault = false } = {}) {
+function installBridge({ enabled = false, isDefault = false, available = true } = {}) {
   const bridge = {
-    available: vi.fn(() => true),
+    available: vi.fn(() => available),
     enabled: vi.fn(() => enabled),
     isDefault: vi.fn(() => isDefault),
     openSettings: vi.fn(),
@@ -28,64 +29,62 @@ afterEach(() => {
 describe('KeyboardSection', () => {
   it('draws nothing without the native bridge', () => {
     render(<KeyboardSection />);
-    expect(screen.queryByText(/تفعيل لوحة مفاتيح/)).not.toBeInTheDocument();
-    expect(screen.queryByText('لوحة المفاتيح مفعّلة')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('draws nothing when the shell cannot run the IME', () => {
-    installBridge();
-    vi.stubGlobal('RoyShellKeyboard', {
-      available: vi.fn(() => false),
-      enabled: vi.fn(() => false),
-      isDefault: vi.fn(() => false),
-      openSettings: vi.fn(),
-      openPicker: vi.fn(),
-    });
-
+    installBridge({ available: false });
     render(<KeyboardSection />);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
-  it('asks for settings when the IME is not enabled', () => {
+  it('opens keyboard settings while the IME is not enabled', () => {
     const bridge = installBridge({ enabled: false });
     render(<KeyboardSection />);
 
-    fireEvent.click(screen.getByRole('button', { name: /تفعيل لوحة مفاتيح/ }));
+    const toggle = screen.getByRole('switch');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+
     expect(bridge.openSettings).toHaveBeenCalledTimes(1);
     expect(bridge.openPicker).not.toHaveBeenCalled();
-    expect(screen.getByText(/يقوم أندرويد بالتبديل داخل إعداداته الخاصة/)).toBeInTheDocument();
   });
 
-  it('opens the picker when the IME is enabled but not the default', () => {
+  it('opens the picker once the IME is enabled but not chosen', () => {
     const bridge = installBridge({ enabled: true, isDefault: false });
     render(<KeyboardSection />);
 
-    fireEvent.click(screen.getByRole('button', { name: /تعيين لوحة المفاتيح افتراضية/ }));
+    fireEvent.click(screen.getByRole('switch'));
+
     expect(bridge.openPicker).toHaveBeenCalledTimes(1);
     expect(bridge.openSettings).not.toHaveBeenCalled();
   });
 
-  it('shows the active row and opens the same picker from «تغيير»', () => {
+  it('shows the checked switch when Android reports our IME as chosen', () => {
     const bridge = installBridge({ enabled: true, isDefault: true });
     render(<KeyboardSection />);
 
-    expect(screen.getByText('لوحة المفاتيح مفعّلة')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /تغيير/ }));
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('switch'));
     expect(bridge.openPicker).toHaveBeenCalledTimes(1);
-    expect(bridge.openSettings).not.toHaveBeenCalled();
   });
 
-  it('reads the answer again when Android hands focus back to the page', async () => {
-    const bridge = installBridge({ enabled: false });
+  it.each([
+    ['focus', () => fireEvent.focus(window)],
+    ['pageshow', () => fireEvent(window, new Event('pageshow'))],
+    ['visibilitychange', () => fireEvent(document, new Event('visibilitychange'))],
+    [
+      'the shell resume event',
+      () => act(() => window.dispatchEvent(new Event(KEYBOARD_STATE_EVENT))),
+    ],
+  ])('reads the answer again on %s', (_name, announce) => {
+    const bridge = installBridge({ enabled: false, isDefault: false });
     render(<KeyboardSection />);
-    await screen.findByRole('button', { name: /تفعيل لوحة مفاتيح/ });
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
 
-    bridge.enabled.mockReturnValue(true);
     bridge.isDefault.mockReturnValue(true);
-    fireEvent.focus(window);
+    announce();
 
-    expect(screen.getByText('لوحة المفاتيح مفعّلة')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /تفعيل لوحة مفاتيح/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
   });
 });
