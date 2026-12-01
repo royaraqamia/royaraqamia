@@ -1988,11 +1988,16 @@
       "web": {
         "route": "app/notifications/page.tsx",
         "component": "frontend/ui/chats/chats-panel.tsx",
+        "also": ["frontend/ui/chats/chats-rows.ts"],
         "copyModule": "frontend/ui/chats/chats-panel-copy.ts",
         "copyExport": "CHATS_LIST_COPY"
       },
       "native": {
         "component": "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatsScreen.kt",
+        "also": [
+          "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatsRows.kt",
+          "android/app/src/main/kotlin/com/royaraqamia/app/chats/SpecialistMark.kt"
+        ],
         "state": "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatsUiState.kt",
         "copy": "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatsListCopy.kt",
         "copyObject": "ChatsListCopy"

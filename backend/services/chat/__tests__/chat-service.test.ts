@@ -1485,6 +1485,94 @@ describe('ChatService.listThreads', () => {
     expect(thread).toMatchObject({ title: 'فريق التصميم', counterpart: null });
   });
 
+  it('projects a specialist row’s mark and scope from the catalogue, without storing either', async () => {
+    const { service } = makeRepository(
+      {
+        listThreads: vi.fn(async () => [
+          {
+            id: 'a-1',
+            kind: 'agent',
+            title: 'طبيب أسنان — 2',
+            specialistKey: 'dentist',
+            turnPhase: 'running' as const,
+            status: 'active',
+            createdAt: '2026-11-01T10:00:00.000Z',
+            lastMessageAt: null,
+            unreadCount: 0,
+            openActions: 0,
+            lastMessageBody: null,
+            lastMessageSenderKind: null,
+            lastMessageCreatedAt: null,
+            lastMessageHasAttachments: false,
+            counterpartId: null,
+            myStatus: 'active',
+            myRole: 'owner',
+            myLastReadAt: null,
+          },
+        ]),
+      },
+      {
+        specialists: {
+          nameFor: () => ({
+            nameAr: 'طبيب أسنان',
+            retired: false,
+            markVariant: 7,
+            scope: 'advises',
+          }),
+        },
+      }
+    );
+
+    const [thread] = (await service.listThreads(me)).threads;
+
+    expect(thread).toMatchObject({
+      // The title keeps the ordinal that tells two dentist threads apart; the
+      // projected name is the mark's glyph, not a replacement label.
+      title: 'طبيب أسنان — 2',
+      specialistKey: 'dentist',
+      specialistName: 'طبيب أسنان',
+      specialistMarkVariant: 7,
+      specialistScope: 'advises',
+      turnPhase: 'running',
+    });
+  });
+
+  it('leaves a row with no catalogue entry on the assistant’s own mark', async () => {
+    const { service } = makeRepository({
+      listThreads: vi.fn(async () => [
+        {
+          id: 'a-2',
+          kind: 'agent',
+          title: 'مختص قديم',
+          specialistKey: 'rolled-back',
+          status: 'active',
+          createdAt: '2026-11-01T10:00:00.000Z',
+          lastMessageAt: null,
+          unreadCount: 0,
+          openActions: 0,
+          lastMessageBody: null,
+          lastMessageSenderKind: null,
+          lastMessageCreatedAt: null,
+          lastMessageHasAttachments: false,
+          counterpartId: null,
+          myStatus: 'active',
+          myRole: 'owner',
+          myLastReadAt: null,
+        },
+      ]),
+    });
+
+    const [thread] = (await service.listThreads(me)).threads;
+
+    expect(thread).toMatchObject({
+      title: 'مختص قديم',
+      specialistKey: 'rolled-back',
+      specialistName: null,
+      specialistMarkVariant: null,
+      specialistScope: null,
+    });
+  });
+
   it('drops a declined group invite, which is a dead row the member never joined', async () => {
     const row = (kind: 'direct' | 'group', myStatus: string) => ({
       id: `${kind}-1`,

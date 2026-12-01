@@ -98,6 +98,9 @@ data class ChatThreadsResponseThreadsItem(
     val status: ChatThreadsResponseThreadsItemStatus,
     val title: String,
     val specialistKey: String? = null,
+    val specialistName: String? = null,
+    val specialistMarkVariant: Long? = null,
+    val specialistScope: ChatThreadsResponseThreadsItemSpecialistScope? = null,
     val turnPhase: ChatThreadsResponseThreadsItemTurnPhase? = null,
     val archivedAt: String? = null,
     val counterpart: ChatThreadsResponseThreadsItemCounterpart?,
@@ -122,6 +125,12 @@ enum class ChatThreadsResponseThreadsItemStatus {
     @SerialName("active") ACTIVE,
     @SerialName("declined") DECLINED,
     @SerialName("archived") ARCHIVED,
+}
+
+@Serializable
+enum class ChatThreadsResponseThreadsItemSpecialistScope {
+    @SerialName("acts") ACTS,
+    @SerialName("advises") ADVISES,
 }
 
 @Serializable
@@ -178,6 +187,9 @@ data class ChatThreadResponseThread(
     val status: ChatThreadResponseThreadStatus,
     val title: String,
     val specialistKey: String? = null,
+    val specialistName: String? = null,
+    val specialistMarkVariant: Long? = null,
+    val specialistScope: ChatThreadResponseThreadSpecialistScope? = null,
     val turnPhase: ChatThreadResponseThreadTurnPhase? = null,
     val archivedAt: String? = null,
     val counterpart: ChatThreadResponseThreadCounterpart?,
@@ -207,6 +219,12 @@ enum class ChatThreadResponseThreadStatus {
     @SerialName("active") ACTIVE,
     @SerialName("declined") DECLINED,
     @SerialName("archived") ARCHIVED,
+}
+
+@Serializable
+enum class ChatThreadResponseThreadSpecialistScope {
+    @SerialName("acts") ACTS,
+    @SerialName("advises") ADVISES,
 }
 
 @Serializable

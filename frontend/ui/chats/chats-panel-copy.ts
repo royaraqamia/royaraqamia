@@ -33,6 +33,8 @@ export const CHATS_LIST_COPY = {
   recordingNow: 'يُسجِّل رسالة صوتيَّة...',
   runningReply: 'جاري الرد...',
   waitingReply: 'في الانتظار...',
+  actsBadge: 'تنفيذ',
+  advisesBadge: 'مشورة',
   attachmentOnly: 'مرفق',
   agentPrefix: '{name}: ',
   unreadOverflow: '99+',
