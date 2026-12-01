@@ -35,10 +35,9 @@ import { PricingView } from '../pricing-view';
 
 /**
  * A catalog that matches nothing in the seeded migration, so a number showing
- * up here proves the page reads the catalog instead of its own copy. The item
- * caps are uniform (6 free / 66 pro) because the card states one number for
- * every service; the connected-apps row stays in the fixture below that cap so
- * the card cannot quietly adopt it.
+ * up here proves the page reads the catalog instead of its own copy. The
+ * assistant's two windows and the connected-app ceilings are deliberately
+ * unlike the seeded ones for the same reason.
  */
 const catalog: PlanCatalog = {
   settings: {
@@ -83,8 +82,36 @@ const catalog: PlanCatalog = {
       proCap: 12,
       sortOrder: 90,
     },
+    {
+      key: 'mcp_inbound_apps',
+      label: 'تطبيقات MCP الواردة',
+      visitorCap: 0,
+      freeCap: 1,
+      proCap: 10,
+      sortOrder: 91,
+    },
+    {
+      key: 'mcp_outbound_apps',
+      label: 'تطبيقات MCP الصادرة',
+      visitorCap: 0,
+      freeCap: 1,
+      proCap: 10,
+      sortOrder: 92,
+    },
   ],
   counters: [
+    {
+      key: 'chat.agent.turn',
+      label: 'طلب للمساعد الذكي',
+      window: 'daily',
+      visitorCap: 0,
+      freeCap: 5,
+      proCap: 0,
+      secondaryWindow: 'monthly',
+      secondaryFreeCap: 30,
+      secondaryProCap: 300,
+      sortOrder: 5,
+    },
     {
       key: 'scanner.scan',
       label: 'تنزيل وسائط',
@@ -127,31 +154,47 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('PricingView', () => {
-  it('states the free plan in one line, from the catalog', () => {
+  it("states the free plan's assistant allowance, its two windows from the catalog", () => {
     render(<PricingView catalog={catalog} />);
 
-    expect(screen.getByText('6 عناصر كحد أقصى من كل خدمة.')).toBeInTheDocument();
+    expect(screen.getByText('5 طلبات يوميًّا، و30 طلبًا شهريًّا.')).toBeInTheDocument();
   });
 
-  it('states the paid plan in one line, its cap from the catalog', () => {
+  it("states the paid plan's assistant allowance, its window from the catalog", () => {
     render(<PricingView catalog={catalog} />);
 
-    expect(screen.getByText('حتَّى 66 عنصر من كل خدمة.')).toBeInTheDocument();
+    expect(screen.getByText('300 طلب شهريًّا بلا حد يومي.')).toBeInTheDocument();
   });
 
-  it('prints the smallest item cap when the catalog stops being uniform', () => {
-    // One row below the others: the card states one number for every service, and
-    // overstating it is a promise the database would refuse.
+  it('states the connected-app ceiling as one number, the catalog’s smaller direction', () => {
+    render(<PricingView catalog={catalog} />);
+
+    expect(screen.getByText('يمكنك ربط تطبيق خارجي واحد فقط.')).toBeInTheDocument();
+    expect(screen.getByText('يمكنك ربط 10 تطبيقات خارجيَّة.')).toBeInTheDocument();
+  });
+
+  it('moves the connected-app number down with a direction that falls behind', () => {
+    // The card states one number for a pool with two directions, so it prints the
+    // smaller: a card that kept saying ten while a direction allowed three would
+    // promise an allowance the database refuses.
     const drifted: PlanCatalog = {
       ...catalog,
       limits: catalog.limits.map((limit) =>
-        limit.key === 'notes' ? { ...limit, freeCap: 3 } : limit
+        limit.key === 'mcp_outbound_apps' ? { ...limit, proCap: 3 } : limit
       ),
     };
 
     render(<PricingView catalog={drifted} />);
 
-    expect(screen.getByText('3 عناصر كحد أقصى من كل خدمة.')).toBeInTheDocument();
+    expect(screen.getByText('يمكنك ربط 3 تطبيقات خارجيَّة.')).toBeInTheDocument();
+    expect(screen.queryByText(/10 تطبيقات/)).not.toBeInTheDocument();
+  });
+
+  it('sells the top-up bundle as a refill of the monthly allowance', () => {
+    render(<PricingView catalog={catalog} />);
+
+    expect(screen.getByText(/تعبئة 150 طلبًا/)).toBeInTheDocument();
+    expect(screen.getByText(/بـ \$5 فقط/)).toBeInTheDocument();
   });
 
   it('stops listing the counted actions it no longer promises in numbers', () => {
@@ -165,6 +208,12 @@ describe('PricingView', () => {
     expect(screen.queryByText(/بطاقات في/)).not.toBeInTheDocument();
     expect(screen.queryByText(/دعم مباشر عبر واتساب/)).not.toBeInTheDocument();
     expect(screen.queryByText(/تحسين خدمات Google/)).not.toBeInTheDocument();
+
+    // Nor is a per-service cap or the per-turn app calls sold here: both are
+    // enforced and named where the member meets the wall.
+    expect(screen.queryByText(/عنصر من كل خدمة/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/رسالة صوتية/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/استدعاءات تطبيقات/)).not.toBeInTheDocument();
   });
 
   it('sends a guest from the free card straight to the sign-in page', () => {

@@ -1509,7 +1509,7 @@ const tools: ChatAgentTool[] = [
       }
 
       const board = await depsOf(context).rates.createService(context.supabase).getBoard();
-      if (!board) return { error: 'لا توجد أسعار حفظها الخادم بعد. تُحدَّث أسعار الصرف يومياً.' };
+      if (!board) return { error: 'لا توجد أسعار حفظها الخادم بعد. تُحدَّث أسعار الصرف يوميًّا.' };
 
       const lookup = buildLookup(board);
       const official = pairQuote(board, lookup, from, to, 'official');
