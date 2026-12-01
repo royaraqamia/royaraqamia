@@ -339,7 +339,15 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   }
 
   return (
-    <div ref={rootRef} className="relative w-full" onFocusCapture={onFocus}>
+    <div
+      ref={rootRef}
+      className="relative w-full"
+      onFocusCapture={onFocus}
+      // The tray hands a press here back to the field instead of treating it
+      // as an outside press (ADR-0225's amendment). Only a composer draws a
+      // tray, so only its field carries the marker.
+      data-emoji-field={offersEmoji ? '' : undefined}
+    >
       <EditorContent editor={editor} />
 
       {offersEmoji && labels.emoji ? (

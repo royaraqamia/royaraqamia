@@ -71,6 +71,37 @@ describe('EmojiTray', () => {
     expect(onClose).toHaveBeenCalledWith(false);
   });
 
+  it('does not close twice on the release that follows an outside press', () => {
+    const { onClose } = tray();
+
+    fireEvent.pointerDown(document.body);
+    fireEvent.pointerUp(document.body);
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a press on the field land, then closes with the caret back in it', () => {
+    const { onClose } = tray();
+    const field = document.createElement('div');
+    field.setAttribute('data-emoji-field', '');
+    document.body.append(field);
+
+    // The press is the keyboard switch: the focus and the caret are placed by
+    // its own default action, so closing on the press would reflow the row
+    // under the finger and spend the tap on the dismissal.
+    fireEvent.pointerDown(field);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(field);
+    expect(onClose).toHaveBeenCalledWith(true);
+  });
+
+  it('carries the marker the chrome watches while it is open', () => {
+    tray();
+
+    expect(document.querySelector('[data-emoji-tray]')).not.toBeNull();
+  });
+
   it('leaves the press on the smiley to the switch that owns it', () => {
     const { onClose } = tray();
 
