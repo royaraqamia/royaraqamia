@@ -63,8 +63,8 @@ export function FormWizard({
                 index === currentIndex
                   ? 'text-primary'
                   : index < currentIndex
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-muted-foreground/60'
+                    ? 'text-success dark:text-emerald-400'
+                    : 'text-placeholder'
               )}
             >
               <span
@@ -73,8 +73,8 @@ export function FormWizard({
                   index === currentIndex
                     ? 'border-primary bg-primary/15 text-primary'
                     : index < currentIndex
-                      ? 'border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                      : 'border-border text-muted-foreground/60'
+                      ? 'border-success bg-success/10 text-success dark:border-emerald-500 dark:bg-emerald-500/15 dark:text-emerald-400'
+                      : 'border-border text-placeholder'
                 )}
               >
                 {index + 1}
@@ -85,7 +85,7 @@ export function FormWizard({
               <span
                 className={cn(
                   'h-0.5 flex-1 rounded-full',
-                  index < currentIndex ? 'bg-emerald-500' : 'bg-border'
+                  index < currentIndex ? 'bg-success' : 'bg-border'
                 )}
                 aria-hidden="true"
               />

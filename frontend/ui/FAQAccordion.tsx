@@ -36,14 +36,14 @@ export function FAQAccordion({ faqs, visualPrefix }: FAQAccordionProps) {
                 group relative rounded-2xl transition-[background-color,border-color,box-shadow] duration-300 ease-out overflow-hidden border
                 ${
                   isOpen
-                    ? 'bg-card border-violet-500/40 shadow-[0_12px_32px_-12px_rgba(124,58,237,0.22)]'
+                    ? 'bg-card border-primary/40 shadow-[0_12px_32px_-12px_rgba(124,58,237,0.22)]'
                     : 'bg-card/95 hover:bg-card border-border/60 hover:border-border'
                 }
               `}
             >
               {/* Top Glow Edge Line for Active State */}
               {isOpen && (
-                <div className="absolute inset-x-0 -top-px h-px bg-linear-to-r from-transparent via-violet-500/60 to-transparent pointer-events-none" />
+                <div className="absolute inset-x-0 -top-px h-px bg-linear-to-r from-transparent via-primary/60 to-transparent pointer-events-none" />
               )}
 
               <button
@@ -51,13 +51,13 @@ export function FAQAccordion({ faqs, visualPrefix }: FAQAccordionProps) {
                 id={`faq-question-${index}`}
                 data-visual={visual(`question-${index}`)}
                 onClick={() => setOpenIndex(isOpen ? null : index)}
-                className="relative w-full px-5 py-4 sm:px-6 sm:py-5 flex items-center justify-between gap-4 text-right cursor-pointer outline-none transition-[transform,box-shadow] focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl active:scale-[0.995]"
+                className="relative w-full px-5 py-4 sm:px-6 sm:py-5 flex items-center justify-between gap-4 text-right cursor-pointer outline-none transition-[transform,box-shadow] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl active:scale-[0.995]"
                 aria-expanded={isOpen}
                 aria-controls={`faq-answer-${index}`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {faq.category && (
-                    <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-violet-500/10 text-violet-400 border border-violet-500/20 shrink-0">
+                    <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20 shrink-0">
                       {faq.category}
                     </span>
                   )}
@@ -65,11 +65,7 @@ export function FAQAccordion({ faqs, visualPrefix }: FAQAccordionProps) {
                     data-visual={visual(`question-text-${index}`)}
                     className={`
                       text-base sm:text-lg font-bold leading-relaxed transition-colors duration-200 select-none
-                      ${
-                        isOpen
-                          ? 'text-violet-400 dark:text-violet-300'
-                          : 'text-foreground/90 group-hover:text-foreground'
-                      }
+                      ${isOpen ? 'text-primary' : 'text-foreground/90 group-hover:text-foreground'}
                     `}
                   >
                     {faq.question}
@@ -81,7 +77,7 @@ export function FAQAccordion({ faqs, visualPrefix }: FAQAccordionProps) {
                     shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center transition-[background-color,color,border-color,box-shadow,transform] duration-300
                     ${
                       isOpen
-                        ? 'bg-violet-600 text-white rotate-180 shadow-md shadow-violet-600/30 ring-2 ring-violet-500/20'
+                        ? 'bg-selected text-selected-foreground rotate-180 shadow-md shadow-selected/30 ring-2 ring-selected/20'
                         : 'bg-muted/80 text-muted-foreground group-hover:bg-muted group-hover:text-foreground'
                     }
                   `}

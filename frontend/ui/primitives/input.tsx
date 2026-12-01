@@ -31,7 +31,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             // Dynamic Logical Padding (prevents text overlap when error icon is active)
             error ? 'ps-10' : 'ps-3.5',
             // Typography & Text Selection Aesthetics
-            'placeholder:text-muted-foreground/60 selection:bg-primary/15 selection:text-primary tracking-tight',
+            'placeholder:text-placeholder selection:bg-primary/15 selection:text-primary tracking-tight',
             // Multi-layered Shadow System
             'shadow-2xs',
             // Interactive Hover & Focus Halo Effects
