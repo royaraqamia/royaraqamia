@@ -74,6 +74,8 @@ export interface TeamSpecialist {
   division: TeamDivision;
   nameAr: string;
   roleAr: string;
+  /** Latin alias the hub also searches, for a member typing a roster name. */
+  aliasLatin?: string;
   markVariant: number;
   scope: TeamScope;
   requiredApps: TeamRequiredApp[];

@@ -106,6 +106,12 @@ jobs:
       - name: Specialist Vectors Match The Roster
         run: npm run check:skills
 
+      # Wave 2 selects its bodies from the measured classification (#2015). If
+      # the roster moves and the committed buckets do not, the wave's scope
+      # would quietly be wrong, so the artifact is rebuilt here too.
+      - name: Roster Classification Matches The Tree
+        run: npm run check:roster-classification
+
       - name: Generated Currency Table Is Current
         run: npm run check:currency
 

@@ -248,7 +248,7 @@ export function AssistantHomeView() {
         (entry) =>
           normalizedQuery === '' ||
           normalizeArabic(
-            `${entry.nameAr} ${entry.roleAr} ${divisionLabel(entry.division)}`
+            `${entry.nameAr} ${entry.roleAr} ${divisionLabel(entry.division)} ${entry.aliasLatin ?? ''} ${entry.key}`
           ).includes(normalizedQuery)
       ),
     [directory, normalizedQuery]

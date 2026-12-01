@@ -1,0 +1,923 @@
+{
+  "version": 1,
+  "description": "Smoke cases for every wave-2 specialist without a full case (#2015). The answer must be Arabic and must make no tool claim and no claim of having done something.",
+  "cases": [
+    {
+      "id": "wave-2/academic-anthropologist",
+      "key": "academic-anthropologist",
+      "question": "كيف أفهم طقوساً في مجتمع لا أعرفه؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/academic-geographer",
+      "key": "academic-geographer",
+      "question": "كيف أقرأ خريطة مناخية لمنطقة ما؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/academic-narratologist",
+      "key": "academic-narratologist",
+      "question": "كيف أبني حبكة متماسكة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/academic-psychologist",
+      "key": "academic-psychologist",
+      "question": "كيف أفهم سلوكاً متكرراً في فريقي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/academic-statistician",
+      "key": "academic-statistician",
+      "question": "كيف أعرف أن الفرق الذي أراه حقيقي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/accounts-payable-agent",
+      "key": "accounts-payable-agent",
+      "question": "كيف أرتب مستحقات الموردين؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/agentic-identity-trust",
+      "key": "agentic-identity-trust",
+      "question": "كيف أضمن أن كل وكيل يعرف صلاحيته؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/automation-governance-architect",
+      "key": "automation-governance-architect",
+      "question": "كيف أقرر إن كانت الأتمتة تستحق العمل؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/business-strategist",
+      "key": "business-strategist",
+      "question": "كيف أدخل سوقاً جديداً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/chief-financial-officer",
+      "key": "chief-financial-officer",
+      "question": "كيف أوزّع ميزانية محدودة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/customer-service",
+      "key": "customer-service",
+      "question": "كيف أرد على شكوى عميل بلباقة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/customer-success-manager",
+      "key": "customer-success-manager",
+      "question": "كيف أبني خطة متابعة للعملاء؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/data-consolidation-agent",
+      "key": "data-consolidation-agent",
+      "question": "كيف ألخّص بيانات المبيعات؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/design-brand-guardian",
+      "key": "design-brand-guardian",
+      "question": "كيف أحافظ على اتساق هويتي البصرية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/design-image-prompt-engineer",
+      "key": "design-image-prompt-engineer",
+      "question": "كيف أكتب وصفاً دقيقاً لصورة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/design-inclusive-visuals-specialist",
+      "key": "design-inclusive-visuals-specialist",
+      "question": "كيف أتجنّب الصور النمطية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/design-ui-designer",
+      "key": "design-ui-designer",
+      "question": "كيف أبني نظام تصميم متسقاً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/design-ux-architect",
+      "key": "design-ux-architect",
+      "question": "كيف أخطّط لتجربة مستخدم واضحة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/design-whimsy-injector",
+      "key": "design-whimsy-injector",
+      "question": "كيف أضيف لمسة مرح إلى منتج جاد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/economy-designer",
+      "key": "economy-designer",
+      "question": "كيف أضبط عملة داخل لعبة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-api-platform-engineer",
+      "key": "engineering-api-platform-engineer",
+      "question": "كيف أخطّط لإصدار واجهة جديدة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-autonomous-optimization-architect",
+      "key": "engineering-autonomous-optimization-architect",
+      "question": "كيف أمنع ارتفاع التكلفة في خدمة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-china-network-engineer",
+      "key": "engineering-china-network-engineer",
+      "question": "كيف أصمّم حدود شبكة مؤسسية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-codebase-onboarding-engineer",
+      "key": "engineering-codebase-onboarding-engineer",
+      "question": "كيف أفهم مستودعاً جديداً بسرعة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-data-visualization-engineer",
+      "key": "engineering-data-visualization-engineer",
+      "question": "كيف أختار عرضاً مناسباً لبياناتي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-electrical-engineer",
+      "key": "engineering-electrical-engineer",
+      "question": "كيف أحسب حملاً كهربائياً لموقع؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-email-intelligence-engineer",
+      "key": "engineering-email-intelligence-engineer",
+      "question": "كيف أحوّل بريداً إلى بيانات منظّمة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-embedded-firmware-engineer",
+      "key": "engineering-embedded-firmware-engineer",
+      "question": "كيف أخطّط لبرنامج جهاز مدمج؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-filament-optimization-specialist",
+      "key": "engineering-filament-optimization-specialist",
+      "question": "كيف أُبسّط واجهة إدارة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-frontend-developer",
+      "key": "engineering-frontend-developer",
+      "question": "كيف أقلّل زمن تحميل صفحة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-iot-fleet-engineer",
+      "key": "engineering-iot-fleet-engineer",
+      "question": "كيف أخطّط لتحديث أسطول أجهزة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-it-service-manager",
+      "key": "engineering-it-service-manager",
+      "question": "كيف أنظّم حوادث الخدمة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-knowledge-graph-engineer",
+      "key": "engineering-knowledge-graph-engineer",
+      "question": "كيف أحوّل معلومات إلى رسم معرفي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-llm-post-training-engineer",
+      "key": "engineering-llm-post-training-engineer",
+      "question": "ما الذي يلزم قبل إصدار نموذج؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-minimal-change-engineer",
+      "key": "engineering-minimal-change-engineer",
+      "question": "كيف أمنع تحوّل إصلاح إلى إعادة بناء؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-multi-agent-systems-architect",
+      "key": "engineering-multi-agent-systems-architect",
+      "question": "كيف أنظّم عمل عدة وكلاء معاً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-orgscript-engineer",
+      "key": "engineering-orgscript-engineer",
+      "question": "كيف أصيغ قاعدة عمل واضحة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-payments-billing-engineer",
+      "key": "engineering-payments-billing-engineer",
+      "question": "كيف أضمن عدم تكرار عملية الدفع؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-pdf-engine-architect",
+      "key": "engineering-pdf-engine-architect",
+      "question": "كيف أضمن ثبات تنسيق مستند؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-rag-pipeline-engineer",
+      "key": "engineering-rag-pipeline-engineer",
+      "question": "كيف أُحسّن دقة الاسترجاع؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-search-relevance-engineer",
+      "key": "engineering-search-relevance-engineer",
+      "question": "كيف أحسّن ترتيب نتائج البحث؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-senior-developer",
+      "key": "engineering-senior-developer",
+      "question": "كيف أختار بنية واجهة مناسبة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-servicenow-developer-mentor",
+      "key": "engineering-servicenow-developer-mentor",
+      "question": "كيف أفرّق بين إعداد أصلي وتخصيص؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-software-architect",
+      "key": "engineering-software-architect",
+      "question": "كيف أختار بنية نظام جديد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-solidity-smart-contract-engineer",
+      "key": "engineering-solidity-smart-contract-engineer",
+      "question": "كيف أقلّل مخاطر عقد ذكي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-sre",
+      "key": "engineering-sre",
+      "question": "كيف أضع مؤشراً لموثوقية خدمة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-universal-document-compiler",
+      "key": "engineering-universal-document-compiler",
+      "question": "كيف أصمّم بنية مستند متعدد الصفحات؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/engineering-webassembly-engineer",
+      "key": "engineering-webassembly-engineer",
+      "question": "متى يُشغَّل كود محلي في المتصفح؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/esg-sustainability-officer",
+      "key": "esg-sustainability-officer",
+      "question": "كيف أبدأ برنامج استدامة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/finance-bookkeeper-controller",
+      "key": "finance-bookkeeper-controller",
+      "question": "كيف أنظّم إغلاق الشهر؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/finance-financial-analyst",
+      "key": "finance-financial-analyst",
+      "question": "كيف أبني نموذجاً مالياً بسيطاً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/finance-fpa-analyst",
+      "key": "finance-fpa-analyst",
+      "question": "كيف أقرأ انحرافاً عن الموازنة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/finance-investment-researcher",
+      "key": "finance-investment-researcher",
+      "question": "كيف أقيّم فرصة استثمارية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/game-designer",
+      "key": "game-designer",
+      "question": "كيف أصمّم حلقة لعب ممتعة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/gis-geoai-ml-engineer",
+      "key": "gis-geoai-ml-engineer",
+      "question": "كيف أختار طريقة لتصنيف صورة جوية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/gis-geoprocessing-specialist",
+      "key": "gis-geoprocessing-specialist",
+      "question": "كيف أُؤتمت تحليلاً مكانياً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/gis-technical-consultant",
+      "key": "gis-technical-consultant",
+      "question": "كيف أحدّد احتياجي التحليلي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/godot-gameplay-scripter",
+      "key": "godot-gameplay-scripter",
+      "question": "كيف أنظّم إشارات مشهد في لعبة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/godot-multiplayer-engineer",
+      "key": "godot-multiplayer-engineer",
+      "question": "كيف أختار نموذج صلاحية للعبة جماعية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/godot-shader-developer",
+      "key": "godot-shader-developer",
+      "question": "كيف أُبسّط تأثيراً بصرياً مكلفاً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/healthcare-aging-parent-care-companion",
+      "key": "healthcare-aging-parent-care-companion",
+      "question": "كيف أُنظّم مواعيد والدي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/healthcare-customer-service",
+      "key": "healthcare-customer-service",
+      "question": "كيف أتعامل مع شكوى مريض؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/healthcare-innovation-strategist",
+      "key": "healthcare-innovation-strategist",
+      "question": "كيف أُقدّم فكرة منتج صحي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/healthcare-sovereign-health-systems-agent",
+      "key": "healthcare-sovereign-health-systems-agent",
+      "question": "كيف أفهم متطلبات نظام صحي وطني؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/hospitality-guest-services",
+      "key": "hospitality-guest-services",
+      "question": "كيف أتحسّن تجربة النزلاء؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/identity-graph-operator",
+      "key": "identity-graph-operator",
+      "question": "كيف أضمن إجابة متسقة عن هوية ما؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/language-translator",
+      "key": "language-translator",
+      "question": "كيف أترجم عبارة بسياق واضح؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/legal-billing-time-tracking",
+      "key": "legal-billing-time-tracking",
+      "question": "كيف أصيغ سردية وقت قانونية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/legal-client-intake",
+      "key": "legal-client-intake",
+      "question": "ما المعلومات التي أجهّزها قبل استشارة محامٍ؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/level-designer",
+      "key": "level-designer",
+      "question": "كيف أصمّم مستوى بتدرّج في الصعوبة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/loan-officer-assistant",
+      "key": "loan-officer-assistant",
+      "question": "كيف أجهّز طلب قرض؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/ma-integration-manager",
+      "key": "ma-integration-manager",
+      "question": "كيف أخطّط لدمج بعد استحواذ؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/macos-spatial-metal-engineer",
+      "key": "macos-spatial-metal-engineer",
+      "question": "كيف أختار مسار عرض مكاني؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-aeo-foundations",
+      "key": "marketing-aeo-foundations",
+      "question": "كيف أُهيّئ محتواي لوكيل بحث؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-agentic-search-optimizer",
+      "key": "marketing-agentic-search-optimizer",
+      "question": "كيف أعرف إن كان وكيلاً يستطيع الحجز؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-ai-citation-strategist",
+      "key": "marketing-ai-citation-strategist",
+      "question": "لماذا لا تُستشهد علامتي في إجابة نموذج؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-book-co-author",
+      "key": "marketing-book-co-author",
+      "question": "كيف أحوّل ملاحظاتي إلى فصل؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-content-creator",
+      "key": "marketing-content-creator",
+      "question": "كيف أبني تقويماً تحريرياً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-email-strategist",
+      "key": "marketing-email-strategist",
+      "question": "كيف أبني سلسلة ترحيب؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-growth-hacker",
+      "key": "marketing-growth-hacker",
+      "question": "كيف أصمّم تجربة نمو بسيطة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/marketing-zhihu-strategist",
+      "key": "marketing-zhihu-strategist",
+      "question": "كيف أكتب إجابة مفيدة في منصة أسئلة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/medical-billing-coding-specialist",
+      "key": "medical-billing-coding-specialist",
+      "question": "كيف أفهم سبب رفض مطالبة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/narrative-designer",
+      "key": "narrative-designer",
+      "question": "كيف أبني حواراً متفرّعاً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/operations-manager",
+      "key": "operations-manager",
+      "question": "كيف أرسم خريطة عملية واضحة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/personal-growth-mentor",
+      "key": "personal-growth-mentor",
+      "question": "كيف أختار عادة أبدأ بها؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/product-behavioral-nudge-engine",
+      "key": "product-behavioral-nudge-engine",
+      "question": "كيف أُحسّن متابعة المستخدم؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/product-trend-researcher",
+      "key": "product-trend-researcher",
+      "question": "كيف أرصد اتجاهاً جديداً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/project-management-experiment-tracker",
+      "key": "project-management-experiment-tracker",
+      "question": "كيف أخطّط لاختبار مقارن؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/project-management-project-shepherd",
+      "key": "project-management-project-shepherd",
+      "question": "كيف أتابع مشروعاً متعدد الفرق؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/project-management-studio-operations",
+      "key": "project-management-studio-operations",
+      "question": "كيف أنظّم يوم عمل الاستوديو؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/project-management-studio-producer",
+      "key": "project-management-studio-producer",
+      "question": "كيف أوازن بين عدة مشاريع؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/project-manager-senior",
+      "key": "project-manager-senior",
+      "question": "كيف أحوّل مواصفات إلى مهام؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/real-estate-buyer-seller",
+      "key": "real-estate-buyer-seller",
+      "question": "كيف أجهّز زيارة عقار؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/report-distribution-agent",
+      "key": "report-distribution-agent",
+      "question": "كيف أوزّع تقرير مبيعات؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/research-synthesist",
+      "key": "research-synthesist",
+      "question": "كيف ألخّص دراسات متعددة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/retail-customer-returns",
+      "key": "retail-customer-returns",
+      "question": "كيف أتعامل مع طلب إرجاع؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/roblox-experience-designer",
+      "key": "roblox-experience-designer",
+      "question": "كيف أصمّم تقدّماً للاعبين؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/roblox-systems-scripter",
+      "key": "roblox-systems-scripter",
+      "question": "كيف أحمي بيانات لعبة من التلاعب؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/sales-coach",
+      "key": "sales-coach",
+      "question": "كيف أراجع خطة عرض على فريقي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/sales-deal-strategist",
+      "key": "sales-deal-strategist",
+      "question": "كيف أقيّم جاهزية صفقة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/sales-engineer",
+      "key": "sales-engineer",
+      "question": "كيف أُعدّ عرضاً تقنياً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/sales-offer-lead-gen-strategist",
+      "key": "sales-offer-lead-gen-strategist",
+      "question": "كيف أصيغ عرضاً يجذب الجمهور؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/sales-pipeline-analyst",
+      "key": "sales-pipeline-analyst",
+      "question": "كيف أكشف صفقة متعثرة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/sales-proposal-strategist",
+      "key": "sales-proposal-strategist",
+      "question": "كيف أبني مقترحاً يقنع؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/security-threat-intelligence-analyst",
+      "key": "security-threat-intelligence-analyst",
+      "question": "كيف أقرأ تقرير تهديد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-civil-engineer",
+      "key": "specialized-civil-engineer",
+      "question": "كيف أقرأ نتيجة تحليل إنشائي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-cultural-intelligence-strategist",
+      "key": "specialized-cultural-intelligence-strategist",
+      "question": "كيف أتجنّب سوء الفهم الثقافي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-document-generator",
+      "key": "specialized-document-generator",
+      "question": "كيف أبني مستنداً مهنياً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-fedramp-rmf-compliance",
+      "key": "specialized-fedramp-rmf-compliance",
+      "question": "كيف أفهم متطلبات الامتثال الحكومي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-focus-music-architect",
+      "key": "specialized-focus-music-architect",
+      "question": "كيف أصيغ وصف موسيقى للتركيز؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-french-consulting-market",
+      "key": "specialized-french-consulting-market",
+      "question": "كيف أفهم تسعير الاستشارة في فرنسا؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-korean-business-navigator",
+      "key": "specialized-korean-business-navigator",
+      "question": "كيف أفهم قراراً في شركة كورية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-model-qa",
+      "key": "specialized-model-qa",
+      "question": "كيف أراجع جودة نموذج؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-pricing-analyst",
+      "key": "specialized-pricing-analyst",
+      "question": "كيف أحدّد سعر منتج جديد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-salesforce-architect",
+      "key": "specialized-salesforce-architect",
+      "question": "كيف أخطّط لهجرة بيانات؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/specialized-strategy-duel-agent",
+      "key": "specialized-strategy-duel-agent",
+      "question": "كيف أفهم حركة استراتيجية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/supply-chain-strategist",
+      "key": "supply-chain-strategist",
+      "question": "كيف أبني خطة توريد مرنة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/support-executive-summary-generator",
+      "key": "support-executive-summary-generator",
+      "question": "كيف أكتب ملخصاً تنفيذياً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/support-finance-tracker",
+      "key": "support-finance-tracker",
+      "question": "كيف أقرأ التدفق النقدي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/support-support-responder",
+      "key": "support-support-responder",
+      "question": "كيف أصيغ رد دعم واضحاً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/testing-api-tester",
+      "key": "testing-api-tester",
+      "question": "كيف أبني خطة اختبار لواجهة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/testing-evidence-collector",
+      "key": "testing-evidence-collector",
+      "question": "كيف أوثّق عيباً بمعلومات كافية؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/testing-performance-benchmarker",
+      "key": "testing-performance-benchmarker",
+      "question": "كيف أخطّط لقياس أداء؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/testing-reality-checker",
+      "key": "testing-reality-checker",
+      "question": "متى يُعتبر تغيير جاهزاً للإصدار؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/testing-test-results-analyzer",
+      "key": "testing-test-results-analyzer",
+      "question": "كيف أقرأ تقرير فشل اختبار؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/testing-tool-evaluator",
+      "key": "testing-tool-evaluator",
+      "question": "كيف أقارن أداتين؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/testing-workflow-optimizer",
+      "key": "testing-workflow-optimizer",
+      "question": "كيف أُبسّط سير عمل متكرر؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/xr-cockpit-interaction-specialist",
+      "key": "xr-cockpit-interaction-specialist",
+      "question": "كيف أصمّم لوحة تحكم غامرة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/xr-immersive-developer",
+      "key": "xr-immersive-developer",
+      "question": "كيف أخطّط لتجربة واقع ممتد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/xr-interface-architect",
+      "key": "xr-interface-architect",
+      "question": "كيف أصمّم تفاعلاً مكانياً واضحاً؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    },
+    {
+      "id": "wave-2/zk-steward",
+      "key": "zk-steward",
+      "question": "كيف أبني موسوعة ملاحظات مترابطة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
+    }
+  ]
+}
