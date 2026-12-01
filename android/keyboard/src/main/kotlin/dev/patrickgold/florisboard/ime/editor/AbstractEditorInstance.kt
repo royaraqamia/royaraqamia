@@ -356,7 +356,7 @@ abstract class AbstractEditorInstance(context: Context) {
         val rm = if (deletePreviousSpace && previous.isNotEmpty() && previous.last() == ' ') tempRm + 1 else tempRm
         val finalText = buildString(tempText.length + 2) {
             if (insertSpaceBeforeChar) append(' ')
-            append(tempText)
+            append(tempText.sanitizeCommittedText())
             if (insertSpaceAfterChar) append(' ')
         }
         if (rm <= 0) {
@@ -384,10 +384,13 @@ abstract class AbstractEditorInstance(context: Context) {
         return true
     }
 
-    open fun commitText(text: String): Boolean = commitTextInternal(text.toAsciiDigits())
+    open fun commitText(text: String): Boolean = commitTextInternal(text)
 
-    private fun commitTextInternal(text: String): Boolean {
+    private fun commitTextInternal(rawText: String): Boolean {
         val ic = currentInputConnection() ?: return false
+        // The single choke point: every committed string, from a key, a candidate
+        // or a gesture, is folded to ASCII digits here (ADR-0219 decision 5).
+        val text = rawText.sanitizeCommittedText()
         val content = activeContent
         val selection = content.selection
         ic.beginBatchEdit()
@@ -412,8 +415,11 @@ abstract class AbstractEditorInstance(context: Context) {
         return true
     }
 
-    open fun finalizeComposingText(text: String): Boolean {
+    open fun finalizeComposingText(rawText: String): Boolean {
         val ic = currentInputConnection() ?: return false
+        // A candidate can carry a digit too; it takes the same fold as a key
+        // before it reaches the field.
+        val text = rawText.sanitizeCommittedText()
         val content = activeContent
         val composing = content.composing
         ic.beginBatchEdit()

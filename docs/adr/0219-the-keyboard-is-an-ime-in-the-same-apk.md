@@ -8,6 +8,11 @@ Accepted (2026-11-25), subject to the phase 0 engine gate in
 Does not contradict [ADR-0100](0100-a-port-draws-the-sites-glyphs-and-scale.md): that rule stops a
 port from imitating OS furniture, while here the keyboard itself is the product.
 
+Amended 2026-12-01: the IME and its settings moved to their own process
+([ADR-0241](0241-the-keyboard-runs-in-its-own-process.md)), the ASCII-digit fold now sits on every
+commit path rather than the one wrapper that had it, the Arabic layout gained a tashkeel row with the
+full mark pack, and decision 4 no longer claims a suggestion engine the fork does not have.
+
 ## Context
 
 The request is a toggle on the account page that lets our own keyboard type into every app on the
@@ -42,8 +47,12 @@ and reply are separate and governed by
    picker and then reflecting whatever the system reports as the default; off means opening the same
    system control with the choice explained. The control never claims to switch a keyboard silently,
    and it never writes a secure system setting itself.
-4. **v1 ships Arabic and English layouts only**, with swipe, on-device autocorrect and next-word
-   prediction, a clipboard and an emoji panel. GIF is cancelled outright and is not a later phase.
+4. **v1 ships Arabic and English layouts only**, with glide typing execution, a clipboard and an
+   emoji panel. The pinned engine's suggestion provider is a stub - it returns no candidates, and its
+   only bundled word list is English - so on-device autocorrect and next-word prediction are not part
+   of v1 and are tracked in [the keyboard plan](../mobile/keyboard-plan.md). The tashkeel row on the
+   Arabic layout is the one addition to the base layouts. GIF is cancelled outright and is not a
+   later phase.
 5. **The IME emits ASCII digits only.** The repo's digit rule and Aref Ruqaa for read-only numbers
    are unchanged; Arabic shaping and bidi caret behaviour stay the renderer's and the platform's job,
    which the IME must respect rather than reimplement.

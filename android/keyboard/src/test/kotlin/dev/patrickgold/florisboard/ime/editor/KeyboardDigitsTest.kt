@@ -43,4 +43,16 @@ class KeyboardDigitsTest {
     fun `letters punctuation and ascii digits are untouched`() {
         assertEquals("مرحبا 123،!", "مرحبا 123،!".toAsciiDigits())
     }
+
+    @Test
+    fun `the commit gate folds digits in a whole sentence`() {
+        val arabic = block(0x0660)
+        val sentence = "الهاتف ${arabic.drop(1).take(2)} ثم ${arabic.drop(3).take(2)}"
+        assertEquals("الهاتف 12 ثم 34", sentence.sanitizeCommittedText())
+    }
+
+    @Test
+    fun `the commit gate leaves marks and tatweel alone`() {
+        assertEquals("كِتَابٌ ــ", "كِتَابٌ ــ".sanitizeCommittedText())
+    }
 }

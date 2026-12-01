@@ -4,6 +4,12 @@
   upstream application class, launcher activity, crash dialog, file provider
   and profileable entry are deliberately absent: the shell keeps its own
   application, launcher, icons, theme and file provider authority.
+
+  The IME, its spell checker and its settings activity all run in one `:ime`
+  process (ADR-0221). The engine's setup is process-wide state, its crash must
+  not take the WebView down with it, and putting all three here is what lets
+  `FlorisApplication.ensureEngineReady()` run before any of them reads a
+  preference without putting that cost on the shell's launch.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -31,6 +37,7 @@
             android:name="dev.patrickgold.florisboard.app.FlorisAppActivity"
             android:exported="true"
             android:label="@string/floris_app_name"
+            android:process=":ime"
             android:theme="@style/FlorisAppTheme.Splash" />
 
         <!--
@@ -48,7 +55,8 @@
             android:directBootAware="true"
             android:exported="true"
             android:label="@string/floris_app_name"
-            android:permission="android.permission.BIND_INPUT_METHOD">
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:process=":ime">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
             </intent-filter>
@@ -61,7 +69,8 @@
             android:name="dev.patrickgold.florisboard.FlorisSpellCheckerService"
             android:exported="true"
             android:label="@string/floris_app_name"
-            android:permission="android.permission.BIND_TEXT_SERVICE">
+            android:permission="android.permission.BIND_TEXT_SERVICE"
+            android:process=":ime">
             <intent-filter>
                 <action android:name="android.service.textservice.SpellCheckerService" />
             </intent-filter>

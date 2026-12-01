@@ -166,6 +166,11 @@ fun ComputingEvaluator.computeLabel(data: KeyData): String? {
             KeyCode.VIEW_SYMBOLS2 -> {
                 evaluator.context()?.getString(R.string.key__view_symbols2)
             }
+            KeyCode.TOGGLE_TASHKEEL_ROW -> {
+                // The Arabic layout is the only place this key exists, so its
+                // label travels with that asset instead of the English strings.
+                data.label
+            }
             KeyCode.HALF_SPACE -> {
                 evaluator.context()?.getString(R.string.key__view_half_space)
             }

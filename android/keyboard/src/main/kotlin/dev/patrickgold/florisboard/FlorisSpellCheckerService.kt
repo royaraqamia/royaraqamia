@@ -42,6 +42,7 @@ class FlorisSpellCheckerService : SpellCheckerService() {
         flogInfo(LogTopic.SPELL_EVENTS)
 
         super.onCreate()
+        (application as FlorisApplication).ensureEngineReady()
         dictionaryManager.loadUserDictionariesIfNecessary()
     }
 
