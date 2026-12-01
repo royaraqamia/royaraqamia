@@ -67,7 +67,7 @@ export function AthkarCard({ item, index, count, ready, onIncrement, onReset }: 
             className={cn(
               'inline-flex h-11 min-w-24 items-center justify-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors',
               complete
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-success dark:text-emerald-400'
                 : 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/20'
             )}
           >
@@ -98,7 +98,7 @@ export function AthkarCard({ item, index, count, ready, onIncrement, onReset }: 
         </div>
 
         <p data-visual={`athkar-source-${index}`} className="text-xs text-muted-foreground">
-          <span className="text-foreground/60">{ATHKAR_COPY.sourceLabel}</span>
+          <span className="text-muted-foreground">{ATHKAR_COPY.sourceLabel}</span>
           {item.source.label} {item.source.ref}
         </p>
       </div>
