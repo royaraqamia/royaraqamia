@@ -1,5 +1,8 @@
 import { agentCapabilities } from '@/backend/services/tools/registry';
 import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
+import { TEAM_DIVISIONS, type TeamDivision } from '@/shared/contracts/team';
+
+import { WAVE_1_SPECIALISTS } from './specialist-catalogue-wave-1';
 
 /**
  * The product's specialist catalogue (ADR-0232, #2010).
@@ -26,7 +29,7 @@ export interface Specialist {
   /** Kebab-case, stable forever, never reused; the thread stores it. */
   key: string;
   /** One of the roster's 18 divisions, for the hub's grouping. */
-  division: string;
+  division: TeamDivision;
   /** The name the card, the row and the thread draw. */
   nameAr: string;
   /** One line: what this specialist is for. */
@@ -76,6 +79,47 @@ export const SPECIALIST_CODING_TOOLS: readonly string[] = [
 ];
 
 /**
+ * The four names in the waves' "products / plane" column that are not product
+ * owners. `web`, `visual` and `coding` resolve to registry capabilities;
+ * `files` is the member's attachment plane — the turn already reads an attached
+ * document, and Notes is where a saved counterpart lives — so it resolves to
+ * the note reads and writes rather than to a tool id that does not exist.
+ */
+export const SPECIALIST_PLANES = ['files', 'web', 'visual', 'coding'] as const;
+
+export type SpecialistPlane = (typeof SPECIALIST_PLANES)[number];
+
+export const SPECIALIST_PLANE_CAPABILITIES: Record<SpecialistPlane, readonly string[]> = {
+  files: ['notes.list_notes', 'notes.get_note', 'notes.create_note', 'notes.update_note'],
+  web: ['assistant.search_web', 'assistant.read_url'],
+  visual: ['assistant.render_visual'],
+  coding: SPECIALIST_CODING_TOOLS,
+};
+
+/** The registry shape the product-name resolver needs. */
+interface CapabilityRef {
+  id: string;
+  owner: string;
+}
+
+/**
+ * Resolve a named product or plane to the capability ids that back it. The
+ * catalogue writes `notes`, not `notes.create_note`; the registry is the only
+ * place that decides which ids that name covers (ADR-0183).
+ */
+export function specialistProductCapabilityIds(
+  product: string,
+  capabilities: readonly CapabilityRef[] = agentCapabilities()
+): readonly string[] {
+  if ((SPECIALIST_PLANES as readonly string[]).includes(product)) {
+    return SPECIALIST_PLANE_CAPABILITIES[product as SpecialistPlane].filter((id) =>
+      capabilities.some((capability) => capability.id === id)
+    );
+  }
+  return capabilities.filter((capability) => capability.owner === product).map((c) => c.id);
+}
+
+/**
  * The one line a thread whose key has no entry says before the general
  * assistant answers (ADR-0232 decision 7). It is the server's own line, never
  * the model's: a rolled-back deploy must not be narrated as a guess.
@@ -83,10 +127,11 @@ export const SPECIALIST_CODING_TOOLS: readonly string[] = [
 export const UNKNOWN_SPECIALIST_LINE = 'تعذّر العثور على هذا المختص، فأجاب المساعد العام.';
 
 /**
- * The authored catalogue. It starts empty because the mechanism lands before
- * the content waves; `SPECIALISTS` is the only list a wave extends.
+ * The authored catalogue. Wave 1 is the first forty bodies (#2017); later
+ * waves append their own reviewed entries here. `SPECIALISTS` is the only list
+ * a wave extends — no second resolver and no table.
  */
-export const SPECIALISTS: readonly Specialist[] = [];
+export const SPECIALISTS: readonly Specialist[] = WAVE_1_SPECIALISTS;
 
 /** One entry by key, retired included; `null` is not in the catalogue. */
 export function specialistByKey(key: string): Specialist | null {
@@ -148,7 +193,9 @@ const KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function validateSpecialists(entries: readonly Specialist[]): SpecialistProblem[] {
   const problems: SpecialistProblem[] = [];
   const seen = new Set<string>();
-  const known = new Set(agentCapabilities().map((capability) => capability.id));
+  const registry = agentCapabilities();
+  const known = new Set(registry.map((capability) => capability.id));
+  const divisions = new Set<string>(TEAM_DIVISIONS);
   const pickerKeys = new Set(pickerSpecialists(entries).map((entry) => entry.key));
 
   for (const entry of entries) {
@@ -163,6 +210,8 @@ export function validateSpecialists(entries: readonly Specialist[]): SpecialistP
     if (entry.key.length < 1 || entry.key.length > 80) {
       fail('the key is outside 1..80 characters');
     }
+    if (!divisions.has(entry.division))
+      fail(`the division is not one of the hub's 18: ${entry.division}`);
     if (!entry.nameAr.trim()) fail('the name is empty');
     if (!entry.roleAr.trim()) fail('the role line is empty');
 
@@ -181,6 +230,26 @@ export function validateSpecialists(entries: readonly Specialist[]): SpecialistP
     const unknownApps = entry.requiredApps.filter((id) => !known.has(id));
     if (unknownApps.length > 0) {
       fail(`a required app is not a known capability: ${unknownApps.join(', ')}`);
+    }
+
+    // Products and planes are names, not tool ids: the registry decides what
+    // each name covers, and an entry may only declare tools its own names cover.
+    const unresolvable = entry.products.filter(
+      (product) => specialistProductCapabilityIds(product, registry).length === 0
+    );
+    if (unresolvable.length > 0) {
+      fail(`the products name no registry capability: ${unresolvable.join(', ')}`);
+    }
+    const covered = new Set([
+      ...entry.products.flatMap((product) => specialistProductCapabilityIds(product, registry)),
+      // `coding: true` is itself a plane declaration (ADR-0232 decision 6), so
+      // an entry need not repeat the plane's name in `products` as well.
+      ...(entry.coding ? SPECIALIST_CODING_TOOLS : []),
+    ]);
+    const declared = [...entry.tools, ...(entry.coding ? SPECIALIST_CODING_TOOLS : [])];
+    const uncovered = declared.filter((id) => !covered.has(id));
+    if (uncovered.length > 0) {
+      fail(`the tools reach outside the declared products: ${uncovered.join(', ')}`);
     }
 
     if (entry.scope === 'acts' && entry.tools.length === 0 && !entry.coding) {
