@@ -72,7 +72,11 @@ open class FlorisApplication : Application() {
         init {
             try {
                 System.loadLibrary("fl_native")
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+                // The Rust library is vendored but not compiled in this fork, so
+                // the failure is `UnsatisfiedLinkError`, not an `Exception`.
+                // Catching only `Exception` here failed the class initialiser and
+                // took every consumer of this Application with it.
             }
         }
     }
