@@ -129,6 +129,10 @@ describe('useChatThreads writes', () => {
  * it already knew instead of an empty tab.
  */
 describe('useChatThreads cache', () => {
+  // The store sweeps anything older than thirty days when the hook opens it, so
+  // a planted fixture is dated from now: a fixed date is a test that expires.
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
   beforeEach(() => {
     captured = null;
     Object.defineProperty(globalThis, 'indexedDB', {
@@ -144,7 +148,7 @@ describe('useChatThreads cache', () => {
 
   it('paints the cached list when the read fails', async () => {
     api.getChatThreads.mockReset().mockResolvedValue({
-      threads: [thread('c-1', '2026-11-01T10:00:00.000Z')],
+      threads: [thread('c-1', minutesAgo(5))],
       nextCursor: null,
     });
     const first = render(<Harness />);

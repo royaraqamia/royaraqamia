@@ -1837,9 +1837,12 @@ body {
    focus the orb sits on its words, so it steps aside until the field is blurred.
    The watch reads the body rather than a particular surface: a comment in the
    page needs it as much as a field in a dialog, and neither has to publish the
-   keyboard for it to work (ADR-0238). */
+   keyboard for it to work (ADR-0238). An open emoji tray counts too: it takes
+   the focus off the field, so the orb would come back and sit on the tray it
+   just covered (ADR-0225's 2026-11-28 amendment). */
 @media (max-width: 1023px) {
-  body:has(input:focus, textarea:focus, [contenteditable='true']:focus) [data-assistant-launcher] {
+  body:has(input:focus, textarea:focus, [contenteditable='true']:focus, [data-emoji-tray])
+    [data-assistant-launcher] {
     opacity: 0;
     pointer-events: none;
     transition: opacity 200ms ease;

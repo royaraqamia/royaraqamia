@@ -203,7 +203,7 @@ describe('ChatField emoji', () => {
   });
 
   it('draws no smiley in the bubble a line is edited in', async () => {
-    render(
+    const { container } = render(
       <ChatField
         value="سلام"
         onChange={vi.fn()}
@@ -216,6 +216,24 @@ describe('ChatField emoji', () => {
 
     await screen.findByRole('textbox', { name: 'نص الرسالة' });
     expect(screen.queryByRole('button', { name: 'إضافة إيموجي' })).not.toBeInTheDocument();
+    // No tray, so no press to hand back: the marker stays off.
+    expect(container.querySelector('[data-emoji-field]')).toBeNull();
+  });
+
+  it('marks its root as the field the tray hands a press back to', async () => {
+    const { container } = render(
+      <ChatField
+        value=""
+        onChange={vi.fn()}
+        ariaLabel="نص الرسالة"
+        labels={EMOJI_LABELS}
+        maxLength={4000}
+        onEmojiOpenChange={vi.fn()}
+      />
+    );
+
+    await screen.findByRole('textbox', { name: 'نص الرسالة' });
+    expect(container.querySelector('[data-emoji-field]')).not.toBeNull();
   });
 });
 

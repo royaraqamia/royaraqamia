@@ -312,6 +312,10 @@ describe('useChatThread invite', () => {
  * what makes a reload with no signal show the conversation instead of a spinner.
  */
 describe('useChatThread cache', () => {
+  // The store sweeps anything older than thirty days when the hook opens it, so
+  // a planted fixture is dated from now: a fixed date is a test that expires.
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
   const quota = {
     fileBytes: 1_000,
     today: { usedBytes: 0, limitBytes: 10_000 },
@@ -329,8 +333,8 @@ describe('useChatThread cache', () => {
     lastMessage: null,
     unreadCount: 0,
     openActions: 0,
-    lastMessageAt: '2026-11-01T10:00:00.000Z',
-    createdAt: '2026-11-01T09:00:00.000Z',
+    lastMessageAt: minutesAgo(5),
+    createdAt: minutesAgo(65),
     participants: [],
     me: null,
     blockedByMe: false,
@@ -347,7 +351,7 @@ describe('useChatThread cache', () => {
     replyToId: null,
     editedAt: null,
     deletedAt: null,
-    createdAt: '2026-11-01T10:00:00.000Z',
+    createdAt: minutesAgo(5),
     attachments: [],
     replyTo: null,
   };
