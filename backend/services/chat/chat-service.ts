@@ -92,6 +92,14 @@ export interface ChatServiceDeps {
       markVariant?: number;
       scope?: 'acts' | 'advises';
     } | null;
+    /**
+     * The sentence that refuses a new thread under this key, or `null` when it
+     * may open (#2016). A coding entry needs the member's GitHub installation
+     * (ADR-0219); the hub's card already links to the connect flow, and this is
+     * the same rule enforced below the surface. Absent in a test and for any
+     * entry that needs nothing.
+     */
+    canStart?(userId: string, key: string): Promise<string | null>;
   };
   /**
    * In-app notification producer (the request stage, ADR-0113). Wired to the
@@ -537,6 +545,11 @@ export class ChatService {
 
     let title: string | null = null;
     if (specialistKey) {
+      // The connection comes before the title, so a refused start writes no row
+      // and counts no ordinal (#2016).
+      const refusal = await this.deps.specialists?.canStart?.(userId, specialistKey);
+      if (refusal) throw new ChatError(409, refusal);
+
       const entry = this.deps.specialists?.nameFor(specialistKey);
       const ordinal = (await this.repo.countAssistantThreads(userId, specialistKey)) + 1;
       title = assistantThreadTitle(entry?.nameAr ?? SPECIALIST_THREAD_FALLBACK_NAME, ordinal);

@@ -114,6 +114,8 @@ import { createRatesService } from '@/backend/config/rates';
 import { createScanHistoryService } from '@/backend/config/scan-history';
 import { resolveOrigin } from '@/backend/config/origin';
 import { createCodingServiceForUser } from '@/backend/config/coding';
+import { createCodingAdminRepository } from '@/backend/repositories/coding';
+import { TEAM_GITHUB_APP_NAME, teamRequiresAppSentence } from '@/shared/contracts/team';
 
 /**
  * Chat's wiring. The service runs on the caller's own client, so every read and
@@ -172,6 +174,17 @@ export function createSupabaseChatService(
     // module, not a row, so a retired key still names its thread (#2008).
     specialists: {
       nameFor: (key) => specialistByKey(key),
+      // A coding specialist needs the member's own GitHub installation before
+      // its thread can open (#2016, ADR-0219). The same sentence the hub's card
+      // draws, so the button and the refusal cannot disagree.
+      canStart: async (userId, key) => {
+        const entry = specialistByKey(key);
+        if (!entry?.coding) return null;
+        const connected = await createCodingAdminRepository(getAdminSupabase())
+          .hasInstallationForUser(userId)
+          .catch(() => false);
+        return connected ? null : teamRequiresAppSentence(TEAM_GITHUB_APP_NAME);
+      },
     },
     ...deps,
   });
@@ -187,6 +200,11 @@ export function createSupabaseChatService(
 export function createSpecialistDirectoryService(): SpecialistDirectoryService {
   return createSpecialistDirectory({
     connectedApps: (userId) => createDefaultMcpConnectedAppService().list(userId),
+    // The coding plane's connection is the member's own GitHub App installation
+    // (ADR-0219), not an MCP grant: a coding entry is drawn with it as a
+    // required app, so the card's door is the one that repairs it (#2016).
+    githubConnected: (userId) =>
+      createCodingAdminRepository(getAdminSupabase()).hasInstallationForUser(userId),
     liveLimit: async (userId) => {
       try {
         const usage = createUsageService();

@@ -123,7 +123,7 @@ import {
 import { logger } from '@/backend/shared/logger';
 import { sanitizeVisualSvg, svgElementIds } from '@/backend/services/chat/visual-sanitize';
 import { VISUAL_UNAVAILABLE, VisualRenderSpecSchema } from '@/shared/contracts/visual';
-import { CODING_TASK_MODES } from '@/shared/contracts/coding-agent';
+import { CODING_GITHUB_REQUIRED, CODING_TASK_MODES } from '@/shared/contracts/coding-agent';
 
 /**
  * The assistant's tools (ADR-0113, #818).
@@ -233,6 +233,16 @@ export interface ChatAgentTool {
    * in the member's zone at execution, so only the run can name it.
    */
   confirmation?(result: unknown): string | null;
+  /**
+   * What the server resolves before the card is drawn (#2016). A coding card
+   * names the repository, the branch and the minutes cap, none of which the
+   * model may invent: the turn merges this answer into the proposal's
+   * arguments, and a failure leaves the card with what the model said.
+   */
+  describe?(
+    args: Record<string, unknown>,
+    context: ChatAgentToolContext
+  ): Promise<Record<string, unknown>>;
   /**
    * How much of the answer reaches the model. Defaults to the service's bound;
    * a tool returning a document (a specialist's instructions) raises it.
@@ -988,6 +998,17 @@ const StartCodingTaskArgs = z.strictObject({
   instruction: z.string().trim().min(1, 'وصف المهمة مطلوب').max(20_000, 'وصف المهمة طويل جداً'),
   mode: z.enum(CODING_TASK_MODES),
   baseBranch: z.string().trim().min(1).max(200).default('main'),
+  /*
+    The card's facts, resolved by the server when the proposal is written
+    (#2016). They ride in `args` because the card is drawn from the row, and
+    the run ignores them: the control plane re-reads the workspace, the plan and
+    the month's count, so a value the model supplied can never become a promise.
+  */
+  repo: z.string().max(1_000).optional(),
+  branch: z.string().max(200).optional(),
+  runnerMinutes: z.number().int().nonnegative().optional(),
+  tasksUsed: z.number().int().nonnegative().optional(),
+  tasksCap: z.number().int().nonnegative().optional(),
 });
 
 const CodingTaskStatusArgs = z.strictObject({
@@ -3013,9 +3034,47 @@ const tools: ChatAgentTool[] = [
     tier: 2,
     description: 'بدء مهمة برمجية على مستودع مرتبط؛ تُعرض كبطاقة موافقة ولا يمكن منحها.',
     schema: StartCodingTaskArgs,
+    async describe(args, context) {
+      const coding = codingService(context);
+      const parsed = StartCodingTaskArgs.safeParse(args);
+      // The card's facts are always the server's: an unresolved preview answers
+      // with empty fields, so a value the model wrote can never be drawn as the
+      // repository or the cap (#2016).
+      const blank = {
+        repo: '',
+        branch: '',
+        runnerMinutes: undefined,
+        tasksUsed: undefined,
+        tasksCap: undefined,
+      };
+      if (!coding || !parsed.success) return blank;
+      try {
+        const preview = await coding.previewTask(context.userId, {
+          workspaceId: parsed.data.workspaceId,
+          baseBranch: parsed.data.baseBranch,
+        });
+        return {
+          repo: preview.repos.join('، '),
+          branch: preview.baseBranch,
+          runnerMinutes: preview.runnerMinutes,
+          tasksUsed: preview.tasksUsed,
+          tasksCap: preview.tasksCap,
+        };
+      } catch (error) {
+        // A card that cannot name its repository still has to draw: the
+        // confirmation re-reads the same workspace and refuses there.
+        logger.warn('Coding task preview could not be resolved', { error: String(error) });
+        return blank;
+      }
+    },
     async run(args, context) {
       const coding = codingService(context);
       if (!coding) return CODING_TOOLS_UNAVAILABLE;
+      const meter = await coding.taskMeter(context.userId);
+      // A specialist may only hand code to the plane when the member has a
+      // GitHub installation (ADR-0219 decision 2, #2016): without one there is
+      // no workspace, no token and no branch to hand back.
+      if (!meter.connected) throw new Error(CODING_GITHUB_REQUIRED);
       const task = await coding.createTask(context.userId, StartCodingTaskArgs.parse(args));
       return { taskId: task.id, status: task.status, branch: task.branch };
     },
@@ -3115,6 +3174,14 @@ export function chatAgentTools(deps: ChatAgentToolsDeps): readonly ChatAgentTool
   return tools.map((tool) => ({
     ...tool,
     run: (args, context) => tool.run(args, { ...context, deps }),
+    // The card's server-resolved facts need the same bundle the run does (#2016):
+    // one binding, so a propose path cannot reach a half-wired tool.
+    ...(tool.describe
+      ? {
+          describe: (args: Record<string, unknown>, context: ChatAgentToolContext) =>
+            tool.describe!(args, { ...context, deps }),
+        }
+      : {}),
   }));
 }
 

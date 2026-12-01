@@ -11,6 +11,7 @@ import {
   type ChatAgentPhase,
   type ChatAttachmentQuota,
 } from '@/shared/contracts/chat';
+import { CODING_TASKS_SPENT } from '@/shared/contracts/coding-agent';
 import {
   ATTACHMENT_REFUSALS,
   exceedsDocumentLimit,
@@ -246,6 +247,21 @@ export function AssistantComposer({
             : ASSISTANT_COPY.appsMeter
                 .replace('{used}', String(allowance.apps.used))
                 .replace('{cap}', String(allowance.apps.cap))}
+        </p>
+      ) : null}
+      {/* The month's coding tasks, when the member has a connection to spend
+          them on (#2016): the cap is drawn before the card, never discovered
+          after the run. */}
+      {allowance && allowance.coding.connected && allowance.coding.cap > 0 ? (
+        <p
+          className="px-1 text-[11px] font-medium text-muted-foreground/80"
+          data-assistant-coding-meter=""
+        >
+          {allowance.coding.used >= allowance.coding.cap
+            ? CODING_TASKS_SPENT
+            : ASSISTANT_COPY.codingMeter
+                .replace('{used}', String(allowance.coding.used))
+                .replace('{cap}', String(allowance.coding.cap))}
         </p>
       ) : null}
       {/* The queue is not a broken spinner: the composer names the wait while

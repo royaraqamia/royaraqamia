@@ -35,8 +35,11 @@ import type { createQuranSyncService } from '@/backend/config/quran';
 import type { resolveOrigin } from '@/backend/config/origin';
 import type {
   CodingTaskDto,
+  CodingTaskMeter,
   CodingTaskPage,
   CodingTaskListQuery,
+  CodingTaskPreview,
+  CodingWorkspaceDto,
   CreateCodingTaskInput,
   DecideCodingStepInput,
 } from '@/shared/contracts/coding-agent';
@@ -54,6 +57,15 @@ export interface CodingToolsDeps {
   createTask(userId: string, input: CreateCodingTaskInput): Promise<CodingTaskDto>;
   getTask(userId: string, taskId: string): Promise<CodingTaskDto>;
   listTasks(userId: string, query: CodingTaskListQuery): Promise<CodingTaskPage>;
+  /** The workspaces a coding specialist's turn names before it proposes (#2016). */
+  listWorkspaces(userId: string): Promise<CodingWorkspaceDto[]>;
+  /** The card's server-resolved facts before the member confirms (#2016). */
+  previewTask(
+    userId: string,
+    input: Pick<CreateCodingTaskInput, 'workspaceId' | 'baseBranch'>
+  ): Promise<CodingTaskPreview>;
+  /** The month's count, and whether there is a GitHub installation at all. */
+  taskMeter(userId: string): Promise<CodingTaskMeter>;
   decideStep(
     userId: string,
     taskId: string,

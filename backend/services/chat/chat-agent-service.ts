@@ -21,8 +21,10 @@ import {
   chatAgentToolDefinitionsForTurn,
   turnIsAdmin,
   type ChatAgentTool,
+  type ChatAgentToolContext,
 } from '@/backend/services/chat/chat-agent-tools';
 import type { ChatAgentToolsDeps } from '@/backend/services/chat/chat-agent-tools-deps';
+import type { CodingTaskMeter } from '@/shared/contracts/coding-agent';
 import {
   appToolDefinition,
   appToolKey,
@@ -537,15 +539,32 @@ export class ChatAgentService {
 
   /** What the thread draws before a composer: availability and both meters. */
   async state(userId: string): Promise<{ available: boolean; allowance: ChatAgentAllowance }> {
-    const [meters, apps] = await Promise.all([
+    const [meters, apps, coding] = await Promise.all([
       this.deps.agent.allowance(userId),
       this.appMeter(userId),
+      this.codingMeter(userId),
     ]);
 
     return {
       available: this.deps.client !== null,
-      allowance: { ...meters, apps },
+      allowance: { ...meters, apps, coding },
     };
+  }
+
+  /**
+   * The month's coding tasks, read before a task runs so the member never
+   * discovers the cap after it (#2016). A deployment without the plane, or a
+   * read that fails, draws no meter rather than a zero that promises nothing.
+   */
+  private async codingMeter(userId: string): Promise<CodingTaskMeter> {
+    const coding = this.deps.toolsDeps?.coding;
+    if (!coding) return { used: 0, cap: 0, runnerMinutes: 0, connected: false };
+    try {
+      return await coding.taskMeter(userId);
+    } catch (error) {
+      logger.warn('Assistant coding meter unavailable', { error: String(error) });
+      return { used: 0, cap: 0, runnerMinutes: 0, connected: false };
+    }
   }
 
   /**
@@ -568,6 +587,29 @@ export class ChatAgentService {
       return chatAgentTools(this.deps.toolsDeps).find((tool) => tool.name === name) ?? null;
     }
     return chatAgentTool(name);
+  }
+
+  /**
+   * The arguments a card is drawn from, after the server resolved what only it
+   * can know (#2016). The model's arguments stay as they were, and a detail
+   * that cannot be resolved is left out: the card draws, and the confirmation
+   * re-reads the same authority before anything runs.
+   */
+  private async cardArguments(
+    tool: ChatAgentTool,
+    args: Record<string, unknown>,
+    context: ChatAgentToolContext
+  ): Promise<Record<string, unknown>> {
+    if (!tool.describe) return args;
+    try {
+      return { ...args, ...(await tool.describe(args, context)) };
+    } catch (error) {
+      logger.warn('Assistant card details could not be resolved', {
+        tool: tool.name,
+        error: String(error),
+      });
+      return args;
+    }
   }
 
   /**
@@ -710,6 +752,64 @@ export class ChatAgentService {
     if (!key) return null;
     const resolve = this.deps.specialists?.byKey ?? specialistByKey;
     return resolve(key);
+  }
+
+  /**
+   * The system layers a specialist turn opens with (#2016): its pinned body,
+   * and — for an entry that declares the coding plane — the member's own
+   * workspaces, so the model can name the repository it is about to touch and
+   * the workspace id the card must carry. This is a read, not a primitive: no
+   * shell, no file and no credential enters the chat service (ADR-0219).
+   */
+  private async specialistLayers(
+    userId: string,
+    specialist: Specialist | null | undefined
+  ): Promise<Array<{ role: 'system'; content: string }>> {
+    if (!specialist) return [];
+    const coding = specialist.coding ? await this.codingWorkspacesBlock(userId) : null;
+    return [
+      { role: 'system', content: specialistPromptBlock(specialist) },
+      ...(coding ? [{ role: 'system' as const, content: coding }] : []),
+    ];
+  }
+
+  /**
+   * The workspaces a coding specialist may propose a task against, with the
+   * plan's numbers beside them. A local folder is left out: a specialist's
+   * handoff is a branch and a pull request (ADR-0219 decision 5). A read that
+   * fails leaves the block out; the turn still answers, and the card still
+   * refuses a task it cannot resolve.
+   */
+  private async codingWorkspacesBlock(userId: string): Promise<string | null> {
+    const coding = this.deps.toolsDeps?.coding;
+    if (!coding) return null;
+    try {
+      const [workspaces, meter] = await Promise.all([
+        coding.listWorkspaces(userId),
+        coding.taskMeter(userId),
+      ]);
+      const github = workspaces.filter((workspace) => workspace.kind !== 'local');
+      if (github.length === 0) return null;
+
+      const lines = github.map((workspace) => {
+        const repos = workspace.repos.length
+          ? workspace.repos.map((repo) => repo.fullName).join('، ')
+          : `${workspace.repoOwner}/${workspace.repoName}`;
+        return `- ${workspace.id} — ${repos} — الفرع ${workspace.defaultBranch ?? 'main'}`;
+      });
+
+      return [
+        '[مستودعات العضو المتاحة للتنفيذ]',
+        'ابدأ المهمة بمعرّف مساحة العمل كما هو مكتوب أعلاه، ولا تخترع معرّفاً ولا تخمّن مستودعاً.',
+        ...lines,
+        `هذا الشهر: ${meter.used} من ${meter.cap} مهمة، وحتى ${meter.runnerMinutes} دقيقة لكل مهمة، وكل تسليم فرع وطلب دمج.`,
+      ].join('\n');
+    } catch (error) {
+      logger.warn('Coding workspaces could not be read for a specialist turn', {
+        error: String(error),
+      });
+      return null;
+    }
   }
 
   /**
@@ -1002,10 +1102,7 @@ export class ChatAgentService {
       // identity block, so the role it states wins over «أنتِ نور» while the
       // member's name, voice, tone and note still parameterise how it speaks
       // (ADR-0232 decision 3).
-      const specialistBlock =
-        specialist === null
-          ? []
-          : [{ role: 'system' as const, content: specialistPromptBlock(specialist) }];
+      const specialistBlock = await this.specialistLayers(userId, specialist);
 
       // The layers this turn opens with, built once so the history is trimmed
       // against what they actually cost. The budget is a subtraction, not a wish
@@ -1249,10 +1346,7 @@ export class ChatAgentService {
     // summary exists to end.
     const summary = await this.summarised(turn.conversationId);
     const contextMessages = turnContextMessages(identity, screen, recalled, summary, skills);
-    const specialistBlock =
-      specialist === null
-        ? []
-        : [{ role: 'system' as const, content: specialistPromptBlock(specialist) }];
+    const specialistBlock = await this.specialistLayers(turn.memberId, specialist);
     const budgetLayers = [...contextMessages, ...specialistBlock];
     // The resumed turn paints the same name, voice, tone and note as the first
     // one (ADR-0224, ADR-0229): the member may have changed any of them between
@@ -1370,10 +1464,7 @@ export class ChatAgentService {
     const assistantBlock = named
       ? [{ role: 'system' as const, content: assistantIdentityBlock(named) }]
       : [];
-    const specialistBlock =
-      specialist === null
-        ? []
-        : [{ role: 'system' as const, content: specialistPromptBlock(specialist) }];
+    const specialistBlock = await this.specialistLayers(userId, specialist);
 
     const messages: AiChatWireMessage[] = [
       ...contextMessages,
@@ -2046,12 +2137,14 @@ export class ChatAgentService {
           // member confirms it (ADR-0180). The tier is what lets the granted
           // tier-1 branch above run without moving this boundary.
           if (tool.tier > 0) {
-            const proposal = await this.deps.actions.propose(
-              conversationId,
-              tool.name,
-              args ?? {},
-              { tier: tool.tier }
-            );
+            const cardArgs = await this.cardArguments(tool, args ?? {}, {
+              userId,
+              supabase: context.supabase,
+              ip: context.ip,
+            });
+            const proposal = await this.deps.actions.propose(conversationId, tool.name, cardArgs, {
+              tier: tool.tier,
+            });
             const proposed = traceByCall.get(call.id);
             if (proposed) proposed.proposed = true;
             yield { type: 'proposal', message: proposal.message, action: proposal.action };

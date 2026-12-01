@@ -57,6 +57,7 @@ function isAllowance(value: unknown): value is ChatAgentAllowance {
   const member = allowance.member as Record<string, unknown> | undefined;
   const project = allowance.project as Record<string, unknown> | undefined;
   const apps = allowance.apps as Record<string, unknown> | undefined;
+  const coding = allowance.coding as Record<string, unknown> | undefined;
   return (
     typeof allowance.plan === 'string' &&
     typeof allowance.resetsAt === 'string' &&
@@ -71,7 +72,14 @@ function isAllowance(value: unknown): value is ChatAgentAllowance {
     !!apps &&
     typeof apps.used === 'number' &&
     typeof apps.cap === 'number' &&
-    typeof apps.connected === 'number'
+    typeof apps.connected === 'number' &&
+    // The same for the coding meter (#2016): the composer reads its fields
+    // directly, so a snapshot without them is a miss, not a crash.
+    !!coding &&
+    typeof coding.used === 'number' &&
+    typeof coding.cap === 'number' &&
+    typeof coding.runnerMinutes === 'number' &&
+    typeof coding.connected === 'boolean'
   );
 }
 

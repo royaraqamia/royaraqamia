@@ -596,6 +596,7 @@ data class ChatAssistantStateResponseAllowance(
     val project: ChatAssistantStateResponseAllowanceProject,
     val resetsAt: String,
     val apps: ChatAssistantStateResponseAllowanceApps? = null,
+    val coding: ChatAssistantStateResponseAllowanceCoding? = null,
 )
 
 @Serializable
@@ -615,6 +616,14 @@ data class ChatAssistantStateResponseAllowanceApps(
     val used: Double,
     val cap: Double,
     val connected: Double,
+)
+
+@Serializable
+data class ChatAssistantStateResponseAllowanceCoding(
+    val used: Double,
+    val cap: Double,
+    val runnerMinutes: Double,
+    val connected: Boolean,
 )
 
 @Serializable

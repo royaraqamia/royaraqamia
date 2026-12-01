@@ -1,5 +1,10 @@
 import { agentCapabilities } from '@/backend/services/tools/registry';
-import type { TeamDirectory, TeamSpecialist } from '@/shared/contracts/team';
+import {
+  TEAM_GITHUB_APP_ID,
+  TEAM_GITHUB_APP_NAME,
+  type TeamDirectory,
+  type TeamSpecialist,
+} from '@/shared/contracts/team';
 
 import { pickerSpecialists, type Specialist } from './specialist-catalogue';
 
@@ -11,6 +16,11 @@ import { pickerSpecialists, type Specialist } from './specialist-catalogue';
  * that answer is per-member and `no-store`. The projection keeps the catalogue
  * fields public, resolves each required app's name through the capability
  * registry, and never stores a second copy of any of it.
+ *
+ * A coding entry's plane needs the member's own GitHub App installation
+ * (ADR-0219), which is not an MCP capability: it is drawn as one more required
+ * app, so the card's requirement line and its connect door are the same ones
+ * every other app uses (#2016).
  */
 
 export interface SpecialistDirectoryDeps {
@@ -18,6 +28,8 @@ export interface SpecialistDirectoryDeps {
   specialists?: readonly Specialist[];
   /** The member's live MCP grants, by client id and display name. */
   connectedApps(userId: string): Promise<{ clientId: string; clientName: string | null }[]>;
+  /** Whether the member holds at least one GitHub App installation. */
+  githubConnected(userId: string): Promise<boolean>;
   /** The plan's live assistant-thread cap, from `plan_limits`. */
   liveLimit(userId: string): Promise<number>;
   /** The registry's capability rows; injectable for the contract test. */
@@ -33,9 +45,10 @@ export function createSpecialistDirectory(
 ): SpecialistDirectoryService {
   return {
     async list(userId) {
-      const [apps, liveLimit] = await Promise.all([
+      const [apps, liveLimit, githubConnected] = await Promise.all([
         deps.connectedApps(userId),
         deps.liveLimit(userId),
+        deps.githubConnected(userId).catch(() => false),
       ]);
 
       const connected = new Set(
@@ -49,15 +62,8 @@ export function createSpecialistDirectory(
       );
 
       const specialists: TeamSpecialist[] = (deps.specialists ?? pickerSpecialists()).map(
-        (entry) => ({
-          key: entry.key,
-          division: entry.division,
-          nameAr: entry.nameAr,
-          roleAr: entry.roleAr,
-          markVariant: entry.markVariant,
-          scope: entry.scope,
-          suggestedAsks: [...entry.suggestedAsks],
-          requiredApps: entry.requiredApps.map((id) => {
+        (entry) => {
+          const requiredApps = entry.requiredApps.map((id) => {
             const mcpName = capabilityNames.get(id) ?? null;
             return {
               id,
@@ -66,8 +72,26 @@ export function createSpecialistDirectory(
               name: mcpName ?? id,
               connected: connected.has(id) || (mcpName !== null && connected.has(mcpName)),
             };
-          }),
-        })
+          });
+          if (entry.coding) {
+            requiredApps.push({
+              id: TEAM_GITHUB_APP_ID,
+              name: TEAM_GITHUB_APP_NAME,
+              connected: githubConnected,
+            });
+          }
+
+          return {
+            key: entry.key,
+            division: entry.division,
+            nameAr: entry.nameAr,
+            roleAr: entry.roleAr,
+            markVariant: entry.markVariant,
+            scope: entry.scope,
+            suggestedAsks: [...entry.suggestedAsks],
+            requiredApps,
+          };
+        }
       );
 
       return { specialists, liveLimit };

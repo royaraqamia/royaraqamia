@@ -84,6 +84,7 @@ const api = vi.hoisted(() => ({
       project: { used: 0, limit: 200 },
       resetsAt: '2026-11-10T00:00:00.000Z',
       apps: { used: 0, cap: 5, connected: 0 },
+      coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
     },
   })),
   streamChatAgentTurn: vi.fn(),
@@ -678,6 +679,7 @@ describe('ChatThreadView assistant', () => {
     project: { used: 2, limit: 200 },
     resetsAt: '2026-11-03T00:00:00.000Z',
     apps: { used: 0, cap: 0, connected: 0 },
+    coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
   };
 
   function agentThread(): ChatThread {

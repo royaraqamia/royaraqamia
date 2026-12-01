@@ -776,12 +776,28 @@ export function chatAgentActionSentence(
       const term = text(values.search) || text(values.status);
       return term ? `${label} — «${term.slice(0, 60)}»` : label;
     }
-    // The coding agent's cards (ADR-0219). Starting a task names the work; a
-    // step decision names the step itself, the way a delete names its row, so
-    // the member confirms that step and not an opaque task id.
+    // The coding agent's cards (ADR-0219). Starting a task names the work, the
+    // repository, the branch and the runner's cap, all resolved by the server
+    // when the proposal was written (#2016); a step decision names the step
+    // itself, the way a delete names its row, so the member confirms that step
+    // and not an opaque task id.
     case 'start_coding_task': {
       const title = text(values.title);
-      return title ? `${label} — «${title.slice(0, 60)}»` : label;
+      const repo = text(values.repo);
+      const branch = text(values.branch);
+      const minutes = amount(values.runnerMinutes);
+      const used = amount(values.tasksUsed);
+      const cap = amount(values.tasksCap);
+      return [
+        label,
+        title && `«${title.slice(0, 60)}»`,
+        repo && `مستودع ${repo}`,
+        branch && `فرع ${branch}`,
+        minutes && `حتى ${minutes} دقيقة`,
+        used && cap && `${used} من ${cap} هذا الشهر`,
+      ]
+        .filter(Boolean)
+        .join(' — ');
     }
     case 'coding_task_status': {
       const id = text(values.taskId);

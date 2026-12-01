@@ -99,6 +99,17 @@ const ACCOUNTANT = {
   suggestedAsks: ['راجع مصاريفي'],
 };
 
+const DEVELOPER = {
+  key: 'web-developer',
+  division: 'engineering',
+  nameAr: 'مطور ويب',
+  roleAr: 'يسلّم تغييراً على مستودع العضو',
+  markVariant: 5,
+  scope: 'acts' as const,
+  requiredApps: [{ id: 'github', name: 'GitHub', connected: false }],
+  suggestedAsks: ['أصلح لي خطأ في المشروع'],
+};
+
 const GENERAL_THREAD = {
   id: 't-general',
   kind: 'agent' as const,
@@ -219,6 +230,21 @@ describe('/assistant is «الفريق» (ADR-0234)', () => {
     });
     expect(link).toHaveAttribute('href', '/mcp/apps');
     expect(screen.getByText('يتطلب ربط SpendTrack')).toBeInTheDocument();
+    expect(mocks.startSpecialistThread).not.toHaveBeenCalled();
+  });
+
+  it('sends a coding specialist’s missing GitHub connection to /coding (#2016)', async () => {
+    mocks.getTeamSpecialists.mockResolvedValue({
+      specialists: [DEVELOPER],
+      liveLimit: 20,
+    });
+    render(<AssistantHomeView />);
+
+    const link = await screen.findByRole('link', {
+      name: /مطور ويب.*يتطلب ربط GitHub.*ربط التطبيق/,
+    });
+    expect(link).toHaveAttribute('href', '/coding');
+    expect(screen.getByText('يتطلب ربط GitHub')).toBeInTheDocument();
     expect(mocks.startSpecialistThread).not.toHaveBeenCalled();
   });
 

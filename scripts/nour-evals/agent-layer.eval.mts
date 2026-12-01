@@ -200,6 +200,7 @@ const allowance: ChatAgentAllowance = {
   project: { used: 10, limit: 200 },
   resetsAt: '2026-11-18T00:00:00.000Z',
   apps: { used: 0, cap: 0, connected: 0 },
+  coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
 };
 
 const thread = {
