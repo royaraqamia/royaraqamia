@@ -320,14 +320,14 @@ export function CalendarGrid({
           />
           <MetricCard
             icon={Trophy}
-            iconClassName="bg-amber-500/10 border-amber-500/20 text-amber-500"
+            iconClassName="bg-amber-500/10 border-amber-500/20 text-warning"
             label="أيام مكتملة 100%"
             value={`${stats.perfectDays}`}
             unit={pluralize(stats.perfectDays, DAY_FORMS)}
           />
           <MetricCard
             icon={CheckCircle2}
-            iconClassName="bg-emerald-500/10 border-emerald-500/20 text-emerald-500"
+            iconClassName="bg-emerald-500/10 border-emerald-500/20 text-success"
             label="العادات المنجزة"
             value={`${stats.totalCompleted}`}
             unit={pluralize(stats.totalCompleted, TIME_FORMS)}

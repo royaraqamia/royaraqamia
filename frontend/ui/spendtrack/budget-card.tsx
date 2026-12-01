@@ -189,7 +189,7 @@ export function BudgetCard({
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5 font-medium">
-                      <CircleCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                      <CircleCheck className="h-3.5 w-3.5 text-success shrink-0" />
                       <span>
                         {SPENDTRACK_BUDGET_COPY.monthSpent.replace(
                           '{amount}',

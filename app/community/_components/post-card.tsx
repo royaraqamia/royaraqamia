@@ -59,7 +59,7 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
       >
         <div>
           {showPinned && post.featured ? (
-            <span className="relative z-20 mb-3 inline-flex items-center rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-600">
+            <span className="relative z-20 mb-3 inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] font-bold text-warning">
               مثبَّت
             </span>
           ) : null}

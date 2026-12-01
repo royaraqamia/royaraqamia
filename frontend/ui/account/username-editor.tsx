@@ -160,7 +160,7 @@ export function UsernameEditor() {
                 className={cn(
                   'text-xs font-medium',
                   feedback.tone === 'error' && 'text-destructive',
-                  feedback.tone === 'success' && 'text-emerald-500',
+                  feedback.tone === 'success' && 'text-success',
                   feedback.tone === 'muted' && 'text-muted-foreground'
                 )}
               >

@@ -286,7 +286,7 @@ export function CodingWorkspaces({ plan }: { plan?: CodingPlan }) {
                   {workspace.kind !== 'group' && `أُضيف في ${formatCodingDate(workspace.createdAt)}`}
                 </p>
                 {workspace.bootstrapPrUrls.length > 0 && (
-                  <p className="mt-1 text-xs text-amber-600">
+                  <p className="mt-1 text-xs text-warning">
                     راجع وادمج{' '}
                     {workspace.bootstrapPrUrls.map((url, index) => (
                       <span key={url}>

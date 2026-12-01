@@ -4,17 +4,17 @@ export function PageLoader() {
       role="status"
       aria-live="polite"
       aria-label="جاري تحميل المحتوى"
-      className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#050505] font-sans antialiased selection:bg-violet-500/30 selection:text-violet-200"
+      className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-background font-sans antialiased selection:bg-violet-500/30 selection:text-violet-200 dark:bg-[#050505]"
     >
       {/* Premium Interactive Glassmorphic Card */}
-      <div className="group relative z-10 mx-auto flex w-[calc(100%-2rem)] max-w-[320px] flex-col items-center justify-center overflow-hidden rounded-[2.5rem] border border-white/6 bg-white/2 p-8 shadow-[0_24px_48px_-12px_rgba(0,0,0,1)] ring-1 ring-white/2 ring-inset transition-safe duration-700 ease-out hover:border-white/12 hover:bg-white/3 hover:shadow-[0_32px_64px_-16px_rgba(139,92,246,0.15)] sm:max-w-95 sm:p-12">
+      <div className="group relative z-10 mx-auto flex w-[calc(100%-2rem)] max-w-[320px] flex-col items-center justify-center overflow-hidden rounded-[2.5rem] border border-border/60 bg-card/80 p-8 shadow-[0_24px_48px_-12px_rgba(0,0,0,1)] ring-1 ring-border/20 ring-inset transition-safe duration-700 ease-out hover:border-primary/30 hover:bg-card hover:shadow-[0_32px_64px_-16px_rgba(139,92,246,0.15)] dark:border-white/6 dark:bg-white/2 dark:ring-white/2 dark:hover:border-white/12 dark:hover:bg-white/3 sm:max-w-95 sm:p-12">
         {/* Top-Edge 3D Highlight Overlay */}
-        <div className="absolute inset-x-0 top-0 h-px w-full bg-linear-to-r from-transparent via-white/20 to-transparent opacity-40 transition-opacity duration-700 group-hover:opacity-70" />
+        <div className="absolute inset-x-0 top-0 h-px w-full bg-linear-to-r from-transparent via-foreground/20 to-transparent opacity-40 transition-opacity duration-700 group-hover:opacity-70" />
 
         {/* High-Precision Kinetic Spinner Assembly */}
         <div className="relative mb-10 flex max-sm:h-20 max-sm:w-20 items-center justify-center sm:h-24 sm:w-24">
           {/* Faint Outer Structural Track */}
-          <div className="absolute inset-0 rounded-full border border-white/5 transition-colors duration-700 group-hover:border-white/10" />
+          <div className="absolute inset-0 rounded-full border border-foreground/10 transition-colors duration-700 group-hover:border-foreground/20 dark:border-white/5 dark:group-hover:border-white/10" />
 
           {/* Primary Forward-Spinning Gradient Arc */}
           <div className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-r-violet-400 border-t-violet-500/80" />
@@ -34,19 +34,19 @@ export function PageLoader() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-violet-400 opacity-75" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-violet-500 transition-colors duration-500 group-hover:bg-violet-400" />
             </span>
-            <span className="max-sm:text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-violet-300/80 transition-colors duration-500 group-hover:text-violet-300 sm:text-xs">
+            <span className="max-sm:text-[10px] font-mono font-bold uppercase tracking-[0.25em] text-primary dark:text-violet-300/80 transition-colors duration-500 group-hover:text-primary sm:text-xs">
               جاري التَّهيئة
             </span>
           </div>
 
           {/* Primary Action Feedback */}
-          <h1 className="max-sm:text-sm font-medium tracking-wide text-neutral-300 transition-colors duration-500 group-hover:text-white sm:text-base">
+          <h1 className="max-sm:text-sm font-medium tracking-wide text-foreground sm:text-base">
             جاري تحميل المحتوى...
           </h1>
         </div>
 
         {/* Minimalist Linear Shimmer Bar */}
-        <div className="mt-8 h-0.5 w-full max-w-30 overflow-hidden rounded-full bg-white/5 shadow-inner">
+        <div className="mt-8 h-0.5 w-full max-w-30 overflow-hidden rounded-full bg-muted shadow-inner">
           <div className="h-full w-full animate-pulse bg-linear-to-r from-transparent via-violet-400/80 to-transparent transition-opacity duration-500 group-hover:via-violet-400" />
         </div>
 

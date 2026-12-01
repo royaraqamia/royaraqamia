@@ -82,7 +82,7 @@ export const EditHabitModal = memo(function EditHabitModal({
               </label>
               <span
                 className={`text-[11px] font-mono font-medium transition-colors duration-300 ${
-                  habitName.length >= 45 ? 'text-amber-500 font-bold' : 'text-muted-foreground/50'
+                  habitName.length >= 45 ? 'text-warning font-bold' : 'text-placeholder'
                 }`}
                 dir="ltr"
                 aria-live="polite"

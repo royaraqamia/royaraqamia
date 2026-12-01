@@ -80,8 +80,8 @@ export function LeadSuccessPanel({
         >
           {copied ? (
             <>
-              <Check className="size-3.5 text-emerald-500" />
-              <span className="text-emerald-500 font-bold">تمَّ النَّسخ</span>
+              <Check className="size-3.5 text-success" />
+              <span className="text-success font-bold">تمَّ النَّسخ</span>
             </>
           ) : (
             <>

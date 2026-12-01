@@ -81,7 +81,7 @@ function CertificateListItem({
                   <span className="relative ms-1.5 flex size-1.5">
                     <span
                       className={`relative inline-flex size-1.5 rounded-full ${
-                        isExpired ? 'bg-destructive-foreground' : 'bg-green-500'
+                        isExpired ? 'bg-destructive-foreground' : 'bg-success'
                       }`}
                     />
                   </span>
@@ -107,7 +107,7 @@ function CertificateListItem({
               aria-label="نسخ الرَّابط"
               className="hover:text-primary size-11 sm:size-10"
             >
-              {copied ? <Check className="size-4 text-green-500" /> : <Copy className="size-4" />}
+              {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
             </Button>
             <Button
               variant="ghost"
