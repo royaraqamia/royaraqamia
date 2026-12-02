@@ -45,6 +45,7 @@ describe('useLocalIdentity', () => {
     expect(result.current.identity).toBe('user:abc');
     expect(result.current.isLoading).toBe(true);
     expect(result.current.sessionUserId).toBeNull();
+    expect(result.current.hasSession).toBe(false);
   });
 
   it('does not move when the session agrees with it', () => {
@@ -60,6 +61,7 @@ describe('useLocalIdentity', () => {
     // Same string, so a store effect keyed on `[identity]` never reopens.
     expect(result.current.identity).toBe(before);
     expect(result.current.sessionUserId).toBe('abc');
+    expect(result.current.hasSession).toBe(true);
     expect(result.current.isUnconfirmed).toBe(false);
   });
 
@@ -80,6 +82,8 @@ describe('useLocalIdentity', () => {
 
     expect(result.current.identity).toBe('user:abc');
     expect(result.current.isUnconfirmed).toBe(true);
+    // The namespace paints rows, but it is not a credential: sync must stay off.
+    expect(result.current.hasSession).toBe(false);
   });
 
   it('paints the guest namespace on a device that never resolved one', () => {
@@ -88,6 +92,7 @@ describe('useLocalIdentity', () => {
     const { result } = renderHook(() => useLocalIdentity());
 
     expect(result.current.identity).toBe(GUEST_IDENTITY);
+    expect(result.current.hasSession).toBe(false);
     expect(result.current.isUnconfirmed).toBe(false);
   });
 

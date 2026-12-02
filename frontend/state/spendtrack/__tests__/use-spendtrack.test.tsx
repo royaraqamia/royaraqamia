@@ -63,15 +63,27 @@ const SEED = {
   budgets: [],
   recurring: [],
   user: { id: 'u-1' },
+  sessionUserId: 'u-1',
 } as const;
 
 describe('useSpendtrack', () => {
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
+    vi.mocked(getSyncSnapshot).mockClear();
     sendGate = null;
     sentTypes.length = 0;
     hintSources = null;
     hintCallbacks.length = 0;
+  });
+
+  it('keeps a remembered account read-only when its session is gone', async () => {
+    const { result } = renderHook(() => useSpendtrack({ ...SEED, sessionUserId: null }));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    expect(result.current.isSignedIn).toBe(false);
+    expect(getSyncSnapshot).not.toHaveBeenCalled();
+    expect(hintSources).toBeNull();
+    expect(sentTypes).toEqual([]);
   });
 
   // ADR-0060: a hint from another device runs the same incremental reconcile the

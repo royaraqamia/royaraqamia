@@ -57,7 +57,14 @@ describe('useSaveExpense (store-backed)', () => {
   it('writes through the Local Store and queues an Outbox intent', async () => {
     render(
       <SpendtrackProvider
-        seed={{ categories: [], expenses: [], budgets: [], recurring: [], user: { id: 'u-1' } }}
+        seed={{
+          categories: [],
+          expenses: [],
+          budgets: [],
+          recurring: [],
+          user: { id: 'u-1' },
+          sessionUserId: 'u-1',
+        }}
       >
         <Harness />
       </SpendtrackProvider>

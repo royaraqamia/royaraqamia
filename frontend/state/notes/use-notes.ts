@@ -106,8 +106,15 @@ export function useNotes(): NotesStoreState {
     clear: clearRefresh,
   } = useRefreshState();
 
-  const { identity, isLoading } = useLocalIdentity();
-  const isSignedIn = identity !== GUEST_IDENTITY;
+  const { identity, hasSession, isLoading } = useLocalIdentity();
+  // A remembered account keeps its rows on screen, but only a live session may
+  // pull or replay them (ADR-0031).
+  const isSignedIn = hasSession;
+  // The engine holds the namespace's store for the life of the mount; a session
+  // can arrive without reopening it, so the gate is read live.
+  const signedInRef = useRef(isSignedIn);
+  signedInRef.current = isSignedIn;
+  const wasSignedIn = useRef(isSignedIn);
   const ready = readyFor === identity;
   // A member with notes on this device can read them while the store opens and
   // reconciles; a skeleton in front of rows already painted is the old cost.
@@ -194,7 +201,7 @@ export function useNotes(): NotesStoreState {
         engine = new NotesSyncEngine({
           store: next,
           transport: createNotesHttpSyncTransport(),
-          isSignedIn: () => isSignedIn,
+          isSignedIn: () => signedInRef.current,
           onStatus: (syncStatus) => setStatus(syncStatus),
         });
         engineRef.current = engine;
@@ -230,6 +237,16 @@ export function useNotes(): NotesStoreState {
     // the page runs on open, focus and reconnect (ADR-0060).
     return subscribeToSyncHints(userSyncHints(SYNC_HINT_TABLES, userId), () => void pull());
   }, [ready, isSignedIn, identity, pull]);
+
+  // The namespace can stay the same across a re-authentication: start the sync
+  // that was withheld while no session existed (ADR-0031).
+  useEffect(() => {
+    if (isSignedIn && !wasSignedIn.current) {
+      void pull();
+      flushOutbox(engineRef.current);
+    }
+    wasSignedIn.current = isSignedIn;
+  }, [isSignedIn, pull]);
 
   useEffect(() => {
     if (isLoading) return;

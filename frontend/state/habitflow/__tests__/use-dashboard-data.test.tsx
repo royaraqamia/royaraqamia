@@ -32,8 +32,13 @@ function makeHabit(overrides: Partial<Habit> = {}): Habit {
 }
 
 function Harness({ seed }: { seed: DashboardSeed }) {
-  const { habits } = useDashboardData(seed);
-  return <span data-testid="habits">{habits.map((habit) => habit.name).join('|')}</span>;
+  const { habits, isSignedIn } = useDashboardData(seed);
+  return (
+    <>
+      <span data-testid="habits">{habits.map((habit) => habit.name).join('|')}</span>
+      <span data-testid="signed-in">{String(isSignedIn)}</span>
+    </>
+  );
 }
 
 async function seedStore(identity: LocalIdentity, name: string) {
@@ -59,6 +64,7 @@ describe('useDashboardData (Local Store is the source of truth)', () => {
           logs: [],
           mode: 'local',
           user: null,
+          sessionUserId: null,
         }}
       />
     );
@@ -74,11 +80,33 @@ describe('useDashboardData (Local Store is the source of truth)', () => {
           logs: [],
           mode: 'local',
           user: null,
+          sessionUserId: null,
         }}
       />
     );
 
     await waitFor(() => expect(screen.getByTestId('habits').textContent).toBe('من الخادم'));
+  });
+
+  it('paints a remembered account but reports no session for sync', async () => {
+    await seedStore(userIdentity('u-1'), 'بيانات المستخدم');
+
+    render(
+      <Harness
+        seed={{
+          habits: [],
+          logs: [],
+          mode: 'supabase',
+          user: { id: 'u-1' },
+          sessionUserId: null,
+        }}
+      />
+    );
+
+    expect(screen.getByTestId('signed-in').textContent).toBe('false');
+    await waitFor(() =>
+      expect(screen.getByTestId('habits').textContent).toContain('بيانات المستخدم')
+    );
   });
 
   it('claims guest rows into the account namespace on sign-in', async () => {
@@ -92,6 +120,7 @@ describe('useDashboardData (Local Store is the source of truth)', () => {
           logs: [],
           mode: 'supabase',
           user: { id: 'u-1' },
+          sessionUserId: 'u-1',
         }}
       />
     );
@@ -121,7 +150,9 @@ describe('useDashboardData (Local Store is the source of truth)', () => {
     });
 
     // The store is empty, so anything on screen here came from the snapshot.
-    render(<Harness seed={{ habits: [], logs: [], mode: 'local', user: null }} />);
+    render(
+      <Harness seed={{ habits: [], logs: [], mode: 'local', user: null, sessionUserId: null }} />
+    );
 
     // No `waitFor`: measured on the first client commit, before IndexedDB.
     expect(screen.getByTestId('habits').textContent).toBe('من اللقطة');
@@ -133,7 +164,9 @@ describe('useDashboardData (Local Store is the source of truth)', () => {
   it('records the screen the list painted', async () => {
     await seedStore(GUEST_IDENTITY, 'من المتجر');
 
-    render(<Harness seed={{ habits: [], logs: [], mode: 'local', user: null }} />);
+    render(
+      <Harness seed={{ habits: [], logs: [], mode: 'local', user: null, sessionUserId: null }} />
+    );
 
     await waitFor(() => expect(screen.getByTestId('habits').textContent).toBe('من المتجر'));
     await waitFor(() =>

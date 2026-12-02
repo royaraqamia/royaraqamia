@@ -45,6 +45,8 @@ interface DashboardShellProps {
   initialLogs: HabitLog[];
   initialMode: 'supabase' | 'local';
   initialUser: unknown;
+  /** A live session: the remembered namespace alone must not authorize sync. */
+  sessionUserId: string | null;
   autoOpenCreate?: boolean;
 }
 
@@ -53,6 +55,7 @@ export function DashboardShell({
   initialLogs,
   initialMode,
   initialUser,
+  sessionUserId,
   autoOpenCreate = false,
 }: DashboardShellProps) {
   const { user: sessionUser } = useSession();
@@ -109,6 +112,7 @@ export function DashboardShell({
     logs: initialLogs,
     mode: initialMode,
     user: initialUser,
+    sessionUserId,
   });
 
   useEffect(() => {
