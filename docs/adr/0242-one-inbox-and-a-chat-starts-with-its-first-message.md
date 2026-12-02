@@ -33,6 +33,10 @@ could reasonably want several separate conversations with it.
    is untouched and stays in its group. The cap is handled by the Chats tab's
    existing archive action, never by silently archiving a chat the member did
    not ask to put away.
+7. **The first message is text only.** There is no conversation to upload into
+   until it is sent, so the draft composer refuses attachments and says so;
+   the thread's composer takes over with the member's real quota immediately
+   after the first message.
 
 ## Why not the alternatives
 
