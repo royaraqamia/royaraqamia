@@ -19,6 +19,7 @@ package dev.patrickgold.florisboard.app.ext
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.Keep
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -63,6 +64,8 @@ import org.florisboard.lib.compose.stringRes
 import org.florisboard.lib.android.showLongToastSync
 import org.florisboard.lib.kotlin.resultOk
 
+/** Kept by name: type-safe navigation resolves this enum reflectively after R8. */
+@Keep
 enum class ExtensionImportScreenType(
     val id: String,
     @StringRes val titleResId: Int,

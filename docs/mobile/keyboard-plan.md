@@ -219,8 +219,12 @@ pushed or released.
 - The account row re-reads Android when the window regains focus or either input-method secure
   setting changes. Dismissing the IME picker is a dialog dismissal, which does not always resume the
   activity, and that was the missing refresh.
-- The engine settings screen's black screen is still an open defect: it needs one logcat capture
-  before its launch path is changed.
+- A device logcat on the RMX3195 pinned the engine settings black screen to R8: the minified APK
+  could not find `LanguagePackManagerScreenAction` by its original name, so the settings activity
+  died before Compose drew a frame. The five enums used as type-safe navigation arguments now carry
+  `@Keep`, and `scripts/__tests__/keyboard-settings-navigation.test.mjs` pins that. The signed release
+  APK's R8 mapping leaves all five class names intact, and the same activity now displays in 775 ms
+  on the RMX3195 with no fatal in logcat.
 
 ## Still open
 

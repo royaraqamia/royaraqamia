@@ -16,6 +16,7 @@
 
 package dev.patrickgold.florisboard.app.settings.localization
 
+import androidx.annotation.Keep
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -63,6 +64,8 @@ import org.florisboard.lib.compose.rippleClickable
 import org.florisboard.lib.compose.stringRes
 import org.florisboard.lib.android.showLongToastSync
 
+/** Kept by name: type-safe navigation resolves this enum reflectively after R8. */
+@Keep
 enum class LanguagePackManagerScreenAction(val id: String) {
     MANAGE("manage-installed-language-packs");
 }

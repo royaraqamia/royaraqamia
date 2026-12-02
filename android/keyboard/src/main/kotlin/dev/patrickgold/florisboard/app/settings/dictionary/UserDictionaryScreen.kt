@@ -17,6 +17,7 @@
 package dev.patrickgold.florisboard.app.settings.dictionary
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.Keep
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,8 @@ private val AllLanguagesLocale = FlorisLocale.from(language = "zz")
 private val UserDictionaryEntryToAdd = UserDictionaryEntry(id = 0, "", 255, null, null)
 private const val SystemUserDictionaryUiIntentAction = "android.settings.USER_DICTIONARY_SETTINGS"
 
+/** Kept by name: type-safe navigation resolves this enum reflectively after R8. */
+@Keep
 enum class UserDictionaryType(val id: String) {
     FLORIS("floris"),
     SYSTEM("system");
