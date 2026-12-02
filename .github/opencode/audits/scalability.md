@@ -18,10 +18,16 @@ current index, the nightly sweep will pass its 90-day window in N days" is.
 Use these sources and quote their output:
 
 - Supabase MCP `get_advisors`, `list_migrations`, and read-only `query` where exposed
-  (`SELECT ... FROM pg_stat_user_tables`, table counts with a `LIMIT`). Never write.
-- The origin's request rate, latency and memory are not exposed to this runner; issue
-  #1885 is the task that adds them. Say so in a finding rather than inferring an instance
-  size.
+  (`SELECT ... FROM pg_stat_user_tables`, table counts with a `LIMIT`). The bounded sample
+  series are the growth record, not a workflow summary: `public.origin_samples` holds one
+  hourly request-rate, p50/p95, 5xx and memory row per window for 90 days (ADR-0226,
+  ADR-0235), and `public.db_query_samples` holds nightly top-20 query shapes with their
+  reset/dealloc clocks. Read them with the same service-role MCP `query`, or quote
+  `npm run perf:cost` for a day A vs day B comparison. Never write.
+- The origin has no host shell, raw log or metrics endpoint on this runner: the deploy
+  key's forced `metrics` verb reads Caddy's access log on the box and the aggregates land
+  in `origin_samples`. The measurement #1885 asked for is that row, so a growth claim needs
+  the series plus a table count, not an inferred instance size.
 - `graphify path "A" "B"` to trace a request from route to query. A per-request fan-out
   claim must list the callers you found, not just the loop you read.
 
