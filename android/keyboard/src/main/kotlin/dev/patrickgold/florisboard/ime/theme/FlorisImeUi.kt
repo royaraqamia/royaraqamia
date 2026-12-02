@@ -391,5 +391,6 @@ enum class FlorisImeUi(val elementName: String, val resId: Int?) {
         const val Code = "code"
         const val Mode = "mode"
         const val ShiftState = "shiftstate"
+        const val TashkeelRow = "tashkeelrow"
     }
 }

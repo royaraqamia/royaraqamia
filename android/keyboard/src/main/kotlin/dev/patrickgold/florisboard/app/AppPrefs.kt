@@ -473,10 +473,6 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
 
     val keyboard = Keyboard()
     inner class Keyboard {
-        val numberRow = boolean(
-            key = "keyboard__number_row",
-            default = false,
-        )
         val hintedNumberRowEnabled = boolean(
             key = "keyboard__hinted_number_row_enabled",
             default = true,

@@ -103,11 +103,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private var lastToastReference = WeakReference<Toast>(null)
 
     /**
-     * Whether the number row shows the Arabic tashkeel instead of digits
-     * (ADR-0219). Runtime state, not a preference: it is a typing mode for one
-     * word, and it resets when the subtype changes.
+     * The tashkeel row lives in [activeState], not in a manager field: the
+     * evaluators published to the view are immutable snapshots, so a mode the
+     * key must draw has to travel in the state those snapshots capture.
      */
-    private var tashkeelRowVisible = false
 
     private val activeEvaluatorGuard = Mutex(locked = false)
     private var activeEvaluatorVersion = AtomicInteger(0)
@@ -138,11 +137,6 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     keyboardCache.clear()
                 }
             }
-            prefs.keyboard.numberRow.asFlow().collectLatestIn(scope) {
-                updateActiveEvaluators {
-                    keyboardCache.clear(KeyboardMode.CHARACTERS)
-                }
-            }
             prefs.keyboard.hintedNumberRowEnabled.asFlow().collectLatestIn(scope) {
                 updateActiveEvaluators()
             }
@@ -162,7 +156,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 updateActiveEvaluators()
             }
             subtypeManager.activeSubtypeFlow.collectLatestIn(scope) {
-                tashkeelRowVisible = false
+                activeState.isTashkeelRowVisible = false
                 reevaluateInputShiftState()
                 updateActiveEvaluators()
                 editorInstance.refreshComposing()
@@ -199,7 +193,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 layoutManager.computeKeyboardAsync(
                     keyboardMode = mode,
                     subtype = subtype,
-                    numericRowOverride = if (mode == KeyboardMode.CHARACTERS && tashkeelRowVisible) {
+                    numericRowOverride = if (mode == KeyboardMode.CHARACTERS && state.isTashkeelRowVisible) {
                         extCoreLayout("arabic_tashkeel")
                     } else {
                         null
@@ -230,11 +224,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      *
      * No extra row is added and no letter moves: the one row above the letters
      * changes, so a vocalized word is typed without the keyboard shifting under
-     * the thumb. The marks themselves are on the layout asset, one tap each.
+     * the thumb. The row is always present on the character layout, so this key
+     * works without a number-row preference to gate it.
      */
     private fun toggleTashkeelRow() {
-        if (!prefs.keyboard.numberRow.get()) return
-        tashkeelRowVisible = !tashkeelRowVisible
+        activeState.isTashkeelRowVisible = !activeState.isTashkeelRowVisible
         keyboardCache.clear(KeyboardMode.CHARACTERS)
         updateActiveEvaluators()
     }

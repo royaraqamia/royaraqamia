@@ -100,6 +100,14 @@ val FlorisImeThemeBaseStyle = SnyggStylesheet.v2 {
     ) {
         foreground = rgbaColor(255, 152, 0)
     }
+    // The tashkeel key shows which row is under it, not only what it can do.
+    FlorisImeUi.Key.elementName(
+        FlorisImeUi.Attr.Code to listOf(KeyCode.TOGGLE_TASHKEEL_ROW),
+        FlorisImeUi.Attr.TashkeelRow to listOf("true"),
+    ) {
+        background = `var`("--primary")
+        foreground = `var`("--on-primary")
+    }
     FlorisImeUi.KeyHint.elementName {
         background = rgbaColor(0, 0, 0, 0f)
         foreground = `var`("--on-surface-variant")

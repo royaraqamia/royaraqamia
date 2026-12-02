@@ -336,15 +336,13 @@ class LayoutManager(context: Context) {
 
         when (keyboardMode) {
             KeyboardMode.CHARACTERS -> {
-                if (prefs.keyboard.numberRow.get()) {
-                    // The Arabic layout's tashkeel key swaps this one row for the
-                    // marks, so the letters never move and no extra row is added
-                    // (ADR-0219).
-                    extension = LTN(
-                        LayoutType.NUMERIC_ROW,
-                        numericRowOverride ?: subtype.layoutMap.numericRow,
-                    )
-                }
+                // The row above the letters is always drawn: it carries digits
+                // for both languages, and the Arabic tashkeel key swaps this one
+                // row for the marks without moving a letter (ADR-0219).
+                extension = LTN(
+                    LayoutType.NUMERIC_ROW,
+                    numericRowOverride ?: subtype.layoutMap.numericRow,
+                )
                 main = LTN(LayoutType.CHARACTERS, subtype.layoutMap.characters)
                 modifier = LTN(LayoutType.CHARACTERS_MOD, extCoreLayout("default"))
             }

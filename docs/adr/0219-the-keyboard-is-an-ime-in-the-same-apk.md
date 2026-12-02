@@ -13,6 +13,11 @@ Amended 2026-12-01: the IME and its settings moved to their own process
 commit path rather than the one wrapper that had it, the Arabic layout gained a tashkeel row with the
 full mark pack, and decision 4 no longer claims a suggestion engine the fork does not have.
 
+Amended 2026-12-02: the row above the letters is always present on the character layouts, so the
+tashkeel key works for every install; its mode is keyboard state, drawn with a mark glyph and a
+spoken state. The account row re-reads the chosen IME when the window regains focus or a secure
+input-method setting changes, not only on activity resume.
+
 ## Context
 
 The request is a toggle on the account page that lets our own keyboard type into every app on the

@@ -207,6 +207,21 @@ pushed or released.
   `:ime` declaration and the rule that the app process reaches only the host class and the credential
   store.
 
+### 2026-12-02 — the tashkeel key works on every install
+
+- The row above the letters is no longer a preference: every member, new or existing, gets digits on
+  the Arabic and English character layouts. The tashkeel key therefore has a row to swap and no
+  longer checks a setting that defaulted to off, which is why the key did nothing on a normal
+  install.
+- The key draws one combining-mark glyph instead of the word «تشكيل» and carries an Arabic spoken
+  state; the active row is also drawn in the theme's primary colour. The mode lives in
+  `KeyboardState`, so the immutable evaluators the view holds can see it.
+- The account row re-reads Android when the window regains focus or either input-method secure
+  setting changes. Dismissing the IME picker is a dialog dismissal, which does not always resume the
+  activity, and that was the missing refresh.
+- The engine settings screen's black screen is still an open defect: it needs one logcat capture
+  before its launch path is changed.
+
 ## Still open
 
 These need a device, a release cut or an owner decision; none was assumed.
