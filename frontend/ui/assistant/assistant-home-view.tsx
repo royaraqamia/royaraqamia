@@ -1,71 +1,31 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowUpLeft,
-  Brain,
-  Camera,
-  ChevronDown,
-  Cpu,
-  Loader2,
-  Pencil,
-  RotateCcw,
-  Search,
-  X,
-} from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowUpLeft, Brain, Camera, Cpu, Pencil, RotateCcw, Search, X } from 'lucide-react';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
-import {
-  archiveChat,
-  getArchivedChatThreads,
-  getChatThreads,
-  getTeamSpecialists,
-  startAssistantChat,
-  startSpecialistThread,
-  unarchiveChat,
-} from '@/frontend/api/chats';
+import { getTeamSpecialists } from '@/frontend/api/chats';
 import { writeAssistantSnapshot } from '@/frontend/api/chats/assistant-cache';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
-import { cn } from '@/frontend/shared/cn';
-import { Button } from '@/frontend/ui/primitives/button';
-import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
-import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
-import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
-import { CHATS_LIST_COPY } from '@/frontend/ui/chats/chats-panel-copy';
+import { SearchField } from '@/frontend/ui/shared/search-field';
+import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
+import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import {
   ASSISTANT_KEY_DEFAULT,
   type AssistantIdentity,
 } from '@/shared/contracts/assistant-identity';
-import type { ChatConversationSummary } from '@/shared/contracts/chat';
 import type { TeamDivision, TeamSpecialist } from '@/shared/contracts/team';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 import { SpecialistCard } from './specialist-card';
 
-/**
- * The hub's first screen is the roster and the member's threads. The two lower
- * panels and the identity editor are separate chunks: the panels arrive after
- * hydration, and the dialog loads on the tap that opens it (#2117). None of
- * them belongs in the document's own script list.
- */
-const AssistantGrantsView = dynamic(
-  () => import('@/frontend/ui/assistant/grants-view').then((mod) => mod.AssistantGrantsView),
-  { ssr: false }
-);
-
-const AssistantAuditView = dynamic(
-  () => import('@/frontend/ui/assistant/audit-view').then((mod) => mod.AssistantAuditView),
-  { ssr: false }
-);
-
-const SpecialistIdentityDialog = dynamic(
+const AssistantIdentityDialog = dynamic(
   () =>
     import('@/frontend/ui/chats/specialist-identity-dialog').then(
       (mod) => mod.SpecialistIdentityDialog
@@ -73,31 +33,23 @@ const SpecialistIdentityDialog = dynamic(
   { ssr: false }
 );
 
-/**
- * `/assistant` is «الفريق», the fleet's door (ADR-0234, #2012).
- *
- * The page reads the code catalogue through `GET /api/chats/specialists` (never
- * the module), the member's live threads through the list's own read, and the
- * archived ones through the same read with the archive filter. A card starts a
- * thread whose surface is `/chats/[id]`; the general assistant is a card too and
- * its pen opens the one identity dialog the chat header draws. Grants and the
- * two existing rows stay below the roster, so nothing the page did before is
- * lost.
- *
- * Every state is drawn: first run, loading, a read failure with retry, a search
- * with no result, a specialist whose required app is missing, an archived empty
- * state, and the cap with its exit. The page itself is a data-free document —
- * the reads and the guard run on the client, as the rest of the account area
- * does (#448).
- */
-
-/** The most live agent threads the hub follows before it stops paging. */
-const LIVE_PAGE_LIMIT = 5;
+const AssistantAvatarDialog = dynamic(
+  () =>
+    import('@/frontend/ui/chats/assistant-avatar-dialog').then((mod) => mod.AssistantAvatarDialog),
+  { ssr: false }
+);
 
 /**
- * The card that opened a thread, remembered across the navigation so the back
- * button lands focus where the member left it (team spec surface 1).
+ * `/assistant` is «الفريق», the roster's door (ADR-0234, #2012).
+ *
+ * The hub hires a specialist or opens a draft with the general assistant; it
+ * does not list conversations. Every conversation lives in the Chats tab, which
+ * is the one inbox for direct, group and agent threads. Name, voice, tone and
+ * note are edited from a card; the face has its own dialog, drawn from the same
+ * component as the account's face.
  */
+
+/** The card that opened a draft, remembered across the navigation. */
 const FOCUS_KEY = 'royaraqamia:team:focus';
 
 function rememberFocus(key: string): void {
@@ -125,54 +77,6 @@ function divisionLabel(division: TeamDivision): string {
   return COPY.divisionLabels[division] ?? division;
 }
 
-/** The label a thread row draws: the member's name, or the catalogue's name. */
-function threadLabel(
-  thread: ChatConversationSummary,
-  assistantName: string,
-  specialists: readonly TeamSpecialist[]
-): string {
-  if (!thread.specialistKey) return assistantName;
-  const entry = specialists.find((specialist) => specialist.key === thread.specialistKey);
-  return entry?.nameAr ?? thread.title;
-}
-
-function markVariantOf(
-  thread: ChatConversationSummary,
-  specialists: readonly TeamSpecialist[]
-): number {
-  return (
-    specialists.find((specialist) => specialist.key === thread.specialistKey)?.markVariant ?? 1
-  );
-}
-
-function previewOf(thread: ChatConversationSummary, label: string): string {
-  const line = thread.lastMessage;
-  if (!line) return CHATS_LIST_COPY.noMessages;
-  if (line.hasAttachments && !line.body) return CHATS_LIST_COPY.attachmentOnly;
-  const who =
-    line.senderKind === 'agent' ? CHATS_LIST_COPY.agentPrefix.replace('{name}', label) : '';
-  return `${who}${line.body ?? ''}`.trim();
-}
-
-function phaseOf(thread: ChatConversationSummary): string | null {
-  if (thread.turnPhase === 'running') return CHATS_LIST_COPY.runningReply;
-  if (thread.turnPhase === 'waiting') return CHATS_LIST_COPY.waitingReply;
-  return null;
-}
-
-/** One bounded walk of the list's cursor; the cap bounds how far it can go. */
-async function readAgentThreads(): Promise<ChatConversationSummary[]> {
-  const threads: ChatConversationSummary[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < LIVE_PAGE_LIMIT; page += 1) {
-    const result = await getChatThreads(cursor);
-    threads.push(...result.threads.filter((thread) => thread.kind === 'agent'));
-    cursor = result.nextCursor;
-    if (!cursor) break;
-  }
-  return threads;
-}
-
 export function AssistantHomeView() {
   const router = useRouter();
   const { user, isLoading: isSessionLoading, refreshAssistantIdentity } = useSession();
@@ -180,33 +84,23 @@ export function AssistantHomeView() {
 
   const [identity, setIdentity] = useState<AssistantIdentity | null>(null);
   const [directory, setDirectory] = useState<TeamSpecialist[]>([]);
-  const [liveLimit, setLiveLimit] = useState(20);
-  const [live, setLive] = useState<ChatConversationSummary[]>([]);
-  const [archived, setArchived] = useState<ChatConversationSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
   const [query, setQuery] = useState('');
-  const [startingKey, setStartingKey] = useState<string | null>(null);
-  const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [archivingId, setArchivingId] = useState<string | null>(null);
-  const [archivedOpen, setArchivedOpen] = useState(false);
-  const [identityOpen, setIdentityOpen] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  const [identityKey, setIdentityKey] = useState<string | null>(null);
+  const [avatarKey, setAvatarKey] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
 
   const lastTrigger = useRef<HTMLButtonElement | null>(null);
-  const seenPhase = useRef(new Map<string, ChatConversationSummary['turnPhase']>());
 
   const load = useCallback(async () => {
     setLoadFailed(false);
     setIsLoading(true);
     try {
-      const [identityResult, team, liveThreads, archivedThreads] = await Promise.all([
+      const [identityResult, team] = await Promise.all([
         getAssistantIdentity(),
         getTeamSpecialists(),
-        readAgentThreads(),
-        getArchivedChatThreads(),
       ]);
       if (!identityResult.success || !identityResult.identity) {
         setLoadFailed(true);
@@ -214,9 +108,6 @@ export function AssistantHomeView() {
       }
       setIdentity(identityResult.identity);
       setDirectory(team.specialists);
-      setLiveLimit(team.liveLimit);
-      setLive(liveThreads);
-      setArchived(archivedThreads.filter((thread) => thread.kind === 'agent'));
     } catch {
       setLoadFailed(true);
     } finally {
@@ -233,8 +124,7 @@ export function AssistantHomeView() {
     setImageFailed(false);
   }, [identity?.avatarUrl]);
 
-  // Returning from a thread puts focus back on the card that opened it, or on
-  // the general card's button; the key is cleared either way.
+  // Returning from a draft puts focus back on the card that opened it.
   useEffect(() => {
     if (isLoading || !identity) return;
     let key: string | null;
@@ -248,22 +138,10 @@ export function AssistantHomeView() {
     document.querySelector<HTMLElement>(`[data-specialist-key="${key}"]`)?.focus();
   }, [isLoading, identity]);
 
-  // The running/waiting badge is spoken once per turn, not on every poll: the
-  // phase is compared with what this page last saw for that thread.
-  useEffect(() => {
-    const said: string[] = [];
-    for (const thread of live) {
-      const previous = seenPhase.current.get(thread.id) ?? null;
-      const next = thread.turnPhase ?? null;
-      if (next !== previous && next) {
-        said.push(`${threadLabel(thread, identity?.name ?? '', directory)}: ${phaseOf(thread)}`);
-      }
-      seenPhase.current.set(thread.id, next);
-    }
-    if (said.length > 0) setAnnouncement(said.join('، '));
-  }, [live, identity?.name, directory]);
-
-  const normalizedQuery = normalizeArabic(query.trim());
+  // The roster is already in memory: defer the filter so typing never waits on
+  // a card tree re-render (the field stays responsive on a slow phone).
+  const deferredQuery = useDeferredValue(query.trim());
+  const normalizedQuery = normalizeArabic(deferredQuery);
   const filtered = useMemo(
     () =>
       directory.filter(
@@ -286,99 +164,26 @@ export function AssistantHomeView() {
     return [...byDivision.entries()];
   }, [filtered]);
 
-  const specialistLive = live.filter((thread) => thread.specialistKey);
-  const capReached = liveLimit > 0 && specialistLive.length >= liveLimit;
-  const oldestLive = specialistLive[specialistLive.length - 1] ?? null;
-  const firstRun = live.length === 0 && archived.length === 0;
-
-  const openGeneral = async (trigger?: HTMLButtonElement) => {
-    if (startingKey) return;
+  const openDraft = (key: string, trigger?: HTMLButtonElement) => {
     lastTrigger.current = trigger ?? null;
-    setStartingKey(ASSISTANT_KEY_DEFAULT);
-    try {
-      const result = await startAssistantChat();
-      if (result.success && result.conversationId) {
-        rememberFocus(ASSISTANT_KEY_DEFAULT);
-        router.push(`/chats/${result.conversationId}`);
-        return;
-      }
-      toast.error(result.error ?? COPY.newThreadFailed);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : COPY.newThreadFailed);
-      lastTrigger.current?.focus();
-    } finally {
-      setStartingKey(null);
-    }
+    rememberFocus(key);
+    const queryString =
+      key === ASSISTANT_KEY_DEFAULT ? '' : `?specialist=${encodeURIComponent(key)}`;
+    router.push(`/chats/new${queryString}`);
   };
 
-  const startSpecialist = async (entry: TeamSpecialist, trigger: HTMLButtonElement) => {
-    if (startingKey) return;
-    lastTrigger.current = trigger;
-    setStartingKey(entry.key);
-    try {
-      const result = await startSpecialistThread(entry.key);
-      if (result.success && result.conversationId) {
-        rememberFocus(entry.key);
-        router.push(`/chats/${result.conversationId}`);
-        return;
-      }
-      toast.error(result.error ?? COPY.newThreadFailed);
-      trigger.focus();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : COPY.newThreadFailed);
-      trigger.focus();
-    } finally {
-      setStartingKey(null);
-    }
-  };
+  const editIdentity = (key: string) => setIdentityKey(key);
+  const editAvatar = (key: string) => setAvatarKey(key);
 
-  const restore = async (thread: ChatConversationSummary) => {
-    if (restoringId) return;
-    setRestoringId(thread.id);
-    try {
-      const result = await unarchiveChat(thread.id);
-      if (!result.success) {
-        toast.error(result.error ?? COPY.restoreFailed);
-        return;
-      }
-      setArchived((rows) => rows.filter((row) => row.id !== thread.id));
-      setLive((rows) => [{ ...thread, archivedAt: null }, ...rows]);
-      toast.success(COPY.restored);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : COPY.restoreFailed);
-    } finally {
-      setRestoringId(null);
-    }
-  };
-
-  /**
-   * The cap's exit (#2012): archive the oldest live specialist thread, which
-   * hides it from the Chats tab and frees a slot. It is the same archive route
-   * the thread menu calls — never a delete (ADR-0113 decision 5).
-   */
-  const archiveOldest = async () => {
-    if (!oldestLive || archivingId) return;
-    setArchivingId(oldestLive.id);
-    try {
-      const result = await archiveChat(oldestLive.id);
-      if (!result.success) {
-        toast.error(result.error ?? COPY.archiveFailed);
-        return;
-      }
-      setLive((rows) => rows.filter((row) => row.id !== oldestLive.id));
-      setArchived((rows) => [{ ...oldestLive, archivedAt: new Date().toISOString() }, ...rows]);
-      toast.success(COPY.archivedToast);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : COPY.archiveFailed);
-    } finally {
-      setArchivingId(null);
-    }
-  };
-
-  const onIdentitySaved = (next: AssistantIdentity) => {
+  const onIdentitySaved = (next: AssistantIdentity, key: string) => {
+    if (key !== ASSISTANT_KEY_DEFAULT) return;
     setIdentity(next);
     writeAssistantSnapshot(localIdentity, { name: next.name });
     void refreshAssistantIdentity();
+  };
+
+  const onAvatarSaved = (avatarUrl: string | null) => {
+    setIdentity((current) => (current ? { ...current, avatarUrl } : current));
   };
 
   if (isSessionLoading) {
@@ -422,150 +227,47 @@ export function AssistantHomeView() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-1.5">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          {COPY.pageTitle}
-        </h1>
-        <p className="text-sm text-muted-foreground">{COPY.pageLead}</p>
+      <header
+        data-visual="assistant-title"
+        className="flex flex-col items-center text-center mb-8 sm:mb-10 lg:mb-12"
+      >
+        <SectionTitle as="h1">
+          <SectionTitleHighlight>{COPY.pageTitle}</SectionTitleHighlight>
+        </SectionTitle>
       </header>
 
       <div className="relative">
         <Search
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 start-3.5 my-auto size-4 text-muted-foreground"
+          className="pointer-events-none absolute inset-s-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/40"
         />
-        <input
-          type="search"
+        <SearchField
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           aria-label={COPY.searchLabel}
           placeholder={COPY.searchPlaceholder}
-          autoComplete="off"
-          className="w-full rounded-2xl border border-border/60 bg-card/60 py-3 pe-11 ps-10 text-sm text-foreground placeholder:text-muted-foreground/70 focus-visible:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          dir={query ? 'auto' : 'rtl'}
         />
         {query !== '' && (
           <button
             type="button"
             onClick={() => setQuery('')}
             aria-label={COPY.searchClear}
-            className="absolute inset-y-0 end-2.5 my-auto inline-flex size-8 items-center justify-center rounded-xl text-muted-foreground transition-safe hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            className="absolute inset-e-3 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-muted-foreground/20 text-muted-foreground transition-colors hover:bg-muted-foreground/30"
           >
-            <X aria-hidden="true" className="size-4" />
+            <X className="size-3" aria-hidden="true" />
           </button>
         )}
       </div>
 
-      {firstRun && (
-        <section className="rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3.5">
-          <h2 className="text-sm font-bold text-foreground">{COPY.firstRunTitle}</h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            {COPY.firstRunBody}
-          </p>
-        </section>
-      )}
-
       <GeneralCard
         identity={identity}
         showAvatar={showAvatar}
-        starting={startingKey === ASSISTANT_KEY_DEFAULT}
-        onEdit={() => setIdentityOpen(true)}
-        onOpen={() => void openGeneral()}
+        onEditIdentity={() => editIdentity(ASSISTANT_KEY_DEFAULT)}
+        onEditAvatar={() => editAvatar(ASSISTANT_KEY_DEFAULT)}
+        onOpen={() => openDraft(ASSISTANT_KEY_DEFAULT)}
         onImageError={() => setImageFailed(true)}
       />
-
-      {(live.length > 0 || !firstRun) && (
-        <section id="live" aria-labelledby="hub-live-title" className="space-y-2.5">
-          <h2 id="hub-live-title" className="text-sm font-bold text-foreground">
-            {COPY.liveTitle}
-          </h2>
-          {capReached && (
-            <div
-              id="hub-cap"
-              className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:text-amber-300"
-            >
-              <p className="min-w-0 flex-1">
-                {COPY.capReached.replace('{count}', String(liveLimit))}
-              </p>
-              {oldestLive && (
-                <button
-                  type="button"
-                  onClick={() => void archiveOldest()}
-                  disabled={archivingId !== null}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-background/60 px-2.5 py-1 font-bold text-amber-900 transition-safe hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/30 disabled:opacity-60 dark:text-amber-200"
-                >
-                  {archivingId === oldestLive.id && (
-                    <Loader2 aria-hidden="true" className="size-3 animate-spin" />
-                  )}
-                  {COPY.archiveOldest}
-                </button>
-              )}
-            </div>
-          )}
-          {live.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-border/60 px-4 py-3 text-xs text-muted-foreground">
-              {COPY.liveEmpty}
-            </p>
-          ) : (
-            <ul className="space-y-1.5">
-              {live.map((thread) => (
-                <LiveThreadRow
-                  key={thread.id}
-                  thread={thread}
-                  label={threadLabel(thread, identity.name, directory)}
-                  markVariant={markVariantOf(thread, directory)}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {!firstRun && (
-        <section aria-labelledby="hub-archived-title">
-          <details
-            open={archivedOpen}
-            onToggle={(event) => setArchivedOpen(event.currentTarget.open)}
-            className="group rounded-2xl border border-border/50 bg-card/40"
-          >
-            <summary
-              id="hub-archived-title"
-              className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-            >
-              <span className="flex items-center gap-2">
-                <ChevronDown
-                  aria-hidden="true"
-                  className={cn(
-                    'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
-                    archivedOpen && 'rotate-180'
-                  )}
-                />
-                {COPY.archivedTitle}
-              </span>
-              <span className="text-xs font-medium text-muted-foreground">
-                {COPY.archivedCount.replace('{count}', String(archived.length))}
-              </span>
-            </summary>
-            <div className="border-t border-border/50 p-2">
-              {archived.length === 0 ? (
-                <p className="px-2 py-2 text-xs text-muted-foreground">{COPY.archivedEmpty}</p>
-              ) : (
-                <ul className="space-y-1">
-                  {archived.map((thread) => (
-                    <ArchivedThreadRow
-                      key={thread.id}
-                      thread={thread}
-                      label={threadLabel(thread, identity.name, directory)}
-                      markVariant={markVariantOf(thread, directory)}
-                      restoring={restoringId === thread.id}
-                      onRestore={() => void restore(thread)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
-          </details>
-        </section>
-      )}
 
       <section aria-labelledby="hub-roster-title" className="space-y-3">
         <h2 id="hub-roster-title" className="text-sm font-bold text-foreground">
@@ -591,10 +293,10 @@ export function AssistantHomeView() {
                   <SpecialistCard
                     key={entry.key}
                     entry={entry}
-                    starting={startingKey === entry.key}
-                    capReached={capReached}
-                    capId="hub-cap"
-                    onStart={(target, trigger) => void startSpecialist(target, trigger)}
+                    onStart={(target, trigger) => openDraft(target.key, trigger)}
+                    onEditIdentity={() => editIdentity(entry.key)}
+                    onEditAvatar={() => editAvatar(entry.key)}
+                    editing={identityKey === entry.key || avatarKey === entry.key}
                   />
                 ))}
               </ul>
@@ -602,10 +304,6 @@ export function AssistantHomeView() {
           ))
         )}
       </section>
-
-      <AssistantGrantsView />
-
-      <AssistantAuditView />
 
       <nav aria-label={COPY.sectionsAria} className="flex flex-col gap-2.5">
         <HomeRow
@@ -617,21 +315,29 @@ export function AssistantHomeView() {
         <HomeRow href="/coding" icon={Cpu} title={COPY.codingTitle} body={COPY.codingBody} />
       </nav>
 
-      {identityOpen && (
-        <SpecialistIdentityDialog
+      {identityKey && (
+        <AssistantIdentityDialog
           open
           onOpenChange={(next) => {
-            if (!next) setIdentityOpen(false);
+            if (!next) setIdentityKey(null);
           }}
-          assistantKey={ASSISTANT_KEY_DEFAULT}
+          assistantKey={identityKey}
           displayName={identity.name}
-          onSaved={onIdentitySaved}
+          onSaved={(next) => onIdentitySaved(next, identityKey)}
         />
       )}
 
-      <p aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
+      {avatarKey && (
+        <AssistantAvatarDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setAvatarKey(null);
+          }}
+          assistantKey={avatarKey}
+          displayName={identity.name}
+          onSaved={onAvatarSaved}
+        />
+      )}
     </div>
   );
 }
@@ -639,15 +345,15 @@ export function AssistantHomeView() {
 function GeneralCard({
   identity,
   showAvatar,
-  starting,
-  onEdit,
+  onEditIdentity,
+  onEditAvatar,
   onOpen,
   onImageError,
 }: {
   identity: AssistantIdentity;
   showAvatar: boolean;
-  starting: boolean;
-  onEdit: () => void;
+  onEditIdentity: () => void;
+  onEditAvatar: () => void;
   onOpen: () => void;
   onImageError: () => void;
 }) {
@@ -659,7 +365,7 @@ function GeneralCard({
       <button
         type="button"
         data-visual="assistant-avatar"
-        onClick={onEdit}
+        onClick={onEditAvatar}
         aria-label={COPY.faceLabel.replace('{name}', identity.name)}
         className="group relative size-20 shrink-0 rounded-full transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
@@ -693,123 +399,25 @@ function GeneralCard({
           </h2>
           <button
             type="button"
-            onClick={onEdit}
+            onClick={onEditIdentity}
             aria-label={`${COPY.generalEdit}: ${identity.name}`}
             className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
             <Pencil className="size-3.5" aria-hidden="true" />
           </button>
         </div>
-        <p className="text-xs text-muted-foreground">{COPY.generalBody}</p>
       </div>
 
       <button
         type="button"
         data-specialist-key={ASSISTANT_KEY_DEFAULT}
         onClick={onOpen}
-        disabled={starting}
-        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary transition-safe hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-70"
+        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary transition-safe hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
       >
-        {starting ? (
-          <>
-            <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-            {COPY.loading}
-          </>
-        ) : (
-          <>
-            <ArrowUpLeft aria-hidden="true" className="size-3.5" />
-            {COPY.openThread}
-          </>
-        )}
+        <ArrowUpLeft aria-hidden="true" className="size-3.5" />
+        {COPY.newThread}
       </button>
     </section>
-  );
-}
-
-function LiveThreadRow({
-  thread,
-  label,
-  markVariant,
-}: {
-  thread: ChatConversationSummary;
-  label: string;
-  markVariant: number;
-}) {
-  const phase = phaseOf(thread);
-  return (
-    <li>
-      <Link
-        href={`/chats/${thread.id}`}
-        className="flex items-center gap-3 rounded-2xl border border-border/50 bg-card/60 px-3.5 py-2.5 transition-safe duration-150 ease-out hover:border-primary/30 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-      >
-        {thread.specialistKey ? (
-          <SpecialistMark variant={markVariant} name={label} />
-        ) : (
-          <AssistantMark className="size-9" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-bold text-foreground">{label}</span>
-          <span
-            className={cn(
-              'mt-0.5 block truncate text-xs',
-              phase ? 'font-medium text-primary' : 'text-muted-foreground/80'
-            )}
-          >
-            {phase ?? previewOf(thread, label)}
-          </span>
-        </span>
-        {thread.unreadCount > 0 && (
-          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-selected px-1.5 text-[10px] font-bold leading-none text-selected-foreground">
-            {thread.unreadCount > 99 ? CHATS_LIST_COPY.unreadOverflow : thread.unreadCount}
-          </span>
-        )}
-      </Link>
-    </li>
-  );
-}
-
-function ArchivedThreadRow({
-  thread,
-  label,
-  markVariant,
-  restoring,
-  onRestore,
-}: {
-  thread: ChatConversationSummary;
-  label: string;
-  markVariant: number;
-  restoring: boolean;
-  onRestore: () => void;
-}) {
-  return (
-    <li className="flex items-center gap-2 rounded-xl border border-border/40 bg-background/60 px-2.5 py-1.5">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        {thread.specialistKey ? (
-          <SpecialistMark variant={markVariant} name={label} className="size-8" />
-        ) : (
-          <AssistantMark className="size-8" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-bold text-foreground">{label}</span>
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground/80">
-            {previewOf(thread, label)}
-          </span>
-        </span>
-      </div>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={onRestore}
-        disabled={restoring}
-        className="h-8 shrink-0 rounded-lg px-2.5 text-xs font-bold text-primary hover:bg-primary/10"
-      >
-        {restoring ? (
-          <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-        ) : (
-          COPY.restoreThread
-        )}
-      </Button>
-    </li>
   );
 }
 
@@ -827,31 +435,28 @@ function HomeRow({
   return (
     <Link
       href={href}
-      className={cn(
-        'group flex items-start gap-3 rounded-2xl border border-border/50 bg-card/60 px-4 py-3.5',
-        'text-start transition-safe duration-150 ease-out hover:border-primary/30 hover:bg-primary/10',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30'
-      )}
+      className="flex items-center gap-3 rounded-2xl border border-border/50 bg-card/60 px-4 py-3.5 transition-safe duration-150 ease-out hover:border-primary/30 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
     >
-      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-      <span className="min-w-0 space-y-1">
-        <span className="block truncate text-sm font-bold text-foreground sm:text-base">
-          {title}
-        </span>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+        <Icon aria-hidden="true" className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1 space-y-0.5">
+        <span className="block text-sm font-bold text-foreground">{title}</span>
         <span className="block text-xs text-muted-foreground">{body}</span>
       </span>
+      <ArrowUpLeft aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </Link>
   );
 }
 
 function HomeSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label={COPY.loading}>
-      <div className="h-16 rounded-2xl border border-border/40 bg-muted/40 animate-pulse" />
-      <div className="h-28 rounded-2xl border border-border/40 bg-muted/40 animate-pulse" />
-      <div className="h-36 rounded-2xl border border-border/40 bg-muted/40 animate-pulse" />
-      <div className="h-16 rounded-2xl border border-border/40 bg-muted/40 animate-pulse" />
-      <div className="h-16 rounded-2xl border border-border/40 bg-muted/40 animate-pulse" />
+    <div className="space-y-4" aria-busy="true">
+      <div className="mx-auto h-10 w-40 animate-pulse rounded-xl bg-muted/60" />
+      <div className="h-11 w-full animate-pulse rounded-xl bg-muted/60" />
+      <div className="h-28 w-full animate-pulse rounded-2xl bg-muted/60" />
+      <div className="h-20 w-full animate-pulse rounded-2xl bg-muted/60" />
+      <span className="sr-only">{COPY.loading}</span>
     </div>
   );
 }

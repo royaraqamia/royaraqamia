@@ -18,7 +18,6 @@ export const ASSISTANT_HOME_COPY = {
   /** The tab title and the page's `h1` (ADR-0229's amendment). */
   metaTitle: 'الفريق',
   pageTitle: 'الفريق',
-  pageLead: 'اختر مختصاً، أو تابع محادثة قائمة.',
   openPage: 'افتح صفحة الفريق',
   guestTitle: 'بياناتك بعد تسجيل الدُّخول',
   guestBody: 'سجِّل الدُّخول لتغيّر الاسم والصُّورة، وتراجع ما يجري دون سؤالك.',
@@ -41,15 +40,15 @@ export const ASSISTANT_HOME_COPY = {
   advisesBadge: 'مشورة',
   newThread: 'محادثة جديدة',
   newThreadFailed: 'تعذّر بدء المحادثة.',
+  /** The first message mints the thread; files join it once it exists. */
+  draftAttachmentsNote: 'أرسل رسالتك أولاً، ثم أضف المرفقات داخل المحادثة.',
   /** `requireApp` lives in `shared/contracts/team.ts`: the refusal uses it too (#2016). */
   connectApp: 'ربط التطبيق',
 
   /** The general assistant is a card, first in the roster. */
   generalRole: 'المساعد العام',
-  generalBody: 'كل الأدوات، وكل ما يخصّك.',
   generalEdit: 'تعديل',
   faceLabel: 'صورة {name} — تعديل',
-  openThread: 'فتح المحادثة',
 
   /** The member's live and archived threads. */
   liveTitle: 'محادثاتك',

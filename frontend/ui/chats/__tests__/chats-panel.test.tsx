@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 import type { ChatAgentPhase, ChatConversationSummary, ChatPeer } from '@/shared/contracts/chat';
 
@@ -259,7 +259,7 @@ describe('ChatsPanel', () => {
 
     render(<ChatsPanel />);
 
-    const row = screen.getByText('طبيب أسنان').closest('a');
+    const row = screen.getAllByText('طبيب أسنان').at(-1)?.closest('a');
     expect(row).toHaveAttribute('href', '/chats/s-1');
     // The general assistant is still offered: the member has no general thread.
     expect(await screen.findByRole('button', { name: /نور/ })).toBeInTheDocument();
@@ -280,12 +280,12 @@ describe('ChatsPanel', () => {
     expect(screen.getByText(/في الانتظار/)).toBeInTheDocument();
   });
 
-  it('offers the assistant row to every plan, free included', async () => {
+  it('opens a draft from the assistant row instead of creating a chat on open', async () => {
     render(<ChatsPanel />);
 
     fireEvent.click(await screen.findByRole('button', { name: /نور/ }));
 
-    await waitFor(() => expect(api.startAssistantChat).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/chats/a-1'));
+    expect(navigation.push).toHaveBeenCalledWith('/chats/new');
+    expect(api.startAssistantChat).not.toHaveBeenCalled();
   });
 });

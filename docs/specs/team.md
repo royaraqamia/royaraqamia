@@ -18,6 +18,14 @@ Proposed (2026-11-29): the three ADRs, five amendments and this spec. No UI code
 lands until the owner accepts the records. The work then follows the order at the
 end of this file.
 
+**Current shape (ADR-0242).** The wireframe and state table below are the
+original plan and are kept as history. The hub now draws only the roster: no
+chat list, no archive, no page lead and no general-card body. All conversations
+live in the Chats tab, grouped by specialist with the general assistant pinned.
+A chat is created by its first message, so no empty row is ever listed; the
+general assistant has many chats, not one. Edit words and upload a face are two
+dialogs reached from the cards, never from a chat header.
+
 ## Vocabulary
 
 | Word                | Means                                                                                      |

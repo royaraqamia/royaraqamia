@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowUpLeft, Loader2, Plug } from 'lucide-react';
+import { ArrowUpLeft, Camera, Pencil, Plug } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
@@ -14,27 +14,22 @@ import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 /**
  * One hireable specialist (team spec surface 1, #2012).
  *
- * The card is one control: a button that starts a thread, or a link to the
- * marketplace when a tool it needs has no connected app. Its accessible name
- * carries the specialist's Arabic name and its `acts`/`advises` state, because
- * the badge alone is colour and a word the screen reader should not have to
- * find separately. A card at the cap is disabled and described by the cap
- * sentence the hub draws above the live rows — a disabled control always has a
- * reason on screen.
+ * The main control opens a draft; the two small controls beside it edit the
+ * specialist's words and face in separate dialogs. All three controls sit at
+ * the same level of the card, so none is nested inside another button.
  */
 export function SpecialistCard({
   entry,
-  starting,
-  capReached,
-  capId,
   onStart,
+  onEditIdentity,
+  onEditAvatar,
+  editing,
 }: {
   entry: TeamSpecialist;
-  starting: boolean;
-  capReached: boolean;
-  /** The id of the sentence that explains a disabled card. */
-  capId?: string;
   onStart: (entry: TeamSpecialist, trigger: HTMLButtonElement) => void;
+  onEditIdentity: () => void;
+  onEditAvatar: () => void;
+  editing: boolean;
 }) {
   const scopeLabel = entry.scope === 'acts' ? COPY.actsBadge : COPY.advisesBadge;
   const missingApps = entry.requiredApps.filter((app) => !app.connected);
@@ -42,9 +37,6 @@ export function SpecialistCard({
   const missingNames = missingApps.map((app) => app.name).join('، ');
   const requireApp = teamRequiresAppSentence(missingNames);
   const actionName = `${entry.nameAr} — ${scopeLabel}`;
-  // The GitHub App flow is its own door (ADR-0219): a coding entry's missing
-  // connection is repaired on `/coding`, where the installation button lives,
-  // and every other required app opens the marketplace.
   const connectHref = missingApps.some((app) => app.id === TEAM_GITHUB_APP_ID)
     ? '/coding'
     : '/mcp/apps';
@@ -80,16 +72,10 @@ export function SpecialistCard({
           'inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold',
           needsApp
             ? 'border border-border/60 bg-background text-foreground'
-            : 'border border-primary/30 bg-primary/10 text-primary',
-          !needsApp && (starting || capReached) && 'opacity-70'
+            : 'border border-primary/30 bg-primary/10 text-primary'
         )}
       >
-        {starting ? (
-          <>
-            <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-            {COPY.loading}
-          </>
-        ) : needsApp ? (
+        {needsApp ? (
           <>
             <Plug aria-hidden="true" className="size-3.5" />
             {COPY.connectApp}
@@ -105,17 +91,40 @@ export function SpecialistCard({
   );
 
   const className = cn(
-    'flex w-full items-start gap-3 rounded-2xl border border-border/50 bg-card/60 px-4 py-3.5 text-start',
+    'flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 text-start',
     'transition-safe duration-150 ease-out',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
-    needsApp
-      ? 'hover:border-primary/30 hover:bg-primary/10'
-      : 'hover:border-primary/30 hover:bg-primary/10 disabled:pointer-events-none disabled:opacity-60'
+    'hover:border-primary/30 hover:bg-primary/10'
   );
+
+  const editControls = (
+    <div className="flex shrink-0 flex-col gap-1.5 pe-3 pt-3.5">
+      <button
+        type="button"
+        onClick={onEditIdentity}
+        disabled={editing}
+        aria-label={`${COPY.generalEdit}: ${entry.nameAr}`}
+        className="inline-flex size-7 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
+      >
+        <Pencil className="size-3.5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        onClick={onEditAvatar}
+        disabled={editing}
+        aria-label={COPY.faceLabel.replace('{name}', entry.nameAr)}
+        className="inline-flex size-7 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
+      >
+        <Camera className="size-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+
+  const shell = 'flex items-start rounded-2xl border border-border/50 bg-card/60';
 
   if (needsApp) {
     return (
-      <li>
+      <li className={shell}>
         <Link
           href={connectHref}
           data-specialist-key={entry.key}
@@ -124,23 +133,23 @@ export function SpecialistCard({
         >
           {content}
         </Link>
+        {editControls}
       </li>
     );
   }
 
   return (
-    <li>
+    <li className={shell}>
       <button
         type="button"
         data-specialist-key={entry.key}
         onClick={(event) => onStart(entry, event.currentTarget)}
-        disabled={starting || capReached}
         aria-label={`${actionName}. ${COPY.newThread}`}
-        aria-describedby={capReached ? capId : undefined}
         className={className}
       >
         {content}
       </button>
+      {editControls}
     </li>
   );
 }

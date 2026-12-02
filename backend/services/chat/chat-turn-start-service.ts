@@ -26,7 +26,7 @@ import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
  * has not begun — and a retry carrying the same client id finds its own row.
  */
 export interface ChatTurnStartDeps {
-  chats: Pick<ChatService, 'getThread' | 'sendMessage' | 'listMessages'>;
+  chats: Pick<ChatService, 'getThread' | 'sendMessage' | 'listMessages' | 'createAssistantThread'>;
   agent: Pick<
     ChatAgentRepository,
     | 'allowance'
@@ -58,32 +58,38 @@ export class ChatTurnStartService {
 
   async start(
     userId: string,
-    conversationId: string,
-    input: ChatAgentTurnInput
+    conversationId: string | null,
+    input: ChatAgentTurnInput,
+    draft?: { specialistKey: string | null }
   ): Promise<ChatTurnStartResult> {
     const body = normalizeChatBody(input.body ?? '');
     if (!body && (input.attachments?.length ?? 0) === 0) {
       throw new ChatAgentError(400, 'اكتب سؤالك');
     }
 
-    const thread = await this.deps.chats.getThread(userId, conversationId);
-    if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
-    if (thread.kind !== 'agent') {
-      throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');
+    let threadId = conversationId;
+    if (threadId) {
+      const thread = await this.deps.chats.getThread(userId, threadId);
+      if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
+      if (thread.kind !== 'agent') {
+        throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');
+      }
+    } else if (!draft) {
+      throw new ChatAgentError(404, 'المحادثة غير موجودة');
     }
 
     // A retried POST is a reconnect, not a second send. The client id names the
     // question it already wrote, so the same turn id comes back and the thread
     // still holds one bubble.
-    if (input.clientId) {
-      const existing = await this.deps.agent.findTurnByClientId(input.clientId, conversationId);
+    if (input.clientId && threadId) {
+      const existing = await this.deps.agent.findTurnByClientId(input.clientId, threadId);
       if (existing) {
-        const page = await this.deps.chats.listMessages(userId, conversationId, null);
+        const page = await this.deps.chats.listMessages(userId, threadId, null);
         const message = page.messages.find((line) => line.clientId === input.clientId);
         if (!message) throw new ChatAgentError(409, FAILURE_SENTENCES.turnRunning);
         return {
           turnId: existing.id,
-          threadId: conversationId,
+          threadId,
           message,
           state: existing.state ?? 'queued',
         };
@@ -91,9 +97,8 @@ export class ChatTurnStartService {
     }
 
     // Refuse before writing: a second send must not leave a question bubble the
-    // thread cannot answer. The unique partial index is the backstop if a
-    // concurrent POST slips between this read and the insert.
-    if (await this.deps.agent.openTurnForThread(conversationId)) {
+    // thread cannot answer. A draft has no thread to check yet.
+    if (threadId && (await this.deps.agent.openTurnForThread(threadId))) {
       throw new ChatAgentError(409, FAILURE_SENTENCES.turnRunning);
     }
 
@@ -144,20 +149,29 @@ export class ChatTurnStartService {
     }
 
     try {
+      // The conversation is created here, after every refusal, in the same
+      // request as its first message. An abandoned draft therefore writes no
+      // row at all, and a refused first send leaves no empty thread behind.
+      if (draft) {
+        const started = await this.deps.chats.createAssistantThread(userId, draft.specialistKey);
+        threadId = started.conversationId;
+      }
+      if (!threadId) throw new ChatAgentError(500, 'تعذّر بدء المحادثة.');
+
       // The question is written before the turn is opened, so a thread reopened
       // a millisecond later already shows what the member asked.
-      const message = await this.deps.chats.sendMessage(userId, conversationId, {
+      const message = await this.deps.chats.sendMessage(userId, threadId, {
         body: body || 'أرسل ملفاً',
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         ...(input.clientId ? { clientId: input.clientId } : {}),
       });
 
-      const turnId = await this.deps.agent.startTurn(conversationId, userId, body, {
+      const turnId = await this.deps.agent.startTurn(threadId, userId, body, {
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.clientId ? { clientId: input.clientId } : {}),
       });
-      await this.deps.agent.setConversationPhase(conversationId, 'waiting');
+      await this.deps.agent.setConversationPhase(threadId, 'waiting');
       // The column draws the phase on a reload; this frame changes it live in
       // the thread that is already open. The band is deliberately coarse.
       await this.deps.events
@@ -173,7 +187,7 @@ export class ChatTurnStartService {
           });
         });
 
-      return { turnId, threadId: conversationId, message, state: 'queued' };
+      return { turnId, threadId, message, state: 'queued' };
     } catch (error) {
       // A unique violation here is the advisory lock's durable form: this
       // thread already has a turn open, and the composer owns that sentence.

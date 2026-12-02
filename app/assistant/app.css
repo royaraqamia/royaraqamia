@@ -16,10 +16,10 @@
 @source '.';
 @source '../../frontend/ui/assistant/assistant-home-view.tsx';
 @source '../../frontend/ui/assistant/specialist-card.tsx';
-@source '../../frontend/ui/assistant/grants-view.tsx';
-@source '../../frontend/ui/assistant/audit-view.tsx';
-/* The hub draws the roster's grid and the same identity dialog the chat
-   header does (#2012), so their utilities belong to this document too. */
-@source '../../frontend/ui/chats/assistant-mark.tsx';
+/* The hub draws the roster's marks and both of the card's edit dialogs. */
 @source '../../frontend/ui/chats/specialist-mark.tsx';
 @source '../../frontend/ui/chats/specialist-identity-dialog.tsx';
+@source '../../frontend/ui/chats/assistant-avatar-dialog.tsx';
+@source '../../frontend/ui/shared/avatar-upload-dialog.tsx';
+@source '../../frontend/ui/shared/section-title.tsx';
+@source '../../frontend/ui/shared/search-field.tsx';

@@ -1,18 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Camera, Loader2, Pencil, Trash2, User } from 'lucide-react';
+import { Camera, Loader2, Pencil, User } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { cn } from '@/frontend/shared/cn';
-import { Button } from '@/frontend/ui/primitives/button';
 import { Input } from '@/frontend/ui/primitives/input';
 import { Textarea } from '@/frontend/ui/primitives/textarea';
 import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
-import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
+import { AvatarUploadDialog } from '@/frontend/ui/shared/avatar-upload-dialog';
 import { useSession } from '@/frontend/state/session-provider';
 import { removeAvatar, updateBio, updateName, uploadAvatar } from '@/frontend/api/me';
 import { PROFILE_CARD_COPY } from './profile-card-copy';
@@ -48,7 +47,6 @@ const dialogClassName =
  */
 export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEditorProps) {
   const { refreshProfile } = useSession();
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [nameDialogOpen, setNameDialogOpen] = useState(false);
   const [nameValue, setNameValue] = useState(userName ?? '');
@@ -63,7 +61,6 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
   const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => {
@@ -157,11 +154,7 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
     }
   };
 
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
+  const handleFileSelect = async (file: File) => {
     if (!(AVATAR_ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) {
       toast.error(PROFILE_CARD_COPY.invalidImage);
       return;
@@ -203,7 +196,6 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
       toast.error(error instanceof Error ? error.message : PROFILE_CARD_COPY.avatarRemoveFailed);
     } finally {
       setRemovingAvatar(false);
-      setConfirmDeleteOpen(false);
     }
   };
 
@@ -285,14 +277,6 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
           </button>
         </div>
       </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept={AVATAR_ALLOWED_MIME_TYPES.join(',')}
-        onChange={handleFileSelect}
-        className="hidden"
-      />
 
       <Dialog
         open={nameDialogOpen}
@@ -410,94 +394,27 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
         </DialogContent>
       </Dialog>
 
-      <Dialog open={avatarDialogOpen} onOpenChange={setAvatarDialogOpen}>
-        <DialogContent
-          hideClose
-          aria-describedby={undefined}
-          className={cn(dialogClassName, 'gap-0')}
-        >
-          <DialogTitle className="sr-only">{PROFILE_CARD_COPY.avatarTitle}</DialogTitle>
-
-          <div className="flex flex-col items-center gap-3 py-2">
-            <span className="relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border border-primary/20 bg-primary/10 text-3xl font-bold text-primary">
-              {userName ? userName.charAt(0).toUpperCase() : <User size={44} />}
-              {showAvatar && (
-                <Image
-                  src={avatarUrl!}
-                  alt=""
-                  width={112}
-                  height={112}
-                  unoptimized
-                  onError={() => setImageFailed(true)}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              )}
-              {uploadingAvatar && (
-                <span className="absolute inset-0 flex items-center justify-center bg-background/70">
-                  <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-                </span>
-              )}
-            </span>
-            <p className="text-xs text-muted-foreground">{PROFILE_CARD_COPY.imageLimit}</p>
-          </div>
-
-          <DialogActions
-            onCancel={() => setAvatarDialogOpen(false)}
-            secondary={
-              showAvatar ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setConfirmDeleteOpen(true)}
-                  disabled={removingAvatar || uploadingAvatar}
-                  className="w-full sm:w-auto h-13 sm:h-14 rounded-xl px-5 text-[14px] font-medium text-destructive hover:bg-destructive/10 hover:text-destructive transition-safe duration-300"
-                >
-                  {removingAvatar ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin shrink-0" aria-hidden="true" />
-                      <span aria-live="polite">{PROFILE_CARD_COPY.removing}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="size-4" aria-hidden="true" />
-                      <span>{PROFILE_CARD_COPY.removeAvatar}</span>
-                    </>
-                  )}
-                </Button>
-              ) : undefined
-            }
-          >
-            <HeroCtaButton
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingAvatar || removingAvatar}
-              className="w-full sm:w-auto"
-            >
-              {uploadingAvatar ? (
-                <>
-                  <Loader2 className="size-4 animate-spin shrink-0" aria-hidden="true" />
-                  <span aria-live="polite">{PROFILE_CARD_COPY.uploading}</span>
-                </>
-              ) : showAvatar ? (
-                PROFILE_CARD_COPY.changeAvatar
-              ) : (
-                PROFILE_CARD_COPY.uploadAvatar
-              )}
-            </HeroCtaButton>
-          </DialogActions>
-        </DialogContent>
-      </Dialog>
-
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        title={PROFILE_CARD_COPY.removeAvatar}
-        message={PROFILE_CARD_COPY.removeMessage}
-        confirmLabel={PROFILE_CARD_COPY.confirmDelete}
-        cancelLabel={PROFILE_CARD_COPY.cancel}
-        variant="danger"
-        isConfirming={removingAvatar}
-        onConfirm={handleRemoveAvatar}
-        onCancel={() => setConfirmDeleteOpen(false)}
+      <AvatarUploadDialog
+        open={avatarDialogOpen}
+        onOpenChange={setAvatarDialogOpen}
+        name={userName ?? ''}
+        avatarUrl={showAvatar ? avatarUrl : null}
+        uploading={uploadingAvatar}
+        removing={removingAvatar}
+        onUpload={(file) => void handleFileSelect(file)}
+        onRemove={() => void handleRemoveAvatar()}
+        labels={{
+          title: PROFILE_CARD_COPY.avatarTitle,
+          limit: PROFILE_CARD_COPY.imageLimit,
+          remove: PROFILE_CARD_COPY.removeAvatar,
+          uploading: PROFILE_CARD_COPY.uploading,
+          removing: PROFILE_CARD_COPY.removing,
+          change: PROFILE_CARD_COPY.changeAvatar,
+          upload: PROFILE_CARD_COPY.uploadAvatar,
+          removeMessage: PROFILE_CARD_COPY.removeMessage,
+          confirm: PROFILE_CARD_COPY.confirmDelete,
+          cancel: PROFILE_CARD_COPY.cancel,
+        }}
       />
     </section>
   );
