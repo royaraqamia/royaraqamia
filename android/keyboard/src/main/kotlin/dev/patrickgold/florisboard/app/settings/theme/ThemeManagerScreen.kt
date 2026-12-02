@@ -16,6 +16,7 @@
 
 package dev.patrickgold.florisboard.app.settings.theme
 
+import androidx.annotation.Keep
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
@@ -48,6 +49,8 @@ import org.florisboard.lib.compose.rippleClickable
 import org.florisboard.lib.compose.stringRes
 import kotlinx.coroutines.launch
 
+/** Kept by name: type-safe navigation resolves this enum reflectively after R8. */
+@Keep
 enum class ThemeManagerScreenAction(val id: String) {
     SELECT_DAY("select-day"),
     SELECT_NIGHT("select-night");

@@ -16,6 +16,7 @@
 
 package dev.patrickgold.florisboard.app.ext
 
+import androidx.annotation.Keep
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -61,6 +62,8 @@ import org.florisboard.lib.compose.defaultFlorisOutlinedBox
 import org.florisboard.lib.compose.florisScrollbar
 import org.florisboard.lib.compose.stringRes
 
+/** Kept by name: type-safe navigation resolves this enum reflectively after R8. */
+@Keep
 enum class ExtensionListScreenType(
     val id: String,
     @StringRes val titleResId: Int,
