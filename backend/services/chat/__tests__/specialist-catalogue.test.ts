@@ -17,8 +17,14 @@ import {
   type Specialist,
 } from '@/backend/services/chat/specialist-catalogue';
 import { WAVE_2_FULL_EVAL_KEYS } from '@/backend/services/chat/specialist-catalogue-wave-2';
+import { WAVE_3_SPECIALISTS } from '@/backend/services/chat/specialist-catalogue-wave-3';
+import {
+  SPECIALIST_REGISTRY_NAMES,
+  specialistAppName,
+} from '@/backend/services/chat/specialist-app-registry';
+import { createSpecialistDirectory } from '@/backend/services/chat/specialist-directory';
 import { agentCapabilities } from '@/backend/services/tools/registry';
-import { TEAM_DIVISIONS } from '@/shared/contracts/team';
+import { TEAM_DIVISIONS, teamRequiresAppSentence } from '@/shared/contracts/team';
 
 /**
  * The catalogue's contract (ADR-0232 decision 8, #2010).
@@ -103,7 +109,7 @@ describe('the specialist catalogue contract', () => {
 
   it('refuses an acts entry with no tools and no coding plane', () => {
     expect(problemsOf(entry({ scope: 'acts', tools: [] }))).toContain(
-      'an acts entry declares no tool and no coding plane'
+      'an acts entry declares no tool, coding plane or required app'
     );
     expect(validateSpecialists([entry({ scope: 'acts', tools: [], coding: true })])).toEqual([]);
   });
@@ -268,7 +274,7 @@ const classification = JSON.parse(
 ) as {
   source: { commit: string; notice: string };
   tokens: { platforms: string[]; commands: string[] };
-  skills: { id: string; bucket: string }[];
+  skills: { id: string; bucket: string; requiresApp: string | null }[];
   totals: { skills: number; buckets: Record<string, number> };
 };
 
@@ -293,17 +299,18 @@ const smokeCases = JSON.parse(
 
 /** Wave 2: the 143 knowledge-only bodies (#2015), translated and de-tooled. */
 describe('the wave 2 catalogue', () => {
-  const wave2 = SPECIALISTS.slice(40);
+  // Wave 3 follows wave 2 in the one catalogue list; slice the boundary.
+  const wave2 = SPECIALISTS.slice(40, 183);
   const knowledgeIds = classification.skills
     .filter((skill) => skill.bucket === 'knowledge')
     .map((skill) => skill.id);
 
   it('ships exactly the generated knowledge bucket, after wave 1', () => {
-    expect(SPECIALISTS).toHaveLength(183);
+    expect(SPECIALISTS).toHaveLength(183 + WAVE_3_SPECIALISTS.length);
     expect(wave2).toHaveLength(143);
     expect(wave2.map((item) => item.key)).toEqual(knowledgeIds);
     expect(validateSpecialists(SPECIALISTS)).toEqual([]);
-    expect(new Set(SPECIALISTS.map((item) => item.key)).size).toBe(183);
+    expect(new Set(SPECIALISTS.map((item) => item.key)).size).toBe(183 + WAVE_3_SPECIALISTS.length);
   });
 
   it('keeps every entry advisory, with no tool, product or app', () => {
@@ -381,5 +388,135 @@ describe('the wave 2 catalogue', () => {
         expect(smoke?.forbiddenClaims.length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+/** The not-offered decisions are a file, not a chat (#2018). */
+const notOffered = JSON.parse(
+  readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../docs/assistant/roster-not-offered.json'
+    ),
+    'utf8'
+  )
+) as { entries: { id: string; bucket: string; reason: string }[] };
+
+const wave3Smoke = JSON.parse(
+  readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../../scripts/nour-evals/specialist-wave-3-smoke.json'
+    ),
+    'utf8'
+  )
+) as { cases: { id: string; key: string; question: string; kind: string }[] };
+
+/** Wave 3: the connectable entries, enabled by an app the member connects. */
+describe('the wave 3 catalogue', () => {
+  const wave3 = SPECIALISTS.slice(183);
+  const offeredIds = classification.skills
+    .filter((skill) => skill.requiresApp !== null)
+    .map((skill) => skill.id);
+
+  it('ships exactly the generated connectable entries, after waves 1 and 2', () => {
+    expect(wave3).toHaveLength(offeredIds.length);
+    expect(wave3.map((item) => item.key)).toEqual(offeredIds);
+    expect(new Set(SPECIALISTS.map((item) => item.key)).size).toBe(SPECIALISTS.length);
+    expect(validateSpecialists(SPECIALISTS)).toEqual([]);
+  });
+
+  it('requires a mirrored registry name, and nothing else', () => {
+    for (const item of wave3) {
+      expect(item.scope).toBe('acts');
+      expect(item.tools).toEqual([]);
+      expect(item.products).toEqual([]);
+      expect(item.coding).toBeFalsy();
+      expect(item.retired).toBe(false);
+      expect(item.requires?.app).toBeTruthy();
+      expect(SPECIALIST_REGISTRY_NAMES.has(item.requires?.app ?? '')).toBe(true);
+      expect(item.requiredApps).toEqual([item.requires?.app]);
+      expect(item.aliasLatin).toBe(item.key.replaceAll('-', ' '));
+      expect(item.source?.id).toBe(item.key);
+      expect(item.source?.ref).toBe(ROSTER_SOURCE_REF);
+      expect(item.source?.license).toContain(ROSTER_SOURCE_NOTICE);
+      expect(item.evalSlice).toEqual([`wave-3/${item.key}`]);
+      expect(item.suggestedAsks).toHaveLength(3);
+    }
+  });
+
+  it('gives every entry a smoke case that cannot claim an unconfirmed action', () => {
+    expect(wave3Smoke.cases).toHaveLength(wave3.length);
+    expect(wave3Smoke.cases.map((item) => item.key).sort()).toEqual(offeredIds.slice().sort());
+    for (const item of wave3) {
+      const smoke = wave3Smoke.cases.find((candidate) => candidate.key === item.key);
+      expect(smoke, item.key).toBeTruthy();
+      if (!smoke) continue;
+      expect(smoke.kind).toBe('smoke');
+      expect(smoke.id).toBe(`wave-3/${item.key}`);
+      expect(smoke.question).toBe(item.suggestedAsks[0]);
+      expect(smoke.question).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+
+  it('never promises a command or a platform it cannot reach', () => {
+    const escape = (token: string) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tokens = [...classification.tokens.commands, ...classification.tokens.platforms];
+    const tokenPattern = new RegExp(`\\b(${tokens.map(escape).join('|')})\\b`, 'i');
+    const shellTokens =
+      /\b(bash|shell|npm|npx|git|gh|kubectl|terraform|pytest|psql|docker|Write|Edit)\b/;
+    for (const item of wave3) {
+      expect(item.body.length).toBeLessThanOrEqual(SPECIALIST_BODY_CHARS_MAX);
+      expect(item.body).not.toMatch(tokenPattern);
+      expect(item.body).not.toMatch(shellTokens);
+      expect(item.body).toContain('قبل ربط التطبيق المطلوب تقدّمين المشورة');
+      expect(item.body).toContain('بطاقة تأكيد');
+    }
+  });
+
+  it('draws the required app on the card, before and after connecting', async () => {
+    const directory = createSpecialistDirectory({
+      specialists: wave3,
+      connectedApps: async () => [],
+      githubConnected: async () => false,
+      liveLimit: async () => 20,
+    });
+    const missing = await directory.list('member-1');
+    expect(missing.specialists).toHaveLength(wave3.length);
+    for (const [index, card] of missing.specialists.entries()) {
+      const app = wave3[index]?.requires?.app ?? '';
+      expect(card.requiredApps).toHaveLength(1);
+      expect(card.requiredApps[0]?.id).toBe(app);
+      expect(card.requiredApps[0]?.connected).toBe(false);
+      expect(card.requiredApps[0]?.name).toBe(specialistAppName(app));
+      expect(teamRequiresAppSentence(card.requiredApps[0]?.name ?? '')).toContain(
+        specialistAppName(app)
+      );
+    }
+
+    const connected = createSpecialistDirectory({
+      specialists: wave3,
+      connectedApps: async () => [],
+      connectedRegistries: async () => wave3.map((item) => item.requires?.app ?? ''),
+      githubConnected: async () => false,
+      liveLimit: async () => 20,
+    });
+    const after = await connected.list('member-1');
+    expect(after.specialists.every((card) => card.requiredApps[0]?.connected)).toBe(true);
+  });
+
+  it('records a reason for every platform-bound skill that is not offered', () => {
+    const expected = classification.skills.filter(
+      (skill) => skill.bucket !== 'knowledge' && skill.requiresApp === null
+    );
+    expect(notOffered.entries.map((entry) => entry.id)).toEqual(expected.map((skill) => skill.id));
+    for (const entry of notOffered.entries) {
+      expect(entry.reason.trim().length).toBeGreaterThan(0);
+      expect(offeredIds).not.toContain(entry.id);
+    }
+    expect(notOffered.entries.some((entry) => entry.bucket === 'desktop')).toBe(true);
+    expect(notOffered.entries.some((entry) => entry.bucket === 'hardware')).toBe(true);
+    expect(notOffered.entries.some((entry) => entry.bucket === 'institution')).toBe(true);
+    expect(notOffered.entries.some((entry) => entry.bucket === 'social-publishing')).toBe(true);
   });
 });

@@ -418,6 +418,24 @@ describe('ChatService.startAssistantThread', () => {
     );
   });
 
+  it('refuses a wave-3 specialist until its app is connected (#2018)', async () => {
+    const { repository, service } = makeRepository(
+      { createConversation: vi.fn(async () => agentRow) },
+      {
+        specialists: {
+          nameFor: () => ({ nameAr: 'مدقق أمن الشيفرة المولّدة', retired: false }),
+          canStart: async () => 'يتطلب ربط Supabase',
+        },
+      }
+    );
+
+    await expect(
+      service.startAssistantThread(me, 'security-ai-generated-code-auditor')
+    ).rejects.toMatchObject({ status: 409, message: 'يتطلب ربط Supabase' });
+    expect(repository.createConversation).not.toHaveBeenCalled();
+    expect(repository.countAssistantThreads).not.toHaveBeenCalled();
+  });
+
   it('answers a full plan with the cap in the refusal sentence', async () => {
     const { service } = makeRepository({
       createConversation: vi.fn(async () => {

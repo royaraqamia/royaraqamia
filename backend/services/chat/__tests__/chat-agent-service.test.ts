@@ -2857,4 +2857,94 @@ describe('a specialist thread', () => {
       UNKNOWN_SPECIALIST_LINE
     );
   });
+
+  /** #2018: the app tools come from the member's connection, not a new grant. */
+  const platformSpecialist: Specialist = {
+    ...dentist,
+    key: 'security-ai-generated-code-auditor',
+    nameAr: 'مدقق أمن الشيفرة المولّدة',
+    tools: [],
+    products: [],
+    requiredApps: ['com.supabase/mcp'],
+    requires: { app: 'com.supabase/mcp' },
+    body: 'تقدّمين المشورة قبل ربط التطبيق، وتستخدمين أدوات التطبيق الموصول بعد ربطه.',
+  };
+
+  function fakeWave3Apps(catalog: McpAppTool[]) {
+    return {
+      catalog: vi.fn(async () => catalog),
+      call: vi.fn(async () => ({
+        isError: false,
+        content: [{ type: 'text' as const, text: 'وجدت السجل' }],
+        structured: null,
+      })),
+      connectedCount: vi.fn(async () => catalog.length),
+      fetchMedia: vi.fn(async () => ({ bytes: new Uint8Array(), mimeType: 'image/png' })),
+      nearest: vi.fn(
+        async (
+          _connectionIds: string[],
+          _embedding: readonly number[]
+        ): Promise<McpToolSimilarity[]> => []
+      ),
+    };
+  }
+
+  function supabaseTool(): McpAppTool {
+    return {
+      connectionId: 'conn-1',
+      registryName: 'com.supabase/mcp',
+      appName: 'Supabase',
+      toolName: 'search',
+      description: 'Search database records',
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
+      readOnly: true,
+      permissionLevel: 'ask',
+    };
+  }
+
+  it('declares a wave-3 app tool end to end, and refuses another app’s tools', async () => {
+    const client = scriptedClient([
+      [toolCall('find_app_tools', { query: 'search' })],
+      [toolCall('app_supabase_search', { query: 'خطة' })],
+      textStream('وجدت السجل.'),
+    ]);
+    const other = {
+      ...supabaseTool(),
+      connectionId: 'conn-2',
+      registryName: 'com.other/mcp',
+      appName: 'Other',
+    };
+    const apps = fakeWave3Apps([supabaseTool(), other]);
+    const { service } = makeSpecialistService(
+      platformSpecialist,
+      { specialistKey: platformSpecialist.key },
+      { client, apps }
+    );
+
+    await collect(service.turn('user-1', 'conversation-1', 'ابحث في قاعدة البيانات', TURN_CONTEXT));
+
+    // The recovery path is scoped to the required app and runs inside the turn.
+    expect(offeredNames(client)).toContain('find_app_tools');
+    expect(offeredNames(client)).toContain('app_supabase_search');
+    expect(offeredNames(client)).not.toContain('app_other_search');
+    expect(client.offered[1]?.map((tool) => tool.function.name)).toContain('app_supabase_search');
+    expect(apps.call).toHaveBeenCalledTimes(1);
+  });
+
+  it('declares no remote tool when only an unrelated app is connected', async () => {
+    const client = scriptedClient([textStream('أنت مختص في مراجعة الأمان.')]);
+    const other = { ...supabaseTool(), registryName: 'com.other/mcp', appName: 'Other' };
+    const apps = fakeWave3Apps([other]);
+    const { service } = makeSpecialistService(
+      platformSpecialist,
+      { specialistKey: platformSpecialist.key },
+      { client, apps }
+    );
+
+    await collect(service.turn('user-1', 'conversation-1', 'راجع الأمان', TURN_CONTEXT));
+
+    expect(offeredNames(client)).not.toContain('find_app_tools');
+    expect(offeredNames(client).some((name) => name.startsWith('app_'))).toBe(false);
+    expect(apps.call).not.toHaveBeenCalled();
+  });
 });
