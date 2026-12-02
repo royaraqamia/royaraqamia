@@ -7,6 +7,7 @@ import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 export const metadata: Metadata = {
   title: 'الإشعارات',
   description: 'محادثاتك وتنبيهاتك في رؤيَة رَقَميَّة، في مكان واحد.',
+  robots: { index: false, follow: false },
 };
 
 /**

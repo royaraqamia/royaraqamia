@@ -19,6 +19,8 @@ import { OwnUnpublishedPosts } from './_components/own-unpublished-posts';
 import { MemberChatCta } from '@/app/community/_components/member-chat-cta';
 import { COMMUNITY_FEED_COPY } from '@/app/community/_components/community-feed-copy';
 import { PROFILE_COPY } from './profile-copy';
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
+import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 
 /**
  * Rendered per request, because part of this page is about the viewer: the
@@ -64,7 +66,8 @@ export async function generateMetadata(props: {
   return {
     title: name,
     description: page.member.bio?.trim() || `منشورات ${name} على مجتمع رؤيَة رقَميَّة.`,
-    alternates: { canonical: `/u/${page.member.username}` },
+    // The same percent-encoded handle the sitemap and every internal link use.
+    alternates: { canonical: `/u/${encodeURIComponent(page.member.username)}` },
   };
 }
 
@@ -88,108 +91,127 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
   const ownUnpublished =
     viewerId === member.id ? await loadOwnUnpublishedPosts(client, member.id) : [];
 
+  const profileUrl = `${getCanonicalOrigin()}/u/${encodeURIComponent(member.username)}`;
+  const profileSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    url: profileUrl,
+    inLanguage: 'ar',
+    mainEntity: {
+      '@type': 'Person',
+      name,
+      alternateName: `@${member.username}`,
+      url: profileUrl,
+      image: member.avatar_url ?? undefined,
+      description: member.bio?.trim() || undefined,
+    },
+  };
+
   return (
-    <div className="mx-auto max-w-4xl">
-      <ProfileHeader
-        memberId={member.id}
-        avatar={
-          <PresenceAvatar
-            name={member.name}
-            avatarUrl={member.avatar_url}
-            size="xl"
-            sizes="80px"
-            className="group"
-            lastSeenAt={member.last_seen_at ?? null}
-          />
-        }
-      >
-        <div className="min-w-0">
-          <h1
-            data-visual="profile-name"
-            className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
-          >
-            {name}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground" dir="ltr">
-            @{member.username}
-          </p>
-          <LastSeenLine
-            labels={LAST_SEEN_LABELS}
-            lastSeenAt={member.last_seen_at ?? null}
-            className="mt-0.5 text-center text-sm"
-          />
-          <FollowBadge state={follow.state} followsYou={follow.followsYou} />
-          <FollowCountsBar
-            username={member.username}
-            counts={follow.counts}
-            isOwner={follow.state === 'self'}
-          />
-          {member.bio?.trim() && (
-            <p
-              data-visual="profile-bio"
-              className="mx-auto mt-4 max-w-prose text-sm leading-relaxed text-muted-foreground"
+    <>
+      <SeoJsonLd value={profileSchema} />
+      <div className="mx-auto max-w-4xl">
+        <ProfileHeader
+          memberId={member.id}
+          avatar={
+            <PresenceAvatar
+              name={member.name}
+              avatarUrl={member.avatar_url}
+              size="xl"
+              sizes="80px"
+              className="group"
+              lastSeenAt={member.last_seen_at ?? null}
+            />
+          }
+        >
+          <div className="min-w-0">
+            <h1
+              data-visual="profile-name"
+              className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
             >
-              <LinkifiedText text={member.bio} />
+              {name}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground" dir="ltr">
+              @{member.username}
             </p>
-          )}
-          {/* The button and the chat door sit on one line: both are "what you
+            <LastSeenLine
+              labels={LAST_SEEN_LABELS}
+              lastSeenAt={member.last_seen_at ?? null}
+              className="mt-0.5 text-center text-sm"
+            />
+            <FollowBadge state={follow.state} followsYou={follow.followsYou} />
+            <FollowCountsBar
+              username={member.username}
+              counts={follow.counts}
+              isOwner={follow.state === 'self'}
+            />
+            {member.bio?.trim() && (
+              <p
+                data-visual="profile-bio"
+                className="mx-auto mt-4 max-w-prose text-sm leading-relaxed text-muted-foreground"
+              >
+                <LinkifiedText text={member.bio} />
+              </p>
+            )}
+            {/* The button and the chat door sit on one line: both are "what you
               can do about this member", and the follower counts above them are
               the same relationship counted. */}
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            <FollowButton
-              username={member.username}
-              name={member.name}
-              memberId={member.id}
-              initialState={follow.state}
-              signedIn={Boolean(viewerId)}
-              size="md"
-            />
-            <MemberChatCta
-              username={member.username}
-              isSelf={follow.state === 'self'}
-              signedIn={Boolean(viewerId)}
-            />
-            {/* The member's own profile is the second door to their follows
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <FollowButton
+                username={member.username}
+                name={member.name}
+                memberId={member.id}
+                initialState={follow.state}
+                signedIn={Boolean(viewerId)}
+                size="md"
+              />
+              <MemberChatCta
+                username={member.username}
+                isSelf={follow.state === 'self'}
+                signedIn={Boolean(viewerId)}
+              />
+              {/* The member's own profile is the second door to their follows
                 view (#2045): it is a per-viewer page, so unlike the cached hub
                 it knows exactly whose link to offer. */}
-            {follow.state === 'self' && (
-              <Link
-                href="/community/following"
-                className="rounded-full border border-border bg-muted/50 px-4 py-2 text-sm font-bold text-foreground transition-safe hover:bg-muted/70"
-              >
-                {COMMUNITY_FEED_COPY.followsLink}
-              </Link>
-            )}
+              {follow.state === 'self' && (
+                <Link
+                  href="/community/following"
+                  className="rounded-full border border-border bg-muted/50 px-4 py-2 text-sm font-bold text-foreground transition-safe hover:bg-muted/70"
+                >
+                  {COMMUNITY_FEED_COPY.followsLink}
+                </Link>
+              )}
+            </div>
           </div>
-        </div>
-      </ProfileHeader>
+        </ProfileHeader>
 
-      <section className="mt-10" aria-label={PROFILE_COPY.postsAriaLabel.replace('{name}', name)}>
-        <h2
-          data-visual="profile-posts"
-          className="mb-6 text-lg font-bold tracking-tight text-foreground"
-        >
-          {PROFILE_COPY.postsHeading}
-        </h2>
+        <section className="mt-10" aria-label={PROFILE_COPY.postsAriaLabel.replace('{name}', name)}>
+          <h2
+            data-visual="profile-posts"
+            className="mb-6 text-lg font-bold tracking-tight text-foreground"
+          >
+            {PROFILE_COPY.postsHeading}
+          </h2>
 
-        {ownUnpublished.length === 0 && posts.length === 0 ? (
-          <EmptyState
-            icon={FileText}
-            variant="card"
-            title={PROFILE_COPY.emptyTitle}
-            description={PROFILE_COPY.emptyBody.replace('{name}', name)}
-          />
-        ) : (
-          <div className="flex flex-col gap-6">
-            {ownUnpublished.length > 0 && <OwnUnpublishedPosts posts={ownUnpublished} />}
-            {posts.map((post, index) => (
-              <div key={post.id} data-visual={index === 0 ? 'profile-first-post' : undefined}>
-                <PostCard post={post} index={index} showPinned />
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+          {ownUnpublished.length === 0 && posts.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              variant="card"
+              title={PROFILE_COPY.emptyTitle}
+              description={PROFILE_COPY.emptyBody.replace('{name}', name)}
+            />
+          ) : (
+            <div className="flex flex-col gap-6">
+              {ownUnpublished.length > 0 && <OwnUnpublishedPosts posts={ownUnpublished} />}
+              {posts.map((post, index) => (
+                <div key={post.id} data-visual={index === 0 ? 'profile-first-post' : undefined}>
+                  <PostCard post={post} index={index} showPinned />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </>
   );
 }

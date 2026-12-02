@@ -18,7 +18,12 @@ import { GlobalPlayer } from '@/frontend/ui/quran/global-player';
 import { BottomTabBar } from '../frontend/ui/navbar/BottomTabBar';
 import { SecondaryHeader } from '../frontend/ui/navbar/SecondaryHeader';
 import { NavHistoryTracker } from '../frontend/ui/navbar/NavHistoryTracker';
-import { SITE_NAME, SITE_TITLE_TEMPLATE } from '@/frontend/shared/metadata';
+import {
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE_TEMPLATE,
+  siteJsonLd,
+} from '@/frontend/shared/metadata';
 import { DIRECTION, getCanonicalOrigin } from '@/frontend/shared/constants';
 import { ASSET_VERSION } from '@/backend/config/generated/asset-version';
 import { ibmPlexSansArabic } from '@/frontend/shared/fonts';
@@ -29,6 +34,7 @@ import { ScrollbarReveal } from '@/frontend/ui/ScrollbarReveal';
 import { AssistantLauncher } from '@/frontend/ui/assistant/assistant-launcher';
 import { LastSeenHeartbeat } from '@/frontend/ui/presence/last-seen-heartbeat';
 import { APPEARANCE_BOOTSTRAP, APPEARANCE_THEME_COLOR } from '@/frontend/state/appearance';
+import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 
 const designTokensCss = (() => {
   try {
@@ -50,29 +56,27 @@ export const metadata: Metadata = {
     default: SITE_NAME,
     template: SITE_TITLE_TEMPLATE,
   },
-  description:
-    'نُقدِّم حزمةً متكاملة من المنتجات الرَّقميَّة، بالإضافة إلى خدماتنا الاحترافيَّة في بناء وصيانة المشاريع البرمجيَّة، والتَّدريب، والاستشارات التِّقنيَّة.',
+  description: SITE_DESCRIPTION,
   keywords: [
     'رؤيَة رقَميَّة',
+    'منصة عربية',
+    'تطبيقات عربية',
+    'مجتمع عربي',
+    'أدوات رقمية',
+    'القرآن الكريم',
+    'أذكار',
+    'ماسح QR',
+    'أسعار الصرف',
+    'أخبار اليوم',
+    'التحقق من الشهادات',
+    'مساعد نور الذكي',
     'تدريب إلكتروني',
-    'دورات برمجة',
-    'دورات تسويق رقمي',
-    'دورات تصميم',
-    'ذكاء اصطناعي',
     'استشارات تقنية',
-    'تشبيك احترافي',
+    'تطوير مواقع',
     'منصة تدريب عربية',
-    'تعليم إلكتروني',
-    'شهادات معتمدة',
-    'برمجة تطبيقات',
-    'تطوير ويب',
-    'تسويق إلكتروني',
-    'تصميم جرافيك',
-    'تجربة مستخدم',
     'e-learning Arabic',
-    'digital training',
-    'tech courses Arabic',
-    'online certification',
+    'Arabic apps',
+    'digital tools',
     'Roya Raqamia',
   ],
   authors: [{ name: 'رؤيَة رقَميَّة' }],
@@ -83,11 +87,10 @@ export const metadata: Metadata = {
     canonical: '/',
   },
   openGraph: {
-    title: 'رؤيَة رقَميَّة',
-    description:
-      'نُقدِّم حزمةً متكاملة من المنتجات الرَّقميَّة، بالإضافة إلى خدماتنا الاحترافيَّة في بناء وصيانة المشاريع البرمجيَّة، والتَّدريب، والاستشارات التِّقنيَّة.',
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
     url: '/',
-    siteName: 'رؤيَة رقَميَّة',
+    siteName: SITE_NAME,
     locale: 'ar_SY',
     type: 'website',
     images: [
@@ -101,9 +104,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'رؤيَة رقَميَّة',
-    description:
-      'نُقدِّم حزمةً متكاملة من المنتجات الرَّقميَّة، بالإضافة إلى خدماتنا الاحترافيَّة في بناء وصيانة المشاريع البرمجيَّة، والتَّدريب، والاستشارات التِّقنيَّة.',
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
     images: ['/OG Image.webp'],
   },
   other: {
@@ -152,6 +154,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             class and attribute are both written here: `dark:` variants key off
             the class, the generated light palette keys off the attribute. */}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP }} />
+        <SeoJsonLd value={siteJsonLd()} />
         <meta name="theme-color" content={APPEARANCE_THEME_COLOR.dark} />
         {/* The digits face is in the body stack on every route, so it is the
             only Aref file worth preloading. Its own 2.4 KB subset means the

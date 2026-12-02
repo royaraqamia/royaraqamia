@@ -1,6 +1,7 @@
 import './app.css';
 import type { Metadata } from 'next';
 
+import { SITE_NAME } from '@/frontend/shared/metadata';
 import { NewsSurface } from '@/frontend/ui/news/news-surface';
 
 export const metadata: Metadata = {
@@ -9,18 +10,18 @@ export const metadata: Metadata = {
     'مُلخَّص يومي لأهم أخبار العالم من مصادر موثوقة: التقنية والسياسة والدين أولاً، وأولوية للعالم العربي والإسلامي، مع رابط المصدر الأصلي لكل خبر.',
   alternates: { canonical: '/news' },
   openGraph: {
-    title: 'أخبار اليوم | رؤى رقميّة',
+    title: `أخبار اليوم | ${SITE_NAME}`,
     description:
       'مُلخَّص يومي لأهم أخبار العالم من مصادر موثوقة، بترتيب يعطي الأولوية للعالم العربي والإسلامي وللأخبار التقنية والسياسية والدينية.',
     url: '/news',
-    siteName: 'رؤى رقميّة',
+    siteName: SITE_NAME,
     locale: 'ar_SY',
     type: 'website',
     images: [{ url: '/OG Image.webp', width: 1200, height: 630, alt: 'أخبار اليوم' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'أخبار اليوم | رؤى رقميّة',
+    title: `أخبار اليوم | ${SITE_NAME}`,
     description: 'مُلخَّص يومي لأهم أخبار العالم من مصادر موثوقة، مع رابط المصدر الأصلي لكل خبر.',
     images: ['/OG Image.webp'],
   },

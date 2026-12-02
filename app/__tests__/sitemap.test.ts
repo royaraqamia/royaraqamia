@@ -85,21 +85,24 @@ describe('sitemap', () => {
     mockPublishedPostSitemapEntries.mockResolvedValue([]);
   });
 
-  it('lists an app root as the tab of the door that answers 200', async () => {
+  it('lists clean public documents and no tab URLs', async () => {
     const paths = sitemapPaths(await sitemap());
 
     expect(paths).toEqual(
       expect.arrayContaining([
-        '/?tab=/news',
-        '/?tab=/rates',
-        '/?tab=/scan',
-        '/?tab=/quran',
-        '/?tab=/athkar',
+        '/news',
+        '/rates',
+        '/scan',
+        '/quran',
+        '/athkar',
+        '/notes',
+        '/habitflow',
+        '/spendtrack',
       ])
     );
-    for (const root of ['/rates', '/scan', '/quran', '/athkar']) {
-      expect(paths).not.toContain(root);
-    }
+    expect(paths.filter((path) => path.startsWith('/?tab='))).toEqual([]);
+    // LinkSnap has no standalone page: its root is still a tab of the door.
+    expect(paths).not.toContain('/linksnap');
   });
 
   it('keeps the pages under an app root that are still their own document', async () => {

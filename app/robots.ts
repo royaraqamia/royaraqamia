@@ -1,38 +1,32 @@
 import { MetadataRoute } from 'next';
 import { getCanonicalOrigin } from '@/frontend/shared/constants';
+import {
+  SEO_ALLOWED_EXCEPTIONS,
+  SEO_PRIVATE_PREFIXES,
+  PUBLIC_SEO_SURFACES,
+} from '@/shared/contracts/seo-surfaces';
 
 /**
- * Routes that are either non-content (API), authenticated, or private product
- * surfaces. Auth middleware already gates them, but keeping crawlers out
- * preserves crawl budget and keeps thin/private pages out of the index.
+ * One list decides what a crawler may read. `SEO_PRIVATE_PREFIXES` holds the
+ * authenticated and non-document space; `SEO_ALLOWED_EXCEPTIONS` holds the
+ * public pages that live under a private prefix and `SEO_DYNAMIC_FAMILIES`'s
+ * siblings that are public documents. `sitemap.ts` draws the same registry, so
+ * a surface cannot be submitted but blocked (or crawled but never submitted).
  */
-const DISALLOWED_PATHS = [
-  '/api/',
-  '/admin',
-  '/account',
-  '/auth/',
-  '/mcp',
-  '/linksnap',
-  '/habitflow',
-  '/spendtrack',
-];
-
-/**
- * Crawlable exceptions inside a disallowed prefix. `/account/faq` is public
- * marketing copy (the FAQ that used to sit on the home page), so it is the one
- * path under `/account` a crawler may read — longest match wins, and it is
- * listed in `sitemap.ts` so the sitemap is still how it is found.
- */
-const ALLOWED_EXCEPTIONS = ['/account/faq'];
-
 export default function robots(): MetadataRoute.Robots {
   const baseUrl = getCanonicalOrigin();
 
   return {
     rules: {
       userAgent: '*',
-      allow: ['/', '/mcp/guide', ...ALLOWED_EXCEPTIONS],
-      disallow: DISALLOWED_PATHS,
+      allow: [
+        '/',
+        ...SEO_ALLOWED_EXCEPTIONS,
+        ...PUBLIC_SEO_SURFACES.map((surface) => surface.path).filter(
+          (path): path is string => path !== '/'
+        ),
+      ],
+      disallow: [...SEO_PRIVATE_PREFIXES],
     },
     sitemap: `${baseUrl}/sitemap.xml`,
   };
