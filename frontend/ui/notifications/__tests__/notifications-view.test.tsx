@@ -72,6 +72,15 @@ vi.mock('@/frontend/state/chats/use-chat-unread-count', () => ({
   useChatUnreadCount: mocks.chatUnreadCount,
 }));
 
+/** The Chats panel is a chunk on the page; resolve it so the tab cases stay sync. */
+vi.mock('next/dynamic', async () => {
+  const { ChatsPanel } = await import('@/frontend/ui/chats/chats-panel');
+  return {
+    default: (loader: () => Promise<unknown>) =>
+      String(loader).includes('chats-panel') ? ChatsPanel : () => null,
+  };
+});
+
 function notification(
   id: string,
   type: NotificationType,

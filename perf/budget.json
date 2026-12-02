@@ -6,8 +6,13 @@
     "/scan",
     "/terms",
     "/habitflow",
+    "/news",
+    "/notes",
+    "/quran",
     "/quran/1",
-    "/quran/2"
+    "/quran/2",
+    "/rates",
+    "/spendtrack"
   ],
   "note": "`measure` is the build-artifact list the blocking `perf:check` gate prices. Route ceilings beyond it are priced from the deployed origin by the daily Live Weight Audit (docs/performance.md), which files drift instead of failing a pull request. Do not hand-raise a live ceiling to chase one snapshot (#2071).",
   "default": {
@@ -40,9 +45,9 @@
       "jsGzipKb": 250
     },
     "/habitflow": {
-      "comment": "Measured so the per-surface split (#497) is visible on a product route, not only on public ones. Its client bundle is the product's own and belongs to #493; these two ceilings sit a few percent above today's measurement so the route is guarded against growth without claiming a target it was never given. The JS ceiling moved from 365 to 372 when the minor-and-patch dependency group (Next 16.4.6 among 29 updates) took the route from 362.6 KB to 365.3 KB gzip on the runner; the headroom stays at the same few percent. Raised from 590 to 592 when the shell took ownership of the navbar's utilities (#1663): the runner measured 590.0 KB total gzip for this route, leaving no headroom on the very boundary the ceiling was meant to guard, so the recorded ceiling moves with that measured shell growth instead of failing on it. Raised from 592 to 595 when issue #1687 added the digits face's own 2.4 KB subset to every route's font list; the measured total became 592.4 KB, so the ceiling keeps its small headroom. Raised from 595/372 to 596/373 for #1859: the assistant's first screen added about 1 KB gzip to this route through a Turbopack chunk split, and the measured 595.8 KB total / 372.0 KB JS would otherwise sit exactly on the ceiling. Raised from 596 to 597 for #1911: the record-write half of the Local Store moved from seven product copies into one shared module, and the runner measured 596.2 KB total for this route; the ceiling moves with that measured growth instead of failing a deduplication on its 0.2 KB.",
-      "totalGzipKb": 597,
-      "jsGzipKb": 373
+      "comment": "Measured so the per-surface split (#497) is visible on a product route, not only on public ones. Its client bundle is the product's own and belongs to #493; these two ceilings sit a few percent above today's measurement so the route is guarded against growth without claiming a target it was never given. The JS ceiling moved from 365 to 372 when the minor-and-patch dependency group (Next 16.4.6 among 29 updates) took the route from 362.6 KB to 365.3 KB gzip on the runner; the headroom stays at the same few percent. Raised from 590 to 592 when the shell took ownership of the navbar's utilities (#1663): the runner measured 590.0 KB total gzip for this route, leaving no headroom on the very boundary the ceiling was meant to guard, so the recorded ceiling moves with that measured shell growth instead of failing on it. Raised from 592 to 595 when issue #1687 added the digits face's own 2.4 KB subset to every route's font list; the measured total became 592.4 KB, so the ceiling keeps its small headroom. Raised from 595/372 to 596/373 for #1859: the assistant's first screen added about 1 KB gzip to this route through a Turbopack chunk split, and the measured 595.8 KB total / 372.0 KB JS would otherwise sit exactly on the ceiling. Raised from 596 to 597 for #1911: the record-write half of the Local Store moved from seven product copies into one shared module, and the runner measured 596.2 KB total for this route; the ceiling moves with that measured growth instead of failing a deduplication on its 0.2 KB. #2153 made `/habitflow` a crawlable document again instead of a redirect to `/?tab=/habitflow`, and the 2026-12-02 build artifact prices it at 596.8 KB total / 372.9 KB JS; 598/374 keeps small headroom over that artifact instead of failing on the un-redirect.",
+      "totalGzipKb": 598,
+      "jsGzipKb": 374
     },
     "/account": {
       "comment": "Live weight gate (#1662): the deployed document measured 272.3 KB gzip JS on 2026-11-22, then 274.2-275.6 KB across 2026-11-25 runs. The ceiling keeps the usual small headroom above the live measurement instead of failing on runner noise.",
@@ -65,6 +70,27 @@
     "/assistant": {
       "comment": "Live weight audit (#1662, #2071) until #2117: the route rode the 260 KB default as a settings column until #1966 gave it the member profile's own header, and the deployed origin then measured 262.2 KB gzip JS on 2026-11-28. Later the same day it measured 265.6 KB, above the 264 KB ceiling, and on 2026-11-30 it measured 274,433 B (268.0 KB), one byte over 268 KB. Each raise failed a pull request that did not touch the route, because the gate read the shared origin. #2071 moved the live measurement to a daily audit; the 269 KB hand-raise was reverted rather than treating a snapshot as a target. #2100 then added the team hub's grants, audit and identity panels to the first chunk and the origin measured 280.1 KB on 2026-12-01. #2117 split those three behind `next/dynamic` and prerendered the data-free page, so the build artifact on 2026-12-02 measures 254.9 KB gzip JS with 17 chunks and joins `measure` in the blocking `perf:check` gate. The ceiling moves 268 -> 258 to sit a few percent above that artifact; the live audit still prices the deployed origin, which has read about 1 KB more than the build on other routes. Ratchet again from a build artifact, never from an origin snapshot.",
       "jsGzipKb": 258
+    },
+    "/news": {
+      "comment": "#2153 made the newsroom a crawlable document instead of a redirect to `/?tab=/news`. The 2026-12-02 build artifact measures 262.5 KB gzip JS across 17 chunks, so the ceiling moves from the 260 KB default to 265 with the usual small headroom; perf:check prices this route from the artifact now that it is in `measure`.",
+      "jsGzipKb": 265
+    },
+    "/notes": {
+      "comment": "#2153 made `/notes` a crawlable document instead of a redirect to `/?tab=/notes`. The 2026-12-02 build artifact measures 266.2 KB gzip JS across 19 chunks; the ceiling is 268, a few percent above that artifact rather than an origin snapshot. perf:check prices it from the build.",
+      "jsGzipKb": 268
+    },
+    "/quran": {
+      "comment": "#2153 made the Quran index a crawlable document instead of a redirect to `/?tab=/quran`. The 2026-12-02 build artifact measures 560.4 KB total gzip and 249.1 KB fonts across six faces; the `/quran/[surah]` pattern keeps its own 637/250 ceilings, so this index gets its own pair at 563/251 rather than inheriting the reader's heaviest sample. perf:check prices it from the build.",
+      "totalGzipKb": 563,
+      "fontsGzipKb": 251
+    },
+    "/rates": {
+      "comment": "#2153 made `/rates` a crawlable document instead of a redirect to `/?tab=/rates`. The 2026-12-02 build artifact measures 284.2 KB gzip JS across 19 chunks; the ceiling is 287, above the artifact and the deployed document, and perf:check now prices it from the build.",
+      "jsGzipKb": 287
+    },
+    "/spendtrack": {
+      "comment": "#2153 made SpendTrack a crawlable document instead of a redirect to `/?tab=/spendtrack`. The 2026-12-02 build artifact measures 334.7 KB gzip JS across 24 chunks; the ceiling is 337, with small headroom over the artifact, and perf:check prices it from the build.",
+      "jsGzipKb": 337
     },
     "/chats/new": {
       "comment": "Live weight gate (#1662): 264.4 KB gzip JS on 2026-11-22. This is the concrete sample for the chats surface, including /chats/[id]. The cssRawKb override is the origin's measurement before #1931 removed frontend/ui/shared from this surface's @source: the live gate reads the deployed origin, so it cannot see the branch's chunk until the change ships. The branch measures 282.3 KB raw (from 347.0 KB); drop the override with the next ratchet.",
