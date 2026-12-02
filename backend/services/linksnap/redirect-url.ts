@@ -27,6 +27,7 @@ export const APP_ROUTE_SEGMENTS: readonly string[] = [
   'habitflow',
   'hire',
   'linksnap',
+  'llms.txt',
   'mcp',
   'news',
   'notes',
