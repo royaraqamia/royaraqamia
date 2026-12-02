@@ -125,11 +125,16 @@ is the failure this rule exists to prevent. Work like this:
   `frontend/`, `shared/`, `backend/`, `supabase/`, `docs/` and every workflow. `android/`
   is out of scope: the APK shows the site in a WebView, so the page is the app.
 - **Supabase MCP** is the only database surface. Read with `list_tables`, `list_migrations`
-  and `get_advisors` (and read-only `query` where exposed). The environment carries
+  and `get_advisors` (and read-only `query` where exposed). The bounded sample tables —
+  `origin_samples`, `db_query_samples` and `perf_samples` — are the durable evidence for
+  origin, query and client cost (ADR-0228, ADR-0235). The environment carries
   `SUPABASE_ACCESS_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_PROJECT_REF` pointing
   at **production**; use them read-only and redact everything you read.
-- **The origin** is the VPS (ADR-0221). No metrics or deploy API is reachable from this
-  runner; read `docs/agents/vps-deploy.md` and cite it rather than inventing a metric.
+- **The origin** is the VPS (ADR-0221). No host shell, raw log or deploy/metrics endpoint is
+  reachable from this runner: the deploy key's forced `metrics` verb reads Caddy's access
+  log on the box and `origin-metrics.yml` stores the aggregates in `origin_samples` for 90
+  days. Read them through the database surface above; `docs/performance.md#origin-load` and
+  `docs/agents/vps-deploy.md` describe the path. Cite a row rather than inventing a metric.
 - **Playwright** is installed with Chromium; `playwright.config.ts` starts the app itself.
   `E2E_TEST_EMAIL`/`E2E_TEST_PASSWORD` and `E2E_VISUAL_EMAIL`/`E2E_VISUAL_PASSWORD` are
   set. Write scratch specs and captures under `/tmp/audit-evidence/`.
