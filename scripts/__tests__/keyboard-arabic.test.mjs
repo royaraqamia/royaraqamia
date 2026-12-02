@@ -72,7 +72,8 @@ describe('the Arabic tashkeel layout', () => {
     const toggle = modifiers.find((key) => key.code === -246);
     expect(toggle, 'the tashkeel key must be on the Arabic modifier row').toBeTruthy();
     expect(toggle.type).toBe('system_gui');
-    expect(toggle.label).toBe('تشكيل');
+    // One mark is read faster than a word in a utility key, and fits the slot.
+    expect(toggle.label).toBe('◌َ');
 
     const layouts = readJson(...LAYOUTS, 'extension.json');
     const ids = layouts.layouts.numericRow.map((layout) => layout.id);
@@ -83,6 +84,58 @@ describe('the Arabic tashkeel layout', () => {
     const extensions = readJson(...LOCALIZATION, 'extension.json');
     const arabic = extensions.subtypePresets.find((preset) => preset.languageTag === 'ar');
     expect(arabic.preferred.numericRow).toBe('org.florisboard.layouts:western_arabic');
+  });
+
+  it('works without a number-row preference to gate it', () => {
+    const engine = [
+      'android',
+      'keyboard',
+      'src',
+      'main',
+      'kotlin',
+      'dev',
+      'patrickgold',
+      'florisboard',
+    ];
+    const prefs = read(...engine, 'app', 'AppPrefs.kt');
+    expect(prefs).not.toContain('keyboard__number_row');
+    expect(read(...engine, 'app', 'settings', 'keyboard', 'KeyboardScreen.kt')).not.toContain(
+      'prefs.keyboard.numberRow'
+    );
+    const manager = read(...engine, 'ime', 'keyboard', 'KeyboardManager.kt');
+    expect(manager).not.toContain('prefs.keyboard.numberRow');
+    expect(manager).toContain(
+      'activeState.isTashkeelRowVisible = !activeState.isTashkeelRowVisible'
+    );
+    const layout = read(...engine, 'ime', 'keyboard', 'LayoutManager.kt');
+    expect(layout).toContain('numericRowOverride ?: subtype.layoutMap.numericRow');
+  });
+
+  it('draws the glyph, speaks its state and shows which row is on', () => {
+    const engine = [
+      'android',
+      'keyboard',
+      'src',
+      'main',
+      'kotlin',
+      'dev',
+      'patrickgold',
+      'florisboard',
+    ];
+    const evaluator = read(...engine, 'ime', 'keyboard', 'ComputingEvaluator.kt');
+    expect(evaluator).toContain('R.string.key__tashkeel_glyph');
+    const keyLayout = read(...engine, 'ime', 'text', 'keyboard', 'TextKeyboardLayout.kt');
+    expect(keyLayout).toContain('R.string.key__tashkeel_on');
+    expect(keyLayout).toContain('R.string.key__tashkeel_off');
+    expect(keyLayout).toContain('contentDescription = spokenState');
+    expect(read(...engine, 'ime', 'theme', 'FlorisImeThemeBaseStyle.kt')).toContain(
+      'FlorisImeUi.Attr.TashkeelRow to listOf("true")'
+    );
+    for (const locale of ['values', 'values-ar']) {
+      const strings = read('android', 'keyboard', 'src', 'main', 'res', locale, 'strings.xml');
+      expect(strings).toContain('name="key__tashkeel_on"');
+      expect(strings).toContain('name="key__tashkeel_off"');
+    }
   });
 });
 
@@ -142,6 +195,13 @@ describe('the language key the member can reach', () => {
       'MainActivity.java'
     );
     expect(main).toContain("new Event('roy:keyboard-state')");
+    // The picker is a dialog: focus returns without a resume, and the secure
+    // settings can change while the document is still on screen.
+    expect(main).toContain('onWindowFocusChanged(boolean hasFocus)');
+    expect(main).toContain('Settings.Secure.DEFAULT_INPUT_METHOD');
+    expect(main).toContain('Settings.Secure.ENABLED_INPUT_METHODS');
+    expect(main).toContain('registerContentObserver');
+    expect(main).toContain('unregisterContentObserver');
     expect(read('frontend', 'shared', 'keyboard.ts')).toContain(
       "KEYBOARD_STATE_EVENT = 'roy:keyboard-state'"
     );

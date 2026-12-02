@@ -175,9 +175,10 @@ fun ComputingEvaluator.computeLabel(data: KeyData): String? {
                 }
             }
             KeyCode.TOGGLE_TASHKEEL_ROW -> {
-                // The Arabic layout is the only place this key exists, so its
-                // label travels with that asset instead of the English strings.
-                data.label
+                // A glyph, not a word: one combining mark says what the row
+                // holds, and fits the utility key. The spoken state is set in
+                // TextKeyboardLayout, where it can follow the runtime flag.
+                evaluator.context()?.getString(R.string.key__tashkeel_glyph) ?: data.label
             }
             KeyCode.HALF_SPACE -> {
                 evaluator.context()?.getString(R.string.key__view_half_space)

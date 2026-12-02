@@ -3,6 +3,9 @@
 
     <string name="key__phone_pause" comment="Label for the Pause key in the telephone keyboard layout">Pause</string>
     <string name="key__phone_wait" comment="Label for the Wait key in the telephone keyboard layout">Wait</string>
+    <string name="key__tashkeel_glyph" comment="Short glyph drawn on the Arabic tashkeel key">◌َ</string>
+    <string name="key__tashkeel_on" comment="Spoken state of the Arabic tashkeel key when the marks row is shown">Tashkeel row on</string>
+    <string name="key__tashkeel_off" comment="Spoken state of the Arabic tashkeel key when the digits row is shown">Tashkeel row off</string>
     <string name="key_popup__threedots_alt" comment="Content description for the three-dots icon in a key popup">Three-dot icon. If visible, indicates that more letters can be used if longer pressed.</string>
 
     <!-- One-handed strings -->

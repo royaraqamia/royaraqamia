@@ -11,7 +11,7 @@
       "email": { "code": 64, "label": "@", "groupId": 1 },
       "uri": { "code": 47, "label": "/", "groupId": 1 }
     },
-    { "code": -246, "label": "تشكيل", "type": "system_gui" },
+    { "code": -246, "label": "◌َ", "type": "system_gui" },
     { "code": -212, "label": "ime_ui_mode_media", "type": "system_gui" },
     { "code": -227, "label": "language_switch", "type": "system_gui" },
     { "code": 32, "label": "space" },

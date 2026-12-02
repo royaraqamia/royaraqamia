@@ -3,6 +3,9 @@
     <string name="app_name">رؤيَة رقَميَّة</string>
     <string name="key__phone_pause" comment="Label for the Pause key in the telephone keyboard layout">إيقاف مؤقت</string>
     <string name="key__phone_wait" comment="Label for the Wait key in the telephone keyboard layout">انتظر</string>
+    <string name="key__tashkeel_glyph" comment="Short glyph drawn on the Arabic tashkeel key">◌َ</string>
+    <string name="key__tashkeel_on" comment="Spoken state of the Arabic tashkeel key when the marks row is shown">صف التشكيل مفعّل</string>
+    <string name="key__tashkeel_off" comment="Spoken state of the Arabic tashkeel key when the digits row is shown">صف التشكيل غير مفعّل</string>
     <string name="key_popup__threedots_alt" comment="Content description for the three-dots icon in a key popup">أيقونة ثلاث نقاط. إذا كانت ظاهرة ، تشير إلى أنه يمكن استخدام المزيد من الأحرف إذا تم الضغط عليها لفترة أطول.</string>
     <!-- One-handed strings -->
     <string name="one_handed__close_btn_content_description" comment="Content description for the one-handed close button">غلق وضع اليد الواحدة.</string>

@@ -1,10 +1,15 @@
 package com.royaraqamia.app;
 
+import android.content.ContentResolver;
 import android.content.Intent;
+import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -90,6 +95,19 @@ public class MainActivity extends BridgeActivity {
     private ShellKeyboardBridge keyboardBridge;
     private ShellPerfBridge perfBridge;
     private ShellSyncBridge syncBridge;
+
+    /**
+     * The account switch reads Android's chosen and enabled input methods. A
+     * settings screen or the picker can change either without resuming this
+     * activity, so the shell watches the two secure settings it reads and lets
+     * the page re-read them while it is still on screen (ADR-0219).
+     */
+    private final ContentObserver keyboardStateObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean selfChange) {
+            announceKeyboardState();
+        }
+    };
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -629,14 +647,32 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         DocumentForeground.set(true);
+        ContentResolver resolver = getContentResolver();
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, keyboardStateObserver
+        );
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.ENABLED_INPUT_METHODS), false, keyboardStateObserver
+        );
         announceKeyboardState();
     }
 
     /**
-     * The IME picker and Android's keyboard settings are separate activities.
-     * The account row cannot rely on a WebView focus event when they hand
-     * control back, so the shell announces the resume and the row re-reads the
-     * system's answer (ADR-0219).
+     * The IME picker is a dialog over this activity: dismissing it can give the
+     * window focus back without a resume. That is exactly when the account
+     * switch has to re-read Android's answer.
+     */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) announceKeyboardState();
+    }
+
+    /**
+     * The IME picker and Android's keyboard settings are separate windows. The
+     * account row cannot rely on a WebView focus event when they hand control
+     * back, so the shell announces each resume, focus return and settings change
+     * and the row re-reads the system's answer (ADR-0219).
      */
     private void announceKeyboardState() {
         Bridge bridge = getBridge();
@@ -650,6 +686,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         DocumentForeground.set(false);
+        getContentResolver().unregisterContentObserver(keyboardStateObserver);
         super.onPause();
     }
 

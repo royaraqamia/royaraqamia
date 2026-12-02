@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import dev.patrickgold.florisboard.FlorisImeService
+import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.editorInstance
 import dev.patrickgold.florisboard.glideTypingManager
@@ -318,6 +321,7 @@ private fun TextKeyButton(
         FlorisImeUi.Attr.Code to key.computedData.code,
         FlorisImeUi.Attr.Mode to evaluator.keyboard.mode.toString(),
         FlorisImeUi.Attr.ShiftState to evaluator.state.inputShiftState.toString(),
+        FlorisImeUi.Attr.TashkeelRow to evaluator.state.isTashkeelRowVisible.toString(),
     )
     val selector = when {
         !key.isEnabled -> SnyggSelector.DISABLED
@@ -347,10 +351,22 @@ private fun TextKeyButton(
                     SpaceBarMode.SPACE_BAR_KEY -> customLabel = "␣"
                 }
             }
+            val spokenState = if (key.computedData.code == KeyCode.TOGGLE_TASHKEEL_ROW) {
+                evaluator.context()?.getString(
+                    if (evaluator.state.isTashkeelRowVisible) {
+                        R.string.key__tashkeel_on
+                    } else {
+                        R.string.key__tashkeel_off
+                    }
+                )
+            } else {
+                null
+            }
             SnyggText(
                 modifier = Modifier
                     .wrapContentSize()
-                    .align(if (isTelPadKey) BiasAlignment(-0.5f, 0f) else Alignment.Center),
+                    .align(if (isTelPadKey) BiasAlignment(-0.5f, 0f) else Alignment.Center)
+                    .let { base -> if (spokenState != null) base.semantics { contentDescription = spokenState } else base },
                 text = customLabel,
             )
         }
