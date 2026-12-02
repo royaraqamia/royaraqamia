@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -28,12 +29,21 @@ import { useChatThreads } from '@/frontend/state/chats/use-chat-threads';
 import { useChatUnreadCount } from '@/frontend/state/chats/use-chat-unread-count';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
-import { ChatsPanel } from '@/frontend/ui/chats/chats-panel';
 import { TabChips } from '@/frontend/ui/primitives/tab-chips';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { notificationTarget } from './notification-target';
 import { NOTIFICATIONS_COPY } from './notifications-copy';
+
+/**
+ * The Chats tab owns its own read and its own list; it is mounted only while
+ * that tab is on screen. Loading it as a chunk keeps the list out of the
+ * document's script list on an alerts-first visit (#2133).
+ */
+const ChatsPanel = dynamic(
+  () => import('@/frontend/ui/chats/chats-panel').then((mod) => mod.ChatsPanel),
+  { ssr: false }
+);
 
 /**
  * What a past instant is, in the notifications surface's own words (#1391).
