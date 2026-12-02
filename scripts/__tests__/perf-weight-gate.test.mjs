@@ -38,11 +38,12 @@ describe('the live weight gate is a scheduled audit', () => {
     expect(audit).toContain('SUMMARY_PATH');
   });
 
-  it('keeps the dynamic assistant ceiling in the audit only', () => {
+  it('prices the prerendered assistant shell in the blocking gate', () => {
     expect(budget.note).toContain('live ceiling');
-    expect(budget.measure).not.toContain('/assistant');
-    expect(budget.routes['/assistant'].jsGzipKb).toBe(268);
-    expect(read('app/assistant/page.tsx')).toContain("export const dynamic = 'force-dynamic'");
+    expect(budget.measure).toContain('/assistant');
+    expect(budget.routes['/assistant'].jsGzipKb).toBe(258);
+    expect(read('app/assistant/page.tsx')).not.toContain('force-dynamic');
+    expect(read('app/assistant/page.tsx')).toContain('prerendered');
   });
 
   it('records the decision in an ADR', () => {

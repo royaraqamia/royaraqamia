@@ -605,6 +605,14 @@ recorded with their 2026-11-22 measurements in `perf/budget.json`. A later
 hand-raise that chased a live snapshot was reverted: do not move a ceiling to
 silence a daily observation, lower it as the surface is trimmed.
 
+`/assistant` was the exception that proved the split: it was `force-dynamic`, so
+the build produced no HTML and only the daily audit could price it (#2117). Its
+read and guard are client-side, so the document carries no member data; after
+the hub's opened panels moved behind `next/dynamic`, the page became a
+prerendered shell, joined `measure`, and its ceiling was ratcheted from a build
+artifact. The two measurements keep their separate jobs: the blocking gate
+prices this branch's artifact, the audit watches the deployed origin.
+
 ## Post-paint script weight
 
 Both gates above price the document's own script list. A chunk pulled in by a
