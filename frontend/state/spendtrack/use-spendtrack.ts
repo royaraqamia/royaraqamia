@@ -45,7 +45,10 @@ export interface SpendtrackSeed {
   expenses: readonly Expense[];
   budgets: readonly Budget[];
   recurring: readonly RecurringExpense[];
+  /** The paint namespace, which may be a remembered account with no session. */
   user: { id: string } | null;
+  /** A live session: the only thing that authorizes a pull or an Outbox replay. */
+  sessionUserId: string | null;
 }
 
 export interface SpendtrackStoreState {
@@ -120,7 +123,14 @@ export function useSpendtrack(seed: SpendtrackSeed): SpendtrackStoreState {
   } = useRefreshState();
 
   const identity = identityFromUser(seed.user);
-  const isSignedIn = identity !== GUEST_IDENTITY;
+  // The seed names the namespace to paint. A remembered account with no session
+  // keeps its rows, but must not pull or replay (ADR-0031).
+  const isSignedIn = seed.sessionUserId !== null;
+  // The store is opened for the namespace, which can outlive its session; the
+  // engine reads the live gate instead of the value it was created with.
+  const signedInRef = useRef(isSignedIn);
+  signedInRef.current = isSignedIn;
+  const wasSignedIn = useRef(isSignedIn);
   const ready = readyFor === identity;
 
   // The last screen this identity painted (#495), read during render: the rows
@@ -236,7 +246,7 @@ export function useSpendtrack(seed: SpendtrackSeed): SpendtrackStoreState {
         engine = new SpendtrackSyncEngine({
           store,
           transport: createSpendtrackHttpSyncTransport(),
-          isSignedIn: () => isSignedIn,
+          isSignedIn: () => signedInRef.current,
           onStatus: (next) => dispatch({ type: 'statusChanged', status: next }),
         });
         engineRef.current = engine;
@@ -294,6 +304,16 @@ export function useSpendtrack(seed: SpendtrackSeed): SpendtrackStoreState {
     // the page runs on open, focus and reconnect (ADR-0060).
     return subscribeToSyncHints(userSyncHints(SYNC_HINT_TABLES, userId), () => void pull());
   }, [ready, isSignedIn, identity, pull]);
+
+  // Re-authentication need not change the namespace: start the sync the open
+  // effect skipped while there was no session (ADR-0031).
+  useEffect(() => {
+    if (isSignedIn && !wasSignedIn.current) {
+      void pull();
+      flushOutbox(engineRef.current);
+    }
+    wasSignedIn.current = isSignedIn;
+  }, [isSignedIn, pull]);
 
   useEffect(() => {
     dispatch({

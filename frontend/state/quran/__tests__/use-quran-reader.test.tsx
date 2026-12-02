@@ -50,7 +50,11 @@ vi.mock('@/frontend/api/quran/sync-transport', async (importOriginal) => {
 
 import { pullQuranSync } from '@/frontend/api/quran/sync-api';
 import { QuranLocalStore } from '@/frontend/api/quran/local-store';
-import { GUEST_IDENTITY, userIdentity } from '@/frontend/shared/local-store/identity';
+import {
+  GUEST_IDENTITY,
+  persistIdentity,
+  userIdentity,
+} from '@/frontend/shared/local-store/identity';
 import { QURAN_SNAPSHOT_ROUTE, useQuranReader } from '@/frontend/state/quran/use-quran-reader';
 import { clearSnapshots, writeSnapshot } from '@/frontend/shared/local-store/snapshot';
 import type { QuranSyncSnapshot } from '@/shared/contracts/quran';
@@ -76,6 +80,23 @@ describe('useQuranReader', () => {
 
     expect(result.current.isSignedIn).toBe(false);
     // Reading is anonymous (ADR-0056): no pull, no hints and no flush.
+    expect(pullQuranSync).not.toHaveBeenCalled();
+    expect(hintSources).toBeNull();
+
+    await act(async () => {
+      await result.current.toggleBookmark(2, 255);
+    });
+    expect(sentTypes).toEqual([]);
+  });
+
+  it('keeps a remembered account on screen without asking the server', async () => {
+    // The session is gone but the namespace is remembered (ADR-0031): the rows
+    // stay visible, and no authenticated request may go out for them.
+    persistIdentity(userIdentity('u-1'));
+    const { result } = renderHook(() => useQuranReader());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    expect(result.current.isSignedIn).toBe(false);
     expect(pullQuranSync).not.toHaveBeenCalled();
     expect(hintSources).toBeNull();
 

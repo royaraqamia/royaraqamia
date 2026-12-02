@@ -103,8 +103,10 @@ export function useQuranReader(): QuranReaderState {
   // session-derived identity paints `quran__guest` first and reopens on
   // `user:<id>` when the session lands, which flashes the guest's rows and
   // resets a reading position mid-read (#493).
-  const { identity } = useLocalIdentity();
-  const isSignedIn = identity !== GUEST_IDENTITY;
+  const { identity, hasSession } = useLocalIdentity();
+  // The namespace can name a remembered account whose session expired; only a
+  // live session may send a request. Rows stay on screen either way (ADR-0031).
+  const isSignedIn = hasSession;
 
   /**
    * The identity the store read answered, or `null` before the first read.
@@ -127,6 +129,11 @@ export function useQuranReader(): QuranReaderState {
 
   const storeRef = useRef<QuranLocalStore | null>(null);
   const engineRef = useRef<SyncEngine | null>(null);
+  // The engine outlives a session change when the namespace is remembered, so
+  // it reads the live gate rather than the value captured when it was created.
+  const signedInRef = useRef(isSignedIn);
+  signedInRef.current = isSignedIn;
+  const wasSignedIn = useRef(isSignedIn);
   const {
     error: refreshError,
     run: runRefresh,
@@ -233,7 +240,7 @@ export function useQuranReader(): QuranReaderState {
         engine = new QuranSyncEngine({
           store,
           transport: createQuranHttpSyncTransport(),
-          isSignedIn: () => isSignedIn,
+          isSignedIn: () => signedInRef.current,
           onStatus: (next) => setStatus(next),
         });
         engineRef.current = engine;
@@ -287,6 +294,16 @@ export function useQuranReader(): QuranReaderState {
     // the page runs on open, focus and reconnect (ADR-0060).
     return subscribeToSyncHints(userSyncHints(SYNC_HINT_TABLES, userId), () => void pull());
   }, [ready, isSignedIn, identity, pull]);
+
+  // A session can arrive without changing the remembered namespace (ADR-0031):
+  // the store is already open, so this — not a reopen — is what starts syncing.
+  useEffect(() => {
+    if (isSignedIn && !wasSignedIn.current) {
+      void pull();
+      flushOutbox(engineRef.current);
+    }
+    wasSignedIn.current = isSignedIn;
+  }, [isSignedIn, pull]);
 
   useEffect(() => {
     setOnline(typeof navigator === 'undefined' ? true : navigator.onLine);

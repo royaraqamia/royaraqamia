@@ -36,6 +36,8 @@ import {
  *
  * `isLoading` stays available for account-only affordances (the admin entry, the
  * profile menu, a write that needs a credential). It must never gate the list.
+ * Network work reads `hasSession`: `identity` is a paint namespace and may be an
+ * unconfirmed account, which keeps its rows on screen but earns no requests.
  */
 export interface LocalIdentityState {
   /** The partition to open. Never null: a first visit is a guest visit. */
@@ -47,6 +49,12 @@ export interface LocalIdentityState {
    * namespace's id use `identityUserId(identity)`.
    */
   sessionUserId: string | null;
+  /**
+   * A live session exists. This — never {@link identity} — gates network work:
+   * the identity can name a remembered account whose session expired, and rows
+   * stay visible in that namespace while no request may carry its credential.
+   */
+  hasSession: boolean;
   /** The session check has not answered yet. Gates credentials, never rows. */
   isLoading: boolean;
   /**
@@ -95,6 +103,7 @@ export function useLocalIdentity(): LocalIdentityState {
   return {
     identity,
     sessionUserId: user?.id ?? null,
+    hasSession: user !== null,
     isLoading,
     isUnconfirmed:
       !isLoading && !sessionIdentity && persisted !== null && persisted !== GUEST_IDENTITY,

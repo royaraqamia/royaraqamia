@@ -63,7 +63,10 @@ export interface DashboardSeed {
   habits: Habit[];
   logs: HabitLog[];
   mode: DashboardMode;
+  /** The paint namespace, which may be a remembered account with no session. */
   user: unknown;
+  /** A live session: the only thing that authorizes a pull or an Outbox replay. */
+  sessionUserId: string | null;
 }
 
 export interface DashboardData {
@@ -111,7 +114,9 @@ export function useDashboardData(seed: DashboardSeed): DashboardData {
   }, []);
 
   const identity = identityFromUser(state.user);
-  const isSignedIn = identity !== GUEST_IDENTITY;
+  // The seed's user names the namespace to paint, which can outlive its session;
+  // a remembered account keeps its rows but earns no requests (ADR-0031).
+  const isSignedIn = seed.sessionUserId !== null;
   const loaded = state.loadedFor === identity;
 
   // The last screen this identity painted (#495), read during render so the

@@ -65,6 +65,7 @@ const DASHBOARD_SEED: DashboardSeed = {
   logs: [],
   mode: 'supabase',
   user: { id: 'u-1' },
+  sessionUserId: 'u-1',
 };
 
 describe('useHabitSync', () => {

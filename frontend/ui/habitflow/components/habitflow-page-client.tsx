@@ -54,7 +54,7 @@ export function HabitflowPageClient() {
 
 function HabitflowPageContent() {
   const searchParams = useSearchParams();
-  const { identity } = useLocalIdentity();
+  const { identity, sessionUserId } = useLocalIdentity();
   const userId = identityUserId(identity);
 
   return (
@@ -63,6 +63,7 @@ function HabitflowPageContent() {
       initialLogs={[]}
       initialMode={userId ? 'supabase' : 'local'}
       initialUser={userId ? { id: userId } : null}
+      sessionUserId={sessionUserId}
       autoOpenCreate={searchParams.get('create') === '1'}
     />
   );

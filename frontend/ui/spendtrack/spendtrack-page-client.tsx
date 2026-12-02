@@ -109,8 +109,9 @@ function SpendtrackPageContent() {
       budgets: [],
       recurring: [],
       user: userId ? { id: userId } : null,
+      sessionUserId,
     }),
-    [defaultCategories, userId]
+    [defaultCategories, userId, sessionUserId]
   );
 
   useEffect(() => {
