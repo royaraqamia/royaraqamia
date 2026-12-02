@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -35,12 +36,9 @@ import { cn } from '@/frontend/shared/cn';
 import { Button } from '@/frontend/ui/primitives/button';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
-import { AssistantAuditView } from '@/frontend/ui/assistant/audit-view';
-import { AssistantGrantsView } from '@/frontend/ui/assistant/grants-view';
 import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
 import { CHATS_LIST_COPY } from '@/frontend/ui/chats/chats-panel-copy';
-import { SpecialistIdentityDialog } from '@/frontend/ui/chats/specialist-identity-dialog';
 import {
   ASSISTANT_KEY_DEFAULT,
   type AssistantIdentity,
@@ -50,6 +48,30 @@ import type { TeamDivision, TeamSpecialist } from '@/shared/contracts/team';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 import { SpecialistCard } from './specialist-card';
+
+/**
+ * The hub's first screen is the roster and the member's threads. The two lower
+ * panels and the identity editor are separate chunks: the panels arrive after
+ * hydration, and the dialog loads on the tap that opens it (#2117). None of
+ * them belongs in the document's own script list.
+ */
+const AssistantGrantsView = dynamic(
+  () => import('@/frontend/ui/assistant/grants-view').then((mod) => mod.AssistantGrantsView),
+  { ssr: false }
+);
+
+const AssistantAuditView = dynamic(
+  () => import('@/frontend/ui/assistant/audit-view').then((mod) => mod.AssistantAuditView),
+  { ssr: false }
+);
+
+const SpecialistIdentityDialog = dynamic(
+  () =>
+    import('@/frontend/ui/chats/specialist-identity-dialog').then(
+      (mod) => mod.SpecialistIdentityDialog
+    ),
+  { ssr: false }
+);
 
 /**
  * `/assistant` is «الفريق», the fleet's door (ADR-0234, #2012).
@@ -595,13 +617,17 @@ export function AssistantHomeView() {
         <HomeRow href="/coding" icon={Cpu} title={COPY.codingTitle} body={COPY.codingBody} />
       </nav>
 
-      <SpecialistIdentityDialog
-        open={identityOpen}
-        onOpenChange={setIdentityOpen}
-        assistantKey={ASSISTANT_KEY_DEFAULT}
-        displayName={identity.name}
-        onSaved={onIdentitySaved}
-      />
+      {identityOpen && (
+        <SpecialistIdentityDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setIdentityOpen(false);
+          }}
+          assistantKey={ASSISTANT_KEY_DEFAULT}
+          displayName={identity.name}
+          onSaved={onIdentitySaved}
+        />
+      )}
 
       <p aria-live="polite" className="sr-only">
         {announcement}

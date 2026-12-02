@@ -64,6 +64,28 @@ vi.mock('@/frontend/ui/assistant/audit-view', () => ({
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+/**
+ * The hub ships the lower panels and the editor as separate chunks (#2117).
+ * Resolve them synchronously here so the cases hold the behaviour, not the
+ * chunk boundary.
+ */
+vi.mock('next/dynamic', async () => {
+  const [{ AssistantGrantsView }, { AssistantAuditView }, { SpecialistIdentityDialog }] =
+    await Promise.all([
+      import('@/frontend/ui/assistant/grants-view'),
+      import('@/frontend/ui/assistant/audit-view'),
+      import('@/frontend/ui/chats/specialist-identity-dialog'),
+    ]);
+  return {
+    default: (loader: () => Promise<unknown>) => {
+      const source = String(loader);
+      if (source.includes('grants-view')) return AssistantGrantsView;
+      if (source.includes('audit-view')) return AssistantAuditView;
+      return SpecialistIdentityDialog;
+    },
+  };
+});
+
 import { AssistantHomeView } from '../assistant-home-view';
 
 const IDENTITY = {
