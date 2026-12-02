@@ -1,6 +1,6 @@
 import { ApiError, request } from '@/frontend/transport/http';
 import { createClient } from '@/frontend/transport/supabase/client';
-import { isNativeApp, openInSystemBrowser } from '@/frontend/shared/native-shell';
+import { canOpenInSystemBrowser, openInSystemBrowser } from '@/frontend/shared/native-shell';
 import { purgeServiceWorkerCaches } from '@/frontend/shared/cache-maintenance';
 import { clearPersistedIdentity } from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
@@ -243,9 +243,14 @@ export async function updatePassword(data: {
 }
 
 export async function signInWithGoogle(redirectTo?: string): Promise<void> {
+  // The callback the server mints has to match the handoff this document can
+  // actually perform: a `royar://` return is only useful when the Browser
+  // plugin is here to open it. Asking for it on a document the bridge never
+  // reached would strand the page on a scheme a WebView cannot navigate to.
+  const nativeShell = canOpenInSystemBrowser();
   const res = await request<{ url: string }>('/auth/api/google', {
     method: 'POST',
-    body: JSON.stringify({ redirectTo: redirectTo ?? undefined, nativeShell: isNativeApp() }),
+    body: JSON.stringify({ redirectTo: redirectTo ?? undefined, nativeShell }),
   });
 
   // Google refuses to serve its consent screen to an embedded WebView
@@ -253,7 +258,7 @@ export async function signInWithGoogle(redirectTo?: string): Promise<void> {
   // the system browser. Returning from it is the app's job — see
   // NATIVE_AUTH_CALLBACK_URL. On the web this is the plain navigation it always
   // was.
-  if (isNativeApp() && (await openInSystemBrowser(res.url))) return;
+  if (nativeShell && (await openInSystemBrowser(res.url))) return;
 
   window.location.assign(res.url);
 }

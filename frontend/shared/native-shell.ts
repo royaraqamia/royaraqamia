@@ -1,3 +1,4 @@
+import { shellVersionFromUserAgent } from '@/shared/app-update';
 import { NATIVE_OAUTH_CALLBACK_URL } from '@/shared/contracts/auth';
 import { logger } from '@/frontend/shared/logger';
 
@@ -37,15 +38,29 @@ function bridge(): CapacitorBridge | undefined {
   return (globalThis as { Capacitor?: CapacitorBridge }).Capacitor;
 }
 
+/**
+ * The shell also names itself in the WebView's user agent, which the page can
+ * read even when the bridge was not injected into this document
+ * (ionic-team/capacitor#7454). The install section already relies on that token
+ * for the same reason; sign-in must not be the one place that trusts the bridge
+ * alone and silently falls back to the browser's behaviour.
+ */
+function hasShellUserAgent(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return shellVersionFromUserAgent(navigator.userAgent) !== null;
+}
+
 /** True only inside the native shell — always false in a browser. */
 export function isNativeApp(): boolean {
   const capacitor = bridge();
-  if (typeof capacitor?.isNativePlatform !== 'function') return false;
-  try {
-    return capacitor.isNativePlatform() === true;
-  } catch {
-    return false;
+  if (typeof capacitor?.isNativePlatform === 'function') {
+    try {
+      if (capacitor.isNativePlatform() === true) return true;
+    } catch {
+      // A bridge that cannot answer is no better than one that never arrived.
+    }
   }
+  return hasShellUserAgent();
 }
 
 export function nativePlatform(): 'android' | 'ios' | 'web' {
@@ -64,13 +79,25 @@ export function nativePlugin<T>(name: string): T | undefined {
 }
 
 /**
+ * Whether the system-browser handoff is actually available. A user agent can
+ * say "shell" on a document the bridge never reached, and a plugin can only be
+ * read off that bridge — so this is the question the caller must ask before it
+ * names `royar://` as an OAuth callback it cannot open.
+ */
+export function canOpenInSystemBrowser(): boolean {
+  const browser = nativePlugin<BrowserPlugin>('Browser');
+  return isNativeApp() && typeof browser?.open === 'function';
+}
+
+/**
  * Opens a URL outside the WebView, in the system browser. Resolves `false` when
  * there is no shell or the plugin call fails, so callers can fall back to an
  * ordinary navigation instead of leaving a dead button.
  */
 export async function openInSystemBrowser(url: string): Promise<boolean> {
+  if (!canOpenInSystemBrowser()) return false;
   const browser = nativePlugin<BrowserPlugin>('Browser');
-  if (!isNativeApp() || typeof browser?.open !== 'function') return false;
+  if (!browser?.open) return false;
 
   try {
     await browser.open({ url });
