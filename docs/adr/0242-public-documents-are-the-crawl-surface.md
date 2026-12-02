@@ -25,7 +25,9 @@ skeleton on every one of those addresses.
    LinkSnap tab) are discoverable by name, canonical and JSON-LD, not by body
    text. No visible copy was added to them to make them rank.
 4. **Structured data only for content the page renders.** `Organization` and
-   `WebSite` are site-level; `BlogPosting`, `ProfilePage`, `ItemList`,
+   `WebSite` are emitted on `/` and `/app-info`, not in the root layout: a
+   script in the shared shell added bytes to every document and pushed `/quran/2`
+   over its 96 KB gzip budget. `BlogPosting`, `ProfilePage`, `ItemList`,
    `TechArticle` and the existing `FAQPage` name real content on their pages.
    No ratings, breadcrumbs, `SearchAction` or `SoftwareApplication` is claimed
    for a client shell.

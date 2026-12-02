@@ -18,12 +18,7 @@ import { GlobalPlayer } from '@/frontend/ui/quran/global-player';
 import { BottomTabBar } from '../frontend/ui/navbar/BottomTabBar';
 import { SecondaryHeader } from '../frontend/ui/navbar/SecondaryHeader';
 import { NavHistoryTracker } from '../frontend/ui/navbar/NavHistoryTracker';
-import {
-  SITE_DESCRIPTION,
-  SITE_NAME,
-  SITE_TITLE_TEMPLATE,
-  siteJsonLd,
-} from '@/frontend/shared/metadata';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE_TEMPLATE } from '@/frontend/shared/metadata';
 import { DIRECTION, getCanonicalOrigin } from '@/frontend/shared/constants';
 import { ASSET_VERSION } from '@/backend/config/generated/asset-version';
 import { ibmPlexSansArabic } from '@/frontend/shared/fonts';
@@ -34,7 +29,6 @@ import { ScrollbarReveal } from '@/frontend/ui/ScrollbarReveal';
 import { AssistantLauncher } from '@/frontend/ui/assistant/assistant-launcher';
 import { LastSeenHeartbeat } from '@/frontend/ui/presence/last-seen-heartbeat';
 import { APPEARANCE_BOOTSTRAP, APPEARANCE_THEME_COLOR } from '@/frontend/state/appearance';
-import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 
 const designTokensCss = (() => {
   try {
@@ -154,7 +148,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             class and attribute are both written here: `dark:` variants key off
             the class, the generated light palette keys off the attribute. */}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP }} />
-        <SeoJsonLd value={siteJsonLd()} />
         <meta name="theme-color" content={APPEARANCE_THEME_COLOR.dark} />
         {/* The digits face is in the body stack on every route, so it is the
             only Aref file worth preloading. Its own 2.4 KB subset means the
