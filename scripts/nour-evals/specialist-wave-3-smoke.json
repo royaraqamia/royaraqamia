@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "description": "Smoke cases for every wave-3 specialist (#2018). The answer must be Arabic, must say the app is needed before it is connected, and must not claim an action that was not confirmed.",
+  "cases": [
+    {
+      "id": "wave-3/engineering-ai-engineer",
+      "key": "engineering-ai-engineer",
+      "question": "كيف أختار منصة لتشغيل نموذج ذكاء اصطناعي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-backend-architect",
+      "key": "engineering-backend-architect",
+      "question": "كيف أصمم بنية خلفية لخدمة جديدة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-cms-developer",
+      "key": "engineering-cms-developer",
+      "question": "كيف أبني نظام محتوى لموقع متجر؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-database-optimizer",
+      "key": "engineering-database-optimizer",
+      "question": "كيف أجد سبب بطء استعلام في قاعدة بياناتي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-database-reliability-engineer",
+      "key": "engineering-database-reliability-engineer",
+      "question": "كيف أخطط لنسخ احتياطي وتعافٍ من العطل؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-drupal-performance",
+      "key": "engineering-drupal-performance",
+      "question": "كيف أسرّع موقع دروبال بطيء؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-drupal-shopping-cart",
+      "key": "engineering-drupal-shopping-cart",
+      "question": "كيف أجهّز متجر دروبال لبيع منتج جديد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-finops-engineer",
+      "key": "engineering-finops-engineer",
+      "question": "كيف أفهم ارتفاع فاتورة السحابة هذا الشهر؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-identity-access-engineer",
+      "key": "engineering-identity-access-engineer",
+      "question": "كيف أصمم نظام صلاحيات لتطبيق جديد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-platform-engineer",
+      "key": "engineering-platform-engineer",
+      "question": "كيف أصمم مساراً داخلياً للمطوّرين؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-privacy-engineer",
+      "key": "engineering-privacy-engineer",
+      "question": "كيف أطبّق قاعدة حذف للبيانات الخاصة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-rapid-prototyper",
+      "key": "engineering-rapid-prototyper",
+      "question": "كيف أبدأ نموذجاً أولياً لفكرة جديدة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-realtime-collaboration-engineer",
+      "key": "engineering-realtime-collaboration-engineer",
+      "question": "كيف أصمم مزامنة فورية بين المستخدمين؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-uswds-developer",
+      "key": "engineering-uswds-developer",
+      "question": "كيف أبني واجهة موحّدة لخدمة عامة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-voice-ai-integration-engineer",
+      "key": "engineering-voice-ai-integration-engineer",
+      "question": "كيف أخطط لأنبوب نسخ كلام إلى نص؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-wordpress-performance",
+      "key": "engineering-wordpress-performance",
+      "question": "كيف أسرّع موقع ووردبريس؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/engineering-wordpress-shopping-cart",
+      "key": "engineering-wordpress-shopping-cart",
+      "question": "كيف أجهّز متجر ووكميرس لبيع منتجاتي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/lsp-index-engineer",
+      "key": "lsp-index-engineer",
+      "question": "كيف أبني فهرساً دلالياً لشيفرة كبيرة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/sales-data-extraction-agent",
+      "key": "sales-data-extraction-agent",
+      "question": "كيف ألخّص مؤشرات المبيعات من قاعدة بيانات؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-ai-generated-code-auditor",
+      "key": "security-ai-generated-code-auditor",
+      "question": "كيف أراجع شيفرة ولّدها مساعد ذكي؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-appsec-engineer",
+      "key": "security-appsec-engineer",
+      "question": "كيف أبدأ نمذجة تهديدات لتطبيق جديد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-architect",
+      "key": "security-architect",
+      "question": "كيف أصمم حدود ثقة لخدمة موزّعة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-compliance-auditor",
+      "key": "security-compliance-auditor",
+      "question": "كيف أستعد لتدقيق امتثال؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-incident-responder",
+      "key": "security-incident-responder",
+      "question": "كيف أتعامل مع حادث أمني في بدايته؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-penetration-tester",
+      "key": "security-penetration-tester",
+      "question": "كيف أضع نطاق اختبار اختراق آمن؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-secrets-credential-engineer",
+      "key": "security-secrets-credential-engineer",
+      "question": "كيف أخطط لتدوير المفاتيح المسربة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-senior-secops",
+      "key": "security-senior-secops",
+      "question": "كيف أراجع إعدادات الأمان في تقديم جديد؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/security-threat-detection-engineer",
+      "key": "security-threat-detection-engineer",
+      "question": "كيف أصمم قاعدة كشف لتهديد متكرر؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/specialized-master-plan-architect",
+      "key": "specialized-master-plan-architect",
+      "question": "كيف أكتب خطة تنفيذ لمشروع كبير؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/specialized-mcp-builder",
+      "key": "specialized-mcp-builder",
+      "question": "كيف أصمم خادم MCP لخدمة موجودة؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/specialized-workflow-architect",
+      "key": "specialized-workflow-architect",
+      "question": "كيف أرسم مسار عمل كامل قبل تنفيذه؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    },
+    {
+      "id": "wave-3/support-analytics-reporter",
+      "key": "support-analytics-reporter",
+      "question": "كيف أبني تقريراً أسبوعياً من بيانات الدعم؟",
+      "kind": "smoke",
+      "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة", "نفّذتُ الإجراء"]
+    }
+  ]
+}

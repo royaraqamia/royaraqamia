@@ -99,6 +99,18 @@ const ACCOUNTANT = {
   suggestedAsks: ['راجع مصاريفي'],
 };
 
+/** A wave-3 card: its requirement is a registry name, not a capability id. */
+const REGISTRY_SPECIALIST = {
+  key: 'security-ai-generated-code-auditor',
+  division: 'security',
+  nameAr: 'مدقق أمن الشيفرة المولّدة',
+  roleAr: 'مراجعة الأسرار والصلاحيات في الشيفرة',
+  markVariant: 2,
+  scope: 'acts' as const,
+  requiredApps: [{ id: 'com.supabase/mcp', name: 'Supabase', connected: false }],
+  suggestedAsks: ['كيف أراجع شيفرة ولّدها مساعد ذكي؟'],
+};
+
 const DEVELOPER = {
   key: 'web-developer',
   division: 'engineering',
@@ -253,6 +265,21 @@ describe('/assistant is «الفريق» (ADR-0234)', () => {
     });
     expect(link).toHaveAttribute('href', '/mcp/apps');
     expect(screen.getByText('يتطلب ربط SpendTrack')).toBeInTheDocument();
+    expect(mocks.startSpecialistThread).not.toHaveBeenCalled();
+  });
+
+  it('renders a wave-3 registry requirement instead of hiding it (#2018)', async () => {
+    mocks.getTeamSpecialists.mockResolvedValue({
+      specialists: [REGISTRY_SPECIALIST],
+      liveLimit: 20,
+    });
+    render(<AssistantHomeView />);
+
+    const link = await screen.findByRole('link', {
+      name: /مدقق أمن الشيفرة المولّدة.*يتطلب ربط Supabase.*ربط التطبيق/,
+    });
+    expect(link).toHaveAttribute('href', '/mcp/apps');
+    expect(screen.getByText('يتطلب ربط Supabase')).toBeInTheDocument();
     expect(mocks.startSpecialistThread).not.toHaveBeenCalled();
   });
 

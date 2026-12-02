@@ -68,6 +68,25 @@ end of this file.
 | The thread header   | `chat-thread-view.tsx`, `ChatThread.kt`                                                                               | Scope line, pen, act/advise mark                              |
 | The copy            | hub: `assistant-home-copy.ts`; list: `shared/copy/chats-list.json`; thread and dialog: `shared/copy/chat-thread.json` | Two shared sources are generated and paired; the hub's is not |
 
+### Wave 3 — the platform-bound entries (#2018)
+
+The classification is generated: `scripts/roster-classification.mjs` writes
+`docs/assistant/roster-classification.json` with a bucket, the platforms a body
+names and a `requiresApp` registry name, and
+`docs/assistant/roster-not-offered.json` with a reason for every platform- or
+command-bound skill that is not offered. An entry is a wave-3 card only when its
+bucket is `connectable` and its requirement is one of the reviewed names in
+`shared/contracts/specialist-app-registry.json`. The card says «يتطلب ربط…» and
+links to the marketplace; the thread start refuses with the same sentence, and
+after the member connects the app the turn declares that app's tools through the
+existing app-tool path (ADR-0155). Every write still carries its tier and its
+confirmation card (ADR-0180); the specialist gets no grant of its own.
+
+Desktop, hardware and institutional bodies are never `acts` cards. The ten
+social-publishing platforms are a separate programme with no code here:
+[the publishing note](../assistant/specialist-social-publishing.md) names each
+platform, its requirement and the order.
+
 ## Surface 1 — the hub, `/assistant` («الفريق»)
 
 The page is a document surface: `docs/mobile/screens.json` keeps `native: null`

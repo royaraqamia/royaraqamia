@@ -6,6 +6,7 @@ import {
   type TeamSpecialist,
 } from '@/shared/contracts/team';
 
+import { specialistAppName } from './specialist-app-registry';
 import { pickerSpecialists, type Specialist } from './specialist-catalogue';
 
 /**
@@ -28,6 +29,8 @@ export interface SpecialistDirectoryDeps {
   specialists?: readonly Specialist[];
   /** The member's live MCP grants, by client id and display name. */
   connectedApps(userId: string): Promise<{ clientId: string; clientName: string | null }[]>;
+  /** The registry names of the member's live marketplace connections (#2018). */
+  connectedRegistries?(userId: string): Promise<string[]>;
   /** Whether the member holds at least one GitHub App installation. */
   githubConnected(userId: string): Promise<boolean>;
   /** The plan's live assistant-thread cap, from `plan_limits`. */
@@ -45,15 +48,17 @@ export function createSpecialistDirectory(
 ): SpecialistDirectoryService {
   return {
     async list(userId) {
-      const [apps, liveLimit, githubConnected] = await Promise.all([
+      const [apps, liveLimit, githubConnected, registries] = await Promise.all([
         deps.connectedApps(userId),
         deps.liveLimit(userId),
         deps.githubConnected(userId).catch(() => false),
+        (deps.connectedRegistries?.(userId) ?? Promise.resolve([])).catch(() => []),
       ]);
 
-      const connected = new Set(
-        apps.flatMap((app) => [app.clientId, app.clientName].filter((id): id is string => !!id))
-      );
+      const connected = new Set([
+        ...apps.flatMap((app) => [app.clientId, app.clientName].filter((id): id is string => !!id)),
+        ...registries,
+      ]);
       const capabilityNames = new Map(
         (deps.capabilities?.() ?? agentCapabilities()).map((capability) => [
           capability.id,
@@ -67,9 +72,10 @@ export function createSpecialistDirectory(
             const mcpName = capabilityNames.get(id) ?? null;
             return {
               id,
-              // The member reads the app's name, not a capability id. A row the
-              // registry cannot name still has to draw: the id is the fallback.
-              name: mcpName ?? id,
+              // The member reads the app's name, not a registry key or a
+              // capability id. An unknown row still draws: the id is the
+              // fallback, as it was before wave 3.
+              name: mcpName ?? specialistAppName(id),
               connected: connected.has(id) || (mcpName !== null && connected.has(mcpName)),
             };
           });

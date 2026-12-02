@@ -2,8 +2,10 @@ import { agentCapabilities } from '@/backend/services/tools/registry';
 import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
 import { TEAM_DIVISIONS, type TeamDivision } from '@/shared/contracts/team';
 
+import { isSpecialistRegistryName } from './specialist-app-registry';
 import { WAVE_1_SPECIALISTS } from './specialist-catalogue-wave-1';
 import { WAVE_2_SPECIALISTS, type SpecialistSource } from './specialist-catalogue-wave-2';
+import { WAVE_3_SPECIALISTS } from './specialist-catalogue-wave-3';
 
 export {
   ROSTER_SOURCE_NOTICE,
@@ -54,6 +56,11 @@ export interface Specialist {
   products: readonly string[];
   /** Capability ids whose connected app a tool needs. */
   requiredApps: readonly string[];
+  /**
+   * A wave-3 entry's mirrored registry name (#2018). The card names the app,
+   * and the turn declares that app's tools only after the member connects it.
+   */
+  requires?: { app: string };
   /** Up to four opening questions, Arabic, drawn on the thread's first screen. */
   suggestedAsks: readonly string[];
   /** The eval cases that gate this body and its persona. */
@@ -146,7 +153,11 @@ export const UNKNOWN_SPECIALIST_LINE = 'تعذّر العثور على هذا ا
  * waves append their own reviewed entries here. `SPECIALISTS` is the only list
  * a wave extends — no second resolver and no table.
  */
-export const SPECIALISTS: readonly Specialist[] = [...WAVE_1_SPECIALISTS, ...WAVE_2_SPECIALISTS];
+export const SPECIALISTS: readonly Specialist[] = [
+  ...WAVE_1_SPECIALISTS,
+  ...WAVE_2_SPECIALISTS,
+  ...WAVE_3_SPECIALISTS,
+];
 
 /** One entry by key, retired included; `null` is not in the catalogue. */
 export function specialistByKey(key: string): Specialist | null {
@@ -242,9 +253,22 @@ export function validateSpecialists(entries: readonly Specialist[]): SpecialistP
     if (unknownTools.length > 0) {
       fail(`the tools name an id the registry does not have: ${unknownTools.join(', ')}`);
     }
-    const unknownApps = entry.requiredApps.filter((id) => !known.has(id));
+    const unknownApps = entry.requiredApps.filter(
+      (id) => !known.has(id) && !isSpecialistRegistryName(id)
+    );
     if (unknownApps.length > 0) {
-      fail(`a required app is not a known capability: ${unknownApps.join(', ')}`);
+      fail(
+        `a required app is neither a capability nor a mirrored registry name: ${unknownApps.join(', ')}`
+      );
+    }
+
+    if (entry.requires) {
+      if (!isSpecialistRegistryName(entry.requires.app)) {
+        fail(`requires.app is not a mirrored registry name: ${entry.requires.app}`);
+      }
+      if (entry.requiredApps.length !== 1 || entry.requiredApps[0] !== entry.requires.app) {
+        fail('requiredApps must be exactly the app the entry requires');
+      }
     }
 
     // Products and planes are names, not tool ids: the registry decides what
@@ -267,11 +291,16 @@ export function validateSpecialists(entries: readonly Specialist[]): SpecialistP
       fail(`the tools reach outside the declared products: ${uncovered.join(', ')}`);
     }
 
-    if (entry.scope === 'acts' && entry.tools.length === 0 && !entry.coding) {
-      fail('an acts entry declares no tool and no coding plane');
+    // A platform-bound entry acts through the app the member connects: the
+    // registry names its tools, so it need not list first-party tool ids.
+    if (entry.scope === 'acts' && entry.tools.length === 0 && !entry.coding && !entry.requires) {
+      fail('an acts entry declares no tool, coding plane or required app');
     }
     if (entry.scope === 'advises' && entry.tools.length > 0) {
       fail('an advises entry declares tools');
+    }
+    if (entry.scope === 'advises' && entry.requires) {
+      fail('an advises entry cannot require an app to act');
     }
 
     if (!entry.body.trim()) fail('the body is empty');

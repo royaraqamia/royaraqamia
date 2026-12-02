@@ -1586,10 +1586,13 @@ export class ChatAgentService {
     // per turn, like the apps: the declaration and the call must agree.
     const search = this.deps.search;
     const urlExtract = this.deps.urlExtract;
-    // A specialist thread declares only the entry's tools (ADR-0232 decision 4):
-    // an out-of-scope app tool is not even read, so it cannot be proposed.
+    // A specialist thread declares only the entry's tools (ADR-0232 decision 4).
+    // The one exception is wave 3 (#2018): an entry that requires a registry app
+    // reads that app's tools through the existing app-tool path (ADR-0155), and
+    // no other app's tools. An advisory specialist still reads no catalog at all.
+    const requiredApp = specialist?.requires?.app ?? null;
     const catalog =
-      specialist || !apps
+      !apps || (specialist && !requiredApp)
         ? []
         : await apps.catalog(userId).catch((error: unknown) => {
             // A marketplace that cannot be read is a turn without app tools, never
@@ -1597,15 +1600,19 @@ export class ChatAgentService {
             logger.warn('Assistant app tools unavailable', { error: String(error) });
             return [];
           });
+    const scopedCatalog = requiredApp
+      ? catalog.filter((tool) => tool.registryName === requiredApp)
+      : catalog;
 
     const remote = new Map<string, ChatAppToolDeclaration>();
     // Words gate and meaning ranks (#1917): the catalog is read once, and when
     // the turn has a query vector the nearest tools come back as similarities —
-    // a few bytes a tool, not every vector.
-    const appMeaning = specialist ? {} : await this.appToolMeaning(catalog, vector);
-    if (!specialist) {
+    // a few bytes a tool, not every vector. A platform-bound specialist stays on
+    // the vocabulary path, as the general turn does before vectors exist.
+    const appMeaning = specialist ? {} : await this.appToolMeaning(scopedCatalog, vector);
+    if (!specialist || requiredApp) {
       for (const declaration of planAppTools(
-        catalog,
+        scopedCatalog,
         lastUserWords(messages),
         CHAT_APP_TOOL_LIMIT,
         appMeaning
@@ -1632,16 +1639,17 @@ export class ChatAgentService {
     const adminTurn = run ? false : await turnIsAdmin({ userId, supabase: context.supabase });
     const specialistTools = specialist ? specialistToolAgentNames(specialist) : null;
     const firstParty = chatAgentToolDefinitionsForTurn({
-      hasApps: catalog.length > 0,
+      hasApps: scopedCatalog.length > 0,
       hasScreen: visibleScreen,
       hasWebSearch: Boolean(search),
       hasUrlExtract: Boolean(urlExtract),
       isAdmin: adminTurn,
     }).filter((definition) => {
       if (!specialistTools) return true;
-      // `find_app_tools` would add app tools the entry never named, so it is
-      // excluded even if a catalogue row listed it by mistake.
-      if (definition.function.name === 'find_app_tools') return false;
+      // `find_app_tools` would add other apps' tools, so it is excluded for an
+      // advisory or first-party specialist. A wave-3 entry may recover only its
+      // own app's tools: the handler below searches the scoped catalog too.
+      if (definition.function.name === 'find_app_tools') return scopedCatalog.length > 0;
       return specialistTools.has(definition.function.name);
     });
     const deadline = Date.now() + (run?.timeoutMs ?? CHAT_AGENT_TURN_TIMEOUT_MS);
@@ -2187,14 +2195,16 @@ export class ChatAgentService {
               ...(apps
                 ? {
                     findAppTools: async (query: string) => {
-                      const catalog = await apps.catalog(userId);
+                      const foundCatalog = await apps.catalog(userId);
+                      const catalog = requiredApp
+                        ? foundCatalog.filter((tool) => tool.registryName === requiredApp)
+                        : foundCatalog;
                       // The model's query is embedded here, not the member's
                       // message: a recovery is asked in the words the tool
                       // understands, and the same similarity ranks it (#1917).
-                      const meaning = await this.appToolMeaning(
-                        catalog,
-                        await this.queryVector(query)
-                      );
+                      const meaning = specialist
+                        ? {}
+                        : await this.appToolMeaning(catalog, await this.queryVector(query));
                       const found = searchAppTools(
                         catalog,
                         query,

@@ -44,6 +44,7 @@ import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session
 import { createChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import { createChatAttachmentSweepRepository } from '@/backend/repositories/chat/chat-attachment-sweep-repository';
 import { ChatService, type ChatServiceDeps } from '@/backend/services/chat/chat-service';
+import { specialistAppName } from '@/backend/services/chat/specialist-app-registry';
 import { specialistByKey } from '@/backend/services/chat/specialist-catalogue';
 import {
   createSpecialistDirectory,
@@ -123,6 +124,19 @@ import { TEAM_GITHUB_APP_NAME, teamRequiresAppSentence } from '@/shared/contract
  * hydration of a roster (`public/users` is not readable by a session), and it
  * projects the same public columns the directory does.
  */
+
+/**
+ * The registry names of the member's live marketplace connections (#2018).
+ * A revoked or disabled row is not a connection: the card and the thread start
+ * use the same answer, so neither offers an app the member has let go.
+ */
+async function connectedRegistryNames(userId: string): Promise<string[]> {
+  const connections = await createDefaultMcpConnectionService().list(userId);
+  return connections
+    .filter((connection) => connection.enabled && connection.status === 'active')
+    .map((connection) => connection.registryName);
+}
+
 export function createSupabaseChatService(
   supabase: SupabaseClient<Database>,
   deps: Partial<ChatServiceDeps> = {}
@@ -179,11 +193,20 @@ export function createSupabaseChatService(
       // draws, so the button and the refusal cannot disagree.
       canStart: async (userId, key) => {
         const entry = specialistByKey(key);
-        if (!entry?.coding) return null;
-        const connected = await createCodingAdminRepository(getAdminSupabase())
-          .hasInstallationForUser(userId)
-          .catch(() => false);
-        return connected ? null : teamRequiresAppSentence(TEAM_GITHUB_APP_NAME);
+        if (!entry) return null;
+        if (entry.coding) {
+          const connected = await createCodingAdminRepository(getAdminSupabase())
+            .hasInstallationForUser(userId)
+            .catch(() => false);
+          return connected ? null : teamRequiresAppSentence(TEAM_GITHUB_APP_NAME);
+        }
+        if (entry.requires) {
+          const names = await connectedRegistryNames(userId).catch((): string[] => []);
+          return names.includes(entry.requires.app)
+            ? null
+            : teamRequiresAppSentence(specialistAppName(entry.requires.app));
+        }
+        return null;
       },
     },
     ...deps,
@@ -200,6 +223,7 @@ export function createSupabaseChatService(
 export function createSpecialistDirectoryService(): SpecialistDirectoryService {
   return createSpecialistDirectory({
     connectedApps: (userId) => createDefaultMcpConnectedAppService().list(userId),
+    connectedRegistries: connectedRegistryNames,
     // The coding plane's connection is the member's own GitHub App installation
     // (ADR-0219), not an MCP grant: a coding entry is drawn with it as a
     // required app, so the card's door is the one that repairs it (#2016).

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "description": "The pinned registry names a wave-3 specialist may require. Each name was read from the official MCP registry on 2026-12-02 and is mirrored into public.mcp_catalog_servers; a wave may not invent one.",
+  "source": {
+    "registry": "https://registry.modelcontextprotocol.io/v0/servers",
+    "checkedAt": "2026-12-02",
+    "mirrorTable": "public.mcp_catalog_servers"
+  },
+  "apps": [
+    { "platform": "AWS", "registryName": "io.github.aws/aws-mcp", "title": "AWS" },
+    { "platform": "S3", "registryName": "io.github.aws/aws-mcp", "title": "AWS" },
+    {
+      "platform": "CloudFormation",
+      "registryName": "io.github.aws/aws-mcp",
+      "title": "AWS"
+    },
+    { "platform": "Azure", "registryName": "com.microsoft/azure", "title": "Azure" },
+    {
+      "platform": "Kubernetes",
+      "registryName": "io.github.containers/kubernetes-mcp-server",
+      "title": "Kubernetes"
+    },
+    {
+      "platform": "PostgreSQL",
+      "registryName": "com.devart/mcp-postgresql",
+      "title": "PostgreSQL"
+    },
+    { "platform": "MySQL", "registryName": "com.devart/mcp-mysql", "title": "MySQL" },
+    {
+      "platform": "MongoDB",
+      "registryName": "io.github.mongodb-js/mongodb-mcp-server",
+      "title": "MongoDB"
+    },
+    { "platform": "Redis", "registryName": "io.github.YawLabs/redis-mcp", "title": "Redis" },
+    {
+      "platform": "Snowflake",
+      "registryName": "io.github.Snowflake-Labs/mcp",
+      "title": "Snowflake"
+    },
+    { "platform": "Supabase", "registryName": "com.supabase/mcp", "title": "Supabase" },
+    { "platform": "Vercel", "registryName": "com.vercel/vercel-mcp", "title": "Vercel" },
+    { "platform": "WordPress", "registryName": "ai.sprites/wordpress", "title": "WordPress" },
+    { "platform": "Drupal", "registryName": "io.usefulapi/drupal", "title": "Drupal" },
+    {
+      "platform": "WooCommerce",
+      "registryName": "com.insightfulpipe/woocommerce",
+      "title": "WooCommerce"
+    },
+    { "platform": "Shopify", "registryName": "ai.sprites/shopify", "title": "Shopify" }
+  ]
+}

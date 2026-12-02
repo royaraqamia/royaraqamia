@@ -1,0 +1,553 @@
+{
+  "version": 1,
+  "description": "Generated from .opencode/skills/agency by scripts/roster-classification.mjs. Every platform- or command-bound skill that wave 3 (#2018) does not offer, with the reason, so the decision survives a review and a chat.",
+  "source": {
+    "tree": ".opencode/skills/agency",
+    "upstream": "https://github.com/msitarzewski/agency-agents",
+    "commit": "b859c515d813efcfc4755d3471dd9e7686c7706d",
+    "license": "MIT",
+    "notice": ".opencode/skills/agency/LICENSE"
+  },
+  "entries": [
+    {
+      "id": "agents-orchestrator",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "blender-addon-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "change-management-consultant",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "corporate-training-designer",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "design-persona-walkthrough",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "design-ui-finish-gate-reviewer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "design-visual-storyteller",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "engineering-ai-data-remediation-engineer",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "engineering-ats-validator-architect",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "engineering-data-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-desktop-app-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-developer-tooling-engineer",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "engineering-devops-automator",
+      "bucket": "hardware",
+      "reason": "hardware the assistant cannot reach: advice and document preparation only"
+    },
+    {
+      "id": "engineering-feishu-integration-developer",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "engineering-gaussdb-expert",
+      "bucket": "institution",
+      "reason": "institutional system the product does not hold: advice and document preparation only"
+    },
+    {
+      "id": "engineering-git-workflow-master",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "engineering-i18n-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-incident-response-commander",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "engineering-mobile-app-builder",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-mobile-release-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-network-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-prompt-engineer",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "engineering-rust-refactoring-specialist",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "engineering-section-508-specialist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-technical-writer",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "engineering-video-streaming-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "engineering-wechat-mini-program-developer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "game-audio-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-3d-scene-developer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-analyst",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-bim-specialist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-cartography-designer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-drone-reality-mapping",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-qa-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-solution-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-spatial-data-engineer",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "gis-spatial-data-scientist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "gis-web-gis-developer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "government-digital-presales-consultant",
+      "bucket": "institution",
+      "reason": "institutional system the product does not hold: advice and document preparation only"
+    },
+    {
+      "id": "grant-writer",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "healthcare-marketing-compliance",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "hr-onboarding",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-app-store-optimizer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "marketing-baidu-seo-specialist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-bilibili-content-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-carousel-growth-engine",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "marketing-china-ecommerce-operator",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-china-market-localization-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-cross-border-ecommerce",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-developer-community-builder",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-douyin-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-global-podcast-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-instagram-curator",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-kuaishou-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-linkedin-content-creator",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-livestream-commerce-coach",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-multi-platform-publisher",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-podcast-strategist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "marketing-pr-communications-manager",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-private-domain-operator",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-reddit-community-builder",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-short-video-editing-coach",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "marketing-social-media-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-tiktok-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-twitter-engager",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-video-optimization-specialist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-wechat-official-account",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-weibo-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-x-twitter-intelligence-analyst",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "marketing-xiaohongshu-specialist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "organizational-psychologist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "paid-media-auditor",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "paid-media-creative-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "paid-media-paid-social-strategist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "paid-media-ppc-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "paid-media-programmatic-buyer",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "paid-media-search-query-analyst",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "paid-media-tracking-specialist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "product-dx-engineer",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "product-feedback-synthesizer",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "product-manager",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "project-management-jira-workflow-steward",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "recruitment-specialist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "resume-tailor",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "roblox-avatar-creator",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "sales-account-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "sales-outbound-strategist",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "sales-outreach",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "security-blockchain-security-auditor",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "security-cloud-security-architect",
+      "bucket": "hardware",
+      "reason": "hardware the assistant cannot reach: advice and document preparation only"
+    },
+    {
+      "id": "specialized-chief-of-staff",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "specialized-codebase-archaeologist",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "specialized-developer-advocate",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "study-abroad-advisor",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "support-infrastructure-maintainer",
+      "bucket": "social-publishing",
+      "reason": "publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md"
+    },
+    {
+      "id": "technical-artist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "terminal-integration-specialist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "testing-accessibility-auditor",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "testing-test-automation-engineer",
+      "bucket": "connectable",
+      "reason": "command-line work belongs to the coding plane (#2016), not to this wave"
+    },
+    {
+      "id": "unity-architect",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "unity-editor-tool-developer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "unity-multiplayer-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "unity-shader-graph-artist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "unreal-multiplayer-architect",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "unreal-systems-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "unreal-technical-artist",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "unreal-world-builder",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    },
+    {
+      "id": "visionos-spatial-engineer",
+      "bucket": "desktop",
+      "reason": "desktop application: the product has no GUI and no licence to run it"
+    }
+  ]
+}

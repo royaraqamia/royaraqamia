@@ -30,7 +30,45 @@ import { format as prettier, resolveConfig } from 'prettier';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROSTER = join(ROOT, '.opencode', 'skills', 'agency');
 const OUTPUT = join(ROOT, 'docs', 'assistant', 'roster-classification.json');
+const NOT_OFFERED_OUTPUT = join(ROOT, 'docs', 'assistant', 'roster-not-offered.json');
+const APP_REGISTRY_FILE = join(ROOT, 'shared', 'contracts', 'specialist-app-registry.json');
 const JSON_INDENT = 2;
+
+/**
+ * A platform may become a requirement only when its registry name is pinned
+ * here. The same file is read by the catalogue's contract test, so the generator
+ * and the card cannot disagree about what is offerable (#2018).
+ */
+const APP_REGISTRY = JSON.parse(readFileSync(APP_REGISTRY_FILE, 'utf8')).apps;
+const platformApp = new Map(APP_REGISTRY.map((app) => [app.platform, app.registryName]));
+
+function requiredApp(platforms) {
+  for (const platform of platforms) {
+    const registryName = platformApp.get(platform);
+    if (registryName) return registryName;
+  }
+  return null;
+}
+
+/** Why a platform- or command-bound skill is not a wave-3 card (#2018). */
+function notOfferedReason(skill) {
+  switch (skill.bucket) {
+    case 'desktop':
+      return 'desktop application: the product has no GUI and no licence to run it';
+    case 'hardware':
+      return 'hardware the assistant cannot reach: advice and document preparation only';
+    case 'institution':
+      return 'institutional system the product does not hold: advice and document preparation only';
+    case 'social-publishing':
+      return 'publishing needs our own developer app, review and per-platform compliance; see docs/assistant/specialist-social-publishing.md';
+    case 'connectable':
+      return skill.platforms.length === 0
+        ? 'command-line work belongs to the coding plane (#2016), not to this wave'
+        : `no mirrored registry server expresses: ${skill.platforms.join(', ')}`;
+    default:
+      return 'not a platform-bound skill';
+  }
+}
 
 /** Tokens for a live platform the assistant does not hold. */
 const PLATFORM_NAMES = [
@@ -221,26 +259,33 @@ function classify() {
     const commands = commandMatchers
       .filter(([, matcher]) => matcher.test(raw))
       .map(([token]) => token);
-    return {
+    const skill = {
       id,
       division: field(raw, 'division') || 'specialized',
       source: field(raw, 'source') || null,
       platforms,
       commands,
       bucket: bucketFor(platforms, commands),
+      requiresApp: null,
     };
+    // An entry is offered as a wave-3 card only when it is connectable and its
+    // requirement is expressible as a registry name (#2018).
+    if (skill.bucket === 'connectable') skill.requiresApp = requiredApp(platforms);
+    return skill;
   });
 
-  const totals = { skills: skills.length, buckets: {} };
+  const totals = { skills: skills.length, buckets: {}, offered: 0 };
   for (const bucket of BUCKETS) {
     totals.buckets[bucket] = skills.filter((skill) => skill.bucket === bucket).length;
   }
+  totals.offered = skills.filter((skill) => skill.requiresApp !== null).length;
 
   return {
     version: 1,
     description:
       'Generated from .opencode/skills/agency by scripts/roster-classification.mjs. ' +
-      'The knowledge bucket is wave 2 of the specialist catalogue (#2015).',
+      'The knowledge bucket is wave 2 (#2015); a connectable skill with a pinned ' +
+      'requiresApp is wave 3 (#2018).',
     source: {
       tree: '.opencode/skills/agency',
       upstream: 'https://github.com/msitarzewski/agency-agents',
@@ -257,15 +302,42 @@ function classify() {
   };
 }
 
+/** The reviewable decision behind every skill that is not a wave-3 card. */
+function notOffered(skills) {
+  const entries = skills
+    // Knowledge skills are offered by wave 2, so they are not "not offered".
+    .filter((skill) => skill.bucket !== 'knowledge' && skill.requiresApp === null)
+    .map((skill) => ({ id: skill.id, bucket: skill.bucket, reason: notOfferedReason(skill) }));
+  return {
+    version: 1,
+    description:
+      'Generated from .opencode/skills/agency by scripts/roster-classification.mjs. ' +
+      'Every platform- or command-bound skill that wave 3 (#2018) does not offer, ' +
+      'with the reason, so the decision survives a review and a chat.',
+    source: {
+      tree: '.opencode/skills/agency',
+      upstream: 'https://github.com/msitarzewski/agency-agents',
+      commit: 'b859c515d813efcfc4755d3471dd9e7686c7706d',
+      license: 'MIT',
+      notice: '.opencode/skills/agency/LICENSE',
+    },
+    entries,
+  };
+}
+
 /** Prettier owns the JSON layout, so `npm run format` and this check agree. */
-async function render(artifact) {
+async function render(path, artifact) {
   const json = JSON.stringify(artifact, null, JSON_INDENT);
-  const config = (await resolveConfig(OUTPUT)) ?? {};
-  return prettier(json, { filepath: OUTPUT, ...config });
+  const config = (await resolveConfig(path)) ?? {};
+  return prettier(json, { filepath: path, ...config });
 }
 
 async function main() {
-  const expected = await render(classify());
+  const classification = classify();
+  const artifacts = [
+    [OUTPUT, await render(OUTPUT, classification)],
+    [NOT_OFFERED_OUTPUT, await render(NOT_OFFERED_OUTPUT, notOffered(classification.skills))],
+  ];
   if (process.argv.includes('--check')) {
     const unknown = process.argv.slice(2).filter((arg) => arg !== '--check');
     if (unknown.length > 0) {
@@ -274,29 +346,32 @@ async function main() {
       );
       return 2;
     }
-    let committed;
-    try {
-      committed = readFileSync(OUTPUT, 'utf8');
-    } catch {
-      process.stderr.write(
-        'docs/assistant/roster-classification.json is missing; run `node scripts/roster-classification.mjs`.\n'
-      );
-      return 1;
+    for (const [path, expected] of artifacts) {
+      let committed;
+      try {
+        committed = readFileSync(path, 'utf8');
+      } catch {
+        process.stderr.write(
+          `${path} is missing; run \`node scripts/roster-classification.mjs\`.\n`
+        );
+        return 1;
+      }
+      if (committed !== expected) {
+        process.stderr.write(`${path} is stale; run \`node scripts/roster-classification.mjs\`.\n`);
+        return 1;
+      }
     }
-    if (committed !== expected) {
-      process.stderr.write(
-        'docs/assistant/roster-classification.json is stale; run `node scripts/roster-classification.mjs`.\n'
-      );
-      return 1;
-    }
+    const { buckets, offered } = classification.totals;
     process.stdout.write(
-      `Roster classification matches the tree: ${JSON.parse(expected).totals.buckets.knowledge} knowledge specialists.\n`
+      `Roster classification matches the tree: ${buckets.knowledge} knowledge specialists, ${offered} wave-3 cards.\n`
     );
     return 0;
   }
-  writeFileSync(OUTPUT, expected);
-  const { skills, buckets } = JSON.parse(expected).totals;
-  process.stdout.write(`Classified ${skills} roster skills: ${JSON.stringify(buckets)}.\n`);
+  for (const [path, content] of artifacts) writeFileSync(path, content);
+  const { skills, buckets, offered } = classification.totals;
+  process.stdout.write(
+    `Classified ${skills} roster skills: ${JSON.stringify(buckets)}; offered ${offered} wave-3 cards.\n`
+  );
   return 0;
 }
 
