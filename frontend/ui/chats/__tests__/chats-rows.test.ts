@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { ChatThreadsResponseSchema, type ChatConversationSummary } from '@/shared/contracts/chat';
-import { chatRowIdentity, chatsSections } from '@/frontend/ui/chats/chats-rows';
+import { agentThreadGroups, chatRowIdentity, chatsSections } from '@/frontend/ui/chats/chats-rows';
 
 /**
  * The Chats tab's rows, pinned against the app (#2013).
@@ -51,6 +51,16 @@ describe('the chats rows both clients project', () => {
     expect(assistant?.id ?? null).toBe(fixture.expect.pinned);
     expect(open.map((thread) => thread.id)).toEqual(fixture.expect.open);
     expect(count).toBe(fixture.expect.count);
+  });
+
+  it('groups assistant chats by key with the general assistant pinned', () => {
+    const agentThreads = threads.filter((thread) => thread.kind === 'agent');
+    const groups = agentThreadGroups(agentThreads, fixture.assistantName);
+
+    expect(groups[0]?.general).toBe(true);
+    expect(groups[0]?.label).toBe(fixture.assistantName);
+    expect(new Set(groups.map((group) => group.key)).size).toBe(groups.length);
+    expect(groups.flatMap((group) => group.threads)).toHaveLength(agentThreads.length);
   });
 
   it('draws each row the way the app does', () => {

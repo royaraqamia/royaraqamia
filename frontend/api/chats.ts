@@ -316,13 +316,33 @@ export async function getBlockedChatMembers(): Promise<ChatPeer[]> {
 }
 
 /**
- * The assistant (ADR-0113, #817).
+ * Mint the general assistant's thread immediately before its first message.
  *
- * One thread per member, created on the *first message*, not on open: an
- * abandoned first screen leaves no empty row behind (#1859).
+ * The floating panel calls this from its send handler, never from opening the
+ * sheet, so the row is created on the first message (#1859). The hub and the
+ * Chats tab use `startAssistantDraft`, which writes the row and the question in
+ * one request.
  */
 export async function startAssistantChat(): Promise<ChatStartResponse> {
   return request<ChatStartResponse>('/api/chats/assistant', { method: 'POST' });
+}
+
+/**
+ * Start an assistant thread with its first message (ADR-0113, #817).
+ *
+ * The conversation row is written by this request, in the same request as the
+ * question, so opening a draft never leaves an empty row behind. A specialist
+ * key names the hired specialist; no key is the member's general assistant.
+ */
+export async function startAssistantDraft(input: {
+  specialistKey?: string | null;
+  body: string;
+  clientId: string;
+}): Promise<ChatStartResponse & { turnId?: string }> {
+  return request<ChatStartResponse & { turnId?: string }>('/api/chats/assistant/draft', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
 /** A fresh id per screen, so a retried read cannot count as a second open. */

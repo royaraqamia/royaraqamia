@@ -896,6 +896,66 @@ export async function startChatAgentTurn(
   });
 }
 
+/**
+ * A draft's first message is the only write that creates an assistant thread.
+ * Every refusal happens before the conversation row exists, so closing a draft
+ * never leaves an empty chat behind (ADR-0113's amendment).
+ */
+export async function startAssistantDraft(
+  body: Record<string, unknown>,
+  headers: Headers
+): Promise<HttpResult> {
+  return withAuthenticatedUser(async ({ userId, supabase }) => {
+    if (!isSameOrigin(headers)) {
+      return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+    }
+
+    const parsed = ChatAgentTurnSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonResult(
+        400,
+        { success: false, error: firstIssue(parsed.error) },
+        { headers: NO_STORE }
+      );
+    }
+
+    let specialistKey: string | null = null;
+    if (
+      body.specialistKey !== undefined &&
+      body.specialistKey !== null &&
+      body.specialistKey !== ''
+    ) {
+      const key = StartSpecialistThreadSchema.safeParse({ specialistKey: body.specialistKey });
+      if (!key.success || key.data.specialistKey === ASSISTANT_KEY_DEFAULT) {
+        return jsonResult(
+          400,
+          { success: false, error: 'مفتاح المختص غير صالح' },
+          { headers: NO_STORE }
+        );
+      }
+      specialistKey = key.data.specialistKey;
+    }
+
+    try {
+      const result = await createChatTurnStartService(supabase).start(userId, null, parsed.data, {
+        specialistKey,
+      });
+      return jsonResult(
+        202,
+        {
+          success: true,
+          conversationId: result.threadId,
+          turnId: result.turnId,
+          message: result.message,
+        },
+        { headers: NO_STORE }
+      );
+    } catch (error) {
+      return turnFailure(error);
+    }
+  });
+}
+
 /** A turn's refusals keep their status; anything else is the operator's fault. */
 function turnFailure(error: unknown): HttpResult {
   if (error instanceof ChatAgentError) {

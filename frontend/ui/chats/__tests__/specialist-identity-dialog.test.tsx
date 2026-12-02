@@ -115,14 +115,11 @@ describe('the chat header identity dialog', () => {
     expect(mocks.saveAssistantIdentity).not.toHaveBeenCalled();
   });
 
-  it('uploads a face under the same key', async () => {
+  it('edits words only: the face belongs to its own dialog', async () => {
     renderDialog();
     await screen.findByRole('textbox', { name: 'الاسم' });
 
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    const file = new File([new Uint8Array(16)], 'dentist.png', { type: 'image/png' });
-    fireEvent.change(input, { target: { files: [file] } });
-
-    await waitFor(() => expect(mocks.uploadAssistantAvatar).toHaveBeenCalledWith(file, 'dentist'));
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(mocks.uploadAssistantAvatar).not.toHaveBeenCalled();
   });
 });

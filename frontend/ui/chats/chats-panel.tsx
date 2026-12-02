@@ -11,7 +11,6 @@ import { useAssistantPhase } from '@/frontend/state/chats/assistant-turn';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { assistantNameIn, assistantNameOr } from '@/frontend/ui/assistant/assistant-name';
-import { startAssistantChat } from '@/frontend/api/chats';
 import { identityUserId } from '@/frontend/shared/local-store/identity';
 import { formatHijriDate, timeAgoParts } from '@/frontend/shared/format';
 import { cn } from '@/frontend/shared/cn';
@@ -25,7 +24,7 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
-import { chatRowIdentity, chatsSections } from './chats-rows';
+import { agentThreadGroups, chatRowIdentity, chatsSections } from './chats-rows';
 import { SpecialistMark } from './specialist-mark';
 import type { ChatConversationSummary, ChatPresenceState } from '@/shared/contracts/chat';
 
@@ -102,7 +101,6 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
     choice: 'accept' | 'decline';
   } | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
-  const [assistantBusy, setAssistantBusy] = useState(false);
 
   const pending = threads.filter(
     (thread) =>
@@ -118,24 +116,15 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
    */
   const { assistant, open, count: visibleCount } = chatsSections(threads);
   const hasAssistant = assistant !== null;
+  const agentGroups = agentThreadGroups(threads, assistantName ?? '');
+  const openThreads = open.filter((thread) => thread.kind !== 'agent');
 
-  /**
-   * The assistant's thread is created on first open, so the tab offers it once
-   * and the list grows a row from then on (#817). Opening it twice answers the
-   * same thread, which is what makes the entry safe to press again.
-   */
-  async function openAssistant() {
-    setAssistantBusy(true);
+  /** A draft writes no row until its first message (ADR-0113's amendment). */
+  function openAssistant() {
     try {
-      const result = await startAssistantChat();
-      if (result.conversationId) router.push(`/chats/${result.conversationId}`);
-      else setFailure(result.error ?? CHATS_LIST_COPY.assistantFailed);
-    } catch (error) {
-      setFailure(
-        error instanceof Error && error.message ? error.message : CHATS_LIST_COPY.assistantFailed
-      );
-    } finally {
-      setAssistantBusy(false);
+      router.push('/chats/new');
+    } catch {
+      setFailure(CHATS_LIST_COPY.assistantFailed);
     }
   }
 
@@ -192,9 +181,8 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
       {!hasAssistant && (
         <button
           type="button"
-          onClick={() => void openAssistant()}
-          disabled={assistantBusy}
-          className="flex w-full items-center gap-3.5 rounded-2xl border border-border/70 bg-card/60 px-4 py-3.5 text-start shadow-xs transition-safe hover:bg-muted/50 disabled:opacity-60"
+          onClick={openAssistant}
+          className="flex w-full items-center gap-3.5 rounded-2xl border border-border/70 bg-card/60 px-4 py-3.5 text-start shadow-xs transition-safe hover:bg-muted/50"
         >
           <AssistantMark className="size-9" />
           <span className="min-w-0 flex-1">
@@ -208,16 +196,51 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
         </button>
       )}
 
-      {assistant || open.length > 0 ? (
+      {agentGroups.length > 0 || openThreads.length > 0 ? (
         <>
-          <ul className="divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/70 bg-card/60 shadow-xs">
-            {assistant ? (
-              <ThreadRow thread={assistant} presence={presence[assistant.id] ?? null} pinned />
-            ) : null}
-            {open.map((thread) => (
-              <ThreadRow key={thread.id} thread={thread} presence={presence[thread.id] ?? null} />
+          <div className="space-y-2.5">
+            {agentGroups.map((group) => (
+              <details
+                key={group.key ?? 'general'}
+                open={group.general}
+                className="overflow-hidden rounded-2xl border border-border/70 bg-card/60 shadow-xs"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {group.general ? (
+                      <AssistantMark className="size-8" />
+                    ) : (
+                      <SpecialistMark
+                        variant={group.threads[0]?.specialistMarkVariant ?? 1}
+                        name={group.label}
+                        className="size-8"
+                      />
+                    )}
+                    <span className="truncate">{group.label}</span>
+                  </span>
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                    {CHATS_LIST_COPY.threadCount.replace('{count}', String(group.threads.length))}
+                  </span>
+                </summary>
+                <ul className="divide-y divide-border/40 border-t border-border/50">
+                  {group.threads.map((thread) => (
+                    <ThreadRow
+                      key={thread.id}
+                      thread={thread}
+                      presence={presence[thread.id] ?? null}
+                    />
+                  ))}
+                </ul>
+              </details>
             ))}
-          </ul>
+          </div>
+          {openThreads.length > 0 && (
+            <ul className="divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/70 bg-card/60 shadow-xs">
+              {openThreads.map((thread) => (
+                <ThreadRow key={thread.id} thread={thread} presence={presence[thread.id] ?? null} />
+              ))}
+            </ul>
+          )}
           {nextCursor ? (
             <button
               type="button"

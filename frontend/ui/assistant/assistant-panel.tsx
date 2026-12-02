@@ -19,6 +19,7 @@ import { useSession } from '@/frontend/state/session-provider';
 import { cn } from '@/frontend/shared/cn';
 import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
+import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { useDismissThenNavigate } from '@/frontend/ui/shared/dismiss-then-navigate';
@@ -389,7 +390,7 @@ export function AssistantPanel({
             : 'max-sm:h-[calc(92dvh-var(--roy-keyboard-cover,0px))] sm:h-[min(38rem,calc(100dvh-3rem))]'
         )}
       >
-        <header className="shrink-0 border-b border-border/40 bg-card/40 px-4 py-3 pe-12">
+        <header className="relative shrink-0 border-b border-border/40 bg-card/40 px-4 py-3 pe-12">
           {/* The mark and the name are the door to the assistant's page
               (ADR-0224): one tap, no second product's word in the conversation.
               The push waits for the history entry the open dialog owns to be
@@ -423,6 +424,15 @@ export function AssistantPanel({
               </span>
             </Link>
           </DialogTitle>
+          <Link
+            href="/chats/new"
+            onClick={(event) => navigate(event, '/chats/new')}
+            aria-label={ASSISTANT_HOME_COPY.newThread}
+            data-visual="assistant-new-chat"
+            className="absolute inset-e-4 top-3 inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <PlusIcon className="size-5" />
+          </Link>
         </header>
 
         {state === 'ready' && thread ? (

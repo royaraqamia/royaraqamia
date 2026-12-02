@@ -14,6 +14,7 @@ import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { SignInPromptDialog } from '@/frontend/ui/shared/sign-in-prompt-dialog';
 import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { ACCOUNT_ROWS_COPY } from '@/frontend/ui/account/account-rows-copy';
+import { AssistantDraftView } from '@/frontend/ui/assistant/assistant-draft-view';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { newChatInitialState, newChatReducer } from './new-chat-view.reducer';
 import type { ChatPreview } from '@/shared/contracts/chat';
@@ -34,6 +35,7 @@ import type { ChatPreview } from '@/shared/contracts/chat';
 export function NewChatView() {
   const router = useRouter();
   const params = useSearchParams();
+  const assistantSpecialist = params.get('specialist');
   const handle = params.get('to') ?? '';
   /** The origin of the start, carried to the `chats.dm.started` ledger (#1860). */
   const origin = params.get('origin') === 'picker' ? 'picker' : 'profile';
@@ -94,6 +96,12 @@ export function NewChatView() {
     } finally {
       dispatch({ type: 'requestFinished' });
     }
+  }
+
+  // Every hook above has run; the two doors are the same empty screen, one for
+  // an assistant draft and one for a member request.
+  if (assistantSpecialist !== null || params.has('assistant')) {
+    return <AssistantDraftView specialistKey={assistantSpecialist} />;
   }
 
   if (isSessionLoading || isLoading) {

@@ -594,6 +594,52 @@ export class ChatService {
   }
 
   /**
+   * Always create a new assistant thread, including for the general assistant.
+   *
+   * `startAssistantThread` is the idempotent internal door a scheduled task
+   * uses; a draft is the opposite — each sent first message is its own chat, so
+   * the member can return to it from the Chats tab (ADR-0234's amendment).
+   */
+  async createAssistantThread(
+    userId: string,
+    specialistKey: string | null
+  ): Promise<{ conversationId: string }> {
+    let title: string | null = null;
+    if (specialistKey) {
+      const refusal = await this.deps.specialists?.canStart?.(userId, specialistKey);
+      if (refusal) throw new ChatError(409, refusal);
+      const entry = this.deps.specialists?.nameFor(specialistKey);
+      const ordinal = (await this.repo.countAssistantThreads(userId, specialistKey)) + 1;
+      title = assistantThreadTitle(entry?.nameAr ?? SPECIALIST_THREAD_FALLBACK_NAME, ordinal);
+    }
+
+    try {
+      const conversation = await this.repo.createConversation({
+        kind: 'agent',
+        createdBy: userId,
+        specialistKey,
+        title,
+        status: 'active',
+      });
+      await this.repo.addParticipant({
+        conversationId: conversation.id,
+        userId,
+        role: 'owner',
+        status: 'active',
+      });
+      return { conversationId: conversation.id };
+    } catch (error) {
+      if (error instanceof AgentThreadCapError) {
+        throw new ChatError(
+          409,
+          `بلغت المحادثات الحد الأقصى (${error.cap}). أرشف محادثة لتحرير مساحة.`
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Invite more members into a group the caller is active in. The roster is the
    * database's rule (`private.chat_may_add_participant`); this composes the
    * read the surface needs and names the one refusal that is a state — a full

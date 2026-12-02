@@ -47,6 +47,61 @@ export function isGeneralAssistant(thread: ChatConversationSummary): boolean {
   return thread.kind === 'agent' && !thread.specialistKey;
 }
 
+/**
+ * The same assistant can have many chats (ADR-0234's amendment). One group per
+ * catalogue key, with the member's general assistant pinned, gives the Chats
+ * tab a single inbox instead of a flat list of numbered duplicates.
+ *
+ * This is a new read, not a change to `chatsSections`: that function and its
+ * fixture are the pair the native list is held against.
+ */
+export interface AgentThreadGroup {
+  key: string | null;
+  label: string;
+  threads: ChatConversationSummary[];
+  general: boolean;
+  latestAt: string | null;
+}
+
+export function agentThreadGroups(
+  threads: readonly ChatConversationSummary[],
+  assistantName: string
+): AgentThreadGroup[] {
+  const byKey = new Map<string | null, ChatConversationSummary[]>();
+  for (const thread of threads) {
+    if (thread.kind !== 'agent') continue;
+    if (thread.myStatus !== 'active' && thread.myStatus !== 'declined') continue;
+    const key = thread.specialistKey ?? null;
+    const group = byKey.get(key) ?? [];
+    group.push(thread);
+    byKey.set(key, group);
+  }
+
+  return [...byKey.entries()]
+    .map(([key, group]) => ({
+      key,
+      label:
+        key === null
+          ? assistantName || group[0]?.title || ''
+          : (group.find((thread) => thread.specialistName)?.specialistName ??
+            group[0]?.title ??
+            ''),
+      threads: group,
+      general: key === null,
+      latestAt: group.reduce<string | null>(
+        (latest, thread) =>
+          !latest || (thread.lastMessageAt ?? '') > latest
+            ? (thread.lastMessageAt ?? latest)
+            : latest,
+        null
+      ),
+    }))
+    .sort((a, b) => {
+      if (a.general !== b.general) return a.general ? -1 : 1;
+      return (b.latestAt ?? '').localeCompare(a.latestAt ?? '');
+    });
+}
+
 export interface ChatRowIdentity {
   /** The row's title line. A specialist keeps its numbered title. */
   label: string;
