@@ -9,6 +9,7 @@ export const metadata: Metadata = {
     template: '%s | رؤيَة رقَميَّة',
   },
   description: 'التَّحقُّق من صحَّة وأصالة الشَّهادات الصَّادرة عن رؤيَة رقَميَّة.',
+  alternates: { canonical: '/verify' },
 };
 
 export default function VerifyLayout({ children }: { children: React.ReactNode }) {

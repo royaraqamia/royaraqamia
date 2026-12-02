@@ -7,6 +7,7 @@ import { AccountSiteFooter } from '@/frontend/ui/account/account-site-footer';
 export const metadata: Metadata = {
   title: 'حسابي',
   description: 'إدارة حسابك في رؤيَة رَقَميَّة: ملفَّك الشَّخصيّ وطلباتك وإعدادات الدُّخول.',
+  robots: { index: false, follow: false },
 };
 
 /**

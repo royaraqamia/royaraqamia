@@ -1,6 +1,12 @@
 import './app.css';
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { identity } from '@/backend/config/identity';
+
+export const metadata: Metadata = {
+  title: 'لوحة التحكم',
+  robots: { index: false, follow: false },
+};
 
 // The single guard for the whole Admin Console. Sections below only worry about
 // their own width, header and navigation — never about authentication.

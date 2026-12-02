@@ -178,56 +178,16 @@ const nextConfig = {
     ]);
 
     return [
-      // The apps are tabs of the door now (ADR-0156, ADR-0168): an app's own
-      // page is no longer served, and an old bookmark, a push target and a shared
-      // link land on the tab instead. The request's query is passed through, so
-      // `?error=` and `?code=` still reach the surface that explains them.
+      // Public documents answer at their own clean paths (SEO registry,
+      // `shared/contracts/seo-surfaces.ts`): a crawler gets a 200 with a
+      // canonical, title and JSON-LD instead of a 307 to `/?tab=/...`. The UI
+      // still opens every surface as a tab of Home — no door was added.
+      //
+      // LinkSnap is the one product with no standalone `page.tsx`: its root is
+      // still a tab, and only its public unlock form has its own address.
       {
         source: '/linksnap',
         destination: '/?tab=/linksnap',
-        permanent: false,
-      },
-      {
-        source: '/news',
-        destination: '/?tab=/news',
-        permanent: false,
-      },
-      {
-        source: '/rates',
-        destination: '/?tab=/rates',
-        permanent: false,
-      },
-      {
-        // The root only: `/athkar/evening` is a mode of the surface, not a
-        // second door, and it keeps its own address until the surface draws the
-        // mode from the tab.
-        source: '/athkar',
-        destination: '/?tab=/athkar',
-        permanent: false,
-      },
-      {
-        source: '/scan',
-        destination: '/?tab=/scan',
-        permanent: false,
-      },
-      {
-        source: '/quran',
-        destination: '/?tab=/quran',
-        permanent: false,
-      },
-      {
-        source: '/notes',
-        destination: '/?tab=/notes',
-        permanent: false,
-      },
-      {
-        source: '/habitflow',
-        destination: '/?tab=/habitflow',
-        permanent: false,
-      },
-      {
-        source: '/spendtrack',
-        destination: '/?tab=/spendtrack',
         permanent: false,
       },
       {

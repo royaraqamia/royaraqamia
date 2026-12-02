@@ -5,6 +5,7 @@ import { NotesSurface } from '@/frontend/ui/notes/notes-surface';
 export const metadata: Metadata = {
   title: 'الملاحظات',
   description: 'دفتر ملاحظات سريع يعمل بلا اتِّصال: اكتب ونظِّم وابحث، ويُزامَن تلقائيًّا مع حسابك.',
+  alternates: { canonical: '/notes' },
 };
 
 /**

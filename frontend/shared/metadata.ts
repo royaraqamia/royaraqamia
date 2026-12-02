@@ -1,3 +1,5 @@
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
+
 export const SITE_NAME = 'رؤيَة رقَميَّة';
 
 /**
@@ -15,5 +17,35 @@ export function siteTitle(page: string): string {
   return SITE_TITLE_TEMPLATE.replace('%s', page);
 }
 
+/**
+ * The site's description, in metadata only. It names the products and the
+ * guest-usable tools first — the old "services company" wording described what
+ * the business sold, not what the app now is — while keeping the training and
+ * consultancy offerings as a secondary clause.
+ */
 export const SITE_DESCRIPTION =
-  'نُقدِّم حزمةً متكاملة من المنتجات الرَّقميَّة، بالإضافة إلى خدماتنا الاحترافيَّة في بناء وصيانة المشاريع البرمجيَّة، والتَّدريب، والاستشارات التِّقنيَّة.';
+  'منصة رؤيَة رقَميَّة: تطبيقات ومجتمع وأدوات يعمل بها الزائر دون حساب — القرآن الكريم، والأذكار، وماسح QR وBarcode، وأسعار الصرف، وأخبار اليوم، والتحقق من الشهادات، وروابط LinkSnap، ومساعد نور الذكي. مع خدمات التدريب والاستشارات وتطوير المشاريع.';
+
+/** Site-level JSON-LD. It names the organisation behind the site; it is not a claim about page bodies. */
+export function siteJsonLd(): Record<string, unknown> {
+  const origin = getCanonicalOrigin();
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${origin}/#organization`,
+        name: SITE_NAME,
+        url: origin,
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${origin}/#website`,
+        name: SITE_NAME,
+        url: origin,
+        inLanguage: 'ar',
+        publisher: { '@id': `${origin}/#organization` },
+      },
+    ],
+  };
+}

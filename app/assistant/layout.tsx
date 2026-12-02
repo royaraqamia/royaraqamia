@@ -6,6 +6,7 @@ import { ASSISTANT_HOME_COPY } from '@/frontend/ui/assistant/assistant-home-copy
 
 export const metadata: Metadata = {
   title: ASSISTANT_HOME_COPY.metaTitle,
+  robots: { index: false, follow: false },
 };
 
 /**

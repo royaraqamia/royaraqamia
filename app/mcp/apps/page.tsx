@@ -8,6 +8,7 @@ import { appsTab } from '@/shared/contracts/mcp-marketplace';
 export const metadata: Metadata = {
   title: 'متجر التطبيقات',
   description: 'اربط تطبيقًا خارجيًّا عبر بروتوكول سياق النماذج، وراجع ما يمكن الوصول إليه في حسابك.',
+  robots: { index: false, follow: false },
 };
 
 interface MarketplaceSearchParams {

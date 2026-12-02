@@ -18,7 +18,7 @@ import { GlobalPlayer } from '@/frontend/ui/quran/global-player';
 import { BottomTabBar } from '../frontend/ui/navbar/BottomTabBar';
 import { SecondaryHeader } from '../frontend/ui/navbar/SecondaryHeader';
 import { NavHistoryTracker } from '../frontend/ui/navbar/NavHistoryTracker';
-import { SITE_NAME, SITE_TITLE_TEMPLATE } from '@/frontend/shared/metadata';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE_TEMPLATE } from '@/frontend/shared/metadata';
 import { DIRECTION, getCanonicalOrigin } from '@/frontend/shared/constants';
 import { ASSET_VERSION } from '@/backend/config/generated/asset-version';
 import { ibmPlexSansArabic } from '@/frontend/shared/fonts';
@@ -50,29 +50,27 @@ export const metadata: Metadata = {
     default: SITE_NAME,
     template: SITE_TITLE_TEMPLATE,
   },
-  description:
-    'نُقدِّم حزمةً متكاملة من المنتجات الرَّقميَّة، بالإضافة إلى خدماتنا الاحترافيَّة في بناء وصيانة المشاريع البرمجيَّة، والتَّدريب، والاستشارات التِّقنيَّة.',
+  description: SITE_DESCRIPTION,
   keywords: [
     'رؤيَة رقَميَّة',
+    'منصة عربية',
+    'تطبيقات عربية',
+    'مجتمع عربي',
+    'أدوات رقمية',
+    'القرآن الكريم',
+    'أذكار',
+    'ماسح QR',
+    'أسعار الصرف',
+    'أخبار اليوم',
+    'التحقق من الشهادات',
+    'مساعد نور الذكي',
     'تدريب إلكتروني',
-    'دورات برمجة',
-    'دورات تسويق رقمي',
-    'دورات تصميم',
-    'ذكاء اصطناعي',
     'استشارات تقنية',
-    'تشبيك احترافي',
+    'تطوير مواقع',
     'منصة تدريب عربية',
-    'تعليم إلكتروني',
-    'شهادات معتمدة',
-    'برمجة تطبيقات',
-    'تطوير ويب',
-    'تسويق إلكتروني',
-    'تصميم جرافيك',
-    'تجربة مستخدم',
     'e-learning Arabic',
-    'digital training',
-    'tech courses Arabic',
-    'online certification',
+    'Arabic apps',
+    'digital tools',
     'Roya Raqamia',
   ],
   authors: [{ name: 'رؤيَة رقَميَّة' }],
@@ -83,11 +81,10 @@ export const metadata: Metadata = {
     canonical: '/',
   },
   openGraph: {
-    title: 'رؤيَة رقَميَّة',
-    description:
-      'نُقدِّم حزمةً متكاملة من المنتجات الرَّقميَّة، بالإضافة إلى خدماتنا الاحترافيَّة في بناء وصيانة المشاريع البرمجيَّة، والتَّدريب، والاستشارات التِّقنيَّة.',
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
     url: '/',
-    siteName: 'رؤيَة رقَميَّة',
+    siteName: SITE_NAME,
     locale: 'ar_SY',
     type: 'website',
     images: [
@@ -101,9 +98,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'رؤيَة رقَميَّة',
-    description:
-      'نُقدِّم حزمةً متكاملة من المنتجات الرَّقميَّة، بالإضافة إلى خدماتنا الاحترافيَّة في بناء وصيانة المشاريع البرمجيَّة، والتَّدريب، والاستشارات التِّقنيَّة.',
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
     images: ['/OG Image.webp'],
   },
   other: {

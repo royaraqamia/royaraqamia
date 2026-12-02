@@ -2,6 +2,8 @@ import '../marketing.css';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LazyImage } from '../../frontend/ui/LazyImage';
+import { siteJsonLd } from '@/frontend/shared/metadata';
+import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 
 export const metadata: Metadata = {
   title: 'معلومات الشَّركة',
@@ -27,6 +29,7 @@ export const metadata: Metadata = {
 export default function AppInfoPage() {
   return (
     <div className="min-h-dvh bg-background text-foreground flex flex-col">
+      <SeoJsonLd value={siteJsonLd()} />
       <main id="main-content" className="flex-1 pt-6" dir="rtl">
         <div className="mx-auto max-w-3xl px-6 py-12 md:py-20">
           <header className="mb-10">

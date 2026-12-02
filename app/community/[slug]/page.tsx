@@ -30,6 +30,7 @@ import { loadCommunityPost, loadPublishedPostSlugs } from '@/backend/loaders/com
 import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { postExcerpt } from '@/shared/reading-time';
 import { markdownHeadings, remarkHeadingIds } from '@/shared/markdown/heading-ids';
+import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 import { remarkMentions } from '@/shared/markdown/remark-mentions';
 import { mentionedHandles } from '@/shared/text/linkify';
 import { createMentionsService } from '@/backend/config/users';
@@ -157,8 +158,29 @@ export default async function CommunityPostPage(props: { params: Promise<{ slug:
     },
   };
 
+  const postSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: p.meta_title || excerpt,
+    description: p.meta_desc || excerpt,
+    url: postUrl,
+    mainEntityOfPage: postUrl,
+    datePublished: p.published_at ?? p.created_at,
+    dateModified: p.updated_at,
+    inLanguage: 'ar',
+    author: author
+      ? {
+          '@type': 'Person',
+          name: author.name?.trim() || `@${author.username}`,
+          url: `${getCanonicalOrigin()}/u/${encodeURIComponent(author.username)}`,
+        }
+      : undefined,
+    image: p.cover_image ?? undefined,
+  };
+
   return (
     <>
+      <SeoJsonLd value={postSchema} />
       <PostViewTracker slug={p.slug} />
       <CommunityPostScope postId={p.id} />
       <CodeBlockEnhancer />

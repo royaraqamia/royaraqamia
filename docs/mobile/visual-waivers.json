@@ -109,6 +109,30 @@
       "reason": "The contract records only the guest at-rest state - the title and guest card. The change gives the signed-in member's empty history a key chosen from the plan in force; shared/visual/account-plan.json explicitly excludes the member's Ready state and the capture never draws it. No recorded box, colour, word or raster can move, and #1806 carries component tests for all three new sentences.",
       "issue": "#1806",
       "until": "2026-12-24"
+    },
+    {
+      "surface": "account-faq",
+      "reason": "The only change is metadata: the page gains its own canonical and an explicit index/follow override of the account subtree's noindex. No JSX, class, colour or visible word changed, so neither the recorded contract numbers nor the captures can move.",
+      "issue": "#2153",
+      "until": "2026-12-31"
+    },
+    {
+      "surface": "linksnap",
+      "reason": "The homepage change is a non-rendering `application/ld+json` script carrying site-level Organization/WebSite data. It draws nothing, changes no box, colour or word, and sits outside the recorded strip, so the home/linksnap captures are unchanged.",
+      "issue": "#2153",
+      "until": "2026-12-31"
+    },
+    {
+      "surface": "linksnap-unlock",
+      "reason": "The only change is a `generateMetadata` export that gives the password form a canonical matching its own URL. The form's markup, classes and copy are untouched, so no recorded box or pixel moves.",
+      "issue": "#2153",
+      "until": "2026-12-31"
+    },
+    {
+      "surface": "habitflow",
+      "reason": "The only change in the gated web file is a canonical metadata entry for the clean document path. No JSX, class, colour or visible word changed, so neither the recorded contract numbers nor the captures can move.",
+      "issue": "#2153",
+      "until": "2026-12-31"
     }
   ]
 }
