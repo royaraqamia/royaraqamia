@@ -1,11 +1,12 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   getAssistantIdentity: vi.fn(),
   getTeamSpecialists: vi.fn(),
   writeAssistantSnapshot: vi.fn(),
   push: vi.fn(),
+  searchParams: new URLSearchParams() as URLSearchParams,
   session: { user: { id: 'u-1' }, isLoading: false, refreshAssistantIdentity: vi.fn() },
   localIdentity: { userId: 'u-1' },
 }));
@@ -26,7 +27,10 @@ vi.mock('@/frontend/state/session-provider', () => ({ useSession: () => mocks.se
 vi.mock('@/frontend/state/use-local-identity', () => ({
   useLocalIdentity: () => ({ identity: mocks.localIdentity }),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mocks.push }),
+  useSearchParams: () => mocks.searchParams,
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 /** Resolve the two dialog chunks synchronously: hold the behaviour, not the boundary. */
@@ -90,6 +94,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.searchParams = new URLSearchParams();
   mocks.getAssistantIdentity.mockResolvedValue({ success: true, identity: IDENTITY });
   mocks.getTeamSpecialists.mockResolvedValue({
     specialists: [DENTIST, ACCOUNTANT],
@@ -143,5 +148,14 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'مسح البحث' }));
     expect(screen.getByRole('link', { name: /محاسب/ })).toBeInTheDocument();
+  });
+
+  it('pins a named specialist in the hero slot and omits it from the roster', async () => {
+    mocks.searchParams = new URLSearchParams('?specialist=dentist');
+    render(<AssistantHomeView />);
+
+    await waitFor(() => expect(screen.queryByText('المساعد العام')).toBeNull());
+    expect(screen.getAllByRole('button', { name: /طبيب أسنان — مشورة/ })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
   });
 });
