@@ -83,7 +83,7 @@ const FALLBACK_LIMITS: PlanLimit[] = [
   },
   {
     key: 'mcp_inbound_apps',
-    label: 'تطبيقات MCP الواردة',
+    label: 'تطبيقات MCP (شهريًّا)',
     visitorCap: 0,
     freeCap: 1,
     proCap: 10,
@@ -91,7 +91,7 @@ const FALLBACK_LIMITS: PlanLimit[] = [
   },
   {
     key: 'mcp_outbound_apps',
-    label: 'تطبيقات MCP الصادرة',
+    label: 'تطبيقات خارجيَّة (شهريًّا)',
     visitorCap: 0,
     freeCap: 1,
     proCap: 10,

@@ -30,28 +30,42 @@ vi.mock('@/frontend/state/plans/use-my-plan', () => ({
 }));
 
 import { PLAN_CARD_COPY } from '../plan-card-copy';
-import { dailyCounters, PlanView } from '../plan-view';
+import { aiRequestBars, PlanView } from '../plan-view';
 
 function counter(
-  key: UsageCounterState['key'],
+  key: string,
   label: string,
   used: number,
   cap: number,
   window: UsageCounterState['window'] = 'daily'
 ): UsageCounterState {
-  return { key, label, window, used, cap, remaining: Math.max(cap - used, 0) };
+  return {
+    key: key as UsageCounterState['key'],
+    label,
+    window,
+    used,
+    cap,
+    remaining: Math.max(cap - used, 0),
+  };
 }
 
-const daily = [
+const aiDaily = counter('chat.agent.turn', 'سؤال للمساعد الذكي', 7, 10);
+const aiMonthly = counter('chat.agent.turn.monthly', 'سؤال للمساعد الذكي', 3, 30, 'monthly');
+const otherCounters = [
   counter('quran.surah.read', 'قراءة سورة في اليوم', 3, 5),
-  counter('chat.agent.turn', 'سؤال للمساعد الذكي', 7, 10),
+  counter('keyboard.rewrite', 'إعادة صياغة من لوحة المفاتيح', 0, 5),
   counter('scanner.scan', 'مسح رمز', 1, 5),
-  counter('web.search', 'بحث في الويب', 0, 5),
 ];
 
 const limits: OwnedItemState[] = [
-  { key: 'notes', label: 'الملاحظات', cap: 5, used: 1, remaining: 4 },
-  { key: 'mcp_connected_apps', label: 'تطبيقات MCP المتصلة', cap: 1, used: 0, remaining: 1 },
+  { key: 'mcp_inbound_apps', label: 'تطبيقات MCP (شهريًّا)', cap: 1, used: 1, remaining: 0 },
+  {
+    key: 'mcp_outbound_apps',
+    label: 'تطبيقات خارجيَّة (شهريًّا)',
+    cap: 1,
+    used: 0,
+    remaining: 1,
+  },
 ];
 
 function state(counters: UsageCounterState[]): UsageState {
@@ -62,91 +76,78 @@ function plan(counters: UsageCounterState[]): MyPlan {
   return { state: state(counters), limits, activations: [] };
 }
 
-function today() {
-  return screen.getByRole('region', { name: PLAN_CARD_COPY.todayTitle });
-}
-
 beforeEach(() => {
   mocks.session.user = { id: 'u1' };
   mocks.session.isLoading = false;
-  mocks.page.plan = plan(daily);
-  mocks.page.usage = state(daily);
+  mocks.page.plan = plan([...otherCounters, aiMonthly, aiDaily]);
+  mocks.page.usage = state([...otherCounters, aiMonthly, aiDaily]);
   mocks.page.loading = false;
   mocks.page.failed = false;
 });
 
 afterEach(cleanup);
 
-describe('dailyCounters', () => {
-  it('takes the counted close to their cap first, without naming a key', () => {
-    const keys = dailyCounters([
-      counter('web.search', 'بحث', 0, 5),
-      counter('chat.agent.turn', 'سؤال', 7, 10),
-      counter('quran.surah.read', 'سورة', 3, 5),
-      counter('scanner.scan', 'تنزيل', 9, 10, 'lifetime'),
-    ]).map((entry) => entry.key);
+describe('aiRequestBars', () => {
+  it('takes the two assistant windows and ignores every other counter', () => {
+    const bars = aiRequestBars([...otherCounters, aiMonthly, aiDaily]);
 
-    expect(keys).toEqual(['chat.agent.turn', 'quran.surah.read', 'web.search']);
+    expect(bars.map((bar) => [bar.label, bar.used, bar.cap, bar.share])).toEqual([
+      [PLAN_CARD_COPY.dailyWindowLabel, 7, 10, 70],
+      [PLAN_CARD_COPY.monthlyWindowLabel, 3, 30, 10],
+    ]);
   });
 
-  it('ignores the Admin placeholder of zero and shows at most four', () => {
-    const six = [
-      counter('chat.agent.turn', 'سؤال', 7, 10),
-      counter('quran.surah.read', 'سورة', 3, 5),
-      counter('scanner.scan', 'مسح', 1, 5),
-      counter('mcp.call', 'استدعاء', 0, 5),
-      counter('web.search', 'بحث', 0, 5),
-      counter('scanner.scan', 'تنزيل', 0, 0),
-    ];
+  it('ignores an Admin placeholder of zero and a counter in another window', () => {
+    const bars = aiRequestBars([
+      counter('chat.agent.turn', 'سؤال', 0, 0),
+      counter('chat.agent.turn.monthly', 'سؤال', 3, 30, 'monthly'),
+      counter('mcp.call', 'استدعاء', 1, 5, 'lifetime'),
+    ]);
 
-    expect(dailyCounters(six)).toHaveLength(4);
-    expect(dailyCounters(six).map((entry) => entry.key)).not.toContain('news.digest.open');
+    expect(bars.map((bar) => bar.label)).toEqual([PLAN_CARD_COPY.monthlyWindowLabel]);
   });
 });
 
 describe('PlanView counters', () => {
-  it('draws one row per daily counter with its used / cap and the reset sentence', () => {
+  it('draws one AI block with a bar per window and no reset sentence', () => {
     render(<PlanView />);
 
-    const block = today();
+    const block = screen.getByRole('region', { name: PLAN_CARD_COPY.aiRequestsTitle });
     const rows = within(block).getAllByRole('listitem');
-    expect(rows).toHaveLength(daily.length);
+    expect(rows).toHaveLength(2);
 
-    // Closest to the cap first: 7/10, then 3/5, 1/5, 0/5.
-    expect(rows[0]).toHaveTextContent('سؤال للمساعد الذكي');
+    expect(rows[0]).toHaveTextContent(PLAN_CARD_COPY.dailyWindowLabel);
     expect(rows[0]).toHaveTextContent('7 / 10');
-    expect(rows[1]).toHaveTextContent('قراءة سورة في اليوم');
-    expect(rows[1]).toHaveTextContent('3 / 5');
-    expect(rows[2]).toHaveTextContent('مسح رمز');
-    expect(rows[2]).toHaveTextContent('1 / 5');
-    expect(rows[3]).toHaveTextContent('بحث في الويب');
-    expect(rows[3]).toHaveTextContent('0 / 5');
-    expect(block).toHaveTextContent(PLAN_CARD_COPY.dailyReset);
+    expect(rows[0]).toHaveTextContent('70%');
+    expect(rows[1]).toHaveTextContent(PLAN_CARD_COPY.monthlyWindowLabel);
+    expect(rows[1]).toHaveTextContent('3 / 30');
+    expect(rows[1]).toHaveTextContent('10%');
 
-    // The two dimensions stay apart: the standing meters count only the keys
-    // the member holds, and a lifetime count is neither a key nor a slot.
-    expect(screen.queryByText('تنزيل وسائط')).not.toBeInTheDocument();
-    expect(screen.getByText(PLAN_CARD_COPY.capAxis)).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'الملاحظات' })).toHaveAttribute(
-      'aria-valuenow',
-      '20'
-    );
     expect(
-      screen.queryByRole('progressbar', { name: 'تطبيقات MCP المتصلة' })
-    ).not.toBeInTheDocument();
+      within(block)
+        .getAllByRole('progressbar')
+        .map((bar) => bar.getAttribute('aria-label'))
+    ).toEqual([
+      `${PLAN_CARD_COPY.aiRequestsTitle} ${PLAN_CARD_COPY.dailyWindowLabel}`,
+      `${PLAN_CARD_COPY.aiRequestsTitle} ${PLAN_CARD_COPY.monthlyWindowLabel}`,
+    ]);
+
+    // The daily block is about the plan, not a second activity log.
+    expect(screen.queryByText('قراءة سورة في اليوم')).not.toBeInTheDocument();
+    expect(screen.queryByText('إعادة صياغة من لوحة المفاتيح')).not.toBeInTheDocument();
+    expect(screen.queryByText('مسح رمز')).not.toBeInTheDocument();
   });
 
-  it('keeps the daily block to four rows even when the body carries more', () => {
-    const six = [
-      ...daily,
-      counter('mcp.call', 'استدعاء تطبيق خارجي', 0, 5),
-      counter('scanner.scan', 'تنزيل وسائط', 0, 5),
-    ];
-    mocks.page.usage = state(six);
-
+  it('draws the two MCP caps with their monthly labels as standing meters', () => {
     render(<PlanView />);
 
-    expect(within(today()).getAllByRole('listitem')).toHaveLength(4);
+    expect(screen.getByRole('progressbar', { name: 'تطبيقات MCP (شهريًّا)' })).toHaveAttribute(
+      'aria-valuenow',
+      '100'
+    );
+    expect(
+      screen.queryByRole('progressbar', { name: 'تطبيقات خارجيَّة (شهريًّا)' })
+    ).not.toBeInTheDocument();
   });
 
   it('still shows the plan and its meters when the counters read failed', () => {
@@ -155,9 +156,9 @@ describe('PlanView counters', () => {
     render(<PlanView />);
 
     expect(
-      screen.queryByRole('region', { name: PLAN_CARD_COPY.todayTitle })
+      screen.queryByRole('region', { name: PLAN_CARD_COPY.aiRequestsTitle })
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'الملاحظات' })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'تطبيقات MCP (شهريًّا)' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: PLAN_CARD_COPY.historyTitle })).toBeInTheDocument();
   });
 });

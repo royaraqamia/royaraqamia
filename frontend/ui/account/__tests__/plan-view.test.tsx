@@ -45,15 +45,15 @@ const freeState: UsageState = {
 
 const freeLimits: OwnedItemState[] = [
   {
-    key: 'notes',
-    label: 'الملاحظات',
+    key: 'mcp_inbound_apps',
+    label: 'تطبيقات MCP (شهريًّا)',
     cap: 5,
     used: 1,
     remaining: 4,
   },
   {
-    key: 'mcp_connected_apps',
-    label: 'تطبيقات MCP المتصلة',
+    key: 'mcp_outbound_apps',
+    label: 'تطبيقات خارجيَّة (شهريًّا)',
     cap: 1,
     used: 0,
     remaining: 1,
@@ -107,7 +107,7 @@ describe('PlanView', () => {
     render(<PlanView />);
 
     expect(screen.getByText('سجِّل الدُّخول لعرض اشتراكك')).toBeInTheDocument();
-    expect(screen.queryByText('سجل الاشتراك')).not.toBeInTheDocument();
+    expect(screen.queryByText(PLAN_CARD_COPY.historyTitle)).not.toBeInTheDocument();
   });
 
   it('draws one meter per key the member holds, and every activation behind it', () => {
@@ -132,15 +132,15 @@ describe('PlanView', () => {
     render(<PlanView />);
 
     // The owned-item caps only: a counted action is not a slot. This account
-    // holds one note of five, and nothing in the second key.
-    const bar = screen.getByRole('progressbar', { name: 'الملاحظات' });
+    // holds one inbound app of five, and nothing in the outbound key.
+    const bar = screen.getByRole('progressbar', { name: 'تطبيقات MCP (شهريًّا)' });
     expect(bar).toHaveAttribute('aria-valuenow', '20');
     expect(bar).toHaveAttribute('aria-valuemax', '100');
     expect(screen.getByText('1 / 5')).toBeInTheDocument();
     expect(screen.getByText('20%')).toBeInTheDocument();
     expect(screen.getByText(PLAN_CARD_COPY.capAxis)).toBeInTheDocument();
     expect(
-      screen.queryByRole('progressbar', { name: 'تطبيقات MCP المتصلة' })
+      screen.queryByRole('progressbar', { name: 'تطبيقات خارجيَّة (شهريًّا)' })
     ).not.toBeInTheDocument();
     // No single share across thirteen unrelated caps survives on the page.
     expect(screen.queryByText('17%')).not.toBeInTheDocument();

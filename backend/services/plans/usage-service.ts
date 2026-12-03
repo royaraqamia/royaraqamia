@@ -39,6 +39,23 @@ export interface CounterSubject {
 }
 
 /**
+ * Owned-item keys the plan card does not draw. Their caps still exist and are
+ * still enforced where the item is created; the card simply stops metering
+ * them. The app reads this same body, so filtering here keeps both clients in
+ * agreement without either one retyping the list.
+ *
+ * `mcp_connected_apps` is the pre-ADR-0155 combined row: its caps are wide open
+ * and no new connection is checked against it, so its meter only reported an
+ * unusable 2,147,483,647 ceiling.
+ */
+const PLAN_PAGE_HIDDEN_LIMITS = new Set<string>([
+  'quran_bookmarks',
+  'notes',
+  'chat_assistant_threads',
+  'mcp_connected_apps',
+]);
+
+/**
  * A counted action, used up. 402 is the honest status: the request is
  * well-formed and the user is allowed to make it, but their allowance is gone.
  * The code says which remedy applies — signing in for a visitor, upgrading for
@@ -151,7 +168,11 @@ export class UsageService {
       this.repository.listActivations(userId),
     ]);
 
-    return { state, limits, activations };
+    return {
+      state,
+      limits: limits.filter((item) => !PLAN_PAGE_HIDDEN_LIMITS.has(item.key)),
+      activations,
+    };
   }
 
   /**
