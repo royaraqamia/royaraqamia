@@ -7,7 +7,7 @@ import {
   UsageService,
 } from '@/backend/services/plans/usage-service';
 import type { UsageRepository } from '@/backend/repositories/plans/usage-repository';
-import type { UsageCounterState, UsageState } from '@/shared/contracts/plans';
+import type { OwnedItemState, UsageCounterState, UsageState } from '@/shared/contracts/plans';
 
 const scanCounter: UsageCounterState = {
   key: 'scanner.scan',
@@ -101,6 +101,51 @@ describe('UsageService', () => {
       limits: [{ key: 'habits', used: 2, cap: 5 }],
       activations: [{ id: 'a1', amountCents: 1000 }],
     });
+  });
+
+  it('leaves the hidden owned-item keys off the card without unenforcing them', async () => {
+    const repository = makeRepository({
+      listLimits: vi.fn(async () => [
+        { key: 'habits', label: 'العادات', visitorCap: 1, freeCap: 5, proCap: 50, sortOrder: 10 },
+        { key: 'notes', label: 'الملاحظات', visitorCap: 1, freeCap: 5, proCap: 50, sortOrder: 115 },
+      ]),
+      getOwnedItemStates: vi.fn(async () => [
+        { key: 'habits' as const, label: 'العادات', cap: 5, used: 2, remaining: 3 },
+        { key: 'quran_bookmarks' as const, label: 'علامات القرآن', cap: 5, used: 1, remaining: 4 },
+        { key: 'notes' as const, label: 'الملاحظات', cap: 5, used: 1, remaining: 4 },
+        {
+          key: 'chat_assistant_threads' as OwnedItemState['key'],
+          label: 'محادثات المختصين',
+          cap: 20,
+          used: 1,
+          remaining: 19,
+        },
+        {
+          key: 'mcp_connected_apps' as const,
+          label: 'تطبيقات MCP المتصلة',
+          cap: 2147483647,
+          used: 1,
+          remaining: 2147483646,
+        },
+        {
+          key: 'mcp_inbound_apps' as const,
+          label: 'تطبيقات MCP (شهريًّا)',
+          cap: 1,
+          used: 1,
+          remaining: 0,
+        },
+      ]),
+    });
+    const service = new UsageService(repository);
+
+    await expect(service.myPlan('user-1')).resolves.toMatchObject({
+      limits: [
+        { key: 'habits', used: 2 },
+        { key: 'mcp_inbound_apps', used: 1 },
+      ],
+    });
+    // Filtering the card does not change the cap the product enforces.
+    await expect(service.ownedItemCap('notes', 'free')).resolves.toBe(5);
   });
 
   it('reads the cap for the plan the user is on', async () => {

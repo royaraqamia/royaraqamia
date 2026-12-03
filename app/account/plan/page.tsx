@@ -4,7 +4,7 @@ import { PlanView } from '@/frontend/ui/account/plan-view';
 
 export const metadata: Metadata = {
   title: 'الاشتراك والاستهلاك',
-  description: 'خطتك الحالية في رؤيَة رَقَميَّة، واستهلاكك لكل عنصر، وسجل الاشتراك.',
+  description: 'خطَّتك الحاليَّة في رؤيَة رَقَميَّة، واستهلاكك لكل عنصر، وسجلُّ الاشتراك.',
 };
 
 /**

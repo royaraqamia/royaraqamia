@@ -182,6 +182,8 @@ export type AdminPlansQuery = z.infer<typeof AdminPlansQuerySchema>;
 export interface AdminCounterUsage {
   key: string;
   label: string;
+  /** Optional until `list_user_usage` sends the window (audit #2165). */
+  window?: UsageWindow;
   used: number;
   cap: number;
 }
@@ -327,6 +329,7 @@ export const ActivationPayloadSchema = z.object({
 export const AdminCounterUsagePayloadSchema = z.object({
   key: z.string(),
   label: z.string(),
+  window: z.enum(USAGE_WINDOWS).optional(),
   used: z.number().int().nonnegative(),
   cap: z.number().int().nonnegative(),
 });

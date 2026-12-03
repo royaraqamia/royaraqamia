@@ -56,9 +56,9 @@ export interface StandingMeter {
  * unlimited placeholder and has no division to draw.
  *
  * The sorted order puts the key closest to its wall first, which is the one the
- * member is about to meet. A daily count is not a slot and stays in
- * `dailyCounters`; the app's `UsageScreenModel` derives the same meters from the
- * same `limits` body, so both clients draw the same rows (ADR-0098).
+ * member is about to meet. A counted action is not a slot and stays in the AI
+ * block; the app's `UsageScreenModel` derives the same meters from the same
+ * `limits` body, so both clients draw the same rows (ADR-0098).
  */
 export function standingMeters(limits: OwnedItemState[]): StandingMeter[] {
   return limits
@@ -73,21 +73,48 @@ export function standingMeters(limits: OwnedItemState[]): StandingMeter[] {
     .sort((a, b) => b.share - a.share || b.used - a.used || a.key.localeCompare(b.key));
 }
 
+/** One of the assistant's two windows, as the card draws it. */
+export interface AiRequestBar {
+  key: UsageCounterState['key'];
+  label: string;
+  used: number;
+  cap: number;
+  /** [used] as a whole percentage of [cap], capped at 100. */
+  share: number;
+}
+
+const AI_REQUEST_KEY = 'chat.agent.turn';
+
+const AI_WINDOWS = [
+  { window: 'daily', label: PLAN_CARD_COPY.dailyWindowLabel },
+  { window: 'monthly', label: PLAN_CARD_COPY.monthlyWindowLabel },
+] as const;
+
 /**
- * The counted actions that reset, closest to their cap first. Daily and monthly
- * windows both belong here: Free's turn allowance is enforced in both, and a
- * member needs to see the tighter one. Four lines are enough; a cap of zero is
- * an Admin's unlimited placeholder, not a meter.
+ * The assistant is metered in two windows at once. The card used to list them
+ * as two identically labelled rows, which read as a duplicate; it now draws one
+ * labelled block with a small label per bar. Every other counted action is
+ * deliberately absent: it is metered where it happens, and the plan card is
+ * about the plan, not a second activity log. A cap of zero is an Admin's
+ * unlimited placeholder and has no bar to fill.
  */
-export function dailyCounters(counters: UsageCounterState[], limit = 4): UsageCounterState[] {
-  return counters
-    .filter(
-      (counter) => (counter.window === 'daily' || counter.window === 'monthly') && counter.cap > 0
-    )
-    .sort(
-      (a, b) => b.used / b.cap - a.used / a.cap || b.used - a.used || a.key.localeCompare(b.key)
-    )
-    .slice(0, limit);
+export function aiRequestBars(counters: UsageCounterState[]): AiRequestBar[] {
+  return AI_WINDOWS.flatMap(({ window, label }) => {
+    const counter = counters.find(
+      (entry) => entry.key.startsWith(AI_REQUEST_KEY) && entry.window === window && entry.cap > 0
+    );
+    return counter
+      ? [
+          {
+            key: counter.key,
+            label,
+            used: counter.used,
+            cap: counter.cap,
+            share: Math.min(100, Math.round((counter.used / counter.cap) * 100)),
+          },
+        ]
+      : [];
+  });
 }
 
 /**
@@ -211,7 +238,7 @@ function PlanBody() {
    * can draw is the point (ADR-0099).
    */
   const meters = standingMeters(limits);
-  const today = dailyCounters(usage?.counters ?? []);
+  const aiBars = aiRequestBars(usage?.counters ?? []);
 
   return (
     <div className="space-y-4">
@@ -223,30 +250,44 @@ function PlanBody() {
           </Badge>
         </div>
 
-        {today.length > 0 && (
+        {aiBars.length > 0 && (
           <section
-            data-visual="plan-today"
-            aria-label={PLAN_CARD_COPY.todayTitle}
-            className="space-y-1"
+            data-visual="plan-ai-requests"
+            aria-label={PLAN_CARD_COPY.aiRequestsTitle}
+            className="space-y-2"
           >
             <h2 className="text-fluid-small font-bold text-foreground">
-              {PLAN_CARD_COPY.todayTitle}
+              {PLAN_CARD_COPY.aiRequestsTitle}
             </h2>
-            <ul className="space-y-1">
-              {today.map((counter) => (
-                <li
-                  key={counter.key}
-                  data-visual="plan-today-row"
-                  className="flex items-center justify-between gap-3"
-                >
-                  <span className="text-fluid-xs text-muted-foreground">{counter.label}</span>
-                  <span className="roy-row-value">
-                    {formatCount(counter.used)} / {formatCount(counter.cap)}
-                  </span>
+            <ul className="space-y-2">
+              {aiBars.map((bar) => (
+                <li key={bar.key} data-visual="plan-ai-request-row" className="space-y-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-fluid-xs text-muted-foreground">{bar.label}</span>
+                    <span className="roy-row-value">
+                      {formatCount(bar.used)} / {formatCount(bar.cap)}
+                    </span>
+                  </div>
+                  <div className="roy-progress">
+                    <div
+                      role="progressbar"
+                      aria-label={`${PLAN_CARD_COPY.aiRequestsTitle} ${bar.label}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={bar.share}
+                      className="roy-progress-track"
+                    >
+                      <div
+                        className="roy-progress-fill"
+                        style={{ transform: `scaleX(${bar.share / 100})` }}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="roy-progress-value">{formatCount(bar.share)}%</span>
+                  </div>
                 </li>
               ))}
             </ul>
-            <p className="text-fluid-xs text-muted-foreground">{PLAN_CARD_COPY.dailyReset}</p>
           </section>
         )}
 

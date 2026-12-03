@@ -84,7 +84,7 @@ const catalog: PlanCatalog = {
     },
     {
       key: 'mcp_inbound_apps',
-      label: 'تطبيقات MCP الواردة',
+      label: 'تطبيقات MCP (شهريًّا)',
       visitorCap: 0,
       freeCap: 1,
       proCap: 10,
@@ -92,7 +92,7 @@ const catalog: PlanCatalog = {
     },
     {
       key: 'mcp_outbound_apps',
-      label: 'تطبيقات MCP الصادرة',
+      label: 'تطبيقات خارجيَّة (شهريًّا)',
       visitorCap: 0,
       freeCap: 1,
       proCap: 10,
@@ -157,13 +157,13 @@ describe('PricingView', () => {
   it("states the free plan's assistant allowance, its two windows from the catalog", () => {
     render(<PricingView catalog={catalog} />);
 
-    expect(screen.getByText('5 طلبات يوميًّا، و30 طلبًا شهريًّا.')).toBeInTheDocument();
+    expect(screen.getByText('5 طلبات AI يوميًّا، و30 طلبًا شهريًّا.')).toBeInTheDocument();
   });
 
   it("states the paid plan's assistant allowance, its window from the catalog", () => {
     render(<PricingView catalog={catalog} />);
 
-    expect(screen.getByText('300 طلب شهريًّا بلا حد يومي.')).toBeInTheDocument();
+    expect(screen.getByText('300 طلب AI شهريًّا بلا حد يومي.')).toBeInTheDocument();
   });
 
   it('states the connected-app ceiling as one number, the catalog’s smaller direction', () => {

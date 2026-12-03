@@ -40,9 +40,9 @@ function secondaryCapOf(counter: UsageLimit | undefined, plan: typeof FREE | typ
 function turnLine(catalog: PlanCatalog, plan: typeof FREE | typeof PRO): string {
   const counter = catalog.counters.find((entry) => entry.key === TURN_KEY);
   if (plan === PRO) {
-    return `${formatCount(secondaryCapOf(counter, PRO))} طلب شهريًّا بلا حد يومي.`;
+    return `${formatCount(secondaryCapOf(counter, PRO))} طلب AI شهريًّا بلا حد يومي.`;
   }
-  return `${formatCount(capOf(catalog, TURN_KEY, FREE))} طلبات يوميًّا، و${formatCount(secondaryCapOf(counter, FREE))} طلبًا شهريًّا.`;
+  return `${formatCount(capOf(catalog, TURN_KEY, FREE))} طلبات AI يوميًّا، و${formatCount(secondaryCapOf(counter, FREE))} طلبًا شهريًّا.`;
 }
 
 /**
