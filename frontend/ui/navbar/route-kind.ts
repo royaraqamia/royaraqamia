@@ -5,8 +5,9 @@ import { HOME_SERVICE_ROUTES } from '@/shared/contracts/home-services-catalog';
  *
  * The homepage is the app door (ADR-0146), so its tabs are the member's apps:
  * the eleven roots open inside the same shell, exactly like the three bottom-tab
- * destinations. A drill-down is still a page of its own and drops to the
- * floating back control, and a public entry a stranger can land on (a printed
+ * destinations. The member's following feed is a mode of the Community tab and
+ * wears the same chrome. A drill-down is still a page of its own and drops to
+ * the floating back control, and a public entry a stranger can land on (a printed
  * certificate, an unlock link) gets the top nav without the member's tab bar
  * (ADR-0149).
  *
@@ -14,8 +15,17 @@ import { HOME_SERVICE_ROUTES } from '@/shared/contracts/home-services-catalog';
  * below from `app/` and fails when the two drift.
  */
 
-/** The three bottom-tab destinations. */
-export const PRIMARY_ROUTES: readonly string[] = ['/', '/community', '/account'];
+/**
+ * The three bottom-tab destinations and the member's own following feed.
+ * The feed is a mode of the Community tab, not a fourth destination: it wears
+ * the same app chrome and lights the same tab (issue #2045, ADR-0149).
+ */
+export const PRIMARY_ROUTES: readonly string[] = [
+  '/',
+  '/community',
+  '/community/following',
+  '/account',
+];
 
 /** The member's app roots, from the one catalog the strip and picker read. */
 export const APP_ROUTES: readonly string[] = HOME_SERVICE_ROUTES;

@@ -65,13 +65,19 @@ function matchesLayoutOnly(point: string): boolean {
 
 describe('route kinds', () => {
   it('keeps the three bottom-tab destinations separate from the app roots', () => {
-    expect([...PRIMARY_ROUTES].sort()).toEqual(['/', '/account', '/community']);
+    expect([...PRIMARY_ROUTES].sort()).toEqual([
+      '/',
+      '/account',
+      '/community',
+      '/community/following',
+    ]);
     expect([...APP_ROUTES]).toEqual([...HOME_SERVICE_ROUTES]);
   });
 
   it.each([
     '/',
     '/community',
+    '/community/following',
     '/account',
     '/community?page=2',
     '/quran',

@@ -132,11 +132,15 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
             <p className="mt-1 text-sm text-muted-foreground" dir="ltr">
               @{member.username}
             </p>
-            <LastSeenLine
-              labels={LAST_SEEN_LABELS}
-              lastSeenAt={member.last_seen_at ?? null}
-              className="mt-0.5 text-center text-sm"
-            />
+            {/* Your own last seen is a stale fact about you while you are on the
+                app: keep the live presence dot on the avatar, drop the stamp. */}
+            {follow.state === 'self' ? null : (
+              <LastSeenLine
+                labels={LAST_SEEN_LABELS}
+                lastSeenAt={member.last_seen_at ?? null}
+                className="mt-0.5 text-center text-sm"
+              />
+            )}
             <FollowBadge state={follow.state} followsYou={follow.followsYou} />
             <FollowCountsBar
               username={member.username}

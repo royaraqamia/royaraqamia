@@ -109,12 +109,13 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'الفريق' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'نور' })).toBeInTheDocument();
-    expect(screen.getByText('المساعد العام')).toBeInTheDocument();
+    expect(screen.getByText('عام')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /طبيب أسنان — مشورة/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
     expect(screen.queryByText('محادثاتك')).toBeNull();
     expect(screen.queryByText('اختر مختصاً، أو تابع محادثة قائمة.')).toBeNull();
     expect(screen.queryByText('كل الأدوات، وكل ما يخصّك.')).toBeNull();
+    expect(screen.queryByText('مهام البرمجة')).toBeNull();
   });
 
   it('opens the name/voice/tone/note dialog from the pen and the face dialog from the avatar', async () => {
@@ -155,7 +156,7 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     mocks.searchParams = new URLSearchParams('?specialist=dentist');
     render(<AssistantHomeView />);
 
-    await waitFor(() => expect(screen.queryByText('المساعد العام')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('عام')).toBeNull());
     expect(screen.getAllByRole('button', { name: /طبيب أسنان — مشورة/ })).toHaveLength(1);
     expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
   });

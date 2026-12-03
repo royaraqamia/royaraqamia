@@ -101,6 +101,7 @@ test.describe('primary pages', () => {
   for (const path of [
     '/',
     '/community',
+    '/community/following',
     '/account',
     '/quran',
     '/athkar',
@@ -322,7 +323,9 @@ test.describe('the floating control never covers page content', () => {
   test('a post’s publisher chip stays clear of it', async ({ page }) => {
     await page.goto('/community');
 
-    const post = page.locator('a[href^="/community/"]').first();
+    // The following tab is now a primary page too; only a post link leads to
+    // the secondary chrome this assertion is about.
+    const post = page.locator('a[href^="/community/"]:not([href="/community/following"])').first();
     await expect(post).toBeVisible();
     await page.goto((await post.getAttribute('href'))!);
 

@@ -37,6 +37,7 @@ object ChatsListCopy {
     const val WAITING_REPLY = "في الانتظار..."
     const val ACTS_BADGE = "تنفيذ"
     const val ADVISES_BADGE = "مشورة"
+    const val GENERAL_BADGE = "عام"
     const val ATTACHMENT_ONLY = "مرفق"
     const val AGENT_PREFIX = "{name}: "
     const val UNREAD_OVERFLOW = "99+"

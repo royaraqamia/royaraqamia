@@ -36,6 +36,11 @@ export interface PublicUser {
   /** Mirrors auth `email_confirmed_at`; only verified members are listed. */
   verified: boolean;
   /**
+   * Sort key for the directory's keyset cursor. Optional because chat rosters
+   * and pickers do not need it; only the paged community listing selects it.
+   */
+  created_at?: string | null;
+  /**
    * Last time the member was foregrounded (ADR 0212). Optional because the
    * directory projection does not select it — only the chat roster does, and a
    * dormant row has no stamp at all.

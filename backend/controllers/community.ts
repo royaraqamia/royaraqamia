@@ -16,7 +16,13 @@ import {
   PostSlugSchema,
   UpdateCommentInputSchema,
 } from '@/shared/contracts/community';
-import { loadCommunityMember, loadCommunityPost } from '@/backend/loaders/community';
+import {
+  isMemberCursor,
+  loadCommunityMember,
+  loadCommunityMemberPage,
+  loadCommunityPost,
+} from '@/backend/loaders/community';
+import { createFollowsService } from '@/backend/config/follows';
 import { CommunityPostViewRateLimitError } from '@/backend/services/blogpress/community-view-recorder';
 import { ReportCommentInputSchema } from '@/shared/contracts/comment-reports';
 import { isRepositoryError } from '@/backend/shared/repository-error';
@@ -332,6 +338,36 @@ export async function reportPostComment(id: string, rawBody: unknown): Promise<H
     },
     { whenFailed: { success: false, error: 'تعذَّر إرسال الإبلاغ.' } }
   );
+}
+
+/**
+ * The next page of the visible directory, read at click time so the public hub
+ * stays a cached document. The viewer's follow states ride with the rows: a
+ * control drawn from the first page's snapshot must not guess at the new ones.
+ */
+export async function listMemberPage(cursor: string | null): Promise<HttpResult> {
+  if (!cursor || !isMemberCursor(cursor)) {
+    return jsonResult(
+      400,
+      { success: false, error: 'معرِّف الصفحة غير صالح.' },
+      { headers: NO_STORE }
+    );
+  }
+
+  try {
+    const page = await loadCommunityMemberPage(cursor);
+    const { user } = await getOptionalUser();
+    const states = user
+      ? await createFollowsService().statesFor(
+          user.id,
+          page.members.map((member) => member.id)
+        )
+      : null;
+    return jsonResult(200, { success: true, ...page, states }, { headers: NO_STORE });
+  } catch (error) {
+    if (!isRepositoryError(error)) Sentry.captureException(error);
+    return unexpectedEngagementFailure('تعذَّر تحميل المزيد من الأعضاء.');
+  }
 }
 
 /** A refusal the member can act on keeps its own sentence and status. */

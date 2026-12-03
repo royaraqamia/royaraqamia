@@ -1,17 +1,15 @@
 'use client';
 
 import { useMediaQuery } from '@/frontend/ui/shared/use-media-query';
-import type { FollowState } from '@/shared/contracts/follows';
-import type { PublicUser } from '@/shared/contracts/users';
-import { CommunityMembersPanel, CommunityMembersStrip } from './community-members';
+import {
+  CommunityMembersPanel,
+  CommunityMembersStrip,
+  type CommunityMembersProps,
+} from './community-members';
 
 const DESKTOP = '(min-width: 1024px)';
 
-interface Props {
-  members: PublicUser[];
-  states?: Record<string, FollowState>;
-  signInReturnTo: string;
-}
+type Props = CommunityMembersProps;
 
 /**
  * The roster is one list drawn two ways. Rendering both copies and hiding one

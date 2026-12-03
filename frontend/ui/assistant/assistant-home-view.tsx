@@ -13,7 +13,7 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowUpLeft, Brain, Camera, Cpu, Pencil, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw, Search, X } from 'lucide-react';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { getTeamSpecialists } from '@/frontend/api/chats';
@@ -360,7 +360,6 @@ function AssistantHomeContent() {
           title={COPY.memoryTitle}
           body={COPY.memoryBody}
         />
-        <HomeRow href="/coding" icon={Cpu} title={COPY.codingTitle} body={COPY.codingBody} />
       </nav>
 
       {identityKey && (
@@ -450,8 +449,13 @@ function GeneralCard({
       </button>
 
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-xs font-medium text-muted-foreground">{COPY.generalRole}</p>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            data-visual="assistant-general-badge"
+            className="shrink-0 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
+          >
+            {COPY.generalBadge}
+          </span>
           <h2
             id="hub-general-name"
             className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground"

@@ -3,8 +3,9 @@ import type { Database } from '@/backend/models/database.types';
 import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
 import { sanitizeOrFilterTerm } from '@/backend/shared/postgrest-or-filter';
 import { guardRepositoryMethods, isNotFoundError } from '@/backend/shared/repository-error';
+import { decodeMemberCursor, memberCursorFilter } from './member-cursor';
 
-const PUBLIC_USER_COLUMNS = 'id, username, name, avatar_url, bio, verified';
+const PUBLIC_USER_COLUMNS = 'id, username, name, avatar_url, bio, verified, created_at';
 
 /**
  * Chat headers draw the last-seen line under the name (ADR 0212). Only the roster
@@ -36,8 +37,12 @@ const MEMBER_PROFILE_COLUMNS = `${PUBLIC_USER_COLUMNS}, is_hidden, last_seen_at`
  * handle must still be refused as taken.
  */
 export interface PublicUsersRepository {
-  /** Newest visible members first — the community page's "who's here" list. */
-  list(limit: number): Promise<PublicUser[]>;
+  /**
+   * Newest visible members first — the community page's "who's here" list.
+   * A cursor selects the page after the last row of the previous one; an
+   * invalid or absent cursor starts at the head.
+   */
+  list(limit: number, cursor?: string | null): Promise<PublicUser[]>;
   /** Total listed members, for the roster badge. Independent of the page size. */
   count(): Promise<number>;
   /**
@@ -65,13 +70,18 @@ export function createPublicUsersRepository(
   supabase: SupabaseClient<Database>
 ): PublicUsersRepository {
   return guardRepositoryMethods<PublicUsersRepository>({
-    async list(limit): Promise<PublicUser[]> {
-      const { data, error } = await supabase
+    async list(limit, cursor): Promise<PublicUser[]> {
+      const decoded = cursor ? decodeMemberCursor(cursor) : null;
+      let query = supabase
         .from('users')
         .select(PUBLIC_USER_COLUMNS)
         .eq('verified', true)
-        .eq('is_hidden', false)
+        .eq('is_hidden', false);
+      if (decoded) query = query.or(memberCursorFilter(decoded));
+
+      const { data, error } = await query
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .limit(limit);
 
       if (error) throw error;

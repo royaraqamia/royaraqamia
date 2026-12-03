@@ -1,13 +1,17 @@
 'use client';
 
+import { Send } from 'lucide-react';
+
+import { CHAT_BODY_MAX } from '@/shared/contracts/chat';
+import { Button } from '@/frontend/ui/primitives/button';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 
 /**
- * The first message has no conversation to upload into, so the draft needs a
- * field, not the thread's composer: attachments, emoji, formatting, voice and
- * the tools tray all belong to the thread that the first POST creates. Drawing
- * them here made `/chats/new` pay for the whole composer's chunk on an empty
- * screen (ADR 0242, #2156).
+ * The first message has no conversation to upload into, so the draft's field
+ * stays text-only: attachments, voice and the tools tray join the thread once
+ * the first POST creates it (ADR 0242, #2156). The row itself is the thread's
+ * row — same field shape, same end slot — so the draft reads as the same screen
+ * instead of a smaller cousin of it.
  */
 export function DraftField({
   draft,
@@ -30,7 +34,7 @@ export function DraftField({
 
   return (
     <form
-      className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-3"
+      className="flex shrink-0 items-end gap-2 border-t border-border/40 bg-card p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -47,18 +51,20 @@ export function DraftField({
           }
         }}
         placeholder={ASSISTANT_PANEL_COPY.placeholder}
-        rows={3}
-        className="w-full resize-none rounded-xl bg-muted/40 px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground/70 focus-ring"
+        rows={1}
+        maxLength={CHAT_BODY_MAX}
+        className="min-h-11 w-full flex-1 resize-none rounded-xl border border-border/70 bg-background px-3 py-2 text-base leading-[26px] text-foreground outline-none placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-primary/40"
       />
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={busy || disabled || draft.trim().length === 0}
-          className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-safe disabled:cursor-not-allowed disabled:opacity-60 focus-ring"
-        >
-          {ASSISTANT_PANEL_COPY.send}
-        </button>
-      </div>
+      <Button
+        type="submit"
+        variant="hero"
+        size="icon-sm"
+        aria-label={ASSISTANT_PANEL_COPY.send}
+        disabled={busy || disabled || draft.trim().length === 0}
+        className="size-11 shrink-0"
+      >
+        <Send size={16} aria-hidden="true" />
+      </Button>
     </form>
   );
 }
