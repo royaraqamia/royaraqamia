@@ -1,6 +1,6 @@
 # Audit triage contract
 
-The six specialised audits (ADR-0208) publish up to eighteen entries a day. The
+The five specialised audits (ADR-0208) publish up to fifteen entries a day. The
 Issue Implementer takes three `ready-for-agent` issues a day. Nothing between
 them labels work automatically, and that gap is deliberate: an agent must not
 promote its own finding into an unattended pull request, and a security finding
@@ -42,14 +42,14 @@ latency, and a silent day is the one thing ADR-0208 refuses to allow. If the
 window is missed, the entries stay open and unlabelled — they do not expire and
 they are not auto-promoted.
 
-With three Implementer rounds against up to eighteen published entries a day,
+With three Implementer rounds against up to fifteen published entries a day,
 a backlog is expected. The backlog is a signal to review the cadence, not a
 reason to auto-label.
 
 ## Which domains are never auto-implemented
 
-None are. Every domain — performance, security, ui-ux, scalability,
-maintainability and product — is human-gated. Security is additionally gated by
+None are. Every domain — performance, security, ui-ux, scalability and
+maintainability — is human-gated. Security is additionally gated by
 the private-advisory path: an exploitable finding is never filed publicly with
 its exploit detail, so it cannot be acted on from the public issue alone.
 

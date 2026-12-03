@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "Launch-scope work order. The Issue Implementer drops an issue when an exclusion matches, then ranks the survivors by the first area whose title or label patterns match; unmatched issues come after all six areas. The six specialised audits read the same file and stay inside these areas. The APK shows the WebView only, so native Kotlin surfaces are dormant; no marketing page, Android-native UI or real-device/adb/emulator work is planned.",
+  "notes": "Launch-scope work order. The Issue Implementer drops an issue when an exclusion matches, then ranks the survivors by the first area whose title or label patterns match; unmatched issues come after all six areas. The five specialised audits read the same file and stay inside these areas. The APK shows the WebView only, so native Kotlin surfaces are dormant; no marketing page, Android-native UI or real-device/adb/emulator work is planned.",
   "keep": [
     {
       "number": 1643,

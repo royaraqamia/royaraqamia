@@ -22,7 +22,6 @@ const WORKFLOWS = [
   'audit-ui-ux.yml',
   'audit-scalability.yml',
   'audit-maintainability.yml',
-  'audit-product.yml',
   'issue-implementer.yml',
   'pr-land.yml',
   'opencode.yml',
