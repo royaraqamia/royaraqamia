@@ -257,20 +257,27 @@ jobs:
 
       # Live-origin weight is not a pull-request gate: the origin is shared by
       # every branch, so drift from `main` can fail a pull request that did not
-      # touch the route (#2071). `perf:check` above is the deterministic gate;
-      # the live measurement is recorded by .github/workflows/perf-weight-audit.yml.
+      # touch the route (#2071). Both the document gate above and the browser
+      # gate below price THIS build; the deployed origin is measured once a day
+      # by .github/workflows/perf-weight-audit.yml, which files an alert issue
+      # instead of failing a branch (#2156).
 
       # The document-only gate cannot see a chunk pulled in after load; #1820
       # measured a 148.8 KB reporter chunk that way. This prices the same
       # surface list in a real browser, including every script the HTML does
-      # not reference.
+      # not reference, against a server serving the .next build above.
       - name: Install Chromium for the runtime weight gate
         run: npx playwright install --with-deps chromium
 
       - name: Runtime script weight budget
-        run: npm run perf:runtime -- --check
+        run: npm run perf:runtime:ci
         env:
-          PERF_ORIGIN: 'https://royaraqamia.com'
+          NEXT_PUBLIC_WHATSAPP_PHONE: '963968478904'
+          NEXT_PUBLIC_SITE_URL: 'https://royaraqamia.com'
+          PUBLIC_ORIGIN: 'https://royaraqamia.com'
+          NEXT_PUBLIC_SUPABASE_URL: 'https://ievboaylytxgtijconak.supabase.co'
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_S6OJdmRtfmL_trKAY1ypqQ_WZYRjVK2'
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
       # Also reads .next: the committed public/sw-precache.js has to match what
       # the build derives, and every public page has to either be prerendered or

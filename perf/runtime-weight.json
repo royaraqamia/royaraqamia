@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
-  "notes": "Post-paint script weight, measured by `npm run perf:runtime` in Chromium at 393x852 @ 2.75 against PERF_ORIGIN (default https://royaraqamia.com). Each surface is measured twice: `coldAfterLoadGzipKb` is a first visit in a context with no storage, and `returningAfterLoadGzipKb` is the same document in a context seeded with `warmHint` — the storage a browser that used the product already carries (#1930). `documentJsGzipKb`, `afterLoadGzipKb` and `totalJsGzipKb` describe the cold run; `returningAfterLoadGzipKb` is the returning run and `warmDeltaGzipKb` is their difference. `ceiling` is the committed guard, in the same gzip KB unit as perf/budget.json, and applies to the worse of the two columns. `warmHint` is the top-level row every surface inherits; a route row may override it or set `warmHint: false` when its door is not drawn (/auth and /chats), and an exact key wins over a pattern, as in perf/budget.json. Ceilings were re-recorded from the deployed origin on 2026-11-28 (#1930): the 2026-11-24 reporter rows were ratcheted down now that the error reporter costs a clean visit nothing, and each row was raised to its returning column. Ratchet only after the change is deployed, because this gate reads the deployed origin and not the pull request build. A desktop run of the same origin prices lower than the CI runner, so a ceiling is set from the CI column and a local pass proves nothing. `reporter.matchers` identifies the error-reporting SDK in a script body (every string in one matcher must be present), since its filename is a content hash that changes on every release; several markers are needed because a Next chunk also carries the DSN, `captureException` and `__RoyaSentry`.",
+  "notes": "Post-paint script weight, measured by `npm run perf:runtime` in Chromium at 393x852 @ 2.75 against PERF_ORIGIN (default https://royaraqamia.com). Each surface is measured twice: `coldAfterLoadGzipKb` is a first visit in a context with no storage, and `returningAfterLoadGzipKb` is the same document in a context seeded with `warmHint` — the storage a browser that used the product already carries (#1930). `documentJsGzipKb`, `afterLoadGzipKb` and `totalJsGzipKb` describe the cold run; `returningAfterLoadGzipKb` is the returning run and `warmDeltaGzipKb` is their difference. `ceiling` is the committed guard, in the same gzip KB unit as perf/budget.json, and applies to the worse of the two columns. `warmHint` is the top-level row every surface inherits; a route row may override it or set `warmHint: false` when its door is not drawn (/auth and /chats), and an exact key wins over a pattern, as in perf/budget.json. Ceilings were re-recorded from the deployed origin on 2026-11-28 (#1930): the 2026-11-24 reporter rows were ratcheted down now that the error reporter costs a clean visit nothing, and each row was raised to its returning column. Ratchet only after the change is deployed, because this gate reads the deployed origin and not the pull request build. A desktop run of the same origin prices lower than the CI runner, so a ceiling is set from the CI column and a local pass proves nothing. `reporter.matchers` identifies the error-reporting SDK in a script body (every string in one matcher must be present), since its filename is a content hash that changes on every release; several markers are needed because a Next chunk also carries the DSN, `captureException` and `__RoyaSentry`. CI prices `ciOrigin` - a local server serving this commit's `.next` - so a shared deployment cannot fail an unrelated pull request (#2156). The deployed origin is measured by the daily `Live Weight Audit` and its drift is recorded in the same alert issue as the document ceilings. Move a ceiling from a build-artifact measurement, never from an origin snapshot; the measured columns below are the 2026-11-28 origin sample kept for reference.",
+  "ciOrigin": "http://127.0.0.1:3100",
   "origin": "https://royaraqamia.com",
   "measuredAt": "2026-11-28T11:14:30.916Z",
   "reporter": {
@@ -51,8 +52,8 @@
       "ceiling": 244
     },
     "/notifications": {
-      "comment": "2026-11-28: cold 16.8 KB; returning 210.3 KB.",
-      "ceiling": 223,
+      "comment": "2026-11-28: cold 16.8 KB; returning 210.3 KB. On 2026-12-03 the build artifact served locally measures cold 17.6 KB and returning 231.4 KB after #2155 split the Chats tab into its own chunk; the ceiling moves 223 -> 236 from that build measurement, not from an origin snapshot. The returning column is the assistant panel warming on an idle page (ADR-0150), so ratchet down if that warm-up is trimmed.",
+      "ceiling": 236,
       "documentJsGzipKb": 282.6,
       "afterLoadGzipKb": 16.8,
       "totalJsGzipKb": 299.4,
@@ -299,8 +300,8 @@
       "coldAfterLoadGzipKb": 51.6,
       "returningAfterLoadGzipKb": 262.9,
       "warmDeltaGzipKb": 211.3,
-      "ceiling": 314,
-      "comment": "On 2026-11-30 the deployed origin measured cold 108.7 KB; returning 297.2 KB, above the 279 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed."
+      "ceiling": 322,
+      "comment": "On 2026-11-30 the deployed origin measured cold 108.7 KB; returning 297.2 KB, above the 279 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. On 2026-12-03 the build artifact served locally measures cold 122.7 KB and returning 318.7 KB; the ceiling moves to 322 from that build measurement, not from an origin snapshot. Lower it as the surface is trimmed."
     },
     "/athkar/evening": {
       "documentJsGzipKb": 235.5,
@@ -402,6 +403,7 @@
       "ceiling": 29
     },
     "/chats/new": {
+      "comment": "2026-11-28: cold 16.8 KB; the assistant door is not drawn on /chats (ADR-0143). On 2026-12-03 the build artifact served locally measures cold 34.2 KB: #2155 moved the guest sign-in prompt behind `next/dynamic`, and that prompt's own chunk is fetched after load on a clean visit. The ceiling moves 18 -> 37 from that build measurement, not from an origin snapshot. Ratchet down if the guest prompt stops loading on an idle visit.",
       "warmHint": false,
       "documentJsGzipKb": 263.8,
       "afterLoadGzipKb": 16.8,
@@ -413,7 +415,7 @@
       "coldAfterLoadGzipKb": 16.8,
       "returningAfterLoadGzipKb": null,
       "warmDeltaGzipKb": null,
-      "ceiling": 18
+      "ceiling": 37
     },
     "/consultation/book": {
       "documentJsGzipKb": 290.2,

@@ -503,7 +503,10 @@ async function run(argv) {
     );
   }
 
-  console.log(`Runtime script weight from ${args.origin} (${resolved.routes.length} route(s))`);
+  // `--json` is consumed by the daily audit: only the JSON document may reach
+  // stdout, so progress and verdict text move to stderr in that mode.
+  const report = args.json ? console.error : console.log;
+  report(`Runtime script weight from ${args.origin} (${resolved.routes.length} route(s))`);
   const browser = await chromium.launch({ headless: true });
   const results = [];
   const failures = [];
@@ -563,9 +566,9 @@ async function run(argv) {
       )
     );
   } else {
-    console.log(formatRuntimeVerdict(results, artifact, matrix.weightSamples ?? {}));
+    report(formatRuntimeVerdict(results, artifact, matrix.weightSamples ?? {}));
     for (const failure of failures) {
-      console.log(`  ${failure.route.padEnd(28)} ERROR ${failure.message}`);
+      report(`  ${failure.route.padEnd(28)} ERROR ${failure.message}`);
     }
   }
 
@@ -585,7 +588,7 @@ async function run(argv) {
       },
     };
     writeFileSync(args.artifactPath, `${JSON.stringify(next, null, 2)}\n`);
-    console.log(`\nWrote measurements to ${args.artifactPath} (${results.length} route(s)).`);
+    report(`\nWrote measurements to ${args.artifactPath} (${results.length} route(s)).`);
   }
 
   const missing = checkWeightCoverage(
@@ -594,7 +597,7 @@ async function run(argv) {
   );
   let failed = failures.length > 0;
   if (missing.length > 0) {
-    console.log(
+    report(
       `\nCoverage check failed: ${missing.length} route(s) in ${args.surfacesPath} were not priced: ${missing.join(', ')}`
     );
     failed = true;
@@ -605,10 +608,10 @@ async function run(argv) {
   }
 
   if (failed && args.check) {
-    console.log('\nRuntime weight check failed.');
+    report('\nRuntime weight check failed.');
     process.exitCode = 1;
   } else if (failed) {
-    console.log('\nRuntime weight budget exceeded. Run with --check to fail the gate.');
+    report('\nRuntime weight budget exceeded. Run with --check to fail the gate.');
   }
 }
 
