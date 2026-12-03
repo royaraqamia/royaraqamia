@@ -1,5 +1,6 @@
-# Records the weight of the deployed documents once a day and keeps one alert
-# issue for drift against perf/budget.json.
+# Records the weight of the deployed documents and the scripts they pull in
+# after load once a day, and keeps one alert issue for drift against
+# perf/budget.json and perf/runtime-weight.json.
 #
 # The live origin is shared by every branch: the surface in a pull request is
 # the last deployment from main, so a one-byte drift can fail a pull request
@@ -62,6 +63,27 @@ jobs:
             --markdown "$RUNNER_TEMP/live-weight-summary.md"
           cat "$RUNNER_TEMP/live-weight-summary.md" >> "$GITHUB_STEP_SUMMARY"
 
+      # A chunk pulled in after load is invisible to the document report above.
+      # The same origin is priced in a real browser here; the result is an
+      # observation for this alert issue, never a pull-request gate (#2156).
+      - name: Install the runtime measurement toolchain
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Price the deployed runtime scripts
+        run: |
+          node scripts/perf-runtime-weight.mjs --json > "$RUNNER_TEMP/live-runtime.json"
+          node scripts/perf-runtime-drift.mjs \
+            --report "$RUNNER_TEMP/live-runtime.json" \
+            --artifact perf/runtime-weight.json \
+            --surfaces perf/surfaces.json \
+            --output "$RUNNER_TEMP/live-runtime-summary.json" \
+            --markdown "$RUNNER_TEMP/live-runtime-summary.md"
+          cat "$RUNNER_TEMP/live-runtime-summary.md" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PERF_ORIGIN: 'https://royaraqamia.com'
+
       - name: Keep the measurement
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -70,6 +92,9 @@ jobs:
             ${{ runner.temp }}/live-weight.json
             ${{ runner.temp }}/live-weight-summary.json
             ${{ runner.temp }}/live-weight-summary.md
+            ${{ runner.temp }}/live-runtime.json
+            ${{ runner.temp }}/live-runtime-summary.json
+            ${{ runner.temp }}/live-runtime-summary.md
           retention-days: 90
 
       # One issue for the class, updated in place: a daily measurement must not
@@ -79,46 +104,64 @@ jobs:
         env:
           SUMMARY_PATH: ${{ runner.temp }}/live-weight-summary.json
           TABLE_PATH: ${{ runner.temp }}/live-weight-summary.md
+          RUNTIME_SUMMARY_PATH: ${{ runner.temp }}/live-runtime-summary.json
+          RUNTIME_TABLE_PATH: ${{ runner.temp }}/live-runtime-summary.md
         with:
           script: |
             const { readFileSync } = require('fs');
             const summary = JSON.parse(readFileSync(process.env.SUMMARY_PATH, 'utf8'));
             const table = readFileSync(process.env.TABLE_PATH, 'utf8').trimEnd().split('\n');
+            const runtime = JSON.parse(readFileSync(process.env.RUNTIME_SUMMARY_PATH, 'utf8'));
+            const runtimeTable = readFileSync(process.env.RUNTIME_TABLE_PATH, 'utf8').trimEnd().split('\n');
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const LABEL = 'opencode:alert';
-            const TITLE = 'Live weight drift: deployed documents exceed perf/budget.json';
+            const TITLE = 'Live weight drift: deployed surfaces exceed their weight budgets';
+            const OLD_TITLE = 'Live weight drift: deployed documents exceed perf/budget.json';
             const runUrl = context.serverUrl + '/' + owner + '/' + repo + '/actions/runs/' + context.runId;
 
             const open = await github.paginate(github.rest.issues.listForRepo, {
               owner, repo, state: 'open', labels: LABEL, per_page: 100,
             });
-            const existing = open.find((issue) => !issue.pull_request && issue.title === TITLE);
+            // The old title is matched once so #2156 is reconciled here instead
+            // of being left open beside a new alert for the same origin.
+            const existing = open.find((issue) => !issue.pull_request &&
+              (issue.title === TITLE || issue.title === OLD_TITLE));
 
-            if (summary.ok) {
+            if (summary.ok && runtime.ok) {
               if (!existing) {
                 core.info('Every measured route is inside its ceiling; no alert to raise.');
                 return;
               }
               await github.rest.issues.createComment({
                 owner, repo, issue_number: existing.number,
-                body: 'Recovered: the live weight audit found every route inside its ceiling (' + runUrl + ').',
+                body: 'Recovered: the live weight audit found every document and post-paint script inside its ceiling (' + runUrl + ').',
               });
-              await github.rest.issues.update({ owner, repo, issue_number: existing.number, state: 'closed' });
+              await github.rest.issues.update({
+                owner, repo, issue_number: existing.number, title: TITLE, state: 'closed',
+              });
               core.info('Closed drift alert #' + existing.number + '.');
               return;
             }
 
+            const routes = [...new Set([...summary.drift, ...runtime.drift])];
             const body = [
-              'The live weight audit priced the deployed documents against `perf/budget.json` and found',
-              summary.drift.map((route) => '`' + route + '`').join(', ') + ' outside a ceiling.',
+              'The live weight audit priced the deployed documents against `perf/budget.json` and the',
+              'scripts they pull in after load against `perf/runtime-weight.json`, and found',
+              routes.map((route) => '`' + route + '`').join(', ') + ' outside a ceiling.',
               '',
               'This records the deployed origin, not the pull request that happened to be built (#2071):',
               'the origin is shared by every branch. Do not raise a ceiling by hand to silence it - trim',
               'the surface, or ratchet the ceiling in a change whose build artifact proves the new weight.',
               'See docs/performance.md.',
               '',
+              '## Documents',
+              '',
               ...table,
+              '',
+              '## Post-paint scripts',
+              '',
+              ...runtimeTable,
               '',
               'Run: ' + runUrl,
               '',
@@ -126,7 +169,9 @@ jobs:
             ].join('\n');
 
             if (existing) {
-              await github.rest.issues.update({ owner, repo, issue_number: existing.number, body });
+              await github.rest.issues.update({
+                owner, repo, issue_number: existing.number, title: TITLE, body,
+              });
               core.info('Updated drift alert #' + existing.number + '.');
               return;
             }

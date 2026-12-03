@@ -8,21 +8,12 @@ import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
-import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
+import { DraftField } from '@/frontend/ui/chats/draft-field';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
-import type { ChatAttachmentQuota } from '@/shared/contracts/chat';
 
 import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
 import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
-
-/** The draft has no conversation to upload into: files join after the first send. */
-const FIRST_SCREEN_QUOTA: ChatAttachmentQuota = {
-  fileBytes: 0,
-  today: { usedBytes: 0, limitBytes: 0 },
-  total: { usedBytes: 0, limitBytes: 0 },
-  project: { usedBytes: 0, limitBytes: 0 },
-};
 
 /**
  * The empty chat a «محادثة جديدة» button opens. Nothing is written until the
@@ -150,21 +141,17 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
         <p className="text-center text-xs text-muted-foreground">
           {ASSISTANT_HOME_COPY.draftAttachmentsNote}
         </p>
-        <AssistantComposer
-          assistant={{
-            available: opening?.available ?? true,
-            allowance: null,
-            error: null,
-            isStreaming: sending,
-            stop: () => undefined,
-          }}
-          quota={FIRST_SCREEN_QUOTA}
+        {opening && !opening.available ? (
+          <p role="status" className="text-center text-xs text-muted-foreground">
+            {ASSISTANT_PANEL_COPY.unavailable}
+          </p>
+        ) : null}
+        <DraftField
           draft={draft}
           onDraft={setDraft}
           onAsk={(body) => void send(body)}
-          placeholder={ASSISTANT_PANEL_COPY.placeholder}
-          sendLabel={ASSISTANT_PANEL_COPY.send}
-          stopLabel={ASSISTANT_PANEL_COPY.stop}
+          busy={sending}
+          disabled={opening?.available === false}
         />
       </div>
     </div>

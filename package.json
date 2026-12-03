@@ -106,6 +106,8 @@
     "perf:weight": "node scripts/perf-baseline.mjs --live --check",
     "perf:weight:report": "node scripts/perf-baseline.mjs --live",
     "perf:runtime": "node scripts/perf-runtime-weight.mjs",
+    "perf:runtime:ci": "node scripts/perf-runtime-ci.mjs",
+    "perf:runtime:drift": "node scripts/perf-runtime-drift.mjs",
     "check:edge": "node scripts/check-edge-cache.mjs",
     "check:seo": "vitest run app/__tests__/seo.test.ts app/__tests__/sitemap.test.ts",
     "ingress:refresh": "node scripts/refresh-ingress.mjs",

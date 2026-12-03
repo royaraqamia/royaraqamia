@@ -596,9 +596,11 @@ runs `npm run perf:weight:report -- --json` at 04:41 UTC daily, prices each
 document through `scripts/perf-weight-drift.mjs` with the same `checkBudget`
 the static gate uses, writes the table to the run summary and keeps the raw
 report as a 90-day artifact. A route outside its ceiling opens - or updates -
-one `opencode:alert` issue; a later clean run closes it. `npm run perf:weight`
-keeps the `--check` form for a deliberate local drill, but no required check
-runs it.
+one `opencode:alert` issue; a later clean run closes it. The same workflow now
+prices post-paint scripts with `scripts/perf-runtime-drift.mjs` and puts both
+tables in that one issue, so a route over either budget is one finding rather
+than two (#2156). `npm run perf:weight` keeps the `--check` form for a
+deliberate local drill, but no required check runs it.
 
 The ceilings for routes the live audit found over the 260 KB default were
 recorded with their 2026-11-22 measurements in `perf/budget.json`. A later
@@ -651,6 +653,15 @@ override the entries or set `warmHint: false` when its door is not drawn
 runner, so a surface added to the matrix is priced without touching the script.
 `returningAfterLoadGzipKb` and `warmDeltaGzipKb` record the second column, and
 the ceiling applies to the worse of the two.
+
+`PERF_ORIGIN` decides which build is priced. In CI `npm run perf:runtime:ci`
+starts `next start` against the `.next` produced by that pull request and points
+the gate at loopback, so a shared deployment cannot fail unrelated work; the
+committed ceilings are ratcheted from those build measurements. The daily
+`Live Weight Audit` runs the same tool without `--check` against the deployed
+origin and folds its table into the single drift issue (#2156). A local
+`npm run perf:runtime -- --check` without an origin override still prices the
+production origin deliberately — that is a drill, not a merge gate.
 
 The warm-up itself is gated on the connection (`frontend/ui/assistant/assistant-warm-up.ts`,
 ADR-0230): `navigator.connection.saveData` or an `effectiveType` of `slow-2g`/`2g`
@@ -719,12 +730,17 @@ The `Code Quality` workflow runs `npm run build` and then `npm run perf:check`
 for the prerendered routes; that artifact-based check is the deterministic
 weight gate a pull request has to pass. Live document weight moved to the daily
 `Live Weight Audit` workflow (#2071, ADR 0240), where origin drift files an
-issue instead of failing unrelated work. The Chromium step still runs
-`npm run perf:runtime -- --check` over the same surface list, so a chunk
-fetched after load fails that pipeline too; it also reads the origin and is a
-separate follow-up for the same drift problem. To move a ceiling, change
-`perf/budget.json` or `perf/runtime-weight.json` in the same PR and paste the
-build-artifact measurement that justifies it there.
+issue instead of failing unrelated work.
+
+The browser step is now deterministic too. `npm run perf:runtime:ci` serves the
+`.next` build above on a loopback port and runs `npm run perf:runtime -- --check`
+against it (#2156, ADR 0243). A chunk pulled in after load therefore fails the
+pull request that added it, not whichever branch was built while the shared
+origin drifted. The daily audit prices the same surface list from the deployed
+origin and records its drift in the one alert issue alongside document drift;
+a clean run closes it. To move a ceiling, change `perf/budget.json` or
+`perf/runtime-weight.json` in the same PR and paste the build-artifact
+measurement that justifies it there.
 
 ## Rendering policy
 
