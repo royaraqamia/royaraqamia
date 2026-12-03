@@ -483,7 +483,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           messages.length === 0 ? (
             isAssistant && opening ? (
               <AssistantFirstScreen
-                lead={opening.lead ?? ASSISTANT_PANEL_COPY.intro}
+                lead={opening.lead ?? undefined}
                 suggestions={opening.suggestions}
                 onSuggestion={tapSuggestion}
                 title={thread.title}
@@ -839,18 +839,10 @@ export function ThreadIntro({
   thread,
   counterpart,
   state,
-  note,
 }: {
   thread: ChatThread;
   counterpart: ReturnType<typeof counterpartOf>;
   state: ThreadState;
-  /**
-   * The sentence an agent thread opens on, when the thread's state has nothing
-   * of its own to say. The panel passes it from its own copy module because
-   * `check:parity` binds that key to `assistant-panel.tsx`: the row's reference
-   * component has to name it, even though the words are drawn here.
-   */
-  note?: string;
 }) {
   const statusNote =
     state === 'answer'
@@ -865,6 +857,8 @@ export function ThreadIntro({
             ? CHAT_THREAD_COPY.blockedThread
             : null;
 
+  const line = statusNote ?? (thread.kind === 'agent' ? null : CHAT_THREAD_COPY.emptyThread);
+
   return (
     <div className="m-auto flex max-w-sm flex-col items-center gap-3 px-4 text-center">
       {thread.kind === 'agent' ? (
@@ -878,12 +872,7 @@ export function ThreadIntro({
         />
       ) : null}
       <p className="text-sm font-bold text-foreground">{thread.title}</p>
-      <p className="text-xs leading-relaxed text-muted-foreground/80">
-        {statusNote ??
-          (thread.kind === 'agent'
-            ? (note ?? ASSISTANT_PANEL_COPY.intro)
-            : CHAT_THREAD_COPY.emptyThread)}
-      </p>
+      {line ? <p className="text-xs leading-relaxed text-muted-foreground/80">{line}</p> : null}
     </div>
   );
 }

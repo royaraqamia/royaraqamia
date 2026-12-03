@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowRight } from 'lucide-react';
 
 import { getChatAssistant, startAssistantDraft } from '@/frontend/api/chats';
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
@@ -9,8 +10,11 @@ import { useSession } from '@/frontend/state/session-provider';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { DraftField } from '@/frontend/ui/chats/draft-field';
+import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
+import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 
+import { AssistantFirstScreen } from './assistant-first-screen';
 import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
 import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
@@ -19,6 +23,10 @@ import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
  * The empty chat a «محادثة جديدة» button opens. Nothing is written until the
  * first message: the POST creates the conversation and its turn together, then
  * this screen hands over to the full thread (ADR-0113's amendment).
+ *
+ * The middle is the same first screen an empty thread draws, and the field is
+ * text only: there is no conversation to upload into yet, so the thread's
+ * composer would only charge this page for controls it cannot use (#2156).
  */
 export function AssistantDraftView({ specialistKey }: { specialistKey: string | null }) {
   const router = useRouter();
@@ -27,15 +35,20 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [opening, setOpening] = useState<{ available: boolean; allowance: null } | null>(null);
+  const [available, setAvailable] = useState(true);
   const [name, setName] = useState<string | null>(null);
+
+  /** The guest's way back must carry the specialist they picked with it. */
+  const draftHref = specialistKey
+    ? `/chats/new?specialist=${encodeURIComponent(specialistKey)}`
+    : '/chats/new';
 
   useEffect(() => {
     if (!user) return;
     let alive = true;
     void getChatAssistant({ opening: true })
       .then((state) => {
-        if (alive) setOpening({ available: state.available, allowance: null });
+        if (alive) setAvailable(state.available);
       })
       .catch(() => {
         if (alive) setFailure(ASSISTANT_PANEL_COPY.failed);
@@ -96,13 +109,15 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
       <LockedCard
         title={ASSISTANT_HOME_COPY.guestTitle}
         body={ASSISTANT_HOME_COPY.guestBody}
-        href={`/auth/login?redirect=${encodeURIComponent('/chats/new')}`}
+        href={`/auth/login?redirect=${encodeURIComponent(draftHref)}`}
         ctaLabel={ASSISTANT_HOME_COPY.signIn}
       />
     );
   }
 
-  const label = specialistKey ? (name ?? specialistKey) : (assistantName ?? '');
+  // A specialist draft is named by that specialist, not by the general
+  // assistant; the failed read falls back to the key rather than to نور.
+  const label = specialistKey ? (name ?? specialistKey) : assistantName;
 
   return (
     <div className="flex min-h-[var(--roy-page-height)] flex-col">
@@ -110,10 +125,10 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
         <button
           type="button"
           onClick={goBack}
-          aria-label="العودة إلى المحادثات"
+          aria-label={CHAT_THREAD_COPY.backToChats}
           className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-ring"
         >
-          <span aria-hidden="true">←</span>
+          <ArrowRight className="size-5" aria-hidden="true" />
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-3">
           {specialistKey ? (
@@ -121,14 +136,11 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           ) : (
             <AssistantOrb className="size-9" />
           )}
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-foreground">{label}</p>
-            <p className="truncate text-xs text-muted-foreground">{ASSISTANT_PANEL_COPY.intro}</p>
-          </div>
+          <p className="truncate text-sm font-bold text-foreground">{label}</p>
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col justify-end gap-3 p-4">
+      <div className="flex flex-1 flex-col gap-3 p-4">
         {failure && (
           <p
             role="alert"
@@ -137,11 +149,19 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
             {failure}
           </p>
         )}
-        <p className="text-center text-sm text-muted-foreground">{ASSISTANT_PANEL_COPY.intro}</p>
-        <p className="text-center text-xs text-muted-foreground">
-          {ASSISTANT_HOME_COPY.draftAttachmentsNote}
-        </p>
-        {opening && !opening.available ? (
+        <AssistantFirstScreen
+          title={label}
+          mark={
+            specialistKey ? (
+              <SpecialistMark variant={1} name={label} className="size-12" />
+            ) : (
+              <AssistantMark className="size-12" glyphClassName="size-[52%]" />
+            )
+          }
+          suggestions={[]}
+          note={ASSISTANT_HOME_COPY.draftAttachmentsNote}
+        />
+        {!available ? (
           <p role="status" className="text-center text-xs text-muted-foreground">
             {ASSISTANT_PANEL_COPY.unavailable}
           </p>
@@ -151,7 +171,7 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           onDraft={setDraft}
           onAsk={(body) => void send(body)}
           busy={sending}
-          disabled={opening?.available === false}
+          disabled={!available}
         />
       </div>
     </div>

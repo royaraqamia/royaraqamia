@@ -50,3 +50,17 @@ export function newChatReducer(state: NewChatData, action: NewChatAction): NewCh
       return { ...state, isRequesting: false };
   }
 }
+
+/**
+ * Which door `/chats/new` opens. A specialist key or the explicit assistant
+ * marker asks for a draft; so does a URL with no `to` at all — the general
+ * assistant's «محادثة جديدة» buttons push the bare path, and sending them to
+ * the member preview rendered «العضو غير موجود» instead of a composer.
+ */
+export function isAssistantDraftRequest(request: {
+  specialist: string | null;
+  hasAssistant: boolean;
+  handle: string;
+}): boolean {
+  return request.specialist !== null || request.hasAssistant || request.handle === '';
+}

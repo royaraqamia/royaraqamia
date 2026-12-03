@@ -13,7 +13,6 @@ package com.royaraqamia.app.assistant
  */
 object AssistantPanelCopy {
     const val TITLE = "نور"
-    const val INTRO = "أهلاً، أنا {name}. اسألني عن أي شيء، وسيصلك الرد هنا."
     const val PLACEHOLDER = "اكتب سؤالك..."
     const val SEND = "إرسال السؤال"
     const val STOP = "إيقاف الرد"
