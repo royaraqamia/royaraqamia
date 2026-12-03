@@ -19,19 +19,6 @@ export const ASSISTANT_COPY = {
   failure: 'تعذّر الحصول على ردّ. حاول مرة أخرى.',
   /** `{remaining}` and `{cap}` are filled from the server's own numbers. */
   remaining: 'المتبقي اليوم: {remaining} من {cap}',
-  /**
-   * The app-call meter beside the turn's (#1226). `{used}` and `{cap}` are the
-   * `mcp.call` row of the catalogue; the spent sentence itself is
-   * `CHAT_APP_CALLS_SPENT`, shared with the server so the refusal a turn hands
-   * back is the line this composer draws.
-   */
-  appsMeter: 'تطبيقات: {used} من {cap} اليوم',
-  /**
-   * The month's coding tasks, beside the app meter (#2016). `{used}` and
-   * `{cap}` are the control plane's count, and the spent sentence is
-   * `CODING_TASKS_SPENT`, shared with the refusal so the two cannot disagree.
-   */
-  codingMeter: 'مهام البرمجة: {used} من {cap} هذا الشهر',
   /** The composer's microphone, and the clip waiting to be sent. */
   record: 'تسجيل رسالة صوتية',
   stopRecording: 'إيقاف التسجيل',

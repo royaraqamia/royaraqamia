@@ -1,5 +1,6 @@
 import {
   ASSISTANT_KEY_DEFAULT,
+  type AssistantIdentity,
   type AssistantIdentityInput,
   type AssistantIdentityResult,
 } from '@/shared/contracts/assistant-identity';
@@ -22,6 +23,15 @@ import { request } from '@/frontend/transport/http';
 
 const identitiesPath = (assistantKey: string) =>
   `/api/account/assistant/identities/${encodeURIComponent(assistantKey)}`;
+
+/** Every chosen name and face, in one read: no request per card or chat row. */
+export async function listAssistantIdentities(): Promise<Record<string, AssistantIdentity>> {
+  const result = await request<{
+    success: boolean;
+    identities?: Record<string, AssistantIdentity>;
+  }>('/api/account/assistant/identities', { cache: 'no-store' });
+  return result.identities ?? {};
+}
 const avatarsPath = (assistantKey: string) =>
   `/api/account/assistant/avatars/${encodeURIComponent(assistantKey)}`;
 

@@ -20,6 +20,11 @@ import { getTeamSpecialists } from '@/frontend/api/chats';
 import { writeAssistantSnapshot } from '@/frontend/api/chats/assistant-cache';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
+import {
+  loadAssistantIdentities,
+  putAssistantIdentity,
+  useAssistantIdentities,
+} from '@/frontend/state/assistant-identity-cache';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { SearchField } from '@/frontend/ui/shared/search-field';
@@ -92,6 +97,7 @@ function AssistantHomeContent() {
   /** A specialist's thread header opens their own card in the hero slot. */
   const pinnedKey = searchParams.get('specialist');
   const { user, isLoading: isSessionLoading, refreshAssistantIdentity } = useSession();
+  const identities = useAssistantIdentities();
   const { identity: localIdentity } = useLocalIdentity();
 
   const [identity, setIdentity] = useState<AssistantIdentity | null>(null);
@@ -131,6 +137,10 @@ function AssistantHomeContent() {
     if (isSessionLoading || !user) return;
     void load();
   }, [isSessionLoading, user, load]);
+
+  useEffect(() => {
+    if (user) void loadAssistantIdentities();
+  }, [user]);
 
   useEffect(() => {
     setImageFailed(false);
@@ -199,14 +209,18 @@ function AssistantHomeContent() {
   const editAvatar = (key: string) => setAvatarKey(key);
 
   const onIdentitySaved = (next: AssistantIdentity, key: string) => {
+    putAssistantIdentity(key, next);
     if (key !== ASSISTANT_KEY_DEFAULT) return;
     setIdentity(next);
     writeAssistantSnapshot(localIdentity, { name: next.name });
     void refreshAssistantIdentity();
   };
 
-  const onAvatarSaved = (avatarUrl: string | null) => {
-    setIdentity((current) => (current ? { ...current, avatarUrl } : current));
+  const onAvatarSaved = (avatarUrl: string | null, key: string) => {
+    const current = identities[key];
+    if (current) putAssistantIdentity(key, { ...current, avatarUrl });
+    if (key !== ASSISTANT_KEY_DEFAULT) return;
+    setIdentity((value) => (value ? { ...value, avatarUrl } : value));
   };
 
   if (isSessionLoading) {
@@ -286,6 +300,7 @@ function AssistantHomeContent() {
       {pinned ? (
         <SpecialistCard
           entry={pinned}
+          identity={identities[pinned.key] ?? null}
           onStart={(target, trigger) => openDraft(target.key, trigger)}
           onEditIdentity={() => editIdentity(pinned.key)}
           onEditAvatar={() => editAvatar(pinned.key)}
@@ -324,6 +339,7 @@ function AssistantHomeContent() {
                   <li key={entry.key}>
                     <SpecialistCard
                       entry={entry}
+                      identity={identities[entry.key] ?? null}
                       onStart={(target, trigger) => openDraft(target.key, trigger)}
                       onEditIdentity={() => editIdentity(entry.key)}
                       onEditAvatar={() => editAvatar(entry.key)}
@@ -367,7 +383,7 @@ function AssistantHomeContent() {
           }}
           assistantKey={avatarKey}
           displayName={identity.name}
-          onSaved={onAvatarSaved}
+          onSaved={(url) => onAvatarSaved(url, avatarKey)}
         />
       )}
     </div>

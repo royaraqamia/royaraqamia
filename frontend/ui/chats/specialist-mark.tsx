@@ -1,3 +1,5 @@
+import Image from 'next/image';
+
 import { cn } from '@/frontend/shared/cn';
 
 /**
@@ -32,6 +34,7 @@ export function SpecialistMark({
   name,
   className,
   glyphClassName,
+  avatarUrl,
 }: {
   /** The catalogue's 1-12 mark; out-of-range falls back to the first tint. */
   variant: number;
@@ -39,6 +42,8 @@ export function SpecialistMark({
   name: string;
   className?: string;
   glyphClassName?: string;
+  /** The member's uploaded face; the deterministic glyph is the fallback. */
+  avatarUrl?: string | null;
 }) {
   const tone = MARK_TONES[Math.min(Math.max(Math.trunc(variant), 1), 12) - 1] ?? MARK_TONES[0];
   const glyph = name.trim().charAt(0);
@@ -47,12 +52,22 @@ export function SpecialistMark({
     <span
       aria-hidden="true"
       className={cn(
-        'inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br text-sm font-bold text-white shadow-sm',
+        'relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-linear-to-br text-sm font-bold text-white shadow-sm',
         tone,
         className
       )}
     >
       <span className={glyphClassName}>{glyph}</span>
+      {avatarUrl ? (
+        <Image
+          src={avatarUrl}
+          alt=""
+          width={36}
+          height={36}
+          unoptimized
+          className="absolute inset-0 size-full rounded-full object-cover"
+        />
+      ) : null}
     </span>
   );
 }

@@ -49,6 +49,11 @@ export class AssistantIdentityService {
     return (await this.deps.identities.read(userId, assistantKey)) ?? DEFAULT_ASSISTANT_IDENTITY;
   }
 
+  /** All of this member's identities, keyed by assistant key, for one read of the hub. */
+  async list(userId: string): Promise<Record<string, AssistantIdentity>> {
+    return this.deps.identities.list(userId);
+  }
+
   /**
    * Replace the row with what the member sent. Every field arrives, because the
    * write is the whole identity: a partial update would need a second rule for

@@ -13,6 +13,7 @@ import {
 import { useChatPresence } from '@/frontend/state/chats/use-chat-presence';
 import { usePeerLastSeen } from '@/frontend/state/chats/use-peer-last-seen';
 import { useSession } from '@/frontend/state/session-provider';
+import { useAssistantIdentity } from '@/frontend/state/assistant-identity-cache';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import {
   archiveChat,
@@ -636,7 +637,8 @@ function ThreadHeader({
   specialistName?: string | null;
 }) {
   const goBack = useBackAction('/notifications?tab=chats');
-  const { assistantName, assistantVoice } = useSession();
+  const { assistantName, assistantVoice, assistantAvatarUrl } = useSession();
+  const specialistIdentity = useAssistantIdentity(thread.specialistKey);
   /**
    * The general assistant is named by the member; a specialist thread carries
    * the title the service wrote once from its catalogue key (#2011), so the
@@ -691,10 +693,11 @@ function ThreadHeader({
           <SpecialistMark
             variant={thread.specialistMarkVariant ?? 1}
             name={thread.specialistName ?? agentLabel}
+            avatarUrl={specialistIdentity?.avatarUrl}
             className="size-9"
           />
         ) : (
-          <AssistantMark className="size-9" />
+          <AssistantMark className="size-9" avatarUrl={assistantAvatarUrl} />
         )
       ) : (
         counterpart && (

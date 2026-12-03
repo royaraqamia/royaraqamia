@@ -35,6 +35,7 @@ function identity(overrides: Partial<AssistantIdentity> = {}): AssistantIdentity
 function repository(overrides: Partial<AssistantIdentityRepository> = {}) {
   const repo: AssistantIdentityRepository = {
     read: vi.fn(async () => null),
+    list: vi.fn(async () => ({})),
     upsert: vi.fn(async (_userId, _assistantKey, input, at) =>
       identity({ customName: input.name, voice: input.voice, updatedAt: at })
     ),

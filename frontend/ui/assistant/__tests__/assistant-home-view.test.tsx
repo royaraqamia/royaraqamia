@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/frontend/api/assistant-identity', () => ({
   getAssistantIdentity: (...args: unknown[]) => mocks.getAssistantIdentity(...args),
+  listAssistantIdentities: () => Promise.resolve({}),
 }));
 
 vi.mock('@/frontend/api/chats', () => ({

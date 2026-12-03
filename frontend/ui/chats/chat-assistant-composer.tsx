@@ -6,12 +6,10 @@ import { toast } from 'sonner';
 
 import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assistant';
 import {
-  CHAT_APP_CALLS_SPENT,
   allowanceSpentSentence,
   type ChatAgentPhase,
   type ChatAttachmentQuota,
 } from '@/shared/contracts/chat';
-import { CODING_TASKS_SPENT } from '@/shared/contracts/coding-agent';
 import {
   ATTACHMENT_REFUSALS,
   exceedsDocumentLimit,
@@ -232,38 +230,9 @@ export function AssistantComposer({
       }}
       className="shrink-0 space-y-2 border-t border-border/40 bg-card p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
     >
-      {/*
-        The app meter sits beside the turn's (#1226). It is drawn only for a
-        member who has an app to call and a plan that gives calls, and the spent
-        sentence at zero is the same one the server hands a refused call.
-      */}
-      {allowance && allowance.apps.connected > 0 && allowance.apps.cap > 0 ? (
-        <p
-          className="px-1 text-[11px] font-medium text-muted-foreground/80"
-          data-assistant-app-meter=""
-        >
-          {allowance.apps.used >= allowance.apps.cap
-            ? CHAT_APP_CALLS_SPENT
-            : ASSISTANT_COPY.appsMeter
-                .replace('{used}', String(allowance.apps.used))
-                .replace('{cap}', String(allowance.apps.cap))}
-        </p>
-      ) : null}
-      {/* The month's coding tasks, when the member has a connection to spend
-          them on (#2016): the cap is drawn before the card, never discovered
-          after the run. */}
-      {allowance && allowance.coding.connected && allowance.coding.cap > 0 ? (
-        <p
-          className="px-1 text-[11px] font-medium text-muted-foreground/80"
-          data-assistant-coding-meter=""
-        >
-          {allowance.coding.used >= allowance.coding.cap
-            ? CODING_TASKS_SPENT
-            : ASSISTANT_COPY.codingMeter
-                .replace('{used}', String(allowance.coding.used))
-                .replace('{cap}', String(allowance.coding.cap))}
-        </p>
-      ) : null}
+      {/* Quota meters were removed from the composer: the counts stay in the
+          settings/coding surfaces that own them, and the composer only promises
+          what it can do — send a question, or say the day's turns are spent. */}
       {/* The queue is not a broken spinner: the composer names the wait while
           the runner has not claimed the turn yet (#2007, ADR-0172's slot). */}
       {assistant.phase?.kind === 'waiting' ? (

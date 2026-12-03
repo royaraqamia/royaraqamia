@@ -13,6 +13,7 @@ import {
 import { AvatarValidationError } from '@/backend/services/users/avatar-file';
 import {
   ASSISTANT_KEY_DEFAULT,
+  type AssistantIdentity,
   type AssistantIdentityResult,
 } from '@/shared/contracts/assistant-identity';
 
@@ -38,6 +39,18 @@ function identityFailure(fallback: string) {
     }
     return jsonResult(500, { success: false, error: fallback });
   };
+}
+
+/** One read for the hub, Chats list and thread headers: no request per specialist. */
+export async function listAssistantIdentities(): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const identities: Record<string, AssistantIdentity> =
+        await createSupabaseAssistantIdentityService(supabase).list(userId);
+      return jsonResult(200, { success: true, identities }, { headers: NO_STORE });
+    },
+    { mapError: identityFailure(FAILED) }
+  );
 }
 
 /** A key that is neither the general assistant nor a catalogue entry is refused. */
