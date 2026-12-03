@@ -92,7 +92,6 @@ jobs:
               { name: 'UI/UX Audit', file: 'audit-ui-ux.yml', scheduleHourUtc: 12, scheduleMinuteUtc: 10 },
               { name: 'Scalability Audit', file: 'audit-scalability.yml', scheduleHourUtc: 13, scheduleMinuteUtc: 10 },
               { name: 'Maintainability Audit', file: 'audit-maintainability.yml', scheduleHourUtc: 14, scheduleMinuteUtc: 10 },
-              { name: 'Product Audit', file: 'audit-product.yml', scheduleHourUtc: 15, scheduleMinuteUtc: 10 },
               {
                 name: 'Issue Implementer',
                 file: 'issue-implementer.yml',

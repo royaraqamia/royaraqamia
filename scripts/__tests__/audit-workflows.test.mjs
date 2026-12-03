@@ -3,20 +3,20 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Six unattended auditors publish to a public tracker every day. What a quiet edit
+ * Five unattended auditors publish to a public tracker every day. What a quiet edit
  * could break, and nothing else would notice:
  *
- * - all six exist, run in distinct off-peak hours and share one runner;
+ * - all five exist, run in distinct off-peak hours and share one runner;
  * - the runner has the web evidence toolchain, no Android/device setup and no Vercel access;
  * - the prompt demands reproduction, redaction and exactly three dated entries;
  * - the day guard counts issues actually filed, so a partial day is filled;
  * - publication is append-only on existing issues and never hands work to the
  *   implementer without a human;
- * - the health monitor and the pg_cron dispatcher know all six.
+ * - the health monitor and the pg_cron dispatcher know all five.
  *
  * `process.cwd()`, not `import.meta.url`: the unit suite runs in jsdom.
  */
-const DOMAINS = ['performance', 'security', 'ui-ux', 'scalability', 'maintainability', 'product'];
+const DOMAINS = ['performance', 'security', 'ui-ux', 'scalability', 'maintainability'];
 
 const read = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -26,7 +26,7 @@ describe('the specialised audits file only what they reproduced', () => {
   const health = read('.github/workflows/issue-automation-health.yml');
   const migration = read('supabase/migrations/20261215000000_dispatch_audit_workflows.sql');
 
-  it('has six workflows, each on its own off-peak hour', () => {
+  it('has five workflows, each on its own off-peak hour', () => {
     const hours = [];
     for (const domain of DOMAINS) {
       const file = `.github/workflows/audit-${domain}.yml`;
@@ -38,9 +38,9 @@ describe('the specialised audits file only what they reproduced', () => {
       expect(workflow).toMatch(/^\s*- cron: '10 (\d+) \* \* \*'$/m);
       hours.push(Number(/cron: '10 (\d+)/.exec(workflow)[1]));
     }
-    expect(new Set(hours).size).toBe(6);
+    expect(new Set(hours).size).toBe(5);
     expect(Math.min(...hours)).toBeGreaterThanOrEqual(10);
-    expect(Math.max(...hours)).toBeLessThan(16);
+    expect(Math.max(...hours)).toBeLessThan(15);
   });
 
   it('installs the web toolchain only, because the APK shows the WebView', () => {
@@ -98,7 +98,6 @@ describe('the specialised audits file only what they reproduced', () => {
       'check:runner-permissions'
     );
     expect(read('.github/opencode/audits/ui-ux.md')).toContain('npx playwright test <spec>');
-    expect(read('.github/opencode/audits/product.md')).toContain('make you reverse the decision');
   });
 
   it('points the cost auditors at the durable sample series, not a missing metrics API', () => {
@@ -159,5 +158,15 @@ describe('the specialised audits file only what they reproduced', () => {
     }
     expect(health).not.toContain('issue-planner.yml');
     expect(migration).toContain("cron.unschedule('dispatch-issue-planner')");
+  });
+
+  it('retires the Product Audit without leaving a half-wired domain', () => {
+    expect(DOMAINS).not.toContain('product');
+    expect(() => read('.github/workflows/audit-product.yml')).toThrow();
+    expect(() => read('.github/opencode/audits/product.md')).toThrow();
+    expect(health).not.toContain('audit-product.yml');
+    const retirement = read('supabase/migrations/20270211000000_retire_product_audit.sql');
+    expect(retirement).toContain("cron.unschedule('dispatch-audit-product')");
+    expect(retirement).toContain('scheduled_job_expectation');
   });
 });

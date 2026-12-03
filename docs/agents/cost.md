@@ -27,21 +27,21 @@ and **$0.30/$1.20** during **01:00–04:00 and 06:00–10:00 UTC, Monday to Frid
 The allowance counts list price, so the same work costs double in those windows.
 Schedules are chosen for that, not for the clock:
 
-| Workflow          | Cron (UTC)       | Why                                                                          |
-| ----------------- | ---------------- | ---------------------------------------------------------------------------- |
-| Six audits        | `10 10-15 * * *` | 13:10-18:10 Damascus; six distinct off-peak hours, one per domain (ADR 0208) |
-| Issue Implementer | `45 12 * * *`    | 15:45 Damascus; three rounds, only on human-labelled issues                  |
-| News Digest       | `30 23 * * *`    | 02:30 Damascus; ready before the morning read                                |
-| PR Landing        | `15 */2 * * *`   | every two hours, so a stranded PR cannot cost 48 turns                       |
-| `/oc`             | on demand        | the person asked for it                                                      |
-| Telegram bridge   | on message       | the owner asked for it                                                       |
+| Workflow          | Cron (UTC)       | Why                                                                                    |
+| ----------------- | ---------------- | -------------------------------------------------------------------------------------- |
+| Five audits       | `10 10-14 * * *` | 13:10-17:10 Damascus; five distinct off-peak hours, one per domain (ADR 0208, amended) |
+| Issue Implementer | `45 12 * * *`    | 15:45 Damascus; three rounds, only on human-labelled issues                            |
+| News Digest       | `30 23 * * *`    | 02:30 Damascus; ready before the morning read                                          |
+| PR Landing        | `15 */2 * * *`   | every two hours, so a stranded PR cannot cost 48 turns                                 |
+| `/oc`             | on demand        | the person asked for it                                                                |
+| Telegram bridge   | on message       | the owner asked for it                                                                 |
 
 If a schedule has to move, keep long batches inside **10:00–01:00 UTC**.
 
 The clock has two more guards, because a trigger is only the start:
 
 - each audit's **primary** trigger is the pg_cron job, not the GitHub schedule
-  (`supabase/migrations/20261215000000_dispatch_audit_workflows.sql`); all six hours
+  (`supabase/migrations/20261215000000_dispatch_audit_workflows.sql`); all five hours
   sit inside the off-peak stretch and the GitHub schedules are no-config backstops;
 - the implementer's 12:45 run is its primary trigger — the audits never dispatch it,
   because a finding becomes implementable only when a maintainer labels it;
@@ -119,8 +119,8 @@ workflow in question.
 
 ## Audit cadence review
 
-The six audits are deliberately **not** gated by the soft gate: a budget gate
-could skip a day, which is the one contract ADR-0208 makes absolute. Six full
+The five audits are deliberately **not** gated by the soft gate: a budget gate
+could skip a day, which is the one contract ADR-0208 makes absolute. Five full
 toolchains (Chromium, JDK 21, Android SDK, Gradle) install every day, and each
 agent run is bounded at 45 minutes. That spend is real and unbounded by design,
 so it has to be measured rather than assumed.
@@ -129,11 +129,11 @@ Read it by workflow with the ledger query above, or for the whole plan with
 `node scripts/agents/usage.mjs gate` (the Console's **Activity → Usage** CSV is
 the wider truth). A `null` `allowance_usd` is an unmeasured step, not zero.
 
-**Review point:** after 30 days of the current cadence, compare the six audit
+**Review point:** after 30 days of the current cadence, compare the five audit
 workflows' total allowance against the findings that were labelled
-`ready-for-agent` and landed. Decide then whether daily × six domains still
+`ready-for-agent` and landed. Decide then whether daily × five domains still
 buys its keep, or whether one deep domain per day or a weekly rotation is the
-better trade. No cadence change is made here: the evidence bar, the six hours
+better trade. No cadence change is made here: the evidence bar, the five hours
 and the three-entries-a-day contract stay as they are until that measurement
 exists (ADR-0210 decision 7).
 

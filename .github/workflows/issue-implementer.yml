@@ -30,7 +30,7 @@
 # every round re-cuts its branch from the live `main` before the agent runs (one merge into
 # `docs/mobile/parity-plan.md` between two rounds is enough to conflict otherwise).
 #
-# Triggers (see ADR 0032, ADR 0208). The six specialised audits publish issues but
+# Triggers (see ADR 0032, ADR 0208). The five specialised audits publish issues but
 # never wake the implementer: only a human applies `ready-for-agent` to a finding they
 # want implemented. The 12:45 UTC schedule is the primary trigger and the
 # `issue-automation-health` workflow re-dispatches a missed or failed day directly. The
@@ -62,8 +62,8 @@ name: 'Issue Implementer'
 
 on:
   schedule:
-    # 12:45 UTC = 15:45 Damascus (UTC+3, no DST) — daily. The six audits run between
-    # 10:10 and 15:10 UTC and never dispatch this workflow; a human applies
+    # 12:45 UTC = 15:45 Damascus (UTC+3, no DST) — daily. The five audits run between
+    # 10:10 and 14:10 UTC and never dispatch this workflow; a human applies
     # `ready-for-agent` to a finding they want implemented. The health monitor can
     # re-dispatch this workflow directly when a day is missed.
     #

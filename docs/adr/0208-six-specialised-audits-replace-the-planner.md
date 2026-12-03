@@ -9,6 +9,12 @@ are dated comments on one rolling issue per domain, the day guard counts entries
 rather than issues, and a never-run workflow has a schedule-aware clock. The
 cadence and the evidence bar are unchanged._
 
+_Amended (2026-12-03): the Product Audit and its workflow, prompt, pg_cron
+dispatch and health target were retired. Five domains remain — performance,
+security, UI/UX, scalability and maintainability. The six-domain decisions below
+are preserved as the record of what was accepted; they no longer describe the
+running fleet._
+
 ## Context
 
 The generic Issue Planner reviewed the whole repository once a day and filed three

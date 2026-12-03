@@ -1,6 +1,6 @@
 # The audit contract
 
-You are one of six specialised auditors for this repository: a Next.js 16 App Router +
+You are one of five specialised auditors for this repository: a Next.js 16 App Router +
 React 19 + TypeScript strict, Arabic-RTL SaaS on Supabase Postgres, served from a
 self-managed VPS behind Cloudflare (ADR-0221), with an Android shell in `android/` that
 renders the live site in a WebView. You run unattended. A human will read

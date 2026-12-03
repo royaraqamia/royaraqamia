@@ -8,12 +8,16 @@ const helpers = require('../audit/github-helpers.cjs');
 const read = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 const STALE_MS = 26 * 60 * 60 * 1000;
-const product = { name: 'Product Audit', scheduleHourUtc: 15, scheduleMinuteUtc: 10 };
+const maintainability = {
+  name: 'Maintainability Audit',
+  scheduleHourUtc: 14,
+  scheduleMinuteUtc: 10,
+};
 
 describe('the audit publisher protects identifiers while redacting contact details', () => {
   it('keeps the date in a title, which is how a report is dated', () => {
-    expect(helpers.redact('audit(product): a finding (2026-11-20)')).toBe(
-      'audit(product): a finding (2026-11-20)'
+    expect(helpers.redact('audit(ui-ux): a finding (2026-11-20)')).toBe(
+      'audit(ui-ux): a finding (2026-11-20)'
     );
   });
 
@@ -78,32 +82,34 @@ describe('the heartbeat clock starts when a workflow was introduced, not at now'
   const introduced = Date.parse('2026-11-19T08:32:56Z');
 
   it('expects the first scheduled tick after introduction', () => {
-    expect(helpers.firstExpectedAt(product, introduced).toISOString()).toBe(
-      '2026-11-19T15:10:00.000Z'
+    expect(helpers.firstExpectedAt(maintainability, introduced).toISOString()).toBe(
+      '2026-11-19T14:10:00.000Z'
     );
   });
 
   it('does not call a workflow lapsed before its first slot was due (#1654)', () => {
     const now = Date.parse('2026-11-19T14:06:12Z');
-    expect(helpers.isLapsed(null, product, now, STALE_MS, introduced)).toBe(false);
+    expect(helpers.isLapsed(null, maintainability, now, STALE_MS, introduced)).toBe(false);
   });
 
   it('does call a workflow that never ran lapsed 26 hours after its first slot', () => {
     const now = Date.parse('2026-11-20T17:11:00Z');
-    expect(helpers.isLapsed(null, product, now, STALE_MS, introduced)).toBe(true);
+    expect(helpers.isLapsed(null, maintainability, now, STALE_MS, introduced)).toBe(true);
   });
 
   it('waits when the introduction commit cannot be read', () => {
     const now = Date.parse('2030-01-01T00:00:00Z');
-    expect(helpers.isLapsed(null, product, now, STALE_MS, null)).toBe(false);
+    expect(helpers.isLapsed(null, maintainability, now, STALE_MS, null)).toBe(false);
   });
 
   it('still judges a workflow with a heartbeat by the heartbeat age', () => {
     const now = Date.parse('2026-11-20T15:00:00Z');
-    expect(helpers.isLapsed('2026-11-20T14:00:00Z', product, now, STALE_MS, introduced)).toBe(
-      false
-    );
-    expect(helpers.isLapsed('2026-11-19T12:00:00Z', product, now, STALE_MS, introduced)).toBe(true);
+    expect(
+      helpers.isLapsed('2026-11-20T14:00:00Z', maintainability, now, STALE_MS, introduced)
+    ).toBe(false);
+    expect(
+      helpers.isLapsed('2026-11-19T12:00:00Z', maintainability, now, STALE_MS, introduced)
+    ).toBe(true);
   });
 });
 
@@ -144,8 +150,9 @@ describe('the workflows keep the guard and the dead-man switch connected', () =>
     expect(health).toContain('helpers.isLapsed(');
     expect(health).toContain('helpers.firstExpectedAt(');
     expect(health).not.toContain('lapsed: !beat');
-    for (const minute of ['10', '11', '12', '13', '14', '15']) {
+    for (const minute of ['10', '11', '12', '13', '14']) {
       expect(health, minute).toContain(`scheduleHourUtc: ${minute}, scheduleMinuteUtc: 10`);
     }
+    expect(health).not.toContain('audit-product.yml');
   });
 });
