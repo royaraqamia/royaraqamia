@@ -17,14 +17,14 @@ export interface CommunityHubBodyProps {
 }
 
 /**
- * The public hub's body, feed first (#1952).
+ * The public hub's body, in reading order.
  *
- * The old hub opened with nineteen follow buttons over four posts; the rail drew
- * attention to accounts instead of to what there was to read. Supply now comes
- * first: the search, the feed, and only then the roster — filtered to authors
- * while the product has fewer than three, and omitted when there are none. The
- * desktop rail still sits beside the feed, but it is no longer the first
- * interactive block a phone meets.
+ * The old hub opened with nineteen follow buttons over four posts, and the later
+ * fix pushed the roster below the feed. On a phone that put both the roster and
+ * the personal-feed door a long scroll past the search. The search now leads,
+ * the roster follows it, and the posts come after — the roster is still filtered
+ * to authors and omitted when there are none. The desktop rail stays beside the
+ * feed.
  *
  * Kept apart from the page so the ordering is asserted without a server read;
  * the page owns the two loads and the route's cache.
@@ -46,6 +46,8 @@ export function CommunityHubBody({ posts, nextCursor, members }: CommunityHubBod
           </div>
         </Suspense>
 
+        <ResponsiveCommunityMembersStrip members={members} signInReturnTo="/community" />
+
         <Suspense
           fallback={
             <div className="mx-auto flex w-full max-w-xl flex-col gap-6" aria-hidden="true">
@@ -65,10 +67,8 @@ export function CommunityHubBody({ posts, nextCursor, members }: CommunityHubBod
             </div>
           }
         >
-          <CommunityIndexResults initialPosts={posts} initialNextCursor={nextCursor} hubOffer />
+          <CommunityIndexResults initialPosts={posts} initialNextCursor={nextCursor} />
         </Suspense>
-
-        <ResponsiveCommunityMembersStrip members={members} signInReturnTo="/community" />
       </div>
 
       <ResponsiveCommunityMembersPanel members={members} signInReturnTo="/community" />

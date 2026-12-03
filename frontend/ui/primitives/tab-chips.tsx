@@ -68,11 +68,24 @@ export interface TabChipsNavProps {
   items: readonly TabChip[];
   activeId: string;
   href: (id: string) => string;
+  /**
+   * Per-chip prefetch override. Omitted chips keep Next's default; a dynamic
+   * address can opt out so a visitor who only scrolls past it costs no session
+   * resolution or per-viewer read.
+   */
+  prefetch?: (id: string) => boolean;
   className?: string;
 }
 
 /** A page's view switcher: each chip is an address, the active one is `aria-current`. */
-export function TabChipsNav({ label, items, activeId, href, className }: TabChipsNavProps) {
+export function TabChipsNav({
+  label,
+  items,
+  activeId,
+  href,
+  prefetch,
+  className,
+}: TabChipsNavProps) {
   return (
     <nav aria-label={label} className={cn(ROW, className)}>
       {items.map((item) => {
@@ -81,6 +94,7 @@ export function TabChipsNav({ label, items, activeId, href, className }: TabChip
           <Link
             key={item.id}
             href={href(item.id)}
+            prefetch={prefetch?.(item.id)}
             aria-current={active ? 'page' : undefined}
             className={chipClass(active)}
           >

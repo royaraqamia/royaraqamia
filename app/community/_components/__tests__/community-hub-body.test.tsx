@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 /*
- * The hub's order is a product decision (#1952), not a styling detail: the feed
- * comes before the roster, so the first interactive block a reader meets is
- * something to read. The children are stubs because this file asserts ordering;
- * their own suites cover what they draw.
+ * The hub's order is a product decision, not a styling detail: on a phone the
+ * roster sits between the search and the posts, so it is reachable without a
+ * long scroll past the feed. The children are stubs because this file asserts
+ * ordering; their own suites cover what they draw.
  */
 vi.mock('@/app/community/_components/community-search', () => ({
   CommunitySearch: () => <div data-testid="hub-search" />,
@@ -31,7 +31,7 @@ function precedes(first: HTMLElement, second: HTMLElement): boolean {
 }
 
 describe('CommunityHubBody', () => {
-  it('renders the feed above the roster', () => {
+  it('puts the roster between the search and the posts on a phone', () => {
     render(
       <CommunityHubBody
         posts={[]}
@@ -40,13 +40,14 @@ describe('CommunityHubBody', () => {
       />
     );
 
-    const feed = screen.getByTestId('hub-feed');
+    const search = screen.getByTestId('hub-search');
     const strip = screen.getByTestId('hub-roster-strip');
+    const feed = screen.getByTestId('hub-feed');
     const panel = screen.getByTestId('hub-roster-panel');
 
-    expect(precedes(feed, strip)).toBe(true);
+    expect(precedes(search, strip)).toBe(true);
+    expect(precedes(strip, feed)).toBe(true);
     expect(precedes(feed, panel)).toBe(true);
-    expect(precedes(strip, panel)).toBe(true);
   });
 
   it('hands the roster an empty list when there is no supply, so it draws nothing', () => {

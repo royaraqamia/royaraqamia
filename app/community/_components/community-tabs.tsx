@@ -1,0 +1,31 @@
+import { TabChipsNav } from '@/frontend/ui/primitives/tab-chips';
+
+/**
+ * The community's two views, as addresses rather than client state.
+ *
+ * «الكل» is the one cached document every visitor reads; «متابَعاتك» is the
+ * per-member feed at its own `noindex` route. Keeping them as links preserves
+ * both renders, shareable URLs and the back button. The personal chip opts out
+ * of prefetch: Next would otherwise resolve a session and read a dynamic feed
+ * for every visitor who merely scrolls past it.
+ */
+const TABS = [
+  { id: 'all', label: 'الكل' },
+  { id: 'following', label: 'متابَعاتك' },
+] as const;
+
+export type CommunityTab = (typeof TABS)[number]['id'];
+
+export function CommunityTabs({ active }: { active: CommunityTab }) {
+  return (
+    <div className="mb-8 flex justify-center sm:mb-10 lg:mb-12">
+      <TabChipsNav
+        label="أقسام المجتمع"
+        items={TABS}
+        activeId={active}
+        href={(id) => (id === 'all' ? '/community' : '/community/following')}
+        prefetch={(id) => id === 'all'}
+      />
+    </div>
+  );
+}
