@@ -38,6 +38,7 @@ import {
 import { useKeyboardInset } from '@/frontend/ui/shared/keyboard-inset';
 import { ReportChatDialog } from './report-chat-dialog';
 import { AssistantMark } from './assistant-mark';
+import { SpecialistMark } from './specialist-mark';
 import { ASSISTANT_HOME_COPY } from '@/frontend/ui/assistant/assistant-home-copy';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { AssistantFirstScreen } from '@/frontend/ui/assistant/assistant-first-screen';
@@ -677,11 +678,24 @@ function ThreadHeader({
     thread.kind === 'direct' && counterpart?.verified
       ? `/u/${encodeURIComponent(counterpart.username)}`
       : null;
-  const headingHref = thread.kind === 'agent' ? '/assistant' : profileHref;
+  const headingHref =
+    thread.kind === 'agent'
+      ? thread.specialistKey
+        ? `/assistant?specialist=${encodeURIComponent(thread.specialistKey)}`
+        : '/assistant'
+      : profileHref;
   const heading = (
     <>
       {thread.kind === 'agent' ? (
-        <AssistantMark className="size-9" />
+        thread.specialistKey ? (
+          <SpecialistMark
+            variant={thread.specialistMarkVariant ?? 1}
+            name={thread.specialistName ?? agentLabel}
+            className="size-9"
+          />
+        ) : (
+          <AssistantMark className="size-9" />
+        )
       ) : (
         counterpart && (
           <MemberAvatar
@@ -758,7 +772,12 @@ function ThreadHeader({
             href={headingHref}
             aria-label={
               thread.kind === 'agent'
-                ? assistantNameIn(ASSISTANT_HOME_COPY.openPage, agentLabel)
+                ? assistantNameIn(
+                    thread.specialistKey
+                      ? ASSISTANT_HOME_COPY.openSpecialist
+                      : ASSISTANT_HOME_COPY.openPage,
+                    agentLabel
+                  )
                 : undefined
             }
             className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 transition-safe hover:bg-muted/40 focus-ring"

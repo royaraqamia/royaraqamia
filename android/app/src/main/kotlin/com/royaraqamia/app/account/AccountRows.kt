@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import com.royaraqamia.app.assistant.AssistantName
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
 import com.royaraqamia.app.shared.DateCalendarState
@@ -162,15 +161,6 @@ private fun links(isAdmin: Boolean): List<AccountLink> =
                 icon = LucideVectors.ShieldOff,
                 label = AccountRowsCopy.BLOCKED,
                 route = "/account/blocked",
-                gated = true,
-            )
-        )
-        add(
-            AccountLink(
-                id = "assistant",
-                icon = LucideVectors.Brain,
-                label = AssistantName.inText(AccountRowsCopy.ASSISTANT),
-                route = "/assistant",
                 gated = true,
             )
         )

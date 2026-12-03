@@ -350,6 +350,23 @@ describe('ChatThreadView header profile link', () => {
     );
   });
 
+  it('links a specialist header to the hub with that specialist pinned', () => {
+    thread.current = {
+      ...makeThread('agent'),
+      counterpart: null,
+      title: 'طبيب أسنان 1',
+      specialistKey: 'dentist',
+      specialistName: 'طبيب أسنان',
+      specialistMarkVariant: 3,
+    };
+    render(<ChatThreadView conversationId="c-1" />);
+
+    expect(screen.getByRole('link', { name: 'افتح صفحة طبيب أسنان 1' })).toHaveAttribute(
+      'href',
+      '/assistant?specialist=dentist'
+    );
+  });
+
   it('treats a group thread as not found, because the group UI is hidden', () => {
     thread.current = makeThread('group');
     render(<ChatThreadView conversationId="c-1" />);

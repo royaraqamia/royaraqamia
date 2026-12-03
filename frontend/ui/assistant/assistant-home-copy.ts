@@ -19,6 +19,7 @@ export const ASSISTANT_HOME_COPY = {
   metaTitle: 'الفريق',
   pageTitle: 'الفريق',
   openPage: 'افتح صفحة الفريق',
+  openSpecialist: 'افتح صفحة {name}',
   guestTitle: 'بياناتك بعد تسجيل الدُّخول',
   guestBody: 'سجِّل الدُّخول لتغيّر الاسم والصُّورة، وتراجع ما يجري دون سؤالك.',
   signIn: 'تسجيل الدُّخول',

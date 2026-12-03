@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { ArrowUpLeft, Camera, Pencil, Plug } from 'lucide-react';
+import { Camera, Pencil, Plug } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
+import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
 import {
   TEAM_GITHUB_APP_ID,
@@ -14,9 +15,10 @@ import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 /**
  * One hireable specialist (team spec surface 1, #2012).
  *
- * The main control opens a draft; the two small controls beside it edit the
- * specialist's words and face in separate dialogs. All three controls sit at
- * the same level of the card, so none is nested inside another button.
+ * The card mirrors the general assistant's: the face opens the avatar dialog,
+ * the pen beside the name opens the identity dialog, and the plus opens a draft.
+ * No control nests inside another. The same card fills the hero slot when a
+ * specialist thread's header sends the member here with that specialist pinned.
  */
 export function SpecialistCard({
   entry,
@@ -24,12 +26,14 @@ export function SpecialistCard({
   onEditIdentity,
   onEditAvatar,
   editing,
+  pinned = false,
 }: {
   entry: TeamSpecialist;
   onStart: (entry: TeamSpecialist, trigger: HTMLButtonElement) => void;
   onEditIdentity: () => void;
   onEditAvatar: () => void;
   editing: boolean;
+  pinned?: boolean;
 }) {
   const scopeLabel = entry.scope === 'acts' ? COPY.actsBadge : COPY.advisesBadge;
   const missingApps = entry.requiredApps.filter((app) => !app.connected);
@@ -41,11 +45,29 @@ export function SpecialistCard({
     ? '/coding'
     : '/mcp/apps';
 
-  const content = (
-    <>
-      <SpecialistMark variant={entry.markVariant} name={entry.nameAr} className="size-11" />
-      <span className="min-w-0 flex-1 space-y-1">
-        <span className="flex flex-wrap items-center gap-2">
+  return (
+    <section
+      aria-label={actionName}
+      className={cn(
+        'flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center',
+        pinned ? 'border-primary/25 bg-primary/5' : 'border-border/50 bg-card/60'
+      )}
+    >
+      <button
+        type="button"
+        onClick={onEditAvatar}
+        disabled={editing}
+        aria-label={COPY.faceLabel.replace('{name}', entry.nameAr)}
+        className="group relative size-14 shrink-0 rounded-full transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60"
+      >
+        <SpecialistMark variant={entry.markVariant} name={entry.nameAr} className="size-full" />
+        <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
+          <Camera className="size-3" aria-hidden="true" />
+        </span>
+      </button>
+
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-sm font-bold text-foreground sm:text-base">
             {entry.nameAr}
           </span>
@@ -59,97 +81,44 @@ export function SpecialistCard({
           >
             {scopeLabel}
           </span>
-        </span>
-        <span className="block text-xs leading-relaxed text-muted-foreground">{entry.roleAr}</span>
+          <button
+            type="button"
+            onClick={onEditIdentity}
+            disabled={editing}
+            aria-label={`${COPY.generalEdit}: ${entry.nameAr}`}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
+          >
+            <Pencil className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">{entry.roleAr}</p>
         {needsApp && (
-          <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">
-            {requireApp}
-          </span>
+          <p className="text-xs font-medium text-amber-700 dark:text-amber-400">{requireApp}</p>
         )}
-      </span>
-      <span
-        className={cn(
-          'inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold',
-          needsApp
-            ? 'border border-border/60 bg-background text-foreground'
-            : 'border border-primary/30 bg-primary/10 text-primary'
-        )}
-      >
-        {needsApp ? (
-          <>
-            <Plug aria-hidden="true" className="size-3.5" />
-            {COPY.connectApp}
-          </>
-        ) : (
-          <>
-            <ArrowUpLeft aria-hidden="true" className="size-3.5" />
-            {COPY.newThread}
-          </>
-        )}
-      </span>
-    </>
-  );
+      </div>
 
-  const className = cn(
-    'flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 text-start',
-    'transition-safe duration-150 ease-out',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
-    'hover:border-primary/30 hover:bg-primary/10'
-  );
-
-  const editControls = (
-    <div className="flex shrink-0 flex-col gap-1.5 pe-3 pt-3.5">
-      <button
-        type="button"
-        onClick={onEditIdentity}
-        disabled={editing}
-        aria-label={`${COPY.generalEdit}: ${entry.nameAr}`}
-        className="inline-flex size-7 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
-      >
-        <Pencil className="size-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        onClick={onEditAvatar}
-        disabled={editing}
-        aria-label={COPY.faceLabel.replace('{name}', entry.nameAr)}
-        className="inline-flex size-7 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
-      >
-        <Camera className="size-3.5" aria-hidden="true" />
-      </button>
-    </div>
-  );
-
-  const shell = 'flex items-start rounded-2xl border border-border/50 bg-card/60';
-
-  if (needsApp) {
-    return (
-      <li className={shell}>
+      {needsApp ? (
         <Link
           href={connectHref}
           data-specialist-key={entry.key}
           aria-label={`${actionName}. ${requireApp}. ${COPY.connectApp}`}
-          className={className}
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-background px-3 py-2 text-xs font-bold text-foreground transition-safe hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
         >
-          {content}
+          <Plug aria-hidden="true" className="size-3.5" />
+          {COPY.connectApp}
         </Link>
-        {editControls}
-      </li>
-    );
-  }
-
-  return (
-    <li className={shell}>
-      <button
-        type="button"
-        data-specialist-key={entry.key}
-        onClick={(event) => onStart(entry, event.currentTarget)}
-        aria-label={`${actionName}. ${COPY.newThread}`}
-        className={className}
-      >
-        {content}
-      </button>
-      {editControls}
-    </li>
+      ) : (
+        <button
+          type="button"
+          data-specialist-key={entry.key}
+          onClick={(event) => onStart(entry, event.currentTarget)}
+          aria-label={`${actionName}. ${COPY.newThread}`}
+          title={COPY.newThread}
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary transition-safe hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        >
+          <PlusIcon className="size-5" aria-hidden="true" />
+        </button>
+      )}
+    </section>
   );
 }

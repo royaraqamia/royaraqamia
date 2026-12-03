@@ -19,7 +19,6 @@ export const ACCOUNT_ROWS_COPY = {
   navLabel: 'إجراءات الحساب',
   submissions: 'طلباتي',
   blocked: 'الأعضاء المحظورون',
-  assistant: '{name}',
   pricing: 'خطط التَّسعير',
   admin: 'الإدارة',
   faq: 'الأسئلة الشَّائعة',

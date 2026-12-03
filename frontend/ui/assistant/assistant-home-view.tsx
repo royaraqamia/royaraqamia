@@ -1,10 +1,18 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUpLeft, Brain, Camera, Cpu, Pencil, RotateCcw, Search, X } from 'lucide-react';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
@@ -13,6 +21,7 @@ import { writeAssistantSnapshot } from '@/frontend/api/chats/assistant-cache';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
+import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { SearchField } from '@/frontend/ui/shared/search-field';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
@@ -77,8 +86,11 @@ function divisionLabel(division: TeamDivision): string {
   return COPY.divisionLabels[division] ?? division;
 }
 
-export function AssistantHomeView() {
+function AssistantHomeContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  /** A specialist's thread header opens their own card in the hero slot. */
+  const pinnedKey = searchParams.get('specialist');
   const { user, isLoading: isSessionLoading, refreshAssistantIdentity } = useSession();
   const { identity: localIdentity } = useLocalIdentity();
 
@@ -163,6 +175,17 @@ export function AssistantHomeView() {
     }
     return [...byDivision.entries()];
   }, [filtered]);
+
+  /** The pinned specialist is shown once, in the hero slot, never twice. */
+  const pinned = pinnedKey ? (directory.find((entry) => entry.key === pinnedKey) ?? null) : null;
+  const groupsForList = pinned
+    ? groups
+        .map(
+          ([division, entries]) =>
+            [division, entries.filter((entry) => entry.key !== pinned.key)] as const
+        )
+        .filter(([, entries]) => entries.length > 0)
+    : groups;
 
   const openDraft = (key: string, trigger?: HTMLButtonElement) => {
     lastTrigger.current = trigger ?? null;
@@ -260,27 +283,35 @@ export function AssistantHomeView() {
         )}
       </div>
 
-      <GeneralCard
-        identity={identity}
-        showAvatar={showAvatar}
-        onEditIdentity={() => editIdentity(ASSISTANT_KEY_DEFAULT)}
-        onEditAvatar={() => editAvatar(ASSISTANT_KEY_DEFAULT)}
-        onOpen={() => openDraft(ASSISTANT_KEY_DEFAULT)}
-        onImageError={() => setImageFailed(true)}
-      />
+      {pinned ? (
+        <SpecialistCard
+          entry={pinned}
+          onStart={(target, trigger) => openDraft(target.key, trigger)}
+          onEditIdentity={() => editIdentity(pinned.key)}
+          onEditAvatar={() => editAvatar(pinned.key)}
+          editing={identityKey === pinned.key || avatarKey === pinned.key}
+          pinned
+        />
+      ) : (
+        <GeneralCard
+          identity={identity}
+          showAvatar={showAvatar}
+          onEditIdentity={() => editIdentity(ASSISTANT_KEY_DEFAULT)}
+          onEditAvatar={() => editAvatar(ASSISTANT_KEY_DEFAULT)}
+          onOpen={() => openDraft(ASSISTANT_KEY_DEFAULT)}
+          onImageError={() => setImageFailed(true)}
+        />
+      )}
 
-      <section aria-labelledby="hub-roster-title" className="space-y-3">
-        <h2 id="hub-roster-title" className="text-sm font-bold text-foreground">
-          {COPY.rosterTitle}
-        </h2>
-        {filtered.length === 0 ? (
+      <section aria-label={COPY.rosterAria} className="space-y-3">
+        {groupsForList.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border/60 px-4 py-3 text-xs text-muted-foreground">
             {normalizedQuery === ''
               ? COPY.rosterEmpty
               : COPY.searchNoResults.replace('{query}', query.trim())}
           </p>
         ) : (
-          groups.map(([division, entries]) => (
+          groupsForList.map(([division, entries]) => (
             <div key={division} className="space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
                 {divisionLabel(division)}
@@ -290,14 +321,15 @@ export function AssistantHomeView() {
                 className="space-y-1.5"
               >
                 {entries.map((entry) => (
-                  <SpecialistCard
-                    key={entry.key}
-                    entry={entry}
-                    onStart={(target, trigger) => openDraft(target.key, trigger)}
-                    onEditIdentity={() => editIdentity(entry.key)}
-                    onEditAvatar={() => editAvatar(entry.key)}
-                    editing={identityKey === entry.key || avatarKey === entry.key}
-                  />
+                  <li key={entry.key}>
+                    <SpecialistCard
+                      entry={entry}
+                      onStart={(target, trigger) => openDraft(target.key, trigger)}
+                      onEditIdentity={() => editIdentity(entry.key)}
+                      onEditAvatar={() => editAvatar(entry.key)}
+                      editing={identityKey === entry.key || avatarKey === entry.key}
+                    />
+                  </li>
                 ))}
               </ul>
             </div>
@@ -339,6 +371,19 @@ export function AssistantHomeView() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The hub is a prerendered document: the targeted card is read from the URL
+ * inside a client Suspense boundary so no server `searchParams` read opts this
+ * route out of the cache (ADR-0073).
+ */
+export function AssistantHomeView() {
+  return (
+    <Suspense fallback={<HomeSkeleton />}>
+      <AssistantHomeContent />
+    </Suspense>
   );
 }
 
@@ -412,10 +457,11 @@ function GeneralCard({
         type="button"
         data-specialist-key={ASSISTANT_KEY_DEFAULT}
         onClick={onOpen}
-        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary transition-safe hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        aria-label={COPY.newThread}
+        title={COPY.newThread}
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary transition-safe hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
       >
-        <ArrowUpLeft aria-hidden="true" className="size-3.5" />
-        {COPY.newThread}
+        <PlusIcon className="size-5" aria-hidden="true" />
       </button>
     </section>
   );
