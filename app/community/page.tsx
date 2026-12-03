@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CommunityPage() {
-  const [{ posts, nextCursor }, members] = await Promise.all([
+  const [{ posts, nextCursor }, membersPage] = await Promise.all([
     loadCommunityIndex(null, '', COMMUNITY_PAGE_SIZE),
     loadCommunityMembers(),
   ]);
@@ -62,7 +62,12 @@ export default async function CommunityPage() {
         </div>
 
         <CommunityTabs active="all" />
-        <CommunityHubBody posts={posts} nextCursor={nextCursor} members={members} />
+        <CommunityHubBody
+          posts={posts}
+          nextCursor={nextCursor}
+          members={membersPage.members}
+          membersNextCursor={membersPage.nextCursor}
+        />
       </div>
 
       <ComposeFab />

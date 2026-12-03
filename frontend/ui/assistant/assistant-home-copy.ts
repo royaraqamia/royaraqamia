@@ -46,8 +46,8 @@ export const ASSISTANT_HOME_COPY = {
   /** `requireApp` lives in `shared/contracts/team.ts`: the refusal uses it too (#2016). */
   connectApp: 'ربط التطبيق',
 
-  /** The general assistant is a card, first in the roster. */
-  generalRole: 'المساعد العام',
+  /** The general assistant is a card, first in the roster, with its scope badge. */
+  generalBadge: 'عام',
   generalEdit: 'تعديل',
   faceLabel: 'صورة {name} — تعديل',
 
@@ -71,12 +71,10 @@ export const ASSISTANT_HOME_COPY = {
   /** The cap is a state with an exit, never a disabled button without one. */
   capReached: 'بلغت حدّ المحادثات المباشرة ({count}). أرشِف محادثة لتحرير مكان.',
 
-  /** The two rows the page already carried. */
+  /** The remaining row the page already carried. */
   sectionsAria: 'روابط إضافية',
   memoryTitle: 'ما يتذكّره',
   memoryBody: 'الحقائق التي تُحفظ عنك، وتصديرها أو حذفها.',
-  codingTitle: 'مهام البرمجة',
-  codingBody: 'المستودعات والمهام وحالة كل منها.',
 
   /** The catalogue's division ids, in the member's words. */
   divisionLabels: {

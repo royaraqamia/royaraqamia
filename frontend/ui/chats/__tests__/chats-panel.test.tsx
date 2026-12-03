@@ -148,6 +148,25 @@ describe('ChatsPanel', () => {
     expect(screen.getByRole('img', { name: PEER.name! })).toHaveAttribute('src', PEER.avatarUrl);
   });
 
+  it('badges the general assistant like a specialist', () => {
+    hooks.threads = [ASSISTANT];
+    render(<ChatsPanel />);
+
+    expect(screen.getAllByText('عام').length).toBeGreaterThan(0);
+  });
+
+  it('draws a group header as a band with a count chip, above its rows', () => {
+    hooks.threads = [
+      { ...SPECIALIST, id: 's-2' },
+      { ...SPECIALIST, id: 's-3' },
+    ];
+    render(<ChatsPanel />);
+
+    const header = document.querySelector('[data-visual="chat-group-header"]');
+    expect(header).not.toBeNull();
+    expect(header).toHaveTextContent('2 محادثة');
+  });
+
   /**
    * The live line takes the preview's place while it lasts, the way Telegram and
    * WhatsApp draw it — one row, one sentence, and the last message is back the

@@ -49,10 +49,11 @@ export default async function CommunityFollowingPage({
   const query = parsed.success ? parsed.data.q : '';
   const cursor = parsed.success ? parsed.data.cursor : null;
 
-  const [{ posts, nextCursor, signedIn }, members] = await Promise.all([
+  const [{ posts, nextCursor, signedIn }, membersPage] = await Promise.all([
     loadFollowingFeed(session, cursor, query, COMMUNITY_PAGE_SIZE),
     loadCommunityMembers(),
   ]);
+  const members = membersPage.members;
 
   // One service, two reads in parallel: the roster's states (so every row's
   // control is correct in the first paint) and the following count (so "nobody
@@ -108,6 +109,7 @@ export default async function CommunityFollowingPage({
               members={members}
               states={rosterStates}
               signInReturnTo="/community/following"
+              nextCursor={membersPage.nextCursor}
             />
 
             <Suspense
@@ -146,6 +148,7 @@ export default async function CommunityFollowingPage({
             members={members}
             states={rosterStates}
             signInReturnTo="/community/following"
+            nextCursor={membersPage.nextCursor}
           />
         </div>
       </div>

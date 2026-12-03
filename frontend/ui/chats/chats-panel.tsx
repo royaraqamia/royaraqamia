@@ -213,7 +213,15 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                 open={group.general}
                 className="overflow-hidden rounded-2xl border border-border/70 bg-card/60 shadow-xs"
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                {/*
+                  The header is section chrome, not a row: a muted band, a quieter
+                  label and a count chip keep it distinct from the conversation
+                  rows below it, which stay on the card surface with hairlines.
+                */}
+                <summary
+                  data-visual="chat-group-header"
+                  className="flex cursor-pointer list-none items-center justify-between gap-3 border-b border-border/50 bg-muted/40 px-4 py-3 transition-safe hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                >
                   <span className="flex min-w-0 items-center gap-2.5">
                     {group.general ? (
                       <AssistantMark
@@ -228,13 +236,15 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                         className="size-8"
                       />
                     )}
-                    <span className="truncate">{group.label}</span>
+                    <span className="truncate text-xs font-bold tracking-wide text-muted-foreground">
+                      {group.label}
+                    </span>
                   </span>
-                  <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                  <span className="shrink-0 rounded-full border border-border/60 bg-card/80 px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
                     {CHATS_LIST_COPY.threadCount.replace('{count}', String(group.threads.length))}
                   </span>
                 </summary>
-                <ul className="divide-y divide-border/40 border-t border-border/50">
+                <ul className="divide-y divide-border/40 bg-card/60">
                   {group.threads.map((thread) => (
                     <ThreadRow
                       key={thread.id}
@@ -450,6 +460,10 @@ function ThreadIdentity({
               }
             >
               {scope === 'acts' ? CHATS_LIST_COPY.actsBadge : CHATS_LIST_COPY.advisesBadge}
+            </span>
+          ) : isAgent ? (
+            <span className="shrink-0 rounded-full border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+              {CHATS_LIST_COPY.generalBadge}
             </span>
           ) : null}
         </p>

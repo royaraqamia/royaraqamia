@@ -35,6 +35,7 @@ export const CHATS_LIST_COPY = {
   waitingReply: 'في الانتظار...',
   actsBadge: 'تنفيذ',
   advisesBadge: 'مشورة',
+  generalBadge: 'عام',
   attachmentOnly: 'مرفق',
   agentPrefix: '{name}: ',
   unreadOverflow: '99+',

@@ -108,7 +108,7 @@ the grants.
 [اختر مختصاً، أو تابع محادثة قائمة.]
 [ابحث باسم أو تخصص...]                       [×]
 
-[المساعد العام]  [mark]  [name]      [تعديل]
+[عام]  [name]  [mark]      [تعديل]
                  [كل الأدوات، وكل ما يخصّك.]
 [محادثاتك]
   [mark] [name]              [آخر سطر]      [3]  [جاري الرد...]
@@ -122,7 +122,7 @@ the grants.
   [mark] [مؤرّخ]       [مشورة]        [محادثة جديدة]
          [تحليل المصادر وكتابة السرد.]
 [الصلاحيات]  (the existing grants list, unchanged)
-[ما يتذكّره] [مهام البرمجة]  (the two existing links)
+[ما يتذكّره]  (the remaining link)
 ```
 
 ### States
@@ -188,7 +188,7 @@ module.
 | `archivedCount`     | {count} محادثة                                                 | the archived section's header                |
 | `firstRunTitle`     | هذا فريقك                                                      | first run                                    |
 | `firstRunBody`      | اختر مختصاً لتبدأ، أو اسأل المساعد العام عن أي شيء.             | first run                                    |
-| `generalRole`       | المساعد العام                                                  | the general card's role line                 |
+| `generalBadge`      | عام                                                            | the general card's scope badge               |
 | `generalBody`       | كل الأدوات، وكل ما يخصّك.                                       | the general card's body                      |
 | `generalEdit`       | تعديل                                                          | the general card's pen (aria)                |
 | `newThread`         | محادثة جديدة                                                   | a card's action                              |
@@ -203,11 +203,9 @@ module.
 | `loading`           | جاري تحميل البيانات...                                         | skeleton label                               |
 | `loadFailed`        | تعذّر تحميل البيانات.                                           | error card                                   |
 | `retry`             | إعادة المحاولة                                                 | error card                                   |
-| `sectionsAria`      | روابط إضافية                                                   | the two links' nav                           |
+| `sectionsAria`      | روابط إضافية                                                   | the remaining link's nav                     |
 | `memoryTitle`       | ما يتذكّره                                                      | link to `/account/memory`                    |
 | `memoryBody`        | الحقائق التي تُحفظ عنك، وتصديرها أو حذفها.                      | link body                                    |
-| `codingTitle`       | مهام البرمجة                                                   | link to `/coding`                            |
-| `codingBody`        | المستودعات والمهام وحالة كل منها.                              | link body                                    |
 
 ## Surface 2 — the chat header editor
 

@@ -37,6 +37,7 @@ describe('CommunityHubBody', () => {
         posts={[]}
         nextCursor={null}
         members={[{ id: 'u-1', username: 'ahmad' } as never]}
+        membersNextCursor={null}
       />
     );
 
@@ -51,7 +52,7 @@ describe('CommunityHubBody', () => {
   });
 
   it('hands the roster an empty list when there is no supply, so it draws nothing', () => {
-    render(<CommunityHubBody posts={[]} nextCursor={null} members={[]} />);
+    render(<CommunityHubBody posts={[]} nextCursor={null} members={[]} membersNextCursor={null} />);
 
     // The roster components return null for an empty list (their own suite), so
     // an empty supply leaves the page with no roster at all.

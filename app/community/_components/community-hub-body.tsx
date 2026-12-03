@@ -12,8 +12,9 @@ import {
 export interface CommunityHubBodyProps {
   posts: PostSummary[];
   nextCursor: string | null;
-  /** Already filtered to supply by `loadCommunityMembers` (#1952). */
+  /** Every visible, verified member — the supply filter is the sitemap's now. */
   members: PublicUser[];
+  membersNextCursor: string | null;
 }
 
 /**
@@ -22,14 +23,19 @@ export interface CommunityHubBodyProps {
  * The old hub opened with nineteen follow buttons over four posts, and the later
  * fix pushed the roster below the feed. On a phone that put both the roster and
  * the personal-feed door a long scroll past the search. The search now leads,
- * the roster follows it, and the posts come after — the roster is still filtered
- * to authors and omitted when there are none. The desktop rail stays beside the
- * feed.
+ * the roster follows it, and the posts come after — the roster lists every
+ * visible member and is omitted only when there are none. The desktop rail stays
+ * beside the feed.
  *
  * Kept apart from the page so the ordering is asserted without a server read;
  * the page owns the two loads and the route's cache.
  */
-export function CommunityHubBody({ posts, nextCursor, members }: CommunityHubBodyProps) {
+export function CommunityHubBody({
+  posts,
+  nextCursor,
+  members,
+  membersNextCursor,
+}: CommunityHubBodyProps) {
   return (
     <div className="grid items-start max-lg:grid-cols-1 max-lg:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
       <div className="min-w-0">
@@ -46,7 +52,11 @@ export function CommunityHubBody({ posts, nextCursor, members }: CommunityHubBod
           </div>
         </Suspense>
 
-        <ResponsiveCommunityMembersStrip members={members} signInReturnTo="/community" />
+        <ResponsiveCommunityMembersStrip
+          members={members}
+          signInReturnTo="/community"
+          nextCursor={membersNextCursor}
+        />
 
         <Suspense
           fallback={
@@ -71,7 +81,11 @@ export function CommunityHubBody({ posts, nextCursor, members }: CommunityHubBod
         </Suspense>
       </div>
 
-      <ResponsiveCommunityMembersPanel members={members} signInReturnTo="/community" />
+      <ResponsiveCommunityMembersPanel
+        members={members}
+        signInReturnTo="/community"
+        nextCursor={membersNextCursor}
+      />
     </div>
   );
 }

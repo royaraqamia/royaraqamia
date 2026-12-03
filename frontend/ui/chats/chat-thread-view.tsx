@@ -49,6 +49,7 @@ import { LastSeenLine } from './last-seen';
 import { assistantNameIn, assistantNameOr } from '@/frontend/ui/assistant/assistant-name';
 import { AssistantComposer } from './chat-assistant-composer';
 import { ChatComposer } from './chat-composer';
+import { ChatFrame } from './chat-frame';
 import { ChatMessageList } from './chat-message-list';
 import { CHAT_FIELD_LABELS } from './chat-field-labels';
 import { stageFiles } from './attachment-quota';
@@ -419,25 +420,59 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   };
 
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col overflow-x-clip bg-card/60 sm:overflow-hidden sm:rounded-2xl sm:border sm:border-border/70 sm:shadow-xs">
-      <ThreadHeader
-        thread={thread}
-        counterpart={counterpart}
-        presence={presence}
-        lastSeenAt={peerLastSeenAt}
-        onReport={() => setReporting(true)}
-        onBlock={() => setConfirm({ kind: 'block' })}
-        onArchive={() => void setArchived(thread.archivedAt == null)}
-        onNewChat={() =>
-          router.push(
-            thread.specialistKey
-              ? `/chats/new?specialist=${encodeURIComponent(thread.specialistKey)}`
-              : '/chats/new'
-          )
-        }
-        specialistName={specialistName}
-      />
-
+    <ChatFrame
+      header={
+        <ThreadHeader
+          thread={thread}
+          counterpart={counterpart}
+          presence={presence}
+          lastSeenAt={peerLastSeenAt}
+          onReport={() => setReporting(true)}
+          onBlock={() => setConfirm({ kind: 'block' })}
+          onArchive={() => void setArchived(thread.archivedAt == null)}
+          onNewChat={() =>
+            router.push(
+              thread.specialistKey
+                ? `/chats/new?specialist=${encodeURIComponent(thread.specialistKey)}`
+                : '/chats/new'
+            )
+          }
+          specialistName={specialistName}
+        />
+      }
+      footer={
+        <ThreadFooter
+          thread={thread}
+          state={state}
+          counterpart={counterpart}
+          draft={draft}
+          files={files}
+          isSending={isSending}
+          assistant={assistant}
+          onDraft={setDraft}
+          onTyping={noteTyping}
+          onDraftEmpty={stopTyping}
+          onAddFiles={addFiles}
+          onRemoveFile={(index) => setFiles((current) => current.filter((_, at) => at !== index))}
+          onSend={() => void handleSend()}
+          onRecorded={handleRecorded}
+          onRecording={noteRecording}
+          recordLimitMs={recordLimitMs}
+          onAsk={(body, staged) => {
+            // The field empties on the press, not on the answer (#1541): the line
+            // is already in the thread, and a question that fails keeps its own
+            // bubble with a retry rather than the words coming back here.
+            setDraft('');
+            void assistant.ask(body, staged);
+          }}
+          onAccept={() => setConfirm({ kind: 'accept' })}
+          onDecline={() => setConfirm({ kind: 'decline' })}
+          onWithdraw={() => setConfirm({ kind: 'withdraw' })}
+          onRequest={() => void run(request, false)}
+          onUnblock={() => counterpart && void run(() => unblock(counterpart.id), false)}
+        />
+      }
+    >
       {(notice || error) && (
         <p
           role="alert"
@@ -495,37 +530,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
             )
           ) : null
         }
-      />
-
-      <ThreadFooter
-        thread={thread}
-        state={state}
-        counterpart={counterpart}
-        draft={draft}
-        files={files}
-        isSending={isSending}
-        assistant={assistant}
-        onDraft={setDraft}
-        onTyping={noteTyping}
-        onDraftEmpty={stopTyping}
-        onAddFiles={addFiles}
-        onRemoveFile={(index) => setFiles((current) => current.filter((_, at) => at !== index))}
-        onSend={() => void handleSend()}
-        onRecorded={handleRecorded}
-        onRecording={noteRecording}
-        recordLimitMs={recordLimitMs}
-        onAsk={(body, staged) => {
-          // The field empties on the press, not on the answer (#1541): the line
-          // is already in the thread, and a question that fails keeps its own
-          // bubble with a retry rather than the words coming back here.
-          setDraft('');
-          void assistant.ask(body, staged);
-        }}
-        onAccept={() => setConfirm({ kind: 'accept' })}
-        onDecline={() => setConfirm({ kind: 'decline' })}
-        onWithdraw={() => setConfirm({ kind: 'withdraw' })}
-        onRequest={() => void run(request, false)}
-        onUnblock={() => counterpart && void run(() => unblock(counterpart.id), false)}
       />
 
       {confirm && (
@@ -599,7 +603,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           })();
         }}
       />
-    </div>
+    </ChatFrame>
   );
 }
 

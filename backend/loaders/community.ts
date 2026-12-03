@@ -9,6 +9,7 @@ import {
   createBlogpressPostsModule,
 } from '@/backend/config/blogpress';
 import { createPublicUsersRepositoryServer } from '@/backend/config/users';
+import { decodeMemberCursor, encodeMemberCursor } from '@/backend/repositories/users/member-cursor';
 import type { Post, PostAuthor, PostTag, PostSummary } from '@/shared/contracts/blogpress';
 import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
 import type { CommunitySearchResult } from '@/shared/contracts/community';
@@ -97,23 +98,13 @@ export const loadCommunityPost = unstable_cache(
 );
 
 /**
- * How many distinct published authors the product needs before the roster may
- * show members who have not written anything (#1952).
- *
- * On the audit's evidence the hub listed nineteen follow buttons while one
- * account had ever published. An empty follow list is not what a reader is
- * missing; something to read is. Until the supply clears this floor, the roster
- * is drawn from the accounts that produced it.
+ * Published-author floor for the *sitemap* only (#1952, #2046). A profile with
+ * no published post is a thin page; the hub's membership list and the index a
+ * crawler reads are two different surfaces and no longer share this rule.
  */
 export const COMMUNITY_ROSTER_AUTHOR_FLOOR = 3;
 
-/**
- * The roster a page may draw, from the roster read and the supply read (#1952).
- *
- * Pure and exported so the rule is asserted without a database: below the floor
- * only authors remain, at or above it the whole directory returns, and no
- * authors at all returns nothing (the page omits the roster).
- */
+/** Pure so the sitemap's own rule can be asserted without a database. */
 export function rosterForSupply<T extends { id: string }>(
   members: T[],
   publishedAuthorIds: string[]
@@ -123,53 +114,89 @@ export function rosterForSupply<T extends { id: string }>(
   return members.filter((member) => authors.has(member.id));
 }
 
-/**
- * The one read behind every public member roster (#2046).
- *
- * Both the hub and the sitemap draw their list from this helper, so the author
- * floor cannot be applied to one surface and forgotten on the other. It is not
- * cached itself: each caller wraps it with its own key and tags, and both wrap
- * the same rule above.
- */
-export async function publicRoster(limit: number): Promise<PublicUser[]> {
-  const [members, publishedAuthorIds] = await Promise.all([
-    createPublicUsersRepositoryServer().list(limit),
-    pub().getPublishedAuthorIds(),
-  ]);
-
-  return rosterForSupply(members, publishedAuthorIds);
+/** The API's own guard: a cursor is a validated sort key, never raw input. */
+export function isMemberCursor(raw: string): boolean {
+  return decodeMemberCursor(raw) !== null;
 }
+
+/** One page of the directory, with the cursor for the page that follows it. */
+export interface CommunityMembersPage {
+  members: PublicUser[];
+  nextCursor: string | null;
+}
+
+async function publicDirectoryPage(
+  cursor: string | null,
+  limit: number
+): Promise<CommunityMembersPage> {
+  // One extra row is the signal for "more": the projection is light and the
+  // cursor comes from the last row the page actually draws.
+  const rows = await createPublicUsersRepositoryServer().list(limit + 1, cursor);
+  const hasMore = rows.length > limit;
+  const members = hasMore ? rows.slice(0, limit) : rows;
+  const last = members.at(-1);
+  const nextCursor =
+    hasMore && last?.created_at
+      ? encodeMemberCursor({ createdAt: last.created_at, id: last.id })
+      : null;
+  return { members, nextCursor };
+}
+
+/** A bounded page of the visible directory, shared by every visitor. */
+export const loadCommunityMemberPage = unstable_cache(
+  async (cursor: string | null = null): Promise<CommunityMembersPage> =>
+    publicDirectoryPage(cursor, COMMUNITY_MEMBERS_LIMIT),
+  ['community-members-page'],
+  { revalidate: COMMUNITY_CACHE_SECONDS, tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.index] }
+);
+
+const COMMUNITY_MEMBERS_MAX_PAGES = 5;
 
 /**
  * The "who's here" roster shown on `/community` and `/community/following`.
  *
- * It is a consequence of supply, not a directory of sign-ups (#1952): while the
- * product has fewer than three distinct authors, it lists only accounts that
- * have published a post, so the page never asks a reader to follow someone with
- * nothing to read. At three authors the full directory returns, because by then
- * the follow control has something behind it.
+ * It is the visible directory, not a consequence of who published: members who
+ * have not written a post still belong to the community. Each "load more"
+ * appends one cursor to the URL, so the no-JS document can draw the accumulated
+ * pages in order. Invalid cursors are dropped and the page count is bounded.
  *
- * Shared by every visitor, so it is cached under its own tags. The viewer's own
- * row is pinned to the head in the browser, from the session, never here
- * (ADR-0172).
+ * The viewer's own row is pinned to the head in the browser, from the session,
+ * never here (ADR-0172).
  */
-export const loadCommunityMembers = unstable_cache(
-  async (limit: number = COMMUNITY_MEMBERS_LIMIT): Promise<PublicUser[]> => publicRoster(limit),
-  ['community-members'],
-  { revalidate: COMMUNITY_CACHE_SECONDS, tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.index] }
-);
+export async function loadCommunityMembers(
+  cursors: readonly string[] = []
+): Promise<CommunityMembersPage> {
+  const accepted = cursors
+    .filter((cursor) => decodeMemberCursor(cursor) !== null)
+    .slice(0, COMMUNITY_MEMBERS_MAX_PAGES - 1);
+
+  const pages: CommunityMembersPage[] = [];
+  let cursor: string | null = null;
+  for (let index = 0; index <= accepted.length; index += 1) {
+    const page = await loadCommunityMemberPage(cursor);
+    pages.push(page);
+    if (index === accepted.length || !page.nextCursor) break;
+    cursor = accepted[index] ?? null;
+  }
+
+  return {
+    members: pages.flatMap((page) => page.members),
+    nextCursor: pages.at(-1)?.nextCursor ?? null,
+  };
+}
 
 /**
- * The `/u/` entries for `sitemap.ts` (#2046): the public roster projected down
- * to handles, not a raw directory dump. The sitemap submits exactly the accounts
- * the hub draws, so a reader arriving from search never meets a profile the
- * roster itself hides for having nothing to read. The 50 is the hub's display
- * cap, so the sitemap reads the full directory instead.
+ * The `/u/` entries for `sitemap.ts` (#2046): only accounts that have published.
+ * The hub lists every visible member, but a crawler should not be sent to empty
+ * profiles, so this read keeps its own author gate and its own 50,000 ceiling.
  */
 export const loadCommunityMemberHandles = unstable_cache(
   async (): Promise<string[]> => {
-    const roster = await publicRoster(COMMUNITY_SITEMAP_MEMBER_LIMIT);
-    return roster.map((member) => member.username);
+    const [members, publishedAuthorIds] = await Promise.all([
+      createPublicUsersRepositoryServer().list(COMMUNITY_SITEMAP_MEMBER_LIMIT),
+      pub().getPublishedAuthorIds(),
+    ]);
+    return rosterForSupply(members, publishedAuthorIds).map((member) => member.username);
   },
   ['community-member-handles'],
   { revalidate: COMMUNITY_CACHE_SECONDS, tags: [COMMUNITY_TAGS.members] }

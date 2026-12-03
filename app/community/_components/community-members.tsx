@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Users } from 'lucide-react';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
@@ -10,8 +10,9 @@ import { useSession } from '@/frontend/state/session-provider';
 import type { PublicUser } from '@/shared/contracts/users';
 import type { FollowState } from '@/shared/contracts/follows';
 import { withPinnedSelf, type PinnedRoster, type ViewerMember } from './member-pin';
+import { COMMUNITY_MEMBERS_COPY } from './community-members-copy';
 
-interface CommunityMembersProps {
+export interface CommunityMembersProps {
   members: PublicUser[];
   /**
    * The viewer's standing with the members in this list, resolved by the page.
@@ -26,6 +27,97 @@ interface CommunityMembersProps {
   states?: Record<string, FollowState>;
   /** The page a guest returns to after signing in. Defaults to the member's page. */
   signInReturnTo?: string;
+  /** The directory's next keyset page, when the reader can ask for more. */
+  nextCursor?: string | null;
+}
+
+/**
+ * The directory's "more" control. It asks for the next keyset page and appends
+ * it in place: the public hub stays a cached document, so the extra page is a
+ * read at click time rather than a query parameter that would make the hub
+ * dynamic for everyone.
+ */
+function MembersLoadMore({
+  nextCursor,
+  onAppend,
+}: {
+  nextCursor: string | null;
+  onAppend: (page: {
+    members: PublicUser[];
+    states: Record<string, FollowState> | null;
+    nextCursor: string | null;
+  }) => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (!nextCursor) return null;
+
+  async function load() {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const response = await fetch(
+        `/api/community/members?cursor=${encodeURIComponent(nextCursor!)}`
+      );
+      if (!response.ok) throw new Error('member page failed');
+      const page = (await response.json()) as {
+        members: PublicUser[];
+        states: Record<string, FollowState> | null;
+        nextCursor: string | null;
+      };
+      onAppend(page);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="px-3 pb-3">
+      <button
+        type="button"
+        data-visual="community-members-load-more"
+        onClick={() => void load()}
+        disabled={loading}
+        className="flex h-9 w-full items-center justify-center rounded-xl border border-border/60 bg-muted/30 text-xs font-bold text-muted-foreground transition-safe hover:border-primary/30 hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
+      >
+        {failed ? COMMUNITY_MEMBERS_COPY.loadMoreFailed : COMMUNITY_MEMBERS_COPY.loadMore}
+      </button>
+    </div>
+  );
+}
+
+/** Appended pages live with the list that draws them, not in a global store. */
+function useMemberPaging(
+  members: PublicUser[],
+  states: Record<string, FollowState> | undefined,
+  nextCursor: string | null
+) {
+  const [extra, setExtra] = useState<PublicUser[]>([]);
+  const [extraStates, setExtraStates] = useState<Record<string, FollowState>>({});
+  const [cursor, setCursor] = useState(nextCursor ?? null);
+
+  useEffect(() => {
+    setExtra([]);
+    setExtraStates({});
+    setCursor(nextCursor ?? null);
+  }, [members, nextCursor]);
+
+  return {
+    members: [...members, ...extra],
+    states: { ...states, ...extraStates },
+    nextCursor: cursor,
+    append(page: {
+      members: PublicUser[];
+      states: Record<string, FollowState> | null;
+      nextCursor: string | null;
+    }) {
+      setExtra((current) => [...current, ...page.members]);
+      if (page.states) setExtraStates((current) => ({ ...current, ...page.states }));
+      setCursor(page.nextCursor);
+    },
+  };
 }
 
 function displayName(member: PublicUser): string {
@@ -131,8 +223,14 @@ function MemberFollowControl({
  * Desktop rail of members. Reads as part of the feed's right column —
  * deliberately quiet chrome so the gradient avatars carry the identity.
  */
-export function CommunityMembersPanel({ members, states, signInReturnTo }: CommunityMembersProps) {
-  const { roster, guest } = useRoster(members);
+export function CommunityMembersPanel({
+  members,
+  states,
+  signInReturnTo,
+  nextCursor,
+}: CommunityMembersProps) {
+  const paged = useMemberPaging(members, states, nextCursor ?? null);
+  const { roster, guest } = useRoster(paged.members);
   if (roster.members.length === 0) return null;
 
   return (
@@ -144,7 +242,7 @@ export function CommunityMembersPanel({ members, states, signInReturnTo }: Commu
 
       <ul className="dialog-scrollbar flex max-h-[60vh] flex-col gap-0.5 overflow-y-auto px-2 pb-3">
         {roster.members.map((member) => {
-          const state = states?.[member.id];
+          const state = paged.states[member.id];
 
           return (
             <li key={member.id} className="flex items-center gap-1">
@@ -189,13 +287,20 @@ export function CommunityMembersPanel({ members, states, signInReturnTo }: Commu
           );
         })}
       </ul>
+      <MembersLoadMore nextCursor={paged.nextCursor} onAppend={paged.append} />
     </div>
   );
 }
 
 /** Mobile counterpart: a snap-scrolling row of member chips above the feed. */
-export function CommunityMembersStrip({ members, states, signInReturnTo }: CommunityMembersProps) {
-  const { roster, guest } = useRoster(members);
+export function CommunityMembersStrip({
+  members,
+  states,
+  signInReturnTo,
+  nextCursor,
+}: CommunityMembersProps) {
+  const paged = useMemberPaging(members, states, nextCursor ?? null);
+  const { roster, guest } = useRoster(paged.members);
   const listRef = useRef<HTMLUListElement>(null);
 
   // The pin lands after paint, on a scroller that was already laid out without
@@ -219,7 +324,7 @@ export function CommunityMembersStrip({ members, states, signInReturnTo }: Commu
         className="scrollbar-none flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2"
       >
         {roster.members.map((member) => {
-          const state = states?.[member.id];
+          const state = paged.states[member.id];
 
           return (
             <li key={member.id} className="snap-start">
@@ -253,6 +358,7 @@ export function CommunityMembersStrip({ members, states, signInReturnTo }: Commu
           );
         })}
       </ul>
+      <MembersLoadMore nextCursor={paged.nextCursor} onAppend={paged.append} />
     </section>
   );
 }

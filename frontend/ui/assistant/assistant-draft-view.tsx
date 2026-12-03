@@ -9,6 +9,7 @@ import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
+import { ChatFrame } from '@/frontend/ui/chats/chat-frame';
 import { DraftField } from '@/frontend/ui/chats/draft-field';
 import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
@@ -24,9 +25,9 @@ import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
  * first message: the POST creates the conversation and its turn together, then
  * this screen hands over to the full thread (ADR-0113's amendment).
  *
- * The middle is the same first screen an empty thread draws, and the field is
- * text only: there is no conversation to upload into yet, so the thread's
- * composer would only charge this page for controls it cannot use (#2156).
+ * The frame, header, first screen and composer row are the same ones an empty
+ * thread draws; only the field stays text-only because there is no conversation
+ * to upload into yet (#2156).
  */
 export function AssistantDraftView({ specialistKey }: { specialistKey: string | null }) {
   const router = useRouter();
@@ -120,27 +121,38 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const label = specialistKey ? (name ?? specialistKey) : assistantName;
 
   return (
-    <div className="flex min-h-[var(--roy-page-height)] flex-col">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border/40 bg-card/40 px-3 py-3">
-        <button
-          type="button"
-          onClick={goBack}
-          aria-label={CHAT_THREAD_COPY.backToChats}
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-ring"
-        >
-          <ArrowRight className="size-5" aria-hidden="true" />
-        </button>
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          {specialistKey ? (
-            <SpecialistMark variant={1} name={label} className="size-9" />
-          ) : (
-            <AssistantOrb className="size-9" />
-          )}
-          <p className="truncate text-sm font-bold text-foreground">{label}</p>
-        </div>
-      </header>
-
-      <div className="flex flex-1 flex-col gap-3 p-4">
+    <ChatFrame
+      header={
+        <header className="flex shrink-0 items-center gap-3 border-b border-border/40 bg-card px-3 py-3">
+          <button
+            type="button"
+            onClick={goBack}
+            aria-label={CHAT_THREAD_COPY.backToChats}
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-ring"
+          >
+            <ArrowRight className="size-5" aria-hidden="true" />
+          </button>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {specialistKey ? (
+              <SpecialistMark variant={1} name={label} className="size-9" />
+            ) : (
+              <AssistantOrb className="size-9" />
+            )}
+            <p className="truncate text-sm font-bold text-foreground">{label}</p>
+          </div>
+        </header>
+      }
+      footer={
+        <DraftField
+          draft={draft}
+          onDraft={setDraft}
+          onAsk={(body) => void send(body)}
+          busy={sending}
+          disabled={!available}
+        />
+      }
+    >
+      <div className="dialog-scrollbar-touch-none flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
         {failure && (
           <p
             role="alert"
@@ -166,14 +178,7 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
             {ASSISTANT_PANEL_COPY.unavailable}
           </p>
         ) : null}
-        <DraftField
-          draft={draft}
-          onDraft={setDraft}
-          onAsk={(body) => void send(body)}
-          busy={sending}
-          disabled={!available}
-        />
       </div>
-    </div>
+    </ChatFrame>
   );
 }
