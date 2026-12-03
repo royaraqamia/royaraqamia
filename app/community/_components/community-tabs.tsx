@@ -1,3 +1,5 @@
+'use client';
+
 import { TabChipsNav } from '@/frontend/ui/primitives/tab-chips';
 
 /**
@@ -7,7 +9,9 @@ import { TabChipsNav } from '@/frontend/ui/primitives/tab-chips';
  * per-member feed at its own `noindex` route. Keeping them as links preserves
  * both renders, shareable URLs and the back button. The personal chip opts out
  * of prefetch: Next would otherwise resolve a session and read a dynamic feed
- * for every visitor who merely scrolls past it.
+ * for every visitor who merely scrolls past it. The chip row is a client
+ * primitive that takes functions, so this thin wrapper is a client component;
+ * the pages pass only the active id across the boundary.
  */
 const TABS = [
   { id: 'all', label: 'الكل' },
