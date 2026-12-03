@@ -147,7 +147,7 @@ import { AssistantPanel } from '@/frontend/ui/assistant/assistant-panel';
  * The assistant's short conversation (ADR-0143). The states are the server's
  * answers, so each one is pinned here: a guest sees the invitation, a plan with
  * no turn sees the upgrade, a deployment without a key says so, and a ready
- * thread opens with the introduction and the composer.
+ * thread opens with the suggested questions and the composer.
  */
 describe('AssistantPanel', () => {
   beforeEach(() => {
@@ -222,9 +222,10 @@ describe('AssistantPanel', () => {
   it('opens on the same first screen as the full thread', async () => {
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
-    expect(
-      await screen.findByText('أهلاً، أنا نور. اسألني عن أي شيء، وسيصلك الرد هنا.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('ماذا عندي اليوم؟')).toBeInTheDocument();
+    // The generic introduction is gone from both clients, not replaced by a
+    // placeholder that the panel alone knows how to interpolate.
+    expect(screen.queryByText(/أهلاً، أنا/)).toBeNull();
     // The questions are the projected registry entries, carried by `data-tool-id`
     // so a test can resolve what each one advertises (#1859).
     expect(screen.getByText('ماذا عندي اليوم؟').closest('button')).toHaveAttribute(

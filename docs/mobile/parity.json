@@ -1973,7 +1973,7 @@
         },
         {
           "name": "Ready",
-          "copy": "intro"
+          "copy": "placeholder"
         },
         {
           "name": "Asking",

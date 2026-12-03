@@ -16,7 +16,11 @@ import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { ACCOUNT_ROWS_COPY } from '@/frontend/ui/account/account-rows-copy';
 import { AssistantDraftView } from '@/frontend/ui/assistant/assistant-draft-view';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
-import { newChatInitialState, newChatReducer } from './new-chat-view.reducer';
+import {
+  isAssistantDraftRequest,
+  newChatInitialState,
+  newChatReducer,
+} from './new-chat-view.reducer';
 import type { ChatPreview } from '@/shared/contracts/chat';
 
 /**
@@ -109,7 +113,13 @@ export function NewChatView() {
 
   // Every hook above has run; the two doors are the same empty screen, one for
   // an assistant draft and one for a member request.
-  if (assistantSpecialist !== null || params.has('assistant')) {
+  if (
+    isAssistantDraftRequest({
+      specialist: assistantSpecialist,
+      hasAssistant: params.has('assistant'),
+      handle,
+    })
+  ) {
     return <AssistantDraftView specialistKey={assistantSpecialist} />;
   }
 

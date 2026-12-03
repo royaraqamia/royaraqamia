@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ChatPreview } from '@/shared/contracts/chat';
 import {
+  isAssistantDraftRequest,
   newChatInitialState,
   newChatReducer,
   type NewChatData,
@@ -84,5 +85,25 @@ describe('sending the request', () => {
       isLoading: false,
       isRequesting: false,
     });
+  });
+});
+
+describe('which door /chats/new opens', () => {
+  it('opens the general assistant on the bare path the buttons push', () => {
+    expect(isAssistantDraftRequest({ specialist: null, hasAssistant: false, handle: '' })).toBe(
+      true
+    );
+  });
+
+  it('opens a specialist draft when the key is in the URL', () => {
+    expect(
+      isAssistantDraftRequest({ specialist: 'dentist', hasAssistant: false, handle: '' })
+    ).toBe(true);
+  });
+
+  it('keeps the member preview when a handle is addressed', () => {
+    expect(
+      isAssistantDraftRequest({ specialist: null, hasAssistant: false, handle: 'member' })
+    ).toBe(false);
   });
 });

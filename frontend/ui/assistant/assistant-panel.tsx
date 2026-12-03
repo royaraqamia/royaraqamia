@@ -381,6 +381,7 @@ export function AssistantPanel({
       <DialogContent
         returnFocusTo={launcherRef}
         data-assistant-panel
+        hideClose
         className={cn(
           'flex flex-col gap-0 overflow-hidden p-0 font-sans',
           'max-sm:flex max-sm:flex-col max-sm:bottom-0 max-sm:max-w-none max-sm:w-full max-sm:rounded-none max-sm:rounded-t-3xl',
@@ -390,7 +391,7 @@ export function AssistantPanel({
             : 'max-sm:h-[calc(92dvh-var(--roy-keyboard-cover,0px))] sm:h-[min(38rem,calc(100dvh-3rem))]'
         )}
       >
-        <header className="relative shrink-0 border-b border-border/40 bg-card/40 px-4 py-3 pe-12">
+        <header className="relative shrink-0 border-b border-border/40 bg-card/40 px-4 py-3">
           {/* The mark and the name are the door to the assistant's page
               (ADR-0224): one tap, no second product's word in the conversation.
               The push waits for the history entry the open dialog owns to be
@@ -461,10 +462,10 @@ export function AssistantPanel({
               messages.length === 0 ? (
                 // The same first screen the full-page thread opens on: the mark,
                 // the member's own line, and the questions the registry allows
-                // (#1859). The generic sentence is the fallback when there is no
-                // data to lead with, and keeps the copy key bound to this file.
+                // (#1859). A member with no line has no sentence, not a generic
+                // introduction — the two surfaces resolve that the same way.
                 <AssistantFirstScreen
-                  lead={assistantNameIn(opening?.lead ?? ASSISTANT_PANEL_COPY.intro, assistantName)}
+                  lead={opening?.lead ?? undefined}
                   suggestions={opening?.suggestions ?? []}
                   onSuggestion={tapSuggestion}
                   title={thread.title}
@@ -475,7 +476,7 @@ export function AssistantPanel({
         ) : state === 'pre' ? (
           <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto dialog-scrollbar px-4 py-4">
             <AssistantFirstScreen
-              lead={assistantNameIn(opening?.lead ?? ASSISTANT_PANEL_COPY.intro, assistantName)}
+              lead={opening?.lead ?? undefined}
               suggestions={opening?.suggestions ?? []}
               onSuggestion={tapSuggestion}
             />

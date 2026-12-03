@@ -804,12 +804,6 @@ private fun AssistantIntro() {
             style = type.small.copy(fontWeight = FontWeight.Bold),
             color = RoyColors.foreground,
         )
-        Text(
-            text = AssistantName.inText(AssistantPanelCopy.INTRO),
-            style = type.small,
-            color = RoyColors.mutedForeground.copy(alpha = 0.8f),
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

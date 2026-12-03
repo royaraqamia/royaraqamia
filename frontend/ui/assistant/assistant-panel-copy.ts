@@ -11,7 +11,6 @@
  */
 export const ASSISTANT_PANEL_COPY = {
   title: 'نور',
-  intro: 'أهلاً، أنا {name}. اسألني عن أي شيء، وسيصلك الرد هنا.',
   placeholder: 'اكتب سؤالك...',
   send: 'إرسال السؤال',
   stop: 'إيقاف الرد',

@@ -11,7 +11,7 @@ gender-blind) and the site's use of «المساعد» as a label.
 
 ADR-0224 made the name a member's own and wrote the name into the panel's
 snapshot, but the rest of the site never followed. Every other sentence that
-named the assistant was a constant: «نور» in the panel intro and placeholder, in
+named the assistant was a constant: «نور» in the panel placeholder, in
 the chats row and the agent prefix, in the memory title, in the MCP screens and
 in the corner's invitation; «المساعد» in the account row, the page's aria labels,
 the grants sentence and the coding page. A member who renamed their copy still
@@ -47,8 +47,8 @@ a constant can only be wrong half the time.
    «تكتب» become «جاري التفكير...» and «جاري الكتابة...»; «نور غير متاحة» becomes
    «المحادثة غير متاحة حالياً»; the MCP sentences make «الوصول» the subject
    («سيتوقف وصوله إلى أدوات هذا التطبيق», «ليستمر الوصول إلى أدواته»), which is
-   grammatical at either voice; the intro and the sources line speak in the
-   first person («أنا {name}», «قرأتُ هذه الصفحات»). Only the one-line status
+   grammatical at either voice; the sources line speaks in the
+   first person («قرأتُ هذه الصفحات»). Only the one-line status
    keeps a pair — «متاحة الآن» / «متاح الآن» — because there is no neutral way to
    say it about a person, and the prompt's identity block carries the voice to
    the model. A duplicated string per voice was rejected: it doubles every
@@ -129,3 +129,14 @@ is which noun titles the page and which surfaces read the member's name.
 - **Decision 4's neutral third person still applies**, and it is why the
   `acts`/`advises` badge is a noun («تنفيذ» / «مشورة»): a badge that says what
   the specialist does must read correctly for every name and both voices.
+
+## Amendment (2026-12-03) — no generic introduction
+
+Decision 2's placeholder rule stays: a string that names the assistant carries
+`{name}` and every client substitutes it. The intro sentence itself is removed
+from `shared/copy/assistant-panel.json` and both generated twins. An empty chat
+now shows the mark, its title and the member-specific line the server supplied —
+or nothing where there is no such line — so there is no generic sentence left to
+interpolate. `{name}` remains in the guest invitation, which both clients still
+resolve. A specialist draft uses that specialist's identity name, never the
+general assistant's.
