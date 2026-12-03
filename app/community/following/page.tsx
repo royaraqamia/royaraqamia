@@ -6,6 +6,7 @@ import { createFollowsService } from '@/backend/config/follows';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { CommunityIndexResults } from '../_components/community-index-results';
 import { CommunitySearch } from '../_components/community-search';
+import { CommunityTabs } from '../_components/community-tabs';
 import {
   ResponsiveCommunityMembersPanel,
   ResponsiveCommunityMembersStrip,
@@ -18,8 +19,7 @@ import { CommunityIndexQuerySchema } from '@/shared/contracts/community';
  * The member's own feed, at its own explicit URL (issue #2045). It used to be
  * the Community tab's door, which meant a guest and the twenty accounts that
  * follow nobody opened a page with no posts at all. The tab now opens the public
- * hub; this is the view a member reaches through the control below its feed or
- * from their own profile.
+ * hub; this is the view a member reaches through the «متابَعاتك» tab beside it.
  *
  * Rendered per request, never cached: the answer is who the caller follows, and
  * `loadFollowingFeed` resolves the session and reads `following_feed` as the
@@ -28,7 +28,7 @@ import { CommunityIndexQuerySchema } from '@/shared/contracts/community';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'متابعاتك',
+  title: 'المجتمع',
   description: 'منشورات الأعضاء الذين تتابعهم في مجتمع رؤيَة رقَميَّة',
   robots: { index: false, follow: true },
 };
@@ -78,11 +78,13 @@ export default async function CommunityFollowingPage({
   return (
     <div className="min-h-screen text-foreground selection:bg-primary/30 selection:text-white pb-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 relative z-10">
-        <div className="text-center flex flex-col items-center mb-8 sm:mb-10 lg:mb-12">
+        <div className="text-center flex flex-col items-center">
           <SectionTitle as="h1">
-            <SectionTitleHighlight>متابعاتك</SectionTitleHighlight>
+            <SectionTitleHighlight>المجتمع</SectionTitleHighlight>
           </SectionTitle>
         </div>
+
+        <CommunityTabs active="following" />
 
         {/* Both steps of the two-column pair are variants, never a base utility
             plus a variant: whichever surface's stylesheet was appended last wins

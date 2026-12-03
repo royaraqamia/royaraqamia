@@ -42,8 +42,6 @@ interface CommunityIndexResultsProps {
   source?: 'following' | 'index';
   /** Why the list is empty when it is not a search that emptied it. */
   emptyKind?: 'none' | 'no-follows' | 'guest';
-  /** Whether this island draws the hub's viewer-dependent offer below the feed. */
-  hubOffer?: boolean;
 }
 
 /**
@@ -117,7 +115,6 @@ export function CommunityIndexResults({
   initialCursor = null,
   source = 'index',
   emptyKind = 'none',
-  hubOffer = false,
 }: CommunityIndexResultsProps) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -240,7 +237,6 @@ export function CommunityIndexResults({
         onRetryPage={handleRetryPage}
         stale={Boolean(snapshot)}
         emptyKind={emptyKind}
-        hubOffer={hubOffer}
       />
     );
   }
@@ -259,7 +255,6 @@ export function CommunityIndexResults({
         loadMoreError={loadMoreError}
         onRetryLoadMore={handleLoadMore}
         emptyKind={emptyKind}
-        hubOffer={hubOffer}
       />
     </>
   );

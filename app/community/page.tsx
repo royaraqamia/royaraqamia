@@ -4,6 +4,7 @@ import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/sectio
 import { ComposeFab } from './_components/compose-fab';
 import { COMMUNITY_PAGE_SIZE } from './_components/constants';
 import { CommunityHubBody } from './_components/community-hub-body';
+import { CommunityTabs } from './_components/community-tabs';
 import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { postExcerpt } from '@/shared/reading-time';
 import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
@@ -18,14 +19,15 @@ import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
  * itself, and the sitemap entry. `/community/explore` now answers 308 here, so
  * bookmarks and the old canonical keep working.
  *
- * The body draws the feed before the roster (#1952): the roster is a consequence
- * of supply, not the page's opening offer. The per-viewer offer below the feed is
- * decided in the browser, because a cached document cannot know who is asking.
+ * The two tabs are addresses: this cached hub is «الكل», and the member's
+ * per-viewer feed lives at `/community/following`. On a phone the body draws the
+ * roster between the search and the posts, where it is reachable without a long
+ * scroll past the feed.
  */
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: 'كل المنشورات',
+  title: 'المجتمع',
   description: 'كل ما نُشر في مجتمع رؤيَة رقَميَّة: أفكار، دروس، وقصص في العالم الرَّقمي',
   alternates: { canonical: '/community' },
 };
@@ -53,12 +55,13 @@ export default async function CommunityPage() {
     <div className="min-h-screen text-foreground selection:bg-primary/30 selection:text-white pb-24">
       <SeoJsonLd value={listSchema} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 relative z-10">
-        <div className="text-center flex flex-col items-center mb-8 sm:mb-10 lg:mb-12">
+        <div className="text-center flex flex-col items-center">
           <SectionTitle as="h1">
-            <SectionTitleHighlight>كل المنشورات</SectionTitleHighlight>
+            <SectionTitleHighlight>المجتمع</SectionTitleHighlight>
           </SectionTitle>
         </div>
 
+        <CommunityTabs active="all" />
         <CommunityHubBody posts={posts} nextCursor={nextCursor} members={members} />
       </div>
 

@@ -94,3 +94,14 @@ The empty-state promise in decision 2 now reads as it always should have: the hu
 **every** empty state, not just the search one, and the guest's sign-in offer sits _after_ the posts
 on the hub rather than in place of them. The viewer-dependent part of that offer settles in the
 browser, because the hub's document is deliberately the same for everyone.
+
+## Amendment (2026-12-03): the two views are tabs
+
+The signed-in `followsLink` box below the hub's posts — and the guest sign-in offer that shared it —
+are gone. Both views are now named in two tabs under the page's «المجتمع» title: «الكل» is still the
+cached hub and «متابعاتك» is still the per-viewer `noindex` feed, so the tab row is a pair of links
+to the same two documents rather than a client-side switch. The personal tab does not prefetch: a
+visitor who scrolls past it must not cause a session resolution on a dynamic route. The profile's
+owner-only link to the personal feed is gone as well; the tab is the one door. On a phone the
+members strip now sits between the search and the posts, where it is reachable without a long scroll
+past the feed. The native port is unchanged: it draws the feed, not the page's chrome.

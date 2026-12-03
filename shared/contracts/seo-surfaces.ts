@@ -32,7 +32,7 @@ export const PUBLIC_SEO_SURFACES: readonly SeoSurface[] = [
   },
   {
     path: '/community',
-    title: 'كل المنشورات',
+    title: 'المجتمع',
     description: 'كل ما نُشر في مجتمع رؤيَة رقَميَّة: أفكار، دروس، وقصص في العالم الرَّقمي.',
     render: 'document',
     changeFrequency: 'daily',
