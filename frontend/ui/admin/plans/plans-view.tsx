@@ -24,6 +24,7 @@ import {
 import { useAdminPlans } from '@/frontend/state/plans/use-admin-plans';
 import { grantTurnTopup } from '@/frontend/api/admin/plans';
 import { formatCount, formatHijriDate } from '@/frontend/shared/format';
+import { usageCounterLabel } from '@/frontend/shared/plans/usage-counter-label';
 import type { AdminUserUsage, PlanActivationMethod, PlanLimit } from '@/shared/contracts/plans';
 
 const PLAN_LABELS = { free: 'مجاني', pro: 'مدفوع' } as const;
@@ -160,7 +161,7 @@ export function PlansView() {
                       : user.counters
                           .map(
                             (counter) =>
-                              `${counter.label} ${formatCount(counter.used)}/${formatCount(counter.cap)}`
+                              `${usageCounterLabel(counter)} ${formatCount(counter.used)}/${formatCount(counter.cap)}`
                           )
                           .join(' · ')}
                   </span>

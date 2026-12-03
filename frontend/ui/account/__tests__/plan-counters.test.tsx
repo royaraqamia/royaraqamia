@@ -123,14 +123,14 @@ describe('PlanView counters', () => {
     expect(rows[1]).toHaveTextContent('3 / 30');
     expect(rows[1]).toHaveTextContent('10%');
 
-    expect(
-      within(block)
-        .getAllByRole('progressbar')
-        .map((bar) => bar.getAttribute('aria-label'))
-    ).toEqual([
+    const labels = within(block)
+      .getAllByRole('progressbar')
+      .map((bar) => bar.getAttribute('aria-label'));
+    expect(labels).toEqual([
       `${PLAN_CARD_COPY.aiRequestsTitle} ${PLAN_CARD_COPY.dailyWindowLabel}`,
       `${PLAN_CARD_COPY.aiRequestsTitle} ${PLAN_CARD_COPY.monthlyWindowLabel}`,
     ]);
+    expect(new Set(labels).size).toBe(rows.length);
 
     // The daily block is about the plan, not a second activity log.
     expect(screen.queryByText('قراءة سورة في اليوم')).not.toBeInTheDocument();
