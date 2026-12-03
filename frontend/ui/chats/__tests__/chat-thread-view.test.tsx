@@ -29,6 +29,7 @@ vi.mock('@/frontend/state/session-provider', () => ({
 
 vi.mock('@/frontend/api/assistant-identity', () => ({
   getAssistantIdentity: vi.fn(async () => ({ success: false })),
+  listAssistantIdentities: vi.fn(async () => ({})),
   saveAssistantIdentity: vi.fn(),
   uploadAssistantAvatar: vi.fn(),
   removeAssistantAvatar: vi.fn(),

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/frontend/api/assistant-identity', () => ({
   getAssistantIdentity: (...args: unknown[]) => mocks.getAssistantIdentity(...args),
+  listAssistantIdentities: () => Promise.resolve({}),
   saveAssistantIdentity: (...args: unknown[]) => mocks.saveAssistantIdentity(...args),
   uploadAssistantAvatar: (...args: unknown[]) => mocks.uploadAssistantAvatar(...args),
   removeAssistantAvatar: (...args: unknown[]) => mocks.removeAssistantAvatar(...args),

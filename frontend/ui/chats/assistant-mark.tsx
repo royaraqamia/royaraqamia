@@ -1,3 +1,5 @@
+import Image from 'next/image';
+
 import { cn } from '@/frontend/shared/cn';
 
 /**
@@ -16,10 +18,13 @@ import { cn } from '@/frontend/shared/cn';
 export function AssistantMark({
   className,
   glyphClassName,
+  avatarUrl,
 }: {
   className?: string;
   /** Sizing for the glyph inside the tile; defaults to a little over half. */
   glyphClassName?: string;
+  /** The member's uploaded face; the lit orb is the fallback. */
+  avatarUrl?: string | null;
 }) {
   return (
     <span className={cn('relative inline-flex shrink-0 size-9', className)}>
@@ -37,6 +42,16 @@ export function AssistantMark({
               ringed version before it read as a planet. */}
           <path d="M12 4a8 8 0 1 0 0 16 10 10 0 0 1 0-16Z" fill="currentColor" />
         </svg>
+        {avatarUrl ? (
+          <Image
+            src={avatarUrl}
+            alt=""
+            width={36}
+            height={36}
+            unoptimized
+            className="absolute inset-0 size-full rounded-full object-cover"
+          />
+        ) : null}
       </span>
     </span>
   );

@@ -9,6 +9,7 @@ import {
   teamRequiresAppSentence,
   type TeamSpecialist,
 } from '@/shared/contracts/team';
+import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 
@@ -22,6 +23,7 @@ import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
  */
 export function SpecialistCard({
   entry,
+  identity,
   onStart,
   onEditIdentity,
   onEditAvatar,
@@ -29,6 +31,7 @@ export function SpecialistCard({
   pinned = false,
 }: {
   entry: TeamSpecialist;
+  identity: AssistantIdentity | null;
   onStart: (entry: TeamSpecialist, trigger: HTMLButtonElement) => void;
   onEditIdentity: () => void;
   onEditAvatar: () => void;
@@ -40,7 +43,8 @@ export function SpecialistCard({
   const needsApp = missingApps.length > 0;
   const missingNames = missingApps.map((app) => app.name).join('، ');
   const requireApp = teamRequiresAppSentence(missingNames);
-  const actionName = `${entry.nameAr} — ${scopeLabel}`;
+  const displayName = identity?.customName ?? entry.nameAr;
+  const actionName = `${displayName} — ${scopeLabel}`;
   const connectHref = missingApps.some((app) => app.id === TEAM_GITHUB_APP_ID)
     ? '/coding'
     : '/mcp/apps';
@@ -57,10 +61,15 @@ export function SpecialistCard({
         type="button"
         onClick={onEditAvatar}
         disabled={editing}
-        aria-label={COPY.faceLabel.replace('{name}', entry.nameAr)}
+        aria-label={COPY.faceLabel.replace('{name}', displayName)}
         className="group relative size-14 shrink-0 rounded-full transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60"
       >
-        <SpecialistMark variant={entry.markVariant} name={entry.nameAr} className="size-full" />
+        <SpecialistMark
+          variant={entry.markVariant}
+          name={entry.nameAr}
+          avatarUrl={identity?.avatarUrl}
+          className="size-full"
+        />
         <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
           <Camera className="size-3" aria-hidden="true" />
         </span>
@@ -69,8 +78,13 @@ export function SpecialistCard({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-sm font-bold text-foreground sm:text-base">
-            {entry.nameAr}
+            {displayName}
           </span>
+          {identity?.customName ? (
+            <span className="rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
+              {entry.nameAr}
+            </span>
+          ) : null}
           <span
             className={cn(
               'rounded-full border px-2 py-0.5 text-[11px] font-bold',
@@ -85,7 +99,7 @@ export function SpecialistCard({
             type="button"
             onClick={onEditIdentity}
             disabled={editing}
-            aria-label={`${COPY.generalEdit}: ${entry.nameAr}`}
+            aria-label={`${COPY.generalEdit}: ${displayName}`}
             className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60"
           >
             <Pencil className="size-3.5" aria-hidden="true" />

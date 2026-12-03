@@ -26,6 +26,8 @@ type IdentityRow = Database['public']['Tables']['assistant_identities']['Row'];
  */
 export interface AssistantIdentityRepository {
   read(userId: string, assistantKey?: string): Promise<AssistantIdentity | null>;
+  /** Every row this member owns, keyed by assistant key; RLS keeps it to one member. */
+  list(userId: string): Promise<Record<string, AssistantIdentity>>;
   upsert(
     userId: string,
     assistantKey: string,
@@ -75,6 +77,16 @@ export function createSupabaseAssistantIdentityRepository(
 
       if (error) throw repositoryFailure('assistant.identity.read', error);
       return data ? toIdentity(data) : null;
+    },
+
+    async list(userId) {
+      const { data, error } = await supabase
+        .from('assistant_identities')
+        .select('*')
+        .eq('user_id', userId);
+
+      if (error) throw repositoryFailure('assistant.identity.list', error);
+      return Object.fromEntries((data ?? []).map((row) => [row.assistant_key, toIdentity(row)]));
     },
 
     async upsert(userId, assistantKey, input, at) {

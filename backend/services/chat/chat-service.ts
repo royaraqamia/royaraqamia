@@ -12,6 +12,7 @@ import type {
 } from '@/backend/repositories/chat/chat-repository';
 import type { ChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
+import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import {
   chatAttachmentIsInlineImage,
@@ -66,6 +67,10 @@ export interface ChatServiceDeps {
   checkRateLimit(key: string, limit: number, windowMs: number): Promise<boolean>;
   /** The bucket the attachments live in: signing and removal only. */
   attachments: ChatAttachmentStorage;
+  /** Chosen names and faces, read once per list so each row names its own specialist. */
+  identities?: {
+    list(userId: string): Promise<Record<string, AssistantIdentity>>;
+  };
   /**
    * The assistant's proposals, read on the caller's own session so RLS decides
    * which of them exist for this member (#818). Absent in a surface that has no
@@ -229,7 +234,11 @@ export class ChatService {
     const last = pageRows[pageRows.length - 1];
     const nextCursor = hasMore && last ? `${last.lastMessageAt ?? '-infinity'}|${last.id}` : null;
 
-    return { threads: await this.presentThreads(pageRows), nextCursor };
+    const identities =
+      this.deps.identities && pageRows.some((row) => row.specialistKey)
+        ? await this.deps.identities.list(_userId)
+        : {};
+    return { threads: await this.presentThreads(pageRows, identities), nextCursor };
   }
 
   /**
@@ -245,7 +254,8 @@ export class ChatService {
 
   /** One row shape for both list reads: the tab and the hub cannot disagree. */
   private async presentThreads(
-    rows: Awaited<ReturnType<ChatRepository['listThreads']>>
+    rows: Awaited<ReturnType<ChatRepository['listThreads']>>,
+    identities: Record<string, AssistantIdentity> = {}
   ): Promise<ChatConversationSummary[]> {
     const peers = await this.loadPeers(
       rows.map((row) => row.counterpartId).filter((id): id is string => Boolean(id))
@@ -270,18 +280,28 @@ export class ChatService {
           const specialist = row.specialistKey
             ? (this.deps.specialists?.nameFor(row.specialistKey) ?? null)
             : null;
+          // A specialist the member renamed is named by that choice everywhere;
+          // the trailing ordinal stays so two chats with the same name differ.
+          const chosen = row.specialistKey
+            ? (identities[row.specialistKey]?.customName ?? null)
+            : null;
+          const ordinal = row.title?.match(/[\s—–-](\d+)$/)?.[1];
 
           return {
             id: row.id,
             kind: row.kind as ChatConversationSummary['kind'],
             status: row.status as ChatConversationSummary['status'],
-            title: chatTitle({
-              kind: row.kind as ChatConversationSummary['kind'],
-              title: row.title,
-              counterpart,
-            }),
+            title: chosen
+              ? `${chosen}${ordinal ? ` ${ordinal}` : ''}`
+              : chatTitle({
+                  kind: row.kind as ChatConversationSummary['kind'],
+                  title: row.title,
+                  counterpart,
+                }),
             specialistKey: row.specialistKey,
-            specialistName: specialist?.nameAr ?? null,
+            // The member's chosen name wins; the catalogue name stays the
+            // fallback for a specialist they never renamed.
+            specialistName: chosen ?? specialist?.nameAr ?? null,
             specialistMarkVariant: specialist?.markVariant ?? null,
             specialistScope: specialist?.scope ?? null,
             turnPhase: row.turnPhase ?? null,

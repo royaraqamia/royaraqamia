@@ -9,8 +9,7 @@ vi.mock('@/frontend/ui/chats/image-downscale', () => shrink);
 
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
 import { ATTACHMENT_REFUSALS } from '@/frontend/ui/chats/attachment-quota';
-import { CHAT_APP_CALLS_SPENT, type ChatAttachmentQuota } from '@/shared/contracts/chat';
-import { CODING_TASKS_SPENT } from '@/shared/contracts/coding-agent';
+import type { ChatAttachmentQuota } from '@/shared/contracts/chat';
 
 const QUOTA: ChatAttachmentQuota = {
   fileBytes: 10 * 1024 * 1024,
@@ -151,58 +150,19 @@ describe('AssistantComposer while an answer streams', () => {
 });
 
 /**
- * The app-call meter (#1226): the number is the catalogue's `mcp.call` row, and
- * the line is only worth drawing for a member who has an app to call.
+ * The composer only promises what it can do: the app and coding counts live in
+ * the surfaces that own them, not under the question field.
  */
-describe('AssistantComposer app meter', () => {
-  function draw(apps: { used: number; cap: number; connected: number }) {
-    return render(
-      <AssistantComposer
-        assistant={{ ...ASSISTANT, allowance: { ...ASSISTANT.allowance, apps } }}
-        quota={QUOTA}
-        draft=""
-        onDraft={() => undefined}
-        onAsk={() => undefined}
-      />
-    );
-  }
-
-  it('draws the day’s app calls beside the turn meter', () => {
-    const { container } = draw({ used: 3, cap: 5, connected: 2 });
-
-    expect(container.querySelector('[data-assistant-app-meter]')?.textContent).toBe(
-      'تطبيقات: 3 من 5 اليوم'
-    );
-  });
-
-  it('says the counter is spent in the server’s own words', () => {
-    const { container } = draw({ used: 5, cap: 5, connected: 1 });
-
-    expect(container.querySelector('[data-assistant-app-meter]')?.textContent).toBe(
-      CHAT_APP_CALLS_SPENT
-    );
-  });
-
-  it('draws nothing when the member has no app to call', () => {
-    const { container } = draw({ used: 0, cap: 5, connected: 0 });
-
-    expect(container.querySelector('[data-assistant-app-meter]')).toBeNull();
-  });
-});
-
-/**
- * The month's coding tasks (#2016): drawn before a card can start one, so the
- * cap is never discovered after the run.
- */
-describe('AssistantComposer coding meter', () => {
-  function draw(coding: { used: number; cap: number; connected: boolean; runnerMinutes?: number }) {
-    return render(
+describe('AssistantComposer quota meters', () => {
+  it('does not draw the app or coding meter, even when counts are available', () => {
+    const { container } = render(
       <AssistantComposer
         assistant={{
           ...ASSISTANT,
           allowance: {
             ...ASSISTANT.allowance,
-            coding: { runnerMinutes: 15, ...coding },
+            apps: { used: 3, cap: 5, connected: 2 },
+            coding: { used: 1, cap: 3, connected: true, runnerMinutes: 15 },
           },
         }}
         quota={QUOTA}
@@ -211,27 +171,10 @@ describe('AssistantComposer coding meter', () => {
         onAsk={() => undefined}
       />
     );
-  }
 
-  it('draws the month’s tasks when a coding connection exists', () => {
-    const { container } = draw({ used: 1, cap: 3, connected: true });
-
-    expect(container.querySelector('[data-assistant-coding-meter]')?.textContent).toBe(
-      'مهام البرمجة: 1 من 3 هذا الشهر'
-    );
-  });
-
-  it('says the month is spent in the service’s own words', () => {
-    const { container } = draw({ used: 3, cap: 3, connected: true });
-
-    expect(container.querySelector('[data-assistant-coding-meter]')?.textContent).toBe(
-      CODING_TASKS_SPENT
-    );
-  });
-
-  it('draws nothing before a GitHub connection exists', () => {
-    const { container } = draw({ used: 0, cap: 3, connected: false });
-
+    expect(container.querySelector('[data-assistant-app-meter]')).toBeNull();
     expect(container.querySelector('[data-assistant-coding-meter]')).toBeNull();
+    expect(screen.queryByText(/مهام البرمجة/)).toBeNull();
+    expect(screen.queryByText(/تطبيقات:/)).toBeNull();
   });
 });

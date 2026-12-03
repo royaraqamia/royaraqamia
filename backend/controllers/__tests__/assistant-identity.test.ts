@@ -19,6 +19,7 @@ vi.mock('@/backend/config/chat', async () => {
       new AssistantIdentityService({
         identities: {
           read: (...args: unknown[]) => mocks.read(...args),
+          list: async () => ({}),
           upsert: (...args: unknown[]) => {
             mocks.save(...args);
             return Promise.resolve({ ...DEFAULT_ASSISTANT_IDENTITY, name: 'حكيم' });

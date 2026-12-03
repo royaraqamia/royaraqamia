@@ -155,6 +155,9 @@ export function createSupabaseChatService(
     // The bucket is private and its policies ask the same membership question
     // the table does, so signing and removal run on the caller's own session.
     attachments: createChatAttachmentStorage(supabase),
+    // A specialist's chosen name and face are read with the list so the Chats
+    // tab and every thread header name the same person as the hub (ADR-0234).
+    identities: createSupabaseAssistantIdentityRepository(supabase),
     // A proposal is read on the same session, so a member sees only the cards
     // of a thread they are in (#818). A card that names one of their connected
     // apps resolves that app's current name here, from their own connections:

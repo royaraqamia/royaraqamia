@@ -1593,6 +1593,59 @@ describe('ChatService.listThreads', () => {
     });
   });
 
+  it('names a specialist row by the member’s choice, keeping the ordinal', async () => {
+    const { service } = makeRepository(
+      {
+        listThreads: vi.fn(async () => [
+          {
+            id: 'a-1',
+            kind: 'agent',
+            title: 'طبيب أسنان — 2',
+            specialistKey: 'dentist',
+            turnPhase: null,
+            status: 'active',
+            createdAt: '2026-11-01T10:00:00.000Z',
+            lastMessageAt: null,
+            unreadCount: 0,
+            openActions: 0,
+            lastMessageBody: null,
+            lastMessageSenderKind: null,
+            lastMessageCreatedAt: null,
+            lastMessageHasAttachments: false,
+            counterpartId: null,
+            myStatus: 'active',
+            myRole: 'owner',
+            myLastReadAt: null,
+          },
+        ]),
+      },
+      {
+        specialists: { nameFor: () => ({ nameAr: 'طبيب أسنان', retired: false }) },
+        identities: {
+          list: async () => ({
+            dentist: {
+              name: 'د. سارة',
+              customName: 'د. سارة',
+              avatarVariant: null,
+              avatarUrl: null,
+              voice: 'feminine',
+              tone: 'default',
+              note: null,
+              updatedAt: '2026-11-27T10:00:00.000Z',
+            },
+          }),
+        },
+      }
+    );
+
+    const [thread] = (await service.listThreads(me)).threads;
+    expect(thread).toMatchObject({
+      title: 'د. سارة 2',
+      specialistName: 'د. سارة',
+      specialistMarkVariant: null,
+    });
+  });
+
   it('leaves a row with no catalogue entry on the assistant’s own mark', async () => {
     const { service } = makeRepository({
       listThreads: vi.fn(async () => [

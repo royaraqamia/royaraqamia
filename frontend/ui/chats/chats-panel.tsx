@@ -10,6 +10,10 @@ import { useChatPresenceList } from '@/frontend/state/chats/use-chat-presence-li
 import { useAssistantPhase } from '@/frontend/state/chats/assistant-turn';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
+import {
+  useAssistantIdentities,
+  useAssistantIdentity,
+} from '@/frontend/state/assistant-identity-cache';
 import { assistantNameIn, assistantNameOr } from '@/frontend/ui/assistant/assistant-name';
 import { identityUserId } from '@/frontend/shared/local-store/identity';
 import { formatHijriDate, timeAgoParts } from '@/frontend/shared/format';
@@ -89,7 +93,8 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
   // The store is partitioned by identity, resolved before the session answers
   // (#493), so the tab paints the rows this device already holds (#1033).
   const { identity } = useLocalIdentity();
-  const { assistantName } = useSession();
+  const { assistantName, assistantAvatarUrl } = useSession();
+  const identities = useAssistantIdentities();
   const { threads, isLoading, painted, error, refresh, respond, nextCursor, loadMore } = chats;
   // The dot comes from the row's own Realtime channel; the list is read once on
   // open and once per page step, never on a timer (#1803).
@@ -184,7 +189,10 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
           onClick={openAssistant}
           className="flex w-full items-center gap-3.5 rounded-2xl border border-border/70 bg-card/60 px-4 py-3.5 text-start shadow-xs transition-safe hover:bg-muted/50"
         >
-          <AssistantMark className="size-9" />
+          <AssistantMark
+            className="size-9"
+            avatarUrl={identities.default?.avatarUrl ?? assistantAvatarUrl}
+          />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold text-foreground">
               {assistantNameIn(CHATS_LIST_COPY.assistantTitle, assistantName)}
@@ -208,11 +216,15 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
                   <span className="flex min-w-0 items-center gap-2.5">
                     {group.general ? (
-                      <AssistantMark className="size-8" />
+                      <AssistantMark
+                        className="size-8"
+                        avatarUrl={identities.default?.avatarUrl ?? assistantAvatarUrl}
+                      />
                     ) : (
                       <SpecialistMark
                         variant={group.threads[0]?.specialistMarkVariant ?? 1}
                         name={group.label}
+                        avatarUrl={group.key ? identities[group.key]?.avatarUrl : null}
                         className="size-8"
                       />
                     )}
@@ -369,7 +381,8 @@ function ThreadIdentity({
   thread: ChatConversationSummary;
   presence: ChatPresenceState | null;
 }) {
-  const { assistantName } = useSession();
+  const { assistantName, assistantAvatarUrl } = useSession();
+  const specialistIdentity = useAssistantIdentity(thread.specialistKey);
   const isAgent = thread.kind === 'agent';
   /**
    * The general assistant's name is the member's own; a specialist's title was
@@ -408,9 +421,13 @@ function ThreadIdentity({
     <div className="flex min-w-0 flex-1 items-start gap-3">
       {isAgent ? (
         markVariant !== null ? (
-          <SpecialistMark variant={markVariant} name={markName} />
+          <SpecialistMark
+            variant={markVariant}
+            name={markName}
+            avatarUrl={specialistIdentity?.avatarUrl}
+          />
         ) : (
-          <AssistantMark className="size-9" />
+          <AssistantMark className="size-9" avatarUrl={assistantAvatarUrl} />
         )
       ) : (
         <PresenceAvatar
