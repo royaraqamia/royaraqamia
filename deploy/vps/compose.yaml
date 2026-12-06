@@ -54,6 +54,8 @@ services:
       TURN_METRICS_MS: ${TURN_METRICS_MS:-60000}
     mem_limit: 384m
     command: ['npm', 'run', 'worker:turn']
+    healthcheck:
+      disable: true
     logging:
       driver: json-file
       options:
