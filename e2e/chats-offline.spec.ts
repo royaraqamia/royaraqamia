@@ -201,3 +201,46 @@ test('a thread reloads the same bubbles from the device', async ({ browser, base
 
   await context.close();
 });
+
+/**
+ * The full-page thread announces an answer exactly as the panel does (#2198).
+ *
+ * `ChatMessageList` is the one list both doors draw, and it is a polite log by
+ * default; a surface opts out only when it already speaks. The thread used to
+ * omit the prop, so a screen reader on `/chats/<id>` heard the header's phase
+ * line and never the words that landed — and the panel, which did announce
+ * them, is not drawn on that route (`assistant-launcher.tsx`).
+ */
+test('the thread and the panel both expose the answer as a polite log', async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  await signIn(context, baseURL!);
+
+  await page.goto(`${baseURL}/notifications?tab=chats`, { waitUntil: 'domcontentloaded' });
+  const rows = page.locator('a[href^="/chats/"]').filter({ hasText: FIXTURE_PEER });
+  if ((await rows.count()) === 0) {
+    test.skip(true, 'the chats fixture is missing (run e2e/setup-test-user.ts)');
+  }
+  const href = await rows.first().getAttribute('href');
+  if (!href) throw new Error('the fixture row has no chat link');
+  await page.goto(`${baseURL}${href}`, { waitUntil: 'domcontentloaded' });
+
+  await expect(page.locator('[data-chat-list] > div[role="log"][aria-live="polite"]')).toHaveCount(
+    1
+  );
+
+  // The launcher is deliberately absent from `/chats`, so the panel's own log is
+  // measured from a screen that has the door.
+  await page.goto(`${baseURL}/`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-assistant-launcher]').click();
+  const panel = page.locator('[data-assistant-panel]');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-chat-list] > div[role="log"][aria-live="polite"]')).toHaveCount(
+    1
+  );
+
+  await context.close();
+});

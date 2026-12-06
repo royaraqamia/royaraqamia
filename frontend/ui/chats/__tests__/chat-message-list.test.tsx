@@ -306,6 +306,22 @@ describe('ChatMessageList', () => {
     expect(top).toBe(400);
   });
 
+  it('is a polite log by default, because the list owns the announcement', () => {
+    const { container } = render(list([message({ id: 'm-1', body: 'مرحبا' })]));
+
+    const log = container.querySelector('[data-chat-list] > div');
+    expect(log).toHaveAttribute('role', 'log');
+    expect(log).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('lets a surface that already speaks opt out of the log', () => {
+    const { container } = render(list([message({ id: 'm-1', body: 'مرحبا' })], { live: false }));
+
+    const log = container.querySelector('[data-chat-list] > div');
+    expect(log).not.toHaveAttribute('role');
+    expect(log).not.toHaveAttribute('aria-live');
+  });
+
   it('shows the turn in the list from the first frame, before any answer text', () => {
     render(
       list([], {
