@@ -89,7 +89,7 @@ jobs:
       - name: Setup Node
         uses: ./.github/actions/setup-environment
         with:
-          node-version: '22'
+          node-version: '24'
           install-web-deps: 'false'
           cache-next: 'false'
 

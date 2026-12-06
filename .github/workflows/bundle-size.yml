@@ -35,7 +35,7 @@ jobs:
       - name: Setup Build Environment
         uses: ./.github/actions/setup-environment
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Build
         run: npm run build

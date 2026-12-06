@@ -56,7 +56,7 @@ jobs:
       - name: Setup Build Environment
         uses: ./.github/actions/setup-environment
         with:
-          node-version: '22'
+          node-version: '24'
           cache-next: 'false'
 
       # `scripts/android.mjs` looks for the JDK itself and refuses anything but 21,

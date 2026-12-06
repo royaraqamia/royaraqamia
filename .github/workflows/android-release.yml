@@ -156,7 +156,7 @@ jobs:
         if: steps.plan.outputs.release == 'true'
         uses: ./.github/actions/setup-environment
         with:
-          node-version: '22'
+          node-version: '24'
           cache-next: 'false'
 
       # `android:release` checks this too, but a cut must not spend a Gradle build

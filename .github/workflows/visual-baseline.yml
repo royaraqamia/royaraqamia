@@ -54,7 +54,7 @@ jobs:
       - name: Setup Build Environment
         uses: ./.github/actions/setup-environment
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium

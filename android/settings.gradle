@@ -1,7 +1,9 @@
 include ':app'
 include ':keyboard'
 include ':baselineprofile'
-include ':capacitor-cordova-android-plugins'
-project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
+// No Cordova plugin is installed, so Capacitor 9 does not wire the Cordova
+// modules in; including them anyway fails at configuration time with
+// "Could not get unknown property 'cdvPluginPostBuildExtras'"
+// (https://capacitorjs.com/docs/updating/9-0).
 apply from: 'capacitor.settings.gradle'
