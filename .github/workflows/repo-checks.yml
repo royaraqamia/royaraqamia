@@ -71,7 +71,7 @@ jobs:
       - name: Setup Build Environment
         uses: ./.github/actions/setup-environment
         with:
-          node-version: '22'
+          node-version: '24'
           cache-next: 'false'
 
       # The generated artifact gate needs the live project, so it lives here
