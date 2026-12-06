@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 /**
  * Measures the bytes the landing page (and any other built route) actually
@@ -367,11 +368,35 @@ export function measureRoutes(routes, opts) {
  * ceiling before anything was measured about it. The build records which
  * stylesheets `app/layout.tsx` loads in the client-reference manifest
  * (`entryCSSFiles["[project]/app/layout"]`), which is the only place the layout's
- * own CSS is named apart from a page's. The manifest is JavaScript wrapping one
- * JSON object, so the `entryCSSFiles` value is read out of it rather than
- * evaluated.
+ * own CSS is named apart from a page's.
+ *
+ * The manifest is generated JavaScript. Webpack emits it as a `globalThis`
+ * assignment around one JSON literal, which can be sliced out; Turbopack (the
+ * default build in Next 16.5) emits a closure over shared chunk arrays instead,
+ * so the value is no longer valid JSON on its own. Both shapes are read by
+ * running the manifest in an empty context — it is build output, and the context
+ * exposes nothing but the object the manifest itself assigns.
  */
 export function extractEntryCssFiles(source) {
+  try {
+    const sandbox = {};
+    sandbox.globalThis = sandbox;
+    sandbox.self = sandbox;
+    runInNewContext(source, sandbox, { timeout: 1000 });
+    const manifests = sandbox.__RSC_MANIFEST;
+    if (manifests && typeof manifests === 'object') {
+      for (const manifest of Object.values(manifests)) {
+        const entryCssFiles = manifest?.entryCSSFiles;
+        if (entryCssFiles && Array.isArray(entryCssFiles['[project]/app/layout'])) {
+          return entryCssFiles;
+        }
+      }
+    }
+  } catch {
+    // A wrapper the sandbox cannot run falls through to the JSON slice, which is
+    // how a webpack manifest was read before Turbopack changed the shape.
+  }
+
   const marker = '"entryCSSFiles"';
   const start = source.indexOf(marker);
   if (start === -1) return null;
