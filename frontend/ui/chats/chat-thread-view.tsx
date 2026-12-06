@@ -725,7 +725,15 @@ function ThreadHeader({
           way, so nothing jumps (#816, ADR-0165, ADR-0212).
         */}
         {presence ? (
-          <PresenceIndicator label={presence} className="text-xs" />
+          <PresenceIndicator
+            label={presence}
+            className="text-xs"
+            /* The list is the thread's log, and on the assistant's thread this
+               line repeats the phase the in-list indicator already announces —
+               one turn, one voice. A peer's typing line has no twin in the
+               list, so it keeps its own region. */
+            live={thread.kind !== 'agent'}
+          />
         ) : thread.kind === 'agent' ? (
           <LastSeenLine labels={lastSeenLabels} alwaysOnline />
         ) : lastSeenAt ? (

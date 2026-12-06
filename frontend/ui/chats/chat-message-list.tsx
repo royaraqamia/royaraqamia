@@ -104,7 +104,11 @@ export interface ChatMessageListProps {
   /** The scroller's own frame: each surface decides how much of it it owns. */
   className?: string;
   contentClassName?: string;
-  /** A screen reader announces the newest answer as it lands (the panel's job). */
+  /**
+   * A screen reader announces the newest answer as it lands. The list owns the
+   * contract and is live unless a surface says otherwise, so a door added later
+   * cannot be silent by omission; the surface that already speaks opts out.
+   */
   live?: boolean;
   /** What a line with no words says. The assistant's panel names it; a thread does not. */
   attachmentOnlyLabel?: string;
@@ -133,7 +137,7 @@ export function ChatMessageList({
   intro,
   className,
   contentClassName,
-  live = false,
+  live = true,
   attachmentOnlyLabel,
   dismissOnNavigate,
 }: ChatMessageListProps) {

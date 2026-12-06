@@ -720,6 +720,17 @@ describe('ChatThreadView assistant', () => {
     toastSpies.error.mockClear();
   });
 
+  it('opens the thread as a live log, so a landing answer is announced', () => {
+    const view = render(<ChatThreadView conversationId="c-1" />);
+
+    // The full-page thread and the floating panel draw one list (#1562), and
+    // the list owns the announcement: the thread may not be the silent door.
+    const log = view.container.querySelector(
+      '[data-chat-list] > div[role="log"][aria-live="polite"]'
+    );
+    expect(log).not.toBeNull();
+  });
+
   it('gives the assistant the same composer as a member thread', async () => {
     render(<ChatThreadView conversationId="c-1" />);
 
@@ -803,12 +814,14 @@ describe('ChatThreadView assistant', () => {
     fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
 
     // The phase is in the header and in the list, where the answer will land:
-    // a turn with no text yet still has a line in both places (ADR-0173).
+    // a turn with no text yet still has a line in both places. Only the list's
+    // log speaks, so the turn is announced once rather than twice.
     const lines = await screen.findAllByText(/جاري التفكير/);
     expect(lines).toHaveLength(2);
-    expect(lines[0]?.closest('[aria-live="polite"]')).not.toBeNull();
-    expect(lines[1]?.closest('[data-chat-list]')).not.toBeNull();
-    expect(lines[1]?.closest('[aria-live]')).toBeNull();
+    expect(lines[0]?.closest('[aria-live]')).toBeNull();
+    expect(
+      lines[1]?.closest('[data-chat-list] > div[role="log"][aria-live="polite"]')
+    ).not.toBeNull();
 
     await act(async () => {
       release();

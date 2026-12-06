@@ -455,7 +455,8 @@ export function AssistantPanel({
             onDelete={(id) => setConfirmDelete(id)}
             onDownload={(attachment) => void download(attachment)}
             resolveAttachmentUrl={attachmentUrl}
-            live
+            /* The list is live by default: the panel and the thread share one
+               announcement contract, so neither passes it. */
             attachmentOnlyLabel={ASSISTANT_PANEL_COPY.attachmentOnly}
             dismissOnNavigate={onDismiss}
             intro={
