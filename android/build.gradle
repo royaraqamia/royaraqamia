@@ -67,8 +67,21 @@ allprojects {
  * is the same path on every platform and is already ignored.
  */
 subprojects { sub ->
-    if (sub.projectDir.absolutePath.replace('\\', '/').contains('/node_modules/')) {
+    def inNodeModules = sub.projectDir.absolutePath.replace('\\', '/').contains('/node_modules/')
+
+    if (inNodeModules) {
         sub.layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("plugins/${sub.name}"))
+    }
+
+    // Capacitor 9 plugin modules are Kotlin and use the `kotlin {}` DSL, but their
+    // build files expect AGP 9's bundled Kotlin support and never apply the Kotlin
+    // plugin themselves (filesystem 9 is the first). This shell is still on AGP 8,
+    // where that DSL does not exist until the plugin is applied, so apply it to the
+    // plugin modules whose build file expects it. Remove this block with the AGP 9
+    // migration.
+    def pluginBuildFile = sub.file('build.gradle')
+    if (inNodeModules && pluginBuildFile.isFile() && pluginBuildFile.text.contains('kotlin {')) {
+        sub.pluginManager.apply('kotlin-android')
     }
 }
 
