@@ -426,7 +426,7 @@ describe('measureRoute', () => {
 });
 
 describe('measureShell', () => {
-  it('reads the layout entry out of a JavaScript manifest without evaluating it', () => {
+  it('reads the layout entry out of a webpack manifest', () => {
     const source =
       'globalThis.__RSC_MANIFEST["/"] = {"moduleLoading":{"prefix":"x{y"},"entryCSSFiles":' +
       '{"[project]/app/layout":[{"path":"static/chunks/a.css","inlined":false}]},"entryJSFiles":{}};';
@@ -434,6 +434,23 @@ describe('measureShell', () => {
       '[project]/app/layout': [{ path: 'static/chunks/a.css', inlined: false }],
     });
     expect(shellCssUrls(extractEntryCssFiles(source))).toEqual(['/_next/static/chunks/a.css']);
+  });
+
+  it('reads the layout entry out of the closure a Turbopack manifest is', () => {
+    const source = [
+      '(() => {',
+      'const p2 = "static/chunks/";',
+      'const s = [p2+"a.css",p2+"b.css"];',
+      'const r = (...a) => { const parts = []; for (let i = 0; i < a.length; i += 2) parts.push(s.slice(a[i], a[i] + a[i + 1])); return parts.length === 1 ? parts[0] : [].concat(...parts); };',
+      'const l = [r(0,1),[],[{"path":s[1],"inlined":false}]];',
+      'const m = {"moduleLoading":{"prefix":""},"entryCSSFiles":{"[project]/app/layout":l[2]},"entryJSFiles":{}};',
+      '(globalThis.__RSC_MANIFEST ??= {})["/page"] = m;',
+      '})();',
+    ].join('\n');
+    expect(extractEntryCssFiles(source)).toEqual({
+      '[project]/app/layout': [{ path: 'static/chunks/b.css', inlined: false }],
+    });
+    expect(shellCssUrls(extractEntryCssFiles(source))).toEqual(['/_next/static/chunks/b.css']);
   });
 
   it('prices only the stylesheets the root layout loads', () => {
