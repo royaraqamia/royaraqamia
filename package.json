@@ -144,7 +144,7 @@
     "@capacitor/core": "^8.6.3",
     "@capacitor/filesystem": "^8.1.5",
     "@capacitor/preferences": "^9.0.2",
-    "@capacitor/push-notifications": "^8.1.3",
+    "@capacitor/push-notifications": "^9.0.2",
     "@capacitor/share": "^8.0.3",
     "@capacitor/status-bar": "^9.0.2",
     "@capgo/capacitor-native-biometric": "^8.9.3",
