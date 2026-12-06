@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "private": true,
   "engines": {
-    "node": ">=22.22.2"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "postinstall": "node -e \"const fs=require('fs'),p=require('path');const d=p.join('node_modules','typescript','lib');if(!fs.existsSync(d)){fs.mkdirSync(d,{recursive:true})}const f=p.join(d,'typescript.js');if(!fs.existsSync(f)){fs.writeFileSync(f,\\\"module.exports = require('typescript/unstable/sync');\\\\n\\\")}\"",
@@ -232,7 +232,7 @@
     "@babel/eslint-parser": "^8.1.5",
     "@babel/preset-react": "^8.1.5",
     "@babel/preset-typescript": "^8.1.5",
-    "@capacitor/cli": "^8.6.3",
+    "@capacitor/cli": "^9.0.0",
     "@eslint/js": "^10.0.1",
     "@next/bundle-analyzer": "^16.5.0",
     "@playwright/test": "^1.65.2",
