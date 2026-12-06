@@ -139,7 +139,7 @@
     "@capacitor-community/bluetooth-le": "^8.4.0",
     "@capacitor-community/contacts": "^8.0.0",
     "@capacitor/android": "^8.6.3",
-    "@capacitor/app": "^8.1.2",
+    "@capacitor/app": "^9.0.2",
     "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.0.0",
     "@capacitor/filesystem": "^8.1.5",
