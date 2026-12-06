@@ -46,15 +46,17 @@ for (const route of ROUTES) {
   });
 }
 
-test('the close button and a backdrop click return focus too', async ({ page }) => {
+/**
+ * The panel draws no close control since #2158 — the "new chat" link took the
+ * header's end — so Escape (above) and the backdrop are the dismissal paths
+ * that owe the opener its focus back.
+ */
+test('the backdrop click returns focus too', async ({ page }) => {
   await page.goto('/');
 
   await openSheetWithKeyboard(page);
-  await sheet(page).getByRole('button', { name: 'إغلاق' }).click();
-  await expect(sheet(page)).toBeHidden();
-  await expect(launcher(page)).toBeFocused();
+  await expect(sheet(page).getByRole('button', { name: 'إغلاق' })).toHaveCount(0);
 
-  await openSheetWithKeyboard(page);
   await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 8, y: 8 } });
   await expect(sheet(page)).toBeHidden();
   await expect(launcher(page)).toBeFocused();
