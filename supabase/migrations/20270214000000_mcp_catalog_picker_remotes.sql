@@ -30,13 +30,10 @@
 -- `20261221000000_mcp_catalog_read_indices.sql` and can be run after the push.
 --
 -- Rollback:
---   create table public.mcp_catalog_server_raw (registry_name text primary key
---     references public.mcp_catalog_servers (registry_name) on delete cascade,
---     raw jsonb);
---   insert into public.mcp_catalog_server_raw (registry_name, raw)
---     select registry_name, jsonb_build_object('server',
---       jsonb_build_object('remotes', remotes))
---     from public.mcp_catalog_servers;
+--   recreate the side table with its registry_name primary key (references
+--   mcp_catalog_servers on delete cascade) and its `raw` jsonb, with row level
+--   security enabled, then copy each row's remotes back under
+--   {'server': {'remotes': ...}};
 --   drop function if exists public.mcp_catalog_sweep_retired(integer);
 --   drop function if exists public.mcp_catalog_retire_unseen();
 --   drop table if exists public.mcp_catalog_sync_seen;
