@@ -1,18 +1,24 @@
 -- ============================================================
--- The picker keeps the remotes, not the registry's document (#2196)
+-- The picker keeps the remotes, not the registry's document (#2196), part 1
 --
--- Measured 2026-12-06: `mcp_catalog_server_raw` was 69 MB of the 214 MB
+-- Measured 2026-12-07: `mcp_catalog_server_raw` is 69 MB of the 215 MB
 -- database, written again by every sync and read by one dialog. The dialog asks
 -- exactly one question of it — which `remotes[]` the server published — and the
--- 1.2 KB document around that answer was never read by anything else
+-- 1.2 KB document around that answer is never read by anything else
 -- (`getCatalogRaw` had one caller, `adminRemoteOptions`).
 --
 -- So the projection keeps the answer: `remotes` is that `remotes[]` array, url
--- and type, and the side table goes. The member store never selected it and the
--- admin list still does not, so a list read is unchanged; the picker now reads
--- one column of a row it already knows.
+-- and type. The member store never selected it and the admin list still does
+-- not, so a list read is unchanged; the picker reads one column of a row it
+-- already knows.
 --
--- The same pass stops using a per-row watermark. The projection is only written
+-- This file is additive on purpose, because it has to be applied *before* the
+-- code that reads it is deployed: the live sync up to that deploy still writes
+-- the side table, so dropping it here would break the sync and the picker for
+-- the length of the publish. The drop is the second part, applied by hand once
+-- the new image is live.
+--
+-- The pass also stops using a per-row watermark. The projection is only written
 -- when its content changes (the repository diffs it), so `fetched_at` no longer
 -- marks "seen this pass". The names a full pass reads go to
 -- `mcp_catalog_sync_seen` instead — 32 bytes a row rather than the 1.5 KB
@@ -23,25 +29,16 @@
 -- `status = 'deleted'` forever. Verified, featured, blocked or referenced rows
 -- are never swept.
 --
--- Why this file needs a human: it drops a table. The unattended apply gate is
--- meant to refuse that (docs/supabase.md), so a person reads this file and
--- applies it with `supabase db push`. `analyze` is included; a `vacuum (full)`
--- of `mcp_catalog_servers` is a separate statement for the same reason as
--- `20261221000000_mcp_catalog_read_indices.sql` and can be run after the push.
---
 -- Rollback:
---   recreate the side table with its registry_name primary key (references
---   mcp_catalog_servers on delete cascade) and its `raw` jsonb, with row level
---   security enabled, then copy each row's remotes back under
---   {'server': {'remotes': ...}};
 --   drop function if exists public.mcp_catalog_sweep_retired(integer);
 --   drop function if exists public.mcp_catalog_retire_unseen();
 --   drop table if exists public.mcp_catalog_sync_seen;
 --   alter table public.mcp_catalog_servers drop column if exists deleted_at;
 --   alter table public.mcp_catalog_servers drop column if exists remotes;
--- The dropped documents themselves are not recoverable from here; the next
--- full pass refills them (and the picker only ever needed `remotes`).
+-- The side table is untouched here, so the documents are still there.
 -- ============================================================
+
+set statement_timeout = '10min';
 
 -- ------------------------------------------------------------
 -- What the picker draws, beside the row it draws for
@@ -165,11 +162,5 @@ $$;
 
 revoke all on function public.mcp_catalog_sweep_retired(integer) from public, anon, authenticated;
 grant execute on function public.mcp_catalog_sweep_retired(integer) to service_role;
-
--- ------------------------------------------------------------
--- The document is no longer stored
--- ------------------------------------------------------------
-
-drop table if exists public.mcp_catalog_server_raw;
 
 analyze public.mcp_catalog_servers;
