@@ -81,11 +81,24 @@ export function createUserProfileRepository(
     },
 
     async getById(id) {
-      const { data } = await supabase
+      let { data, error } = await supabase
         .from('users')
         .select('id, email, name, username, avatar_url, bio, is_admin, gender')
         .eq('id', id)
         .maybeSingle();
+
+      // A PR serves its build against the remote project before its migration
+      // lands (ADR-0041); until then the column is absent and the caller sees
+      // the neutral wording rather than a failed account read.
+      if (error?.code === '42703' && /gender/i.test(error.message ?? '')) {
+        ({ data, error } = await supabase
+          .from('users')
+          .select('id, email, name, username, avatar_url, bio, is_admin')
+          .eq('id', id)
+          .maybeSingle());
+        if (data) (data as UserProfile).gender = null;
+      }
+      if (error) throw error;
       return data ?? null;
     },
 
