@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CodingFailureCode } from '@/shared/contracts/coding-agent';
+import { fileViewerTextFits } from '@/shared/contracts/file-viewer';
 import { decideCodingStep, getCodingTask, type CodingTaskWithUsage } from '@/frontend/api/coding';
+import { ViewerTextLink } from '@/frontend/ui/viewer/viewer-launcher';
 import {
   CODING_FAILURE_LABELS,
   CODING_MODE_LABELS,
@@ -207,12 +209,29 @@ export function CodingTaskDetail({ taskId }: { taskId: string }) {
                     step.kind === 'review' ||
                     step.kind === 'reviewer') && (
                     <>
-                      <pre
-                        className="mt-2 max-h-96 overflow-auto rounded-lg bg-muted p-3 text-start text-xs"
-                        dir="ltr"
-                      >
-                        {step.diff}
-                      </pre>
+                      {fileViewerTextFits(step.diff) ? (
+                        <ViewerTextLink
+                          text={step.diff}
+                          fileName="step.patch"
+                          mimeType="text/x-diff"
+                          dataVisual="coding-diff"
+                          className="mt-2 block w-full rounded-lg bg-muted text-start hover:bg-muted/70"
+                        >
+                          <span
+                            dir="ltr"
+                            className="block max-h-96 overflow-auto whitespace-pre rounded-lg p-3 font-mono text-xs"
+                          >
+                            {step.diff}
+                          </span>
+                        </ViewerTextLink>
+                      ) : (
+                        <pre
+                          className="mt-2 max-h-96 overflow-auto rounded-lg bg-muted p-3 text-start text-xs"
+                          dir="ltr"
+                        >
+                          {step.diff}
+                        </pre>
+                      )}
                       {step.status === 'proposed' && (
                         <div className="mt-2 flex gap-2">
                           <button

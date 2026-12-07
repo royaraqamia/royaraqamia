@@ -63,6 +63,40 @@ export function viewerItemFromImage(source: ViewerImageSource): FileViewerItem {
   };
 }
 
+/**
+ * Text the page already holds — a coding diff, a command's output — enters the
+ * same reader as an attachment. The object URL is minted when the reader asks
+ * for bytes and returned through `release` when the door closes; nothing is
+ * written to device storage (ADR-0246).
+ */
+export function viewerItemFromText(
+  text: string,
+  fileName: string,
+  mimeType: string
+): { item: FileViewerItem; release: () => void } {
+  const created: string[] = [];
+  return {
+    item: {
+      id: `text:${fileName}:${text.length}`,
+      fileName,
+      mimeType,
+      // The reader's own pessimistic measure; the Blob is made only on open.
+      byteSize: text.length * 2,
+      resolveUrl: async () => {
+        if (typeof URL.createObjectURL !== 'function') return null;
+        const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
+        created.push(url);
+        return url;
+      },
+    },
+    release: () => {
+      for (const url of created.splice(0)) {
+        if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+      }
+    },
+  };
+}
+
 const MARKDOWN_IMAGE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
 function normalizedUrl(url: string): string {

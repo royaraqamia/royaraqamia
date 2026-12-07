@@ -8,6 +8,8 @@ import {
   revokeCodingLocalGrant,
 } from '@/frontend/api/coding';
 import type { CodingLocalGrantDto, CodingLocalPairDto } from '@/shared/contracts/coding-agent';
+import { fileViewerTextFits } from '@/shared/contracts/file-viewer';
+import { ViewerTextLink } from '@/frontend/ui/viewer/viewer-launcher';
 import { formatCodingDate, formatCodingTime } from './coding-labels';
 
 /**
@@ -137,12 +139,29 @@ export function CodingLocalCompanion({ onPaired }: { onPaired?: () => void }) {
             يُستخدم مرة واحدة وينتهي في {formatCodingTime(pair.expiresAt)}. افتح طرفية داخل المجلد
             الذي تريد منحه، ثم نفّذ الأوامر:
           </p>
-          <pre
-            dir="ltr"
-            className="overflow-x-auto rounded-lg bg-background px-3 py-2 text-left text-xs leading-relaxed text-foreground"
-          >
-            <code>{command}</code>
-          </pre>
+          {fileViewerTextFits(command) ? (
+            <ViewerTextLink
+              text={command}
+              fileName="noor-local.sh"
+              mimeType="text/x-shellscript"
+              dataVisual="coding-command"
+              className="block w-full text-start"
+            >
+              <code
+                dir="ltr"
+                className="block overflow-x-auto rounded-lg bg-background px-3 py-2 text-left font-mono text-xs leading-relaxed text-foreground"
+              >
+                {command}
+              </code>
+            </ViewerTextLink>
+          ) : (
+            <pre
+              dir="ltr"
+              className="overflow-x-auto rounded-lg bg-background px-3 py-2 text-left text-xs leading-relaxed text-foreground"
+            >
+              <code>{command}</code>
+            </pre>
+          )}
           <p className="text-xs text-muted-foreground">
             على Windows PowerShell: استبدل السطر الأول بـ{' '}
             <code dir="ltr">ni -Force "$HOME/.noor" | Out-Null</code> واكتب{' '}
