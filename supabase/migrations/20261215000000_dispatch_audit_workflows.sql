@@ -1,13 +1,14 @@
 -- One punctual trigger per specialised audit (ADR 0208).
 --
--- The generic Issue Planner is retired: six domain audits now scan the whole codebase
--- every day and publish three evidence-backed issues each. Their primary trigger is
--- this pg_cron dispatch, because GitHub's `schedule` is best-effort and can silently
--- drop a day. The GitHub schedules and `issue-automation-health.yml` are the backstops,
--- and each workflow's day guard counts the issues actually filed with its own label,
--- so a redundant trigger files nothing and a partial day is filled rather than skipped.
+-- The generic Issue Planner is retired: five domain audits now scan the whole codebase
+-- every day and publish at most one evidence-backed finding each, none on a clean day
+-- (ADR 0247). Their primary trigger is this pg_cron dispatch, because GitHub's
+-- `schedule` is best-effort and can silently drop a day. The GitHub schedules and
+-- `issue-automation-health.yml` are the backstops, and each workflow's day guard counts
+-- the findings actually filed with its own label, so a redundant trigger files nothing
+-- and a clean day is not paid for twice.
 --
--- All six hours are inside the off-peak stretch of ADR 0133 (10:00-01:00 UTC).
+-- All five hours are inside the off-peak stretch of ADR 0133 (10:00-01:00 UTC).
 -- `cron.schedule` updates a job with the same name, so re-running this migration is
 -- idempotent. Rollback: unschedule the six `dispatch-audit-*` jobs and restore
 -- `dispatch-issue-planner` to '15 10 * * *' if the old workflow is brought back.
