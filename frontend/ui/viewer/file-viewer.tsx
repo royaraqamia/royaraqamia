@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Forward, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { Check, Copy, Download, Forward, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 
 import {
   Dialog,
@@ -10,8 +10,10 @@ import {
   DialogTitle,
 } from '@/frontend/ui/primitives/dialog';
 import {
+  FILE_VIEWER_TEXT_MAX_BYTES,
   fileViewerKind,
   fileViewerLanguage,
+  fileViewerTextFits,
   type FileViewerItem,
   type FileViewerKind,
 } from '@/shared/contracts/file-viewer';
@@ -37,8 +39,6 @@ interface FileViewerProps {
   /** Set when the gallery is made of staged files the member can still remove. */
   onRemove?: (item: FileViewerItem) => void;
 }
-
-const TEXT_MAX_BYTES = 2 * 1024 * 1024;
 
 interface DocumentTextResponse {
   success: boolean;
@@ -75,6 +75,7 @@ export function FileViewer({
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState<{ value: string; cut: string | null } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const hasPrevious = items.length > 1 && index > 0;
   const hasNext = items.length > 1 && index < items.length - 1;
@@ -97,6 +98,7 @@ export function FileViewer({
     setUrl(null);
     setFailed(false);
     setText(null);
+    setCopied(false);
     if (!open || !item) return;
 
     void Promise.resolve()
@@ -126,9 +128,9 @@ export function FileViewer({
       .then(async (response) => {
         if (!response.ok) throw new Error('text read failed');
         const length = Number(response.headers.get('content-length') ?? 0);
-        if (length > TEXT_MAX_BYTES) throw new Error('too large');
+        if (length > FILE_VIEWER_TEXT_MAX_BYTES) throw new Error('too large');
         const value = await response.text();
-        if (value.length * 2 > TEXT_MAX_BYTES) throw new Error('too large');
+        if (!fileViewerTextFits(value)) throw new Error('too large');
         if (live) setText({ value, cut: null });
       })
       .catch((error: unknown) => {
@@ -187,6 +189,16 @@ export function FileViewer({
 
   const visual = kind === 'image' || kind === 'video' || kind === 'pdf';
   const needsText = kind === 'code' || kind === 'document';
+
+  async function copyText() {
+    if (!text || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(text.value);
+      setCopied(true);
+    } catch {
+      // A refused clipboard leaves the words on screen; the member can select them.
+    }
+  }
 
   function renderStage() {
     if (!item) return null;
@@ -276,6 +288,17 @@ export function FileViewer({
           <span className="min-w-0 flex-1 truncate text-sm" title={item?.fileName}>
             {item?.fileName}
           </span>
+          {needsText && text && (
+            <button
+              type="button"
+              onClick={() => void copyText()}
+              aria-label={FILE_VIEWER_COPY.copy}
+              title={copied ? FILE_VIEWER_COPY.copied : FILE_VIEWER_COPY.copy}
+              className="rounded-full p-2 hover:bg-accent"
+            >
+              {copied ? <Check className="size-5" /> : <Copy className="size-5" />}
+            </button>
+          )}
           {onForward && item && (
             <button
               type="button"

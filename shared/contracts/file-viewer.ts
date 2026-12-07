@@ -17,6 +17,18 @@ export const FILE_VIEWER_KINDS = [
 
 export type FileViewerKind = (typeof FILE_VIEWER_KINDS)[number];
 
+/**
+ * The most text the reader will hold. A local surface (a coding diff, a
+ * command's output) checks the same bound before offering its door, so a
+ * document that cannot be read in the viewer keeps its own in-page rendering.
+ */
+export const FILE_VIEWER_TEXT_MAX_BYTES = 2 * 1024 * 1024;
+
+/** The viewer's own pessimistic UTF-16 measure, shared with every door. */
+export function fileViewerTextFits(text: string): boolean {
+  return text.length * 2 <= FILE_VIEWER_TEXT_MAX_BYTES;
+}
+
 /** One file a viewer can open. Its bytes are resolved only when it is shown. */
 export interface FileViewerItem {
   id: string;
@@ -145,6 +157,8 @@ export function fileViewerLanguage(fileName: string, mimeType: string): string |
     'application/xml': 'xml',
     'application/javascript': 'javascript',
     'application/x-yaml': 'yaml',
+    'text/x-diff': 'diff',
+    'text/x-patch': 'diff',
   };
   const fromMime = byMime[normalizedMime(mimeType)];
   if (fromMime) return fromMime;

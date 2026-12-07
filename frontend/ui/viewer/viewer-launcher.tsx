@@ -1,11 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { FILE_VIEWER_INLINE_COPY } from './file-viewer-inline-copy';
-import { viewerItemFromImage, type ViewerImageSource } from './viewer-item';
+import { viewerItemFromImage, viewerItemFromText, type ViewerImageSource } from './viewer-item';
 
 /**
  * The overlay owns the reader, the member picker and their copy. It is fetched
@@ -28,6 +28,7 @@ export function ViewerLauncher({
   className,
   ariaLabel,
   dataVisual,
+  onClose,
 }: {
   items: FileViewerItem[];
   index?: number;
@@ -35,6 +36,8 @@ export function ViewerLauncher({
   className?: string;
   ariaLabel?: string;
   dataVisual?: string;
+  /** Called when the reader closes, so a local item can return its object URL. */
+  onClose?: () => void;
 }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const item = items[index];
@@ -56,7 +59,10 @@ export function ViewerLauncher({
           items={items}
           index={openIndex}
           onIndexChange={setOpenIndex}
-          onClose={() => setOpenIndex(null)}
+          onClose={() => {
+            setOpenIndex(null);
+            onClose?.();
+          }}
         />
       )}
     </>
@@ -90,6 +96,47 @@ export function ViewerImageLink({
       index={index}
       className={className}
       ariaLabel={ariaLabel}
+      dataVisual={dataVisual}
+    >
+      {children}
+    </ViewerLauncher>
+  );
+}
+
+/**
+ * Text the page already holds becomes a reader door. The object URL belongs to
+ * this door: it is returned when the reader closes or the surface unmounts, and
+ * a diff too large for the reader keeps the surface's own in-page rendering.
+ */
+export function ViewerTextLink({
+  text,
+  fileName,
+  mimeType,
+  children,
+  className,
+  ariaLabel,
+  dataVisual,
+}: {
+  text: string;
+  fileName: string;
+  mimeType: string;
+  children: ReactNode;
+  className?: string;
+  ariaLabel?: string;
+  dataVisual?: string;
+}) {
+  const { item, release } = useMemo(
+    () => viewerItemFromText(text, fileName, mimeType),
+    [text, fileName, mimeType]
+  );
+  useEffect(() => () => release(), [release]);
+
+  return (
+    <ViewerLauncher
+      items={[item]}
+      onClose={release}
+      className={className}
+      ariaLabel={ariaLabel ?? `${FILE_VIEWER_INLINE_COPY.open} ${fileName}`}
       dataVisual={dataVisual}
     >
       {children}
