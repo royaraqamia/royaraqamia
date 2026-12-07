@@ -9,17 +9,15 @@ import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assista
 import { cn } from '@/frontend/shared/cn';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { ActionCard, type ActionCardLabels } from './chat-agent-action-card';
-import { AttachmentChip } from './attachment-chip';
+import { ChatAttachmentPreview } from './chat-attachment-preview';
 import { ChatBody } from './chat-body';
 import { ChatField, type ChatFieldHandle } from './chat-field';
 import { ToolsTray } from './tools-tray';
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHAT_FIELD_LABELS } from './chat-field-labels';
-import { ChatImage } from './chat-image';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { chatTimeAgo } from './chats-panel';
-import { VoiceNotePlayer } from './voice-note-player';
 import { WebSources } from './web-sources';
 import { AssistantVisual } from './assistant-visual';
 import { AssistantMedia } from './assistant-media';
@@ -29,8 +27,6 @@ import { formatDaySeparator, isNewDay } from './thread-days';
 import {
   CHAT_BODY_MAX,
   canEditChatMessage,
-  chatAttachmentIsAudio,
-  chatAttachmentIsInlineImage,
   type ChatAttachment,
   type ChatMessage,
   type ChatThread,
@@ -543,35 +539,19 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 
                 return (
                   <li key={attachment.id}>
-                    {/* A voice note is played where it sits and a picture is
-                      drawn where it sits (ADR-0113, ADR-0127, ADR-0139); every
-                      other file stays a chip. */}
-                    {chatAttachmentIsAudio(attachment.mimeType) ? (
-                      <VoiceNotePlayer
-                        conversationId={message.conversationId}
-                        attachment={attachment}
-                        mine={mine}
-                        onDownload={onDownload}
-                        onOpen={onOpen}
-                        resolveUrl={resolveAttachmentUrl}
-                      />
-                    ) : chatAttachmentIsInlineImage(attachment.mimeType) ? (
-                      <ChatImage
-                        conversationId={message.conversationId}
-                        attachment={attachment}
-                        label={downloadLabel}
-                        onDownload={onDownload}
-                        onOpen={onOpen}
-                        resolveUrl={resolveAttachmentUrl}
-                      />
-                    ) : (
-                      <AttachmentChip
-                        attachment={attachment}
-                        label={downloadLabel}
-                        onDownload={onDownload}
-                        onOpen={onOpen}
-                      />
-                    )}
+                    {/* The viewer's exact kind decides the preview: pictures
+                        and voice notes keep their players, while video, other
+                        audio and documents gain a card before the full view
+                        (#2233, ADR-0246). */}
+                    <ChatAttachmentPreview
+                      conversationId={message.conversationId}
+                      attachment={attachment}
+                      mine={mine}
+                      label={downloadLabel}
+                      onDownload={onDownload}
+                      onOpen={onOpen}
+                      resolveUrl={resolveAttachmentUrl}
+                    />
                   </li>
                 );
               })}

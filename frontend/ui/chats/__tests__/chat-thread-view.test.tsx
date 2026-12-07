@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 
-import type { ChatMessage, ChatPeer, ChatThread } from '@/shared/contracts/chat';
+import type { ChatAttachment, ChatMessage, ChatPeer, ChatThread } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 
 /** The composer's low-allowance line is a toast; these record what it said. */
@@ -96,6 +96,14 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('@/frontend/api/chats', () => api);
+
+/** A video's first frame is browser media work; this file tests the viewer door. */
+vi.mock('@/frontend/ui/chats/video-first-frame', () => ({
+  cachedVideoPreview: () => null,
+  decodeVideoFirstFrame: vi.fn(async () => ({ frame: null, durationMs: 0 })),
+  revokePreviewUrl: () => undefined,
+  VIDEO_FRAME_TIMEOUT_MS: 4_000,
+}));
 
 vi.mock('@/frontend/transport/supabase/chat-attachments', () => ({
   isChatAttachmentTooLarge: () => false,
@@ -605,6 +613,114 @@ describe('ChatThreadView pictures', () => {
     fireEvent.click(screen.getByRole('button', { name: 'فتح تقرير.pdf' }));
 
     const viewer = await screen.findByRole('dialog', { name: 'تقرير.pdf' });
+    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+  });
+});
+
+/**
+ * Every kind of file in a bubble is a door into the same reader (#2233): the
+ * preview says what the file is before the tap, and the tap carries its name
+ * and its toolbar with it. The bubbles are drawn by the shared list, so this
+ * covers the thread's wiring of `onOpen` to `FileViewer`.
+ */
+describe('ChatThreadView file previews', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const cases: Array<[string, ChatAttachment, string]> = [
+    [
+      'a picture',
+      { id: 'p-1', fileName: 'shot.webp', mimeType: 'image/webp', byteSize: 2_048 },
+      'shot.webp',
+    ],
+    [
+      'a video',
+      { id: 'p-2', fileName: 'clip.mp4', mimeType: 'video/mp4', byteSize: 900_000 },
+      'clip.mp4',
+    ],
+    [
+      'a voice note',
+      { id: 'p-3', fileName: 'voice.wav', mimeType: 'audio/wav', byteSize: 48_000 },
+      'voice.wav',
+    ],
+    [
+      'a PDF',
+      { id: 'p-5', fileName: 'تقرير.pdf', mimeType: 'application/pdf', byteSize: 4_000 },
+      'تقرير.pdf',
+    ],
+    [
+      'a document',
+      {
+        id: 'p-6',
+        fileName: 'خطة.docx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        byteSize: 8_000,
+      },
+      'خطة.docx',
+    ],
+    [
+      'a code file',
+      { id: 'p-7', fileName: 'index.ts', mimeType: 'text/plain', byteSize: 1_200 },
+      'index.ts',
+    ],
+    [
+      'an archive',
+      { id: 'p-8', fileName: 'أرشيف.zip', mimeType: 'application/zip', byteSize: 3_000 },
+      'أرشيف.zip',
+    ],
+  ];
+
+  beforeEach(() => {
+    hook.messages.current = [];
+    thread.current = makeThread('direct');
+  });
+
+  it.each(cases)(
+    'previews %s and opens it in the reader with its toolbar',
+    async (_kind, file, name) => {
+      hook.messages.current = [
+        {
+          ...mineMessage(),
+          body: null,
+          attachments: [file],
+        },
+      ];
+
+      render(<ChatThreadView conversationId="c-1" />);
+      fireEvent.click(await screen.findByRole('button', { name: `فتح ${name}` }));
+
+      const viewer = await screen.findByRole('dialog', { name });
+      expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+      expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+    }
+  );
+
+  it('opens a piece of audio from its playable card', async () => {
+    // The card reads metadata on its own tick; keep the button steady while the
+    // test taps it, as a real member does once the row has settled.
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    api.getChatAttachmentUrl.mockResolvedValueOnce({ url: 'blob:song' });
+    hook.messages.current = [
+      {
+        ...mineMessage(),
+        body: null,
+        attachments: [
+          {
+            id: 'p-4',
+            fileName: 'song.mp3',
+            mimeType: 'audio/mpeg',
+            byteSize: 800_000,
+          },
+        ],
+      },
+    ];
+
+    render(<ChatThreadView conversationId="c-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'فتح song.mp3' }));
+
+    const viewer = await screen.findByRole('dialog', { name: 'song.mp3' });
     expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
     expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 import { Download, Maximize2, Pause, Play } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
@@ -10,6 +10,7 @@ import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
 import { CHAT_VOICE_NOTE_SAMPLE_RATE, type ChatAttachment } from '@/shared/contracts/chat';
 import { formatVoiceDuration, VOICE_COPY } from './voice-copy';
 import { voiceNotePlayerInitialState, voiceNotePlayerReducer } from './voice-note-player.reducer';
+import { revokePreviewUrl } from './video-first-frame';
 
 /** The bars the shape is drawn with. */
 const BARS = 40;
@@ -50,13 +51,25 @@ export function VoiceNotePlayer({
    */
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
 }) {
-  const audio = useRef<HTMLAudioElement | null>(null);
+  /** A holder the unmount cleanup can read without chasing a React ref. */
+  const player = useRef<{ element: HTMLAudioElement | null }>({ element: null });
+  const resolved = useRef<string | null>(null);
   const [state, dispatch] = useReducer(
     voiceNotePlayerReducer,
     { durationMs: estimatedDurationMs(attachment), peaks: peakCache.get(attachment.id) ?? [] },
     voiceNotePlayerInitialState
   );
   const { url, playing, progress, durationMs, peaks, speed, failed } = state;
+
+  // A blob URL made for this row belongs to this row; the viewer mints its own.
+  useEffect(() => {
+    const holder = player.current;
+    return () => {
+      if (holder.element && !holder.element.paused) holder.element.pause();
+      revokePreviewUrl(resolved.current);
+      resolved.current = null;
+    };
+  }, []);
 
   /** The clip's bytes, read once: the URL to play, and the shape to draw. */
   async function open(): Promise<string | null> {
@@ -69,6 +82,7 @@ export function VoiceNotePlayer({
       dispatch({ type: 'failed' });
       return null;
     }
+    resolved.current = source;
     dispatch({ type: 'opened', url: source });
     void drawShape(source);
     return source;
@@ -97,14 +111,14 @@ export function VoiceNotePlayer({
 
   async function toggle() {
     if (playing) {
-      audio.current?.pause();
+      player.current.element?.pause();
       return;
     }
 
     const source = await open();
     if (!source) return;
 
-    if (!audio.current) {
+    if (!player.current.element) {
       const element = new Audio(source);
       element.playbackRate = SPEEDS[speed] ?? 1;
       element.addEventListener('timeupdate', () => {
@@ -125,18 +139,18 @@ export function VoiceNotePlayer({
         dispatch({ type: 'ended' });
         element.currentTime = 0;
       });
-      audio.current = element;
+      player.current.element = element;
     }
 
     try {
-      await audio.current.play();
+      await player.current.element.play();
     } catch {
       dispatch({ type: 'failed' });
     }
   }
 
   function seek(event: React.MouseEvent<HTMLDivElement>) {
-    const element = audio.current;
+    const element = player.current.element;
     if (!element || !Number.isFinite(element.duration) || element.duration <= 0) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
@@ -147,7 +161,7 @@ export function VoiceNotePlayer({
   function cycleSpeed() {
     const next = (speed + 1) % SPEEDS.length;
     dispatch({ type: 'speedAdvanced', speed: next });
-    if (audio.current) audio.current.playbackRate = SPEEDS[next] ?? 1;
+    if (player.current.element) player.current.element.playbackRate = SPEEDS[next] ?? 1;
   }
 
   if (failed) {
