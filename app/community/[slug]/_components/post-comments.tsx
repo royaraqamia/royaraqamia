@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Flag, Loader2, MessageCircle } from 'lucide-react';
@@ -59,9 +59,11 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [reportingId, setReportingId] = useState<string | null>(null);
+  // The unsent draft waits here while the docked field holds the comment being
+  // edited, so Cancel can put it back without a write.
+  const stashedDraft = useRef<string | null>(null);
 
   const publishTotal = useCallback(
     (count: number) => {
@@ -108,7 +110,7 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
 
   const submit = async () => {
     const body = draft.trim();
-    if (!body || sending) return;
+    if (!body || sending || editingId) return;
 
     if (!user) {
       requireSignIn(pathname || `/community/${slug}`);
@@ -130,22 +132,33 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
   };
 
   const startEdit = (comment: PostComment) => {
+    if (editingId !== null) return;
+    stashedDraft.current = draft;
+    setDraft(comment.body);
     setEditingId(comment.id);
-    setEditDraft(comment.body);
   };
 
-  const saveEdit = async (comment: PostComment) => {
-    const body = editDraft.trim();
-    if (!body || savingEdit) return;
+  const cancelEdit = () => {
+    setEditingId(null);
+    setDraft(stashedDraft.current ?? '');
+    stashedDraft.current = null;
+  };
+
+  const saveEdit = async () => {
+    const id = editingId;
+    const body = draft.trim();
+    if (!id || !body || savingEdit) return;
+    const restoreDraft = stashedDraft.current ?? '';
 
     setSavingEdit(true);
     try {
-      const result = await updatePostComment(comment.id, body);
-      setComments((current) =>
-        current.map((row) => (row.id === comment.id ? result.comment : row))
-      );
+      const result = await updatePostComment(id, body);
+      setComments((current) => current.map((row) => (row.id === id ? result.comment : row)));
       setEditingId(null);
+      setDraft(restoreDraft);
+      stashedDraft.current = null;
     } catch (error) {
+      // A refused save leaves the field in edit mode with the text intact.
       toast.error(error instanceof Error ? error.message : COMMUNITY_POST_COPY.commentFailed);
     } finally {
       setSavingEdit(false);
@@ -283,33 +296,13 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
                       )}
                     </div>
 
-                    {editing ? (
-                      <div className="mt-2 space-y-2">
-                        <PostCommentField
-                          value={editDraft}
-                          onChange={setEditDraft}
-                          onSend={() => void saveEdit(comment)}
-                          disabled={savingEdit}
-                          sending={savingEdit}
-                          sendLabel={COMMUNITY_POST_COPY.commentEdit}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setEditingId(null)}
-                          className="inline-flex h-9 items-center rounded-lg px-3 text-xs font-bold text-muted-foreground hover:bg-muted/60"
-                        >
-                          {COMMUNITY_POST_COPY.commentCancel}
-                        </button>
-                      </div>
-                    ) : (
-                      <p
-                        className={cn(
-                          'mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90'
-                        )}
-                      >
-                        <ChatBody text={comment.body} />
-                      </p>
-                    )}
+                    <p
+                      className={cn(
+                        'mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90'
+                      )}
+                    >
+                      <ChatBody text={comment.body} />
+                    </p>
                   </div>
                 </li>
               );
@@ -340,9 +333,21 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
           <PostCommentField
             value={draft}
             onChange={setDraft}
-            onSend={() => void submit()}
+            onSend={() => void (editingId ? saveEdit() : submit())}
             disabled={sending}
             sending={sending}
+            mode={
+              editingId
+                ? {
+                    kind: 'edit',
+                    saveLabel: COMMUNITY_POST_COPY.commentSave,
+                    cancelLabel: COMMUNITY_POST_COPY.commentCancel,
+                    saving: savingEdit,
+                    onSave: () => void saveEdit(),
+                    onCancel: cancelEdit,
+                  }
+                : { kind: 'compose' }
+            }
           />
         </div>
         {dialog}

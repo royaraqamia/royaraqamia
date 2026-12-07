@@ -128,8 +128,11 @@ fun ChatThread(
     var menuOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<ChatDialog?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<String?>(null) }
-    var editingText by remember { mutableStateOf("") }
+    /** The line whose body the composer holds, rather than a field in the row. */
+    var editing by remember { mutableStateOf<ChatEditTarget?>(null) }
+    /** What the composer held before the pencil took it over. */
+    var editStash by remember { mutableStateOf<ChatEditStash?>(null) }
+    var saving by remember { mutableStateOf(false) }
     /** The newest line already stamped read: a re-read must not write again for it. */
     var markedLine by remember { mutableStateOf<String?>(null) }
     /** The lines the queue still owes, by their client id (#1127). */
@@ -467,7 +470,7 @@ fun ChatThread(
                     failure = failure,
                     menuOpen = menuOpen,
                     editing = editing,
-                    editingText = editingText,
+                    saving = saving,
                     pendingLines = pendingLines,
                     presence = presenceText,
                     recorder = recorder,
@@ -491,23 +494,46 @@ fun ChatThread(
                     onMenu = { menuOpen = it },
                     onDialog = { menuOpen = false; dialog = it },
                     onEditStart = { message ->
-                        editing = message.id
-                        editingText = message.body.orEmpty()
+                        // The pencil takes the composer over: stash what was in
+                        // it, then load the saved body in its place.
+                        if (editing == null) editStash = ChatEditStash(draft, attached)
+                        editing = ChatEditTarget(message.id, message.body.orEmpty())
+                        draft = message.body.orEmpty()
+                        attached = emptyList()
+                        failure = null
                     },
-                    onEditText = { editingText = it },
-                    onEditCancel = { editing = null },
-                    onEditSave = { message ->
-                        scope.launch {
-                            when (val result = repository.edit(message.id, editingText.trim())) {
-                                is ApiResult.Success -> {
-                                    editing = null
-                                    failure = null
-                                    load()
+                    onEditCancel = {
+                        editStash?.let { stash ->
+                            draft = stash.draft
+                            attached = stash.attached
+                        }
+                        editing = null
+                        editStash = null
+                        failure = null
+                    },
+                    onEditSave = {
+                        val target = editing
+                        if (target != null && !saving) {
+                            scope.launch {
+                                saving = true
+                                when (val result = repository.edit(target.id, draft.trim())) {
+                                    is ApiResult.Success -> {
+                                        editing = null
+                                        // The member's unsent words come back; the
+                                        // row takes the new body and its stamp from
+                                        // the read below.
+                                        draft = editStash?.draft.orEmpty()
+                                        attached = editStash?.attached ?: emptyList()
+                                        editStash = null
+                                        failure = null
+                                        load()
+                                    }
+                                    is ApiResult.Failure ->
+                                        failure =
+                                            ChatFailure.sentenceOf(result.error)
+                                                ?: ChatThreadCopy.REQUEST_FAILED
                                 }
-                                is ApiResult.Failure ->
-                                    failure =
-                                        ChatFailure.sentenceOf(result.error)
-                                            ?: ChatThreadCopy.REQUEST_FAILED
+                                saving = false
                             }
                         }
                     },
@@ -596,6 +622,12 @@ private const val HINT_DEBOUNCE_MS = 400L
 /** The site's edit window (`CHAT_EDIT_WINDOW_MS`), mirrored by the SQL guard. */
 private val EDIT_WINDOW: Duration = Duration.ofHours(24)
 
+/** The line the composer is editing: its id, and the body it took over. */
+private data class ChatEditTarget(val id: String, val body: String)
+
+/** The unsent draft and staged files the composer held before the takeover. */
+private data class ChatEditStash(val draft: String, val attached: List<ChatComposeFile>)
+
 private sealed interface ChatDialog {
     data class Respond(val accept: Boolean) : ChatDialog
 
@@ -618,8 +650,8 @@ private fun ThreadBody(
     sending: Boolean,
     failure: String?,
     menuOpen: Boolean,
-    editing: String?,
-    editingText: String,
+    editing: ChatEditTarget?,
+    saving: Boolean,
     pendingLines: Map<String, ChatPending>,
     /** The live line under the name, or null when the peer is idle. */
     presence: String?,
@@ -632,9 +664,8 @@ private fun ThreadBody(
     onMenu: (Boolean) -> Unit,
     onDialog: (ChatDialog) -> Unit,
     onEditStart: (ChatMessagePageResponseMessagesItem) -> Unit,
-    onEditText: (String) -> Unit,
     onEditCancel: () -> Unit,
-    onEditSave: (ChatMessagePageResponseMessagesItem) -> Unit,
+    onEditSave: () -> Unit,
     onDownload: (String) -> Unit,
     onRespond: (Boolean) -> Unit,
     onWithdraw: () -> Unit,
@@ -685,12 +716,7 @@ private fun ThreadBody(
                     else -> MessagePending.Sent
                 }
             },
-            editing = editing,
-            editText = editingText,
             onEditStart = onEditStart,
-            onEditText = onEditText,
-            onEditCancel = onEditCancel,
-            onEditSave = onEditSave,
             onDelete = { message -> onDialog(ChatDialog.Delete(message.id)) },
             onRetry = onRetry,
             hasOlder = hasOlder,
@@ -713,9 +739,13 @@ private fun ThreadBody(
             draft = draft,
             attached = attached,
             sending = sending,
+            editing = editing,
+            saving = saving,
             recorder = recorder,
             onDraft = onDraft,
             onSend = onSend,
+            onEditCancel = onEditCancel,
+            onEditSave = onEditSave,
             onPick = onPick,
             onRemoveAttachment = onRemoveAttachment,
             onRespond = onRespond,
@@ -960,9 +990,14 @@ private fun Footer(
     draft: String,
     attached: List<ChatComposeFile>,
     sending: Boolean,
+    /** A line being edited takes over this field and its last slot. */
+    editing: ChatEditTarget?,
+    saving: Boolean,
     recorder: VoiceNoteRecorderState,
     onDraft: (String) -> Unit,
     onSend: () -> Unit,
+    onEditCancel: () -> Unit,
+    onEditSave: () -> Unit,
     onPick: (List<ChatComposeFile>) -> Unit,
     onRemoveAttachment: (Int) -> Unit,
     onRespond: (Boolean) -> Unit,
@@ -981,15 +1016,19 @@ private fun Footer(
     ) {
         when (face) {
             ThreadFace.WRITE -> {
-                if (recorder.isRecording || recorder.isPreparing) {
+                // A recording owns the field; an edit owns it too, and outranks
+                // the capture because its Save must stay reachable.
+                if (editing == null && (recorder.isRecording || recorder.isPreparing)) {
                     ChatRecordingBar(recorder)
                 } else {
-                    ChatComposerAttach(
-                        files = attached,
-                        enabled = !sending,
-                        onPicked = onPick,
-                        onRemove = onRemoveAttachment,
-                    )
+                    if (editing == null) {
+                        ChatComposerAttach(
+                            files = attached,
+                            enabled = !sending,
+                            onPicked = onPick,
+                            onRemove = onRemoveAttachment,
+                        )
+                    }
                     val hasContent = draft.trim().isNotEmpty() || attached.isNotEmpty()
                     // The field carries its own selection so a mark can wrap it
                     // (ADR-0193). The hoisted draft stays a string — the send
@@ -1028,26 +1067,60 @@ private fun Footer(
                             placeholder = {
                                 Text(text = ChatThreadCopy.PLACEHOLDER, style = type.small)
                             },
-                            label = { Text(text = ChatThreadCopy.MESSAGE_LABEL, style = type.xs) },
+                            label = {
+                                Text(
+                                    text =
+                                        if (editing != null) ChatThreadCopy.EDIT_LABEL
+                                        else ChatThreadCopy.MESSAGE_LABEL,
+                                    style = type.xs,
+                                )
+                            },
                             singleLine = false,
                             maxLines = 5,
                         )
-                        IconButton(
-                            onClick = { if (hasContent) onSend() else recorder.record() },
-                            enabled = !sending && !recorder.isPreparing,
-                            modifier =
-                                Modifier.size(44.dp)
-                                    .background(RoyColors.primary, CircleShape),
-                        ) {
-                            Icon(
-                                imageVector =
-                                    if (hasContent) LucideVectors.Send else LucideVectors.Mic,
-                                contentDescription =
-                                    if (hasContent) ChatThreadCopy.SEND
-                                    else ChatThreadCopy.RECORD_LABEL,
-                                tint = RoyColors.primaryForeground,
-                                modifier = Modifier.size(16.dp),
-                            )
+                        if (editing != null) {
+                            // The send/microphone slot is the edit's pair of
+                            // actions; neither writes a new line.
+                            TextButton(
+                                onClick = onEditCancel,
+                                enabled = !saving,
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                            ) {
+                                Text(text = ChatThreadCopy.CANCEL, style = type.xs)
+                            }
+                            TextButton(
+                                onClick = onEditSave,
+                                enabled = !saving && draft.isNotBlank(),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = LucideVectors.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = ChatThreadCopy.SAVE,
+                                    style = type.xs.copy(fontWeight = FontWeight.Bold),
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { if (hasContent) onSend() else recorder.record() },
+                                enabled = !sending && !recorder.isPreparing,
+                                modifier =
+                                    Modifier.size(44.dp)
+                                        .background(RoyColors.primary, CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector =
+                                        if (hasContent) LucideVectors.Send else LucideVectors.Mic,
+                                    contentDescription =
+                                        if (hasContent) ChatThreadCopy.SEND
+                                        else ChatThreadCopy.RECORD_LABEL,
+                                    tint = RoyColors.primaryForeground,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }

@@ -102,7 +102,7 @@ function list(messages: ChatMessage[], extra: Partial<Parameters<typeof ChatMess
       onLoadOlder={async () => undefined}
       onRetry={vi.fn()}
       onResolve={async () => null}
-      onEdit={async () => true}
+      onEditStart={vi.fn()}
       onDelete={vi.fn()}
       onDownload={vi.fn()}
       resolveAttachmentUrl={async () => null}

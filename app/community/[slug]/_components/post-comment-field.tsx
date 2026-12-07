@@ -49,6 +49,22 @@ export const COMMENT_FIELD_LABELS: ChatFieldLabels = {
 const NEAR_LIMIT = Math.round(POST_COMMENT_MAX_LENGTH * 0.1);
 
 /**
+ * The field writes a new comment or takes over one being edited. In edit mode
+ * the send slot becomes Save and a Cancel sits beside it, so the row keeps its
+ * body and the composer stays in the dock.
+ */
+export type PostCommentFieldMode =
+  | { kind: 'compose' }
+  | {
+      kind: 'edit';
+      saveLabel: string;
+      cancelLabel: string;
+      saving: boolean;
+      onSave: () => void;
+      onCancel: () => void;
+    };
+
+/**
  * The post's input row: the chat composer's field and send slot, without the
  * paperclip or the microphone (comments carry text only). The ceiling is the
  * comment contract's, and the counter appears only near it — a row someone is
@@ -66,6 +82,7 @@ export function PostCommentField({
   sending = false,
   className,
   sendLabel = COMMUNITY_POST_COPY.commentSubmitLabel,
+  mode = { kind: 'compose' },
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -74,7 +91,10 @@ export function PostCommentField({
   sending?: boolean;
   className?: string;
   sendLabel?: string;
+  mode?: PostCommentFieldMode;
 }) {
+  const edit = mode.kind === 'edit' ? mode : null;
+  const busy = edit ? edit.saving : sending;
   const remaining = POST_COMMENT_MAX_LENGTH - value.length;
   const fieldRef = useRef<ChatFieldHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -129,18 +149,30 @@ export function PostCommentField({
           type="button"
           variant="hero"
           size="icon-sm"
-          aria-label={sendLabel}
+          aria-label={edit ? edit.saveLabel : sendLabel}
           data-visual="community-comment-send"
-          disabled={disabled || sending || value.trim().length === 0}
+          disabled={disabled || busy || value.trim().length === 0}
           className="size-11"
-          onClick={onSend}
+          onClick={edit ? edit.onSave : onSend}
         >
-          {sending ? (
+          {busy ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
             <Send size={16} aria-hidden="true" />
           )}
         </Button>
+        {edit && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-visual="community-comment-cancel"
+            className="h-11 px-3 text-xs"
+            onClick={edit.onCancel}
+          >
+            {edit.cancelLabel}
+          </Button>
+        )}
       </div>
       {remaining <= NEAR_LIMIT && (
         <p

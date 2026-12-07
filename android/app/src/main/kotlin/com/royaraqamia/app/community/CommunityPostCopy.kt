@@ -23,6 +23,7 @@ object CommunityPostCopy {
     const val COMMENT_SUBMIT_LABEL = "إرسال التعليق"
     const val COMMENT_EDITED = "عُدّل"
     const val COMMENT_EDIT = "تعديل"
+    const val COMMENT_SAVE = "حفظ"
     const val COMMENT_DELETE = "حذف"
     const val COMMENT_DELETE_TITLE = "حذف التعليق"
     const val COMMENT_DELETE_BODY = "هل تريد حذف تعليقك؟ لا يمكن التراجع."

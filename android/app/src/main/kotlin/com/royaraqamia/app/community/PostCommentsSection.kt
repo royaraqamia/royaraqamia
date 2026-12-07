@@ -18,7 +18,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,16 +33,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.royaraqamia.app.chats.insertChatLink
-import com.royaraqamia.app.chats.toggleChatMark
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.generated.CreateCommentResponseComment
 import com.royaraqamia.app.contracts.generated.PostCommentsResponseCommentsItem
@@ -86,8 +81,6 @@ internal fun PostCommentsSection(
     var loading by remember(slug) { mutableStateOf(true) }
     var failed by remember(slug) { mutableStateOf(false) }
     var openingMore by remember(slug) { mutableStateOf(false) }
-    var editingId by remember(slug) { mutableStateOf<String?>(null) }
-    var editDraft by remember(slug) { mutableStateOf("") }
     var pendingDelete by remember(slug) { mutableStateOf<PostCommentsResponseCommentsItem?>(null) }
     var reportTarget by remember(slug) { mutableStateOf<PostCommentsResponseCommentsItem?>(null) }
 
@@ -103,6 +96,20 @@ internal fun PostCommentsSection(
         publish(comments, nextCursor, count)
     }
     composer.onFailed = { failed = true }
+    // The pencil loads the dock; the save changes this row in place, with the
+    // body and stamp the server answered.
+    composer.onEdited = { answer ->
+        val edited = answer.comment
+        comments =
+            comments.map { row ->
+                if (row.id == edited.id) {
+                    row.copy(body = edited.body, editedAt = edited.editedAt)
+                } else {
+                    row
+                }
+            }
+        failed = false
+    }
 
     LaunchedEffect(slug) {
         loading = true
@@ -175,37 +182,8 @@ internal fun PostCommentsSection(
                             comment = comment,
                             mine = currentUserId != null && comment.author?.id == currentUserId,
                             host = currentUserId != null && postAuthorId == currentUserId,
-                            editing = editingId == comment.id,
-                            editDraft = editDraft,
-                            onEditDraft = { editDraft = it },
-                            onStartEdit = {
-                                editingId = comment.id
-                                editDraft = comment.body
-                            },
-                            onCancelEdit = { editingId = null },
-                            onSaveEdit = {
-                                val body = editDraft.trim()
-                                if (body.isNotEmpty()) {
-                                    scope.launch {
-                                        when (val answer = repository.edit(comment.id, body)) {
-                                            is ApiResult.Success ->
-                                                comments =
-                                                    comments.map {
-                                                        if (it.id == comment.id) {
-                                                            it.copy(
-                                                                body = answer.value.comment.body,
-                                                                editedAt = answer.value.comment.editedAt,
-                                                            )
-                                                        } else {
-                                                            it
-                                                        }
-                                                    }
-                                            is ApiResult.Failure -> failed = true
-                                        }
-                                        editingId = null
-                                    }
-                                }
-                            },
+                            editing = composer.editing?.id == comment.id,
+                            onStartEdit = { composer.startEdit(comment.id, comment.body) },
                             onDelete = { pendingDelete = comment },
                             canReport = currentUserId != null && comment.author?.id != currentUserId,
                             onReport = { reportTarget = comment },
@@ -315,18 +293,14 @@ internal fun PostCommentsSection(
     }
 }
 
-/** One row: who, when, and what they said — or the field that changes it. */
+/** One row: who, when, and what they said; the pencil opens the docked field. */
 @Composable
 private fun CommentRow(
     comment: PostCommentsResponseCommentsItem,
     mine: Boolean,
     host: Boolean,
     editing: Boolean,
-    editDraft: String,
-    onEditDraft: (String) -> Unit,
     onStartEdit: () -> Unit,
-    onCancelEdit: () -> Unit,
-    onSaveEdit: () -> Unit,
     onDelete: () -> Unit,
     canReport: Boolean,
     onReport: () -> Unit,
@@ -334,12 +308,6 @@ private fun CommentRow(
     val type = LocalRoyTypeScale.current
     val spacing = LocalRoySpacing.current
     val author = comment.author
-    var field by remember { mutableStateOf(TextFieldValue(editDraft, TextRange(editDraft.length))) }
-    LaunchedEffect(editDraft) {
-        if (field.text != editDraft) {
-            field = TextFieldValue(editDraft, TextRange(editDraft.length))
-        }
-    }
 
     Row(horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm)) {
         if (!author?.avatar_url.isNullOrBlank()) {
@@ -405,49 +373,15 @@ private fun CommentRow(
                 }
             }
 
-            if (editing) {
-                if (field.selection.length > 0) {
-                    CommentFormatStrip(
-                        onMark = { mark ->
-                            field = toggleChatMark(field, mark)
-                            onEditDraft(field.text)
-                        },
-                        onLink = {
-                            field = insertChatLink(field)
-                            onEditDraft(field.text)
-                        },
-                    )
-                }
-                OutlinedTextField(
-                    value = field,
-                    onValueChange = {
-                        field = it
-                        onEditDraft(it.text)
-                    },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    TextButton(onClick = onCancelEdit) {
-                        Text(CommunityPostCopy.COMMENT_CANCEL)
-                    }
-                    TextButton(onClick = onSaveEdit) {
-                        Text(CommunityPostCopy.COMMENT_SUBMIT)
-                    }
-                }
-            } else {
-                Text(
-                    // The same inline renderer the message bubble uses: the
-                    // comment field writes the chat marks (ADR-0193).
-                    text = remember(comment.body) { CommunityMarkdown.inline(comment.body) },
-                    style = type.small,
-                    color = RoyColors.foreground.copy(alpha = 0.9f),
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
+            Text(
+                // The same inline renderer the message bubble uses: the
+                // comment field writes the chat marks (ADR-0193). An edit
+                // takes over the dock, so the row always shows the saved body.
+                text = remember(comment.body) { CommunityMarkdown.inline(comment.body) },
+                style = type.small,
+                color = RoyColors.foreground.copy(alpha = 0.9f),
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

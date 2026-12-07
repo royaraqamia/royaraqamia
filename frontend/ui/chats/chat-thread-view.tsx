@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -59,7 +59,7 @@ import { PresenceIndicator } from './presence-indicator';
 import { LastSeenLine } from './last-seen';
 import { assistantNameIn, assistantNameOr } from '@/frontend/ui/assistant/assistant-name';
 import { AssistantComposer } from './chat-assistant-composer';
-import { ChatComposer } from './chat-composer';
+import { ChatComposer, type ChatComposerMode } from './chat-composer';
 import { ChatFrame } from './chat-frame';
 import { ChatMessageList } from './chat-message-list';
 import { CHAT_FIELD_LABELS } from './chat-field-labels';
@@ -71,6 +71,7 @@ import {
   type AssistantOpening,
   type AssistantSuggestion,
   type ChatAttachment,
+  type ChatMessage,
   type ChatPeer,
   type ChatPresenceState,
   type ChatThread,
@@ -181,6 +182,15 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const [specialistName, setSpecialistName] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  /**
+   * A pencil hands the settled line to the composer instead of opening a second
+   * field in the bubble (ADR-0248). The words that were in the field stay in a
+   * ref, so Cancel gives them back untouched; staged files are only hidden
+   * during the edit, never changed.
+   */
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const stashedDraft = useRef<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -349,6 +359,45 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   async function handleSend() {
     await sendWith(files);
   }
+
+  function startEdit(message: ChatMessage) {
+    if (editing) return;
+    stashedDraft.current = draft;
+    setEditing({ id: message.id, body: message.body ?? '' });
+    setDraft(message.body ?? '');
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    if (stashedDraft.current !== null) setDraft(stashedDraft.current);
+    stashedDraft.current = null;
+  }
+
+  async function saveEdit() {
+    if (!editing || savingEdit) return;
+    const body = draft.trim();
+    if (!body) return;
+    setSavingEdit(true);
+    try {
+      if (await edit(editing.id, body)) {
+        stashedDraft.current = null;
+        setEditing(null);
+      }
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  const composerMode: ChatComposerMode = editing
+    ? {
+        kind: 'edit',
+        saveLabel: CHAT_THREAD_COPY.save,
+        cancelLabel: CHAT_THREAD_COPY.cancel,
+        saving: savingEdit,
+        onSave: () => void saveEdit(),
+        onCancel: cancelEdit,
+      }
+    : { kind: 'compose' };
 
   /** A first-screen question is a turn, and its tap is recorded with it. */
   function tapSuggestion(suggestion: AssistantSuggestion) {
@@ -535,6 +584,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onAddFiles={addFiles}
           onRemoveFile={(index) => setFiles((current) => current.filter((_, at) => at !== index))}
           onSend={() => void handleSend()}
+          mode={composerMode}
           onRecorded={handleRecorded}
           onRecording={noteRecording}
           recordLimitMs={recordLimitMs}
@@ -591,7 +641,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         grantableTools={grantableTools}
         grantedTools={grantedTools}
         onGrant={grantTool}
-        onEdit={edit}
+        onEditStart={startEdit}
         onDelete={(id) => setConfirm({ kind: 'deleteMessage', messageId: id })}
         onDownload={(attachment) => void handleDownload(attachment)}
         onOpen={openAttachment}
@@ -1044,6 +1094,7 @@ function ThreadFooter({
   onAddFiles,
   onRemoveFile,
   onSend,
+  mode,
   onRecorded,
   onRecording,
   recordLimitMs,
@@ -1069,6 +1120,7 @@ function ThreadFooter({
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
   onSend: () => void;
+  mode: ChatComposerMode;
   onRecorded: (clip: File) => void;
   /** The microphone opened or closed, for the peer's live line. */
   onRecording: (recording: boolean) => void;
@@ -1093,6 +1145,7 @@ function ThreadFooter({
         onDraft={onDraft}
         onAsk={onAsk}
         stopLabel={ASSISTANT_PANEL_COPY.stop}
+        mode={mode}
       />
     );
   }
@@ -1127,6 +1180,7 @@ function ThreadFooter({
           stopLabel={CHAT_THREAD_COPY.stopRecording}
           cancelLabel={CHAT_THREAD_COPY.cancelRecording}
           fieldLabels={CHAT_FIELD_LABELS}
+          mode={mode}
         />
       </form>
     );

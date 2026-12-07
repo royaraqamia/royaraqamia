@@ -13,6 +13,8 @@ export const ASSISTANT_PANEL_COPY = {
   title: 'نور',
   placeholder: 'اكتب سؤالك...',
   send: 'إرسال السؤال',
+  save: 'حفظ',
+  cancel: 'إلغاء',
   stop: 'إيقاف الرد',
   interrupted: 'توقّف الرد قبل أن يكتمل.',
   thinking: 'جاري التفكير...',

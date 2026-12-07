@@ -19,7 +19,7 @@ import {
 import { ASSISTANT_COPY } from './assistant-copy';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
-import { ChatComposer } from './chat-composer';
+import { ChatComposer, type ChatComposerMode } from './chat-composer';
 import { shrinkChatImage } from './image-downscale';
 
 /**
@@ -99,6 +99,7 @@ export function AssistantComposer({
   placeholder = ASSISTANT_COPY.placeholder,
   sendLabel = ASSISTANT_COPY.send,
   stopLabel = ASSISTANT_PANEL_COPY.stop,
+  mode = { kind: 'compose' },
 }: {
   assistant: AssistantComposerState;
   quota: ChatAttachmentQuota;
@@ -109,6 +110,8 @@ export function AssistantComposer({
   placeholder?: string;
   sendLabel?: string;
   stopLabel?: string;
+  /** An edit of a settled answer takes over this same field (ADR-0248). */
+  mode?: ChatComposerMode;
 }) {
   const allowance = assistant.allowance;
   const [files, setFiles] = useState<File[]>([]);
@@ -264,6 +267,7 @@ export function AssistantComposer({
         sendLabel={sendLabel}
         fieldLabels={FIELD_LABELS}
         sendIcon={<Send size={16} />}
+        mode={mode}
       />
     </form>
   );

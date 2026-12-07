@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,12 +85,8 @@ fun ChatMessageList(
     pending: (ChatMessagePageResponseMessagesItem) -> MessagePending = {
         MessagePending.Sent
     },
-    editing: String? = null,
-    editText: String = "",
+    /** The pencil hands the message to the surface's own composer. */
     onEditStart: (ChatMessagePageResponseMessagesItem) -> Unit = {},
-    onEditText: (String) -> Unit = {},
-    onEditCancel: () -> Unit = {},
-    onEditSave: (ChatMessagePageResponseMessagesItem) -> Unit = {},
     onDelete: (ChatMessagePageResponseMessagesItem) -> Unit = {},
     onRetry: (ChatMessagePageResponseMessagesItem) -> Unit = {},
     hasOlder: Boolean = false,
@@ -189,12 +184,7 @@ fun ChatMessageList(
                     thread = thread,
                     message = message,
                     mine = mine(message),
-                    editing = editing == message.id,
-                    editText = editText,
                     onEditStart = { onEditStart(message) },
-                    onEditText = onEditText,
-                    onEditCancel = onEditCancel,
-                    onEditSave = { onEditSave(message) },
                     onDownload = onDownload,
                     onDelete = { onDelete(message) },
                     pending = pending(message),
@@ -224,12 +214,7 @@ private fun MessageRow(
     thread: ChatThreadResponseThread?,
     message: ChatMessagePageResponseMessagesItem,
     mine: Boolean,
-    editing: Boolean,
-    editText: String,
     onEditStart: () -> Unit,
-    onEditText: (String) -> Unit,
-    onEditCancel: () -> Unit,
-    onEditSave: () -> Unit,
     onDownload: (String) -> Unit,
     onDelete: () -> Unit,
     pending: MessagePending = MessagePending.Sent,
@@ -261,48 +246,21 @@ private fun MessageRow(
                     )
                     .padding(horizontal = spacing.elementGapSm, vertical = 6.dp),
         ) {
-            when {
-                editing ->
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2)) {
-                        OutlinedTextField(
-                            value = editText,
-                            onValueChange = onEditText,
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(text = ChatThreadCopy.EDIT_LABEL, style = type.xs) },
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm)) {
-                            TextButton(onClick = onEditCancel) {
-                                Text(text = ChatThreadCopy.CANCEL, style = type.xs)
-                            }
-                            TextButton(onClick = onEditSave) {
-                                Icon(
-                                    imageVector = LucideVectors.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Text(
-                                    text = ChatThreadCopy.SAVE,
-                                    style = type.xs.copy(fontWeight = FontWeight.Bold),
-                                )
-                            }
-                        }
+            Text(
+                // The same marks the site draws (ADR-0193): the body is
+                // markdown, and `CommunityMarkdown.inline` is the app's
+                // one inline renderer. Editing takes over the surface's
+                // composer, so the bubble always holds the saved body.
+                text = remember(message.body, emptyBody) {
+                    if (message.body.isNullOrBlank() && emptyBody != null) {
+                        AnnotatedString(emptyBody)
+                    } else {
+                        CommunityMarkdown.inline(message.body.orEmpty())
                     }
-                else ->
-                    Text(
-                        // The same marks the site draws (ADR-0193): the body is
-                        // markdown, and `CommunityMarkdown.inline` is the app's
-                        // one inline renderer.
-                        text = remember(message.body, emptyBody) {
-                            if (message.body.isNullOrBlank() && emptyBody != null) {
-                                AnnotatedString(emptyBody)
-                            } else {
-                                CommunityMarkdown.inline(message.body.orEmpty())
-                            }
-                        },
-                        style = type.small,
-                        color = if (mine) RoyColors.primaryForeground else RoyColors.foreground,
-                    )
-            }
+                },
+                style = type.small,
+                color = if (mine) RoyColors.primaryForeground else RoyColors.foreground,
+            )
 
             if (message.senderKind == ChatMessagePageResponseMessagesItemSenderKind.AGENT &&
                 !message.sources.isNullOrEmpty()

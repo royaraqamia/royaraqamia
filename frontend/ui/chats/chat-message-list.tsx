@@ -1,7 +1,7 @@
 'use client';
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleAlert, Pencil, Trash } from 'lucide-react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { CircleAlert, Pencil, Trash } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import { pendingIsStored } from '@/frontend/state/chats/pending-turn';
@@ -11,11 +11,8 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { ActionCard, type ActionCardLabels } from './chat-agent-action-card';
 import { ChatAttachmentPreview } from './chat-attachment-preview';
 import { ChatBody } from './chat-body';
-import { ChatField, type ChatFieldHandle } from './chat-field';
-import { ToolsTray } from './tools-tray';
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
-import { CHAT_FIELD_LABELS } from './chat-field-labels';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { chatTimeAgo } from './chats-panel';
 import { WebSources } from './web-sources';
@@ -25,7 +22,6 @@ import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
 import {
-  CHAT_BODY_MAX,
   canEditChatMessage,
   type ChatAttachment,
   type ChatMessage,
@@ -91,7 +87,8 @@ export interface ChatMessageListProps {
   onLoadOlder: () => Promise<void>;
   onRetry: () => void;
   onResolve: (actionId: string, answer: 'confirm' | 'reject') => Promise<string | null>;
-  onEdit: (id: string, body: string) => Promise<boolean>;
+  /** The pencil hands the settled line to the surface's composer. */
+  onEditStart: (message: ChatMessage) => void;
   onDelete: (id: string) => void;
   onDownload: (attachment: ChatAttachment) => void;
   /** A tap on a file opens the shared in-app viewer instead of another app. */
@@ -128,7 +125,7 @@ export function ChatMessageList({
   onLoadOlder,
   onRetry,
   onResolve,
-  onEdit,
+  onEditStart,
   onDelete,
   onDownload,
   onOpen,
@@ -253,7 +250,7 @@ export function ChatMessageList({
                     state={message.clientId ? pending[message.clientId] : undefined}
                     onRetry={onRetry}
                     onResolve={onResolve}
-                    onEdit={onEdit}
+                    onEditStart={onEditStart}
                     onDownload={onDownload}
                     onOpen={onOpen}
                     resolveAttachmentUrl={resolveAttachmentUrl}
@@ -276,7 +273,7 @@ export function ChatMessageList({
               state={pendingTurn.status === 'failed' ? 'failed' : 'queued'}
               onRetry={assistant.retryPending}
               onResolve={async () => null}
-              onEdit={async () => false}
+              onEditStart={() => {}}
               onDownload={onDownload}
               onOpen={onOpen}
               resolveAttachmentUrl={pendingUrl}
@@ -374,7 +371,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   state,
   onRetry,
   onResolve,
-  onEdit,
+  onEditStart,
   onDownload,
   onOpen,
   resolveAttachmentUrl,
@@ -395,7 +392,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   state: ChatMessageState | undefined;
   onRetry: () => void;
   onResolve: (actionId: string, answer: 'confirm' | 'reject') => Promise<string | null>;
-  onEdit: (id: string, body: string) => Promise<boolean>;
+  /** The pencil hands the settled line to the surface's composer. */
+  onEditStart: (message: ChatMessage) => void;
   onDownload: (attachment: ChatAttachment) => void;
   onOpen?: (attachment: ChatAttachment) => void;
   /** The bytes a chip reads: the device's copy for a queued line, else the server's. */
@@ -405,15 +403,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   /** The surface is an overlay that closes before a handle in this line navigates. */
   dismissOnNavigate?: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(message.body ?? '');
-  const fieldRef = useRef<ChatFieldHandle>(null);
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const closeTools = () => {
-    fieldRef.current?.dismissTools();
-    setToolsOpen(false);
-  };
-
   const deleted = message.deletedAt !== null;
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
   const settled = state === undefined;
@@ -455,49 +444,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               : 'rounded-bl-md bg-muted text-foreground dark:bg-muted/70'
           )}
         >
-          {editing ? (
-            <div className="space-y-2">
-              {/* The same field the composer is: a message is edited with the
-                  marks it was written in, not with its markdown showing
-                  (ADR-0193). */}
-              <ChatField
-                ref={fieldRef}
-                compact
-                value={draft}
-                onChange={setDraft}
-                ariaLabel={CHAT_THREAD_COPY.editLabel}
-                labels={CHAT_FIELD_LABELS}
-                maxLength={CHAT_BODY_MAX}
-                onToolsOpenChange={setToolsOpen}
-                className="w-full rounded-lg bg-background/90 px-2 py-1 text-foreground"
-              />
-              <ToolsTray
-                open={toolsOpen}
-                labels={CHAT_FIELD_LABELS}
-                field={fieldRef}
-                onClose={closeTools}
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="text-[11px] font-bold opacity-80"
-                >
-                  {CHAT_THREAD_COPY.cancel}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (await onEdit(message.id, draft)) setEditing(false);
-                  }}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold"
-                >
-                  <Check size={12} /> {CHAT_THREAD_COPY.save}
-                </button>
-              </div>
-            </div>
-          ) : message.body ||
-            (message.senderKind === 'agent' && (message.visual || message.media)) ? (
+          {message.body || (message.senderKind === 'agent' && (message.visual || message.media)) ? (
             <>
               {message.body ? (
                 <p dir="auto" className="whitespace-pre-wrap wrap-anywhere bidi-lines">
@@ -596,7 +543,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             {editable && (
               <button
                 type="button"
-                onClick={() => setEditing(true)}
+                onClick={() => onEditStart(message)}
                 aria-label={CHAT_THREAD_COPY.editLabel}
                 className="rounded p-0.5 transition-safe hover:text-foreground"
               >

@@ -44,4 +44,57 @@ describe('PostCommentField', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'pick' }));
     expect(onChange).toHaveBeenCalledWith('😀');
   });
+
+  it('gives the send slot to Save and shows a visible Cancel in edit mode', async () => {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    const onSend = vi.fn();
+    render(
+      <PostCommentField
+        value="التعليق بعد التعديل"
+        onChange={vi.fn()}
+        onSend={onSend}
+        mode={{
+          kind: 'edit',
+          saveLabel: 'حفظ',
+          cancelLabel: 'إلغاء',
+          saving: false,
+          onSave,
+          onCancel,
+        }}
+      />
+    );
+
+    const save = await screen.findByRole('button', { name: 'حفظ' });
+    expect(save).toHaveAttribute('data-visual', 'community-comment-send');
+    expect(screen.getByRole('button', { name: 'إلغاء' })).toHaveTextContent('إلغاء');
+    expect(screen.queryByRole('button', { name: 'إرسال التعليق' })).not.toBeInTheDocument();
+
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Save while the edit is saving', async () => {
+    render(
+      <PostCommentField
+        value="التعليق بعد التعديل"
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        mode={{
+          kind: 'edit',
+          saveLabel: 'حفظ',
+          cancelLabel: 'إلغاء',
+          saving: true,
+          onSave: vi.fn(),
+          onCancel: vi.fn(),
+        }}
+      />
+    );
+
+    expect(await screen.findByRole('button', { name: 'حفظ' })).toBeDisabled();
+  });
 });
