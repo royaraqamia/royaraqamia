@@ -2,7 +2,7 @@
   "surface": "profile",
   "component": "profile-chat-cta",
   "web": {
-    "file": "app/community/_components/profile-chat-copy.ts",
+    "file": "frontend/ui/shared/profile-chat-copy.ts",
     "export": "PROFILE_CHAT_COPY"
   },
   "native": {
