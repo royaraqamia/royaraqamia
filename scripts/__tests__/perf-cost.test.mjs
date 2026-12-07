@@ -19,11 +19,15 @@ const DELTA = [
     lens: 'mean',
     queryid: 2001,
     query: 'select notifications where user_id=$1',
+    calls_a: 500,
+    calls_b: 600,
+    window_calls: 100,
     mean_a_ms: 5.91,
     mean_b_ms: 8.94,
+    window_mean_ms: 23.09,
+    window_total_ms: 2309,
     delta_ms: 3.03,
-    calls_a: 500,
-    calls_b: 500,
+    is_new: false,
     stats_reset_a: '2026-07-18T08:00:00Z',
     stats_reset_b: '2026-07-18T08:00:00Z',
     dealloc_a: 16,
@@ -31,23 +35,46 @@ const DELTA = [
     reset_between: false,
   },
   {
-    ...{
-      day_a: '2026-11-22',
-      day_b: '2026-11-29',
-      lens: 'busy',
-      queryid: 3001,
-      query: 'select mcp_catalog_servers where published',
-      mean_a_ms: 4,
-      mean_b_ms: 4,
-      delta_ms: 0,
-      calls_a: 200,
-      calls_b: 200,
-      stats_reset_a: '2026-07-18T08:00:00Z',
-      stats_reset_b: '2026-11-28T08:00:00Z',
-      dealloc_a: 16,
-      dealloc_b: 17,
-    },
+    day_a: '2026-11-22',
+    day_b: '2026-11-29',
+    lens: 'busy',
+    queryid: 3001,
+    query: 'select mcp_catalog_servers where published',
+    calls_a: 200,
+    calls_b: 200,
+    window_calls: 0,
+    mean_a_ms: 4,
+    mean_b_ms: 4,
+    window_mean_ms: 0,
+    window_total_ms: 0,
+    delta_ms: 0,
+    is_new: false,
+    stats_reset_a: '2026-07-18T08:00:00Z',
+    stats_reset_b: '2026-11-28T08:00:00Z',
+    dealloc_a: 16,
+    dealloc_b: 17,
     reset_between: true,
+  },
+  {
+    day_a: '2026-11-22',
+    day_b: '2026-11-29',
+    lens: 'total',
+    queryid: 4001,
+    query: 'select get_usage_counters(p_user_id := $1)',
+    calls_a: 0,
+    calls_b: 30,
+    window_calls: 30,
+    mean_a_ms: 0,
+    mean_b_ms: 30,
+    window_mean_ms: 30,
+    window_total_ms: 900,
+    delta_ms: null,
+    is_new: true,
+    stats_reset_a: '2026-07-18T08:00:00Z',
+    stats_reset_b: '2026-07-18T08:00:00Z',
+    dealloc_a: 16,
+    dealloc_b: 16,
+    reset_between: false,
   },
 ];
 
@@ -80,12 +107,19 @@ describe('days', () => {
 });
 
 describe('tables', () => {
-  it('prints the two days and the mean delta', () => {
+  it('prints the window and the change in the shape average', () => {
     const table = formatDeltaTable([DELTA[0]]);
-    expect(table).toContain('mean A ms');
-    expect(table).toContain('5.91');
+    expect(table).toContain('window mean ms');
+    expect(table).toContain('23.09');
     expect(table).toContain('+3.03');
     expect(table).toContain('no');
+  });
+
+  it('prints a first appearance as new instead of a delta', () => {
+    const table = formatDeltaTable([DELTA[2]]);
+    expect(table).toContain('new this window');
+    expect(table).toContain('yes');
+    expect(table).not.toContain('null');
   });
 
   it('prints the origin half with its hour and memory column', () => {
@@ -97,7 +131,7 @@ describe('tables', () => {
   });
 
   it('withholds a comparison that crossed a reset or a deallocation', () => {
-    expect(comparableDeltas(DELTA)).toEqual([DELTA[0]]);
+    expect(comparableDeltas(DELTA)).toEqual([DELTA[0], DELTA[2]]);
   });
 });
 

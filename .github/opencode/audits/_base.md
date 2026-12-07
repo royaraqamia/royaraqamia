@@ -126,7 +126,8 @@ is the failure this rule exists to prevent. Work like this:
   is out of scope: the APK shows the site in a WebView, so the page is the app.
 - **Supabase MCP** is the only database surface. Read with `list_tables`, `list_migrations`
   and `get_advisors` (and read-only `query` where exposed). The bounded sample tables —
-  `origin_samples`, `db_query_samples` and `perf_samples` — are the durable evidence for
+  `origin_samples`, `db_query_counters` (with `db_query_shapes` for the text)
+  and `perf_samples` — are the durable evidence for
   origin, query and client cost (ADR-0228, ADR-0235). The environment carries
   `SUPABASE_ACCESS_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_PROJECT_REF` pointing
   at **production**; use them read-only and redact everything you read.
