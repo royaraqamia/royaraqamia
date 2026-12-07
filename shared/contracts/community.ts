@@ -162,6 +162,20 @@ export const PostEngagementRequestSchema = z.object({
 
 export type PostEngagementRequest = z.infer<typeof PostEngagementRequestSchema>;
 
+/**
+ * `POST /api/community/members/states`: the cached hub's per-viewer follow states.
+ *
+ * The hub is one document for every visitor, so its first roster page has no
+ * viewer attached. A signed-in visitor asks for that page's states in one batch
+ * instead of one request per row; the cap matches the roster page the hub draws.
+ * The body is a set of ids, so a GET would put them in a URL and its cache key.
+ */
+export const MemberFollowStatesRequestSchema = z.object({
+  memberIds: z.array(z.string().uuid('معرِّف عضو غير صالح')).min(1).max(50),
+});
+
+export type MemberFollowStatesRequest = z.infer<typeof MemberFollowStatesRequestSchema>;
+
 /** The longest comment the composer accepts, and the column's own check. */
 export const POST_COMMENT_MAX_LENGTH = 2000;
 

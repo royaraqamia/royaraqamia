@@ -10,6 +10,7 @@ import {
   CommentIdSchema,
   CreateCommentInputSchema,
   LikePostInputSchema,
+  MemberFollowStatesRequestSchema,
   POST_COMMENTS_PAGE_SIZE,
   PostCommentsResponseSchema,
   PostEngagementRequestSchema,
@@ -367,6 +368,34 @@ export async function listMemberPage(cursor: string | null): Promise<HttpResult>
   } catch (error) {
     if (!isRepositoryError(error)) Sentry.captureException(error);
     return unexpectedEngagementFailure('تعذَّر تحميل المزيد من الأعضاء.');
+  }
+}
+
+/**
+ * The cached hub's first roster page has no viewer attached, so the browser asks
+ * for that page's states once after the session settles. Same service and same
+ * `no-store` answer as the load-more page: a control drawn from a public snapshot
+ * must not be guessed, and it must never be cached for another visitor.
+ */
+export async function listMemberFollowStates(memberIds: unknown): Promise<HttpResult> {
+  const parsed = MemberFollowStatesRequestSchema.safeParse({ memberIds });
+  if (!parsed.success) {
+    return jsonResult(
+      400,
+      { success: false, error: 'معرِّف الأعضاء غير صالح.' },
+      { headers: NO_STORE }
+    );
+  }
+
+  try {
+    const { user } = await getOptionalUser();
+    const states = user
+      ? await createFollowsService().statesFor(user.id, parsed.data.memberIds)
+      : {};
+    return jsonResult(200, { success: true, states }, { headers: NO_STORE });
+  } catch (error) {
+    if (!isRepositoryError(error)) Sentry.captureException(error);
+    return unexpectedEngagementFailure('تعذَّر تحميل حالات المتابعة.');
   }
 }
 

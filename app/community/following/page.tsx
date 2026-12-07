@@ -5,6 +5,7 @@ import { loadFollowingFeed, resolveFollowingSession } from '@/backend/loaders/fo
 import { createFollowsService } from '@/backend/config/follows';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { CommunityIndexResults } from '../_components/community-index-results';
+import { CommunityRosterStatesProvider } from '../_components/community-roster-states';
 import { CommunitySearch } from '../_components/community-search';
 import { CommunityTabs } from '../_components/community-tabs';
 import {
@@ -90,67 +91,69 @@ export default async function CommunityFollowingPage({
         {/* Both steps of the two-column pair are variants, never a base utility
             plus a variant: whichever surface's stylesheet was appended last wins
             a contest on a base class (ADR-0132). */}
-        <div className="grid items-start max-lg:grid-cols-1 max-lg:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
-          <div className="min-w-0">
-            <Suspense
-              fallback={
-                <div
-                  className="mx-auto mb-8 h-11 w-full max-w-xl rounded-xl bg-muted/20 animate-pulse sm:mb-10"
-                  aria-hidden="true"
-                />
-              }
-            >
-              <div className="mx-auto mb-8 w-full max-w-xl sm:mb-10">
-                <CommunitySearch />
-              </div>
-            </Suspense>
+        <CommunityRosterStatesProvider members={members} states={rosterStates}>
+          <div className="grid items-start max-lg:grid-cols-1 max-lg:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
+            <div className="min-w-0">
+              <Suspense
+                fallback={
+                  <div
+                    className="mx-auto mb-8 h-11 w-full max-w-xl rounded-xl bg-muted/20 animate-pulse sm:mb-10"
+                    aria-hidden="true"
+                  />
+                }
+              >
+                <div className="mx-auto mb-8 w-full max-w-xl sm:mb-10">
+                  <CommunitySearch />
+                </div>
+              </Suspense>
 
-            <ResponsiveCommunityMembersStrip
+              <ResponsiveCommunityMembersStrip
+                members={members}
+                states={rosterStates}
+                signInReturnTo="/community/following"
+                nextCursor={membersPage.nextCursor}
+              />
+
+              <Suspense
+                fallback={
+                  <div className="mx-auto flex w-full max-w-xl flex-col gap-6" aria-hidden="true">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className="rounded-3xl border border-border bg-muted/20 overflow-hidden animate-pulse"
+                      >
+                        <div className="aspect-16/10 w-full bg-muted/60" />
+                        <div className="p-6 sm:p-7 space-y-3">
+                          <div className="h-5 w-3/4 rounded-full bg-muted/70" />
+                          <div className="h-3.5 w-full rounded-full bg-muted/50" />
+                          <div className="h-3.5 w-2/3 rounded-full bg-muted/50" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                }
+              >
+                <CommunityIndexResults
+                  initialPosts={posts}
+                  initialNextCursor={nextCursor}
+                  initialQuery={query}
+                  initialCursor={cursor}
+                  source="following"
+                  emptyKind={emptyKind}
+                />
+              </Suspense>
+            </div>
+
+            {/* `max-lg:hidden`, never `hidden lg:block`: a variant can only be
+              outranked by another variant (ADR-0132). */}
+            <ResponsiveCommunityMembersPanel
               members={members}
               states={rosterStates}
               signInReturnTo="/community/following"
               nextCursor={membersPage.nextCursor}
             />
-
-            <Suspense
-              fallback={
-                <div className="mx-auto flex w-full max-w-xl flex-col gap-6" aria-hidden="true">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="rounded-3xl border border-border bg-muted/20 overflow-hidden animate-pulse"
-                    >
-                      <div className="aspect-16/10 w-full bg-muted/60" />
-                      <div className="p-6 sm:p-7 space-y-3">
-                        <div className="h-5 w-3/4 rounded-full bg-muted/70" />
-                        <div className="h-3.5 w-full rounded-full bg-muted/50" />
-                        <div className="h-3.5 w-2/3 rounded-full bg-muted/50" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              }
-            >
-              <CommunityIndexResults
-                initialPosts={posts}
-                initialNextCursor={nextCursor}
-                initialQuery={query}
-                initialCursor={cursor}
-                source="following"
-                emptyKind={emptyKind}
-              />
-            </Suspense>
           </div>
-
-          {/* `max-lg:hidden`, never `hidden lg:block`: a variant can only be
-              outranked by another variant (ADR-0132). */}
-          <ResponsiveCommunityMembersPanel
-            members={members}
-            states={rosterStates}
-            signInReturnTo="/community/following"
-            nextCursor={membersPage.nextCursor}
-          />
-        </div>
+        </CommunityRosterStatesProvider>
       </div>
 
       <ComposeFab />
