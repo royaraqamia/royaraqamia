@@ -59,11 +59,13 @@ vi.mock('@/frontend/api/chats', () => ({
 
 const session = vi.hoisted(() => ({
   user: { id: 'user-1' } as { id: string } | null,
+  isLoading: false,
 }));
 
 vi.mock('@/frontend/state/session-provider', () => ({
   useSession: () => ({
     user: session.user,
+    isLoading: session.isLoading,
     assistantName: 'نور',
     assistantAvatarUrl: null,
   }),
@@ -152,6 +154,7 @@ describe('ChatsPanel', () => {
     live.presence = {};
     live.assistantPhase = null;
     session.user = { id: 'user-1' };
+    session.isLoading = false;
   });
 
   it('draws a thread peer’s picture', () => {
@@ -323,6 +326,21 @@ describe('ChatsPanel', () => {
 });
 
 describe('ChatsPanel guests', () => {
+  beforeEach(() => {
+    session.user = null;
+    session.isLoading = false;
+  });
+
+  it('waits on the session instead of flashing the sign-in prompt', () => {
+    session.isLoading = true;
+    session.user = null;
+
+    render(<ChatsPanel />);
+
+    expect(screen.queryByText('سجِّل الدُّخول لمتابعة محادثاتك')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('جاري التَّحميل...')).toBeInTheDocument();
+  });
+
   it('asks a signed-out visitor to sign in, and returns them to the list', () => {
     session.user = null;
 

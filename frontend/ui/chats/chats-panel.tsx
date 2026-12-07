@@ -83,8 +83,15 @@ export function chatTimeAgo(iso: string): string {
  * would open the store, fetch and subscribe a second time at tap time.
  */
 export function ChatsPanel({ chats }: { chats?: ChatThreadsState }) {
-  const { user } = useSession();
+  const { user, isLoading } = useSession();
 
+  // The session starts unresolved on the client, and its initial state is
+  // `isLoading: true` with no user. Painting the guest prompt there would flash
+  // "sign in" at a signed-in member on the bar's own destination, so the wait
+  // draws the list's skeleton instead.
+  if (isLoading) {
+    return <LoadingList data-local-store-skeleton="" label={CHATS_LIST_COPY.loading} rows={4} />;
+  }
   if (!user) return <ChatsGuest />;
   return chats ? <ChatsPanelView chats={chats} /> : <ChatsPanelConnected />;
 }

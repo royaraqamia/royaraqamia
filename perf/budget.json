@@ -76,12 +76,12 @@
       "jsGzipKb": 265
     },
     "/notes": {
-      "comment": "#2153 made `/notes` a crawlable document instead of a redirect to `/?tab=/notes`. The 2026-12-02 build artifact measures 266.2 KB gzip JS across 19 chunks; the ceiling is 268, a few percent above that artifact rather than an origin snapshot. perf:check prices it from the build.",
-      "jsGzipKb": 268
+      "comment": "#2153 made `/notes` a crawlable document instead of a redirect to `/?tab=/notes`. The 2026-12-02 build artifact measures 266.2 KB gzip JS across 19 chunks; the ceiling is 268, a few percent above that artifact rather than an origin snapshot. perf:check prices it from the build. The 2026-12-07 build measured 268.4 after the bar's fourth slot (ADR-0244), so the ceiling moves to 270 — still the same few percent, priced from the artifact.",
+      "jsGzipKb": 270
     },
     "/quran": {
-      "comment": "#2153 made the Quran index a crawlable document instead of a redirect to `/?tab=/quran`. The 2026-12-02 build artifact measures 560.4 KB total gzip and 249.1 KB fonts across six faces; the `/quran/[surah]` pattern keeps its own 637/250 ceilings, so this index gets its own pair at 563/251 rather than inheriting the reader's heaviest sample. perf:check prices it from the build.",
-      "totalGzipKb": 563,
+      "comment": "#2153 made the Quran index a crawlable document instead of a redirect to `/?tab=/quran`. The 2026-12-02 build artifact measures 560.4 KB total gzip and 249.1 KB fonts across six faces; the `/quran/[surah]` pattern keeps its own 637/250 ceilings, so this index gets its own pair at 563/251 rather than inheriting the reader's heaviest sample. perf:check prices it from the build. The 2026-12-07 build measured 563.2 after the bar's fourth slot (ADR-0244), so the total ceiling moves to 565.",
+      "totalGzipKb": 565,
       "fontsGzipKb": 251
     },
     "/rates": {
