@@ -3,9 +3,7 @@
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
-// The helpers' names come from the OAuth handoff; on Android the plugin they
-// call is @capacitor/browser, i.e. a Custom Tab, which is what a link wants.
-import { canOpenInSystemBrowser, openInSystemBrowser } from '@/frontend/shared/native-shell';
+import { canOpenInAppBrowser, openInAppBrowser } from '@/frontend/shared/native-browser';
 import { classifyLink, isSupportedDeepLink } from '@/shared/text/link';
 
 /**
@@ -45,7 +43,7 @@ export function OpenLink({
 
   useEffect(() => {
     setOrigin(window.location.origin);
-    setNative(canOpenInSystemBrowser());
+    setNative(canOpenInAppBrowser());
   }, []);
 
   const kind = origin === null ? 'external' : classifyLink(href, origin);
@@ -62,7 +60,7 @@ export function OpenLink({
       return;
     }
     event.preventDefault();
-    void openInSystemBrowser(href).then((opened) => {
+    void openInAppBrowser(href).then((opened) => {
       if (!opened) window.open(href, '_blank', WINDOW_FEATURES);
     });
   };
