@@ -198,6 +198,56 @@ export function tokenizeText(text: string): TextToken[] {
   return tokens;
 }
 
+/**
+ * Where a token's address goes, before anything tries to open it (issue #2230).
+ *
+ * The app is a remote document in a WebView that holds our Supabase cookies and
+ * the bridge; a third-party page must never take its place. Asking the question
+ * here keeps the answer pure and in the module that already owns what a URL is.
+ * The origin is passed in, so a test can answer for any origin and a server
+ * never guesses one from a request (ADR-0178).
+ */
+export type LinkKind = 'internal' | 'external' | 'deep';
+
+/** Schemes another app can answer; `javascript:` and `data:` are deliberately absent. */
+const DEEP_SCHEMES = new Set(['mailto:', 'tel:', 'royar:', 'whatsapp:']);
+
+function schemeOf(value: string): string | null {
+  const match = /^([a-z][a-z\d+.-]*):/i.exec(value);
+  return match ? match[1]!.toLowerCase() : null;
+}
+
+export function classifyLink(href: string, origin: string): LinkKind {
+  const value = href.trim();
+  if (!value) return 'internal';
+
+  const scheme = schemeOf(value);
+  if (scheme === 'http' || scheme === 'https') {
+    try {
+      return new URL(value).origin === new URL(origin).origin ? 'internal' : 'external';
+    } catch {
+      return 'external';
+    }
+  }
+  if (scheme) return 'deep';
+
+  // A path, a hash or `//host` resolved against our own origin.
+  try {
+    const url = new URL(value, origin);
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      return url.origin === new URL(origin).origin ? 'internal' : 'external';
+    }
+    return 'deep';
+  } catch {
+    return 'internal';
+  }
+}
+
+export function isSupportedDeepLink(href: string): boolean {
+  const scheme = schemeOf(href.trim());
+  return scheme !== null && DEEP_SCHEMES.has(`${scheme}:`);
+}
+
 /** Every handle the text mentions, lower-cased and unique, for one lookup. */
 export function mentionedHandles(text: string): string[] {
   const handles = new Set<string>();

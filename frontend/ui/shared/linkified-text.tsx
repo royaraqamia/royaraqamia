@@ -1,16 +1,65 @@
 'use client';
 
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, type MouseEvent } from 'react';
 import Link from 'next/link';
 
-import { tokenizeText } from '@/shared/text/linkify';
+import { classifyLink, isSupportedDeepLink, tokenizeText } from '@/shared/text/linkify';
 import { useMentionHandles } from '@/frontend/state/usernames/use-mention-handles';
 import { DismissThenNavigateLink } from '@/frontend/ui/shared/dismiss-then-navigate';
-import { OpenLink } from '@/frontend/ui/shared/open-link';
 
 /** The one anchor style, written once: this file carries no class-merge helper. */
 const ANCHOR =
   'font-medium underline underline-offset-2 decoration-1 break-words [overflow-wrap:anywhere]';
+const EXTERNAL_REL = 'noopener noreferrer nofollow ugc';
+
+interface BrowserBridge {
+  isNativePlatform?: () => boolean;
+  Plugins?: { Browser?: { open?: (options: { url: string }) => Promise<unknown> } };
+}
+
+/**
+ * The one answer to "where does this address go?" (issue #2230).
+ *
+ * `null` means no app can answer the scheme, so the caller shows the writer's
+ * text instead of an anchor. On the site an external address stays a noopener
+ * new tab; inside the shell `openExternalLink` takes it to `@capacitor/browser`
+ * — a Chrome Custom Tab with its own "open in browser" menu — rather than to
+ * the WebView that holds our cookies and bridge.
+ *
+ * This lives in the module that already draws links: a new client component
+ * here would become a chunk loaded by every route and break the runtime budget.
+ */
+export function externalLinkProps(href: string): {
+  target?: '_blank';
+  rel?: string;
+  external?: boolean;
+} | null {
+  const kind =
+    typeof window === 'undefined' ? 'external' : classifyLink(href, window.location.origin);
+  if (kind === 'deep' && !isSupportedDeepLink(href)) return null;
+  return kind === 'external' ? { target: '_blank', rel: EXTERNAL_REL, external: true } : {};
+}
+
+/** Called only from an external anchor; everything else keeps its own handler. */
+export function openExternalLink(event: MouseEvent<HTMLAnchorElement>, href: string): void {
+  const capacitor = (globalThis as { Capacitor?: BrowserBridge }).Capacitor;
+  if (typeof capacitor?.isNativePlatform !== 'function' || !capacitor.isNativePlatform()) return;
+  const browser = capacitor.Plugins?.Browser;
+  if (
+    typeof browser?.open !== 'function' ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  void Promise.resolve()
+    .then(() => browser.open!({ url: href }))
+    .catch(() => window.open(href, '_blank', 'noopener,noreferrer'));
+}
 
 /**
  * Written text with its links and its handles pressable (ADR-0192).
@@ -82,13 +131,22 @@ export function LinkifiedText({
         }
 
         if (token.kind === 'url') {
+          const props = externalLinkProps(token.href);
+          if (!props) return <Fragment key={index}>{token.value}</Fragment>;
+          // An address is a left-to-right run even inside an Arabic sentence;
+          // `dir` keeps the `@` and the dots where the address puts them.
           return (
-            // An address is a left-to-right run even inside an Arabic sentence;
-            // OpenLink keeps `dir="ltr"` so the `@` and the dots stay where the
-            // address puts them instead of migrating to the paragraph's edge.
-            <OpenLink key={index} href={token.href} dir="ltr" className={anchorClass}>
+            <a
+              key={index}
+              href={token.href}
+              dir="ltr"
+              target={props.target}
+              rel={props.rel}
+              onClick={props.external ? (event) => openExternalLink(event, token.href) : undefined}
+              className={anchorClass}
+            >
               {token.value}
-            </OpenLink>
+            </a>
           );
         }
 

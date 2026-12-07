@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { classifyLink, isSupportedDeepLink } from '@/shared/text/link';
+import { classifyLink, isSupportedDeepLink } from '@/shared/text/linkify';
 
 const OWN = 'https://royaraqamia.com';
 
