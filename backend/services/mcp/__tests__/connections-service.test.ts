@@ -70,7 +70,7 @@ function fakeRepository(
 
   const repository: McpMarketplaceRepository = {
     getCatalogServer: async () => null,
-    getCatalogRaw: async () => null,
+    getCatalogRemotes: async () => null,
     findLiveConnection: async () => null,
     getConnection: async (userId, id) => {
       const row = connections.get(id);
@@ -119,7 +119,10 @@ function fakeRepository(
     getRegistration: async () => null,
     saveRegistration: async () => undefined,
     upsertCatalogServers: async () => undefined,
-    markCatalogServersDeleted: async () => 0,
+    addSeenCatalogServers: async () => undefined,
+    clearSeenCatalogServers: async () => undefined,
+    retireUnseenCatalogServers: async () => 0,
+    sweepRetiredCatalogServers: async () => 0,
     retireCatalogServers: async () => undefined,
     countCatalogServers: async () => 0,
     listCatalogServers: async () => ({ rows: [], nextCursor: null }),

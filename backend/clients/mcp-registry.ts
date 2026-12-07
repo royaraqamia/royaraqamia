@@ -85,7 +85,6 @@ export interface McpRegistryEntry {
   status: string;
   publishedAt: string | null;
   registryUpdatedAt: string | null;
-  raw: unknown;
 }
 
 export interface McpRegistryPage {
@@ -231,7 +230,6 @@ export function createMcpRegistryClient(
           status: meta?.status ?? 'active',
           publishedAt: meta?.publishedAt ?? null,
           registryUpdatedAt: meta?.updatedAt ?? null,
-          raw,
         });
       }
 

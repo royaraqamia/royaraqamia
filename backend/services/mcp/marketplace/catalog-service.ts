@@ -63,6 +63,9 @@ const SYNC_BUDGET_MS = 35_000;
  */
 const MIN_PASS_ROWS = 100;
 
+/** How long a retired, never-published row is kept before it is deleted. */
+const RETIRED_RETENTION_DAYS = 30;
+
 /** An incremental run re-reads an hour before its baseline, to survive a clock. */
 const INCREMENTAL_OVERLAP_MS = 60 * 60 * 1000;
 
@@ -140,7 +143,7 @@ const CURATED_SERVERS: readonly McpCatalogUpsertRow[] = [
     status: 'active',
     publishedAt: null,
     registryUpdatedAt: null,
-    raw: null,
+    remotes: [],
   },
 ];
 
@@ -334,16 +337,12 @@ function toAdminRow(
 }
 
 /**
- * The addresses the registry published for this row, read from the document it
- * sent. The mirror keeps its own reduced fields; this is the one place the raw
- * entry is mined, and it only feeds an admin's choice — a malformed entry is
- * skipped rather than allowed to break the list.
+ * The addresses the registry published for this row, read from the column the
+ * projection keeps. The mirror carries the picker's list rather than the whole
+ * document it came from (#2196), and a malformed entry is skipped rather than
+ * allowed to break the list.
  */
-function registryRemotes(raw: unknown): McpCatalogRemoteOption[] {
-  if (!raw || typeof raw !== 'object') return [];
-  const server = (raw as { server?: unknown }).server;
-  if (!server || typeof server !== 'object') return [];
-  const remotes = (server as { remotes?: unknown }).remotes;
+function remoteOptionsFrom(remotes: unknown): McpCatalogRemoteOption[] {
   if (!Array.isArray(remotes)) return [];
 
   const options: McpCatalogRemoteOption[] = [];
@@ -395,7 +394,7 @@ function toUpsertRow(entry: McpRegistryEntry): McpCatalogUpsertRow | null {
     status,
     publishedAt: entry.publishedAt,
     registryUpdatedAt: entry.registryUpdatedAt,
-    raw: entry.raw as McpCatalogUpsertRow['raw'],
+    remotes: entry.remotes.map((remote) => ({ type: remote.type, url: remote.url })),
   };
 }
 
@@ -480,7 +479,7 @@ export function createMcpCatalogService({
   }
 
   async function adminRemoteOptions(registryName: string): Promise<McpCatalogRemoteOption[]> {
-    return registryRemotes(await repository.getCatalogRaw(registryName));
+    return remoteOptionsFrom(await repository.getCatalogRemotes(registryName));
   }
 
   async function adminUpdate(input: McpCatalogAdminUpdate, actor: McpCatalogActor): Promise<void> {
@@ -789,6 +788,11 @@ export function createMcpCatalogService({
         : null;
 
     if (mode === 'pass') {
+      /*
+        A new pass opens a new seen set. A pass the clock cut short keeps its
+        names: the next run resumes the same set, not a different membership.
+      */
+      if (!resumingPass) await repository.clearSeenCatalogServers();
       await repository.saveCatalogSyncState({
         cursor,
         pass_started_at: passStartedAt,
@@ -828,6 +832,19 @@ export function createMcpCatalogService({
 
         await repository.upsertCatalogServers(writes);
         await repository.retireCatalogServers(retire);
+
+        /*
+          The membership record of the pass: the rows it read, including the
+          ones it could not upsert. The projection no longer stamps a timestamp
+          on every row, so this list is what tells a completed pass which rows
+          the registry has stopped serving (#2196).
+        */
+        if (mode === 'pass') {
+          await repository.addSeenCatalogServers([
+            ...writes.map((row) => row.registryName),
+            ...retire,
+          ]);
+        }
 
         rows += writes.length;
         passRows += mode === 'pass' ? writes.length : 0;
@@ -878,10 +895,9 @@ export function createMcpCatalogService({
     }
 
     /*
-      The curated rows are written before anything sweeps: a pass that retires
-      what the registry stopped serving must not see a row the registry never
-      served as one that vanished (`markCatalogServersDeleted` compares
-      `fetched_at` against the pass's start, and this write is after it).
+      The curated rows are written every run, and are named in the pass's seen
+      set before it sweeps: a row the registry never served must not be retired
+      as one that vanished. The write itself is skipped when nothing changed.
     */
     try {
       await repository.upsertCatalogServers([...CURATED_SERVERS]);
@@ -958,7 +974,11 @@ export function createMcpCatalogService({
       if (passRows < floor) {
         error = `the registry returned ${passRows} rows against ${existing} in the store, which is not a complete pass`;
       } else {
-        deleted = await repository.markCatalogServersDeleted(passStartedAt);
+        // The curated rows are not in the registry, so the sweep must not read
+        // their absence as a retirement.
+        await repository.addSeenCatalogServers(CURATED_SERVERS.map((row) => row.registryName));
+        deleted = await repository.retireUnseenCatalogServers();
+        await repository.clearSeenCatalogServers();
       }
     }
 
@@ -994,6 +1014,24 @@ export function createMcpCatalogService({
             }
           : { cursor: lastRunCompleted ? null : cursor, ...runFields }
       );
+    }
+
+    /*
+      Retention is the mirror's own housekeeping, not the registry's: a row the
+      registry retired and nobody ever published is bytes no screen will draw.
+      It runs whatever the run's own outcome, because a failing sync is exactly
+      when retired rows pile up, and it never touches a row with a vouch, a rank,
+      a takedown, a connection or a verification event (#2196).
+    */
+    try {
+      const swept = await repository.sweepRetiredCatalogServers(RETIRED_RETENTION_DAYS);
+      if (swept > 0) {
+        logger.info('MCP catalogue: swept retired rows', { rows: swept });
+      }
+    } catch (caught) {
+      logger.warn('MCP catalogue: retention sweep failed', {
+        error: caught instanceof Error ? caught.message : String(caught),
+      });
     }
 
     return { mode, pages, rows, skipped, deleted, completed, error };
