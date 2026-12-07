@@ -33,11 +33,14 @@ export function ViewerOverlay({
   index,
   onIndexChange,
   onClose,
+  onDownload,
 }: {
   items: FileViewerItem[];
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  /** Surfaces whose files are generated in memory save them under their own name. */
+  onDownload?: (item: FileViewerItem) => void | Promise<void>;
 }) {
   const router = useRouter();
   const [forwardItem, setForwardItem] = useState<FileViewerItem | null>(null);
@@ -80,7 +83,7 @@ export function ViewerOverlay({
         items={items}
         index={index}
         onIndexChange={onIndexChange}
-        onDownload={(item) => void download(item)}
+        onDownload={(item) => (onDownload ? void onDownload(item) : void download(item))}
         onForward={setForwardItem}
       />
 

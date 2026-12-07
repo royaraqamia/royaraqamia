@@ -96,6 +96,7 @@ export function DashboardShell({
     handleSkipHabit,
     handleSaveNote,
     handleDownloadBackup,
+    backupViewer,
     handleImportBackupFile,
     showImportConfirm,
     confirmImport,
@@ -466,6 +467,8 @@ export function DashboardShell({
             onConfirm={confirmImport}
             onCancel={cancelImport}
           />
+
+          {backupViewer}
 
           <FabButton
             id="btn-create-habit"

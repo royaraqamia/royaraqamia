@@ -73,6 +73,7 @@ const CODE_EXTENSIONS = new Set([
   'cjs',
   'json',
   'jsonc',
+  'csv',
   'py',
   'sql',
   'css',

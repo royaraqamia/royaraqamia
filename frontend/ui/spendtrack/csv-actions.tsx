@@ -16,6 +16,7 @@ import {
 import { LoaderCircle, Upload, CloudUpload, FileText, Share2 } from 'lucide-react';
 import { SPENDTRACK_CSV_COPY } from './spendtrack-csv-copy';
 import { exportExpensesCsv, importExpensesCsv } from '@/frontend/api/spendtrack';
+import { useGeneratedFileViewer } from '@/frontend/ui/viewer/generated-file-viewer';
 
 export function CsvActions({
   start,
@@ -27,6 +28,7 @@ export function CsvActions({
   categories: string[];
 }) {
   const router = useRouter();
+  const { open, viewer } = useGeneratedFileViewer();
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -45,33 +47,19 @@ export function CsvActions({
     reader.readAsText(file);
   }
 
-  function saveFile(file: File) {
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = file.name;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    URL.revokeObjectURL(url);
-  }
-
   async function handleExport() {
     setExporting(true);
     try {
       const content = await exportExpensesCsv({ start, end, categories });
-      const file = new File([content], 'spendtrack.csv', { type: 'text/csv;charset=utf-8;' });
-      // The page downloads where the platform cannot share a file; the app always
-      // hands it to the share sheet, and both hand over this same content.
-      if (navigator.canShare?.({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: SPENDTRACK_CSV_COPY.exportTitle });
-          return;
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return;
-        }
-      }
-      saveFile(file);
+      // The export stays in the app: the shared reader shows it as code and
+      // offers the forward and download actions, so no share sheet or other app
+      // is needed to read the member's own file (ADR-0246).
+      open({
+        id: 'spendtrack-csv',
+        fileName: 'spendtrack.csv',
+        mimeType: 'text/csv;charset=utf-8',
+        content,
+      });
     } catch {
       toast.error(SPENDTRACK_CSV_COPY.exportFailed);
     } finally {
@@ -123,6 +111,7 @@ export function CsvActions({
           size="sm"
           type="button"
           onClick={handleExport}
+          aria-label={SPENDTRACK_CSV_COPY.exportTitle}
           disabled={exporting}
           className="h-10 flex-1 sm:flex-none px-3.5 gap-2 text-xs sm:text-sm font-medium rounded-xl border-border/80 hover:bg-accent active:scale-95 transition-safe"
         >
@@ -203,6 +192,8 @@ export function CsvActions({
           </DialogActions>
         </DialogContent>
       </Dialog>
+
+      {viewer}
     </>
   );
 }
