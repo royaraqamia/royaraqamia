@@ -22,7 +22,7 @@
     },
     {
       "surface": "account-links",
-      "reason": "The only web change is a state refactor: the QR dialog's SVG, failure flag and retry key move from three `useState` calls into one reducer beside the component. The rendered markup, classes, copy and every state value are identical, so neither the recorded contract numbers nor the captures can move.",
+      "reason": "The web change is a state refactor: the QR dialog's SVG, failure flag and retry key move from three `useState` calls into one reducer beside the component. #2228 adds a transparent overlay button with no visible text over the generated QR so a tap opens the in-app reader; it has no background or border and is unfocused in the recorded state. Every recorded box, class, colour and word stays identical, so neither the contract numbers nor the captures can move.",
       "issue": "#1728",
       "until": "2026-12-22"
     },
@@ -34,7 +34,7 @@
     },
     {
       "surface": "spendtrack",
-      "reason": "The budget card's state moved into a pure reducer beside it (#1100): the month load and the save now settle in one transition, but the same props, markup, class names, copy and data-* attributes render. No box, colour, font or word the capture records can move, so the existing evidence stays correct and a re-record would only reproduce it.",
+      "reason": "The budget card's state moved into a pure reducer beside it (#1100): the month load and the save now settle in one transition, but the same props, markup, class names, copy and data-* attributes render. #2228 also changes only the CSV export button's click handler, which now opens the in-app reader instead of the share sheet; its icon, label, classes and box are untouched. No box, colour, font or word the capture records can move, so the existing evidence stays correct and a re-record would only reproduce it.",
       "issue": "#1100",
       "until": "2026-12-22"
     },

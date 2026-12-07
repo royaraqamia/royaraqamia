@@ -1,9 +1,13 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Habit, HabitLog, HabitRepository, HabitRestoreInput } from '@/shared/contracts/habitflow';
 import { damascusDateKey } from '@/shared/time';
 import { buildBackupCsv, buildBackupPayload } from '@/frontend/shared/habitflow/backup';
 import { logger } from '@/frontend/shared/logger';
+import {
+  useGeneratedFileViewer,
+  type GeneratedFileSource,
+} from '@/frontend/ui/viewer/generated-file-viewer';
 
 export interface DashboardBackup {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -13,6 +17,9 @@ export interface DashboardBackup {
   handleImportBackupFile: (file: File) => void;
   confirmImport: () => Promise<void>;
   cancelImport: () => void;
+  /** The generated backup, and the reader that opens it on the export tap. */
+  backupFile: GeneratedFileSource | null;
+  backupViewer: ReactNode;
 }
 
 function saveBlob(content: string, type: string, filename: string): void {
@@ -32,6 +39,8 @@ export function useDashboardBackup(
   refreshData: () => Promise<void>
 ): DashboardBackup {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { open, viewer: backupViewer } = useGeneratedFileViewer();
+  const [backupFile, setBackupFile] = useState<GeneratedFileSource | null>(null);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
   const [showImportConfirm, setShowImportConfirm] = useState(false);
 
@@ -53,11 +62,14 @@ export function useDashboardBackup(
     try {
       const { habits, logs, today } = await collect();
       const payload = buildBackupPayload(habits, logs);
-      saveBlob(
-        JSON.stringify(payload, null, 2),
-        'application/json',
-        `habitflow_backup_${today}.json`
-      );
+      const source: GeneratedFileSource = {
+        id: 'habitflow-backup',
+        fileName: `habitflow_backup_${today}.json`,
+        mimeType: 'application/json',
+        content: JSON.stringify(payload, null, 2),
+      };
+      setBackupFile(source);
+      open(source);
     } catch (e) {
       logger.error('Failed to download backup', { error: String(e) });
       toast.error('فشل تحميل النسخة الاحتياطية');
@@ -124,5 +136,7 @@ export function useDashboardBackup(
     handleImportBackupFile,
     confirmImport,
     cancelImport,
+    backupFile,
+    backupViewer,
   };
 }

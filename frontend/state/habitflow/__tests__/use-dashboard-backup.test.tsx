@@ -1,7 +1,19 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { Habit, HabitLog, HabitRepository } from '@/shared/contracts/habitflow';
+import { fileViewerKind } from '@/shared/contracts/file-viewer';
+import { generatedFileUrl } from '@/frontend/ui/viewer/generated-file-viewer';
 import { useDashboardBackup } from '@/frontend/state/habitflow/use-dashboard-backup';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const habitFixture: Habit = {
   id: 'h-1',
@@ -76,7 +88,8 @@ async function flush(): Promise<void> {
  */
 describe('useDashboardBackup (local day, not the UTC day)', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    // Only the clock is faked: the reader's lazy chunks still load in real time.
+    vi.useFakeTimers({ toFake: ['Date'] });
     // 00:30 in Damascus on 31 October, still 30 October in UTC.
     vi.setSystemTime(new Date('2026-10-30T21:30:00Z'));
     captureDownloads();
@@ -87,7 +100,7 @@ describe('useDashboardBackup (local day, not the UTC day)', () => {
     vi.restoreAllMocks();
   });
 
-  it('includes a log dated with the local day in the JSON backup', async () => {
+  it('builds a JSON backup named for the local day, without writing a device file', async () => {
     const repository = makeRepository([logFixture]);
     const { result } = renderHook(() => useDashboardBackup(repository, vi.fn()));
     await flush();
@@ -97,9 +110,35 @@ describe('useDashboardBackup (local day, not the UTC day)', () => {
     });
 
     expect(repository.getLogs).toHaveBeenCalledWith('2020-01-01', '2026-10-31');
-    const [download] = downloads;
-    expect(download?.filename).toBe('habitflow_backup_2026-10-31.json');
-    expect(JSON.parse((await download!.blob.text()) as string).logs).toEqual([logFixture]);
+    const source = result.current.backupFile!;
+    expect(source.fileName).toBe('habitflow_backup_2026-10-31.json');
+    expect(fileViewerKind(source.mimeType, source.fileName)).toBe('code');
+    const json = JSON.parse(decodeURIComponent(generatedFileUrl(source)!.split(',')[1]!));
+    expect(json.logs).toEqual([logFixture]);
+    expect(downloads).toHaveLength(0);
+  });
+
+  it('opens the produced JSON backup as code in the in-app reader', async () => {
+    function Harness({ repository }: { repository: HabitRepository }) {
+      const { handleDownloadBackup, backupViewer } = useDashboardBackup(repository, vi.fn());
+      return (
+        <>
+          <button type="button" onClick={() => void handleDownloadBackup()}>
+            تصدير
+          </button>
+          {backupViewer}
+        </>
+      );
+    }
+
+    render(<Harness repository={makeRepository([logFixture])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'تصدير' }));
+
+    const viewer = await screen.findByRole('dialog', {
+      name: 'habitflow_backup_2026-10-31.json',
+    });
+    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+    await waitFor(() => expect(viewer.querySelector('pre')).not.toBeNull());
   });
 
   it('includes a log dated with the local day in the CSV, and names it the same day', async () => {

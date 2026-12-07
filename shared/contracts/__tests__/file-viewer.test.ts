@@ -33,6 +33,8 @@ describe('fileViewerKind', () => {
       )
     ).toBe('document');
     expect(fileViewerKind('application/json', 'data.json')).toBe('code');
+    expect(fileViewerKind('text/csv;charset=utf-8', 'spendtrack.csv')).toBe('code');
+    expect(fileViewerKind('application/octet-stream', 'spendtrack.csv')).toBe('code');
     expect(fileViewerKind('application/octet-stream', 'main.ts')).toBe('code');
     expect(fileViewerKind('application/octet-stream', 'archive.zip')).toBe('file');
   });

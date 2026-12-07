@@ -60,6 +60,7 @@ export function useDashboard(seed: DashboardSeed) {
     handleImportBackupFile,
     confirmImport,
     cancelImport,
+    backupViewer,
   } = useDashboardBackup(store, refreshData);
 
   return {
@@ -105,6 +106,7 @@ export function useDashboard(seed: DashboardSeed) {
     showImportConfirm,
     confirmImport,
     cancelImport,
+    backupViewer,
     togglingHabitId,
     skippingHabitId,
     handleDateShift,
