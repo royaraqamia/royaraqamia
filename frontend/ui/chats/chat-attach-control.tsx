@@ -1,7 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useRef } from 'react';
+import { lazy, Suspense, useRef } from 'react';
 import { Mic, Paperclip, X } from 'lucide-react';
 
 import { chatAttachmentIsAudio } from '@/shared/contracts/chat';
@@ -12,9 +11,8 @@ import { CHAT_COMPOSE_ATTACHMENTS_COPY } from './chat-compose-attachments-copy';
  * this control up on other routes, and a draft with no files must not pay for
  * waveforms, the viewer loader or the object-URL lifetime code.
  */
-const StagedAttachmentList = dynamic(
-  () => import('./chat-staged-previews').then((module) => module.StagedAttachmentList),
-  { ssr: false }
+const StagedAttachmentList = lazy(() =>
+  import('./chat-staged-previews').then((module) => ({ default: module.StagedAttachmentList }))
 );
 
 /**
@@ -37,19 +35,21 @@ export function ChatStagedFiles({
   if (files.length === 0) return null;
 
   return (
-    <StagedAttachmentList
-      files={files}
-      onRemoveFile={onRemoveFile}
-      icon={(file) =>
-        chatAttachmentIsAudio(file.type) ? (
-          <Mic size={11} className="shrink-0" aria-hidden />
-        ) : (
-          <Paperclip size={11} className="shrink-0" aria-hidden />
-        )
-      }
-      removeIcon={<X size={11} />}
-      removeLabel={(name) => CHAT_COMPOSE_ATTACHMENTS_COPY.removeFile.replace('{name}', name)}
-    />
+    <Suspense fallback={null}>
+      <StagedAttachmentList
+        files={files}
+        onRemoveFile={onRemoveFile}
+        icon={(file) =>
+          chatAttachmentIsAudio(file.type) ? (
+            <Mic size={11} className="shrink-0" aria-hidden />
+          ) : (
+            <Paperclip size={11} className="shrink-0" aria-hidden />
+          )
+        }
+        removeIcon={<X size={11} />}
+        removeLabel={(name) => CHAT_COMPOSE_ATTACHMENTS_COPY.removeFile.replace('{name}', name)}
+      />
+    </Suspense>
   );
 }
 
