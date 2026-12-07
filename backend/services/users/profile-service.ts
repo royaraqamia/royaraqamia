@@ -64,6 +64,15 @@ export class ProfileService {
     await this.deps.profiles.updateProfile(userId, { last_seen_at: new Date().toISOString() });
   }
 
+  /** Set the caller's own wording for their presence line (ADR 0249). */
+  async updateGender(
+    userId: string,
+    gender: 'masculine' | 'feminine' | null
+  ): Promise<{ gender: 'masculine' | 'feminine' | null }> {
+    await this.deps.profiles.updateProfile(userId, { gender });
+    return { gender };
+  }
+
   /** Set the caller's public bio; an empty string clears it. */
   async updateBio(userId: string, bio: string): Promise<{ bio: string | null }> {
     const value = bio.trim() || null;

@@ -24,6 +24,7 @@ export async function getMe(): Promise<HttpResult> {
   let avatarUrl: string | null = null;
   let username: string | null = null;
   let bio: string | null = null;
+  let gender: 'masculine' | 'feminine' | null = null;
   let dateCalendar: DateCalendar = DEFAULT_DATE_CALENDAR;
   if (user) {
     try {
@@ -32,11 +33,13 @@ export async function getMe(): Promise<HttpResult> {
       avatarUrl = profile?.avatar_url?.trim() ? profile.avatar_url : null;
       username = profile?.username?.trim() ? profile.username : null;
       bio = profile?.bio?.trim() ? profile.bio : null;
+      gender = profile?.gender ?? null;
     } catch {
       name = null;
       avatarUrl = null;
       username = null;
       bio = null;
+      gender = null;
     }
     dateCalendar = await createDateCalendarService().read(user.id);
   }
@@ -52,6 +55,7 @@ export async function getMe(): Promise<HttpResult> {
       avatarUrl,
       username,
       bio,
+      gender,
       // The same field the app reads to choose its calendar; guests get the
       // shipped default because they have no account to store one on.
       dateCalendar,

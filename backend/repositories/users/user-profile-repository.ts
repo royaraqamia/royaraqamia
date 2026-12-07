@@ -16,6 +16,7 @@ export interface UserProfile {
   avatar_url: string | null;
   bio: string | null;
   is_admin: boolean;
+  gender: 'masculine' | 'feminine' | null;
 }
 
 export interface UserProfileRepository {
@@ -31,6 +32,7 @@ export interface UserProfileRepository {
       avatar_url?: string | null;
       bio?: string | null;
       last_seen_at?: string | null;
+      gender?: 'masculine' | 'feminine' | null;
     }
   ): Promise<void>;
 }
@@ -81,7 +83,7 @@ export function createUserProfileRepository(
     async getById(id) {
       const { data } = await supabase
         .from('users')
-        .select('id, email, name, username, avatar_url, bio, is_admin')
+        .select('id, email, name, username, avatar_url, bio, is_admin, gender')
         .eq('id', id)
         .maybeSingle();
       return data ?? null;
@@ -94,12 +96,14 @@ export function createUserProfileRepository(
         avatar_url?: string | null;
         bio?: string | null;
         last_seen_at?: string | null;
+        gender?: 'masculine' | 'feminine' | null;
       } = {};
       if (input.name !== undefined) updates.name = input.name;
       if (input.username !== undefined) updates.username = input.username;
       if (input.avatar_url !== undefined) updates.avatar_url = input.avatar_url;
       if (input.bio !== undefined) updates.bio = input.bio;
       if (input.last_seen_at !== undefined) updates.last_seen_at = input.last_seen_at;
+      if (input.gender !== undefined) updates.gender = input.gender;
 
       const { error } = await supabase.from('users').update(updates).eq('id', id);
       if (error) throw error;

@@ -57,6 +57,8 @@ export const CHAT_THREAD_COPY = {
   typingNow: 'يكتب الآن...',
   recordingNow: 'يُسجِّل رسالة صوتيَّة...',
   onlineNow: 'متصل الآن',
+  onlineNowMasculine: 'متَّصل الآن',
+  onlineNowFeminine: 'متَّصلة الآن',
   assistantOnline: 'متَّصلة الآن',
   assistantOnlineMasculine: 'متَّصل الآن',
   lastSeenToday: 'آخر ظهور اليوم الساعة {time}',

@@ -440,17 +440,19 @@ describe('ChatThreadView presence', () => {
     presence.peer = 'typing';
     render(<ChatThreadView conversationId="c-1" />);
 
-    expect(screen.getByText('يكتب الآن')).toBeInTheDocument();
+    // One line in the header and one in the log, both above the composer.
+    expect(screen.getAllByText('يكتب الآن')).toHaveLength(2);
     expect(screen.queryByText('@sara')).toBeNull();
   });
 
   it('names a recording, and gives the handle back when it ends', () => {
     presence.peer = 'recording';
     const view = render(<ChatThreadView conversationId="c-1" />);
-    expect(screen.getByText('يُسجِّل رسالة صوتيَّة')).toBeInTheDocument();
+    expect(screen.getAllByText('يُسجِّل رسالة صوتيَّة')).toHaveLength(2);
 
     presence.peer = null;
     view.rerender(<ChatThreadView conversationId="c-1" />);
+    expect(screen.queryAllByText('يُسجِّل رسالة صوتيَّة')).toHaveLength(0);
     expect(screen.getByText('@sara')).toBeInTheDocument();
   });
 });

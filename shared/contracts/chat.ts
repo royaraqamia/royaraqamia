@@ -7,6 +7,7 @@ import { VisualSpecSchema, type VisualSpec } from '@/shared/contracts/visual';
 import { ChatMediaSchema, type ChatMedia } from '@/shared/contracts/chat-media';
 import { ScreenContextInputSchema } from '@/shared/contracts/screen-context-schema';
 import type { CodingTaskMeter } from '@/shared/contracts/coding-agent';
+import type { MemberGender } from '@/shared/contracts/users';
 import { toLatinDigits } from '@/shared/contracts/text';
 
 // Re-exported so `scripts/generate-contracts.mjs` loads them from this module:
@@ -282,6 +283,8 @@ export interface ChatPeer {
   verified: boolean;
   /** Last time this member was foregrounded (ADR 0212); null until first seen. */
   lastSeenAt?: string | null;
+  /** The member's own wording choice; null until they set one. */
+  gender?: MemberGender | null;
 }
 
 export interface ChatParticipant {

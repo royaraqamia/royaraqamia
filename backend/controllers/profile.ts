@@ -10,6 +10,7 @@ import { AvatarValidationError } from '@/backend/services/users/avatar-file';
 import { UsernameTakenError } from '@/backend/services/users/profile-service';
 import {
   UpdateBioSchema,
+  UpdateGenderSchema,
   UpdateNameSchema,
   UpdateUsernameSchema,
   UsernameSchema,
@@ -154,6 +155,39 @@ export async function updateBio(
       );
     },
     { mapError: messageError(500, 'تعذَّر تحديث النبذة') }
+  );
+}
+
+/** Choose the caller's own gendered presence wording (ADR 0249). */
+export async function updateGender(
+  body: Record<string, unknown>,
+  headers: Headers
+): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      if (!isSameOrigin(headers)) {
+        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+      }
+
+      const parsed = UpdateGenderSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonResult(400, {
+          success: false,
+          error: parsed.error.issues[0]?.message ?? 'اختيار غير صالح',
+        });
+      }
+
+      const { gender } = await createProfileService(supabase).updateGender(
+        userId,
+        parsed.data.gender
+      );
+      return jsonResult(
+        200,
+        { success: true, gender },
+        { tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.memberByUsername] }
+      );
+    },
+    { mapError: messageError(500, 'تعذَّر تحديث صيغة الخطاب') }
   );
 }
 

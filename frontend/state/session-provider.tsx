@@ -49,6 +49,8 @@ interface SessionContextType {
   profileUsername: string | null;
   /** Public-profile bio from the user's profile row, or null when unavailable. */
   profileBio: string | null;
+  /** The member's own presence wording, or null until they choose one. */
+  profileGender: 'masculine' | 'feminine' | null;
   /** The calendar every surface reads; the shipped default for a guest. */
   dateCalendar: DateCalendar;
   /** Persist the choice, then publish it to every formatter on this client. */
@@ -78,6 +80,7 @@ const SessionContext = createContext<SessionContextType>({
   profileAvatarUrl: null,
   profileUsername: null,
   profileBio: null,
+  profileGender: null,
   dateCalendar: 'hijri',
   chooseDateCalendar: async () => {},
   assistantName: ASSISTANT_DEFAULT_NAME,
@@ -337,6 +340,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       profileAvatarUrl: state.profileAvatarUrl,
       profileUsername: state.profileUsername,
       profileBio: state.profileBio,
+      profileGender: state.profileGender,
       dateCalendar: state.dateCalendar,
       chooseDateCalendar,
       assistantName: state.assistantName ?? ASSISTANT_DEFAULT_NAME,

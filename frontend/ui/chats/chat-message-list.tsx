@@ -82,6 +82,11 @@ export interface ChatMessageListProps {
   onGrant?: (toolId: string) => Promise<string | null>;
   /** The turn in flight: its phase, its streaming text and its pending question. */
   assistant: ChatAssistantState;
+  /**
+   * A direct thread's live peer state, drawn in the log above the composer. The
+   * assistant's own turn already has its line here, so only a peer passes this.
+   */
+  peerPresence?: string | null;
   /** The lines the device still owes the server, keyed by client id (#1033). */
   pending: Record<string, ChatMessageState>;
   hasOlder: boolean;
@@ -123,6 +128,7 @@ export function ChatMessageList({
   grantedTools,
   onGrant,
   assistant,
+  peerPresence,
   pending,
   hasOlder,
   onLoadOlder,
@@ -185,7 +191,7 @@ export function ChatMessageList({
     firstIdRef.current = firstId;
     heightRef.current = element.scrollHeight;
     idsRef.current = new Set(messages.map((message) => message.id));
-  }, [firstId, messages, assistant.streamingText, pendingId]);
+  }, [firstId, messages, assistant.streamingText, pendingId, peerPresence]);
 
   const actionByMessage = useMemo(() => {
     const byMessage = new Map<string, ChatAgentAction>();
@@ -299,6 +305,19 @@ export function ChatMessageList({
           <div className="flex w-full justify-start">
             <PresenceIndicator
               label={assistantPhaseText(assistant.phase) ?? ASSISTANT_PANEL_COPY.thinking}
+              className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm"
+              live={false}
+            />
+          </div>
+        )}
+
+        {/* A peer's own line, in the same bubble as the assistant's: the header
+            keeps its copy, and the log gets the live sentence where the reader is
+            already looking. It is not a second live region (ADR-0173). */}
+        {peerPresence && !assistant.isStreaming && (
+          <div className="flex w-full justify-start">
+            <PresenceIndicator
+              label={peerPresence}
               className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm"
               live={false}
             />

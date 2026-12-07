@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 
 import { isOnline } from '@/frontend/shared/presence';
-import { LAST_SEEN_LABELS } from '@/frontend/ui/chats/last-seen-labels';
+import { LAST_SEEN_LABELS, onlineNowFor } from '@/frontend/ui/chats/last-seen-labels';
+import type { MemberGender } from '@/shared/contracts/users';
 import { MemberAvatar, type MemberAvatarProps } from './member-avatar';
 
 /**
@@ -13,8 +14,9 @@ import { MemberAvatar, type MemberAvatarProps } from './member-avatar';
  */
 export function PresenceAvatar({
   lastSeenAt,
+  gender,
   ...avatar
-}: MemberAvatarProps & { lastSeenAt?: string | null }) {
+}: MemberAvatarProps & { lastSeenAt?: string | null; gender?: MemberGender | null }) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export function PresenceAvatar({
     <MemberAvatar
       {...avatar}
       online={isOnline(lastSeenAt, now)}
-      onlineLabel={LAST_SEEN_LABELS.onlineNow}
+      onlineLabel={onlineNowFor(LAST_SEEN_LABELS, gender)}
     />
   );
 }

@@ -59,6 +59,8 @@ object ChatThreadCopy {
     const val TYPING_NOW = "يكتب الآن..."
     const val RECORDING_NOW = "يُسجِّل رسالة صوتيَّة..."
     const val ONLINE_NOW = "متصل الآن"
+    const val ONLINE_NOW_MASCULINE = "متَّصل الآن"
+    const val ONLINE_NOW_FEMININE = "متَّصلة الآن"
     const val ASSISTANT_ONLINE = "متَّصلة الآن"
     const val ASSISTANT_ONLINE_MASCULINE = "متَّصل الآن"
     const val LAST_SEEN_TODAY = "آخر ظهور اليوم الساعة {time}"

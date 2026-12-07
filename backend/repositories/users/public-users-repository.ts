@@ -11,13 +11,13 @@ const PUBLIC_USER_COLUMNS = 'id, username, name, avatar_url, bio, verified, crea
  * Chat headers draw the last-seen line under the name (ADR 0212). Only the roster
  * read takes the column, so a directory listing never pays for or exposes it.
  */
-const CHAT_PEER_COLUMNS = `${PUBLIC_USER_COLUMNS}, last_seen_at`;
+const CHAT_PEER_COLUMNS = `${PUBLIC_USER_COLUMNS}, last_seen_at, gender`;
 
 /**
  * The single-row profile read also carries the flag the route has to judge and
  * the last-seen stamp its dot and line draw (ADR 0212).
  */
-const MEMBER_PROFILE_COLUMNS = `${PUBLIC_USER_COLUMNS}, is_hidden, last_seen_at`;
+const MEMBER_PROFILE_COLUMNS = `${PUBLIC_USER_COLUMNS}, is_hidden, last_seen_at, gender`;
 
 /**
  * Read access to the public member directory.

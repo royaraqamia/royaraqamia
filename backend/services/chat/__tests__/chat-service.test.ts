@@ -776,6 +776,7 @@ describe('ChatService.listBlocked', () => {
         avatarUrl: null,
         verified: true,
         lastSeenAt: null,
+        gender: null,
       },
     ]);
   });
@@ -795,6 +796,7 @@ describe('ChatService.preview', () => {
         avatarUrl: null,
         verified: true,
         lastSeenAt: null,
+        gender: null,
       },
       conversationId: 'c-1',
     });
@@ -812,6 +814,7 @@ describe('ChatService.preview', () => {
         avatarUrl: null,
         verified: true,
         lastSeenAt: null,
+        gender: null,
       },
       conversationId: null,
     });
@@ -848,6 +851,7 @@ describe('ChatService.preview', () => {
         avatarUrl: null,
         verified: true,
         lastSeenAt: null,
+        gender: null,
       },
       conversationId: 'c-declined',
     });
@@ -884,6 +888,7 @@ describe('ChatService.preview', () => {
         avatarUrl: null,
         verified: true,
         lastSeenAt: null,
+        gender: null,
       },
       conversationId: null,
     });

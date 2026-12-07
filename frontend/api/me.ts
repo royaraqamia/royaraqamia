@@ -1,5 +1,5 @@
 import { request } from '@/frontend/transport/http';
-import type { MeResponse } from '@/shared/contracts/users';
+import type { MeResponse, MemberGender, UpdateGenderResponse } from '@/shared/contracts/users';
 
 export type Me = MeResponse;
 
@@ -33,6 +33,13 @@ export async function updateBio(
   return request<{ success: boolean; bio?: string | null; error?: string }>('/api/me/bio', {
     method: 'PATCH',
     body: JSON.stringify({ bio }),
+  });
+}
+
+export async function updateGender(gender: MemberGender | null): Promise<UpdateGenderResponse> {
+  return request<UpdateGenderResponse>('/api/me/gender', {
+    method: 'PATCH',
+    body: JSON.stringify({ gender }),
   });
 }
 
