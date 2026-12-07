@@ -4,7 +4,7 @@ import { useEffect, useReducer, useRef } from 'react';
 import { Download, Maximize2, Pause, Play } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
-import { chatAudioPlayer, type ChatAudioPlayer } from '@/frontend/shared/chat-audio/player';
+import type { ChatAudioPlayer } from '@/frontend/shared/chat-audio/player';
 import { cn } from '@/frontend/shared/cn';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
@@ -70,6 +70,7 @@ export function VoiceNotePlayer({
    */
   async function nativeHandle(): Promise<ChatAudioPlayer | null> {
     if (native.current) return native.current;
+    const { chatAudioPlayer } = await import('@/frontend/shared/chat-audio/player');
     const controller = await chatAudioPlayer();
     if (!controller) return null;
     native.current = controller;

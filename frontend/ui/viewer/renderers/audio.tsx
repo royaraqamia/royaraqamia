@@ -4,11 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
-import {
-  chatAudioPlayer,
-  type ChatAudioPlayer,
-  type ChatAudioState,
-} from '@/frontend/shared/chat-audio/player';
+import type { ChatAudioPlayer, ChatAudioState } from '@/frontend/shared/chat-audio/player';
 import { FILE_VIEWER_COPY } from '../file-viewer-copy';
 
 const SPEEDS = [1, 1.5, 2] as const;
@@ -58,8 +54,10 @@ export function ViewerAudio({
     let unsubscribe: (() => void) | null = null;
     let loaded: ChatAudioPlayer | null = null;
 
-    void chatAudioPlayer()
-      .then(async (player) => {
+    void (async () => {
+      try {
+        const { chatAudioPlayer } = await import('@/frontend/shared/chat-audio/player');
+        const player = await chatAudioPlayer();
         if (!live || !player) return;
         loaded = player;
         native.current = player;
@@ -75,11 +73,11 @@ export function ViewerAudio({
         const signed = await getChatAttachmentUrl(conversationId, id);
         if (signed && live) await player.load([{ id, url: signed.url, title: name }], refreshUrl);
         show();
-      })
-      .catch(() => {
+      } catch {
         // The viewer's own unreadable face stays; a failed native load simply
         // leaves the browser transport below in charge.
-      });
+      }
+    })();
 
     return () => {
       live = false;
