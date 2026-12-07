@@ -191,8 +191,8 @@ describe('toPushUrl', () => {
     );
   });
 
-  it('opens the follower profile and falls back to the alerts tab', () => {
+  it('opens the follower profile and falls back to the alerts page', () => {
     expect(toPushUrl('new_follower', { username: 'rim' })).toBe('/u/rim');
-    expect(toPushUrl('new_follower', {})).toBe('/notifications?tab=alerts');
+    expect(toPushUrl('new_follower', {})).toBe('/notifications');
   });
 });

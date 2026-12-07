@@ -137,6 +137,7 @@ class ShellFrameVisualTest {
                   "height": ${height(ChromeTags.TAB_BAR)}
                 },
                 ${tab("tab-home", ShellTab.Home)},
+                ${tab("tab-chats", ShellTab.Chats)},
                 ${tab("tab-community", ShellTab.Community)},
                 ${tab("tab-account", ShellTab.Account)}
               }

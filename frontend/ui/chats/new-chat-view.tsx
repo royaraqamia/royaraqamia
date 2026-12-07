@@ -153,10 +153,7 @@ export function NewChatView() {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card/60 px-4 py-14 text-center shadow-xs">
         <p className="text-sm font-bold text-foreground">{error ?? 'العضو غير موجود'}</p>
-        <Link
-          href="/notifications?tab=chats"
-          className="mt-3 text-xs font-bold text-primary hover:underline"
-        >
+        <Link href="/chats" className="mt-3 text-xs font-bold text-primary hover:underline">
           العودة إلى المحادثات
         </Link>
       </div>
@@ -186,7 +183,7 @@ function NewChatFrame({
   onRequest: () => void;
   isRequesting: boolean;
 }) {
-  const goBack = useBackAction('/notifications?tab=chats');
+  const goBack = useBackAction('/chats');
   const name = peer.name ?? peer.username;
   const profileHref = peer.verified ? `/u/${encodeURIComponent(peer.username)}` : null;
 

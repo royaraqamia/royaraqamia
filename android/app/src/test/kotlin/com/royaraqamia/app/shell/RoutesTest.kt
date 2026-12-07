@@ -27,11 +27,13 @@ class RoutesTest {
     @Test
     fun `exactly three routes are tab destinations`() {
         assertTrue(Routes.isTabDestination("/"))
+        assertTrue(Routes.isTabDestination("/chats"))
         assertTrue(Routes.isTabDestination("/community"))
         assertTrue(Routes.isTabDestination("/account"))
         assertTrue(Routes.isTabDestination("/community/"))
         assertTrue(Routes.isTabDestination("/account?tab=posts"))
 
+        assertFalse(Routes.isTabDestination("/chats/c-1"))
         assertFalse(Routes.isTabDestination("/community/post"))
         assertFalse(Routes.isTabDestination("/account/plan"))
         assertFalse(Routes.isTabDestination("/rates"))
@@ -40,11 +42,12 @@ class RoutesTest {
 
     @Test
     fun `the app chrome is the page's isPrimaryRoute`() {
-        // The three destinations, the nine app roots, the reader's mode and the
+        // The destinations, the nine app roots, the reader's mode and the
         // printed certificate's standalone route (ADR-0149, ADR-0152).
         for (path in
             listOf(
                 "/",
+                "/chats",
                 "/community",
                 "/account",
                 "/news",
@@ -64,6 +67,8 @@ class RoutesTest {
 
         for (path in
             listOf(
+                "/chats/c-1",
+                "/chats/new",
                 "/community/post",
                 "/account/plan",
                 "/account/faq",

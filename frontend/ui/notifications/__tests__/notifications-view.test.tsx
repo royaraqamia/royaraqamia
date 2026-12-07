@@ -6,28 +6,21 @@ import { NotificationsView } from '../notifications-view';
 const { state, mocks } = vi.hoisted(() => {
   return {
     state: {
-      search: '',
       user: { id: 'user-1' } as { id: string } | null,
       notifications: [] as NotificationWithMeta[],
       unreadCount: 0,
       isLoading: false,
+      failed: false,
     },
     mocks: {
-      replace: vi.fn(),
       markAsRead: vi.fn(),
       markAllAsRead: vi.fn(),
       deleteNotification: vi.fn(),
-      chatThreads: vi.fn(),
-      chatUnreadCount: vi.fn(),
+      refresh: vi.fn(),
+      useChatThreads: vi.fn(),
     },
   };
 });
-
-vi.mock('next/navigation', () => ({
-  usePathname: () => '/notifications',
-  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(state.search),
-}));
 
 vi.mock('@/frontend/state/session-provider', () => ({
   useSession: () => ({ user: state.user }),
@@ -38,48 +31,21 @@ vi.mock('@/frontend/state/NotificationContext', () => ({
     notifications: state.notifications,
     unreadCount: state.unreadCount,
     isLoading: state.isLoading,
+    failed: state.failed,
     markAsRead: mocks.markAsRead,
     markAllAsRead: mocks.markAllAsRead,
     deleteNotification: mocks.deleteNotification,
+    refresh: mocks.refresh,
   }),
-}));
-
-vi.mock('@/frontend/ui/shared/push-notification-toggle', () => ({
-  PushNotificationToggle: () => <button type="button">push-toggle</button>,
 }));
 
 /**
- * The Chats tab's list is its own read (ADR-0113); this file is about the tab
- * frame, so the panel is stubbed as a settled, empty list. The spy is the point:
- * an alerts-only visit must not call it at all (#1803).
+ * The Chats list left this page (ADR-0244). The spy is the point: opening the
+ * bell must never read the conversation list.
  */
 vi.mock('@/frontend/state/chats/use-chat-threads', () => ({
-  useChatThreads: mocks.chatThreads.mockReturnValue({
-    threads: [],
-    unreadCount: 0,
-    isLoading: false,
-    painted: true,
-    error: null,
-    nextCursor: null,
-    loadMore: vi.fn(),
-    refresh: vi.fn(),
-    respond: vi.fn(),
-    start: vi.fn(),
-  }),
+  useChatThreads: mocks.useChatThreads,
 }));
-
-vi.mock('@/frontend/state/chats/use-chat-unread-count', () => ({
-  useChatUnreadCount: mocks.chatUnreadCount,
-}));
-
-/** The Chats panel is a chunk on the page; resolve it so the tab cases stay sync. */
-vi.mock('next/dynamic', async () => {
-  const { ChatsPanel } = await import('@/frontend/ui/chats/chats-panel');
-  return {
-    default: (loader: () => Promise<unknown>) =>
-      String(loader).includes('chats-panel') ? ChatsPanel : () => null,
-  };
-});
 
 function notification(
   id: string,
@@ -101,128 +67,49 @@ function notification(
   };
 }
 
-function tab(name: RegExp) {
-  return screen.getByRole('tab', { name });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.chatUnreadCount.mockReturnValue(0);
-  state.search = '';
   state.user = { id: 'user-1' };
   state.notifications = [];
   state.unreadCount = 0;
   state.isLoading = false;
+  state.failed = false;
 });
 
-describe('NotificationsView tabs', () => {
-  it('opens on Alerts when the feed has an unread row', () => {
-    state.notifications = [notification('n1', 'system_announcement')];
-    state.unreadCount = 1;
-
-    render(<NotificationsView />);
-
-    expect(tab(/التَّنبيهات/)).toHaveAttribute('aria-selected', 'true');
-    expect(tab(/المحادثات/)).toHaveAttribute('aria-selected', 'false');
-  });
-
-  it('opens on Chats when nothing is unread', () => {
-    state.notifications = [
-      notification('n1', 'system_announcement', {
-        is_read: true,
-        read_at: '2026-10-01T00:00:00.000Z',
-      }),
-    ];
-
-    render(<NotificationsView />);
-
-    expect(tab(/المحادثات/)).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('لا توجد محادثات بعد')).toBeInTheDocument();
-  });
-
-  it('lets an explicit ?tab= win over the unread default', () => {
-    state.search = 'tab=chats';
-    state.notifications = [notification('n1', 'system_announcement')];
-    state.unreadCount = 1;
-
-    render(<NotificationsView />);
-
-    expect(tab(/المحادثات/)).toHaveAttribute('aria-selected', 'true');
-  });
-
-  it('names the resolved tab in the address, so a bare /notifications is never left', () => {
-    state.notifications = [notification('n1', 'system_announcement')];
-    state.unreadCount = 1;
-
-    render(<NotificationsView />);
-
-    expect(mocks.replace).toHaveBeenCalledWith('/notifications?tab=alerts', { scroll: false });
-  });
-
-  it('never opens the chat list when the alerts tab is on screen', () => {
-    state.search = 'tab=alerts';
+describe('NotificationsView is one feed', () => {
+  it('draws no tab list: conversations are the Chats destination now', () => {
     state.notifications = [notification('n1', 'system_announcement')];
 
     render(<NotificationsView />);
 
-    expect(mocks.chatThreads).not.toHaveBeenCalled();
-    expect(screen.queryByText('لا توجد محادثات بعد')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.getByText('n1')).toBeInTheDocument();
   });
 
-  it('reads the chat badge from the aggregate, not from the list it has not opened', () => {
-    state.search = 'tab=chats';
-    mocks.chatUnreadCount.mockReturnValue(3);
-
-    render(<NotificationsView />);
-
-    expect(tab(/المحادثات/)).toHaveTextContent('3');
-    expect(mocks.chatThreads).toHaveBeenCalled();
-  });
-
-  it('opens on Alerts when a waiting alert outranks an unread conversation', () => {
+  it('never opens the chat list', () => {
     state.notifications = [notification('n1', 'system_announcement')];
 
     render(<NotificationsView />);
 
-    expect(tab(/التَّنبيهات/)).toHaveAttribute('aria-selected', 'true');
+    expect(mocks.useChatThreads).not.toHaveBeenCalled();
   });
 
-  it('leaves an address that already names a tab alone', () => {
-    state.search = 'tab=chats';
-    state.notifications = [notification('n1', 'system_announcement')];
-
-    render(<NotificationsView />);
-
-    expect(mocks.replace).not.toHaveBeenCalled();
-  });
-
-  it('replaces the URL rather than adding a history entry when a tab is picked', () => {
-    state.notifications = [notification('n1', 'system_announcement')];
-
-    render(<NotificationsView />);
-    fireEvent.click(tab(/المحادثات/));
-
-    expect(tab(/المحادثات/)).toHaveAttribute('aria-selected', 'true');
-    expect(mocks.replace).toHaveBeenCalledWith('/notifications?tab=chats', { scroll: false });
-  });
-
-  it('shows an unread count on the tab that owns it, and none on an empty one', () => {
-    state.notifications = [notification('n1', 'system_announcement')];
-    state.unreadCount = 3;
-
-    render(<NotificationsView />);
-
-    expect(tab(/التَّنبيهات/)).toHaveTextContent('3');
-    expect(tab(/المحادثات/)).not.toHaveTextContent('0');
-  });
-
-  it('paints no tab selection until the feed has answered', () => {
+  it('paints the loading face while the feed answers', () => {
     state.isLoading = true;
 
     render(<NotificationsView />);
 
-    expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.getByLabelText('جاري التَّحميل...')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('offers a retry when the feed failed', () => {
+    state.failed = true;
+
+    render(<NotificationsView />);
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+
+    expect(mocks.refresh).toHaveBeenCalled();
   });
 });
 
@@ -270,7 +157,6 @@ describe('NotificationsView rows', () => {
   });
 
   it('leaves an already-read row alone when it is opened', () => {
-    state.search = 'tab=alerts';
     state.notifications = [
       notification('n1', 'certificate_issued', {
         is_read: true,
@@ -343,13 +229,5 @@ describe('NotificationsView guests', () => {
       'href',
       `/auth/login?redirect=${encodeURIComponent('/notifications')}`
     );
-  });
-
-  it('keeps the push toggle out of a guest session', () => {
-    state.user = null;
-
-    render(<NotificationsView />);
-
-    expect(screen.queryByRole('button', { name: 'push-toggle' })).not.toBeInTheDocument();
   });
 });

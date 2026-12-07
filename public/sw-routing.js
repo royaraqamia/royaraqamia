@@ -249,7 +249,7 @@
    * A prefix for `/chats/` covers the thread and the composer's new-conversation
    * screen; `/api/chats` is a different path and keeps its own rules.
    */
-  const RUNTIME_SHELL_EXACT = ['/notifications'];
+  const RUNTIME_SHELL_EXACT = ['/notifications', '/chats'];
   const RUNTIME_SHELL_PREFIXES = ['/chats/'];
 
   function isRuntimeShell(url) {

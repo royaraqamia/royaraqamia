@@ -39,6 +39,16 @@ export interface ChatThreadRow {
   myLastReadAt: string | null;
 }
 
+/**
+ * The badge's two numbers, in one read (#1803, ADR-0244): every unread message,
+ * and how many conversations hold at least one. The bar's Chats slot draws the
+ * second; the per-thread rows keep the first.
+ */
+export interface ChatUnreadTotals {
+  messages: number;
+  conversations: number;
+}
+
 export interface ChatConversationRecord {
   id: string;
   kind: string;
@@ -180,7 +190,7 @@ export interface ChatRepository {
    */
   listArchivedThreads(limit?: number): Promise<ChatThreadRow[]>;
   /** The badge's one aggregate, without the list's per-row projection (#1803). */
-  chatUnreadCount(): Promise<number>;
+  chatUnreadTotals(): Promise<ChatUnreadTotals>;
   /**
    * Puts a thread away or restores it (#2011). Archive is a column, never a
    * delete, so the messages, attachments and actions stay; `false` means the

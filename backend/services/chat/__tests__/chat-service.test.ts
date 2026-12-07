@@ -30,7 +30,7 @@ function makeRepository(
   const repository: ChatRepository = {
     listThreads: vi.fn(async () => []),
     listArchivedThreads: vi.fn(async () => []),
-    chatUnreadCount: vi.fn(async () => 0),
+    chatUnreadTotals: vi.fn(async () => ({ messages: 0, conversations: 0 })),
     setThreadArchived: vi.fn(async () => true),
     findConversation: vi.fn(async () => null),
     findParticipants: vi.fn(async () => []),
@@ -1749,7 +1749,7 @@ describe('ChatService.listThreads pages', () => {
       before: null,
       beforeId: null,
     });
-    expect(repository.chatUnreadCount).not.toHaveBeenCalled();
+    expect(repository.chatUnreadTotals).not.toHaveBeenCalled();
   });
 
   it('has no next cursor when the page is the last one', async () => {
@@ -1778,10 +1778,13 @@ describe('ChatService.listThreads pages', () => {
 
   it('answers the badge with the aggregate instead of the list', async () => {
     const { repository, service } = makeRepository({
-      chatUnreadCount: vi.fn(async () => 7),
+      chatUnreadTotals: vi.fn(async () => ({ messages: 9, conversations: 3 })),
     });
 
-    await expect(service.chatUnreadCount()).resolves.toBe(7);
+    await expect(service.chatUnreadTotals()).resolves.toEqual({
+      messages: 9,
+      conversations: 3,
+    });
     expect(repository.listThreads).not.toHaveBeenCalled();
   });
 });

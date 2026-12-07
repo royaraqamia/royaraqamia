@@ -16,12 +16,15 @@ import { HOME_SERVICE_ROUTES } from '@/shared/contracts/home-services-catalog';
  */
 
 /**
- * The three bottom-tab destinations and the member's own following feed.
- * The feed is a mode of the Community tab, not a fourth destination: it wears
- * the same app chrome and lights the same tab (issue #2045, ADR-0149).
+ * The bottom-tab destinations and the member's own following feed. `/chats` is
+ * the conversation list, a destination of its own since it left the notification
+ * centre (ADR-0244). The feed is a mode of the Community tab, not a fifth
+ * destination: it wears the same app chrome and lights the same tab (issue
+ * #2045, ADR-0149).
  */
 export const PRIMARY_ROUTES: readonly string[] = [
   '/',
+  '/chats',
   '/community',
   '/community/following',
   '/account',
@@ -74,7 +77,6 @@ export const LAYOUT_ONLY_PATHS: readonly (readonly string[])[] = [
   ['admin', 'mcp'],
   ['admin', 'training'],
   ['auth'],
-  ['chats'],
   ['consultation'],
   ['linksnap'],
   ['linksnap', 'unlock'],

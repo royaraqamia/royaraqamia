@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { getChatUnreadCount } from '@/frontend/api/chats';
+import { getChatUnreadTotals } from '@/frontend/api/chats';
 import { subscribeToPostgresChanges } from '@/frontend/transport/supabase/realtime';
 
 /**
  * The Chats tab badge: one aggregate read, independent of the list (#1803).
  *
- * The bell's destination used to open the whole conversation list just to sum
- * its rows. This hook reads the sum on its own, and refreshes it only when a
- * message or the member's own roster row actually changes — never on a timer.
- * A failed read keeps the last number rather than claiming zero unread.
+ * It draws conversations with unread, not messages (ADR-0244) — the number a
+ * member acts on, the same count WhatsApp shows, while the list's rows keep
+ * their own per-thread message counts. It refreshes only when a message or the
+ * member's own roster row actually changes, never on a timer. A failed read
+ * keeps the last number rather than claiming zero unread.
  */
-export function useChatUnreadCount(enabled: boolean, userId: string | null): number {
+export function useChatUnreadConversations(enabled: boolean, userId: string | null): number {
   const [count, setCount] = useState(0);
 
   const refresh = useCallback(async () => {
@@ -22,7 +23,8 @@ export function useChatUnreadCount(enabled: boolean, userId: string | null): num
       return;
     }
     try {
-      setCount(await getChatUnreadCount());
+      const totals = await getChatUnreadTotals();
+      setCount(totals.conversations);
     } catch {
       // The last answer stays: a network blip is not "nothing is unread".
     }

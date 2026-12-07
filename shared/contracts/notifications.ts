@@ -61,12 +61,12 @@ export const NOTIFICATION_DESTINATIONS: Record<NotificationType, NotificationDes
   chat_request: {
     path: '/chats/{conversationId}',
     metadataKey: 'conversationId',
-    fallbackPath: '/notifications?tab=chats',
+    fallbackPath: '/chats',
   },
   new_follower: {
     path: '/u/{username}',
     metadataKey: 'username',
-    fallbackPath: '/notifications?tab=alerts',
+    fallbackPath: '/notifications',
   },
   post_published: {
     path: '/community/{slug}',

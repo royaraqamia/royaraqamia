@@ -44,6 +44,12 @@
           "properties": ["width", "height", "radius", "fontSize", "fontWeight"]
         },
         {
+          "name": "tab-chats",
+          "web": { "selector": "[data-visual='chrome-tab-chats']" },
+          "app": { "tag": "shell-tab-chats" },
+          "properties": ["width", "height", "radius", "fontSize", "fontWeight"]
+        },
+        {
           "name": "tab-community",
           "web": { "selector": "[data-visual='chrome-tab-community']" },
           "app": { "tag": "shell-tab-community" },

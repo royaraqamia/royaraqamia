@@ -24,6 +24,15 @@ class ShellTabTest {
     }
 
     @Test
+    fun `chats is active on the list and not on a thread`() {
+        assertTrue(ShellTab.Chats.isActive("/chats"))
+        assertTrue(ShellTab.Chats.isActive("/chats/"))
+        assertFalse(ShellTab.Chats.isActive("/chats/c-1"))
+        assertFalse(ShellTab.Chats.isActive("/chats/new"))
+        assertFalse(ShellTab.Chats.isActive("/"))
+    }
+
+    @Test
     fun `community keeps its tab on its own sub-routes`() {
         assertTrue(ShellTab.Community.isActive("/community"))
         assertTrue(ShellTab.Community.isActive("/community/"))
@@ -44,6 +53,7 @@ class ShellTabTest {
     @Test
     fun `a route belongs to at most one tab`() {
         assertEquals(ShellTab.Home, ShellTab.forRoute("/"))
+        assertEquals(ShellTab.Chats, ShellTab.forRoute("/chats"))
         assertEquals(ShellTab.Community, ShellTab.forRoute("/community/post"))
         assertEquals(ShellTab.Account, ShellTab.forRoute("/account/plan"))
         assertNull(ShellTab.forRoute("/rates"))
@@ -51,7 +61,7 @@ class ShellTabTest {
     }
 
     @Test
-    fun `the bar has three slots, in the site's order`() {
-        assertEquals(listOf("/", "/community", "/account"), ShellTab.all.map { it.route })
+    fun `the bar has four slots, in the site's order`() {
+        assertEquals(listOf("/", "/chats", "/community", "/account"), ShellTab.all.map { it.route })
     }
 }

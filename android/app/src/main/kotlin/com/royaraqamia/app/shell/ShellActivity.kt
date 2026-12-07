@@ -51,7 +51,6 @@ import com.royaraqamia.app.account.MemoryScreen
 import com.royaraqamia.app.chats.ChatNewScreen
 import com.royaraqamia.app.chats.ChatRoutes
 import com.royaraqamia.app.chats.ChatThread
-import com.royaraqamia.app.chats.ChatsScreen
 import com.royaraqamia.app.community.CommunityFeedScreen
 import com.royaraqamia.app.community.CommunityPostScreen
 import com.royaraqamia.app.community.CommunityRoutes
@@ -714,15 +713,6 @@ class ShellActivity : ComponentActivity() {
                                                     graph.quran.savePosition(quranSurah, ayah)
                                                 }
                                             },
-                                        )
-                                    ChatRoutes.isChatsTab(current) ->
-                                        ChatsScreen(
-                                            repository = graph.chats,
-                                            presence = graph.chatPresence,
-                                            assistantTurns = graph.assistantTurns,
-                                            onOpenThread = { openRoute(ChatRoutes.threadOf(it)) },
-                                            onOpenAssistant = { openRoute(ChatRoutes.threadOf(it)) },
-                                            onNewChat = { openRoute("/chats/new") },
                                         )
                                     conversationId != null ->
                                         ChatThread(

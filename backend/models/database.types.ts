@@ -4656,6 +4656,13 @@ export type Database = {
         Args: Record<string, never>;
         Returns: number;
       };
+      chat_unread_totals: {
+        Args: Record<string, never>;
+        Returns: {
+          messages: number;
+          conversations: number;
+        }[];
+      };
       list_chat_threads: {
         Args: {
           p_limit?: number;

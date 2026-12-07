@@ -40,7 +40,7 @@ test('the chat list reloads from the device with the radio off', async ({ browse
   await signIn(context, baseURL!);
 
   const page = await context.newPage();
-  await gotoUnderWorkerControl(page, `${baseURL}/notifications?tab=chats`);
+  await gotoUnderWorkerControl(page, `${baseURL}/chats`);
 
   const rows = page.locator('a[href^="/chats/"]').filter({ hasText: FIXTURE_PEER });
   if ((await rows.count()) === 0) {
@@ -77,7 +77,7 @@ test('the composer row is one square, on one line', async ({ context, page, base
   test.setTimeout(180_000);
 
   await signIn(context, baseURL!);
-  await page.goto(`${baseURL}/notifications?tab=chats`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseURL}/chats`, { waitUntil: 'domcontentloaded' });
 
   const rows = page.locator('a[href^="/chats/"]').filter({ hasText: FIXTURE_PEER });
   if ((await rows.count()) === 0) {
@@ -130,7 +130,7 @@ test('a thread reloads the same bubbles from the device', async ({ browser, base
   await signIn(context, baseURL!);
 
   const page = await context.newPage();
-  await gotoUnderWorkerControl(page, `${baseURL}/notifications?tab=chats`);
+  await gotoUnderWorkerControl(page, `${baseURL}/chats`);
 
   const rows = page.locator('a[href^="/chats/"]').filter({ hasText: FIXTURE_PEER });
   if ((await rows.count()) === 0) {
@@ -219,7 +219,7 @@ test('the thread and the panel both expose the answer as a polite log', async ({
   test.setTimeout(180_000);
   await signIn(context, baseURL!);
 
-  await page.goto(`${baseURL}/notifications?tab=chats`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseURL}/chats`, { waitUntil: 'domcontentloaded' });
   const rows = page.locator('a[href^="/chats/"]').filter({ hasText: FIXTURE_PEER });
   if ((await rows.count()) === 0) {
     test.skip(true, 'the chats fixture is missing (run e2e/setup-test-user.ts)');

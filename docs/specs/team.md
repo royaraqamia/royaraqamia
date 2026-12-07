@@ -259,10 +259,11 @@ separate avatar dialog on the mark.
 
 ## Surface 3 — the list row
 
-The Chats tab is `/notifications?tab=chats`, the `chats` surface's list. The
-general assistant is pinned first; every specialist and people thread follows by
-recency. The app draws the same row (`ChatsScreen.kt`) and the same copy
-(`ChatsListCopy.kt`), and stays switched off until `check:visual` passes.
+The Chats destination is `/chats`, the `chats` surface's list and the bar's own
+slot beside Home (ADR-0244). The general assistant is pinned first; every
+specialist and people thread follows by recency. The app draws the same row
+(`ChatsScreen.kt`) and the same copy (`ChatsListCopy.kt`), and stays switched off
+until `check:visual` passes; its bar slot opens the document in the meantime.
 
 ```
 [mark] [طبيب أسنان]                 [آخر سطر]        [3]

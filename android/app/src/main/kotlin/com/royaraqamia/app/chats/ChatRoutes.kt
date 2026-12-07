@@ -8,7 +8,8 @@ import com.royaraqamia.app.shell.Routes
  * `/chats/<id>` is the site's thread route, and the id is one segment: the same
  * grammar the shell already applies to `/community/<slug>` and `/u/<username>`.
  * `/chats/new` is the site's new-conversation screen, which the app draws itself
- * (#934), so it is deliberately *not* a thread.
+ * (#934), so it is deliberately *not* a thread. `/chats` itself is the list, a
+ * primary destination since ADR-0244 — it is a tab, not a thread.
  */
 object ChatRoutes {
     private val pattern = Regex("^/chats/([^/]+)$")
@@ -24,17 +25,6 @@ object ChatRoutes {
 
     /** Whether [route] is one thread's screen. */
     fun matches(route: String?): Boolean = idOf(route) != null
-
-    /**
-     * Whether [route] is the notification centre with the chats tab open.
-     *
-     * The list has no route of its own - `perf/surfaces.json` gives the surface
-     * `/chats/[id]` and `/chats/new` - so the tab is what opens it, and the query
-     * is the site's own way of naming a tab.
-     */
-    fun isChatsTab(route: String?): Boolean =
-        Routes.normalize(route) == Routes.NOTIFICATIONS_ROUTE &&
-            (route ?: "").contains("tab=chats")
 
     /** The route a row carries for [conversationId]. */
     fun threadOf(conversationId: String): String = "/chats/" + encode(conversationId)

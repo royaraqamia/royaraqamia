@@ -116,12 +116,23 @@ export async function startSpecialistThread(specialistKey: string): Promise<Team
   });
 }
 
-/** The badge's one sum, deliberately not the list endpoint. */
-export async function getChatUnreadCount(): Promise<number> {
-  const result = await request<{ count?: number }>('/api/chats/unread-count', {
-    cache: 'no-store',
-  });
-  return result.count ?? 0;
+/**
+ * The badge's own aggregate, deliberately not the list endpoint (#1803): every
+ * unread message, and how many conversations hold at least one. The bar's Chats
+ * slot draws the second (ADR-0244).
+ */
+export async function getChatUnreadTotals(): Promise<{
+  messages: number;
+  conversations: number;
+}> {
+  const result = await request<{ count?: number; conversations?: number }>(
+    '/api/chats/unread-count',
+    { cache: 'no-store' }
+  );
+  return {
+    messages: result.count ?? 0,
+    conversations: result.conversations ?? 0,
+  };
 }
 
 export async function getChatThread(id: string): Promise<ChatThread | null> {

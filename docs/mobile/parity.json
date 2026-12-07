@@ -275,6 +275,10 @@
           "copy": "homeLabel"
         },
         {
+          "name": "Chats",
+          "copy": "chatsLabel"
+        },
+        {
           "name": "Community",
           "copy": "communityLabel"
         },

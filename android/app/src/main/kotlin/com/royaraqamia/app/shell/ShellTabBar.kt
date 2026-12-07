@@ -40,8 +40,8 @@ internal val TabLabelSize = 11.sp
 internal val TabLabelWeight = FontWeight.Bold
 
 /**
- * The app's own tab bar (#647): the three primary destinations, at every width,
- * in the order the site draws them.
+ * The app's own tab bar (#647, ADR-0244): the primary destinations, at every
+ * width, in the order the site draws them.
  *
  * The words are [TabBarCopy] and the glyphs are [LucideVectors] — the site's copy
  * source and the site's own drawings (ADR-0098, ADR-0100) — so the app cannot
@@ -135,6 +135,7 @@ private fun TabSlot(
 private fun labelOf(tab: ShellTab): String =
     when (tab) {
         ShellTab.Home -> TabBarCopy.HOME_LABEL
+        ShellTab.Chats -> TabBarCopy.CHATS_LABEL
         ShellTab.Community -> TabBarCopy.COMMUNITY_LABEL
         ShellTab.Account -> TabBarCopy.ACCOUNT_LABEL
     }
@@ -143,6 +144,7 @@ private fun labelOf(tab: ShellTab): String =
 private fun iconOf(tab: ShellTab): ImageVector =
     when (tab) {
         ShellTab.Home -> LucideVectors.House
+        ShellTab.Chats -> LucideVectors.MessagesSquare
         ShellTab.Community -> LucideVectors.Users
         ShellTab.Account -> LucideVectors.UserRound
     }

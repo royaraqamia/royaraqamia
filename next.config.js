@@ -178,6 +178,23 @@ const nextConfig = {
     ]);
 
     return [
+      // The notification centre is the alerts feed alone (ADR-0244): its old
+      // `?tab=` addresses keep working, and the conversations list is the Chats
+      // destination at `/chats`. Both are temporary on purpose — the query form
+      // was never a document of its own, and a permanent redirect would teach
+      // crawlers a URL that never had content.
+      {
+        source: '/notifications',
+        has: [{ type: 'query', key: 'tab', value: 'chats' }],
+        destination: '/chats',
+        permanent: false,
+      },
+      {
+        source: '/notifications',
+        has: [{ type: 'query', key: 'tab', value: 'alerts' }],
+        destination: '/notifications',
+        permanent: false,
+      },
       // Public documents answer at their own clean paths (SEO registry,
       // `shared/contracts/seo-surfaces.ts`): a crawler gets a 200 with a
       // canonical, title and JSON-LD instead of a 307 to `/?tab=/...`. The UI

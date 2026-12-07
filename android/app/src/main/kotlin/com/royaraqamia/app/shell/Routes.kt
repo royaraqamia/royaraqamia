@@ -6,8 +6,8 @@ package com.royaraqamia.app.shell
  * The shell navigates by the same routes the site does, so a deep link, a tab tap
  * and the back gesture all resolve to one path and one destination. The reference
  * is `frontend/ui/navbar/route-kind.ts`, which decides the same three things for
- * the web: which routes are *primary* (the three bottom-tab destinations, the only
- * pages that keep the tab bar), which paths exist only to hold children, and where
+ * the web: which routes are *primary* (the bottom-tab destinations, the only pages
+ * that keep the tab bar), which paths exist only to hold children, and where
  * "up" goes when a page load has no history to pop.
  *
  * The list is mirrored rather than generated. It is three strings and an eleven-row
@@ -17,12 +17,12 @@ package com.royaraqamia.app.shell
  * the web half honest.
  */
 object Routes {
-    /** The three bottom-tab destinations, and nothing else. */
-    private val tabDestinations: List<String> = listOf("/", "/community", "/account")
+    /** The bottom-tab destinations, and nothing else. */
+    private val tabDestinations: List<String> = listOf("/", "/chats", "/community", "/account")
 
     /**
-     * The routes that wear the app chrome (#967): the three destinations, the
-     * nine app roots the picker offers (ADR-0149), the reader's own mode route,
+     * The routes that wear the app chrome (#967): the destinations, the nine app
+     * roots the picker offers (ADR-0149), the reader's own mode route,
      * and `/verify`, the standalone destination a printed certificate opens
      * (ADR-0152). It mirrors `isPrimaryRoute` in
      * `frontend/ui/navbar/route-kind.ts`; a route that answers true there keeps
@@ -106,7 +106,7 @@ object Routes {
     }
 
     /**
-     * True for the three destinations the tab bar's own slots open.
+     * True for the destinations the tab bar's own slots open.
      *
      * Distinct from [isPrimary] on purpose: an app root wears the app chrome but
      * is not a tab slot, and the back stack's "a tab comes back to home" rule

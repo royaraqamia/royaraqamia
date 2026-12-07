@@ -23,13 +23,9 @@ describe('NOTIFICATION_DESTINATIONS', () => {
   });
 
   it('falls back to the declared base when the identifier is missing or blank', () => {
-    expect(notificationDestinationPath('new_follower', {})).toBe('/notifications?tab=alerts');
-    expect(notificationDestinationPath('new_follower', { username: '   ' })).toBe(
-      '/notifications?tab=alerts'
-    );
-    expect(notificationDestinationPath('new_follower', { username: 42 })).toBe(
-      '/notifications?tab=alerts'
-    );
+    expect(notificationDestinationPath('new_follower', {})).toBe('/notifications');
+    expect(notificationDestinationPath('new_follower', { username: '   ' })).toBe('/notifications');
+    expect(notificationDestinationPath('new_follower', { username: 42 })).toBe('/notifications');
   });
 
   it('answers null only for the type declared as a read-only row', () => {

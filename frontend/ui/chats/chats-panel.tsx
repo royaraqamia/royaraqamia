@@ -23,6 +23,7 @@ import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
+import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { AssistantMark } from './assistant-mark';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { assistantPhaseText } from './assistant-phase';
@@ -60,13 +61,16 @@ export function chatTimeAgo(iso: string): string {
 }
 
 /**
- * The notifications page's Chats tab: the caller's threads and the requests
- * that wait on them. A conversation with a person starts on that person's
- * profile (#1860), so this tab no longer leads with a member search; it leads
- * with the assistant and the threads the member already has.
+ * The Chats destination: the caller's threads and the requests that wait on them.
+ * A conversation with a person starts on that person's profile (#1860), so this
+ * list no longer leads with a member search; it leads with the assistant and the
+ * threads the member already has.
  *
- * It renders inside the page's tabpanel, so it owns no heading of its own and
- * never draws `<main>`.
+ * It left the notification centre's tabs in ADR-0244 and is now the `/chats`
+ * page the bar opens, so the list owns its guest state: a signed-out visitor gets
+ * the sign-in prompt in place, and signing in returns to `/chats`.
+ *
+ * It renders inside the page's frame, so it owns no `<main>`.
  *
  * The assistant's row is drawn only while this member has no assistant thread
  * yet, and it is offered like any other row: every plan has an allowance, a small
@@ -74,12 +78,31 @@ export function chatTimeAgo(iso: string): string {
  * thread itself says when a spent day returns.
  */
 /**
- * The panel can be handed the page's one Chats list. The notifications page
- * needs the same rows for its tab badge and its panel, and a second hook call
+ * The panel can be handed the page's one Chats list. A surface that already holds
+ * the rows (a page that also reads the badge) passes them in; a second hook call
  * would open the store, fetch and subscribe a second time at tap time.
  */
 export function ChatsPanel({ chats }: { chats?: ChatThreadsState }) {
+  const { user } = useSession();
+
+  if (!user) return <ChatsGuest />;
   return chats ? <ChatsPanelView chats={chats} /> : <ChatsPanelConnected />;
+}
+
+/** The signed-out face of the destination, in the list's own words. */
+function ChatsGuest() {
+  return (
+    <div
+      data-visual="chats-guest"
+      className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card/60 px-4 py-14 text-center shadow-xs"
+    >
+      <div className="mb-3 rounded-full border border-border/40 bg-muted/60 p-3.5 text-muted-foreground/80 shadow-inner">
+        <MessagesSquare size={24} />
+      </div>
+      <p className="text-sm font-bold text-foreground">{CHATS_LIST_COPY.signInTitle}</p>
+      <SignInCta href={`/auth/login?redirect=${encodeURIComponent('/chats')}`} className="mt-4" />
+    </div>
+  );
 }
 
 function ChatsPanelConnected() {

@@ -57,6 +57,18 @@ vi.mock('@/frontend/api/chats', () => ({
   startAssistantChat: api.startAssistantChat,
 }));
 
+const session = vi.hoisted(() => ({
+  user: { id: 'user-1' } as { id: string } | null,
+}));
+
+vi.mock('@/frontend/state/session-provider', () => ({
+  useSession: () => ({
+    user: session.user,
+    assistantName: 'نور',
+    assistantAvatarUrl: null,
+  }),
+}));
+
 import { ChatsPanel } from '@/frontend/ui/chats/chats-panel';
 
 const PEER: ChatPeer = {
@@ -139,6 +151,7 @@ describe('ChatsPanel', () => {
     navigation.push.mockReset();
     live.presence = {};
     live.assistantPhase = null;
+    session.user = { id: 'user-1' };
   });
 
   it('draws a thread peer’s picture', () => {
@@ -306,5 +319,19 @@ describe('ChatsPanel', () => {
 
     expect(navigation.push).toHaveBeenCalledWith('/chats/new');
     expect(api.startAssistantChat).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChatsPanel guests', () => {
+  it('asks a signed-out visitor to sign in, and returns them to the list', () => {
+    session.user = null;
+
+    render(<ChatsPanel />);
+
+    expect(screen.getByText('سجِّل الدُّخول لمتابعة محادثاتك')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'تسجيل الدُّخول' })).toHaveAttribute(
+      'href',
+      `/auth/login?redirect=${encodeURIComponent('/chats')}`
+    );
   });
 });

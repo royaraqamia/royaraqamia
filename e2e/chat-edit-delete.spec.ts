@@ -18,7 +18,7 @@ const FIXTURE_PEER = 'E2E Peer';
 test.skip(!ENABLED, 'requires CHATS_OFFLINE_E2E=1 (live Supabase + auth)');
 
 async function openFixtureThread(page: Page, baseURL: string): Promise<string> {
-  await page.goto(`${baseURL}/notifications?tab=chats`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseURL}/chats`, { waitUntil: 'domcontentloaded' });
   const rows = page.locator('a[href^="/chats/"]').filter({ hasText: FIXTURE_PEER });
   if ((await rows.count()) === 0) {
     test.skip(true, 'the chats fixture is missing (run e2e/setup-test-user.ts)');

@@ -11,10 +11,10 @@ import org.junit.Test
  * The chats routes, as the shell reads them (#819).
  *
  * `/chats/<id>` is the site's thread route; `/chats/new` is the site's
- * new-conversation screen, which the app opens as the document, and the list has
- * no route of its own — the notification centre's chats tab is what opens it.
- * The surface is a port that is switched off (ADR-0117), so the shell hands every
- * one of them to the document today.
+ * new-conversation screen, which the app opens as the document. `/chats` itself
+ * is the list, a primary destination since ADR-0244 and still the document: the
+ * surface is a port that is switched off (ADR-0117), so the shell hands every one
+ * of them to the document today.
  */
 class ChatsRoutesTest {
     @Test
@@ -36,18 +36,11 @@ class ChatsRoutesTest {
     }
 
     @Test
-    fun `the list is the notification centre's chats tab`() {
-        assertTrue(ChatRoutes.isChatsTab("/notifications?tab=chats"))
-        assertFalse(ChatRoutes.isChatsTab("/notifications"))
-        assertFalse(ChatRoutes.isChatsTab("/chats/c-1"))
-    }
-
-    @Test
     fun `the surface is ported and switched off, and its routes are not public`() {
         // #872 + ADR-0117: the screens exist and the shell hands the route to the
         // document until the port is the same screen as the page.
         assertFalse(NativeSurfaces.isNative("/chats/c-1"))
-        assertFalse(NativeSurfaces.isNative("/notifications?tab=chats"))
+        assertFalse(NativeSurfaces.isNative("/chats"))
         assertFalse(NativeSurfaces.isPublic("/chats/c-1"))
     }
 }
