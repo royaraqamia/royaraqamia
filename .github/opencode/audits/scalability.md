@@ -21,8 +21,9 @@ Use these sources and quote their output:
   (`SELECT ... FROM pg_stat_user_tables`, table counts with a `LIMIT`). The bounded sample
   series are the growth record, not a workflow summary: `public.origin_samples` holds one
   hourly request-rate, p50/p95, 5xx and memory row per window for 90 days (ADR-0226,
-  ADR-0235), and `public.db_query_samples` holds nightly top-20 query shapes with their
-  reset/dealloc clocks. Read them with the same service-role MCP `query`, or quote
+  ADR-0235), and `public.db_query_counters` holds every query shape's nightly counters
+  with their reset/dealloc clock (`public.db_query_shapes` carries the text). Read them
+  with the same service-role MCP `query`, or quote
   `npm run perf:cost` for a day A vs day B comparison. Never write.
 - The origin has no host shell, raw log or metrics endpoint on this runner: the deploy
   key's forced `metrics` verb reads Caddy's access log on the box and the aggregates land

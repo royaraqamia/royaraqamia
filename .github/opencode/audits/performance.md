@@ -36,12 +36,14 @@ Use the tools the repository already has, and quote their output:
   forced `metrics` verb and writes aggregates to `public.origin_samples` (ADR-0226,
   ADR-0235). Read that table read-only through Supabase MCP, for example
   `SELECT day, hour, requests, rps, p50_ms, p95_ms, errors_5xx, memory_mb FROM public.origin_samples ORDER BY recorded_at DESC LIMIT 50`,
-  and use `npm run perf:cost` for a day A vs day B comparison with `db_query_samples`.
+  and use `npm run perf:cost` for a day A vs day B comparison with the counter
+  series (`public.db_query_counters`, with the text in `public.db_query_shapes`).
   No raw log line or SSH reaches this runner; `rps` counts only requests that reached
   Caddy, because a response served from Cloudflare's cache never does.
 - For the database, use Supabase MCP `get_advisors` and read-only queries on `pg_indexes`,
-  `pg_stat_user_tables`, `public.db_query_samples` and `public.perf_samples` when `query`
-  is exposed. `db_query_cost_delta(shape, day A, day B)` carries the reset/dealloc clocks.
+  `pg_stat_user_tables`, `public.db_query_counters` and `public.perf_samples` when `query`
+  is exposed. `db_query_cost_delta(shape, day A, day B)` ranks the window and carries
+  `is_new`, so a shape that entered today is visible instead of absent.
   An index claim needs the table's row count and the query that would use it, not just the
   absence of an index.
 

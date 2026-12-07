@@ -10,11 +10,20 @@ export interface QueryCostDeltaRow {
   lens: string;
   queryid: number;
   query: string;
-  mean_a_ms: number;
-  mean_b_ms: number;
-  delta_ms: number;
   calls_a: number;
   calls_b: number;
+  /** Calls added between the two days: the window's denominator. */
+  window_calls: number;
+  mean_a_ms: number;
+  mean_b_ms: number;
+  /** Window time per call, which is what the lens is ranked on. */
+  window_mean_ms: number;
+  /** Database time spent in the window. */
+  window_total_ms: number;
+  /** The change in the shape's own average; null when the shape is new. */
+  delta_ms: number | null;
+  /** No row on day A: first appearance, not a dropped comparison. */
+  is_new: boolean;
   stats_reset_a: string;
   stats_reset_b: string;
   dealloc_a: number;

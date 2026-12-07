@@ -41,9 +41,11 @@ and the app port is never published on the host.
   `/api/app-perf` writes one row per launch, tap and vitals report into `public.perf_samples`, kept 60
   days by a nightly `perf-samples-sweep` (`docs/performance.md`, ADR-0228). Read it with
   `npm run perf:field`; nothing here needs a log shipper.
-- Database cost is the third half: a nightly `db-query-samples-snapshot` copies the top query shapes out
-  of `pg_stat_statements` into `public.db_query_samples`, also kept 90 days. `npm run perf:cost` prints
-  the query delta and the origin samples on one surface (ADR-0235).
+- Database cost is the third half: a nightly `db-query-samples-snapshot` copies every
+  query shape's counters out of `pg_stat_statements` into `public.db_query_counters`
+  (text in `db_query_shapes`, the clock in `db_query_snapshot_days`), also kept 90 days.
+  `npm run perf:cost` prints the window and the origin samples on one surface (ADR-0235,
+  ADR-0245).
 
 ## Getting in, and out of trouble
 

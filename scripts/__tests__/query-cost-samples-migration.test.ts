@@ -3,11 +3,12 @@ import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * #2036 / ADR-0235: there is no local Supabase stack in CI, so these assertions
- * read the migration the same way the durable-turn test reads its own. They pin
- * the issue's acceptance: a bounded snapshot with its clock, a delta between
- * two days, a 90-day sweep with an expectation, and the origin's half in the
- * same shape. The pgTAP file supplies the behavioural assertions.
+ * #2036 / ADR-0235, rewritten by #2192: there is no local Supabase stack in CI,
+ * so these assertions read the migration the same way the durable-turn test
+ * reads its own. They pin the series' shape: counters per shape and role with
+ * the clock once per day, a reader that ranks the window and reports a first
+ * appearance, a 90-day sweep, and the origin's half in the same shape. The
+ * pgTAP file supplies the behavioural assertions.
  */
 function flat(name: string): string {
   return readFileSync(resolve(process.cwd(), `supabase/migrations/${name}`), 'utf8')
@@ -16,40 +17,58 @@ function flat(name: string): string {
     .toLowerCase();
 }
 
-const QUERY = flat('20270130000000_db_query_samples.sql');
+const SERIES = flat('20270216000000_query_cost_series.sql');
+const LEGACY = flat('20270130000000_db_query_samples.sql');
 const ORIGIN = flat('20270131000000_origin_samples.sql');
 const PGTAP = readFileSync(
   resolve(process.cwd(), 'supabase/tests/query_cost_samples_test.sql'),
   'utf8'
 );
 
-describe('the query cost snapshot (ADR-0235)', () => {
-  it('stores three lenses per day with the clock that produced them', () => {
-    expect(QUERY).toContain('create table if not exists public.db_query_samples');
-    expect(QUERY).toContain("lens text not null check (lens in ('total', 'mean', 'busy'))");
-    expect(QUERY).toContain('where calls > 100');
-    expect(QUERY).toContain('stats_reset timestamptz not null');
-    expect(QUERY).toContain('dealloc bigint not null');
-    expect(QUERY).toContain('constraint db_query_samples_rank unique (day, lens, rank_no)');
-    expect(QUERY).not.toContain('pg_stat_statements_reset()');
+describe('the query cost series (#2192, ADR-0235)', () => {
+  it('stores counters per shape and role, with the clock once per day', () => {
+    expect(SERIES).toContain('create table if not exists public.db_query_counters');
+    expect(SERIES).toContain('primary key (day, queryid, role_name)');
+    expect(SERIES).toContain('create table if not exists public.db_query_shapes');
+    expect(SERIES).toContain('create table if not exists public.db_query_snapshot_days');
+    expect(SERIES).toContain('stats_reset timestamptz not null');
+    expect(SERIES).toContain('dealloc bigint not null');
+    expect(SERIES).toContain('shared_blks_read bigint not null');
+    expect(SERIES).toContain('wal_bytes numeric not null');
+    expect(SERIES).not.toContain('pg_stat_statements_reset()');
   });
 
-  it('reads a delta between two days, not the cumulative row', () => {
-    expect(QUERY).toContain('function public.db_query_cost_delta(');
-    expect(QUERY).toContain('b.mean_exec_ms - a.mean_exec_ms');
-    expect(QUERY).toContain('b.stats_reset <> a.stats_reset or b.dealloc > a.dealloc');
-    expect(QUERY).toContain(
-      'grant execute on function public.db_query_cost_delta(text, date, date) to service_role'
-    );
+  it('ranks the window instead of the lifetime totals', () => {
+    expect(SERIES).toContain('over (order by f.window_total desc');
+    expect(SERIES).toContain('window_total / nullif(f.window_calls, 0)');
+    expect(SERIES).toContain('f.window_calls > 100');
+    expect(SERIES).not.toContain('order by total_exec_time desc');
+    expect(SERIES).not.toContain('where rank_no <= 20');
   });
 
-  it('sweeps 90 days under a declared health expectation', () => {
-    expect(QUERY).toContain("interval '90 days'");
-    expect(QUERY).toContain("cron.schedule( 'db-query-samples-snapshot', '35 3 * * *'");
-    expect(QUERY).toContain('select public.run_db_query_samples_snapshot()');
-    expect(QUERY).toContain("select j.jobid, interval '26 hours', 'observability'");
-    expect(QUERY).toContain("where j.jobname = 'db-query-samples-snapshot'");
-    expect(QUERY).toContain('grant select on public.db_query_samples to service_role');
+  it('reports a shape that is new on day B instead of dropping it', () => {
+    expect(SERIES).toContain('left join a on a.queryid = b.queryid');
+    expect(SERIES).toContain('(o.queryid is null) as is_new');
+    expect(SERIES).toContain('when l.is_new then null');
+    expect(SERIES).toContain('l.rank_no <= 20');
+  });
+
+  it('keeps the member-facing lens apart from the platform', () => {
+    expect(SERIES).toContain("c.role_name in ('anon', 'authenticated', 'service_role')");
+    expect(SERIES).toContain("'app'");
+  });
+
+  it('freezes the retired lens table rather than rewriting it', () => {
+    expect(SERIES).toContain('comment on table public.db_query_samples is');
+    expect(SERIES).toContain('retired lens snapshot');
+    expect(LEGACY).toContain('create table if not exists public.db_query_samples');
+  });
+
+  it('sweeps 90 days under the existing health expectation', () => {
+    expect(SERIES).toContain("interval '90 days'");
+    expect(SERIES).toContain('delete from public.db_query_snapshot_days');
+    expect(SERIES).toContain('grant select on public.db_query_counters to service_role');
+    expect(LEGACY).toContain("cron.schedule( 'db-query-samples-snapshot', '35 3 * * *'");
   });
 });
 
@@ -73,11 +92,11 @@ describe('the origin half (ADR-0235, ADR-0226)', () => {
 });
 
 describe('the pgTAP contract', () => {
-  it('asserts retention, the delta and a visible reset', () => {
-    expect(PGTAP).toContain('select plan(30)');
-    expect(PGTAP).toContain('a query sample past 90 days is swept');
-    expect(PGTAP).toContain('an origin sample past 90 days is swept');
-    expect(PGTAP).toContain('a reset between two samples is reported');
-    expect(PGTAP).toContain('a named shape reads mean ms on day A vs day B');
+  it('asserts the window, the new shape and the four lenses', () => {
+    expect(PGTAP).toContain('select plan(35)');
+    expect(PGTAP).toContain('a shape absent yesterday is reported as new, not dropped');
+    expect(PGTAP).toContain('a shape that did not run holds no slot');
+    expect(PGTAP).toContain('the total lens is twenty shapes, whatever the day holds');
+    expect(PGTAP).toContain('the app lens keeps platform plumbing out');
   });
 });

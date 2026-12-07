@@ -11,13 +11,16 @@ import { pathToFileURL } from 'node:url';
  * npm run perf:cost -- --day-a 2026-11-22 --day-b 2026-11-29
  * ```
  *
- * The query table is a delta between two stored `db_query_samples` days, read
- * through `db_query_cost_delta` - never the cumulative `pg_stat_statements`
- * row. When the two samples carry different `stats_reset` clocks the row says
- * so instead of reporting a number nobody can trust. The origin table comes
- * from `origin_samples`, the sibling written hourly by `origin-metrics.yml`
- * (ADR-0226). Both are retention-bounded at 90 days and both are service-role
- * only, so this needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+ * The query table is a window between two stored days of the counter series
+ * (`db_query_counters`), read through `db_query_cost_delta` - never the
+ * cumulative `pg_stat_statements` row. The series stores every shape's counters
+ * each night, so a shape that first appears today is reported as new instead of
+ * disappearing, and a window that crossed a reset, a deallocation or a missing
+ * snapshot says so instead of quoting a number nobody can trust. The origin
+ * table comes from `origin_samples`, the sibling written hourly by
+ * `origin-metrics.yml` (ADR-0226). Both are retention-bounded at 90 days and
+ * both are service-role only, so this needs `SUPABASE_URL` and
+ * `SUPABASE_SERVICE_ROLE_KEY`.
  */
 
 /** The default comparison: a week ago against today, in UTC calendar days. */
@@ -74,18 +77,34 @@ export function comparableDeltas(rows) {
   return rows.filter((row) => !row.reset_between);
 }
 
-/** One row per query shape and lens, as the dashboard prints it. */
+/**
+ * One row per query shape and lens, as the dashboard prints it. The window is
+ * the question a 10x review asks, so `window calls` and `window mean ms` lead;
+ * `delta ms` is the change in the shape's own average and says "new this
+ * window" when there is no earlier mean to subtract.
+ */
 export function formatDeltaTable(rows) {
   return formatTable(
-    ['query', 'lens', 'calls A', 'calls B', 'mean A ms', 'mean B ms', 'delta ms', 'reset?'],
+    [
+      'query',
+      'lens',
+      'calls A',
+      'calls B',
+      'window calls',
+      'window mean ms',
+      'delta ms',
+      'new?',
+      'reset?',
+    ],
     rows.map((row) => [
       row.query.replace(/\s+/g, ' ').slice(0, 48),
       row.lens,
       row.calls_a,
       row.calls_b,
-      ms(row.mean_a_ms),
-      ms(row.mean_b_ms),
-      `${row.delta_ms > 0 ? '+' : ''}${ms(row.delta_ms)}`,
+      row.window_calls,
+      ms(row.window_mean_ms),
+      row.is_new ? 'new this window' : `${row.delta_ms > 0 ? '+' : ''}${ms(row.delta_ms)}`,
+      row.is_new ? 'yes' : 'no',
       row.reset_between ? 'yes' : 'no',
     ])
   );
@@ -211,7 +230,7 @@ export async function main(argv) {
     console.log(
       delta.length === 0
         ? 'no stored samples for that shape and pair of days; run the nightly snapshot first.'
-        : 'every comparison crossed a stats_reset or a deallocation; no delta is reported.'
+        : 'every comparison crossed a stats_reset, a deallocation or a missing snapshot; no window is reported.'
     );
   } else {
     console.log(formatDeltaTable(comparable));
@@ -223,7 +242,9 @@ export async function main(argv) {
       : formatOriginTable(origin)
   );
   if (refused > 0) {
-    console.log(`\n${refused} comparison(s) crossed a reset or a deallocation and were withheld.`);
+    console.log(
+      `\n${refused} comparison(s) crossed a reset, a deallocation or a missing snapshot and were withheld.`
+    );
   }
 }
 

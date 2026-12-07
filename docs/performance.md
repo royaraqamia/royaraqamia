@@ -404,17 +404,35 @@ recorded baseline below, not in a query.
 bounded series with the same shape: a scheduled writer, a day key, 90 days of
 retention and a reader that compares days (#2036, ADR-0235).
 
-| Series             | Writer                                        | Sweep / expectation                  | Read                       |
-| ------------------ | --------------------------------------------- | ------------------------------------ | -------------------------- |
-| `db_query_samples` | `snapshot_db_query_samples()` at 03:35 UTC    | `db-query-samples-snapshot`, 90 days | `db_query_cost_delta(...)` |
-| `origin_samples`   | `origin-metrics.yml` hourly from `metrics.sh` | `origin-samples-sweep`, 90 days      | PostgREST, service role    |
-| `perf_samples`     | `POST /api/app-perf`                          | `perf-samples-sweep`, 60 days        | `npm run perf:field`       |
+| Series              | Writer                                        | Sweep / expectation                  | Read                       |
+| ------------------- | --------------------------------------------- | ------------------------------------ | -------------------------- |
+| `db_query_counters` | `snapshot_db_query_samples()` at 03:35 UTC    | `db-query-samples-snapshot`, 90 days | `db_query_cost_delta(...)` |
+| `origin_samples`    | `origin-metrics.yml` hourly from `metrics.sh` | `origin-samples-sweep`, 90 days      | PostgREST, service role    |
+| `perf_samples`      | `POST /api/app-perf`                          | `perf-samples-sweep`, 60 days        | `npm run perf:field`       |
 
-The query snapshot takes the top 20 shapes by total time, by mean time and by
-mean time for shapes with more than 100 calls. It records `stats_reset` and
-`dealloc` with every row, so a reset between two days is reported rather than
-silently breaking the comparison. `pg_stat_statements_reset()` is never called.
-One-off DDL stays out of the member-facing lenses.
+The query snapshot stores **the counters, not a ranking**: every query shape's
+cumulative `pg_stat_statements` figures on that day, split by the role that ran
+it (`db_query_counters`), with the query text in `db_query_shapes` and the two
+clocks in `db_query_snapshot_days`. That is about 5,000 rows a night instead of
+60, and it is what makes the window exact: day A minus day B is one subtraction
+per shape. A shape that first runs today has no day-A row and is reported as
+`is_new`, not dropped by a join; a shape that did not run has a window of zero
+and cannot hold a slot. `pg_stat_statements_reset()` is never called.
+
+The reader ranks the **window**, in four lenses: `total` (database time spent in
+the window), `mean` (window time per call), `busy` (the same, for shapes with
+more than 100 calls in the window) and `app` (only `anon`, `authenticated` and
+`service_role`, which keeps realtime's WAL reader, auth's session lookups and
+the scheduler's own statements out of the member-facing view). The `mean` lens
+shows one-off DDL and maintenance by design — it is the honest "slowest single
+statement" list; `busy` is the lens that compares one member read with another.
+The `total` lens is deliberately the whole database, platform included, because
+that is the number the host pays for.
+
+`db_query_samples` is the retired lens table from #2036: it keeps its last
+snapshot and is swept on the same schedule, but nothing writes it again. Its 20
+rows per day were a sample, so its history cannot be turned into a window and is
+not reused.
 
 ```bash
 npm run perf:cost                            # day A vs day B, both series
@@ -422,11 +440,12 @@ npm run perf:cost -- --query notifications    # one named shape
 npm run perf:cost -- --day-a 2026-11-22 --day-b 2026-11-29
 ```
 
-The command prints "mean ms on day A vs day B" from `db_query_cost_delta` and
-the origin's request rate, p50/p95 and memory directly beneath it. When a
-comparison crosses a reset or an eviction it withholds that row instead of
-quoting a number. Both tables are service-role only, so the command needs
-`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+The command prints the window's calls and mean from `db_query_cost_delta`, and
+`new this window` where a shape has no earlier average, with the origin's
+request rate, p50/p95 and memory beneath it. When a window crossed a reset, a
+deallocation or a missing snapshot it withholds that row instead of quoting a
+number. Both tables are service-role only, so the command needs `SUPABASE_URL`
+and `SUPABASE_SERVICE_ROLE_KEY`.
 
 A dashboard reads the same two halves from `GET /api/perf/cost?dayA=...&dayB=...`
 (`query` narrows to a named shape). The route is gated by `CRON_SECRET`, returns

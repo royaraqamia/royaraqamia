@@ -5070,7 +5070,8 @@ export type Database = {
           day_b: string;
           dealloc_a: number;
           dealloc_b: number;
-          delta_ms: number;
+          delta_ms: number | null;
+          is_new: boolean;
           lens: string;
           mean_a_ms: number;
           mean_b_ms: number;
@@ -5079,6 +5080,9 @@ export type Database = {
           reset_between: boolean;
           stats_reset_a: string;
           stats_reset_b: string;
+          window_calls: number;
+          window_mean_ms: number;
+          window_total_ms: number;
         }[];
       };
       scheduled_job_health_rows: {

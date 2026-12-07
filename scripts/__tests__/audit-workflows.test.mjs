@@ -102,7 +102,7 @@ describe('the specialised audits file only what they reproduced', () => {
 
   it('points the cost auditors at the durable sample series, not a missing metrics API', () => {
     expect(base).toContain('origin_samples');
-    expect(base).toContain('db_query_samples');
+    expect(base).toContain('db_query_counters');
     expect(base).toContain('perf_samples');
 
     const performance = read('.github/opencode/audits/performance.md');
@@ -112,7 +112,7 @@ describe('the specialised audits file only what they reproduced', () => {
 
     const scalability = read('.github/opencode/audits/scalability.md');
     expect(scalability).toContain('origin_samples');
-    expect(scalability).toContain('db_query_samples');
+    expect(scalability).toContain('db_query_counters');
     expect(scalability).not.toContain('#1885 is the task that adds them');
   });
 
