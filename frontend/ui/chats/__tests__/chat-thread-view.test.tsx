@@ -616,6 +616,28 @@ describe('ChatThreadView pictures', () => {
     expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
     expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });
+
+  it('opens a generated picture in the same reader with its toolbar', async () => {
+    hook.messages.current = [
+      {
+        ...mineMessage(),
+        senderKind: 'agent',
+        body: 'صورة من التطبيق',
+        media: {
+          kind: 'image',
+          url: '/api/chats/media?conversationId=c-1&path=generated.webp',
+          mimeType: 'image/webp',
+        },
+      },
+    ];
+
+    render(<ChatThreadView conversationId="c-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'صورة أنشأها التطبيق المرتبط' }));
+
+    const viewer = await screen.findByRole('dialog', { name: 'صورة منشأة.webp' });
+    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+  });
 });
 
 /**

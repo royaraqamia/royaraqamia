@@ -1,5 +1,3 @@
-import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
-import type { ChatMedia } from '@/shared/contracts/chat-media';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 
 /**
@@ -62,17 +60,6 @@ export function viewerItemFromImage(source: ViewerImageSource): FileViewerItem {
     mimeType: MIME_BY_EXTENSION[extension] ?? 'application/octet-stream',
     byteSize: 0,
     resolveUrl: async () => source.url,
-  };
-}
-
-/** A member-paid picture or clip: the descriptor already carries the exact MIME. */
-export function viewerItemFromChatMedia(media: ChatMedia): FileViewerItem {
-  return {
-    id: `media:${media.url}`,
-    fileName: chatMediaFileName(media),
-    mimeType: media.mimeType,
-    byteSize: 0,
-    resolveUrl: async () => media.url,
   };
 }
 

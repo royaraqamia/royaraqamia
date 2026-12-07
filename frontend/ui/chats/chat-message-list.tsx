@@ -94,6 +94,8 @@ export interface ChatMessageListProps {
   onDownload: (attachment: ChatAttachment) => void;
   /** A tap on a file opens the shared in-app viewer instead of another app. */
   onOpen?: (attachment: ChatAttachment) => void;
+  /** A tap on generated media joins the same thread gallery (#2227). */
+  onOpenMedia?: (media: ChatMedia) => void;
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   /** The first screen an empty conversation opens on, drawn by the surface. */
   intro: ReactNode;
@@ -130,6 +132,7 @@ export function ChatMessageList({
   onDelete,
   onDownload,
   onOpen,
+  onOpenMedia,
   resolveAttachmentUrl,
   intro,
   className,
@@ -145,9 +148,6 @@ export function ChatMessageList({
   const firstIdRef = useRef<string | null>(null);
   const heightRef = useRef(0);
   const idsRef = useRef<Set<string>>(new Set());
-
-  /** Every generated picture in this thread is one swipe gallery (#2227). */
-  const generatedMedia = messages.flatMap((message) => (message.media ? [message.media] : []));
 
   const firstId = messages[0]?.id ?? null;
 
@@ -257,7 +257,7 @@ export function ChatMessageList({
                     onEditStart={onEditStart}
                     onDownload={onDownload}
                     onOpen={onOpen}
-                    mediaGallery={generatedMedia}
+                    onOpenMedia={onOpenMedia}
                     resolveAttachmentUrl={resolveAttachmentUrl}
                     onDelete={onDelete}
                     attachmentOnlyLabel={attachmentOnlyLabel}
@@ -281,7 +281,7 @@ export function ChatMessageList({
               onEditStart={() => {}}
               onDownload={onDownload}
               onOpen={onOpen}
-              mediaGallery={generatedMedia}
+              onOpenMedia={onOpenMedia}
               resolveAttachmentUrl={pendingUrl}
               onDelete={() => undefined}
               attachmentOnlyLabel={attachmentOnlyLabel}
@@ -380,7 +380,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onEditStart,
   onDownload,
   onOpen,
-  mediaGallery,
+  onOpenMedia,
   resolveAttachmentUrl,
   onDelete,
   attachmentOnlyLabel,
@@ -403,8 +403,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onEditStart: (message: ChatMessage) => void;
   onDownload: (attachment: ChatAttachment) => void;
   onOpen?: (attachment: ChatAttachment) => void;
-  /** Every generated picture in the thread, for one swipe gallery (#2227). */
-  mediaGallery?: ChatMedia[];
+  /** The surface's viewer opens this generated file at its gallery index (#2227). */
+  onOpenMedia?: (media: ChatMedia) => void;
   /** The bytes a chip reads: the device's copy for a queued line, else the server's. */
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   onDelete: (id: string) => void;
@@ -413,6 +413,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   dismissOnNavigate?: () => void;
 }) {
   const deleted = message.deletedAt !== null;
+  const generated = message.media;
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
   const settled = state === undefined;
   const editable = mine && !deleted && settled && canEditChatMessage(message.createdAt);
@@ -483,7 +484,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               outside the bubble: the card says what ran, the picture says what it
               made, and both survive a reload (ADR-0216). */}
           {!deleted && message.senderKind === 'agent' ? (
-            <AssistantMedia media={message.media} gallery={mediaGallery} />
+            <AssistantMedia
+              media={generated}
+              onOpen={generated ? () => onOpenMedia?.(generated) : undefined}
+            />
           ) : null}
           {message.attachments.length > 0 && !deleted ? (
             <ul className="mt-2 space-y-1">

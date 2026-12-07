@@ -41,6 +41,8 @@ import {
 
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
+import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -212,8 +214,8 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     [messages]
   );
   const viewerItems = useMemo<FileViewerItem[]>(
-    () =>
-      threadAttachments.map(({ attachment, conversationId }) => ({
+    () => [
+      ...threadAttachments.map(({ attachment, conversationId }) => ({
         id: attachment.id,
         fileName: attachment.fileName,
         mimeType: attachment.mimeType,
@@ -221,11 +223,32 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         conversationId,
         resolveUrl: () => attachmentUrl(attachment),
       })),
-    [threadAttachments, attachmentUrl]
+      // Generated media joins the same swipe gallery: the descriptor already
+      // carries its exact MIME and a same-origin signed-URL route (#2227).
+      ...messages.flatMap((message) => {
+        const media = message.media;
+        if (!media) return [];
+        return [
+          {
+            id: `media:${media.url}`,
+            fileName: chatMediaFileName(media),
+            mimeType: media.mimeType,
+            byteSize: 0,
+            resolveUrl: async () => media.url,
+          },
+        ];
+      }),
+    ],
+    [threadAttachments, messages, attachmentUrl]
   );
 
   function openAttachment(attachment: ChatAttachment) {
     const index = viewerItems.findIndex((item) => item.id === attachment.id);
+    if (index >= 0) setViewerIndex(index);
+  }
+
+  function openMedia(media: ChatMedia) {
+    const index = viewerItems.findIndex((item) => item.id === `media:${media.url}`);
     if (index >= 0) setViewerIndex(index);
   }
 
@@ -645,6 +668,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onDelete={(id) => setConfirm({ kind: 'deleteMessage', messageId: id })}
         onDownload={(attachment) => void handleDownload(attachment)}
         onOpen={openAttachment}
+        onOpenMedia={openMedia}
         resolveAttachmentUrl={attachmentUrl}
         className="dialog-scrollbar-touch-none"
         intro={
