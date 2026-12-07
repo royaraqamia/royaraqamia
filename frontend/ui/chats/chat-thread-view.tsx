@@ -190,7 +190,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
    */
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [focusSignal, setFocusSignal] = useState(0);
   const stashedDraft = useRef<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -366,7 +365,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     stashedDraft.current = draft;
     setEditing({ id: message.id, body: message.body ?? '' });
     setDraft(message.body ?? '');
-    setFocusSignal((current) => current + 1);
   }
 
   function cancelEdit() {
@@ -587,7 +585,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onRemoveFile={(index) => setFiles((current) => current.filter((_, at) => at !== index))}
           onSend={() => void handleSend()}
           mode={composerMode}
-          focusSignal={focusSignal}
           onRecorded={handleRecorded}
           onRecording={noteRecording}
           recordLimitMs={recordLimitMs}
@@ -1098,7 +1095,6 @@ function ThreadFooter({
   onRemoveFile,
   onSend,
   mode,
-  focusSignal,
   onRecorded,
   onRecording,
   recordLimitMs,
@@ -1125,7 +1121,6 @@ function ThreadFooter({
   onRemoveFile: (index: number) => void;
   onSend: () => void;
   mode: ChatComposerMode;
-  focusSignal: number;
   onRecorded: (clip: File) => void;
   /** The microphone opened or closed, for the peer's live line. */
   onRecording: (recording: boolean) => void;
@@ -1151,7 +1146,6 @@ function ThreadFooter({
         onAsk={onAsk}
         stopLabel={ASSISTANT_PANEL_COPY.stop}
         mode={mode}
-        focusSignal={focusSignal}
       />
     );
   }
@@ -1187,7 +1181,6 @@ function ThreadFooter({
           cancelLabel={CHAT_THREAD_COPY.cancelRecording}
           fieldLabels={CHAT_FIELD_LABELS}
           mode={mode}
-          focusSignal={focusSignal}
         />
       </form>
     );

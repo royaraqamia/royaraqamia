@@ -100,7 +100,6 @@ export function AssistantComposer({
   sendLabel = ASSISTANT_COPY.send,
   stopLabel = ASSISTANT_PANEL_COPY.stop,
   mode = { kind: 'compose' },
-  focusSignal = 0,
 }: {
   assistant: AssistantComposerState;
   quota: ChatAttachmentQuota;
@@ -113,7 +112,6 @@ export function AssistantComposer({
   stopLabel?: string;
   /** An edit of a settled answer takes over this same field (ADR-0248). */
   mode?: ChatComposerMode;
-  focusSignal?: number;
 }) {
   const allowance = assistant.allowance;
   const [files, setFiles] = useState<File[]>([]);
@@ -270,7 +268,6 @@ export function AssistantComposer({
         fieldLabels={FIELD_LABELS}
         sendIcon={<Send size={16} />}
         mode={mode}
-        focusSignal={focusSignal}
       />
     </form>
   );

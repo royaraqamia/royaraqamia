@@ -136,7 +136,6 @@ export function AssistantPanel({
   /** The pencil loads a settled answer into this composer, not a field in the bubble (ADR-0248). */
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [focusSignal, setFocusSignal] = useState(0);
   const stashedDraft = useRef<string | null>(null);
   const [remembered, setRemembered] = useState<AssistantSnapshot | null>(null);
   /** The first screen's member line and questions, read once per open. */
@@ -370,7 +369,6 @@ export function AssistantPanel({
     stashedDraft.current = draft;
     setEditing({ id: message.id, body: message.body ?? '' });
     setDraft(message.body ?? '');
-    setFocusSignal((current) => current + 1);
   }
 
   function cancelEdit() {
@@ -632,7 +630,6 @@ export function AssistantPanel({
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
             mode={composerMode}
-            focusSignal={focusSignal}
           />
         ) : state === 'pre' ? (
           <AssistantComposer

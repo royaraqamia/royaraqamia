@@ -84,7 +84,6 @@ export function ChatComposer({
   stopAnswerLabel,
   fieldLabels,
   mode = { kind: 'compose' },
-  focusSignal = 0,
 }: {
   value: string;
   onValueChange: (value: string) => void;
@@ -125,8 +124,6 @@ export function ChatComposer({
   fieldLabels: ChatFieldLabels;
   /** Which job the row is doing; a pencil switches it from compose to edit. */
   mode?: ChatComposerMode;
-  /** Increment to put the caret in the field after a pencil loads a body. */
-  focusSignal?: number;
 }) {
   const recorder = useVoiceRecorder();
   const fieldRef = useRef<ChatFieldHandle>(null);
@@ -166,20 +163,11 @@ export function ChatComposer({
   /** The slot at the row's end: send once there is something to send, else the microphone. */
   const showSend = value.trim().length > 0 || files.length > 0;
 
+  // A pencil loads a body into this field, so the caret belongs there the
+  // moment the row becomes an edit.
   useEffect(() => {
-    if (!focusSignal) return;
-    fieldRef.current?.focus();
-  }, [focusSignal]);
-
-  // A pencil cannot be pressed on a bubble while a clip is being recorded in
-  // this row without the edit losing its Save button to the recorder's bar, so
-  // the takeover ends a capture that was still open.
-  useEffect(() => {
-    if (!editing || (!recorder.isRecording && !recorder.isPreparing)) return;
-    recorder.cancel();
-    setLocked(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
+    if (mode.kind === 'edit') fieldRef.current?.focus();
+  }, [mode.kind]);
 
   /**
    * The row's own work is the work an unrequested reload would destroy
