@@ -12,7 +12,7 @@
  * wakes so a later seek does not use an expired token.
  */
 
-import { NativeChatAudioPlayer, type NativeChatAudioPlugin } from './native-player';
+import type { NativeChatAudioPlugin } from './native-player';
 
 export interface ChatAudioTrack {
   readonly id: string;
@@ -71,20 +71,38 @@ function nativePlugin<T>(name: string): T | undefined {
 }
 
 let instance: ChatAudioPlayer | null = null;
+let loading: Promise<ChatAudioPlayer | null> | null = null;
 
-/** Returns the shell's player, or `null` where the browser is the player. */
-export function chatAudioPlayer(): ChatAudioPlayer | null {
-  if (typeof window === 'undefined') return null;
-  if (instance) return instance;
-  const bridge = (globalThis as { Capacitor?: CapacitorBridge }).Capacitor;
-  try {
-    if (bridge?.isNativePlatform?.() !== true) return null;
-  } catch {
-    return null;
-  }
-  const plugin = nativePlugin<NativeChatAudioPlugin>('ChatAudioPlayer');
-  if (!plugin) return null;
-  instance = new NativeChatAudioPlayer(plugin);
+/**
+ * Returns the shell's player, or `null` where the browser is the player.
+ *
+ * The bridge is a dynamic import behind the platform check: a browser must not
+ * pay for a media3 controller's code on every route that draws a voice note
+ * (the runtime script weight budget). Only a real Capacitor plugin loads it.
+ */
+export function chatAudioPlayer(): Promise<ChatAudioPlayer | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (instance) return Promise.resolve(instance);
+  if (loading) return loading;
+
+  loading = (async () => {
+    const bridge = (globalThis as { Capacitor?: CapacitorBridge }).Capacitor;
+    try {
+      if (bridge?.isNativePlatform?.() !== true) return null;
+    } catch {
+      return null;
+    }
+    const plugin = nativePlugin<NativeChatAudioPlugin>('ChatAudioPlayer');
+    if (!plugin) return null;
+    const { NativeChatAudioPlayer } = await import('./native-player');
+    instance = new NativeChatAudioPlayer(plugin);
+    return instance;
+  })();
+  return loading;
+}
+
+/** The player already loaded by a press; a seek needs no second round trip. */
+export function currentChatAudioPlayer(): ChatAudioPlayer | null {
   return instance;
 }
 
@@ -92,4 +110,5 @@ export function chatAudioPlayer(): ChatAudioPlayer | null {
 export function resetChatAudioPlayer(): void {
   instance?.dispose();
   instance = null;
+  loading = null;
 }

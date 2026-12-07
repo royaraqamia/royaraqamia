@@ -53,20 +53,27 @@ export function ViewerAudio({
   }, [name]);
 
   useEffect(() => {
-    const player = chatAudioPlayer();
-    if (!player || !conversationId) return;
-    native.current = player;
-    // An idle service is not a player: keep the browser transport until a
-    // queue exists, whether this viewer loaded it or a voice note did.
-    const show = () => setNativeState(player.getState().loaded ? player.getState() : null);
-    const unsubscribe = player.subscribe(show);
-    show();
-    const refreshUrl = async () => (await getChatAttachmentUrl(conversationId, id))?.url ?? null;
+    if (!conversationId) return;
+    let live = true;
+    let unsubscribe: (() => void) | null = null;
+    let loaded: ChatAudioPlayer | null = null;
 
-    void getChatAttachmentUrl(conversationId, id)
-      .then(async (signed) => {
-        if (!signed) return;
-        await player.load([{ id, url: signed.url, title: name }], refreshUrl);
+    void chatAudioPlayer()
+      .then(async (player) => {
+        if (!live || !player) return;
+        loaded = player;
+        native.current = player;
+        // An idle service is not a player: keep the browser transport until a
+        // queue exists, whether this viewer loaded it or a voice note did.
+        const show = () => {
+          if (live) setNativeState(player.getState().loaded ? player.getState() : null);
+        };
+        unsubscribe = player.subscribe(show);
+        show();
+        const refreshUrl = async () =>
+          (await getChatAttachmentUrl(conversationId, id))?.url ?? null;
+        const signed = await getChatAttachmentUrl(conversationId, id);
+        if (signed && live) await player.load([{ id, url: signed.url, title: name }], refreshUrl);
         show();
       })
       .catch(() => {
@@ -75,8 +82,9 @@ export function ViewerAudio({
       });
 
     return () => {
-      unsubscribe();
-      player.stop();
+      live = false;
+      unsubscribe?.();
+      loaded?.stop();
       native.current = null;
       setNativeState(null);
     };
