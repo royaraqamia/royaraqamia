@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Forward, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { Download, Forward, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 
 import {
   Dialog,
@@ -31,8 +31,11 @@ interface FileViewerProps {
   items: FileViewerItem[];
   index: number;
   onIndexChange: (index: number) => void;
-  onDownload: (item: FileViewerItem) => void;
+  /** A staged file is still local: its viewer has nothing to hand to storage. */
+  onDownload?: (item: FileViewerItem) => void;
   onForward?: (item: FileViewerItem) => void | Promise<void>;
+  /** Set when the gallery is made of staged files the member can still remove. */
+  onRemove?: (item: FileViewerItem) => void;
 }
 
 const TEXT_MAX_BYTES = 2 * 1024 * 1024;
@@ -61,6 +64,7 @@ export function FileViewer({
   onIndexChange,
   onDownload,
   onForward,
+  onRemove,
 }: FileViewerProps) {
   const item = items[index] ?? null;
   const kind: FileViewerKind | null = useMemo(
@@ -234,13 +238,15 @@ export function FileViewer({
         return (
           <div className="flex flex-col items-center gap-4 p-6 text-center">
             <p className="text-sm text-muted-foreground">{item.fileName}</p>
-            <button
-              type="button"
-              onClick={() => onDownload(item)}
-              className="rounded-full border border-border/60 px-4 py-2 text-sm hover:bg-accent"
-            >
-              {FILE_VIEWER_COPY.download}
-            </button>
+            {onDownload && (
+              <button
+                type="button"
+                onClick={() => onDownload(item)}
+                className="rounded-full border border-border/60 px-4 py-2 text-sm hover:bg-accent"
+              >
+                {FILE_VIEWER_COPY.download}
+              </button>
+            )}
           </div>
         );
     }
@@ -280,7 +286,7 @@ export function FileViewer({
               <Forward className="size-5" />
             </button>
           )}
-          {item && (
+          {onDownload && item && (
             <button
               type="button"
               onClick={() => onDownload(item)}
@@ -288,6 +294,16 @@ export function FileViewer({
               className="rounded-full p-2 hover:bg-accent"
             >
               <Download className="size-5" />
+            </button>
+          )}
+          {onRemove && item && (
+            <button
+              type="button"
+              onClick={() => onRemove(item)}
+              aria-label={`${FILE_VIEWER_COPY.remove} ${item.fileName}`}
+              className="rounded-full p-2 hover:bg-accent"
+            >
+              <Trash2 className="size-5" />
             </button>
           )}
         </header>
