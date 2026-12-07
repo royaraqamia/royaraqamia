@@ -127,8 +127,8 @@
       "warmDeltaGzipKb": 200.4
     },
     "/notes": {
-      "comment": "2026-11-28: cold 256.6 KB; returning 335.6 KB. 2026-12-01 (#1858): the CI runner measures 361.1 KB returning on the deployed origin from a pull request that touches no client code, above the 356 KB ceiling; the ceiling now covers that worse column with the same ~2% headroom as the 2026-11-28 ratchet. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 368.4 KB on the CI build; the ceiling moves 368 -> 371 from that build measurement. On 2026-12-07 the chat bubble previews (#2233) added about 2.7 KB gzip to the assistant panel chunk that warms on this route; the CI build measures 373.7 KB returning, so the ceiling moves 371 -> 374 from that build measurement. Lower it when those previews are trimmed.",
-      "ceiling": 374,
+      "comment": "2026-11-28: cold 256.6 KB; returning 335.6 KB. 2026-12-01 (#1858): the CI runner measures 361.1 KB returning on the deployed origin from a pull request that touches no client code, above the 356 KB ceiling; the ceiling now covers that worse column with the same ~2% headroom as the 2026-11-28 ratchet. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 368.4 KB on the CI build; the ceiling moves 368 -> 371 from that build measurement. On 2026-12-07 the chat bubble previews (#2233) added about 2.7 KB gzip to the assistant panel chunk that warms on this route; the CI build measures 373.7 KB returning, so the ceiling moves 371 -> 374 from that build measurement. On 2026-12-07 the staged-file preview wrapper (#2232) added about 0.2 KB to that warm-up chunk; the CI build measures 374.0 KB returning, so the ceiling moves 374 -> 375 from that measurement. Lower it when that wrapper is trimmed.",
+      "ceiling": 375,
       "documentJsGzipKb": 251.3,
       "afterLoadGzipKb": 256.6,
       "totalJsGzipKb": 507.9,
@@ -540,8 +540,8 @@
       "coldAfterLoadGzipKb": 16.8,
       "returningAfterLoadGzipKb": 210.3,
       "warmDeltaGzipKb": 193.5,
-      "ceiling": 224,
-      "comment": "On 2026-12-07 the chat bubble previews (#2233) added about 2.7 KB gzip to the assistant panel chunk that warms on this route; the CI build measures 223.7 KB returning, so the ceiling moves 223 -> 224 from that build measurement. Lower it when those previews are trimmed."
+      "ceiling": 225,
+      "comment": "On 2026-12-07 the chat bubble previews (#2233) added about 2.7 KB gzip to the assistant panel chunk that warms on this route; the CI build measures 223.7 KB returning, so the ceiling moves 223 -> 224 from that build measurement. On 2026-12-07 the staged-file preview wrapper (#2232) added about 0.2 KB to that warm-up chunk; the CI build measures 224.1 KB returning, so the ceiling moves 224 -> 225 from that measurement. Lower it when that wrapper is trimmed."
     },
     "/privacy": {
       "documentJsGzipKb": 200.7,
@@ -687,8 +687,8 @@
       "coldAfterLoadGzipKb": 56.2,
       "returningAfterLoadGzipKb": 267.5,
       "warmDeltaGzipKb": 211.3,
-      "ceiling": 326,
-      "comment": "On 2026-11-30 the deployed origin measured cold 114.5 KB; returning 303 KB, above the 284 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 320.4 KB on the CI build; the ceiling moves 319 -> 323 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed. On 2026-12-07 the chat bubble previews (#2233) added about 2.7 KB gzip to the assistant panel chunk that warms on this route; the CI build measures 325.8 KB returning, so the ceiling moves 324 -> 326 from that build measurement. Lower it when those previews are trimmed."
+      "ceiling": 327,
+      "comment": "On 2026-11-30 the deployed origin measured cold 114.5 KB; returning 303 KB, above the 284 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 320.4 KB on the CI build; the ceiling moves 319 -> 323 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed. On 2026-12-07 the chat bubble previews (#2233) added about 2.7 KB gzip to the assistant panel chunk that warms on this route; the CI build measures 325.8 KB returning, so the ceiling moves 324 -> 326 from that build measurement. On 2026-12-07 the staged-file preview wrapper (#2232) added about 0.2 KB to that warm-up chunk; the CI build measures 326.1 KB returning, so the ceiling moves 326 -> 327 from that measurement. Lower it when that wrapper is trimmed."
     },
     "/verify/invalid": {
       "documentJsGzipKb": 255.4,
