@@ -203,6 +203,67 @@ export function StagedFileViewer({
   );
 }
 
+/**
+ * The staged list, loaded only once a member actually stages something. The
+ * composer's first paint — including the assistant panel that warms up on
+ * other routes — never pays for the waveform or the viewer loader.
+ */
+export function StagedAttachmentList({
+  files,
+  icon,
+  removeIcon,
+  removeLabel,
+  onRemoveFile,
+}: {
+  files: File[];
+  icon: (file: File) => ReactNode;
+  removeIcon: ReactNode;
+  removeLabel: (name: string) => string;
+  onRemoveFile: (index: number) => void;
+}) {
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+
+  function remove(index: number) {
+    onRemoveFile(index);
+    if (viewerIndex === null) return;
+    if (index < viewerIndex) setViewerIndex(viewerIndex - 1);
+    else if (files.length === 1) setViewerIndex(null);
+    else setViewerIndex(Math.min(viewerIndex, files.length - 2));
+  }
+
+  return (
+    <>
+      <ul className="flex flex-wrap gap-1.5">
+        {files.map((file, index) => (
+          <li
+            key={`${file.name}-${index}`}
+            className="flex max-w-64 items-center gap-1 rounded-lg bg-muted/60 px-1.5 py-1 text-[11px] text-foreground/80"
+          >
+            <StagedFilePreview file={file} icon={icon(file)} onOpen={() => setViewerIndex(index)} />
+            <button
+              type="button"
+              onClick={() => remove(index)}
+              aria-label={removeLabel(file.name)}
+              className="shrink-0 rounded p-0.5 hover:text-destructive"
+            >
+              {removeIcon}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {viewerIndex !== null && viewerIndex < files.length && (
+        <StagedFileViewer
+          files={files}
+          index={viewerIndex}
+          onIndexChange={setViewerIndex}
+          onClose={() => setViewerIndex(null)}
+          onRemoveFile={remove}
+        />
+      )}
+    </>
+  );
+}
+
 /** A WAV's length from its size alone: 24 kHz mono, 16 bits. */
 function wavDurationMs(bytes: number): number {
   return (bytes / (CHAT_VOICE_NOTE_SAMPLE_RATE * 2)) * 1_000;
