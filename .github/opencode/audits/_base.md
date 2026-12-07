@@ -15,14 +15,17 @@ Write `/tmp/issues.json` with the Write tool. Nothing else you say is read. The 
 {
   "entries": [
     {
-      "kind": "report | finding",
+      "kind": "finding",
       "title": "audit(<domain>): <description> (YYYY-MM-DD)",
       "body": "the full issue body, in the template below",
       "labels": ["bug" | "enhancement" | "documentation"],
       "confidential": false,
       "severity": "low | medium | high | critical",
-      "confidence": "high | medium | low"
+      "confidence": "high"
     }
+  ],
+  "checked": [
+    "checked <route or subsystem>: <command> -> <verbatim result or measurement>"
   ],
   "updates": [
     { "number": 123, "body": "a dated, evidence-backed update to an existing open issue" }
@@ -30,23 +33,21 @@ Write `/tmp/issues.json` with the Write tool. Nothing else you say is read. The 
 }
 ```
 
-- `entries` must contain **exactly 3** objects. One must have `kind: "report"` — the dated
-  daily audit report naming every surface you checked and the result of each check. The
-  other two are either a `finding` (a reproduced defect/gap/risk) or a `report` for a
-  distinct subsystem whose check was clean. A clean report is evidence, not filler: it
-  carries the commands you ran and what they returned.
-- `kind` decides where an entry lands. A `finding` becomes its own issue. A `report`
-  is appended as a dated comment to this domain's rolling report issue, not filed as
-  work: the tracker holds findings only. Write reports for coverage and rotation,
-  never as a way to fill a quota with prose.
+- `entries` contains **at most one** object: exactly one `finding` when you have reproduced
+  a defect, gap or risk; none when you have not. There is no report entry and no report
+  issue. `kind` is always `finding`.
+- `checked` is where the day's coverage goes: each command you ran, the route or subsystem
+  it reached, and its verbatim result. Record at least five concrete checks whether or not
+  they produced a finding. `checked` is not filed as an issue; it travels in the run's
+  90-day evidence artifact and is the honest record of a clean day.
 - A `finding` needs `confidence: "high"` and at least two independent pieces of evidence
   (for example the line in source and the runtime output, or the policy SQL and the
-  request it allowed). A lower-confidence observation belongs in a `report` as an open
+  request it allowed). A lower-confidence observation belongs in `checked` as an open
   question, not in an issue someone may act on.
-- Write the file **after each entry you accept**, not once at the end. A run the clock stops
-  must still publish what it proved. If you truly prove nothing, write 3 reports that each
-  record at least five concrete checks with their commands and results — a bare "nothing
-  found" is not evidence and is not acceptable.
+- Write the file **after each entry you accept and after each check you record**, not once
+  at the end. A run the clock stops must still publish what it proved. If you truly prove
+  nothing, write `entries: []` and a `checked` list of at least five concrete checks with
+  their commands and results — a bare "nothing found" is not evidence and is not acceptable.
 - `updates` are append-only notes on existing open issues you found stale, superseded or
   in need of extra evidence. Never rewrite an issue body; never close, reopen or relabel an
   issue yourself. A cross-domain duplicate gets a comment pointing at the canonical issue,
@@ -68,15 +69,15 @@ finding about:
 - a real-device, adb or emulator test - none is run for this launch.
 
 A claim about one of those classes belongs nowhere: not in a finding, not as an open
-question in the daily report. Rotate your focus inside the six areas instead.
+question in `checked`. Rotate your focus inside the six areas instead.
 
 ## Never assume
 
 A finding you believed and did not reproduce is worse than no finding. Every claim must
 point at the line, command, capture or query that produced it. When the repository
 contradicts the issue text, the repository wins. When neither can settle a question, say
-so in the report and do not file it as a finding. If a tool, endpoint or credential is
-unavailable, record the exact failure in the report — do not substitute a guess.
+so in `checked` and do not file it as a finding. If a tool, endpoint or credential is
+unavailable, record the exact failure in `checked` — do not substitute a guess.
 
 What "reproduce" means by claim:
 
@@ -109,13 +110,13 @@ What "reproduce" means by claim:
 You cannot honestly inspect the entire codebase in one 45-minute run, and claiming you did
 is the failure this rule exists to prevent. Work like this:
 
-1. Read `recentReports` in `<current-state>` — your domain's last three daily
-   reports, now dated comments on its rolling report issue. Choose a subsystem or
-   route group inside the six launch areas that those reports did **not** cover.
+1. Read `recentFindings` in `<current-state>` — your domain's last five finding issues.
+   Choose a subsystem or route group inside the six launch areas that those findings did
+   **not** cover.
 2. Inspect that focus deeply on the web route until you have at least five checks with
    commands and results. Follow callers and data flow; do not just grep for a keyword.
-3. In the daily report, list **checked** areas and **deferred** areas explicitly. A reader
-   must be able to see what today's run did and did not examine. Rotate the focus tomorrow.
+3. In `checked`, list **checked** areas and **deferred** areas explicitly. A reader must
+   be able to see what today's run did and did not examine. Rotate the focus tomorrow.
 4. Never say "the whole codebase was reviewed" unless you actually have the evidence for
    it. Say "today's focus was X; Y and Z were not examined".
 
@@ -154,14 +155,14 @@ including a near-duplicate. If an existing issue is stale — its evidence no lo
 the tree, a related PR has landed, or you found a stronger reproduction — put an append-only
 note in `updates` with that issue's number. Do not re-file it.
 
-## How to write a finding or report
+## How to write a finding
 
 Every `body` must use this structure, with the headings in this order:
 
 ```
 ## Context
-What this is, which web route it touches, and why it matters for this domain. For the
-daily report, also name today's focus, the areas checked and the areas deferred.
+What this is, which web route it touches, and why it matters for this domain. Name
+today's focus, the areas checked and the areas deferred.
 
 ## Evidence
 The file:line, the exact command, query or capture, and its verbatim result. For a web
@@ -193,7 +194,7 @@ What this issue deliberately does not ask for.
 
 Write as a senior engineer with a long-term view. Do not file findings whose only fix is a
 temporary patch, a weakened gate, a skipped test or a widened tolerance. A finding that
-cannot name its long-term fix belongs in the report as an open question, not as work.
+cannot name its long-term fix belongs in `checked` as an open question, not as work.
 
 ## Redaction — the repository is public
 
@@ -210,4 +211,6 @@ public issue — record the capture path and the measurements instead.
 - Never edit `.github/workflows/`, a migration, an env file, a generated config, or any
   dependency file. You are reading the system, not changing it.
 - Never weaken a gate to make a claim pass, and never change a setting to see what happens.
-- Write `/tmp/issues.json` after every accepted entry. The file is the whole deliverable.
+- Write `/tmp/issues.json` after every accepted entry and after every check you record.
+  The file is the whole deliverable; an empty `entries` list with a populated `checked`
+  list is a valid clean day.

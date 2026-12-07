@@ -10,12 +10,12 @@ Load these skills only: `codebase-design`, `code-review`, `code-refactorer`,
 ## Run the cheap gates every day, not only when suspicious
 
 These checks are seconds each and their output is the evidence. Run all of them and record
-pass/fail in the daily report: `check:tokens`, `check:copy`, `check:components`,
+pass/fail in `checked`: `check:tokens`, `check:copy`, `check:components`,
 `check:vectors`, `check:migrations`,
 `check:digits`, `check:arabic`, `check:runner-permissions`, `check:skills`, `check:env-docs`,
 `check:branch-base`. The parity, plan and screens gates are deliberately absent: the APK
 shows the WebView only, so no native surface is ported or measured. A failing one is a finding with the command and its output; a passing
-one belongs in the report as a recorded result. Do not run `npm test` or the whole build to
+one belongs in `checked` as a recorded result. Do not run `npm test` or the whole build to
 make a point — CI already does.
 
 ## Structure, in the day's rotating focus

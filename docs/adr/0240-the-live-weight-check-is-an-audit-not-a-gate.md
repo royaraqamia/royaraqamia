@@ -1,5 +1,9 @@
 # The live weight check is an audit, not a gate
 
+_Amended (2026-12-07) by [ADR 0247](0247-one-finding-issue-a-day-and-no-report-log.md):
+the performance audit now files at most one finding a day and may have a clean
+day with no issue. The decision here is unchanged._
+
 Issue #2071 found that the required `Surface weight budget` step in the
 `Code Quality` workflow ran `npm run perf:weight -- --live --check` against
 `https://royaraqamia.com`. That document belongs to the last deployment from
@@ -51,9 +55,9 @@ an unrelated change.
   built server and a running instance for every required check, and would still
   miss documents whose bytes come from an already deployed edge. The static
   gate already answers what a branch changed.
-- **Fold this into the daily `audit-performance` agent.** That audit files
-  exactly three evidence-backed entries a day and may skip a day when three
-  were already published. A measurement that must record a number every day
+- **Fold this into the daily `audit-performance` agent.** That audit files at
+  most one evidence-backed finding a day and may have a clean day with no issue.
+  A measurement that must record a number every day
   and open an alert on drift needs a deterministic job, not an LLM in the loop.
 
 ## Consequences

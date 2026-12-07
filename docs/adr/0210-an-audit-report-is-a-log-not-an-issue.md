@@ -6,6 +6,11 @@ Accepted (2026-11-21). Amends ADR-0208 decisions 2 and 9 and its first
 consequence. The cadence itself is unchanged; only the shape of what is
 published and how the automation is watched changes.
 
+_Amended (2026-12-07) by [ADR 0247](0247-one-finding-issue-a-day-and-no-report-log.md):
+reports are gone entirely, so decisions 1 and 2 and the "delete the reports"
+alternative below no longer describe the running fleet. A clean day publishes
+nothing and a successful run is the heartbeat._
+
 ## Context
 
 ADR-0208 made each of six audits publish three issues a day, one of them a dated

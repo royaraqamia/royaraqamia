@@ -15,6 +15,10 @@ security, UI/UX, scalability and maintainability. The six-domain decisions below
 are preserved as the record of what was accepted; they no longer describe the
 running fleet._
 
+_Amended (2026-12-07) by [ADR 0247](0247-one-finding-issue-a-day-and-no-report-log.md):
+one finding issue a day per domain, with no report log and no issue on a clean
+day. Decision 2's three-issue cadence is historical, not the running contract._
+
 ## Context
 
 The generic Issue Planner reviewed the whole repository once a day and filed three

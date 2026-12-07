@@ -24,7 +24,7 @@ Use these commands and quote their output:
   (`GET /repos/{owner}/{repo}/code-scanning/alerts?state=open`) with the workflow token.
   An alert dismissed without a reason is a finding; quote the alert and the missing reason.
 - Search the tree for credential patterns and for any `NEXT_PUBLIC_*` that carries a
-  secret. Quote the file:line. A secret in git history needs a different report from a
+  secret. Quote the file:line. A secret in git history must be told apart from a
   secret in the current tree — say which one you proved.
 
 ## RLS needs the right proof

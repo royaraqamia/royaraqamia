@@ -61,19 +61,9 @@ describe('the audit publisher protects identifiers while redacting contact detai
     expect(redacted).not.toContain('+963968478904');
   });
 
-  it('gives reports one stable issue and a distinct marker per report', () => {
-    expect(helpers.reportTitle('ui-ux')).toBe('audit(ui-ux): daily report log (rolling)');
-    const first = helpers.reportMarker(
-      'ui-ux',
-      '2026-11-20',
-      'audit(ui-ux): daily report — reading'
-    );
-    const second = helpers.reportMarker('ui-ux', '2026-11-20', 'audit(ui-ux): report — pricing');
-    expect(first).toBe('<!-- audit:report:ui-ux:2026-11-20:audit-ui-ux-daily-report-reading -->');
-    expect(second).not.toBe(first);
-    expect(helpers.reportDatePrefix('ui-ux', '2026-11-20')).toBe(
-      '<!-- audit:report:ui-ux:2026-11-20:'
-    );
+  it('keeps the legacy report title so old logs are not mistaken for findings', () => {
+    expect(helpers.legacyReportTitle('ui-ux')).toBe('audit(ui-ux): daily report log (rolling)');
+    expect(helpers.reportMarker).toBeUndefined();
     expect(helpers.utcDate(Date.parse('2026-11-20T23:59:00Z'))).toBe('2026-11-20');
   });
 });
@@ -124,23 +114,25 @@ describe('the workflows keep the guard and the dead-man switch connected', () =>
     );
   });
 
-  it('counts report comments as well as finding issues toward the daily three', () => {
-    expect(runner).toContain('const total = todayFindings.length + todayReports;');
-    expect(runner).toContain('if (total >= 3 && !force)');
-    expect(runner).toContain("candidate.kind === 'report'");
-    expect(runner).toContain('body: marker +');
+  it('counts findings only and stands down after a successful clean run', () => {
+    expect(runner).toContain('const total = todayFindings.length;');
+    expect(runner).toContain('if (!force && (total >= 1 || earlierSuccess))');
+    expect(runner).toContain('Date.parse(run.updated_at) >= startOfDayUtc.getTime()');
+    expect(runner).not.toContain("candidate.kind === 'report'");
   });
 
-  it('prefeeds recent report comments so rotation still works after the move', () => {
-    expect(runner).toContain('payload.recentReports');
-    expect(runner).toContain('fromLog.length < 3');
+  it('prefeeds recent finding issues so rotation still works', () => {
+    expect(runner).toContain('payload.recentFindings');
+    expect(runner).toContain('slice(0, 5)');
     expect(runner).toContain("state: 'all',");
-    expect(read('.github/opencode/audits/_base.md')).toContain('recentReports');
+    expect(read('.github/opencode/audits/_base.md')).toContain('recentFindings');
   });
 
   it('links every entry to the run and its retained evidence artifact', () => {
     expect(runner).toContain('description: body + provenance');
-    expect(runner).toContain('helpers.listComments(');
+    expect(runner).toContain(
+      'const checked = Array.isArray(payload.checked) ? payload.checked : [];'
+    );
     expect(runner).toContain("audit-evidence-' + domain + '-' + context.runId");
     expect(runner).toContain('retention-days: 90');
     expect(read('.github/opencode/audits/_base.md')).toContain('audit-evidence/<file>');

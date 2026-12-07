@@ -41,38 +41,10 @@ function utcDate(nowMs = Date.now()) {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
-async function listComments(github, context, issueNumber, since) {
-  return github.paginate(github.rest.issues.listComments, {
-    owner: context.repo.owner,
-    repo: context.repo.repo,
-    issue_number: issueNumber,
-    ...(since ? { since } : {}),
-    per_page: 100,
-  });
-}
-
-function reportTitle(domain) {
+// The rolling report issues written before ADR-0247 are still labelled with the
+// domain. Rotation filters them out by this stable title; nothing writes them now.
+function legacyReportTitle(domain) {
   return 'audit(' + domain + '): daily report log (rolling)';
-}
-
-function reportSlug(title) {
-  return (
-    String(title || '')
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'report'
-  );
-}
-
-// One marker per report, so a day with two clean-area reports does not drop the
-// second one. The date prefix is what the daily guard counts.
-function reportMarker(domain, date, title) {
-  return reportDatePrefix(domain, date) + reportSlug(title) + ' -->';
-}
-
-function reportDatePrefix(domain, date) {
-  return '<!-- audit:report:' + domain + ':' + date + ':';
 }
 
 // The first scheduled tick at or after a workflow was introduced. Git history is
@@ -95,10 +67,7 @@ function isLapsed(beatAt, target, nowMs, staleMs, introducedAtMs) {
 module.exports = {
   redact,
   utcDate,
-  listComments,
-  reportTitle,
-  reportMarker,
-  reportDatePrefix,
+  legacyReportTitle,
   firstExpectedAt,
   isLapsed,
 };

@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
  *
  * - all five exist, run in distinct off-peak hours and share one runner;
  * - the runner has the web evidence toolchain, no Android/device setup and no Vercel access;
- * - the prompt demands reproduction, redaction and exactly three dated entries;
+ * - the prompt demands reproduction, redaction and at most one dated finding,
+ *   with the checked commands and results recorded on a clean day;
  * - the day guard counts issues actually filed, so a partial day is filled;
  * - publication is append-only on existing issues and never hands work to the
  *   implementer without a human;
@@ -116,19 +117,20 @@ describe('the specialised audits file only what they reproduced', () => {
     expect(scalability).not.toContain('#1885 is the task that adds them');
   });
 
-  it('publishes exactly three dated entries and never labels them ready-for-agent', () => {
-    expect(base).toContain('exactly 3');
-    expect(base).toContain('kind": "report | finding"');
+  it('publishes at most one finding and never labels it ready-for-agent', () => {
+    expect(base).toContain('at most one');
+    expect(base).toContain('kind": "finding"');
+    expect(base).toContain('"checked"');
     expect(base).toContain('ready-for-agent');
     expect(base).toContain('Never add');
-    expect(runner).toContain('candidates.slice(0, 3)');
+    expect(runner).toContain('candidates.slice(0, 1)');
   });
 
-  it('counts the entries actually published, so a partial day is filled', () => {
-    expect(runner).toContain('if (total >= 3 && !force)');
+  it('counts findings actually filed and accepts a clean day with a deliverable', () => {
+    expect(runner).toContain('if (!force && (total >= 1 || earlierSuccess))');
     expect(runner).toContain('Date.parse(issue.created_at) >= startOfDayUtc.getTime()');
     expect(runner).toContain('created += 1');
-    expect(runner).toContain('if (total < 3)');
+    expect(runner).toContain('if (total === 0 && !deliverableOk)');
     expect(runner).toContain('core.setFailed');
     expect(runner).toContain("if: always() && steps.guard.outputs.run == 'true'");
   });

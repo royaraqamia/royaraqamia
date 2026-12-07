@@ -1,5 +1,5 @@
-# Daily maintainability audit. Publishes exactly three evidence-backed issues to the
-# public tracker, including one dated audit report; never implements, commits or deploys.
+# Daily maintainability audit. Publishes at most one evidence-backed finding issue to the
+# public tracker, none on a clean day; never implements, commits or deploys.
 #
 # The punctual trigger is Supabase pg_cron calling the Actions dispatch API; GitHub's
 # `schedule` is the no-config backstop and `issue-automation-health.yml` re-dispatches a
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Run even if three issues were already filed today (UTC)'
+        description: 'Run even if a finding was already filed or a clean run already completed today (UTC)'
         type: boolean
         default: false
 

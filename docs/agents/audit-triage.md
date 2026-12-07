@@ -1,7 +1,8 @@
 # Audit triage contract
 
-The five specialised audits (ADR-0208) publish up to fifteen entries a day. The
-Issue Implementer takes three `ready-for-agent` issues a day. Nothing between
+The five specialised audits (ADR-0208, ADR-0247) publish at most one finding issue
+per domain a day — up to five, none on a clean day. The Issue Implementer takes
+three `ready-for-agent` issues a day. Nothing between
 them labels work automatically, and that gap is deliberate: an agent must not
 promote its own finding into an unattended pull request, and a security finding
 must never be implemented without a person reading it.
@@ -27,9 +28,9 @@ that is a retry of work a human already approved, not a new promotion.
   evidence first. If it holds, add `ready-for-agent`; if it is stale, add a
   dated `<!-- audit:update -->` note instead. If it is a duplicate, comment on
   the canonical issue. Never close an audit finding on its behalf.
-- **Report** — a dated comment on the domain's `audit(<domain>): daily report
-log (rolling)` issue. It is a coverage and rotation record, not work. Do not
-  label the rolling issue or file a task from it.
+- **Clean day** — no issue is published. The `checked` list in the retained evidence
+  artifact holds the commands and results; nothing is labelled or handed to the
+  Implementer.
 - **Confidential security finding** — read the private advisory, not just the
   redacted public issue. Decide reachability and severity yourself before any
   label is applied (ADR-0207).
@@ -38,11 +39,12 @@ log (rolling)` issue. It is a coverage and rotation record, not work. Do not
 
 Review the previous UTC day's entries before the next day's audits land. That
 is a working convention, not an enforced gate: no workflow measures triage
-latency, and a silent day is the one thing ADR-0208 refuses to allow. If the
+latency, and a silent day is a valid outcome: the workflow's successful run is
+the heartbeat and its artifact holds the checks (ADR-0247). If the
 window is missed, the entries stay open and unlabelled — they do not expire and
 they are not auto-promoted.
 
-With three Implementer rounds against up to fifteen published entries a day,
+With three Implementer rounds against up to five published findings a day,
 a backlog is expected. The backlog is a signal to review the cadence, not a
 reason to auto-label.
 
@@ -57,5 +59,5 @@ its exploit detail, so it cannot be acted on from the public issue alone.
 
 Every published entry links its Actions run and evidence artifact, retained for
 90 days. A body that cites a bare `/tmp/audit-evidence/...` path predates this
-contract; the run link is the way to find the capture. Reports and findings are
+contract; the run link is the way to find the capture. Findings and updates are
 append-only: the publisher never rewrites a body it created.

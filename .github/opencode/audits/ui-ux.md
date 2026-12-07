@@ -24,7 +24,7 @@ For every screen you examine:
    Quote its output. A screenshot you only looked at is weaker evidence than an assertion
    that passed or failed.
 3. Record the empty, error and loading states, not just the happy path. A state you could
-   not reach is a gap to name in the report, not a finding.
+   not reach is a gap to record in `checked`, not a finding.
 
 ## Scope: the six launch areas, in the day's rotating focus
 
@@ -43,6 +43,6 @@ not in scope.
 - A consistency gap between site and app, with both captures and the copy source named.
 - A usability defect reproduced in an assertion and described with numbers.
 
-A design preference without a capture and a measurement is not a finding; put it in the
-daily report as an open question. The long-term fix should be a token, a shared component
+A design preference without a capture and a measurement is not a finding; record it in
+`checked` as an open question. The long-term fix should be a token, a shared component
 or a single copy source — never a one-off inline style.
