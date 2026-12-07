@@ -3,6 +3,7 @@
 import { ExternalLink } from 'lucide-react';
 
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
+import { OpenLink } from '@/frontend/ui/shared/open-link';
 import type { WebSource } from '@/shared/contracts/web-search';
 
 /**
@@ -38,10 +39,8 @@ export function WebSources({
       <ul className="flex flex-col gap-1">
         {sources.map((source, at) => (
           <li key={`${source.url}-${at}`} id={`${anchorPrefix}-${at + 1}`}>
-            <a
+            <OpenLink
               href={source.url}
-              target="_blank"
-              rel="noopener noreferrer nofollow ugc"
               dir="auto"
               className="inline-flex max-w-full items-start gap-1 text-foreground/90 underline underline-offset-2"
             >
@@ -50,7 +49,7 @@ export function WebSources({
               </span>
               <span className="min-w-0 break-words">{source.title || source.domain}</span>
               <ExternalLink size={11} className="mt-0.5 shrink-0 opacity-60" aria-hidden="true" />
-            </a>
+            </OpenLink>
             <span className="block truncate opacity-60" dir="ltr">
               {source.domain}
               {displayDate(source.publishedDate) ? ` · ${displayDate(source.publishedDate)}` : ''}

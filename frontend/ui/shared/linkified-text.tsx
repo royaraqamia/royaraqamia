@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { tokenizeText } from '@/shared/text/linkify';
 import { useMentionHandles } from '@/frontend/state/usernames/use-mention-handles';
 import { DismissThenNavigateLink } from '@/frontend/ui/shared/dismiss-then-navigate';
+import { OpenLink } from '@/frontend/ui/shared/open-link';
 
 /** The one anchor style, written once: this file carries no class-merge helper. */
 const ANCHOR =
@@ -82,19 +83,12 @@ export function LinkifiedText({
 
         if (token.kind === 'url') {
           return (
-            <a
-              key={index}
-              href={token.href}
-              // An address is a left-to-right run even inside an Arabic sentence;
-              // `dir` isolates it, so the `@` and the dots stay where the address
-              // puts them instead of migrating to the paragraph's edge.
-              dir="ltr"
-              target="_blank"
-              rel="noopener noreferrer nofollow ugc"
-              className={anchorClass}
-            >
+            // An address is a left-to-right run even inside an Arabic sentence;
+            // OpenLink keeps `dir="ltr"` so the `@` and the dots stay where the
+            // address puts them instead of migrating to the paragraph's edge.
+            <OpenLink key={index} href={token.href} dir="ltr" className={anchorClass}>
               {token.value}
-            </a>
+            </OpenLink>
           );
         }
 

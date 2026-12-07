@@ -17,6 +17,7 @@ describe('LinkifiedText', () => {
 
     const link = screen.getByRole('link', { name: 'https://example.com/x' });
     expect(link).toHaveAttribute('href', 'https://example.com/x');
+    expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow ugc');
     // The sentence's full stop stays with the sentence.
     expect(document.body.textContent?.endsWith('.')).toBe(true);

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 
 import { parseChatMarkdown, type ChatInline } from '@/shared/text/chat-markdown';
 import { LinkifiedText } from '@/frontend/ui/shared/linkified-text';
+import { OpenLink } from '@/frontend/ui/shared/open-link';
 import type { WebSource } from '@/shared/contracts/web-search';
 
 /**
@@ -77,18 +78,16 @@ function renderInline(
 
   if (node.kind === 'link') {
     return (
-      <a
+      <OpenLink
         key={key}
         href={node.href}
         dir="ltr"
-        target="_blank"
-        rel="noopener noreferrer nofollow ugc"
         className="font-medium underline underline-offset-2 decoration-1 break-words"
       >
         {node.children.map((child, index) =>
           renderInline(child, index, sources, sourceAnchor, dismissOnNavigate)
         )}
-      </a>
+      </OpenLink>
     );
   }
 
