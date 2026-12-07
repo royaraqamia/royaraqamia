@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -26,8 +26,9 @@ beforeEach(() => {
 });
 
 describe('useCommentPresence', () => {
-  it('announces typing once per keystroke window and reports another member', () => {
+  it('announces typing once per keystroke window and reports another member', async () => {
     const { result } = renderHook(() => useCommentPresence(POST, SELF));
+    await waitFor(() => expect(mocks.onEvent).not.toBeNull());
 
     act(() => result.current.noteTyping());
     act(() => result.current.noteTyping());
@@ -41,8 +42,9 @@ describe('useCommentPresence', () => {
     expect(result.current.typing).toBe(false);
   });
 
-  it('drops the channel when the field unmounts', () => {
+  it('drops the channel when the field unmounts', async () => {
     const { unmount } = renderHook(() => useCommentPresence(POST, SELF));
+    await waitFor(() => expect(mocks.onEvent).not.toBeNull());
     unmount();
     expect(mocks.channel.leave).toHaveBeenCalledTimes(1);
   });

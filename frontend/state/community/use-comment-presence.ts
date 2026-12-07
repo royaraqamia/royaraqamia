@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { joinCommentPresenceChannel } from '@/frontend/api/comment-presence';
 import {
   COMMENT_TYPING_THROTTLE_MS,
   COMMENT_TYPING_TIMEOUT_MS,
@@ -24,7 +23,10 @@ export interface CommentPresenceHook {
  */
 export function useCommentPresence(postId: string, selfId: string | null): CommentPresenceHook {
   const [writers, setWriters] = useState<ReadonlySet<string>>(() => new Set());
-  const channelRef = useRef<ReturnType<typeof joinCommentPresenceChannel> | null>(null);
+  const channelRef = useRef<{
+    announce: (state: 'typing' | 'stop') => void;
+    leave: () => void;
+  } | null>(null);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastSentRef = useRef(0);
 
@@ -38,36 +40,45 @@ export function useCommentPresence(postId: string, selfId: string | null): Comme
       timers.delete(id);
     };
 
-    const handle = joinCommentPresenceChannel(postId, selfId, (event) => {
-      forget(event.userId);
-      if (event.state === 'stop') {
-        setWriters((current) => {
-          const next = new Set(current);
-          next.delete(event.userId);
-          return next;
-        });
-        return;
-      }
+    let cancelled = false;
+    let handle: { announce: (state: 'typing' | 'stop') => void; leave: () => void } | null = null;
 
-      setWriters((current) => new Set(current).add(event.userId));
-      timers.set(
-        event.userId,
-        setTimeout(() => {
-          timers.delete(event.userId);
+    // The channel and the Realtime transport load only for a signed-in reader
+    // on a post: neither belongs in the warmed idle-route chunk.
+    void import('@/frontend/api/comment-presence').then(({ joinCommentPresenceChannel }) => {
+      if (cancelled) return;
+      handle = joinCommentPresenceChannel(postId, selfId, (event) => {
+        forget(event.userId);
+        if (event.state === 'stop') {
           setWriters((current) => {
             const next = new Set(current);
             next.delete(event.userId);
             return next;
           });
-        }, COMMENT_TYPING_TIMEOUT_MS)
-      );
+          return;
+        }
+
+        setWriters((current) => new Set(current).add(event.userId));
+        timers.set(
+          event.userId,
+          setTimeout(() => {
+            timers.delete(event.userId);
+            setWriters((current) => {
+              const next = new Set(current);
+              next.delete(event.userId);
+              return next;
+            });
+          }, COMMENT_TYPING_TIMEOUT_MS)
+        );
+      });
+      channelRef.current = handle;
     });
 
-    channelRef.current = handle;
     setWriters(new Set());
 
     return () => {
-      handle.leave();
+      cancelled = true;
+      handle?.leave();
       channelRef.current = null;
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
