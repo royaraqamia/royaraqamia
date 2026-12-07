@@ -98,6 +98,8 @@ export interface ChatMessageListProps {
   onEdit: (id: string, body: string) => Promise<boolean>;
   onDelete: (id: string) => void;
   onDownload: (attachment: ChatAttachment) => void;
+  /** A tap on a file opens the shared in-app viewer instead of another app. */
+  onOpen?: (attachment: ChatAttachment) => void;
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   /** The first screen an empty conversation opens on, drawn by the surface. */
   intro: ReactNode;
@@ -133,6 +135,7 @@ export function ChatMessageList({
   onEdit,
   onDelete,
   onDownload,
+  onOpen,
   resolveAttachmentUrl,
   intro,
   className,
@@ -256,6 +259,7 @@ export function ChatMessageList({
                     onResolve={onResolve}
                     onEdit={onEdit}
                     onDownload={onDownload}
+                    onOpen={onOpen}
                     resolveAttachmentUrl={resolveAttachmentUrl}
                     onDelete={onDelete}
                     attachmentOnlyLabel={attachmentOnlyLabel}
@@ -278,6 +282,7 @@ export function ChatMessageList({
               onResolve={async () => null}
               onEdit={async () => false}
               onDownload={onDownload}
+              onOpen={onOpen}
               resolveAttachmentUrl={pendingUrl}
               onDelete={() => undefined}
               attachmentOnlyLabel={attachmentOnlyLabel}
@@ -375,6 +380,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onResolve,
   onEdit,
   onDownload,
+  onOpen,
   resolveAttachmentUrl,
   onDelete,
   attachmentOnlyLabel,
@@ -395,6 +401,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onResolve: (actionId: string, answer: 'confirm' | 'reject') => Promise<string | null>;
   onEdit: (id: string, body: string) => Promise<boolean>;
   onDownload: (attachment: ChatAttachment) => void;
+  onOpen?: (attachment: ChatAttachment) => void;
   /** The bytes a chip reads: the device's copy for a queued line, else the server's. */
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   onDelete: (id: string) => void;
@@ -545,6 +552,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                         attachment={attachment}
                         mine={mine}
                         onDownload={onDownload}
+                        onOpen={onOpen}
                         resolveUrl={resolveAttachmentUrl}
                       />
                     ) : chatAttachmentIsInlineImage(attachment.mimeType) ? (
@@ -553,6 +561,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                         attachment={attachment}
                         label={downloadLabel}
                         onDownload={onDownload}
+                        onOpen={onOpen}
                         resolveUrl={resolveAttachmentUrl}
                       />
                     ) : (
@@ -560,6 +569,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                         attachment={attachment}
                         label={downloadLabel}
                         onDownload={onDownload}
+                        onOpen={onOpen}
                       />
                     )}
                   </li>

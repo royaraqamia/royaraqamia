@@ -3,6 +3,7 @@
 import { Download } from 'lucide-react';
 
 import { formatAttachmentSize } from '@/frontend/shared/format-bytes';
+import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 
 /**
@@ -18,18 +19,20 @@ export function AttachmentChip({
   attachment,
   label,
   onDownload,
+  onOpen,
 }: {
   attachment: ChatAttachment;
   /** The whole download sentence, with this file's name already in it. */
   label: string;
   onDownload: (attachment: ChatAttachment) => void;
+  onOpen?: (attachment: ChatAttachment) => void;
 }) {
   return (
     <button
       type="button"
-      onClick={() => onDownload(attachment)}
+      onClick={() => (onOpen ? onOpen(attachment) : onDownload(attachment))}
       className="flex w-full items-center gap-1.5 rounded-lg bg-background/20 px-2 py-1 text-right text-[11px] hover:bg-background/30"
-      aria-label={label}
+      aria-label={onOpen ? `${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}` : label}
     >
       <Download size={12} className="shrink-0" />
       <span className="max-w-48 truncate">{attachment.fileName}</span>

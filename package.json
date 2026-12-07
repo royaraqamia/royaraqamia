@@ -9,7 +9,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "postinstall": "node -e \"const fs=require('fs'),p=require('path');const d=p.join('node_modules','typescript','lib');if(!fs.existsSync(d)){fs.mkdirSync(d,{recursive:true})}const f=p.join(d,'typescript.js');if(!fs.existsSync(f)){fs.writeFileSync(f,\\\"module.exports = require('typescript/unstable/sync');\\\\n\\\")}\"",
+    "postinstall": "node -e \"const fs=require('fs'),p=require('path');const d=p.join('node_modules','typescript','lib');if(!fs.existsSync(d)){fs.mkdirSync(d,{recursive:true})}const f=p.join(d,'typescript.js');if(!fs.existsSync(f)){fs.writeFileSync(f,\\\"module.exports = require('typescript/unstable/sync');\\\\n\\\")}\" && node scripts/copy-pdf-worker.mjs",
     "audit:deps": "node scripts/check-dependency-audit.mjs",
     "dev": "node scripts/dev.mjs",
     "predev": "node scripts/sync-zxing-wasm.mjs && node scripts/generate-sw-config.mjs && node scripts/build-sw-outbox.mjs && node scripts/build-sync-flush.mjs && node scripts/generate-sw-precache.mjs && node scripts/compute-version.mjs && node scripts/build-turn-worker.mjs",
@@ -178,11 +178,13 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "highlight.js": "11.11.1",
     "jszip": "^3.10.2",
     "lucide-react": "^1.87.0",
     "marked": "^18.4.0",
     "motion": "^14.14.0",
     "next": "^16.5.0",
+    "pdfjs-dist": "4.10.38",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",

@@ -467,6 +467,24 @@ export async function getChatAttachment(
   );
 }
 
+/** The viewer's document read: the same extractor a turn uses, under its caps. */
+export async function getChatAttachmentText(
+  conversationId: string,
+  attachmentId: string
+): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const reading = await createSupabaseChatService(supabase).attachmentText(
+        userId,
+        conversationId,
+        attachmentId
+      );
+      return jsonResult(200, { success: true, ...reading }, { headers: NO_STORE });
+    },
+    { mapError: chatFailure('تعذّر قراءة المستند') }
+  );
+}
+
 /**
  * The bytes behind a member-paid media descriptor (ADR-0216). The message
  * stores this route, not a bucket path and never a vendor link; the route checks

@@ -16,6 +16,7 @@ import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
 import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import {
+  chatAttachmentIsDocument,
   chatAttachmentIsInlineImage,
   chatTitle,
   normalizeChatBody,
@@ -41,6 +42,12 @@ import {
   assistantThreadTitle,
   SPECIALIST_THREAD_FALLBACK_NAME,
 } from '@/backend/services/chat/assistant-thread-title';
+import {
+  DocumentReadBusyError,
+  DocumentReadError,
+  readDocumentText,
+  withDocumentSlot,
+} from '@/backend/services/chat/document-text';
 
 /**
  * A refusal the surface can act on. `status` is the HTTP status the controller
@@ -937,6 +944,45 @@ export class ChatService {
       mimeType: attachment.mimeType,
       inline,
     };
+  }
+
+  /**
+   * The same words the assistant reads, for the in-app document viewer. The
+   * viewer never reimplements a zip/xml reader on the client: it asks for the
+   * extractor's output under the same bounded slot and byte ceilings, so a
+   * zip bomb costs the viewer exactly what it costs a turn.
+   */
+  async attachmentText(
+    userId: string,
+    conversationId: string,
+    attachmentId: string
+  ): Promise<{ text: string; cut: string | null }> {
+    await this.assertMember(userId, conversationId);
+
+    const attachment = await this.repo.findAttachmentInConversation(conversationId, attachmentId);
+    if (!attachment) throw new ChatError(404, 'المرفق غير موجود');
+    if (!chatAttachmentIsDocument(attachment.mimeType)) {
+      throw new ChatError(415, 'هذا الملف ليس مستنداً');
+    }
+
+    const deadline = Date.now() + 10_000;
+    try {
+      const reading = await withDocumentSlot(async () => {
+        const bytes = await this.deps.attachments.download(attachment.storagePath);
+        return bytes ? readDocumentText(bytes, attachment.mimeType) : null;
+      }, deadline);
+
+      if (!reading) return { text: '', cut: null };
+      return reading;
+    } catch (error) {
+      if (error instanceof DocumentReadBusyError) {
+        throw new ChatError(503, 'القارئ مشغول، حاول مرة أخرى');
+      }
+      if (error instanceof DocumentReadError) {
+        throw new ChatError(422, 'تعذّر قراءة هذا المستند');
+      }
+      throw error;
+    }
   }
 
   /**

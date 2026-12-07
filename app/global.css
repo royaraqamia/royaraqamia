@@ -2310,3 +2310,35 @@ body:has([data-secondary-header]) #main-content {
     transform: none !important;
   }
 }
+
+/* The PDF viewer's text layer: PDF.js positions each word in page units and
+   scales it by --scale-factor, so the layer must share the canvas box exactly.
+   The text is visible to selection and screen readers, not to the eye. */
+.viewer-page {
+  position: relative;
+  max-width: 100%;
+}
+
+.viewer-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  opacity: 1;
+}
+
+.viewer-text-layer span {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0 0;
+}
+
+.viewer-text-layer ::selection {
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
+}

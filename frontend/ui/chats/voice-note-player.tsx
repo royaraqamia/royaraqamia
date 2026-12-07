@@ -1,10 +1,11 @@
 'use client';
 
 import { useReducer, useRef } from 'react';
-import { Download, Pause, Play } from 'lucide-react';
+import { Download, Maximize2, Pause, Play } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import { cn } from '@/frontend/shared/cn';
+import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
 import { CHAT_VOICE_NOTE_SAMPLE_RATE, type ChatAttachment } from '@/shared/contracts/chat';
 import { formatVoiceDuration, VOICE_COPY } from './voice-copy';
@@ -34,12 +35,15 @@ export function VoiceNotePlayer({
   attachment,
   mine,
   onDownload,
+  onOpen,
   resolveUrl,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
   mine: boolean;
   onDownload: (attachment: ChatAttachment) => void;
+  /** The shared viewer's full-screen transport, alongside this inline one. */
+  onOpen?: (attachment: ChatAttachment) => void;
   /**
    * Where this note's bytes come from (#1033): a queued note is still on the
    * device, so the thread hands its blob URL here instead of asking the server.
@@ -215,6 +219,20 @@ export function VoiceNotePlayer({
       >
         {SPEEDS[speed]}x
       </button>
+
+      {onOpen && (
+        <button
+          type="button"
+          onClick={() => onOpen(attachment)}
+          aria-label={`${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}`}
+          className={cn(
+            'grid h-8 w-8 shrink-0 place-items-center rounded-full',
+            mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
+          )}
+        >
+          <Maximize2 size={14} />
+        </button>
+      )}
     </div>
   );
 }

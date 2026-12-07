@@ -1,7 +1,8 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { CircleAlert } from 'lucide-react';
 
 import { getChatAssistant, startAssistantChat } from '@/frontend/api/chats';
@@ -17,7 +18,12 @@ import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { cn } from '@/frontend/shared/cn';
-import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/frontend/ui/primitives/dialog';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
@@ -25,6 +31,8 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { useDismissThenNavigate } from '@/frontend/ui/shared/dismiss-then-navigate';
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
+import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
+import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
@@ -34,6 +42,7 @@ import {
   type AssistantSuggestion,
   type ChatAssistantState,
   type ChatAttachment,
+  type ChatPeer,
   type ChatAttachmentQuota,
 } from '@/shared/contracts/chat';
 import { AssistantFirstScreen } from './assistant-first-screen';
@@ -46,6 +55,21 @@ import './assistant.css';
 
 /** The faces the panel can wear before a single word is sent. */
 type PanelState = 'loading' | 'guest' | 'unavailable' | 'failed' | 'pre' | 'ready';
+
+/** The viewer's PDF and highlight code is loaded only when a file is opened. */
+const FileViewer = dynamic(
+  () => import('@/frontend/ui/viewer/file-viewer').then((module) => module.FileViewer),
+  { ssr: false }
+);
+
+/** The member picker is only needed by a forward, never by a page's first frame. */
+const NewConversationPanel = dynamic(
+  () =>
+    import('@/frontend/ui/chats/new-conversation-panel').then(
+      (module) => module.NewConversationPanel
+    ),
+  { ssr: false }
+);
 
 /**
  * The first screen's field checks files locally; the server still enforces the
@@ -114,6 +138,9 @@ export function AssistantPanel({
   const [preState, setPreState] = useState<ChatAssistantState | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [forwardItem, setForwardItem] = useState<FileViewerItem | null>(null);
+  const [forwarding, setForwarding] = useState(false);
   /** The thread the bootstrap has settled on, readable without re-running it. */
   const threadIdRef = useRef<string | null>(null);
   /** One `shown` event per open, even when an effect re-runs. */
@@ -154,6 +181,44 @@ export function AssistantPanel({
   const assistant = useChatAssistant(threadId ?? '', Boolean(userId && threadId), () => {
     void refreshRef.current();
   });
+
+  /** The panel's thread is the same one the route draws, so its files get the same gallery. */
+  const viewerItems = useMemo<FileViewerItem[]>(
+    () =>
+      messages.flatMap((message) =>
+        message.attachments.map((attachment) => ({
+          id: attachment.id,
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+          byteSize: attachment.byteSize,
+          conversationId: message.conversationId,
+          resolveUrl: () => attachmentUrl(attachment),
+        }))
+      ),
+    [messages, attachmentUrl]
+  );
+
+  async function forwardTo(peer: ChatPeer) {
+    const item = forwardItem;
+    if (!item) return;
+    setForwarding(true);
+    try {
+      const { forwardChatAttachment } =
+        await import('@/frontend/state/chats/forward-chat-attachment');
+      const result = await forwardChatAttachment(item, peer.id);
+      setNotice(
+        result.ok ? FILE_VIEWER_INLINE_COPY.forwarded : FILE_VIEWER_INLINE_COPY.forwardFailed
+      );
+      if (result.ok) {
+        setForwardItem(null);
+        setViewerIndex(null);
+      }
+    } catch {
+      setNotice(FILE_VIEWER_INLINE_COPY.forwardFailed);
+    } finally {
+      setForwarding(false);
+    }
+  }
 
   // A different member is a different conversation. The panel is mounted at the
   // root and outlives a sign-out, so nothing of the previous identity may stay
@@ -454,6 +519,10 @@ export function AssistantPanel({
             onEdit={edit}
             onDelete={(id) => setConfirmDelete(id)}
             onDownload={(attachment) => void download(attachment)}
+            onOpen={(attachment) => {
+              const index = viewerItems.findIndex((item) => item.id === attachment.id);
+              if (index >= 0) setViewerIndex(index);
+            }}
             resolveAttachmentUrl={attachmentUrl}
             /* The list is live by default: the panel and the thread share one
                announcement contract, so neither passes it. */
@@ -547,6 +616,40 @@ export function AssistantPanel({
         onCancel={() => setConfirmDelete(null)}
         onConfirm={() => void confirmRemove()}
       />
+
+      {viewerIndex !== null && (
+        <FileViewer
+          open
+          onOpenChange={(next) => {
+            if (!next) setViewerIndex(null);
+          }}
+          items={viewerItems}
+          index={viewerIndex}
+          onIndexChange={setViewerIndex}
+          onDownload={(item) => void download(item)}
+          onForward={(item) => setForwardItem(item)}
+        />
+      )}
+
+      {forwardItem !== null && (
+        <Dialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setForwardItem(null);
+          }}
+        >
+          <DialogContent className="sm:max-w-md" aria-busy={forwarding}>
+            <DialogTitle>{FILE_VIEWER_INLINE_COPY.forward}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {FILE_VIEWER_INLINE_COPY.chooseChat}
+            </DialogDescription>
+            <NewConversationPanel
+              onPick={(peer) => void forwardTo(peer)}
+              onClose={() => setForwardItem(null)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </Dialog>
   );
 }

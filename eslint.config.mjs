@@ -48,6 +48,9 @@ export default [
       // Same shape, from `scripts/build-sentry-client.mjs`: the lazy error
       // reporter. Its source is `frontend/shared/sentry-client-entry.ts`.
       'public/sentry-client.js',
+      // Copied out of pdfjs-dist by scripts/copy-pdf-worker.mjs (git-ignored,
+      // minified). The source we own is the viewer's PDF renderer.
+      'public/pdf.worker.min.mjs',
     ],
   },
   js.configs.recommended,
