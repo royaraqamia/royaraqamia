@@ -518,7 +518,7 @@ describe('ChatThreadView voice notes', () => {
     render(<ChatThreadView conversationId="c-1" />);
 
     expect(screen.getByRole('button', { name: 'تشغيل الرسالة الصوتية' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'تنزيل تقرير.pdf' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'فتح تقرير.pdf' })).toBeInTheDocument();
   });
 });
 
@@ -560,7 +560,7 @@ describe('ChatThreadView pictures', () => {
 
     const picture = await screen.findByRole('img', { name: 'shot.webp' });
     expect(picture).toHaveAttribute('src', 'blob:shot');
-    expect(screen.getByRole('button', { name: 'تنزيل تقرير.pdf' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'فتح تقرير.pdf' })).toBeInTheDocument();
   });
 
   it('keeps the chip when the bytes cannot be read', async () => {
@@ -582,7 +582,31 @@ describe('ChatThreadView pictures', () => {
 
     render(<ChatThreadView conversationId="c-1" />);
 
-    expect(screen.getByRole('button', { name: 'تنزيل shot.webp' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'فتح shot.webp' })).toBeInTheDocument();
+  });
+
+  it('opens a file in the in-app viewer instead of handing it to another app', async () => {
+    hook.messages.current = [
+      {
+        ...mineMessage(),
+        body: null,
+        attachments: [
+          {
+            id: 'a-1',
+            fileName: 'تقرير.pdf',
+            mimeType: 'application/pdf',
+            byteSize: 4_000,
+          },
+        ],
+      },
+    ];
+
+    render(<ChatThreadView conversationId="c-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'فتح تقرير.pdf' }));
+
+    const viewer = await screen.findByRole('dialog', { name: 'تقرير.pdf' });
+    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });
 });
 

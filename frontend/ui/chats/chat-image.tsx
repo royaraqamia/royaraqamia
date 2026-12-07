@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import type { ChatAttachment } from '@/shared/contracts/chat';
+import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
 
 /**
@@ -24,6 +25,7 @@ export function ChatImage({
   attachment,
   label,
   onDownload,
+  onOpen,
   resolveUrl,
 }: {
   conversationId: string;
@@ -31,6 +33,8 @@ export function ChatImage({
   /** The thread's download sentence, with this file's name already in it. */
   label: string;
   onDownload: (attachment: ChatAttachment) => void;
+  /** The shared viewer, when the surface has one; a tap opens there. */
+  onOpen?: (attachment: ChatAttachment) => void;
   /** Where this picture's bytes come from: the device's copy, else the server's. */
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
 }) {
@@ -56,14 +60,23 @@ export function ChatImage({
     };
   }, [attachment, conversationId, resolveUrl]);
 
-  if (!url) return <AttachmentChip attachment={attachment} label={label} onDownload={onDownload} />;
+  if (!url) {
+    return (
+      <AttachmentChip
+        attachment={attachment}
+        label={label}
+        onDownload={onDownload}
+        onOpen={onOpen}
+      />
+    );
+  }
 
   return (
     <button
       type="button"
-      onClick={() => onDownload(attachment)}
+      onClick={() => (onOpen ? onOpen(attachment) : onDownload(attachment))}
       className="block overflow-hidden rounded-lg bg-background/20"
-      aria-label={label}
+      aria-label={onOpen ? `${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}` : label}
     >
       {/* A plain `<img>`: the URL is a short-lived signed one, or a blob the
           device already holds, so there is nothing for an optimiser to fetch

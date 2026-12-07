@@ -84,6 +84,9 @@ public/sentry-client.js
 # Copied out of node_modules by scripts/sync-zxing-wasm.mjs so it always matches
 # the installed zxing-wasm version (ADR-0035).
 public/zxing_reader.wasm
+# Copied out of pdfjs-dist by scripts/copy-pdf-worker.mjs: the CSP only loads
+# workers from our own origin, and the installed version owns the bytes.
+public/pdf.worker.min.mjs
 
 # Sentry Config File
 .env.sentry-build-plugin

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
 
@@ -22,6 +23,7 @@ import {
   reportChat,
   unarchiveChat,
 } from '@/frontend/api/chats';
+
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
@@ -30,6 +32,15 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { ReadFailureNotice } from '@/frontend/ui/shared/read-failure';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { Button } from '@/frontend/ui/primitives/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/frontend/ui/primitives/dialog';
+
+import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
+import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,6 +71,7 @@ import {
   type AssistantOpening,
   type AssistantSuggestion,
   type ChatAttachment,
+  type ChatPeer,
   type ChatPresenceState,
   type ChatThread,
 } from '@/shared/contracts/chat';
@@ -75,6 +87,21 @@ import {
  * - `inactive` anything else → one sentence saying why
  */
 export type ThreadState = 'answer' | 'waiting' | 'blocked' | 'closed' | 'write' | 'inactive';
+
+/**
+ * The viewer owns PDF.js, Highlight.js and the gesture code. None of that
+ * belongs in a route's first load: the chunk is fetched on the first tap that
+ * opens a file, so a thread of text reads as text.
+ */
+const FileViewer = dynamic(
+  () => import('@/frontend/ui/viewer/file-viewer').then((module) => module.FileViewer),
+  { ssr: false }
+);
+
+const NewConversationPanel = dynamic(
+  () => import('./new-conversation-panel').then((module) => module.NewConversationPanel),
+  { ssr: false }
+);
 
 export function stateOf(thread: ChatThread): ThreadState {
   const mine = thread.me?.status ?? null;
@@ -158,8 +185,39 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [reporting, setReporting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [forwardItem, setForwardItem] = useState<FileViewerItem | null>(null);
 
   const isAssistant = thread?.kind === 'agent';
+
+  /** Every attachment in the thread, in reading order, is one swipe gallery. */
+  const threadAttachments = useMemo(
+    () =>
+      messages.flatMap((message) =>
+        message.attachments.map((attachment) => ({
+          attachment,
+          conversationId: message.conversationId,
+        }))
+      ),
+    [messages]
+  );
+  const viewerItems = useMemo<FileViewerItem[]>(
+    () =>
+      threadAttachments.map(({ attachment, conversationId }) => ({
+        id: attachment.id,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        byteSize: attachment.byteSize,
+        conversationId,
+        resolveUrl: () => attachmentUrl(attachment),
+      })),
+    [threadAttachments, attachmentUrl]
+  );
+
+  function openAttachment(attachment: ChatAttachment) {
+    const index = viewerItems.findIndex((item) => item.id === attachment.id);
+    if (index >= 0) setViewerIndex(index);
+  }
 
   // The header calls a specialist by the name its member chose, not the title
   // the service wrote from the catalogue: every chat of the same type reads the
@@ -346,6 +404,31 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   }
 
   /**
+   * Forwarding copies the file: a link to the original attachment would make
+   * the recipient depend on a thread they are not in, so the bytes go through
+   * the same upload path a composer uses and the ordinary quotas still apply.
+   */
+  async function forwardTo(peer: ChatPeer) {
+    const item = forwardItem;
+    if (!item) return;
+    setBusy(true);
+    try {
+      const { forwardChatAttachment } =
+        await import('@/frontend/state/chats/forward-chat-attachment');
+      const result = await forwardChatAttachment(item, peer.id);
+      if (!result.ok) throw new Error('forward failed');
+      setNotice(FILE_VIEWER_INLINE_COPY.forwarded);
+      setForwardItem(null);
+      setViewerIndex(null);
+      router.push(`/chats/${result.conversationId}`);
+    } catch {
+      setNotice(FILE_VIEWER_INLINE_COPY.forwardFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
    * Runs a dialog's action, keeping the dialog open with its spinner. A write
    * that rejects is the same sentence as one that refuses: the spinner always
    * clears, because a dialog stuck mid-confirm has no way out.
@@ -511,6 +594,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onEdit={edit}
         onDelete={(id) => setConfirm({ kind: 'deleteMessage', messageId: id })}
         onDownload={(attachment) => void handleDownload(attachment)}
+        onOpen={openAttachment}
         resolveAttachmentUrl={attachmentUrl}
         className="dialog-scrollbar-touch-none"
         intro={
@@ -600,6 +684,44 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           })();
         }}
       />
+
+      {viewerIndex !== null && (
+        <FileViewer
+          open
+          onOpenChange={(next) => {
+            if (!next) setViewerIndex(null);
+          }}
+          items={viewerItems}
+          index={viewerIndex}
+          onIndexChange={setViewerIndex}
+          onDownload={(item) => {
+            const found = threadAttachments.find((row) => row.attachment.id === item.id);
+            if (found) void handleDownload(found.attachment);
+            else void item.resolveUrl().then((url) => url && window.location.assign(url));
+          }}
+          onForward={(item) => setForwardItem(item)}
+        />
+      )}
+
+      {forwardItem !== null && (
+        <Dialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setForwardItem(null);
+          }}
+        >
+          <DialogContent className="sm:max-w-md">
+            <DialogTitle>{FILE_VIEWER_INLINE_COPY.forward}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {FILE_VIEWER_INLINE_COPY.chooseChat}
+            </DialogDescription>
+            <NewConversationPanel
+              onPick={(peer) => void forwardTo(peer)}
+              onClose={() => setForwardItem(null)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </ChatFrame>
   );
 }

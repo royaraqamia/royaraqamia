@@ -20,8 +20,8 @@
   },
   "routes": {
     "/": {
-      "comment": "2026-11-28: cold 47.2 KB; returning 258.4 KB, of which the assistant panel warm-up is 211.2 KB (#1930). On 2026-11-30 the deployed origin measured cold 104.2 KB; returning 292.8 KB, above the 274 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 311.1 KB on the CI build; the ceiling moves 309 -> 313 from that build measurement.",
-      "ceiling": 313,
+      "comment": "2026-11-28: cold 47.2 KB; returning 258.4 KB, of which the assistant panel warm-up is 211.2 KB (#1930). On 2026-11-30 the deployed origin measured cold 104.2 KB; returning 292.8 KB, above the 274 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 311.1 KB on the CI build; the ceiling moves 309 -> 313 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed.",
+      "ceiling": 314,
       "documentJsGzipKb": 251.3,
       "afterLoadGzipKb": 47.2,
       "totalJsGzipKb": 298.5,
@@ -300,8 +300,8 @@
       "coldAfterLoadGzipKb": 51.6,
       "returningAfterLoadGzipKb": 262.9,
       "warmDeltaGzipKb": 211.3,
-      "ceiling": 333,
-      "comment": "On 2026-11-30 the deployed origin measured cold 108.7 KB; returning 297.2 KB, above the 279 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. On 2026-12-03 the build artifact served locally measures cold 122.7 KB and returning 318.7 KB; the ceiling moves to 322 from that build measurement, not from an origin snapshot. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 331.0 KB on the CI build; the ceiling moves 322 -> 333 from that build measurement."
+      "ceiling": 334,
+      "comment": "On 2026-11-30 the deployed origin measured cold 108.7 KB; returning 297.2 KB, above the 279 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. On 2026-12-03 the build artifact served locally measures cold 122.7 KB and returning 318.7 KB; the ceiling moves to 322 from that build measurement, not from an origin snapshot. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 331.0 KB on the CI build; the ceiling moves 322 -> 333 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed."
     },
     "/athkar/evening": {
       "documentJsGzipKb": 235.5,
@@ -314,8 +314,8 @@
       "coldAfterLoadGzipKb": 66.7,
       "returningAfterLoadGzipKb": 278,
       "warmDeltaGzipKb": 211.3,
-      "ceiling": 333,
-      "comment": "On 2026-11-30 the deployed origin measured cold 125 KB; returning 313.5 KB, above the 295 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 331.0 KB on the CI build; the ceiling moves 330 -> 333 from that build measurement."
+      "ceiling": 334,
+      "comment": "On 2026-11-30 the deployed origin measured cold 125 KB; returning 313.5 KB, above the 295 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 331.0 KB on the CI build; the ceiling moves 330 -> 333 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed."
     },
     "/auth/error": {
       "warmHint": false,
@@ -500,8 +500,8 @@
       "coldAfterLoadGzipKb": 47.2,
       "returningAfterLoadGzipKb": 258.4,
       "warmDeltaGzipKb": 211.2,
-      "ceiling": 313,
-      "comment": "On 2026-11-30 the deployed origin measured cold 104.2 KB; returning 292.8 KB, above the 274 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 311.1 KB on the CI build; the ceiling moves 309 -> 313 from that build measurement."
+      "ceiling": 314,
+      "comment": "On 2026-11-30 the deployed origin measured cold 104.2 KB; returning 292.8 KB, above the 274 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 311.1 KB on the CI build; the ceiling moves 309 -> 313 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed."
     },
     "/mcp/guide": {
       "documentJsGzipKb": 201.9,
@@ -633,8 +633,8 @@
       "coldAfterLoadGzipKb": 59.8,
       "returningAfterLoadGzipKb": 271.1,
       "warmDeltaGzipKb": 211.3,
-      "ceiling": 333,
-      "comment": "On 2026-11-30 the deployed origin measured cold 116.9 KB; returning 305.5 KB, above the 288 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 331.0 KB on the CI build; the ceiling moves 322 -> 333 from that build measurement."
+      "ceiling": 334,
+      "comment": "On 2026-11-30 the deployed origin measured cold 116.9 KB; returning 305.5 KB, above the 288 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 331.0 KB on the CI build; the ceiling moves 322 -> 333 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed."
     },
     "/security": {
       "documentJsGzipKb": 200.7,
@@ -686,8 +686,8 @@
       "coldAfterLoadGzipKb": 56.2,
       "returningAfterLoadGzipKb": 267.5,
       "warmDeltaGzipKb": 211.3,
-      "ceiling": 323,
-      "comment": "On 2026-11-30 the deployed origin measured cold 114.5 KB; returning 303 KB, above the 284 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 320.4 KB on the CI build; the ceiling moves 319 -> 323 from that build measurement."
+      "ceiling": 324,
+      "comment": "On 2026-11-30 the deployed origin measured cold 114.5 KB; returning 303 KB, above the 284 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 320.4 KB on the CI build; the ceiling moves 319 -> 323 from that build measurement. On 2026-12-07 the in-app viewer door added a small lazy-loader and three labels to the assistant panel, which warms on these routes; the ceiling moves 1 KB from the CI build measurement. Lower it when that door is trimmed."
     },
     "/verify/invalid": {
       "documentJsGzipKb": 255.4,

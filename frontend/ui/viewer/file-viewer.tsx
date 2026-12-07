@@ -1,0 +1,352 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Download, Forward, Minus, Plus, RotateCcw, X } from 'lucide-react';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/frontend/ui/primitives/dialog';
+import {
+  fileViewerKind,
+  fileViewerLanguage,
+  type FileViewerItem,
+  type FileViewerKind,
+} from '@/shared/contracts/file-viewer';
+import { FILE_VIEWER_COPY } from './file-viewer-copy';
+import { useViewerGestures } from './use-viewer-gestures';
+import { ViewerAudio } from './renderers/audio';
+import { ViewerImage } from './renderers/image';
+import { ViewerPdf } from './renderers/pdf';
+import { ViewerText } from './renderers/text';
+import { ViewerVideo } from './renderers/video';
+
+export type { FileViewerItem } from '@/shared/contracts/file-viewer';
+
+interface FileViewerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  items: FileViewerItem[];
+  index: number;
+  onIndexChange: (index: number) => void;
+  onDownload: (item: FileViewerItem) => void;
+  onForward?: (item: FileViewerItem) => void | Promise<void>;
+}
+
+const TEXT_MAX_BYTES = 2 * 1024 * 1024;
+
+interface DocumentTextResponse {
+  success: boolean;
+  text: string;
+  cut: string | null;
+}
+
+/**
+ * One full-screen reader for every file in the app. The bubble stays an
+ * inline thumbnail/waveform/chip; a tap promotes that file to this surface,
+ * where the same file can be paged through, forwarded or downloaded without
+ * handing it to another app (WhatsApp/Telegram's pattern).
+ *
+ * Nothing opened here is written to device storage. Signed URLs live for a
+ * minute (`CHAT_ATTACHMENT_URL_TTL_SECONDS`), and an object URL made by the
+ * thread's own cache is only read, never copied into a new one.
+ */
+export function FileViewer({
+  open,
+  onOpenChange,
+  items,
+  index,
+  onIndexChange,
+  onDownload,
+  onForward,
+}: FileViewerProps) {
+  const item = items[index] ?? null;
+  const kind: FileViewerKind | null = useMemo(
+    () => (item ? fileViewerKind(item.mimeType, item.fileName) : null),
+    [item]
+  );
+
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [text, setText] = useState<{ value: string; cut: string | null } | null>(null);
+
+  const hasPrevious = items.length > 1 && index > 0;
+  const hasNext = items.length > 1 && index < items.length - 1;
+  const goPrevious = useCallback(() => {
+    if (hasPrevious) onIndexChange(index - 1);
+  }, [hasPrevious, index, onIndexChange]);
+  const goNext = useCallback(() => {
+    if (hasNext) onIndexChange(index + 1);
+  }, [hasNext, index, onIndexChange]);
+
+  const { zoom, isZoomed, resetZoom, zoomIn, zoomOut, gestureProps } = useViewerGestures({
+    itemKey: item?.id ?? null,
+    onNext: goNext,
+    onPrevious: goPrevious,
+    gesturesEnabled: open && kind === 'image',
+  });
+
+  useEffect(() => {
+    let live = true;
+    setUrl(null);
+    setFailed(false);
+    setText(null);
+    if (!open || !item) return;
+
+    void Promise.resolve()
+      .then(() => item.resolveUrl())
+      .then((resolved) => {
+        if (!live) return;
+        if (!resolved) setFailed(true);
+        else setUrl(resolved);
+      })
+      .catch(() => {
+        if (live) setFailed(true);
+      });
+
+    return () => {
+      live = false;
+    };
+  }, [open, item]);
+
+  // Code is read as text in the browser, with a byte ceiling so a file that
+  // claims to be code cannot make the page hold an entire archive.
+  useEffect(() => {
+    let live = true;
+    setText(null);
+    if (!open || !url || kind !== 'code') return;
+    const controller = new AbortController();
+    void fetch(url, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('text read failed');
+        const length = Number(response.headers.get('content-length') ?? 0);
+        if (length > TEXT_MAX_BYTES) throw new Error('too large');
+        const value = await response.text();
+        if (value.length * 2 > TEXT_MAX_BYTES) throw new Error('too large');
+        if (live) setText({ value, cut: null });
+      })
+      .catch((error: unknown) => {
+        if (live && !(error instanceof DOMException && error.name === 'AbortError'))
+          setFailed(true);
+      });
+    return () => {
+      live = false;
+      controller.abort();
+    };
+  }, [open, url, kind]);
+
+  // Documents use the same extractor the assistant uses, so the viewer never
+  // reimplements a zip/xml reader and inherits its zip-bomb bounds.
+  useEffect(() => {
+    let live = true;
+    setText(null);
+    if (!open || !item || kind !== 'document') return;
+    if (!item.conversationId) {
+      setFailed(true);
+      return;
+    }
+    const controller = new AbortController();
+    const path = `/api/chats/${encodeURIComponent(item.conversationId)}/attachments/${encodeURIComponent(item.id)}/text`;
+    void fetch(path, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('document read failed');
+        const body = (await response.json()) as DocumentTextResponse;
+        if (live) setText({ value: body.text, cut: body.cut });
+      })
+      .catch((error: unknown) => {
+        if (live && !(error instanceof DOMException && error.name === 'AbortError'))
+          setFailed(true);
+      });
+    return () => {
+      live = false;
+      controller.abort();
+    };
+  }, [open, item, kind]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') {
+        // RTL gallery: a swipe or arrow towards the start goes back.
+        event.preventDefault();
+        goNext();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        goPrevious();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, goNext, goPrevious]);
+
+  const visual = kind === 'image' || kind === 'video' || kind === 'pdf';
+  const needsText = kind === 'code' || kind === 'document';
+
+  function renderStage() {
+    if (!item) return null;
+    if (failed) {
+      return <p className="p-6 text-sm text-muted-foreground">{FILE_VIEWER_COPY.unreadable}</p>;
+    }
+    if (visual && !url) {
+      return <p className="p-6 text-sm text-muted-foreground">{FILE_VIEWER_COPY.loading}</p>;
+    }
+    if (needsText && !text) {
+      return <p className="p-6 text-sm text-muted-foreground">{FILE_VIEWER_COPY.loading}</p>;
+    }
+
+    switch (kind) {
+      case 'image':
+        return (
+          <ViewerImage
+            url={url!}
+            name={item.fileName}
+            zoom={zoom}
+            isZoomed={isZoomed}
+            gestureProps={gestureProps}
+          />
+        );
+      case 'audio':
+        return <ViewerAudio url={url!} name={item.fileName} />;
+      case 'video':
+        return <ViewerVideo url={url!} name={item.fileName} />;
+      case 'pdf':
+        return <ViewerPdf url={url!} name={item.fileName} />;
+      case 'code':
+      case 'document':
+        return (
+          <ViewerText
+            text={text!.value}
+            cut={text!.cut}
+            language={kind === 'code' ? fileViewerLanguage(item.fileName, item.mimeType) : null}
+            name={item.fileName}
+          />
+        );
+      default:
+        return (
+          <div className="flex flex-col items-center gap-4 p-6 text-center">
+            <p className="text-sm text-muted-foreground">{item.fileName}</p>
+            <button
+              type="button"
+              onClick={() => onDownload(item)}
+              className="rounded-full border border-border/60 px-4 py-2 text-sm hover:bg-accent"
+            >
+              {FILE_VIEWER_COPY.download}
+            </button>
+          </div>
+        );
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        hideClose
+        phone="sheet"
+        className="gap-0 overflow-hidden p-0 sm:max-w-none sm:h-dvh"
+      >
+        <DialogTitle className="sr-only">
+          {item?.fileName ?? FILE_VIEWER_COPY.attachment}
+        </DialogTitle>
+        <DialogDescription className="sr-only">{FILE_VIEWER_COPY.attachment}</DialogDescription>
+
+        <header className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2 safe-area-inset-top">
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            aria-label={FILE_VIEWER_COPY.close}
+            className="rounded-full p-2 hover:bg-accent"
+          >
+            <X className="size-5" />
+          </button>
+          <span className="min-w-0 flex-1 truncate text-sm" title={item?.fileName}>
+            {item?.fileName}
+          </span>
+          {onForward && item && (
+            <button
+              type="button"
+              onClick={() => void onForward(item)}
+              aria-label={FILE_VIEWER_COPY.forward}
+              className="rounded-full p-2 hover:bg-accent"
+            >
+              <Forward className="size-5" />
+            </button>
+          )}
+          {item && (
+            <button
+              type="button"
+              onClick={() => onDownload(item)}
+              aria-label={FILE_VIEWER_COPY.download}
+              className="rounded-full p-2 hover:bg-accent"
+            >
+              <Download className="size-5" />
+            </button>
+          )}
+        </header>
+
+        <div className="relative min-h-0 flex-1 overflow-hidden">{renderStage()}</div>
+
+        <footer className="flex shrink-0 items-center justify-center gap-3 border-t border-border/60 px-3 py-2 safe-area-inset-bottom">
+          {items.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={goPrevious}
+                disabled={!hasPrevious}
+                aria-label={FILE_VIEWER_COPY.previous}
+                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent"
+              >
+                <span aria-hidden="true">‹</span>
+              </button>
+              <span className="text-xs text-muted-foreground">
+                {index + 1} {FILE_VIEWER_COPY.of} {items.length}
+              </span>
+              <button
+                type="button"
+                onClick={goNext}
+                disabled={!hasNext}
+                aria-label={FILE_VIEWER_COPY.next}
+                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent"
+              >
+                <span aria-hidden="true">›</span>
+              </button>
+            </>
+          )}
+          {kind === 'image' && (
+            <div
+              className="flex items-center gap-1"
+              role="group"
+              aria-label={FILE_VIEWER_COPY.zoomIn}
+            >
+              <button
+                type="button"
+                onClick={zoomOut}
+                aria-label={FILE_VIEWER_COPY.zoomOut}
+                className="rounded-full p-2 hover:bg-accent"
+              >
+                <Minus className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={resetZoom}
+                aria-label={FILE_VIEWER_COPY.resetZoom}
+                className="rounded-full p-2 hover:bg-accent"
+              >
+                <RotateCcw className="size-4" />
+              </button>
+              <button
+                type="button"
+                onClick={zoomIn}
+                aria-label={FILE_VIEWER_COPY.zoomIn}
+                className="rounded-full p-2 hover:bg-accent"
+              >
+                <Plus className="size-4" />
+              </button>
+            </div>
+          )}
+        </footer>
+      </DialogContent>
+    </Dialog>
+  );
+}
