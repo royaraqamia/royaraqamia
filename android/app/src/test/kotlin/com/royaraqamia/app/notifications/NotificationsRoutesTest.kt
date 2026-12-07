@@ -112,7 +112,7 @@ class NotificationsRoutesTest {
             ),
         )
         assertEquals(
-            "/notifications?tab=alerts",
+            "/notifications",
             NotificationsRoutes.targetOf(item(NotificationsResponseNotificationsItemType.NEW_FOLLOWER)),
         )
     }
@@ -171,7 +171,7 @@ class NotificationsRoutesTest {
             NotificationsRoutes.targetOf(item(NotificationsResponseNotificationsItemType.CERTIFICATE_ISSUED)),
         )
         assertEquals(
-            "/notifications?tab=chats",
+            "/chats",
             NotificationsRoutes.targetOf(item(NotificationsResponseNotificationsItemType.CHAT_REQUEST)),
         )
     }

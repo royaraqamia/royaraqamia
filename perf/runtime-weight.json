@@ -404,6 +404,11 @@
       "ceiling": 31,
       "comment": " On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 29.7 KB on the CI build; the ceiling moves 29 -> 31 from that build measurement."
     },
+    "/chats": {
+      "comment": "2026-12-07: the build artifact served locally measures document 284.7 KB and cold after load 128.6 KB. The assistant door is not drawn on `/chats` (ADR-0143), so the returning column would price the shell's assistant warm-up for a page that never draws it; this row prices the list's own cold weight instead. Ceiling 132 keeps the usual couple of percent.",
+      "ceiling": 132,
+      "warmHint": false
+    },
     "/chats/new": {
       "comment": "2026-11-28: cold 16.8 KB; the assistant door is not drawn on /chats (ADR-0143). On 2026-12-03 the build artifact served locally measures cold 34.2 KB: #2155 moved the guest sign-in prompt behind `next/dynamic`, and that prompt's own chunk is fetched after load on a clean visit. The ceiling moves 18 -> 37 from that build measurement, not from an origin snapshot. Ratchet down if the guest prompt stops loading on an idle visit.",
       "warmHint": false,

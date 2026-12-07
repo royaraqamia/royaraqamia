@@ -31,7 +31,7 @@ import { parentRouteOf } from './route-kind';
  * strictly shrinks.
  *
  * `fallback` exists for the few pages whose parent is not a prefix of their URL
- * (`/chats/[id]` belongs to `/notifications?tab=chats`); the route-kind list
+ * (`/chats/[id]` belongs to `/chats`); the route-kind list
  * stays the default so no page has to restate it.
  */
 export function useBackAction(fallback?: string): () => void {

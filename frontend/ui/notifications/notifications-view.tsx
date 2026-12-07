@@ -1,9 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BadgeCheck,
   Bell,
@@ -25,25 +22,11 @@ import type { NotificationWithMeta } from '@/shared/contracts/notifications';
 import { formatHijriDate, timeAgoParts } from '@/frontend/shared/format';
 import { cn } from '@/frontend/shared/cn';
 import { useNotifications } from '@/frontend/state/NotificationContext';
-import { useChatThreads } from '@/frontend/state/chats/use-chat-threads';
-import { useChatUnreadCount } from '@/frontend/state/chats/use-chat-unread-count';
-import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
-import { TabChips } from '@/frontend/ui/primitives/tab-chips';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { notificationTarget } from './notification-target';
 import { NOTIFICATIONS_COPY } from './notifications-copy';
-
-/**
- * The Chats tab owns its own read and its own list; it is mounted only while
- * that tab is on screen. Loading it as a chunk keeps the list out of the
- * document's script list on an alerts-first visit (#2133).
- */
-const ChatsPanel = dynamic(
-  () => import('@/frontend/ui/chats/chats-panel').then((mod) => mod.ChatsPanel),
-  { ssr: false }
-);
 
 /**
  * What a past instant is, in the notifications surface's own words (#1391).
@@ -85,35 +68,14 @@ const typeIcons: Record<string, React.ReactNode> = {
   post_comment: <MessagesSquare size={18} />,
 };
 
-const TABS = [
-  { id: 'chats', label: 'المحادثات' },
-  { id: 'alerts', label: 'التَّنبيهات' },
-] as const;
-
-type TabId = (typeof TABS)[number]['id'];
-
-function isTabId(value: string | null): value is TabId {
-  return TABS.some((tab) => tab.id === value);
-}
-
 /**
- * The tab the page opens on when the URL does not name one: Alerts while
- * anything there is unread, Chats otherwise. The bell is the main door, and the
- * owner's rule is that an alert waiting to be read outranks the conversation
- * list; a member with neither still lands on Chats.
- *
- * Every notification type the product writes lands in Alerts — no producer
- * writes a chat row yet — so "anything unread" is the feed's own read state.
+ * The bell's destination: every notification type the product writes, in one
+ * feed (#1391). Conversations are not a tab of it any more — they are the Chats
+ * destination beside Home (ADR-0244) — so this page has one list and no tab
+ * state, and the URL that used to name a tab is a redirect.
  */
-function defaultTab(notifications: NotificationWithMeta[]): TabId {
-  return notifications.some((notification) => !notification.is_read) ? 'alerts' : 'chats';
-}
-
 export function NotificationsView() {
   const { user } = useSession();
-  const pathname = usePathname();
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const {
     notifications,
     unreadCount,
@@ -124,60 +86,10 @@ export function NotificationsView() {
     deleteNotification,
     refresh,
   } = useNotifications();
-  // The badge has its own one-row read: opening the bell must not read every
-  // conversation a member ever had (#1803). The list hook lives in ChatsTab,
-  // which is mounted only when that tab is actually on screen.
-  const chatUnreadCount = useChatUnreadCount(Boolean(user), user?.id ?? null);
-
-  const baseId = useId();
-  const [chosen, setChosen] = useState<TabId | null>(null);
-
-  const requested = searchParams.get('tab');
-  const requestedTab = isTabId(requested) ? requested : null;
-  const settled = !isLoading;
-  // Until the feed answers, the page cannot tell Alerts from Chats, so it paints
-  // the frame and a loading panel instead of a tab that is about to change.
-  const activeTab: TabId | null =
-    requestedTab ?? chosen ?? (settled ? (failed ? 'alerts' : defaultTab(notifications)) : null);
-
-  // The bare `/notifications` is not an address of its own (ADR-0156): once the
-  // feed has answered, the address names the tab on screen, so a reload, a
-  // bookmark or Back lands on the same list. The bell still links to the bare
-  // path, and `defaultTab` decides what is waiting there.
-  useEffect(() => {
-    if (!settled || requestedTab || !activeTab) return;
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('tab', activeTab);
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [settled, requestedTab, activeTab, pathname, router, searchParams]);
-
-  /**
-   * The badge on each tab. Alerts carries the server's unread count rather than a
-   * count of the rows on screen: the feed is the newest 20, and a badge that
-   * shrinks because older rows fell off the list would disagree with the bell.
-   * Chats is the server's own sum of unread messages, read without opening the
-   * list — the bell's badge and the panel are now two different reads (#1803).
-   */
-  const unreadByTab = useMemo<Record<TabId, number>>(
-    () => ({ chats: user ? chatUnreadCount : 0, alerts: unreadCount }),
-    [user, chatUnreadCount, unreadCount]
-  );
-
-  const selectTab = useCallback(
-    (next: TabId) => {
-      setChosen(next);
-      const params = new URLSearchParams(searchParams.toString());
-      params.set('tab', next);
-      // Replace, not push: Back leaves the page instead of walking the tabs.
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    },
-    [pathname, router, searchParams]
-  );
 
   // Guests see the page too — the bell is chrome, not a member-only control — and
-  // it returns them to the tab they were reading after signing in.
-  const returnTo = requestedTab ? `${pathname}?tab=${requestedTab}` : pathname;
-  const loginHref = `/auth/login?redirect=${encodeURIComponent(returnTo)}`;
+  // signing in returns them here.
+  const loginHref = `/auth/login?redirect=${encodeURIComponent('/notifications')}`;
 
   return (
     <main id="main-content" className="mx-auto w-full max-w-3xl px-4 pb-16 pt-6 sm:px-6">
@@ -197,34 +109,7 @@ export function NotificationsView() {
         </div>
       ) : null}
 
-      {activeTab === null ? (
-        <div className="h-10 w-full animate-pulse rounded-full bg-muted/60 sm:w-72" />
-      ) : (
-        <TabChips
-          label="أقسام الإشعارات"
-          items={TABS.map((tab) => ({
-            id: tab.id,
-            label: tab.label,
-            badge:
-              unreadByTab[tab.id] > 99
-                ? '99+'
-                : unreadByTab[tab.id] > 0
-                  ? unreadByTab[tab.id]
-                  : undefined,
-          }))}
-          activeId={activeTab}
-          onSelect={(id) => selectTab(id as TabId)}
-          idPrefix={baseId}
-          panelId={`${baseId}-panel`}
-        />
-      )}
-
-      <section
-        role="tabpanel"
-        id={`${baseId}-panel`}
-        aria-labelledby={activeTab ? `${baseId}-tab-${activeTab}` : undefined}
-        className="mt-4"
-      >
+      <section data-visual="notifications-panel" className="mt-4">
         {!user ? (
           <PanelState icon={<Bell size={24} />} testId="notifications-guest">
             <p className="text-sm font-bold text-foreground">{NOTIFICATIONS_COPY.signInTitle}</p>
@@ -236,8 +121,6 @@ export function NotificationsView() {
             label={NOTIFICATIONS_COPY.loading}
             rows={4}
           />
-        ) : activeTab === 'chats' ? (
-          <ChatsTab />
         ) : failed ? (
           <PanelState icon={<Bell size={24} />} testId="notifications-failed">
             <p className="text-sm font-bold text-foreground">{NOTIFICATIONS_COPY.listError}</p>
@@ -272,18 +155,6 @@ export function NotificationsView() {
       </section>
     </main>
   );
-}
-
-/**
- * The Chats tab's list is its own surface, mounted only while the tab is
- * selected. Keeping the hook here — rather than at the page's top level — is
- * what makes a `/notifications?tab=alerts` visit issue no `/api/chats` read at
- * all (#1803).
- */
-function ChatsTab() {
-  const { identity } = useLocalIdentity();
-  const chats = useChatThreads(true, identity);
-  return <ChatsPanel chats={chats} />;
 }
 
 interface PanelStateProps {

@@ -34,21 +34,28 @@
       "height": 57
     },
     "tab-home": {
-      "width": 131,
+      "width": 98.25,
+      "height": 56,
+      "radius": 12,
+      "fontSize": 11,
+      "fontWeight": 700
+    },
+    "tab-chats": {
+      "width": 98.25,
       "height": 56,
       "radius": 12,
       "fontSize": 11,
       "fontWeight": 700
     },
     "tab-community": {
-      "width": 131,
+      "width": 98.25,
       "height": 56,
       "radius": 12,
       "fontSize": 11,
       "fontWeight": 700
     },
     "tab-account": {
-      "width": 131,
+      "width": 98.25,
       "height": 56,
       "radius": 12,
       "fontSize": 11,

@@ -73,6 +73,7 @@ object Screens {
             ScreenRouteRow("/notifications", "notifications", "notifications", null),
             ScreenRouteRow("/coding", "coding", "coding", null),
             ScreenRouteRow("/coding/[taskId]", "coding", "coding", null),
+            ScreenRouteRow("/chats", "chats", "chats", null),
             ScreenRouteRow("/chats/[id]", "chats", "chats", null),
             ScreenRouteRow("/chats/new", "chats", "chats", null),
             ScreenRouteRow("/community", "community", "community", null),

@@ -1,10 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-const { mockPathname } = vi.hoisted(() => ({ mockPathname: vi.fn(() => '/') }));
+const { mockPathname, mockConversations } = vi.hoisted(() => ({
+  mockPathname: vi.fn(() => '/'),
+  mockConversations: vi.fn(() => 0),
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname() as string,
+}));
+
+vi.mock('@/frontend/state/session-provider', () => ({
+  useSession: () => ({ user: null }),
+}));
+
+vi.mock('@/frontend/state/chats/use-chat-unread-count', () => ({
+  useChatUnreadConversations: () => mockConversations(),
 }));
 
 import { BottomTabBar } from '../navbar/BottomTabBar';
@@ -12,11 +23,13 @@ import { BottomTabBar } from '../navbar/BottomTabBar';
 describe('BottomTabBar', () => {
   beforeEach(() => {
     mockPathname.mockReturnValue('/');
+    mockConversations.mockReturnValue(0);
   });
 
-  it('renders the three tabs', () => {
+  it('renders the four destinations', () => {
     render(<BottomTabBar />);
     expect(screen.getByRole('link', { name: 'الرَّئيسيَّة' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'المحادثات' })).toHaveAttribute('href', '/chats');
     expect(screen.getByRole('link', { name: 'المجتمع' })).toHaveAttribute('href', '/community');
     expect(screen.getByRole('link', { name: 'حسابي' })).toHaveAttribute('href', '/account');
   });
@@ -26,6 +39,24 @@ describe('BottomTabBar', () => {
     render(<BottomTabBar />);
     expect(screen.getByRole('link', { name: 'المجتمع' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'حسابي' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('lights Chats on the list, and not on a thread', () => {
+    mockPathname.mockReturnValue('/chats');
+    const { unmount } = render(<BottomTabBar />);
+    expect(screen.getByRole('link', { name: 'المحادثات' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    mockPathname.mockReturnValue('/chats/abc');
+    render(<BottomTabBar />);
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('badges Chats with the conversation count, not a message sum', () => {
+    mockConversations.mockReturnValue(4);
+    render(<BottomTabBar />);
+    expect(screen.getByRole('link', { name: /المحادثات/ })).toHaveTextContent('4');
+    expect(screen.getByRole('link', { name: /المجتمع/ })).not.toHaveTextContent('4');
   });
 
   it('keeps Home lit inside an app the homepage opened', () => {

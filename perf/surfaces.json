@@ -246,7 +246,7 @@
     },
     {
       "id": "chats",
-      "routes": ["/chats/[id]", "/chats/new"],
+      "routes": ["/chats", "/chats/[id]", "/chats/new"],
       "owner": "server",
       "read": "needs-connection",
       "write": "none",

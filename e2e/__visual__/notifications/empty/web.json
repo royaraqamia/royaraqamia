@@ -1,7 +1,7 @@
 {
   "surface": "notifications",
   "state": "empty",
-  "route": "/notifications?tab=alerts",
+  "route": "/notifications",
   "viewport": {
     "width": 393,
     "height": 852,

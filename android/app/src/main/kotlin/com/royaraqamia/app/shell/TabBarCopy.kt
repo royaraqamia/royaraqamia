@@ -14,6 +14,7 @@ package com.royaraqamia.app.shell
 object TabBarCopy {
     const val NAV_LABEL = "التَّنقُّل السُّفليّ"
     const val HOME_LABEL = "الرَّئيسيَّة"
+    const val CHATS_LABEL = "المحادثات"
     const val COMMUNITY_LABEL = "المجتمع"
     const val ACCOUNT_LABEL = "حسابي"
 }

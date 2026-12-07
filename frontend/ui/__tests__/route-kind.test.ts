@@ -64,10 +64,11 @@ function matchesLayoutOnly(point: string): boolean {
 }
 
 describe('route kinds', () => {
-  it('keeps the three bottom-tab destinations separate from the app roots', () => {
+  it('keeps the bottom-tab destinations separate from the app roots', () => {
     expect([...PRIMARY_ROUTES].sort()).toEqual([
       '/',
       '/account',
+      '/chats',
       '/community',
       '/community/following',
     ]);
@@ -76,6 +77,7 @@ describe('route kinds', () => {
 
   it.each([
     '/',
+    '/chats',
     '/community',
     '/community/following',
     '/account',
@@ -91,6 +93,8 @@ describe('route kinds', () => {
   });
 
   it.each([
+    '/chats/abc',
+    '/chats/new',
     '/community/some-post',
     '/account/blocked',
     '/admin',
@@ -152,6 +156,8 @@ describe('route kinds', () => {
 describe('parentRouteOf', () => {
   it.each([
     ['/community/some-post', '/community'],
+    ['/chats/abc', '/chats'],
+    ['/chats/new', '/chats'],
     ['/account/blocked', '/account'],
     ['/account/connected-apps', '/account'],
     ['/verify/ABC-123', '/verify'],

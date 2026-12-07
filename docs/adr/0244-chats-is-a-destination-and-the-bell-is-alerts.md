@@ -1,0 +1,75 @@
+# Chats is a destination, and the bell is alerts
+
+The conversation list lived only as a tab inside `/notifications` (ADR-0097), so
+reaching a message meant opening the bell and picking a tab from a page whose
+name promised alerts. It was the most-used surface behind the least likely door:
+members did not find it, and the bell's page read two unrelated things — a
+read-and-delete feed and a live conversation list — from one route. Messaging is
+now a product, not a corner of notifications.
+
+## Decision
+
+1. **`/chats` is the list, and the bar's second slot opens it.** The Chats
+   destination sits beside Home; Home, Chats, Community and Account are the
+   four primary slots, in that order, on both clients. A thread stays a
+   drill-down: `/chats/[id]` and `/chats/new` drop the bar for the floating back
+   control, exactly as `/community/<post>` does.
+2. **The bell is the alerts feed alone.** `/notifications` renders one list and
+   no tab state; every notification type still lands there. The old addresses
+   are temporary redirects in `next.config.js`: `?tab=chats` → `/chats` and
+   `?tab=alerts` → `/notifications`. The destination table in
+   `shared/contracts/notifications.ts` now ships the final addresses, so a new
+   push payload never names a tab that no longer exists.
+3. **The bar badge counts conversations, not messages.**
+   `/api/chats/unread-count` reads one aggregate and answers both numbers:
+   `count` keeps its message meaning for the rows, `conversations` is the badge
+   (ADR-0244's own question: how many chats need me). Each row keeps its own
+   per-thread message count, as WhatsApp does. The read stays one round trip, so
+   #1803's rule — the badge never opens the list — still holds.
+4. **The list owns its guest state.** A signed-out visitor who taps Chats gets
+   the sign-in prompt in place, and signing in returns to `/chats`, the same
+   pattern the bell already used.
+5. **The pair ships together.** The app's bar gains the same slot
+   (`ShellTab.Chats`, the shared `chatsLabel`, `MessagesSquare`), and its
+   `ShellTab` state list and the chrome contract gain `tab-chats` in the same
+   change. The app's chats screen is still the document: `screens.json` keeps
+   the port off until `check:visual` passes, and the tab opens the page until
+   then, exactly like `/chats/[id]` does today.
+6. **The list is a runtime shell.** `/chats` is `force-dynamic` and data-free on
+   the server, so `sw-routing.js` stores its document at runtime and the
+   sign-out purge removes it with the rest of the member's cache. It is not
+   precached: the slot belongs to `/verify`.
+
+## Why not the alternatives
+
+- **A fifth tab for alerts.** Four slots is already the width at 393 px; a fifth
+  shrinks the measured bar and claims primary frequency for a low-frequency,
+  glanceable surface. Alerts stay one tap away on the bell, and grow as a second
+  tab inside `/notifications` if they ever need one.
+- **A bell sheet instead of a page.** ADR-0097 closed exactly that: unlinkable,
+  Back cannot leave it, and a per-row action menu needs a page.
+- **Keeping `?tab=chats` as an alias of the list.** Two addresses for one
+  destination, and the bar would be lit on a URL that belongs to another
+  surface. One redirect is the whole compatibility story.
+- **A web-only fourth slot.** The bar is one measured chrome in two clients;
+  shipping four slots on the site and three in the app is the drift the parity
+  gate exists to stop. The app's own chat list is ported and off, so its slot
+  is a label, a glyph and a route — not a second screen.
+- **Counting messages on the bar.** A message sum grows with a busy thread and
+  reads as work that is not there; the conversation count is the number the
+  member acts on, and the row already carries the message count.
+
+## Consequences
+
+- `perf/surfaces.json` gives the `chats` surface `/chats` as well as its thread
+  and composer, and `screens.generated.ts` / `Screens.kt` follow.
+- `shared/visual/chrome.json` measures a fourth tab, and
+  `e2e/__visual__/chrome/at-rest/web.json` and `app.json` are re-recorded with
+  it. The notifications capture is re-recorded because its tab row is gone.
+- The chats list's copy gains `signInTitle`; the bar's copy gains `chatsLabel`.
+  Both are generated into the app's copy objects, and the parity manifest lists
+  the new state.
+- A database migration adds `chat_unread_totals()`; `chat_unread_count()` stays
+  as the single-number contract it already was.
+- The app's `NativeSurfaces` no longer special-cases `?tab=chats`, because that
+  address is a redirect now, not a route.

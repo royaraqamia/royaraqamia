@@ -1,7 +1,7 @@
 package com.royaraqamia.app.shell
 
 /**
- * The three primary destinations (#647): the only routes that wear the tab bar.
+ * The primary destinations (#647, ADR-0244): the only routes that wear the tab bar.
  *
  * The list is the site's — `frontend/ui/navbar/BottomTabBar.tsx` over
  * `route-kind.ts` — and so is the test for which one is active, so tapping a tab
@@ -25,6 +25,14 @@ sealed interface ShellTab {
         override fun isActive(current: String): Boolean = Routes.normalize(current) == route
     }
 
+    data object Chats : ShellTab {
+        override val route: String = "/chats"
+
+        // The list is the destination; a thread is a drill-down that drops the
+        // bar, so this matches the list only (ADR-0244).
+        override fun isActive(current: String): Boolean = Routes.normalize(current) == route
+    }
+
     data object Community : ShellTab {
         override val route: String = "/community"
 
@@ -42,7 +50,7 @@ sealed interface ShellTab {
 
     companion object {
         /** The bar's slots, in the site's order. */
-        val all: List<ShellTab> = listOf(Home, Community, Account)
+        val all: List<ShellTab> = listOf(Home, Chats, Community, Account)
 
         /** The tab a route belongs to, or null on a secondary page. */
         fun forRoute(route: String): ShellTab? = all.firstOrNull { it.isActive(route) }

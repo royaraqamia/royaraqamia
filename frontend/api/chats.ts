@@ -116,14 +116,6 @@ export async function startSpecialistThread(specialistKey: string): Promise<Team
   });
 }
 
-/** The badge's one sum, deliberately not the list endpoint. */
-export async function getChatUnreadCount(): Promise<number> {
-  const result = await request<{ count?: number }>('/api/chats/unread-count', {
-    cache: 'no-store',
-  });
-  return result.count ?? 0;
-}
-
 export async function getChatThread(id: string): Promise<ChatThread | null> {
   const result = await request<ChatThreadResponse>(`/api/chats/${id}`, { cache: 'no-store' });
   return result.thread ?? null;

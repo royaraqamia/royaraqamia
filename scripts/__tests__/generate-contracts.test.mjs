@@ -156,7 +156,7 @@ describe('renderNotificationRoutes', () => {
       new_follower: {
         path: '/u/{username}',
         metadataKey: 'username',
-        fallbackPath: '/notifications?tab=alerts',
+        fallbackPath: '/notifications',
       },
       system_announcement: { path: null, fallbackPath: '/' },
       habit_reminder: { path: '/habitflow' },
@@ -165,7 +165,7 @@ describe('renderNotificationRoutes', () => {
     expect(rendered).toContain('object NotificationsRoutes {');
     expect(rendered).toContain(
       'NotificationsResponseNotificationsItemType.NEW_FOLLOWER ->\n' +
-        '                item.metadata.username?.takeIf { it.isNotBlank() }?.let { "/u/${encode(it.trim())}" } ?: "/notifications?tab=alerts"'
+        '                item.metadata.username?.takeIf { it.isNotBlank() }?.let { "/u/${encode(it.trim())}" } ?: "/notifications"'
     );
     expect(rendered).toContain(
       'NotificationsResponseNotificationsItemType.SYSTEM_ANNOUNCEMENT ->\n                null'

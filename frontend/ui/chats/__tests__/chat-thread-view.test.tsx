@@ -608,7 +608,7 @@ describe('ChatThreadView back control', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'العودة إلى المحادثات' }));
 
-    expect(nav.replace).toHaveBeenCalledWith('/notifications?tab=chats');
+    expect(nav.replace).toHaveBeenCalledWith('/chats');
     expect(nav.back).not.toHaveBeenCalled();
     expect(nav.push).not.toHaveBeenCalled();
   });

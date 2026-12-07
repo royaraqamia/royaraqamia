@@ -12,6 +12,7 @@
 export const BOTTOM_TAB_BAR_COPY = {
   navLabel: 'التَّنقُّل السُّفليّ',
   homeLabel: 'الرَّئيسيَّة',
+  chatsLabel: 'المحادثات',
   communityLabel: 'المجتمع',
   accountLabel: 'حسابي',
 } as const;

@@ -157,12 +157,17 @@ export async function listArchivedChatThreads(): Promise<HttpResult> {
   );
 }
 
-/** One cheap sum for the tab badge; it never reads the list (#1803). */
+/**
+ * The chats badge's own read (#1803): a message sum and a conversation count,
+ * from one aggregate, so the bell and the bar never open the list. `count` keeps
+ * its old message meaning; the Chats tab draws `conversations` (ADR-0244).
+ */
 export async function getChatUnreadCount(): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ supabase }) => {
-      const count = await createSupabaseChatService(supabase).chatUnreadCount();
-      return jsonResult(200, { count }, { headers: NO_STORE });
+      const { messages, conversations } =
+        await createSupabaseChatService(supabase).chatUnreadTotals();
+      return jsonResult(200, { count: messages, conversations }, { headers: NO_STORE });
     },
     { mapError: chatFailure('تعذّر تحميل عدد المحادثات غير المقروءة') }
   );

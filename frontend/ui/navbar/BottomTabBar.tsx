@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { House, Users, UserRound, type LucideIcon } from 'lucide-react';
+import { House, MessagesSquare, Users, UserRound, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
+import { useSession } from '@/frontend/state/session-provider';
+import { useChatUnreadConversations } from '@/frontend/state/chats/use-chat-unread-count';
 import { BOTTOM_TAB_BAR_COPY } from './bottom-tab-bar-copy';
 import { isAppRoot, isPrimaryRoute } from './route-kind';
 
@@ -28,6 +30,17 @@ const TABS: BottomTab[] = [
     visual: 'chrome-tab-home',
   },
   {
+    // The conversation list is a destination of its own since ADR-0244: it left
+    // the notification centre's tabs, so the bell no longer stands for both.
+    // A thread is a drill-down (`/chats/[id]`), which is why this matches the
+    // list exactly and not its children.
+    href: '/chats',
+    label: BOTTOM_TAB_BAR_COPY.chatsLabel,
+    icon: MessagesSquare,
+    isActive: (pathname) => pathname === '/chats',
+    visual: 'chrome-tab-chats',
+  },
+  {
     // The tab opens the public hub (issue #2045). The member's own feed is a
     // mode of that hub at an explicit URL, so the same tab stays lit on both —
     // it is not a second destination of this slot.
@@ -47,11 +60,11 @@ const TABS: BottomTab[] = [
 ];
 
 /**
- * App-style bottom tab bar for the homepage, the account and community doors,
- * and the eleven app roots, shown at every width (ADR-0146, ADR-0149). It pairs
- * with the fixed top navbar: phone and tablet get it flush to the viewport
- * edge, `lg` and up get the same bar floating clear of the page as a fully
- * rounded pill.
+ * App-style bottom tab bar for the homepage, the account, chats and community
+ * doors, and the eleven app roots, shown at every width (ADR-0146, ADR-0149,
+ * ADR-0244). It pairs with the fixed top navbar: phone and tablet get it flush to
+ * the viewport edge, `lg` and up get the same bar floating clear of the page as a
+ * fully rounded pill.
  *
  * Secondary pages render nothing: a real app drops its tab bar the moment you
  * step into a detail screen, and the `SecondaryHeader` floating back control
@@ -61,6 +74,20 @@ export function BottomTabBar() {
   const pathname = usePathname();
 
   if (!isPrimaryRoute(pathname)) return null;
+  return <PrimaryTabBar />;
+}
+
+/**
+ * The bar itself, mounted only on a primary route. Split from the gate above so
+ * the badge's aggregate read is issued only where the bar is actually drawn: a
+ * thread or a drill-down must not pay for a count it does not show.
+ */
+function PrimaryTabBar() {
+  const pathname = usePathname();
+  const { user } = useSession();
+  // The Chats slot's count only, read as one aggregate rather than the list
+  // (#1803).
+  const unreadConversations = useChatUnreadConversations(Boolean(user), user?.id ?? null);
 
   return (
     <nav
@@ -77,6 +104,7 @@ export function BottomTabBar() {
         {TABS.map((tab) => {
           const isActive = tab.isActive(pathname ?? '');
           const Icon = tab.icon;
+          const badge = tab.href === '/chats' ? unreadConversations : 0;
 
           return (
             <li key={tab.href} className="flex-1">
@@ -91,14 +119,25 @@ export function BottomTabBar() {
                     : 'text-muted-foreground hover:text-foreground active:scale-95'
                 )}
               >
-                <Icon
-                  className={cn(
-                    'h-5 w-5 transition-transform duration-200',
-                    isActive ? 'scale-105' : 'group-hover:scale-105'
+                <span className="relative">
+                  <Icon
+                    className={cn(
+                      'h-5 w-5 transition-transform duration-200',
+                      isActive ? 'scale-105' : 'group-hover:scale-105'
+                    )}
+                    aria-hidden="true"
+                  />
+                  {badge > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1.5 -end-2 flex min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-xs shadow-rose-500/40 ring-2 ring-background"
+                    >
+                      {badge > 99 ? '99+' : badge}
+                    </span>
                   )}
-                  aria-hidden="true"
-                />
+                </span>
                 <span>{tab.label}</span>
+                {badge > 0 && <span className="sr-only">{badge}</span>}
               </Link>
             </li>
           );

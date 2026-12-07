@@ -243,10 +243,14 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       return data === true;
     },
 
-    async chatUnreadCount() {
-      const { data, error } = await supabase.rpc('chat_unread_count');
-      if (error) throw repositoryFailure('chat.chatUnreadCount', error);
-      return Number(data ?? 0);
+    async chatUnreadTotals() {
+      const { data, error } = await supabase.rpc('chat_unread_totals');
+      if (error) throw repositoryFailure('chat.chatUnreadTotals', error);
+      const row = (data ?? [])[0];
+      return {
+        messages: Number(row?.messages ?? 0),
+        conversations: Number(row?.conversations ?? 0),
+      };
     },
 
     async findConversation(id) {

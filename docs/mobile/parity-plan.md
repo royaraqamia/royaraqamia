@@ -53,7 +53,7 @@ _The account area, notifications and chats: the screens a member opens daily._
 - [x] **account-faq** `/account/faq` — native
 - [x] **account-news** `/account/news` — native · #1347
 - [x] **notifications** `/notifications` — native · #1391
-- [ ] **chats** `/chats/[id]` `/chats/new` — todo · #937
+- [ ] **chats** `/chats` `/chats/[id]` `/chats/new` — todo · #937
 
 ## Products
 

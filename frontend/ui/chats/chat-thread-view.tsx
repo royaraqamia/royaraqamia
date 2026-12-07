@@ -253,10 +253,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card/60 px-4 py-14 text-center shadow-xs">
         <p className="text-sm font-bold text-foreground">{CHAT_THREAD_COPY.notFound}</p>
-        <Link
-          href="/notifications?tab=chats"
-          className="mt-3 text-xs font-bold text-primary hover:underline"
-        >
+        <Link href="/chats" className="mt-3 text-xs font-bold text-primary hover:underline">
           {CHAT_THREAD_COPY.backToChats}
         </Link>
       </div>
@@ -380,7 +377,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           ? await archiveChat(conversationId)
           : await unarchiveChat(conversationId);
         if (!result.success) return result.error ?? CHAT_THREAD_COPY.requestFailed;
-        if (archived) router.push('/notifications?tab=chats');
+        if (archived) router.push('/chats');
         else await refresh();
         return null;
       } catch (error) {
@@ -640,7 +637,7 @@ function ThreadHeader({
   /** A specialist's member-chosen name; shared by every chat of its type. */
   specialistName?: string | null;
 }) {
-  const goBack = useBackAction('/notifications?tab=chats');
+  const goBack = useBackAction('/chats');
   const { assistantName, assistantVoice, assistantAvatarUrl } = useSession();
   const specialistIdentity = useAssistantIdentity(thread.specialistKey);
   /**

@@ -76,12 +76,12 @@
       "jsGzipKb": 265
     },
     "/notes": {
-      "comment": "#2153 made `/notes` a crawlable document instead of a redirect to `/?tab=/notes`. The 2026-12-02 build artifact measures 266.2 KB gzip JS across 19 chunks; the ceiling is 268, a few percent above that artifact rather than an origin snapshot. perf:check prices it from the build.",
-      "jsGzipKb": 268
+      "comment": "#2153 made `/notes` a crawlable document instead of a redirect to `/?tab=/notes`. The 2026-12-02 build artifact measures 266.2 KB gzip JS across 19 chunks; the ceiling is 268, a few percent above that artifact rather than an origin snapshot. perf:check prices it from the build. The 2026-12-07 build measured 268.4 after the bar's fourth slot (ADR-0244), so the ceiling moves to 270 — still the same few percent, priced from the artifact.",
+      "jsGzipKb": 270
     },
     "/quran": {
-      "comment": "#2153 made the Quran index a crawlable document instead of a redirect to `/?tab=/quran`. The 2026-12-02 build artifact measures 560.4 KB total gzip and 249.1 KB fonts across six faces; the `/quran/[surah]` pattern keeps its own 637/250 ceilings, so this index gets its own pair at 563/251 rather than inheriting the reader's heaviest sample. perf:check prices it from the build.",
-      "totalGzipKb": 563,
+      "comment": "#2153 made the Quran index a crawlable document instead of a redirect to `/?tab=/quran`. The 2026-12-02 build artifact measures 560.4 KB total gzip and 249.1 KB fonts across six faces; the `/quran/[surah]` pattern keeps its own 637/250 ceilings, so this index gets its own pair at 563/251 rather than inheriting the reader's heaviest sample. perf:check prices it from the build. The 2026-12-07 build measured 563.2 after the bar's fourth slot (ADR-0244), so the total ceiling moves to 565.",
+      "totalGzipKb": 565,
       "fontsGzipKb": 251
     },
     "/rates": {
@@ -91,6 +91,10 @@
     "/spendtrack": {
       "comment": "#2153 made SpendTrack a crawlable document instead of a redirect to `/?tab=/spendtrack`. The 2026-12-02 build artifact measures 334.7 KB gzip JS across 24 chunks; the ceiling is 337, with small headroom over the artifact, and perf:check prices it from the build. Raised from 337 to 339 for the minor-and-patch dependency group (Next 16.5.0 among 31 updates): the runner measured 337.6 KB gzip JS on this branch.",
       "jsGzipKb": 339
+    },
+    "/chats": {
+      "comment": "The Chats destination, priced from the 2026-12-07 build artifact at 284.7 KB gzip JS (ADR-0244). It is a live-gate row like `/notifications`: the build sample for the chats surface stays `/chats/new`, and the daily live audit prices this one after deploy.",
+      "jsGzipKb": 290
     },
     "/chats/new": {
       "comment": "Live weight gate (#1662): 264.4 KB gzip JS on 2026-11-22. This is the concrete sample for the chats surface, including /chats/[id]. The cssRawKb override is the origin's measurement before #1931 removed frontend/ui/shared from this surface's @source: the live gate reads the deployed origin, so it cannot see the branch's chunk until the change ships. The branch measures 282.3 KB raw (from 347.0 KB); drop the override with the next ratchet. On 2026-12-03 the draft's first message replaced the thread's full composer with a text-only field (ADR 0242): the build artifact measures 253.9 KB gzip JS / 471.5 KB total from a local server, down from 388.5 KB JS / 606.0 KB total on the same build before the trim. #2156 was that origin drift; the ceiling stays 266 rather than being raised to meet it.",

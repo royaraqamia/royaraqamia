@@ -9,6 +9,7 @@ import type {
   ChatRepository,
   ChatMessageRecord,
   ChatThreadsPageRequest,
+  ChatUnreadTotals,
 } from '@/backend/repositories/chat/chat-repository';
 import type { ChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
@@ -325,9 +326,9 @@ export class ChatService {
     );
   }
 
-  /** The tab badge's own aggregate: one sum, never the list read (#1803). */
-  async chatUnreadCount(): Promise<number> {
-    return this.repo.chatUnreadCount();
+  /** The tab badge's own aggregate: one read, never the list (#1803). */
+  async chatUnreadTotals(): Promise<ChatUnreadTotals> {
+    return this.repo.chatUnreadTotals();
   }
 
   /** One thread's header, roster and the caller's own rights in it. */

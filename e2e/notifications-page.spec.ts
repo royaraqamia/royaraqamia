@@ -2,15 +2,15 @@ import { test, expect } from '@playwright/test';
 import { signIn } from './sign-in';
 
 /**
- * The notification centre is a page at every width (the bell used to open a
- * popover that a phone turned into a bottom sheet). This spec pins the move: the
- * bell is a link, the destination is a document with two tabs, and `?tab=` picks
- * one. It runs signed out on purpose — the page answers a guest with a sign-in
- * prompt, which is the state a shared link lands in.
+ * The bell's destination is the alerts feed alone (ADR-0244). Conversations left
+ * it for the Chats destination at `/chats`, and the two `?tab=` addresses the
+ * old split answered are temporary redirects. This spec runs signed out on
+ * purpose — both pages answer a guest with a sign-in prompt, which is the state a
+ * shared link lands in.
  */
 
 test.describe('notification centre', () => {
-  test('the bell is a link to the page, not a panel trigger', async ({ page }) => {
+  test('the bell is a link to the alerts page, not a panel trigger', async ({ page }) => {
     await page.goto('/');
 
     const bell = page.locator('a[aria-label^="الإشعارات"]').first();
@@ -18,51 +18,33 @@ test.describe('notification centre', () => {
 
     await bell.click();
     await page.waitForURL('**/notifications');
-    await expect(page.getByRole('tablist', { name: 'أقسام الإشعارات' })).toBeVisible();
+    await expect(page.getByRole('tablist')).toHaveCount(0);
     await expect(page.getByRole('menu')).toHaveCount(0);
   });
 
-  test('offers the two tabs, and a guest gets the sign-in prompt', async ({ page }) => {
+  test('a guest gets the sign-in prompt and no tab list', async ({ page }) => {
     await page.goto('/notifications');
 
-    const chats = page.getByRole('tab', { name: /المحادثات/ });
-    const alerts = page.getByRole('tab', { name: /التَّنبيهات/ });
-    await expect(chats).toBeVisible();
-    await expect(alerts).toBeVisible();
-
-    // Nothing is unread for a guest, so the page opens on Chats.
-    await expect(chats).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText('سجِّل الدُّخول لمتابعة إشعاراتك')).toBeVisible();
     await expect(page.getByRole('link', { name: 'تسجيل الدُّخول' })).toHaveAttribute(
       'href',
       /\/auth\/login\?redirect=%2Fnotifications/
     );
+    await expect(page.getByRole('tablist')).toHaveCount(0);
   });
 
-  test('a ?tab= link selects its tab and survives a reload', async ({ page }) => {
+  test('the old ?tab= addresses redirect to their new homes', async ({ page }) => {
     await page.goto('/notifications?tab=alerts');
+    await expect(page).toHaveURL(/\/notifications$/);
 
-    await expect(page.getByRole('tab', { name: /التَّنبيهات/ })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-
-    await page.getByRole('tab', { name: /المحادثات/ }).click();
-    await expect(page).toHaveURL(/tab=chats/);
-
-    await page.reload();
-    await expect(page.getByRole('tab', { name: /المحادثات/ })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    await page.goto('/notifications?tab=chats');
+    await expect(page).toHaveURL(/\/chats$/);
   });
 
-  test('stays a page, with both tabs, on a 320px phone', async ({ page }) => {
+  test('stays a page on a 320px phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/notifications');
 
-    await expect(page.getByRole('tab', { name: /المحادثات/ })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /التَّنبيهات/ })).toBeVisible();
     // The old surface became a bottom sheet at this width; a dialog here would be
     // the regression.
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -70,16 +52,43 @@ test.describe('notification centre', () => {
   });
 });
 
+test.describe('the Chats destination', () => {
+  test('a guest taps the bar and gets the sign-in prompt in place', async ({ page }) => {
+    await page.goto('/');
+
+    await page.getByRole('link', { name: /المحادثات/ }).click();
+    await page.waitForURL('**/chats');
+
+    await expect(page.getByText('سجِّل الدُّخول لمتابعة محادثاتك')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'تسجيل الدُّخول' })).toHaveAttribute(
+      'href',
+      /\/auth\/login\?redirect=%2Fchats/
+    );
+  });
+
+  test('the bar lights Chats on the list and drops it inside a thread', async ({ page }) => {
+    await page.goto('/chats');
+
+    const chats = page.getByRole('navigation', { name: 'التَّنقُّل السُّفليّ' }).getByRole('link', {
+      name: /المحادثات/,
+    });
+    await expect(chats).toHaveAttribute('aria-current', 'page');
+
+    await page.goto('/chats/new');
+    await expect(page.getByRole('navigation', { name: 'التَّنقُّل السُّفليّ' })).toHaveCount(0);
+  });
+});
+
 /**
- * The signed-in shape after #1860: the Chats tab keeps the assistant and the
+ * The signed-in shape after #1860: the Chats list keeps the assistant and the
  * member's threads, and the one way into a conversation with a person is that
  * person's profile. The picker the audit measured - four threads, five messages
- * in 25 days - is gone, so the tab's accessible name no longer offers
- * «محادثة جديدة» and no member search sits behind it. The guest cases above
- * cannot reach this shape: a guest gets the sign-in prompt instead of the list,
- * so both contracts here are gated on the fixture account.
+ * in 25 days - is gone, so the list no longer offers «محادثة جديدة» and no member
+ * search sits behind it. The guest cases above cannot reach this shape: a guest
+ * gets the sign-in prompt instead of the list, so both contracts here are gated
+ * on the fixture account.
  */
-test.describe('notification centre, signed in', () => {
+test.describe('the Chats destination, signed in', () => {
   test.use({ viewport: { width: 393, height: 852 }, colorScheme: 'dark', locale: 'ar' });
 
   test.beforeEach(async ({ context, baseURL }) => {
@@ -90,15 +99,24 @@ test.describe('notification centre, signed in', () => {
     await signIn(context, baseURL!);
   });
 
-  test('the chats tab has no member search and no new-chat action', async ({ page }) => {
-    await page.goto('/notifications?tab=chats');
+  test('the list has no member search and no new-chat action', async ({ page }) => {
+    await page.goto('/chats');
 
-    await expect(page.getByRole('tabpanel')).toBeVisible();
-    // The whole tab, not just its panel: the FAB used to be a fixed button that
+    await expect(page.getByRole('main')).toBeVisible();
+    // The whole page, not just the panel: the FAB used to be a fixed button that
     // sat outside the rows and named a search behind an aria-controls id.
     await expect(page.getByRole('button', { name: 'محادثة جديدة' })).toHaveCount(0);
     await expect(page.locator('input[name="chat-member-search"]')).toHaveCount(0);
     await expect(page.locator('[id="chats-new-conversation-panel"]')).toHaveCount(0);
+  });
+
+  test('the bell no longer stands for conversations', async ({ page }) => {
+    await page.goto('/chats');
+    const bar = page.getByRole('navigation', { name: 'التَّنقُّل السُّفليّ' });
+
+    await expect(bar.getByRole('link', { name: /المحادثات/ })).toBeVisible();
+    await page.goto('/notifications');
+    await expect(page.getByRole('tablist')).toHaveCount(0);
   });
 
   test("a member profile offers «راسلني» and lands on that member's chat", async ({ page }) => {

@@ -3,22 +3,22 @@ import { render, waitFor, act } from '@testing-library/react';
 import { useEffect } from 'react';
 
 const mocks = vi.hoisted(() => ({
-  count: vi.fn(),
+  totals: vi.fn(),
   subscribe: vi.fn((_options: unknown) => () => {}),
   onChange: vi.fn(),
 }));
 
-vi.mock('@/frontend/api/chats', () => ({ getChatUnreadCount: mocks.count }));
+vi.mock('@/frontend/api/chat-badge', () => ({ getChatUnreadTotals: mocks.totals }));
 vi.mock('@/frontend/transport/supabase/realtime', () => ({
   subscribeToPostgresChanges: mocks.subscribe,
 }));
 
-import { useChatUnreadCount } from '@/frontend/state/chats/use-chat-unread-count';
+import { useChatUnreadConversations } from '@/frontend/state/chats/use-chat-unread-count';
 
 let seen = 0;
 
 function Harness({ enabled }: { enabled: boolean }) {
-  const count = useChatUnreadCount(enabled, enabled ? 'u-1' : null);
+  const count = useChatUnreadConversations(enabled, enabled ? 'u-1' : null);
   useEffect(() => {
     seen = count;
   }, [count]);
@@ -28,7 +28,7 @@ function Harness({ enabled }: { enabled: boolean }) {
 beforeEach(() => {
   vi.clearAllMocks();
   seen = 0;
-  mocks.count.mockResolvedValue(3);
+  mocks.totals.mockResolvedValue({ messages: 9, conversations: 3 });
   mocks.subscribe.mockImplementation(() => {
     const handlers = {
       onInsert: mocks.onChange,
@@ -39,13 +39,19 @@ beforeEach(() => {
   });
 });
 
-describe('useChatUnreadCount', () => {
+describe('useChatUnreadConversations', () => {
   it('reads one aggregate and never opens the list', async () => {
     render(<Harness enabled />);
     await waitFor(() => expect(seen).toBe(3));
 
-    expect(mocks.count).toHaveBeenCalledTimes(1);
+    expect(mocks.totals).toHaveBeenCalledTimes(1);
     expect(mocks.subscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('badges conversations, not the message sum in the same answer', async () => {
+    render(<Harness enabled />);
+    await waitFor(() => expect(seen).toBe(3));
+    expect(seen).not.toBe(9);
   });
 
   it('refreshes only when a chat row actually changes', async () => {
@@ -59,14 +65,14 @@ describe('useChatUnreadCount', () => {
       messages.handlers.onInsert();
     });
 
-    await waitFor(() => expect(mocks.count).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.totals).toHaveBeenCalledTimes(2));
   });
 
   it('keeps a failed aggregate off the badge rather than claiming zero', async () => {
-    mocks.count.mockRejectedValueOnce(new Error('offline'));
+    mocks.totals.mockRejectedValueOnce(new Error('offline'));
 
     render(<Harness enabled />);
-    await waitFor(() => expect(mocks.count).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.totals).toHaveBeenCalledTimes(1));
 
     expect(seen).toBe(0);
   });
@@ -75,7 +81,7 @@ describe('useChatUnreadCount', () => {
     render(<Harness enabled={false} />);
     await waitFor(() => expect(seen).toBe(0));
 
-    expect(mocks.count).not.toHaveBeenCalled();
+    expect(mocks.totals).not.toHaveBeenCalled();
     expect(mocks.subscribe).not.toHaveBeenCalled();
   });
 });

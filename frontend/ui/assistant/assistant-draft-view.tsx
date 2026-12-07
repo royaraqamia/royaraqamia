@@ -32,7 +32,7 @@ import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
 export function AssistantDraftView({ specialistKey }: { specialistKey: string | null }) {
   const router = useRouter();
   const { user, isLoading: sessionLoading, assistantName } = useSession();
-  const goBack = useBackAction('/notifications?tab=chats');
+  const goBack = useBackAction('/chats');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);

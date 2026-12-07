@@ -29,11 +29,9 @@ describe('notificationTarget', () => {
   it('falls back to the declared surface when the identifier is missing or blank', () => {
     expect(notificationTarget(notification('certificate_issued'))).toBe('/verify');
     expect(notificationTarget(notification('chat_request', { conversationId: '   ' }))).toBe(
-      '/notifications?tab=chats'
+      '/chats'
     );
-    expect(notificationTarget(notification('chat_request', { conversationId: 42 }))).toBe(
-      '/notifications?tab=chats'
-    );
+    expect(notificationTarget(notification('chat_request', { conversationId: 42 }))).toBe('/chats');
   });
 
   it.each([
@@ -56,7 +54,7 @@ describe('notificationTarget', () => {
 
   it('opens the follower profile from the bell as it does from the banner', () => {
     expect(notificationTarget(notification('new_follower', { username: 'rim' }))).toBe('/u/rim');
-    expect(notificationTarget(notification('new_follower'))).toBe('/notifications?tab=alerts');
+    expect(notificationTarget(notification('new_follower'))).toBe('/notifications');
   });
 
   it('opens a published post from the bell as it does from the push', () => {
