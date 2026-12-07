@@ -91,8 +91,6 @@ interface ChatFieldProps {
   ariaLabel: string;
   placeholder?: string;
   disabled?: boolean;
-  /** The edit box inside a bubble: one row, no placeholder. */
-  compact?: boolean;
   className?: string;
   onFocus?: () => void;
   /** The surface's words for the six marks: the field draws them, it does not own them. */
@@ -114,7 +112,6 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     ariaLabel,
     placeholder,
     disabled,
-    compact = false,
     className,
     onFocus,
     labels,
@@ -139,8 +136,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
     },
     [onToolsOpenChange]
   );
-  /** The bubble a line is edited in is not a composer, so it draws no smiley. */
-  const offersEmoji = Boolean(labels.emoji) && Boolean(onEmojiOpenChange) && !compact && !disabled;
+  const offersEmoji = Boolean(labels.emoji) && Boolean(onEmojiOpenChange) && !disabled;
   /** The newest value this field wrote, so an external reset is not mistaken for typing. */
   const emitted = useRef(value);
 
@@ -193,7 +189,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
         // line box.
         class: cn(
           'tiptap outline-none wrap-anywhere whitespace-pre-wrap [&_p]:[font:inherit]',
-          compact ? 'min-h-8 text-sm' : 'min-h-11 max-h-32 overflow-y-auto',
+          'min-h-11 max-h-32 overflow-y-auto',
           className,
           // The smiley is pinned inside the field at its start edge, so the text
           // needs the gutter on that side or a long line runs under it.
@@ -332,7 +328,7 @@ export const ChatField = forwardRef<ChatFieldHandle, ChatFieldProps>(function Ch
   if (!editor) {
     return (
       <div
-        className={cn('animate-pulse rounded-xl bg-muted/30', compact ? 'h-8' : 'h-11', className)}
+        className={cn('animate-pulse rounded-xl bg-muted/30 h-11', className)}
         aria-hidden="true"
       />
     );

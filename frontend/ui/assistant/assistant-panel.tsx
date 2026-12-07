@@ -30,6 +30,7 @@ import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { useDismissThenNavigate } from '@/frontend/ui/shared/dismiss-then-navigate';
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
+import type { ChatComposerMode } from '@/frontend/ui/chats/chat-composer';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
@@ -42,6 +43,7 @@ import {
   type AssistantSuggestion,
   type ChatAssistantState,
   type ChatAttachment,
+  type ChatMessage,
   type ChatPeer,
   type ChatAttachmentQuota,
 } from '@/shared/contracts/chat';
@@ -131,6 +133,11 @@ export function AssistantPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [draft, setDraft] = useState('');
+  /** The pencil loads a settled answer into this composer, not a field in the bubble (ADR-0248). */
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const stashedDraft = useRef<string | null>(null);
   const [remembered, setRemembered] = useState<AssistantSnapshot | null>(null);
   /** The first screen's member line and questions, read once per open. */
   const [opening, setOpening] = useState<AssistantOpening | null>(null);
@@ -358,6 +365,46 @@ export function AssistantPanel({
     await assistant.ask(body, files, { conversationId: id, firstScreen });
   }
 
+  function startEdit(message: ChatMessage) {
+    if (editing) return;
+    stashedDraft.current = draft;
+    setEditing({ id: message.id, body: message.body ?? '' });
+    setDraft(message.body ?? '');
+    setFocusSignal((current) => current + 1);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    if (stashedDraft.current !== null) setDraft(stashedDraft.current);
+    stashedDraft.current = null;
+  }
+
+  async function saveEdit() {
+    if (!editing || savingEdit) return;
+    const body = draft.trim();
+    if (!body) return;
+    setSavingEdit(true);
+    try {
+      if (await edit(editing.id, body)) {
+        stashedDraft.current = null;
+        setEditing(null);
+      }
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  const composerMode: ChatComposerMode = editing
+    ? {
+        kind: 'edit',
+        saveLabel: ASSISTANT_PANEL_COPY.save,
+        cancelLabel: ASSISTANT_PANEL_COPY.cancel,
+        saving: savingEdit,
+        onSave: () => void saveEdit(),
+        onCancel: cancelEdit,
+      }
+    : { kind: 'compose' };
+
   /** A suggestion is a question, not a second composer: the tap sends it. */
   function tapSuggestion(suggestion: AssistantSuggestion) {
     const eventId =
@@ -516,7 +563,7 @@ export function AssistantPanel({
             grantableTools={grantableTools}
             grantedTools={grantedTools}
             onGrant={grantTool}
-            onEdit={edit}
+            onEditStart={startEdit}
             onDelete={(id) => setConfirmDelete(id)}
             onDownload={(attachment) => void download(attachment)}
             onOpen={(attachment) => {
@@ -584,6 +631,8 @@ export function AssistantPanel({
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
+            mode={composerMode}
+            focusSignal={focusSignal}
           />
         ) : state === 'pre' ? (
           <AssistantComposer

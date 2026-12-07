@@ -42,9 +42,15 @@ test('the author can edit a comment and the edited stamp survives a reload', asy
     await expect(comment).toBeVisible();
     await expect(comment.getByRole('button', { name: 'حذف' })).toBeVisible();
 
+    const dock = page.locator('[data-visual="community-comment-dock"]');
+    const field = dock.locator('[role="textbox"]');
     await comment.getByRole('button', { name: 'تعديل' }).click();
-    await comment.locator('.tiptap[role="textbox"]').fill(edited);
-    await comment.getByRole('button', { name: 'تعديل' }).click();
+    await expect(field).toContainText(original);
+    await expect(dock.getByRole('button', { name: 'حفظ' })).toBeVisible();
+    await expect(dock.getByRole('button', { name: 'إلغاء' })).toBeVisible();
+
+    await field.fill(edited);
+    await dock.locator('[data-visual="community-comment-send"]').click();
 
     const changed = page.locator('[data-comment-id]').filter({ hasText: edited });
     await expect(changed).toContainText('عُدّل');

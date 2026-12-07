@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Lock, Mic, Square, X } from 'lucide-react';
+import { Check, Lock, Mic, Square, X } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import { CHAT_BODY_MAX } from '@/shared/contracts/chat';
@@ -41,6 +41,23 @@ const IDLE_LEVELS = 16;
  * microphone ends and sends. Five minutes is the ceiling and a hold under a
  * second is a tap rather than a note — both from `shared/contracts/chat`.
  */
+/**
+ * The row has two jobs: write a new line, or change one that already settled.
+ * An edit takes over the same field: the end slot saves, the paperclip and the
+ * microphone step aside, and a cancel button gives back the words that were in
+ * the field before the pencil was pressed.
+ */
+export type ChatComposerMode =
+  | { kind: 'compose' }
+  | {
+      kind: 'edit';
+      saveLabel: string;
+      cancelLabel: string;
+      saving: boolean;
+      onSave: () => void;
+      onCancel: () => void;
+    };
+
 export function ChatComposer({
   value,
   onValueChange,
@@ -66,6 +83,8 @@ export function ChatComposer({
   onStop,
   stopAnswerLabel,
   fieldLabels,
+  mode = { kind: 'compose' },
+  focusSignal = 0,
 }: {
   value: string;
   onValueChange: (value: string) => void;
@@ -104,6 +123,10 @@ export function ChatComposer({
   stopAnswerLabel?: string;
   /** The field's six marks, worded by the surface that draws the row (ADR-0193). */
   fieldLabels: ChatFieldLabels;
+  /** Which job the row is doing; a pencil switches it from compose to edit. */
+  mode?: ChatComposerMode;
+  /** Increment to put the caret in the field after a pencil loads a body. */
+  focusSignal?: number;
 }) {
   const recorder = useVoiceRecorder();
   const fieldRef = useRef<ChatFieldHandle>(null);
@@ -136,10 +159,27 @@ export function ChatComposer({
   // opened the press, and the bar's lock is a state.
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
+  const editing = mode.kind === 'edit';
   const canSend =
-    !disabled && !recorder.isPreparing && (value.trim().length > 0 || files.length > 0);
+    !editing && !disabled && !recorder.isPreparing && (value.trim().length > 0 || files.length > 0);
+  const canSave = mode.kind === 'edit' && !mode.saving && value.trim().length > 0;
   /** The slot at the row's end: send once there is something to send, else the microphone. */
   const showSend = value.trim().length > 0 || files.length > 0;
+
+  useEffect(() => {
+    if (!focusSignal) return;
+    fieldRef.current?.focus();
+  }, [focusSignal]);
+
+  // A pencil cannot be pressed on a bubble while a clip is being recorded in
+  // this row without the edit losing its Save button to the recorder's bar, so
+  // the takeover ends a capture that was still open.
+  useEffect(() => {
+    if (!editing || (!recorder.isRecording && !recorder.isPreparing)) return;
+    recorder.cancel();
+    setLocked(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
 
   /**
    * The row's own work is the work an unrequested reload would destroy
@@ -303,7 +343,7 @@ export function ChatComposer({
 
   return (
     <>
-      <ChatStagedFiles files={files} onRemoveFile={onRemoveFile} />
+      {!editing && <ChatStagedFiles files={files} onRemoveFile={onRemoveFile} />}
 
       <div className="relative">
         <div className="flex items-end gap-2">
@@ -382,11 +422,11 @@ export function ChatComposer({
                   ref={fieldRef}
                   value={value}
                   onChange={onValueChange}
-                  onTyping={onTyping}
-                  onDraftEmpty={onDraftEmpty}
+                  onTyping={editing ? undefined : onTyping}
+                  onDraftEmpty={editing ? undefined : onDraftEmpty}
                   ariaLabel={ariaLabel}
                   placeholder={placeholder}
-                  disabled={disabled}
+                  disabled={disabled || (mode.kind === 'edit' && mode.saving)}
                   labels={fieldLabels}
                   maxLength={CHAT_BODY_MAX}
                   emojiOpen={emojiOpen}
@@ -394,14 +434,44 @@ export function ChatComposer({
                   onToolsOpenChange={setToolsOpen}
                   className="w-full min-h-11 resize-none rounded-xl border border-border/70 bg-background py-2 pl-10 pr-3 text-base leading-[26px] text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
                 />
-                <ChatAttachButton
-                  onAddFiles={onAddFiles}
-                  disabled={disabled}
-                  className="absolute bottom-1.5 left-1 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
-                />
+                {!editing && (
+                  <ChatAttachButton
+                    onAddFiles={onAddFiles}
+                    disabled={disabled}
+                    className="absolute bottom-1.5 left-1 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
+                  />
+                )}
               </div>
 
-              {showSend ? (
+              {mode.kind === 'edit' ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={mode.cancelLabel}
+                    disabled={mode.saving}
+                    className="size-11"
+                    onClick={mode.onCancel}
+                  >
+                    <X size={16} />
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="hero"
+                    size="icon-sm"
+                    aria-label={mode.saveLabel}
+                    disabled={!canSave}
+                    className="size-11"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      mode.onSave();
+                    }}
+                  >
+                    <Check size={16} />
+                  </Button>
+                </>
+              ) : showSend ? (
                 <Button
                   type="submit"
                   variant="hero"

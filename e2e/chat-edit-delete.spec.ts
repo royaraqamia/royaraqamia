@@ -54,8 +54,10 @@ test('an own message can be edited inside the window and the mark survives a rel
   const bubble = await send(page, original);
 
   await bubble.getByRole('button', { name: 'تعديل الرسالة' }).click();
-  await bubble.locator('.tiptap[role="textbox"]').fill(edited);
-  await bubble.getByRole('button', { name: 'حفظ' }).click();
+  const composer = page.getByRole('textbox', { name: 'اكتب رسالتك' });
+  await expect(composer).toHaveValue(original);
+  await composer.fill(edited);
+  await page.getByRole('button', { name: 'حفظ' }).click();
 
   const changed = page.locator('[data-chat-message]').filter({ hasText: edited });
   await expect(changed).toContainText('عُدّلت');

@@ -15,6 +15,8 @@ object AssistantPanelCopy {
     const val TITLE = "نور"
     const val PLACEHOLDER = "اكتب سؤالك..."
     const val SEND = "إرسال السؤال"
+    const val SAVE = "حفظ"
+    const val CANCEL = "إلغاء"
     const val STOP = "إيقاف الرد"
     const val INTERRUPTED = "توقّف الرد قبل أن يكتمل."
     const val THINKING = "جاري التفكير..."

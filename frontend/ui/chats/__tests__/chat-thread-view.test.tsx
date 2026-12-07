@@ -793,19 +793,33 @@ describe('ChatThreadView refused writes', () => {
     expect(composer).toHaveValue('سلام');
   });
 
-  it('keeps the editor open when the edit is refused', async () => {
+  it('keeps the composer in edit mode when the edit is refused', async () => {
     hook.messages.current = [mineMessage()];
     hook.edit.mockResolvedValue(false);
     render(<ChatThreadView conversationId="c-1" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'تعديل الرسالة' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'تعديل الرسالة' }), {
-      target: { value: 'نص معدّل' },
-    });
+    const composer = screen.getByRole('textbox', { name: 'نص الرسالة' });
+    expect(composer).toHaveValue('الرسالة الأصلية');
+    fireEvent.change(composer, { target: { value: 'نص معدّل' } });
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
 
     await waitFor(() => expect(hook.edit).toHaveBeenCalledWith('m-1', 'نص معدّل'));
-    expect(screen.getByRole('textbox', { name: 'تعديل الرسالة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'حفظ' })).toBeInTheDocument();
+  });
+
+  it('gives back the unsent draft when an edit is cancelled', () => {
+    hook.messages.current = [mineMessage()];
+    render(<ChatThreadView conversationId="c-1" />);
+
+    const composer = screen.getByRole('textbox', { name: 'نص الرسالة' });
+    fireEvent.change(composer, { target: { value: 'مسودة لم تُرسل' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الرسالة' }));
+    expect(screen.getByRole('textbox', { name: 'نص الرسالة' })).toHaveValue('الرسالة الأصلية');
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء' }));
+
+    expect(screen.getByRole('textbox', { name: 'نص الرسالة' })).toHaveValue('مسودة لم تُرسل');
+    expect(hook.edit).not.toHaveBeenCalled();
   });
 
   it('closes the delete dialog and reports the refusal when the delete rejects', async () => {

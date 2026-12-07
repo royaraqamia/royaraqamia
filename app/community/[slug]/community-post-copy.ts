@@ -21,6 +21,7 @@ export const COMMUNITY_POST_COPY = {
   commentSubmitLabel: 'إرسال التعليق',
   commentEdited: 'عُدّل',
   commentEdit: 'تعديل',
+  commentSave: 'حفظ',
   commentDelete: 'حذف',
   commentDeleteTitle: 'حذف التعليق',
   commentDeleteBody: 'هل تريد حذف تعليقك؟ لا يمكن التراجع.',

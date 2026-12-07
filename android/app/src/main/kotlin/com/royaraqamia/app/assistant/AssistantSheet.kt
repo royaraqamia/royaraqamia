@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,6 +70,12 @@ import kotlinx.coroutines.launch
 /** The handle a UI test finds the sheet by. */
 const val ASSISTANT_SHEET_TAG = "assistant-sheet"
 
+/** The line whose body the sheet's composer holds, rather than a field in the row. */
+private data class AssistantEditTarget(val id: String, val body: String)
+
+/** The unsent draft and staged files the composer held before the takeover. */
+private data class AssistantEditStash(val draft: String, val staged: List<ChatComposeFile>)
+
 /**
  * نور's floating conversation, on the app's own frame (ADR-0143).
  *
@@ -125,8 +132,9 @@ fun AssistantSheet(
     var actionBusy by remember { mutableStateOf(false) }
     var cursor by remember { mutableStateOf<String?>(null) }
     var hasOlder by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<String?>(null) }
-    var editingText by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<AssistantEditTarget?>(null) }
+    var editStash by remember { mutableStateOf<AssistantEditStash?>(null) }
+    var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
     var deletingBusy by remember { mutableStateOf(false) }
     var available by remember { mutableStateOf(snapshot?.available ?: true) }
@@ -336,6 +344,50 @@ fun AssistantSheet(
         turns.start(id, body, files)
     }
 
+    /** The pencil loads the saved body into the field, keeping the unsent words. */
+    fun startEdit(message: ChatMessagePageResponseMessagesItem) {
+        if (editing == null) editStash = AssistantEditStash(draft, staged)
+        editing = AssistantEditTarget(message.id, message.body.orEmpty())
+        draft = message.body.orEmpty()
+        staged = emptyList()
+        notice = null
+    }
+
+    /** Cancel gives the composer back what it held; nothing is written. */
+    fun cancelEdit() {
+        editStash?.let { stash ->
+            draft = stash.draft
+            staged = stash.staged
+        }
+        editing = null
+        editStash = null
+        notice = null
+    }
+
+    fun saveEdit() {
+        val target = editing ?: return
+        if (saving) return
+        scope.launch {
+            saving = true
+            when (val result = repository.edit(target.id, draft.trim())) {
+                is ApiResult.Success -> {
+                    editing = null
+                    // The row gets the new body and stamp from the read; the
+                    // composer gets back the draft the edit displaced.
+                    draft = editStash?.draft.orEmpty()
+                    staged = editStash?.staged ?: emptyList()
+                    editStash = null
+                    notice = null
+                    threadId?.let { load(it) }
+                }
+                is ApiResult.Failure ->
+                    notice =
+                        ChatFailure.sentenceOf(result.error) ?: AssistantPanelCopy.FAILED
+            }
+            saving = false
+        }
+    }
+
     /** The two answers a proposal offers, written through the same route as the page. */
     fun answerAction(actionId: String, answer: String) {
         val id = threadId ?: return
@@ -462,29 +514,7 @@ fun AssistantSheet(
                             tools = turn?.tools.orEmpty(),
                             sources = turn?.sources.orEmpty(),
                             asking = asking,
-                            editing = editing,
-                            editText = editingText,
-                            onEditStart = { message ->
-                                editing = message.id
-                                editingText = message.body.orEmpty()
-                            },
-                            onEditText = { editingText = it },
-                            onEditCancel = { editing = null },
-                            onEditSave = { message ->
-                                scope.launch {
-                                    when (val result = repository.edit(message.id, editingText.trim())) {
-                                        is ApiResult.Success -> {
-                                            editing = null
-                                            notice = null
-                                            threadId?.let { load(it) }
-                                        }
-                                        is ApiResult.Failure ->
-                                            notice =
-                                                ChatFailure.sentenceOf(result.error)
-                                                    ?: AssistantPanelCopy.FAILED
-                                    }
-                                }
-                            },
+                            onEditStart = ::startEdit,
                             onDelete = { message -> deleting = message.id },
                             hasOlder = hasOlder,
                             onLoadOlder = { scope.launch { loadOlder() } },
@@ -511,7 +541,7 @@ fun AssistantSheet(
                             .padding(bottom = spacing.elementGapSm),
                     verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2),
                 ) {
-                    if (quota != null) {
+                    if (quota != null && editing == null) {
                         ChatComposerAttach(
                             files = staged,
                             enabled = true,
@@ -543,7 +573,29 @@ fun AssistantSheet(
                             maxLines = 5,
                         )
                         val hasQuestion = draft.isNotBlank() || staged.isNotEmpty()
-                        if (asking && !hasQuestion) {
+                        if (editing != null) {
+                            // Save and Cancel take the send slot; the message's
+                            // own row keeps showing the saved body meanwhile.
+                            TextButton(
+                                onClick = ::cancelEdit,
+                                enabled = !saving,
+                                contentPadding =
+                                    PaddingValues(horizontal = spacing.elementGapSm / 2),
+                            ) {
+                                Text(text = AssistantPanelCopy.CANCEL, style = type.xs)
+                            }
+                            TextButton(
+                                onClick = ::saveEdit,
+                                enabled = !saving && draft.isNotBlank(),
+                                contentPadding =
+                                    PaddingValues(horizontal = spacing.elementGapSm / 2),
+                            ) {
+                                Text(
+                                    text = AssistantPanelCopy.SAVE,
+                                    style = type.xs.copy(fontWeight = FontWeight.Bold),
+                                )
+                            }
+                        } else if (asking && !hasQuestion) {
                             IconButton(
                                 onClick = { threadId?.let(turns::stop) },
                                 modifier = Modifier.size(48.dp),
@@ -687,12 +739,7 @@ private fun AssistantConversation(
     tools: List<String>,
     sources: List<AssistantSource>,
     asking: Boolean,
-    editing: String?,
-    editText: String,
     onEditStart: (ChatMessagePageResponseMessagesItem) -> Unit,
-    onEditText: (String) -> Unit,
-    onEditCancel: () -> Unit,
-    onEditSave: (ChatMessagePageResponseMessagesItem) -> Unit,
     onDelete: (ChatMessagePageResponseMessagesItem) -> Unit,
     hasOlder: Boolean,
     onLoadOlder: () -> Unit,
@@ -709,12 +756,7 @@ private fun AssistantConversation(
         actions = actions,
         onActionAnswer = onActionAnswer,
         busyActions = actionBusy,
-        editing = editing,
-        editText = editText,
         onEditStart = onEditStart,
-        onEditText = onEditText,
-        onEditCancel = onEditCancel,
-        onEditSave = onEditSave,
         onDelete = onDelete,
         hasOlder = hasOlder,
         onLoadOlder = onLoadOlder,

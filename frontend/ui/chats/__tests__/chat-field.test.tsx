@@ -202,7 +202,7 @@ describe('ChatField emoji', () => {
     expect(screen.getByRole('button', { name: 'إضافة إيموجي' })).toHaveClass('right-1');
   });
 
-  it('draws no smiley in the bubble a line is edited in', async () => {
+  it('draws no smiley when the surface gives it no emoji switch', async () => {
     const { container } = render(
       <ChatField
         value="سلام"
@@ -210,7 +210,6 @@ describe('ChatField emoji', () => {
         ariaLabel="نص الرسالة"
         labels={EMOJI_LABELS}
         maxLength={4000}
-        compact
       />
     );
 
