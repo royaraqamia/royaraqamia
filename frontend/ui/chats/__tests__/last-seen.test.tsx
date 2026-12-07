@@ -65,7 +65,7 @@ describe('lastSeenLabel', () => {
 describe('LastSeenLine', () => {
   it('is always available for the assistant', () => {
     render(<LastSeenLine labels={LAST_SEEN_LABELS} alwaysOnline />);
-    expect(screen.getByText('متاحة الآن')).toBeInTheDocument();
+    expect(screen.getByText('متَّصلة الآن')).toBeInTheDocument();
   });
 
   it('renders nothing until a human has a stamp', () => {

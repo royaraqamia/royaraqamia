@@ -13,7 +13,7 @@ order is [docs/specs/assistant-home.md](../specs/assistant-home.md).
 
 The floating panel's header (`frontend/ui/assistant/assistant-panel.tsx`) carries
 four different jobs in one 40px row: the orb, a pill linking to `/coding`, the
-name «نور», and a line that says «متاحة الآن» when no turn is running.
+name «نور», and a line that says «متصلة الآن» when no turn is running.
 
 **The line under the name is the phase slot, and it stays.** ADR-0172 decision 3
 made the header the one place a turn's phase is drawn, with its height reserved,

@@ -278,7 +278,7 @@ describe('AssistantPanel', () => {
     // The name and its line are one column inside the door, so the line starts
     // under the name rather than under the orb.
     expect(within(door).getByText('نور')).toBeInTheDocument();
-    expect(within(door).getByText('متاحة الآن')).toBeInTheDocument();
+    expect(within(door).getByText('متَّصلة الآن')).toBeInTheDocument();
 
     fireEvent.click(door);
 

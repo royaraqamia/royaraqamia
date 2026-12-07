@@ -8,7 +8,7 @@ describe('AssistantMark', () => {
     const { container } = render(<AssistantMark />);
 
     expect(container.querySelector('.bg-emerald-500')).toBeNull();
-    expect(screen.queryByText('متاحة الآن')).toBeNull();
+    expect(screen.queryByText('متَّصلة الآن')).toBeNull();
     expect(container.querySelector('svg')).not.toBeNull();
   });
 });

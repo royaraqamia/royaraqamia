@@ -49,7 +49,7 @@ a constant can only be wrong half the time.
    («سيتوقف وصوله إلى أدوات هذا التطبيق», «ليستمر الوصول إلى أدواته»), which is
    grammatical at either voice; the sources line speaks in the
    first person («قرأتُ هذه الصفحات»). Only the one-line status
-   keeps a pair — «متاحة الآن» / «متاح الآن» — because there is no neutral way to
+   keeps a pair — «متصلة الآن» / «متصل الآن» — because there is no neutral way to
    say it about a person, and the prompt's identity block carries the voice to
    the model. A duplicated string per voice was rejected: it doubles every
    label's source and drifts in the half nobody reads.
