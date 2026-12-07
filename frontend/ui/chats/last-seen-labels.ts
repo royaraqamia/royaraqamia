@@ -24,7 +24,7 @@ export const LAST_SEEN_LABELS: LastSeenLabels = {
 
 /**
  * The same labels with the assistant line agreeing with its voice (ADR-0229).
- * «متاحة الآن» is a fact about the assistant, so a masculine copy reads «متاح
+ * «متصلة الآن» is a fact about the assistant, so a masculine copy reads «متصل
  * الآن»; every other line is about a member and is untouched.
  */
 export function assistantOnlineLabels(voice: AssistantVoice): LastSeenLabels {

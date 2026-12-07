@@ -35,7 +35,7 @@ line is a statement about the service, not a timestamp.
 4. **An open chat refreshes the peer's stamp every 30 seconds while visible**, through a narrow
    presence read rather than a full thread refresh. The full refresh stamps _our own_ read watermark,
    so using it as a poll would turn a display update into a write storm.
-5. **نور shows «متاحة الآن»** in the floating panel and in the full thread header. It has no peer
+5. **نور shows «متصلة الآن»** in the floating panel and in the full thread header. It has no peer
    row and no heartbeat; an AI assistant that times out would be a lie, not presence.
 6. **The old refusal is narrowed, not repealed.** Typing stays an ephemeral Realtime broadcast and
    the read receipt stays `chat_participants.last_read_at` (ADR-0116, ADR-0167). Only the sentence
