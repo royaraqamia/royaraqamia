@@ -19,6 +19,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY .npmrc package.json package-lock.json ./
+# `postinstall` runs this script, so it has to be in the layer before `npm ci`.
+COPY scripts/copy-pdf-worker.mjs ./scripts/copy-pdf-worker.mjs
 RUN npm ci
 
 COPY . .
