@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/frontend/shared/cn';
 import { formatDisplayDate } from '@/frontend/shared/format';
 import { isOnline } from '@/frontend/shared/presence';
-import type { LastSeenLabels } from './last-seen-labels';
+import type { MemberGender } from '@/shared/contracts/users';
+import { onlineNowFor, type LastSeenLabels } from './last-seen-labels';
 
 /** Re-render the derived line so "online" ages into a timestamp on its own. */
 const TICK_MS = 15_000;
@@ -64,11 +65,13 @@ export function LastSeenLine({
   labels,
   lastSeenAt,
   alwaysOnline = false,
+  gender,
   className,
 }: {
   labels: LastSeenLabels;
   lastSeenAt?: string | null;
   alwaysOnline?: boolean;
+  gender?: MemberGender | null;
   className?: string;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -79,16 +82,17 @@ export function LastSeenLine({
     return () => clearInterval(timer);
   }, [alwaysOnline, lastSeenAt]);
 
+  const memberLabels = gender ? { ...labels, onlineNow: onlineNowFor(labels, gender) } : labels;
   const label = alwaysOnline
     ? labels.assistantOnline
-    : lastSeenLabel(labels, lastSeenAt ?? null, now);
+    : lastSeenLabel(memberLabels, lastSeenAt ?? null, now);
   if (!label) return null;
 
   return (
     <span
       className={cn(
         'block truncate text-xs text-muted-foreground/70',
-        (alwaysOnline || label === labels.onlineNow) && 'text-primary',
+        (alwaysOnline || label === memberLabels.onlineNow) && 'text-primary',
         className
       )}
     >

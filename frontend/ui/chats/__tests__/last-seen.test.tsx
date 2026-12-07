@@ -68,6 +68,20 @@ describe('LastSeenLine', () => {
     expect(screen.getByText('متَّصلة الآن')).toBeInTheDocument();
   });
 
+  it('follows the member’s own choice while they are here (ADR 0249)', () => {
+    const online = new Date(Date.now() - 1_000).toISOString();
+    const { rerender } = render(
+      <LastSeenLine labels={LAST_SEEN_LABELS} lastSeenAt={online} gender="feminine" />
+    );
+    expect(screen.getByText(LAST_SEEN_LABELS.onlineNowFeminine)).toBeInTheDocument();
+
+    rerender(<LastSeenLine labels={LAST_SEEN_LABELS} lastSeenAt={online} gender="masculine" />);
+    expect(screen.getByText(LAST_SEEN_LABELS.onlineNowMasculine)).toBeInTheDocument();
+
+    rerender(<LastSeenLine labels={LAST_SEEN_LABELS} lastSeenAt={online} gender={null} />);
+    expect(screen.getByText(LAST_SEEN_LABELS.onlineNow)).toBeInTheDocument();
+  });
+
   it('renders nothing until a human has a stamp', () => {
     const { container } = render(<LastSeenLine labels={LAST_SEEN_LABELS} lastSeenAt={null} />);
     expect(container).toBeEmptyDOMElement();

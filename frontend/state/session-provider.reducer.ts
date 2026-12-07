@@ -21,6 +21,8 @@ export interface SessionState {
   profileAvatarUrl: string | null;
   profileUsername: string | null;
   profileBio: string | null;
+  /** The member's own presence wording; null until they choose one. */
+  profileGender: 'masculine' | 'feminine' | null;
   /** The calendar every surface reads; the shipped default until `/api/me` answers. */
   dateCalendar: DateCalendar;
   /** The member's name for their assistant, or null before the read answers. */
@@ -50,6 +52,7 @@ export function sessionInitialState(): SessionState {
     profileAvatarUrl: null,
     profileUsername: null,
     profileBio: null,
+    profileGender: null,
     dateCalendar: DEFAULT_DATE_CALENDAR,
     assistantName: null,
     assistantVoice: 'feminine',
@@ -84,6 +87,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         profileAvatarUrl: action.profile.avatarUrl ?? null,
         profileUsername: action.profile.username ?? null,
         profileBio: action.profile.bio ?? null,
+        profileGender: action.profile.gender ?? null,
         dateCalendar: action.profile.dateCalendar ?? DEFAULT_DATE_CALENDAR,
       };
 
@@ -95,6 +99,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         profileAvatarUrl: null,
         profileUsername: null,
         profileBio: null,
+        profileGender: null,
         dateCalendar: DEFAULT_DATE_CALENDAR,
       };
 

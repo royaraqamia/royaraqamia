@@ -119,6 +119,7 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
               sizes="80px"
               className="group"
               lastSeenAt={member.last_seen_at ?? null}
+              gender={member.gender ?? null}
             />
           }
         >
@@ -138,6 +139,7 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
               <LastSeenLine
                 labels={LAST_SEEN_LABELS}
                 lastSeenAt={member.last_seen_at ?? null}
+                gender={member.gender ?? null}
                 className="mt-0.5 text-center text-sm"
               />
             )}

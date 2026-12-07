@@ -15,8 +15,15 @@ data class MeResponse(
     val avatarUrl: String?,
     val username: String?,
     val bio: String?,
+    val gender: MeResponseGender?,
     val dateCalendar: MeResponseDateCalendar,
 )
+
+@Serializable
+enum class MeResponseGender {
+    @SerialName("masculine") MASCULINE,
+    @SerialName("feminine") FEMININE,
+}
 
 @Serializable
 enum class MeResponseDateCalendar {

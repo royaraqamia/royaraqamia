@@ -4017,6 +4017,7 @@ export type Database = {
           bio: string | null;
           created_at: string;
           email: string;
+          gender: 'feminine' | 'masculine' | null;
           id: string;
           is_admin: boolean;
           is_hidden: boolean;
@@ -4032,6 +4033,7 @@ export type Database = {
           bio?: string | null;
           created_at?: string;
           email: string;
+          gender?: 'feminine' | 'masculine' | null;
           id: string;
           is_admin?: boolean;
           is_hidden?: boolean;
@@ -4047,6 +4049,7 @@ export type Database = {
           bio?: string | null;
           created_at?: string;
           email?: string;
+          gender?: 'feminine' | 'masculine' | null;
           id?: string;
           is_admin?: boolean;
           is_hidden?: boolean;

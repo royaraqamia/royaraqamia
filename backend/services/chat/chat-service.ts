@@ -185,6 +185,7 @@ function toPeer(user: PublicUser | undefined): ChatPeer | null {
     avatarUrl: user.avatar_url,
     verified: user.verified,
     lastSeenAt: user.last_seen_at ?? null,
+    gender: user.gender ?? null,
   };
 }
 

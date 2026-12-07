@@ -23,6 +23,25 @@ export const AdminUsersSearchSchema = z.object({
 export type AdminUsersSearchInput = z.infer<typeof AdminUsersSearchSchema>;
 
 /**
+ * The member's own choice for the gendered wording of their presence line. It
+ * describes the member, not the reader, and is null until they choose one.
+ */
+export const MemberGenderSchema = z.enum(['masculine', 'feminine']);
+export type MemberGender = z.infer<typeof MemberGenderSchema>;
+
+export const UpdateGenderSchema = z.object({
+  gender: MemberGenderSchema.nullable(),
+});
+export type UpdateGenderInput = z.infer<typeof UpdateGenderSchema>;
+
+export const UpdateGenderResponseSchema = z.object({
+  success: z.boolean(),
+  gender: MemberGenderSchema.nullable().optional(),
+  error: z.string().optional(),
+});
+export type UpdateGenderResponse = z.infer<typeof UpdateGenderResponseSchema>;
+
+/**
  * Public member identity, safe to render on the community pages. Deliberately
  * excludes email and `is_admin` even though the read runs on the service role —
  * the projection is the contract, not the query.
@@ -46,6 +65,8 @@ export interface PublicUser {
    * dormant row has no stamp at all.
    */
   last_seen_at?: string | null;
+  /** Self-set wording choice; null renders the neutral presence line. */
+  gender?: MemberGender | null;
 }
 
 /**
@@ -127,6 +148,8 @@ export const MeResponseSchema = z.object({
   username: z.string().nullable(),
   /** The public-profile bio, from the same row the account card edits. */
   bio: z.string().nullable(),
+  /** The same self-set choice the public profile reads; null until chosen. */
+  gender: MemberGenderSchema.nullable(),
   /**
    * The calendar every surface reads for this member. Guests get `hijri`,
    * because a visitor has no account to store a choice on.

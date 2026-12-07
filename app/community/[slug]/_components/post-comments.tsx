@@ -15,9 +15,11 @@ import {
 } from '@/frontend/api/community-engagement';
 import { useSession } from '@/frontend/state/session-provider';
 import { useCommentCountSetter } from '@/frontend/state/community/post-engagement-provider';
+import { useCommentPresence } from '@/frontend/state/community/use-comment-presence';
 import { reportComment } from '@/frontend/api/comment-reports';
 import type { CommentReportReason } from '@/shared/contracts/comment-reports';
 import { ChatBody } from '@/frontend/ui/chats/chat-body';
+import { PresenceIndicator } from '@/frontend/ui/chats/presence-indicator';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
@@ -49,6 +51,7 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
   const { user } = useSession();
   const pathname = usePathname();
   const setCommentCount = useCommentCountSetter();
+  const { typing, noteTyping, stopTyping } = useCommentPresence(postId, user?.id ?? null);
   const { requireSignIn, dialog } = useSignInPrompt(COMMUNITY_POST_COPY.commentSignIn);
 
   const [comments, setComments] = useState<PostComment[]>([]);
@@ -122,6 +125,7 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
       const result = await createPostComment(slug, body);
       setComments((current) => [result.comment, ...current]);
       setDraft('');
+      stopTyping();
       publishTotal(result.commentCount);
       toast.success(COMMUNITY_POST_COPY.commentPublished);
     } catch (error) {
@@ -330,9 +334,20 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
       >
         <div className="mx-auto max-w-2xl">
+          {/* The same live sentence the chats use, in the reader's place: above
+              the field, so a writer is announced where the reply is composed. */}
+          {typing && (
+            <div data-visual="comment-typing" className="mb-2 flex justify-start">
+              <PresenceIndicator label={COMMUNITY_POST_COPY.commentTypingNow} className="text-xs" />
+            </div>
+          )}
           <PostCommentField
             value={draft}
-            onChange={setDraft}
+            onChange={(value) => {
+              setDraft(value);
+              if (value.trim()) noteTyping();
+              else stopTyping();
+            }}
             onSend={() => void (editingId ? saveEdit() : submit())}
             disabled={sending}
             sending={sending}

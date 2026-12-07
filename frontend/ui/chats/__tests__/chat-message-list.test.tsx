@@ -8,6 +8,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
+import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { formatDaySeparator } from '@/frontend/ui/chats/thread-days';
 import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assistant';
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
@@ -117,6 +118,16 @@ function list(messages: ChatMessage[], extra: Partial<Parameters<typeof ChatMess
  * line are here so neither door can draw them its own way.
  */
 describe('ChatMessageList', () => {
+  it('draws a direct peer’s live state in the log above the composer', () => {
+    render(
+      list([message({ id: 'm-1', senderKind: 'user', body: 'مرحباً' })], {
+        peerPresence: CHAT_THREAD_COPY.typingNow,
+      })
+    );
+
+    expect(screen.getByText('يكتب الآن')).toBeInTheDocument();
+  });
+
   it('marks an admin proposal so it cannot read as a routine one', () => {
     const line = message({ id: 'm-1', senderKind: 'agent', body: 'قرار على بلاغ' });
     const action: ChatAgentAction = {

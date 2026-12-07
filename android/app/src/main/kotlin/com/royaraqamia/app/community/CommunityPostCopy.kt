@@ -16,6 +16,7 @@ object CommunityPostCopy {
     const val NOT_FOUND_TITLE = "الصَّفحة غير موجودة"
     const val NOT_FOUND_BODY = "عذرًا، الصَّفحة التي تبحث عنها غير موجودة أو تمَّ نقلها."
     const val COMMENTS_TITLE = "التعليقات"
+    const val COMMENT_TYPING_NOW = "يكتب الآن..."
     const val COMMENTS_EMPTY = "لا تعليقات بعد."
     const val COMMENTS_EMPTY_HINT = "كن أوّل من يعلّق."
     const val COMMENT_PLACEHOLDER = "اكتب تعليقاً…"

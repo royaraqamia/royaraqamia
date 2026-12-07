@@ -656,6 +656,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         isMine={(message) => Boolean(user && message.senderId === user.id)}
         actions={actions}
         assistant={assistant}
+        peerPresence={thread.kind === 'direct' ? presence : null}
         pending={pending}
         hasOlder={hasOlder}
         onLoadOlder={loadOlder}
@@ -850,6 +851,8 @@ function ThreadHeader({
   // assistant's line follows its voice (ADR-0229).
   const lastSeenLabels = {
     onlineNow: CHAT_THREAD_COPY.onlineNow,
+    onlineNowMasculine: CHAT_THREAD_COPY.onlineNowMasculine,
+    onlineNowFeminine: CHAT_THREAD_COPY.onlineNowFeminine,
     // The assistant's line follows the voice the member chose (ADR-0229); the
     // others are about a member and read the same.
     assistantOnline:
@@ -930,7 +933,11 @@ function ThreadHeader({
         ) : thread.kind === 'agent' ? (
           <LastSeenLine labels={lastSeenLabels} alwaysOnline />
         ) : lastSeenAt ? (
-          <LastSeenLine labels={lastSeenLabels} lastSeenAt={lastSeenAt} />
+          <LastSeenLine
+            labels={lastSeenLabels}
+            lastSeenAt={lastSeenAt}
+            gender={counterpart?.gender ?? null}
+          />
         ) : counterpart ? (
           <p className="truncate text-xs text-muted-foreground/70 text-end" dir="ltr">
             @{counterpart.username}

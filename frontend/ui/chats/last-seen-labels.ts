@@ -1,4 +1,5 @@
 import type { AssistantVoice } from '@/shared/contracts/assistant-identity';
+import type { MemberGender } from '@/shared/contracts/users';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 
 /**
@@ -8,6 +9,8 @@ import { CHAT_THREAD_COPY } from './chat-thread-copy';
  */
 export interface LastSeenLabels {
   onlineNow: string;
+  onlineNowMasculine: string;
+  onlineNowFeminine: string;
   assistantOnline: string;
   lastSeenToday: string;
   lastSeenYesterday: string;
@@ -16,6 +19,8 @@ export interface LastSeenLabels {
 
 export const LAST_SEEN_LABELS: LastSeenLabels = {
   onlineNow: CHAT_THREAD_COPY.onlineNow,
+  onlineNowMasculine: CHAT_THREAD_COPY.onlineNowMasculine,
+  onlineNowFeminine: CHAT_THREAD_COPY.onlineNowFeminine,
   assistantOnline: CHAT_THREAD_COPY.assistantOnline,
   lastSeenToday: CHAT_THREAD_COPY.lastSeenToday,
   lastSeenYesterday: CHAT_THREAD_COPY.lastSeenYesterday,
@@ -30,4 +35,14 @@ export const LAST_SEEN_LABELS: LastSeenLabels = {
 export function assistantOnlineLabels(voice: AssistantVoice): LastSeenLabels {
   if (voice !== 'masculine') return LAST_SEEN_LABELS;
   return { ...LAST_SEEN_LABELS, assistantOnline: CHAT_THREAD_COPY.assistantOnlineMasculine };
+}
+
+/**
+ * A member's own line picks the wording they chose for themselves. A member
+ * who has not chosen one keeps the neutral sentence every surface already had.
+ */
+export function onlineNowFor(labels: LastSeenLabels, gender?: MemberGender | null): string {
+  if (gender === 'feminine') return labels.onlineNowFeminine;
+  if (gender === 'masculine') return labels.onlineNowMasculine;
+  return labels.onlineNow;
 }

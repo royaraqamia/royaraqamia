@@ -175,6 +175,22 @@ describe('createPublicUsersRepository', () => {
     expect(roster.builder.select).toHaveBeenCalledWith(expect.stringContaining('last_seen_at'));
   });
 
+  it('falls back to the neutral wording until the gender column lands on the remote (ADR 0041)', async () => {
+    const { supabase, builder } = createClient({ single: member });
+    builder.maybeSingle
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: '42703', message: 'column users.gender does not exist' },
+      })
+      .mockResolvedValueOnce({ data: member, error: null });
+    const repo = createPublicUsersRepository(supabase as unknown as SupabaseClient<Database>);
+
+    const result = await repo.getByUsername('ahmad');
+
+    expect(result?.gender).toBeNull();
+    expect(builder.select).toHaveBeenCalledTimes(2);
+  });
+
   describe('read failures (#404)', () => {
     it.each([
       ['list', (repo: ReturnType<typeof createPublicUsersRepository>) => repo.list(8)],

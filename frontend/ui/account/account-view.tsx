@@ -23,7 +23,8 @@ function AccountSkeleton() {
 }
 
 export function AccountView() {
-  const { user, isLoading, profileName, profileAvatarUrl, profileBio, signOut } = useSession();
+  const { user, isLoading, profileName, profileAvatarUrl, profileBio, profileGender, signOut } =
+    useSession();
 
   if (isLoading) {
     return <AccountSkeleton />;
@@ -60,6 +61,7 @@ export function AccountView() {
           userEmail={userEmail}
           avatarUrl={avatarUrl}
           bio={profileBio}
+          gender={profileGender}
         />
       )}
 

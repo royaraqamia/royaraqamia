@@ -11,13 +11,25 @@ const PUBLIC_USER_COLUMNS = 'id, username, name, avatar_url, bio, verified, crea
  * Chat headers draw the last-seen line under the name (ADR 0212). Only the roster
  * read takes the column, so a directory listing never pays for or exposes it.
  */
-const CHAT_PEER_COLUMNS = `${PUBLIC_USER_COLUMNS}, last_seen_at`;
+const CHAT_PEER_COLUMNS = `${PUBLIC_USER_COLUMNS}, last_seen_at, gender`;
 
 /**
  * The single-row profile read also carries the flag the route has to judge and
  * the last-seen stamp its dot and line draw (ADR 0212).
  */
-const MEMBER_PROFILE_COLUMNS = `${PUBLIC_USER_COLUMNS}, is_hidden, last_seen_at`;
+const MEMBER_PROFILE_COLUMNS = `${PUBLIC_USER_COLUMNS}, is_hidden, last_seen_at, gender`;
+
+/**
+ * A pull request builds and serves routes against the remote project before its
+ * migrations are applied (ADR-0041). Until the gender column lands there, a
+ * select naming it raises PostgREST 42703; these fall back to the same row with
+ * the neutral wording rather than taking a public profile or a header down.
+ */
+const MEMBER_PROFILE_COLUMNS_NO_GENDER = `${PUBLIC_USER_COLUMNS}, is_hidden, last_seen_at`;
+const CHAT_PEER_COLUMNS_NO_GENDER = `${PUBLIC_USER_COLUMNS}, last_seen_at`;
+function missingGenderColumn(error: { code?: string; message?: string } | null): boolean {
+  return error?.code === '42703' && /gender/i.test(error.message ?? '');
+}
 
 /**
  * Read access to the public member directory.
@@ -129,11 +141,21 @@ export function createPublicUsersRepository(
     },
 
     async getByUsername(username): Promise<MemberProfile | null> {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('users')
         .select(MEMBER_PROFILE_COLUMNS)
         .eq('username', username.toLowerCase())
         .maybeSingle();
+
+      if (error && missingGenderColumn(error)) {
+        const fallback = await supabase
+          .from('users')
+          .select(MEMBER_PROFILE_COLUMNS_NO_GENDER)
+          .eq('username', username.toLowerCase())
+          .maybeSingle();
+        error = fallback.error;
+        data = fallback.data ? ({ ...fallback.data, gender: null } as typeof data) : null;
+      }
 
       // Only PostgREST's no-rows code means absence; anything else is an outage
       // and must not render as `/u/[username]` not-found.
@@ -156,10 +178,18 @@ export function createPublicUsersRepository(
       const unique = [...new Set(ids)];
       if (unique.length === 0) return [];
 
-      const { data, error } = await supabase
-        .from('users')
-        .select(CHAT_PEER_COLUMNS)
-        .in('id', unique);
+      let { data, error } = await supabase.from('users').select(CHAT_PEER_COLUMNS).in('id', unique);
+
+      if (error && missingGenderColumn(error)) {
+        const fallback = await supabase
+          .from('users')
+          .select(CHAT_PEER_COLUMNS_NO_GENDER)
+          .in('id', unique);
+        error = fallback.error;
+        data = fallback.data
+          ? (fallback.data.map((row) => ({ ...row, gender: null })) as typeof data)
+          : null;
+      }
 
       if (error) throw error;
       return (data ?? []) as PublicUser[];

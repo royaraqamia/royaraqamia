@@ -13,13 +13,14 @@ import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { AvatarUploadDialog } from '@/frontend/ui/shared/avatar-upload-dialog';
 import { useSession } from '@/frontend/state/session-provider';
-import { removeAvatar, updateBio, updateName, uploadAvatar } from '@/frontend/api/me';
+import { removeAvatar, updateBio, updateGender, updateName, uploadAvatar } from '@/frontend/api/me';
 import { PROFILE_CARD_COPY } from './profile-card-copy';
 import {
   AVATAR_ALLOWED_MIME_TYPES,
   AVATAR_MAX_BYTES,
   ProfileBioSchema,
   ProfileNameSchema,
+  type MemberGender,
 } from '@/shared/contracts/users';
 
 interface ProfileEditorProps {
@@ -27,6 +28,7 @@ interface ProfileEditorProps {
   userEmail: string | null;
   avatarUrl: string | null;
   bio: string | null;
+  gender: MemberGender | null;
 }
 
 const iconButtonClasses =
@@ -45,7 +47,7 @@ const dialogClassName =
  * [PROFILE_CARD_COPY] (#946), so the app's card is the same card rather than a
  * second set of Arabic that renders alike and compares unequal (ADR-0098).
  */
-export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEditorProps) {
+export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: ProfileEditorProps) {
   const { refreshProfile } = useSession();
 
   const [nameDialogOpen, setNameDialogOpen] = useState(false);
@@ -57,6 +59,8 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
   const [bioValue, setBioValue] = useState(bio ?? '');
   const [bioError, setBioError] = useState<string | null>(null);
   const [savingBio, setSavingBio] = useState(false);
+
+  const [savingGender, setSavingGender] = useState(false);
 
   const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -118,6 +122,26 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
       setBioError(error instanceof Error ? error.message : PROFILE_CARD_COPY.bioFailed);
     } finally {
       setSavingBio(false);
+    }
+  };
+
+  const chooseGender = async (value: string) => {
+    const next: MemberGender | null = value === 'feminine' || value === 'masculine' ? value : null;
+    if (next === gender || savingGender) return;
+
+    setSavingGender(true);
+    try {
+      const result = await updateGender(next);
+      if (!result.success) {
+        toast.error(result.error ?? PROFILE_CARD_COPY.genderFailed);
+        return;
+      }
+      await refreshProfile();
+      toast.success(PROFILE_CARD_COPY.genderSaved);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : PROFILE_CARD_COPY.genderFailed);
+    } finally {
+      setSavingGender(false);
     }
   };
 
@@ -276,6 +300,24 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio }: ProfileEd
             <Pencil className="size-3" aria-hidden="true" />
           </button>
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <label htmlFor="profile-gender" className="text-xs font-medium text-foreground/80">
+            {PROFILE_CARD_COPY.genderLabel}
+          </label>
+          <select
+            id="profile-gender"
+            value={gender ?? ''}
+            disabled={savingGender}
+            onChange={(event) => void chooseGender(event.target.value)}
+            aria-label={PROFILE_CARD_COPY.genderLabel}
+            className="rounded-md border border-border/60 bg-background px-1.5 py-0.5 text-xs"
+          >
+            <option value="">{PROFILE_CARD_COPY.genderUnset}</option>
+            <option value="feminine">{PROFILE_CARD_COPY.genderFeminine}</option>
+            <option value="masculine">{PROFILE_CARD_COPY.genderMasculine}</option>
+          </select>
+        </div>
+        <p className="mt-1 text-[11px] text-muted-foreground">{PROFILE_CARD_COPY.genderHint}</p>
       </div>
 
       <Dialog

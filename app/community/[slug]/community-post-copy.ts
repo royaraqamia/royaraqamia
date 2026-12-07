@@ -14,6 +14,7 @@ export const COMMUNITY_POST_COPY = {
   notFoundTitle: 'الصَّفحة غير موجودة',
   notFoundBody: 'عذرًا، الصَّفحة التي تبحث عنها غير موجودة أو تمَّ نقلها.',
   commentsTitle: 'التعليقات',
+  commentTypingNow: 'يكتب الآن...',
   commentsEmpty: 'لا تعليقات بعد.',
   commentsEmptyHint: 'كن أوّل من يعلّق.',
   commentPlaceholder: 'اكتب تعليقاً…',
