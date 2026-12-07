@@ -1,20 +1,20 @@
 {
   "version": 1,
-  "recorded": "2026-11-29",
+  "recorded": "2026-12-07",
   "surfaces": {
     "habitflow": {
       "cold": 880,
-      "warm": 172,
+      "warm": 182,
       "tap": null
     },
     "spendtrack": {
-      "cold": 1540,
+      "cold": 1545,
       "warm": 400,
       "tap": null
     },
     "linksnap": {
       "cold": 769,
-      "warm": 140,
+      "warm": 143,
       "tap": 44
     },
     "quran": {
@@ -24,7 +24,7 @@
     },
     "quran-surah": {
       "cold": 168,
-      "warm": 62,
+      "warm": 66,
       "tap": null
     },
     "notes": {
@@ -275,6 +275,41 @@
         "notes": {
           "cold": 946,
           "warm": 261,
+          "tap": null
+        }
+      }
+    },
+    {
+      "recorded": "2026-12-07",
+      "surfaces": {
+        "habitflow": {
+          "cold": 716,
+          "warm": 182,
+          "tap": null
+        },
+        "spendtrack": {
+          "cold": 1545,
+          "warm": 381,
+          "tap": null
+        },
+        "linksnap": {
+          "cold": 596,
+          "warm": 143,
+          "tap": 40
+        },
+        "quran": {
+          "cold": 1168,
+          "warm": 170,
+          "tap": null
+        },
+        "quran-surah": {
+          "cold": 132,
+          "warm": 66,
+          "tap": null
+        },
+        "notes": {
+          "cold": 1084,
+          "warm": 259,
           "tap": null
         }
       }
