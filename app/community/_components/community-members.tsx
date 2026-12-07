@@ -7,6 +7,7 @@ import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { FollowButton } from '@/frontend/ui/shared/follow-button';
 import { FOLLOW_BUTTON_COPY } from '@/frontend/ui/shared/follow-button-copy';
 import { useSession } from '@/frontend/state/session-provider';
+import { useRosterViewerStates } from './community-roster-states';
 import type { PublicUser } from '@/shared/contracts/users';
 import type { FollowState } from '@/shared/contracts/follows';
 import { withPinnedSelf, type PinnedRoster, type ViewerMember } from './member-pin';
@@ -18,11 +19,10 @@ export interface CommunityMembersProps {
    * The viewer's standing with the members in this list, resolved by the page.
    *
    * `undefined` means the page had no per-viewer read to attach: the public hub
-   * is one cached document for every visitor, and a signed-in visitor's button
-   * there would have to be fetched in the browser - which is the round trip and
-   * the skeleton this shape exists to avoid. A guest is the exception the cache
-   * already covers: a guest follows nobody, so the control is the same for all
-   * of them and opens the sign-in prompt instead of a write.
+   * is one cached document for every visitor. The list fills that gap itself -
+   * one batched browser read once the session settles, so the document stays
+   * cached and shared. A guest needs no read at all: they follow nobody, so
+   * every row opens the sign-in prompt instead of a write.
    */
   states?: Record<string, FollowState>;
   /** The page a guest returns to after signing in. Defaults to the member's page. */
@@ -153,6 +153,20 @@ function useRoster(members: PublicUser[]): { roster: PinnedRoster; guest: boolea
 }
 
 /**
+ * The button's footprint, held while the viewer's states are in flight. It keeps
+ * the row's rhythm and, unlike an undrawn slot, cannot shift when the read lands.
+ */
+function FollowStatePlaceholder() {
+  return (
+    <span
+      aria-hidden="true"
+      data-visual="member-follow-pending"
+      className="inline-flex h-10 w-20 shrink-0 animate-pulse rounded-full bg-muted/40"
+    />
+  );
+}
+
+/**
  * The viewer's own row carries no control to press, so the slot that holds the
  * follow button everywhere else holds this label instead. It is the button's
  * own footprint — 40px tall, the same sideways padding — so the row keeps the
@@ -169,11 +183,11 @@ function SelfBadge() {
 /**
  * The row's one control.
  *
- * A resolved state is the whole answer. Without one, the only viewer the cached
- * roster can word correctly is a guest — a guest follows nobody — so their
- * press opens the site's sign-in prompt instead of writing, and returns them to
- * the page they were reading. A signed-in visitor with no states is left
- * undrawn rather than shown a guess.
+ * A resolved state is the whole answer. The cached roster can also word the
+ * guest's control without a read — a guest follows nobody — so their press opens
+ * the sign-in prompt and returns them to the page they were reading. A signed-in
+ * visitor without states yet holds the button's slot until the one batched read
+ * answers; if it fails, the row is left undrawn rather than shown a guess.
  *
  * The viewer's own row is the exception the session already answers: nobody
  * follows themselves, so that slot holds the «أنت» label.
@@ -183,12 +197,14 @@ function MemberFollowControl({
   state,
   guest,
   self,
+  pending,
   signInReturnTo,
 }: {
   member: PublicUser;
   state?: FollowState;
   guest: boolean;
   self: boolean;
+  pending: boolean;
   signInReturnTo?: string;
 }) {
   if (self) return <SelfBadge />;
@@ -205,18 +221,21 @@ function MemberFollowControl({
     );
   }
 
-  if (!guest) return null;
+  if (guest) {
+    return (
+      <FollowButton
+        username={member.username}
+        name={member.name}
+        memberId={member.id}
+        initialState="not_following"
+        signedIn={false}
+        signInReturnTo={signInReturnTo}
+      />
+    );
+  }
 
-  return (
-    <FollowButton
-      username={member.username}
-      name={member.name}
-      memberId={member.id}
-      initialState="not_following"
-      signedIn={false}
-      signInReturnTo={signInReturnTo}
-    />
-  );
+  if (pending) return <FollowStatePlaceholder />;
+  return null;
 }
 
 /**
@@ -229,7 +248,8 @@ export function CommunityMembersPanel({
   signInReturnTo,
   nextCursor,
 }: CommunityMembersProps) {
-  const paged = useMemberPaging(members, states, nextCursor ?? null);
+  const viewerStates = useRosterViewerStates(members, states);
+  const paged = useMemberPaging(members, viewerStates.states ?? undefined, nextCursor ?? null);
   const { roster, guest } = useRoster(paged.members);
   if (roster.members.length === 0) return null;
 
@@ -280,6 +300,7 @@ export function CommunityMembersPanel({
                   state={state}
                   guest={guest}
                   self={member.id === roster.selfId}
+                  pending={viewerStates.pending}
                   signInReturnTo={signInReturnTo}
                 />
               </div>
@@ -299,7 +320,8 @@ export function CommunityMembersStrip({
   signInReturnTo,
   nextCursor,
 }: CommunityMembersProps) {
-  const paged = useMemberPaging(members, states, nextCursor ?? null);
+  const viewerStates = useRosterViewerStates(members, states);
+  const paged = useMemberPaging(members, viewerStates.states ?? undefined, nextCursor ?? null);
   const { roster, guest } = useRoster(paged.members);
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -351,6 +373,7 @@ export function CommunityMembersStrip({
                   state={state}
                   guest={guest}
                   self={member.id === roster.selfId}
+                  pending={viewerStates.pending}
                   signInReturnTo={signInReturnTo}
                 />
               </div>

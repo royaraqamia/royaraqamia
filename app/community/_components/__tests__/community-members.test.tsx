@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PublicUser } from '@/shared/contracts/users';
 import { CommunityMembersPanel, CommunityMembersStrip } from '../community-members';
+import { CommunityRosterStatesProvider } from '../community-roster-states';
 
 const session = vi.hoisted(() => ({
   current: {
@@ -19,8 +20,16 @@ const session = vi.hoisted(() => ({
   },
 }));
 
+const api = vi.hoisted(() => ({
+  fetchMemberFollowStates: vi.fn(),
+}));
+
 vi.mock('@/frontend/state/session-provider', () => ({
   useSession: () => session.current,
+}));
+
+vi.mock('@/frontend/api/community-members', () => ({
+  fetchMemberFollowStates: (...args: unknown[]) => api.fetchMemberFollowStates(...args),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -45,6 +54,10 @@ beforeEach(() => {
     profileName: null,
     profileAvatarUrl: null,
   };
+  // An unanswered read keeps the slot pending; the tests that need states
+  // replace it with a resolved value before rendering.
+  api.fetchMemberFollowStates.mockReset();
+  api.fetchMemberFollowStates.mockImplementation(() => new Promise(() => {}));
 });
 
 describe('CommunityMembersPanel', () => {
@@ -60,11 +73,12 @@ describe('CommunityMembersPanel', () => {
     expect(screen.queryByText('أنت')).not.toBeInTheDocument();
   });
 
-  it('gives a guest a follow control that opens the sign-in prompt', () => {
+  it('gives a guest a follow control without asking for states', () => {
     render(<CommunityMembersPanel members={roster} signInReturnTo="/community" />);
 
     const buttons = screen.getAllByRole('button', { name: 'متابعة' });
     expect(buttons).toHaveLength(roster.length);
+    expect(api.fetchMemberFollowStates).not.toHaveBeenCalled();
 
     fireEvent.click(buttons[0]!);
 
@@ -75,7 +89,7 @@ describe('CommunityMembersPanel', () => {
     );
   });
 
-  it('draws no control for a signed-in viewer whose states never arrived', () => {
+  it('holds the control slot while a signed-in viewer’s states load', () => {
     session.current = {
       user: { id: 'u3' },
       isLoading: false,
@@ -86,6 +100,51 @@ describe('CommunityMembersPanel', () => {
 
     render(<CommunityMembersPanel members={roster} />);
 
+    expect(api.fetchMemberFollowStates).toHaveBeenCalledWith(['u1', 'u2', 'u3']);
+    expect(screen.queryByRole('button', { name: 'متابعة' })).not.toBeInTheDocument();
+    // The viewer's own row holds «أنت» instead of a control.
+    expect(document.querySelectorAll('[data-visual="member-follow-pending"]')).toHaveLength(
+      roster.length - 1
+    );
+  });
+
+  it('draws the roster’s real controls once the one batched read answers', async () => {
+    session.current = {
+      user: { id: 'u3' },
+      isLoading: false,
+      profileUsername: 'royaraqamia',
+      profileName: 'رؤية رقميّة',
+      profileAvatarUrl: null,
+    };
+    api.fetchMemberFollowStates.mockResolvedValue({
+      u1: 'following',
+      u2: 'not_following',
+      u3: 'self',
+    });
+
+    render(<CommunityMembersPanel members={roster} />);
+
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
+    expect(screen.getAllByText('أنت')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-visual="member-follow-pending"]')).toHaveLength(0);
+  });
+
+  it('leaves rows undrawn rather than guessing when the read fails', async () => {
+    session.current = {
+      user: { id: 'u3' },
+      isLoading: false,
+      profileUsername: 'royaraqamia',
+      profileName: 'رؤية رقميّة',
+      profileAvatarUrl: null,
+    };
+    api.fetchMemberFollowStates.mockRejectedValue(new Error('offline'));
+
+    render(<CommunityMembersPanel members={roster} />);
+
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-visual="member-follow-pending"]')).toHaveLength(0);
+    });
     expect(screen.queryByRole('button', { name: 'متابعة' })).not.toBeInTheDocument();
   });
 
@@ -183,6 +242,33 @@ describe('CommunityMembersPanel', () => {
   });
 });
 
+describe('CommunityRosterStatesProvider', () => {
+  it('reads the roster states once for both responsive copies', async () => {
+    session.current = {
+      user: { id: 'u3' },
+      isLoading: false,
+      profileUsername: 'royaraqamia',
+      profileName: 'رؤية رقميّة',
+      profileAvatarUrl: null,
+    };
+    api.fetchMemberFollowStates.mockResolvedValue({
+      u1: 'not_following',
+      u2: 'following',
+      u3: 'self',
+    });
+
+    render(
+      <CommunityRosterStatesProvider members={roster}>
+        <CommunityMembersPanel members={roster} />
+        <CommunityMembersStrip members={roster} />
+      </CommunityRosterStatesProvider>
+    );
+
+    expect(api.fetchMemberFollowStates).toHaveBeenCalledTimes(1);
+    expect(await screen.findAllByRole('button', { name: 'إلغاء المتابعة' })).toHaveLength(2);
+  });
+});
+
 describe('CommunityMembersStrip', () => {
   it('pins and labels the viewer’s chip the same way', () => {
     session.current = {
@@ -200,5 +286,26 @@ describe('CommunityMembersStrip', () => {
     expect(within(rows[0]!).queryByText('أنت')).not.toBeInTheDocument();
     expect(rows[0]!.closest('li')).toContainElement(screen.getByText('أنت'));
     expect(screen.getAllByText('أنت')).toHaveLength(1);
+  });
+
+  it('draws the same fetched controls as the panel', async () => {
+    session.current = {
+      user: { id: 'u3' },
+      isLoading: false,
+      profileUsername: 'royaraqamia',
+      profileName: 'رؤية رقميّة',
+      profileAvatarUrl: null,
+    };
+    api.fetchMemberFollowStates.mockResolvedValue({
+      u1: 'not_following',
+      u2: 'following',
+      u3: 'self',
+    });
+
+    render(<CommunityMembersStrip members={roster} />);
+
+    expect(api.fetchMemberFollowStates).toHaveBeenCalledWith(['u1', 'u2', 'u3']);
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
   });
 });
