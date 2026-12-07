@@ -105,9 +105,10 @@ shape as `mcp_oauth_*`:
 | `probe_auth_mode`                                   | What the last probe measured beside that decision; `null` is "not measured"                                                        |
 | `api_key_header`, `api_key_prefix`                  | For an `api_key` row: the header the key goes in and the scheme in front of it (`Authorization` + `Bearer`, or a bare `X-API-Key`) |
 | `status`                                            | `active`, `deprecated`, `deleted` from `_meta.io.modelcontextprotocol.registry/official`                                           |
-| `published_at`, `registry_updated_at`, `fetched_at` | Freshness, and which rows the cron stopped seeing                                                                                  |
+| `published_at`, `registry_updated_at`, `fetched_at` | Freshness. `fetched_at` is the last write, not the last read: an unchanged row is not rewritten (#2196)                            |
 | `blocked_at`, `blocked_reason`                      | The takedown switch                                                                                                                |
-| `raw`                                               | The registry document, for anything a later phase wants                                                                            |
+| `remotes`                                           | The registry's `remotes[]` as the picker draws it (`[{type, url}]`); the document it came from is not stored (#2196)               |
+| `deleted_at`                                        | When the row was retired; the retention sweep deletes an unpublished one 30 days later (see below)                                 |
 
 **`mcp_connections`** — one member's connection to one server.
 
@@ -358,12 +359,20 @@ serverless function gets. The mirror is therefore a **resumable pass**, not one 
 - After the first completed pass, a run is **incremental**: `updated_since` = the last run minus
   one hour. That is also the only query that reports a server the registry removed, because the
   API includes deleted rows whenever `updated_since` is set.
-- A row the registry stopped serving is marked `deleted`, never removed: a live connection
-  references it. That marking happens **only when a pass reaches the end and clears two floors**:
-  at least 100 rows, and at least half of what the store already holds. A pass that ends after a
-  handful of rows is an outage, and a pass that saw a fraction of the catalogue is a truncated
-  registry; neither may empty the screen. A genuine reset below that bar is deliberate: clear
-  `mcp_catalog_sync_state.pass_completed_at` and the next run is a full pass again.
+- A row the registry stopped serving is marked `deleted`, never removed by the pass: a live
+  connection references it. That marking happens **only when a pass reaches the end and clears two
+  floors**: at least 100 rows, and at least half of what the store already holds. A pass that ends
+  after a handful of rows is an outage, and a pass that saw a fraction of the catalogue is a
+  truncated registry; neither may empty the screen. A genuine reset below that bar is deliberate:
+  clear `mcp_catalog_sync_state.pass_completed_at` and the next run is a full pass again.
+- **The projection is written only when it changed.** The repository compares the payload with the
+  row it is replacing and skips a row that says the same thing, so a pass over an unchanged
+  registry writes nothing (#2196). The pass remembers membership in `mcp_catalog_sync_seen` (the
+  names it read, 32 bytes each) instead of stamping a timestamp into every 1.5 KB row; the
+  completed pass in one statement marks every catalogue row not named there `deleted`.
+- **Retention deletes what nobody published.** A row retired by the registry that never got a
+  vouch, a rank, a takedown, a connection or a verification event is deleted 30 days after
+  `deleted_at`; everything else is kept, because a connection or the log references it.
 - A failed or truncated run does not move the incremental baseline, so the next run re-reads what it
   missed.
 
@@ -427,8 +436,8 @@ So the address is a decision an admin can make:
   `title_override`. The **effective address** is `coalesce(remote_override,
 remote_url)`: the probe measures it and the connect flow opens it, so the verdict
   an admin reads is about the server a member will actually reach.
-- **Selecting is a list and a field.** The Admin Console lists the `remotes[]` from
-  the row's `raw` registry entry and accepts any `https` URL the egress policy
+- **Selecting is a list and a field.** The Admin Console lists the `remotes[]`
+  from the row's `remotes` column and accepts any `https` URL the egress policy
   would let us fetch. A URL nobody selected is never probed; clearing the field
   follows the registry's own choice again, so a pinned address is a deliberate act
   and not a default.

@@ -93,7 +93,7 @@ function fakeRepository(overrides: Partial<McpMarketplaceRepository> = {}) {
 
   const repository: McpMarketplaceRepository = {
     getCatalogServer: async () => CATALOG,
-    getCatalogRaw: async () => null,
+    getCatalogRemotes: async () => null,
     findLiveConnection: async (userId, registryName) =>
       [...connections.values()].find(
         (row) =>
@@ -251,7 +251,10 @@ function fakeRepository(overrides: Partial<McpMarketplaceRepository> = {}) {
     // The catalogue's own methods: this flow does not touch them, but the
     // repository interface carries both halves of the marketplace.
     upsertCatalogServers: async () => undefined,
-    markCatalogServersDeleted: async () => 0,
+    addSeenCatalogServers: async () => undefined,
+    clearSeenCatalogServers: async () => undefined,
+    retireUnseenCatalogServers: async () => 0,
+    sweepRetiredCatalogServers: async () => 0,
     retireCatalogServers: async () => undefined,
     countCatalogServers: async () => 0,
     listCatalogServers: async () => ({ rows: [], nextCursor: null }),

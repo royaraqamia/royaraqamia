@@ -301,7 +301,8 @@ export type McpCatalogAdminPage = z.infer<typeof McpCatalogAdminPageSchema>;
 
 /**
  * The registry's addresses for one row, read only when the remote picker opens.
- * Keeping them out of the list stops a 50-row page carrying 45 KB of JSON.
+ * Keeping them out of the list stops a 50-row page carrying the picker's lists
+ * in a response nobody draws them in.
  */
 export const McpCatalogRemoteOptionsSchema = z.object({
   remoteOptions: z.array(McpCatalogRemoteOptionSchema),

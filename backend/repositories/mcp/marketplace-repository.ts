@@ -20,8 +20,8 @@ import { catalogSearchPattern, decodeCatalogCursor, encodeCatalogCursor } from '
  */
 
 const CATALOG_TABLE = 'mcp_catalog_servers';
-/** The registry's own document, off the heap every list scans. */
-const CATALOG_RAW_TABLE = 'mcp_catalog_server_raw';
+/** The registry names the pass in flight has read (#2196). */
+const CATALOG_SEEN_TABLE = 'mcp_catalog_sync_seen';
 const CATALOG_SYNC_TABLE = 'mcp_catalog_sync_state';
 const CATALOG_EVENTS_TABLE = 'mcp_catalog_verification_events';
 const CATALOG_LATEST_VERIFICATIONS_VIEW = 'mcp_catalog_latest_verifications';
@@ -85,7 +85,17 @@ export interface McpCatalogUpsertRow {
   status: 'active' | 'deprecated' | 'deleted';
   publishedAt: string | null;
   registryUpdatedAt: string | null;
-  raw: Json | null;
+  /**
+   * The registry's `remotes[]` as the Admin Console's picker draws it. The
+   * projection keeps this list rather than the document it came from (#2196).
+   */
+  remotes: McpCatalogRemote[];
+}
+
+/** One address the registry published for a row, as the picker draws it. */
+export interface McpCatalogRemote {
+  type: string;
+  url: string;
 }
 
 /** A catalogue row as a list draws it, member or admin. */
@@ -182,12 +192,19 @@ export interface McpCatalogEventRecord {
 }
 
 /**
- * The columns every list selects. The registry's own document is deliberately
- * absent: it lives in `mcp_catalog_server_raw` and is fetched only when the
- * Admin Console's remote picker opens.
+ * The columns every list selects. The picker's `remotes` is deliberately
+ * absent: it is fetched only when the Admin Console's remote picker opens.
  */
 const CATALOG_LIST_COLUMNS =
   'registry_name, title, title_override, description, name_ar, description_ar, remote_url, remote_override, status, version, published_at, fetched_at, registry_icon_url, registry_icon_mime, probe_icon_url, probe_icon_mime, icon_override, featured_rank, verified_at, blocked_at, blocked_reason, auth_mode, probe_auth_mode, api_key_header, api_key_prefix, connectable, connectable_reason, probed_at';
+
+/**
+ * What a sync compares before it writes: the columns its payload would change.
+ * Reading them is the price of not rewriting 56,000 rows for a timestamp — a
+ * pass over an unchanged registry now writes nothing at all (#2196).
+ */
+const CATALOG_PREVIOUS_COLUMNS =
+  'registry_name, title, description, version, remote_url, remote_override, status, published_at, registry_updated_at, registry_icon_url, registry_icon_mime, auth_mode, remotes';
 
 /**
  * PostgREST takes the rows in the body and the names in the URL, so both are
@@ -216,7 +233,65 @@ const CATALOG_SKIP_LOOKBACK = 1000;
 
 /** The mirror's insert shape, so a payload typo is a type error rather than a 400. */
 type CatalogInsert = Database['public']['Tables']['mcp_catalog_servers']['Insert'];
-type CatalogRawInsert = Database['public']['Tables']['mcp_catalog_server_raw']['Insert'];
+
+/** The row a sync compares its payload with, one column per field it writes. */
+type CatalogPreviousRow = {
+  registry_name: string;
+  title: string | null;
+  description: string | null;
+  version: string | null;
+  remote_url: string;
+  remote_override: string | null;
+  status: string;
+  published_at: string | null;
+  registry_updated_at: string | null;
+  registry_icon_url: string | null;
+  registry_icon_mime: string | null;
+  auth_mode: string;
+  remotes: Json;
+};
+
+/**
+ * The picker's list as a comparable string. `jsonb` keeps object keys in its own
+ * order, so two equal lists are not two equal `JSON.stringify`s unless the
+ * projection is fixed first.
+ */
+function remotesKey(value: unknown): string {
+  if (!Array.isArray(value)) return '[]';
+  const pairs: Array<[string, string]> = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const { url, type } = item as { url?: unknown; type?: unknown };
+    if (typeof url !== 'string' || url.length === 0) continue;
+    pairs.push([url, typeof type === 'string' && type.length > 0 ? type : 'remote']);
+  }
+  return JSON.stringify(pairs);
+}
+
+/** `timestamptz` comes back as `+00:00` while the registry sends `Z`. */
+function sameTime(previous: string | null, next: string | null): boolean {
+  if (previous === null || next === null) return previous === next;
+  return Date.parse(previous) === Date.parse(next);
+}
+
+/** Did anything the payload would write actually change? */
+function projectionMatches(previous: CatalogPreviousRow, row: McpCatalogUpsertRow): boolean {
+  return (
+    previous.title === row.title &&
+    previous.description === row.description &&
+    previous.version === row.version &&
+    previous.remote_url === row.remoteUrl &&
+    previous.status === row.status &&
+    sameTime(previous.published_at, row.publishedAt) &&
+    sameTime(previous.registry_updated_at, row.registryUpdatedAt) &&
+    previous.registry_icon_url === row.iconUrl &&
+    previous.registry_icon_mime === row.iconMime &&
+    remotesKey(previous.remotes) === remotesKey(row.remotes) &&
+    // Registry rows leave `auth_mode` to the admin and the column default, so
+    // a payload without one never disagrees with what is stored.
+    (row.authMode === undefined || previous.auth_mode === row.authMode)
+  );
+}
 
 function chunk<T>(items: T[], size: number): T[][] {
   const batches: T[][] = [];
@@ -349,25 +424,47 @@ export interface McpMarketplaceRepository {
    * payload, so a sync cannot undo a takedown or a translation. A row whose
    * `remote_url` changed loses its verdict in the same write — the address is
    * what the probe measured, so a moved address is an unmeasured one.
+   *
+   * Only a row whose projection actually changed is written (#2196): a sync
+   * over an unchanged registry inserts nothing and updates nothing, so the cost
+   * is proportional to change rather than to the registry's size.
    */
   upsertCatalogServers(rows: McpCatalogUpsertRow[]): Promise<void>;
 
   /**
-   * Marks the rows a completed pass did not return as `deleted`.
+   * Remembers the registry names this pass has read, so a completed pass can
+   * retire the rows that are not among them (#2196). Idempotent: a resumed pass
+   * reads pages it may already have named.
+   */
+  addSeenCatalogServers(registryNames: string[]): Promise<void>;
+
+  /** Forgets the seen names: a new pass starts, or a completed one closed. */
+  clearSeenCatalogServers(): Promise<void>;
+
+  /**
+   * Marks every row a completed pass did not name as `deleted`.
    *
    * Never a delete: a live connection references the row, and a registry reset
-   * must not take a member's grant with it. `seenBefore` is the pass's start.
+   * must not take a member's grant with it. The set comparison is one statement
+   * in the database; doing it from here would read tens of thousands of names.
    */
-  markCatalogServersDeleted(seenBefore: string): Promise<number>;
+  retireUnseenCatalogServers(): Promise<number>;
 
   /** Retires named rows: the registry served them as `deleted` without an address. */
   retireCatalogServers(registryNames: string[]): Promise<void>;
 
+  /**
+   * Deletes a row the registry retired and nobody ever published, after the
+   * retention window. Rows with a connection, a verification event, a vouch, a
+   * rank, or a takedown are left alone.
+   */
+  sweepRetiredCatalogServers(retainDays: number): Promise<number>;
+
   /** Rows the store still lists; a pass that saw far fewer is an outage. */
   countCatalogServers(): Promise<number>;
 
-  /** The registry document for one row, read only by the Admin Console's picker. */
-  getCatalogRaw(registryName: string): Promise<Json | null>;
+  /** The registry's addresses for one row, read only by the Admin Console's picker. */
+  getCatalogRemotes(registryName: string): Promise<Json | null>;
 
   /** One keyset page; `includeHidden` is the Admin Console's takedown list. */
   listCatalogServers(input: {
@@ -714,22 +811,21 @@ export function createMcpMarketplaceRepository(
       const fetchedAt = new Date().toISOString();
       const names = rows.map((row) => row.registryName);
 
-      // Which rows are new or moved? Those lose their verdict; every other row
-      // keeps it, so a sync never erases a measurement it did not make. The
-      // address that was measured is the effective one: an admin's override
-      // means the registry moving its own entry does not move what we probe.
-      const known = new Map<string, { url: string; override: string | null }>();
+      /*
+        The row as it stands, for two questions at once: did this address move
+        (a moved address loses its verdict), and did anything this payload would
+        write change at all? A sync over an unchanged registry writes nothing
+        (#2196), so the read is the whole cost of a quiet pass.
+      */
+      const known = new Map<string, CatalogPreviousRow>();
       for (const batch of chunk(names, CATALOG_LOOKUP_BATCH)) {
         const { data, error } = await supabase
           .from(CATALOG_TABLE)
-          .select('registry_name, remote_url, remote_override')
+          .select(CATALOG_PREVIOUS_COLUMNS)
           .in('registry_name', batch);
         if (error) throw error;
-        for (const row of data ?? []) {
-          known.set(row.registry_name as string, {
-            url: row.remote_url as string,
-            override: (row.remote_override as string | null) ?? null,
-          });
+        for (const row of (data ?? []) as unknown as CatalogPreviousRow[]) {
+          known.set(row.registry_name, row);
         }
       }
 
@@ -750,6 +846,7 @@ export function createMcpMarketplaceRepository(
         status: row.status,
         published_at: row.publishedAt,
         registry_updated_at: row.registryUpdatedAt,
+        remotes: row.remotes as unknown as Json,
         fetched_at: fetchedAt,
       });
 
@@ -758,17 +855,25 @@ export function createMcpMarketplaceRepository(
         const previous = known.get(row.registryName);
         if (!previous) return false;
         return (
-          effective(previous.url, previous.override) === effective(row.remoteUrl, previous.override)
+          effective(previous.remote_url, previous.remote_override) ===
+          effective(row.remoteUrl, previous.remote_override)
         );
       };
 
-      const unmoved = rows.filter(wasMeasured);
-      const moved = rows.filter((row) => !wasMeasured(row));
+      const writes: CatalogInsert[] = [];
+      for (const row of rows) {
+        const previous = known.get(row.registryName);
+        // Unchanged is the common case: a daily pass re-reads every row and
+        // most of them say exactly what they said yesterday.
+        if (previous && projectionMatches(previous, row)) continue;
 
-      const writes: CatalogInsert[] = unmoved.map(base);
-      writes.push(
-        ...moved.map((row): CatalogInsert => ({
-          ...base(row),
+        const insert = base(row);
+        if (wasMeasured(row)) {
+          writes.push(insert);
+          continue;
+        }
+        writes.push({
+          ...insert,
           connectable: null,
           connectable_reason: null,
           probed_at: null,
@@ -776,50 +881,58 @@ export function createMcpMarketplaceRepository(
           // verdict; the registry's own icon is rewritten above either way.
           probe_icon_url: null,
           probe_icon_mime: null,
-        }))
-      );
+        });
+      }
 
       for (const batch of chunk(writes, CATALOG_UPSERT_BATCH)) {
         const { error } = await supabase
           .from(CATALOG_TABLE)
           .upsert(batch, { onConflict: 'registry_name' });
         if (error) throw error;
-
-        // The parent row exists first, so the side table's foreign key holds.
-        // Only the picker reads these, and one batch is one rounded trip.
-        const inBatch = new Set(batch.map((row) => row.registry_name));
-        const documents: CatalogRawInsert[] = rows
-          .filter((row) => inBatch.has(row.registryName))
-          .map((row) => ({ registry_name: row.registryName, raw: row.raw }));
-        if (documents.length > 0) {
-          const { error: rawError } = await supabase
-            .from(CATALOG_RAW_TABLE)
-            .upsert(documents, { onConflict: 'registry_name' });
-          if (rawError) throw rawError;
-        }
       }
     },
 
-    async markCatalogServersDeleted(seenBefore) {
-      const { data, error } = await supabase
-        .from(CATALOG_TABLE)
-        .update({ status: 'deleted' })
-        .lt('fetched_at', seenBefore)
-        .neq('status', 'deleted')
-        .select('registry_name');
+    async addSeenCatalogServers(registryNames) {
+      if (registryNames.length === 0) return;
+      for (const batch of chunk(registryNames, CATALOG_UPSERT_BATCH)) {
+        const { error } = await supabase.from(CATALOG_SEEN_TABLE).upsert(
+          batch.map((registry_name) => ({ registry_name })),
+          { onConflict: 'registry_name', ignoreDuplicates: true }
+        );
+        if (error) throw error;
+      }
+    },
+
+    async clearSeenCatalogServers() {
+      // PostgREST refuses an unfiltered delete; a registry name is never empty.
+      const { error } = await supabase.from(CATALOG_SEEN_TABLE).delete().neq('registry_name', '');
       if (error) throw error;
-      return (data ?? []).length;
+    },
+
+    async retireUnseenCatalogServers() {
+      const { data, error } = await supabase.rpc('mcp_catalog_retire_unseen');
+      if (error) throw error;
+      return (data as number | null) ?? 0;
     },
 
     async retireCatalogServers(registryNames) {
       if (registryNames.length === 0) return;
+      const deletedAt = new Date().toISOString();
       for (const batch of chunk(registryNames, CATALOG_LOOKUP_BATCH)) {
         const { error } = await supabase
           .from(CATALOG_TABLE)
-          .update({ status: 'deleted' })
+          .update({ status: 'deleted', deleted_at: deletedAt })
           .in('registry_name', batch);
         if (error) throw error;
       }
+    },
+
+    async sweepRetiredCatalogServers(retainDays) {
+      const { data, error } = await supabase.rpc('mcp_catalog_sweep_retired', {
+        p_retain_days: retainDays,
+      });
+      if (error) throw error;
+      return (data as number | null) ?? 0;
     },
 
     async countCatalogServers() {
@@ -831,14 +944,14 @@ export function createMcpMarketplaceRepository(
       return count ?? 0;
     },
 
-    async getCatalogRaw(registryName) {
+    async getCatalogRemotes(registryName) {
       const { data, error } = await supabase
-        .from(CATALOG_RAW_TABLE)
-        .select('raw')
+        .from(CATALOG_TABLE)
+        .select('remotes')
         .eq('registry_name', registryName)
         .maybeSingle();
       if (error) throw error;
-      return (data?.raw as Json | null | undefined) ?? null;
+      return (data?.remotes as Json | null | undefined) ?? null;
     },
 
     async listCatalogServers({ q, cursor, limit, includeHidden, storeOnly }) {

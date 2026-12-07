@@ -69,13 +69,16 @@ function fakeRepository(overrides: Partial<McpMarketplaceRepository> = {}) {
   const updates: Array<{ registryName: string; patch: unknown }> = [];
   const seeded: string[][] = [];
   const marks: Array<{ registryName: string; icon: string }> = [];
-  const marked: string[] = [];
+  const seen: string[] = [];
+  const cleared: number[] = [];
+  const unseen: number[] = [];
+  const swept: number[] = [];
   const retired: string[] = [];
   const events: McpCatalogEventInput[] = [];
 
   const repository: McpMarketplaceRepository = {
     getCatalogServer: async () => null,
-    getCatalogRaw: async () => null,
+    getCatalogRemotes: async () => null,
     findLiveConnection: async () => null,
     getConnection: async () => null,
     listConnections: async () => [],
@@ -105,12 +108,22 @@ function fakeRepository(overrides: Partial<McpMarketplaceRepository> = {}) {
     upsertCatalogServers: async (rows) => {
       upserts.push(...rows);
     },
-    markCatalogServersDeleted: async (seenBefore) => {
-      marked.push(seenBefore);
+    addSeenCatalogServers: async (names) => {
+      seen.push(...names);
+    },
+    clearSeenCatalogServers: async () => {
+      cleared.push(cleared.length);
+    },
+    retireUnseenCatalogServers: async () => {
+      unseen.push(unseen.length);
       return 3;
     },
     retireCatalogServers: async (names) => {
       retired.push(...names);
+    },
+    sweepRetiredCatalogServers: async (retainDays) => {
+      swept.push(retainDays);
+      return 0;
     },
     countCatalogServers: async () => 0,
     listCatalogServers: async () => ({ rows: [], nextCursor: null }),
@@ -146,7 +159,21 @@ function fakeRepository(overrides: Partial<McpMarketplaceRepository> = {}) {
     ...overrides,
   };
 
-  return { repository, state, upserts, probes, updates, seeded, marked, retired, marks, events };
+  return {
+    repository,
+    state,
+    upserts,
+    probes,
+    updates,
+    seeded,
+    seen,
+    cleared,
+    unseen,
+    swept,
+    retired,
+    marks,
+    events,
+  };
 }
 
 function fakeRegistry(pages: McpRegistryPage[]): McpRegistryClient {
@@ -202,7 +229,6 @@ function entry(overrides: Partial<McpRegistryEntry> = {}): McpRegistryEntry {
     status: 'active',
     publishedAt: '2026-11-01T00:00:00.000Z',
     registryUpdatedAt: '2026-11-01T00:00:00.000Z',
-    raw: {},
     ...overrides,
   };
 }
@@ -253,7 +279,10 @@ describe('the registry pass', () => {
 
     expect(result).toMatchObject({ mode: 'pass', pages: 2, rows: 120, completed: true });
     expect(mirrored(repository.upserts)).toHaveLength(120);
-    expect(repository.marked).toEqual([NOW.toISOString()]);
+    expect(repository.unseen).toHaveLength(1);
+    // 120 registry names, plus the curated row the registry never serves.
+    expect(repository.seen).toHaveLength(121);
+    expect(repository.cleared).toHaveLength(2);
     expect(repository.state.pass_completed_at).toBe(NOW.toISOString());
     expect(repository.state.cursor).toBeNull();
     expect(repository.state.pass_rows).toBe(0);
@@ -268,7 +297,7 @@ describe('the registry pass', () => {
     expect(result.completed).toBe(true);
     expect(result.error).toContain('not a complete pass');
     // The one thing an outage must never do: empty the store.
-    expect(repository.marked).toEqual([]);
+    expect(repository.unseen).toEqual([]);
     expect(repository.state.pass_completed_at).toBeNull();
     expect(repository.state.pass_started_at).toBe(NOW.toISOString());
   });
@@ -280,7 +309,7 @@ describe('the registry pass', () => {
     const result = await service.sync();
 
     expect(result.error).toContain('not a complete pass');
-    expect(repository.marked).toEqual([]);
+    expect(repository.unseen).toEqual([]);
   });
 
   it('resumes a pass from its saved cursor', async () => {
@@ -301,8 +330,11 @@ describe('the registry pass', () => {
 
     expect(registry.listPage).toHaveBeenCalledWith({ cursor: 'page-9', updatedSince: null });
     expect(result.mode).toBe('pass');
-    // 500 before this run plus 60 here: the pass is still a pass.
-    expect(repository.marked).toEqual(['2026-11-13T00:00:00.000Z']);
+    // 500 before this run plus 60 here: the pass is still a pass, and the
+    // seen set it resumes is the one the earlier run opened: it is cleared
+    // after the pass closes, not before it resumes.
+    expect(repository.unseen).toHaveLength(1);
+    expect(repository.cleared).toHaveLength(1);
   });
 
   it('asks for what changed, not for everything, once a pass has completed', async () => {
@@ -328,7 +360,8 @@ describe('the registry pass', () => {
       updatedSince: '2026-11-11T23:00:00.000Z',
     });
     // An incremental run says nothing about what the registry stopped serving.
-    expect(repository.marked).toEqual([]);
+    expect(repository.unseen).toEqual([]);
+    expect(repository.seen).toEqual([]);
   });
 
   it('keeps the baseline where it was when a run fails', async () => {
@@ -494,6 +527,56 @@ describe('what enters the mirror', () => {
 
     expect(repository.retired).toEqual(['com.example/gone']);
     expect(mirrored(repository.upserts)).toEqual([]);
+  });
+});
+
+describe('the retention sweep', () => {
+  it('sweeps retired rows on every run, after a completed pass', async () => {
+    const repository = fakeRepository();
+    const service = build({ repository, pages: [rows(120, null)] });
+
+    await service.sync();
+
+    expect(repository.swept).toEqual([30]);
+  });
+
+  it('still sweeps when the registry read failed', async () => {
+    const repository = fakeRepository();
+    const service = createMcpCatalogService({
+      repository: repository.repository,
+      registry: {
+        listPage: vi.fn(async () => {
+          throw new Error('registry is down');
+        }),
+      },
+      remote: fakeRemote(),
+      now: () => NOW,
+    });
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      await service.sync();
+    } finally {
+      warn.mockRestore();
+    }
+
+    expect(repository.swept).toEqual([30]);
+  });
+
+  it('keeps a failed sweep from failing the run', async () => {
+    const repository = fakeRepository({
+      sweepRetiredCatalogServers: async () => {
+        throw new Error('sweep failed');
+      },
+    });
+    const service = build({ repository, pages: [rows(120, null)] });
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      await expect(service.sync()).resolves.toMatchObject({ error: null, completed: true });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -958,29 +1041,24 @@ describe('the remote choice', () => {
     expect(repository.updates).toEqual([]);
   });
 
-  it('reads the registry’s own addresses only when the remote picker asks', async () => {
-    const getCatalogRaw = vi.fn(async () => ({
-      server: {
-        name: 'com.cloudflare.mcp/mcp',
-        remotes: [
-          { type: 'streamable-http', url: 'https://docs.mcp.cloudflare.com/mcp' },
-          { type: 'streamable-http', url: ACCOUNT },
-          { type: 'sse', url: 'https://sse.mcp.cloudflare.com/sse' },
-        ],
-      },
-    }));
-    const repository = fakeRepository({ getCatalogRaw });
+  it('reads the picker’s list only when the remote picker asks', async () => {
+    const getCatalogRemotes = vi.fn(async () => [
+      { type: 'streamable-http', url: 'https://docs.mcp.cloudflare.com/mcp' },
+      { type: 'streamable-http', url: ACCOUNT },
+      { type: 'sse', url: 'https://sse.mcp.cloudflare.com/sse' },
+    ]);
+    const repository = fakeRepository({ getCatalogRemotes });
     const service = build({ repository, pages: [] });
 
     await service.adminList({ q: '', cursor: null });
-    expect(getCatalogRaw).not.toHaveBeenCalled();
+    expect(getCatalogRemotes).not.toHaveBeenCalled();
 
     expect(await service.adminRemoteOptions('com.cloudflare.mcp/mcp')).toEqual([
       { type: 'streamable-http', url: 'https://docs.mcp.cloudflare.com/mcp' },
       { type: 'streamable-http', url: ACCOUNT },
       { type: 'sse', url: 'https://sse.mcp.cloudflare.com/sse' },
     ]);
-    expect(getCatalogRaw).toHaveBeenCalledWith('com.cloudflare.mcp/mcp');
+    expect(getCatalogRemotes).toHaveBeenCalledWith('com.cloudflare.mcp/mcp');
   });
 });
 

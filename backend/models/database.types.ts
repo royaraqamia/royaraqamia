@@ -1935,29 +1935,6 @@ export type Database = {
         };
         Relationships: [];
       };
-      mcp_catalog_server_raw: {
-        Row: {
-          raw: Json | null;
-          registry_name: string;
-        };
-        Insert: {
-          raw?: Json | null;
-          registry_name: string;
-        };
-        Update: {
-          raw?: Json | null;
-          registry_name?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: 'mcp_catalog_server_raw_registry_name_fkey';
-            columns: ['registry_name'];
-            isOneToOne: true;
-            referencedRelation: 'mcp_catalog_servers';
-            referencedColumns: ['registry_name'];
-          },
-        ];
-      };
       mcp_catalog_servers: {
         Row: {
           api_key_header: string | null;
@@ -1967,6 +1944,7 @@ export type Database = {
           blocked_reason: string | null;
           connectable: boolean | null;
           connectable_reason: string | null;
+          deleted_at: string | null;
           description: string | null;
           description_ar: string | null;
           featured_rank: number | null;
@@ -1984,6 +1962,7 @@ export type Database = {
           registry_updated_at: string | null;
           remote_override: string | null;
           remote_url: string;
+          remotes: Json;
           search_text: string | null;
           status: string;
           title: string | null;
@@ -2001,6 +1980,7 @@ export type Database = {
           blocked_reason?: string | null;
           connectable?: boolean | null;
           connectable_reason?: string | null;
+          deleted_at?: string | null;
           description?: string | null;
           description_ar?: string | null;
           featured_rank?: number | null;
@@ -2018,6 +1998,7 @@ export type Database = {
           registry_updated_at?: string | null;
           remote_override?: string | null;
           remote_url: string;
+          remotes?: Json;
           status?: string;
           title?: string | null;
           title_override?: string | null;
@@ -2034,6 +2015,7 @@ export type Database = {
           blocked_reason?: string | null;
           connectable?: boolean | null;
           connectable_reason?: string | null;
+          deleted_at?: string | null;
           description?: string | null;
           description_ar?: string | null;
           featured_rank?: number | null;
@@ -2051,6 +2033,7 @@ export type Database = {
           registry_updated_at?: string | null;
           remote_override?: string | null;
           remote_url?: string;
+          remotes?: Json;
           status?: string;
           title?: string | null;
           title_override?: string | null;
@@ -2097,6 +2080,21 @@ export type Database = {
           pass_completed_at?: string | null;
           pass_rows?: number;
           pass_started_at?: string | null;
+        };
+        Relationships: [];
+      };
+      mcp_catalog_sync_seen: {
+        Row: {
+          registry_name: string;
+          seen_at: string;
+        };
+        Insert: {
+          registry_name: string;
+          seen_at?: string;
+        };
+        Update: {
+          registry_name?: string;
+          seen_at?: string;
         };
         Relationships: [];
       };
@@ -4531,6 +4529,14 @@ export type Database = {
           status: string;
           updated_at: string;
         }[];
+      };
+      mcp_catalog_retire_unseen: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
+      mcp_catalog_sweep_retired: {
+        Args: { p_retain_days?: number };
+        Returns: number;
       };
       mcp_tool_nearest_1024: {
         Args: {
