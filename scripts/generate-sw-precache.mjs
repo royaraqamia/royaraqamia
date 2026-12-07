@@ -131,6 +131,11 @@ export const DYNAMIC_BY_DESIGN = [
   // the slot it costs evicts `/verify`'s shell from the tail. The page stays a
   // shell the worker caches at runtime after the first visit.
   {
+    route: '/chats',
+    reason:
+      'the conversation list is a per-identity client read (the same list the thread opens), so there is nothing to serve offline; the slot belongs to `/verify`, and the worker caches the document at runtime',
+  },
+  {
     route: '/notifications',
     reason:
       'the feed is a per-identity client read, so there is nothing to serve offline; the slot belongs to `/verify`',

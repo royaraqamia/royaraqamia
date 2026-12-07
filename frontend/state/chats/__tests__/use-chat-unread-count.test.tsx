@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   onChange: vi.fn(),
 }));
 
-vi.mock('@/frontend/api/chats', () => ({ getChatUnreadTotals: mocks.totals }));
+vi.mock('@/frontend/api/chat-badge', () => ({ getChatUnreadTotals: mocks.totals }));
 vi.mock('@/frontend/transport/supabase/realtime', () => ({
   subscribeToPostgresChanges: mocks.subscribe,
 }));

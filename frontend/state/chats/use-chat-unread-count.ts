@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { getChatUnreadTotals } from '@/frontend/api/chats';
+import { getChatUnreadTotals } from '@/frontend/api/chat-badge';
 import { subscribeToPostgresChanges } from '@/frontend/transport/supabase/realtime';
 
 /**
