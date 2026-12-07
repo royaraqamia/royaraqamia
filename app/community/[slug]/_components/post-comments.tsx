@@ -19,7 +19,6 @@ import { useCommentPresence } from '@/frontend/state/community/use-comment-prese
 import { reportComment } from '@/frontend/api/comment-reports';
 import type { CommentReportReason } from '@/shared/contracts/comment-reports';
 import { ChatBody } from '@/frontend/ui/chats/chat-body';
-import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { PresenceIndicator } from '@/frontend/ui/chats/presence-indicator';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
@@ -339,7 +338,7 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
               the field, so a writer is announced where the reply is composed. */}
           {typing && (
             <div data-visual="comment-typing" className="mb-2 flex justify-start">
-              <PresenceIndicator label={CHAT_THREAD_COPY.typingNow} className="text-xs" />
+              <PresenceIndicator label={COMMUNITY_POST_COPY.commentTypingNow} className="text-xs" />
             </div>
           )}
           <PostCommentField

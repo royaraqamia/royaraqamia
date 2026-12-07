@@ -27,9 +27,10 @@ a post that any signed-in member may read.
 3. The payload carries a member id and `typing` or `stop`, never draft text.
    Every reader drops their own id and expires another member's state after a
    short window; a closed tab cannot leave a line pinned for everyone.
-4. The indicator uses the same sentence and component as the chat list, drawn
-   above the comment field. No new copy key is invented for a state that is
-   already named in one place.
+4. The indicator uses the chat list's component and the post's own copy key,
+   drawn above the comment field. The sentence is repeated in the post's copy
+   source rather than importing the whole chat-thread copy object into the
+   community route, which pushed that route over its runtime weight ceiling.
 
 ## Why not the alternatives
 
@@ -37,8 +38,10 @@ a post that any signed-in member may read.
   and a guest has no identity to expire or drop. Guests still read comments.
 - **A stored `typing` row.** Rejected: it needs cleanup, leaks into every read
   and turns a five-second fact into durable data (ADR-0113, ADR-0116).
-- **A new comment-specific sentence.** Rejected: it would word one live state
-  two ways and add a copy key the app would have to draw to keep parity.
+- **Importing the entire chat copy object for one sentence.** Rejected: it
+  widened the community route's initial chunk past its weight ceiling. The post
+  owns one key with the same Arabic, and the generator keeps both clients in
+  step.
 
 ## Consequences
 
