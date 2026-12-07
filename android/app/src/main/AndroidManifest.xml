@@ -139,6 +139,22 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!--
+          Chat voice notes and audio attachments (issue #2231). The same media3
+          pattern as the recitation, with its own session and notification: the
+          clip keeps playing with the screen off or the app swiped away, and it
+          is always streamed from a short-lived signed URL, never saved to a file.
+        -->
+        <service
+            android:name=".ChatAudioPlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 
     <!-- Permissions -->

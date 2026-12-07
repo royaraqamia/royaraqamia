@@ -12,6 +12,8 @@ export const FILE_VIEWER_COPY = {
   ...FILE_VIEWER_INLINE_COPY,
   close: 'إغلاق',
   download: 'تنزيل',
+  play: 'تشغيل',
+  pause: 'إيقاف مؤقت',
   previous: 'السابق',
   next: 'التالي',
   page: 'صفحة',

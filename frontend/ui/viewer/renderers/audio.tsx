@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Pause, Play } from 'lucide-react';
 
+import { getChatAttachmentUrl } from '@/frontend/api/chats';
+import {
+  chatAudioPlayer,
+  type ChatAudioPlayer,
+  type ChatAudioState,
+} from '@/frontend/shared/chat-audio/player';
 import { FILE_VIEWER_COPY } from '../file-viewer-copy';
 
 const SPEEDS = [1, 1.5, 2] as const;
@@ -10,9 +17,27 @@ const SPEEDS = [1, 1.5, 2] as const;
  * Audio in the viewer keeps the browser's own transport (seek, scrubbing,
  * lock-screen controls where the OS provides them) and adds only the speed
  * choices the chat voice note already offers. Nothing is cached on disk.
+ *
+ * In the Android shell the WebView is paused as soon as the member navigates
+ * away, so the browser's transport cannot finish the clip (issue #2231). When
+ * the native plugin is present the same surface becomes a thin controller over
+ * the media service; its speed buttons read the service's state instead of a
+ * local copy, so they cannot drift from the notification's controls.
  */
-export function ViewerAudio({ url, name }: { url: string; name: string }) {
+export function ViewerAudio({
+  id,
+  conversationId,
+  url,
+  name,
+}: {
+  id: string;
+  conversationId?: string;
+  url: string;
+  name: string;
+}) {
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const [nativeState, setNativeState] = useState<ChatAudioState | null>(null);
+  const native = useRef<ChatAudioPlayer | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
@@ -27,16 +52,38 @@ export function ViewerAudio({ url, name }: { url: string; name: string }) {
     };
   }, [name]);
 
-  return (
-    <div className="flex w-full max-w-2xl flex-col items-center gap-4 p-6">
-      <audio
-        ref={audio}
-        src={url}
-        controls
-        preload="metadata"
-        className="w-full"
-        aria-label={name}
-      />
+  useEffect(() => {
+    const player = chatAudioPlayer();
+    if (!player || !conversationId) return;
+    native.current = player;
+    // An idle service is not a player: keep the browser transport until a
+    // queue exists, whether this viewer loaded it or a voice note did.
+    const show = () => setNativeState(player.getState().loaded ? player.getState() : null);
+    const unsubscribe = player.subscribe(show);
+    show();
+    const refreshUrl = async () => (await getChatAttachmentUrl(conversationId, id))?.url ?? null;
+
+    void getChatAttachmentUrl(conversationId, id)
+      .then(async (signed) => {
+        if (!signed) return;
+        await player.load([{ id, url: signed.url, title: name }], refreshUrl);
+        show();
+      })
+      .catch(() => {
+        // The viewer's own unreadable face stays; a failed native load simply
+        // leaves the browser transport below in charge.
+      });
+
+    return () => {
+      unsubscribe();
+      player.stop();
+      native.current = null;
+      setNativeState(null);
+    };
+  }, [id, conversationId, name]);
+
+  function speedButtons(current: number, choose: (value: (typeof SPEEDS)[number]) => void) {
+    return (
       <div
         className="flex items-center gap-2 text-xs"
         role="group"
@@ -47,10 +94,10 @@ export function ViewerAudio({ url, name }: { url: string; name: string }) {
           <button
             key={value}
             type="button"
-            onClick={() => setSpeed(value)}
-            aria-pressed={speed === value}
+            onClick={() => choose(value)}
+            aria-pressed={current === value}
             className={`rounded-full border px-3 py-1 transition-colors ${
-              speed === value
+              current === value
                 ? 'border-primary bg-primary/15 text-foreground'
                 : 'border-border/60 text-muted-foreground hover:text-foreground'
             }`}
@@ -59,6 +106,59 @@ export function ViewerAudio({ url, name }: { url: string; name: string }) {
           </button>
         ))}
       </div>
+    );
+  }
+
+  if (nativeState) {
+    const playing = nativeState.status === 'playing';
+    return (
+      <div className="flex w-full max-w-2xl flex-col items-center gap-4 p-6">
+        <div className="flex w-full items-center gap-3" dir="ltr">
+          <button
+            type="button"
+            aria-label={playing ? FILE_VIEWER_COPY.pause : FILE_VIEWER_COPY.play}
+            aria-pressed={playing}
+            onClick={() => (playing ? native.current?.pause() : void native.current?.play())}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/15"
+          >
+            {playing ? <Pause size={18} /> : <Play size={18} />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={nativeState.duration || 0}
+            step={0.1}
+            value={Math.min(nativeState.position, nativeState.duration || 0)}
+            onChange={(event) => native.current?.seek(Number(event.target.value))}
+            aria-label={name}
+            className="w-full"
+          />
+          <span className="font-digits shrink-0 text-xs tabular-nums opacity-70">
+            {clock(nativeState.position)} / {clock(nativeState.duration)}
+          </span>
+        </div>
+        {speedButtons(nativeState.speed, (value) => native.current?.setSpeed(value))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex w-full max-w-2xl flex-col items-center gap-4 p-6">
+      <audio
+        ref={audio}
+        src={url}
+        controls
+        preload="metadata"
+        className="w-full"
+        aria-label={name}
+      />
+      {speedButtons(speed, setSpeed)}
     </div>
   );
+}
+
+/** Seconds to `m:ss`, with ASCII digits and no locale-dependent separators. */
+function clock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
