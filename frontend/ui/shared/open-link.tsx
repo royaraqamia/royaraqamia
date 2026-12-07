@@ -1,7 +1,6 @@
 'use client';
 
-import { ExternalLink } from 'lucide-react';
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 import { canOpenInAppBrowser, openInAppBrowser } from '@/frontend/shared/native-browser';
 import { classifyLink, isSupportedDeepLink } from '@/shared/text/link';
@@ -12,17 +11,15 @@ import { classifyLink, isSupportedDeepLink } from '@/shared/text/link';
  * On the site an external address opens a new tab with no referrer — the same
  * behaviour the anchors had. Inside the shell it goes to `@capacitor/browser`,
  * i.e. a Chrome Custom Tab: the third-party page gets its own browser process,
- * never the WebView that holds our Supabase cookies and the native bridge. A
- * small companion action offers the system browser in the same place for a
- * member who wants out of the in-app browser, the way WhatsApp and Telegram do.
+ * never the WebView that holds our Supabase cookies and the native bridge. The
+ * Custom Tab's own menu offers the explicit "open in browser" action, the way
+ * the platform does for every other app's in-app browser.
  *
- * Capacitor's own navigation guard already sends off-origin loads to the system
- * browser, so the explicit action uses a plain `window.open` — no new native
- * plugin and no copy of the browser package's JavaScript in the bundle.
+ * This stays small on purpose: the bridge is read only when a link is pressed,
+ * and the browser package's JavaScript is never imported (the shell is native).
+ * A resolver or a second bundle here would price every route that shows text.
  */
 const REL = 'noopener noreferrer nofollow ugc';
-const WINDOW_FEATURES = 'noopener,noreferrer';
-const EXTERNAL_LABEL = 'فتح في المتصفح الخارجي';
 
 export function OpenLink({
   href,
@@ -35,18 +32,8 @@ export function OpenLink({
   className?: string;
   dir?: 'ltr' | 'auto';
 }) {
-  // The first paint is the safe web anchor on both server and client. The
-  // origin and the bridge are known only after hydration, so that is when the
-  // in-app browser and its companion action take over.
-  const [origin, setOrigin] = useState<string | null>(null);
-  const [native, setNative] = useState(false);
-
-  useEffect(() => {
-    setOrigin(window.location.origin);
-    setNative(canOpenInAppBrowser());
-  }, []);
-
-  const kind = origin === null ? 'external' : classifyLink(href, origin);
+  const kind =
+    typeof window === 'undefined' ? 'external' : classifyLink(href, window.location.origin);
 
   if (kind === 'deep' && !isSupportedDeepLink(href)) {
     // An address no app can answer stays the writer's text. It is never put in
@@ -55,45 +42,33 @@ export function OpenLink({
   }
 
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (kind !== 'external' || !native) return;
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    if (
+      kind !== 'external' ||
+      !canOpenInAppBrowser() ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
       return;
     }
     event.preventDefault();
     void openInAppBrowser(href).then((opened) => {
-      if (!opened) window.open(href, '_blank', WINDOW_FEATURES);
+      if (!opened) window.open(href, '_blank', 'noopener,noreferrer');
     });
   };
 
   return (
-    <>
-      <a
-        href={href}
-        dir={dir}
-        // Internal addresses stay in this tab; deep links keep the platform's
-        // own handler. Only external ones open a new tab when there is no bridge.
-        target={kind === 'external' ? '_blank' : undefined}
-        rel={kind === 'external' ? REL : undefined}
-        onClick={onClick}
-        className={className}
-      >
-        {children}
-      </a>
-      {kind === 'external' && native ? (
-        <button
-          type="button"
-          aria-label={EXTERNAL_LABEL}
-          title={EXTERNAL_LABEL}
-          onClick={() => {
-            // On Android Capacitor sees an off-origin load and hands it to
-            // ACTION_VIEW; on the site it is an ordinary new tab.
-            window.open(href, '_blank', WINDOW_FEATURES);
-          }}
-          className="ms-0.5 inline-flex align-baseline text-muted-foreground hover:text-foreground"
-        >
-          <ExternalLink size={11} aria-hidden="true" />
-        </button>
-      ) : null}
-    </>
+    <a
+      href={href}
+      dir={dir}
+      target={kind === 'external' ? '_blank' : undefined}
+      rel={kind === 'external' ? REL : undefined}
+      onClick={onClick}
+      className={className}
+    >
+      {children}
+    </a>
   );
 }

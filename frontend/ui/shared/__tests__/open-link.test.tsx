@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenLink } from '@/frontend/ui/shared/open-link';
 
 const EXTERNAL = 'https://example.com/article';
-const EXTERNAL_LABEL = 'فتح في المتصفح الخارجي';
 
 function setBridge(bridge: unknown) {
   (globalThis as typeof globalThis & { Capacitor?: unknown }).Capacitor = bridge;
@@ -13,7 +12,6 @@ function setBridge(bridge: unknown) {
 function nativeBridge(open: (...args: unknown[]) => unknown = async () => undefined) {
   setBridge({
     isNativePlatform: () => true,
-    getPlatform: () => 'android',
     Plugins: { Browser: { open } },
   });
 }
@@ -44,16 +42,17 @@ describe('OpenLink', () => {
     expect(window.location.href).not.toBe(EXTERNAL);
   });
 
-  it('offers an explicit system-browser action beside the in-app browser link', () => {
-    const open = vi.fn(async () => undefined);
+  it('falls back to a new tab when the plugin cannot open the browser', async () => {
     const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
-    nativeBridge(open);
+    nativeBridge(async () => {
+      throw new Error('no browser');
+    });
     render(<OpenLink href={EXTERNAL}>المقال</OpenLink>);
 
-    fireEvent.click(screen.getByRole('button', { name: EXTERNAL_LABEL }));
-    expect(windowOpen).toHaveBeenCalledWith(EXTERNAL, '_blank', 'noopener,noreferrer');
-    expect(open).not.toHaveBeenCalled();
-    expect(window.location.href).not.toBe(EXTERNAL);
+    fireEvent.click(screen.getByRole('link', { name: 'المقال' }));
+    await waitFor(() =>
+      expect(windowOpen).toHaveBeenCalledWith(EXTERNAL, '_blank', 'noopener,noreferrer')
+    );
   });
 
   it('stays a noopener new tab when the bridge is absent', () => {
@@ -63,7 +62,6 @@ describe('OpenLink', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
     expect(link.getAttribute('rel')).toContain('noreferrer');
-    expect(screen.queryByRole('button', { name: EXTERNAL_LABEL })).toBeNull();
 
     // Nothing prevents the browser from opening that new tab itself.
     const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
@@ -71,15 +69,15 @@ describe('OpenLink', () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it('keeps a same-origin address in this tab even inside the shell', async () => {
+  it('keeps a same-origin address in this tab even inside the shell', () => {
     const open = vi.fn(async () => undefined);
     nativeBridge(open);
     render(<OpenLink href={`${window.location.origin}/chats`}>المحادثات</OpenLink>);
 
     const link = screen.getByRole('link', { name: 'المحادثات' });
-    await waitFor(() => expect(link).not.toHaveAttribute('target'));
+    expect(link).not.toHaveAttribute('target');
     expect(link).not.toHaveAttribute('rel');
-    expect(screen.queryByRole('button', { name: EXTERNAL_LABEL })).toBeNull();
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('renders a scheme nobody can answer as text, never as an href', () => {
