@@ -1,11 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({ resolveMentionHandles: vi.fn() }));
 
 vi.mock('@/frontend/api/usernames', () => api);
 
 import { ChatBody } from '@/frontend/ui/chats/chat-body';
+
+const EXTERNAL = 'https://example.com/a';
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, 'Capacitor');
+  vi.restoreAllMocks();
+});
 
 /**
  * A bubble is the stored text drawn (ADR-0193): the marks the field wrote, the
@@ -36,10 +43,26 @@ describe('ChatBody', () => {
     render(<ChatBody text="[المقال](https://example.com/a) و [خطر](javascript:alert(1))" />);
 
     const link = screen.getByRole('link', { name: 'المقال' });
-    expect(link).toHaveAttribute('href', 'https://example.com/a');
+    expect(link).toHaveAttribute('href', EXTERNAL);
+    expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow ugc');
     // The unsafe one stays the text it was stored as.
     expect(screen.queryByRole('link', { name: 'خطر' })).toBeNull();
+  });
+
+  it('opens a message link in the in-app browser instead of navigating the WebView', async () => {
+    const open = vi.fn(async () => undefined);
+    (globalThis as typeof globalThis & { Capacitor?: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: { Browser: { open } },
+    };
+    render(<ChatBody text={`[المقال](${EXTERNAL})`} />);
+
+    const link = screen.getByRole('link', { name: 'المقال' });
+    fireEvent.click(link);
+    await waitFor(() => expect(open).toHaveBeenCalledWith({ url: EXTERNAL }));
+    expect(window.location.href).not.toBe(EXTERNAL);
   });
 
   it('still underlines a member who exists inside a formatted line', async () => {

@@ -3,7 +3,11 @@
 import { useMemo } from 'react';
 
 import { parseChatMarkdown, type ChatInline } from '@/shared/text/chat-markdown';
-import { LinkifiedText } from '@/frontend/ui/shared/linkified-text';
+import {
+  externalLinkProps,
+  LinkifiedText,
+  openExternalLink,
+} from '@/frontend/ui/shared/linkified-text';
 import type { WebSource } from '@/shared/contracts/web-search';
 
 /**
@@ -76,18 +80,28 @@ function renderInline(
   if (node.kind === 'break') return <br key={key} />;
 
   if (node.kind === 'link') {
+    const props = externalLinkProps(node.href);
+    const children = node.children.map((child, index) =>
+      renderInline(child, index, sources, sourceAnchor, dismissOnNavigate)
+    );
+    const className = 'font-medium underline underline-offset-2 decoration-1 break-words';
+    if (!props)
+      return (
+        <span key={key} className={className}>
+          {children}
+        </span>
+      );
     return (
       <a
         key={key}
         href={node.href}
         dir="ltr"
-        target="_blank"
-        rel="noopener noreferrer nofollow ugc"
-        className="font-medium underline underline-offset-2 decoration-1 break-words"
+        target={props.target}
+        rel={props.rel}
+        onClick={props.external ? (event) => openExternalLink(event, node.href) : undefined}
+        className={className}
       >
-        {node.children.map((child, index) =>
-          renderInline(child, index, sources, sourceAnchor, dismissOnNavigate)
-        )}
+        {children}
       </a>
     );
   }

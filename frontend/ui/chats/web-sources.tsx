@@ -3,6 +3,7 @@
 import { ExternalLink } from 'lucide-react';
 
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
+import { externalLinkProps, openExternalLink } from '@/frontend/ui/shared/linkified-text';
 import type { WebSource } from '@/shared/contracts/web-search';
 
 /**
@@ -36,27 +37,44 @@ export function WebSources({
         <p className="mb-1 italic opacity-70">{ASSISTANT_PANEL_COPY.sourcesRead}</p>
       ) : null}
       <ul className="flex flex-col gap-1">
-        {sources.map((source, at) => (
-          <li key={`${source.url}-${at}`} id={`${anchorPrefix}-${at + 1}`}>
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer nofollow ugc"
-              dir="auto"
-              className="inline-flex max-w-full items-start gap-1 text-foreground/90 underline underline-offset-2"
-            >
+        {sources.map((source, at) => {
+          const props = externalLinkProps(source.url);
+          const label = (
+            <>
               <span dir="ltr" className="font-mono opacity-70">
                 [{at + 1}]
               </span>
               <span className="min-w-0 break-words">{source.title || source.domain}</span>
               <ExternalLink size={11} className="mt-0.5 shrink-0 opacity-60" aria-hidden="true" />
-            </a>
-            <span className="block truncate opacity-60" dir="ltr">
-              {source.domain}
-              {displayDate(source.publishedDate) ? ` · ${displayDate(source.publishedDate)}` : ''}
-            </span>
-          </li>
-        ))}
+            </>
+          );
+          const className =
+            'inline-flex max-w-full items-start gap-1 text-foreground/90 underline underline-offset-2';
+          return (
+            <li key={`${source.url}-${at}`} id={`${anchorPrefix}-${at + 1}`}>
+              {props ? (
+                <a
+                  href={source.url}
+                  dir="auto"
+                  target={props.target}
+                  rel={props.rel}
+                  onClick={
+                    props.external ? (event) => openExternalLink(event, source.url) : undefined
+                  }
+                  className={className}
+                >
+                  {label}
+                </a>
+              ) : (
+                <span className={className}>{label}</span>
+              )}
+              <span className="block truncate opacity-60" dir="ltr">
+                {source.domain}
+                {displayDate(source.publishedDate) ? ` · ${displayDate(source.publishedDate)}` : ''}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
