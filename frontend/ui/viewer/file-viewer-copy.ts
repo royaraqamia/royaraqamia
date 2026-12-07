@@ -11,6 +11,7 @@ import { FILE_VIEWER_INLINE_COPY } from './file-viewer-inline-copy';
 export const FILE_VIEWER_COPY = {
   ...FILE_VIEWER_INLINE_COPY,
   close: 'إغلاق',
+  remove: 'إزالة',
   download: 'تنزيل',
   previous: 'السابق',
   next: 'التالي',
