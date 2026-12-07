@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
+import { ViewerImageLink } from '@/frontend/ui/viewer/viewer-launcher';
+import { markdownImageSources, viewerImageIndexOf } from '@/frontend/ui/viewer/viewer-item';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -112,6 +114,8 @@ export default async function CommunityPostPage(props: { params: Promise<{ slug:
   const postUrl = `${getCanonicalOrigin()}/community/${slug}`;
   const hasHeadings = headings.length > 0;
   const excerpt = postExcerpt(p.content, p.meta_desc ?? '');
+  /** The cover and the body's pictures form one gallery, scoped to this post. */
+  const imageSources = markdownImageSources(p.content, p.cover_image, excerpt);
 
   // One batch for the body's own handles, resolved with the render (ADR-0192).
   // A handle that names nobody stays text; the page is revalidated every five
@@ -154,6 +158,17 @@ export default async function CommunityPostPage(props: { params: Promise<{ slug:
           </span>
           <span>{children}</span>
         </h3>
+      );
+    },
+    // A picture in the text is a door to the post's own gallery, not a link
+    // out of the app: the same reader the chat attachments use opens on it.
+    img: (props: React.ComponentPropsWithoutRef<'img'>) => {
+      const src = typeof props.src === 'string' ? props.src : '';
+      const at = viewerImageIndexOf(imageSources, src);
+      return (
+        <ViewerImageLink sources={imageSources} index={at} className="block w-fit cursor-zoom-in">
+          <img src={src} alt={props.alt ?? ''} title={props.title} />
+        </ViewerImageLink>
       );
     },
   };
@@ -242,9 +257,10 @@ export default async function CommunityPostPage(props: { params: Promise<{ slug:
           <div className="flex justify-center gap-12 items-start">
             <div id="article-body" className="w-full min-w-0 max-w-2xl">
               {p.cover_image && (
-                <div
-                  data-visual="community-post-cover"
-                  className="group relative aspect-video overflow-hidden rounded-2xl sm:rounded-3xl mb-8 bg-muted/60 border border-border/50 shadow-xl shadow-foreground/3 transition-safe duration-500 hover:shadow-2xl hover:border-border/80"
+                <ViewerImageLink
+                  sources={imageSources}
+                  dataVisual="community-post-cover"
+                  className="group relative aspect-video w-full overflow-hidden rounded-2xl sm:rounded-3xl mb-8 bg-muted/60 border border-border/50 shadow-xl shadow-foreground/3 transition-safe duration-500 hover:shadow-2xl hover:border-border/80 cursor-zoom-in"
                 >
                   <BoundedImage
                     src={p.cover_image}
@@ -254,8 +270,8 @@ export default async function CommunityPostPage(props: { params: Promise<{ slug:
                     className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.02]"
                     priority
                   />
-                  <div className="absolute inset-0 ring-1 ring-inset ring-foreground/10 rounded-2xl sm:rounded-3xl pointer-events-none" />
-                </div>
+                  <span className="absolute inset-0 ring-1 ring-inset ring-foreground/10 rounded-2xl sm:rounded-3xl pointer-events-none" />
+                </ViewerImageLink>
               )}
 
               {postTags.length > 0 && (

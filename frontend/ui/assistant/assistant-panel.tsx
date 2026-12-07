@@ -34,6 +34,8 @@ import type { ChatComposerMode } from '@/frontend/ui/chats/chat-composer';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
+import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
@@ -191,18 +193,34 @@ export function AssistantPanel({
   /** The panel's thread is the same one the route draws, so its files get the same gallery. */
   const viewerItems = useMemo<FileViewerItem[]>(
     () =>
-      messages.flatMap((message) =>
-        message.attachments.map((attachment) => ({
+      messages.flatMap((message) => [
+        ...message.attachments.map((attachment) => ({
           id: attachment.id,
           fileName: attachment.fileName,
           mimeType: attachment.mimeType,
           byteSize: attachment.byteSize,
           conversationId: message.conversationId,
           resolveUrl: () => attachmentUrl(attachment),
-        }))
-      ),
+        })),
+        ...(message.media
+          ? [
+              {
+                id: `media:${message.media.url}`,
+                fileName: chatMediaFileName(message.media),
+                mimeType: message.media.mimeType,
+                byteSize: 0,
+                resolveUrl: async () => message.media!.url,
+              },
+            ]
+          : []),
+      ]),
     [messages, attachmentUrl]
   );
+
+  function openMedia(media: ChatMedia) {
+    const index = viewerItems.findIndex((item) => item.id === `media:${media.url}`);
+    if (index >= 0) setViewerIndex(index);
+  }
 
   async function forwardTo(peer: ChatPeer) {
     const item = forwardItem;
@@ -568,6 +586,7 @@ export function AssistantPanel({
               const index = viewerItems.findIndex((item) => item.id === attachment.id);
               if (index >= 0) setViewerIndex(index);
             }}
+            onOpenMedia={openMedia}
             resolveAttachmentUrl={attachmentUrl}
             /* The list is live by default: the panel and the thread share one
                announcement contract, so neither passes it. */
