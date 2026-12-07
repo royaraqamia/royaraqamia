@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
+import { revokePreviewUrl } from './video-first-frame';
 
 /**
  * A picture, drawn where it sits (ADR-0139).
@@ -39,6 +40,7 @@ export function ChatImage({
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const resolved = useRef<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -48,7 +50,10 @@ export function ChatImage({
         const source = resolveUrl
           ? await resolveUrl(attachment)
           : ((await getChatAttachmentUrl(conversationId, attachment.id))?.url ?? null);
-        if (live && source) setUrl(source);
+        if (live && source) {
+          resolved.current = source;
+          setUrl(source);
+        }
       } catch {
         // The chip below is the answer: a picture that will not load is still
         // a file, and the download path already exists.
@@ -57,6 +62,8 @@ export function ChatImage({
 
     return () => {
       live = false;
+      revokePreviewUrl(resolved.current);
+      resolved.current = null;
     };
   }, [attachment, conversationId, resolveUrl]);
 
