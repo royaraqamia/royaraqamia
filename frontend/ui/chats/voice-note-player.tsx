@@ -4,6 +4,7 @@ import { useEffect, useReducer, useRef } from 'react';
 import { Download, Maximize2, Pause, Play } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
+import type { ChatAudioPlayer } from '@/frontend/shared/chat-audio/player';
 import { cn } from '@/frontend/shared/cn';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
@@ -54,12 +55,44 @@ export function VoiceNotePlayer({
   /** A holder the unmount cleanup can read without chasing a React ref. */
   const player = useRef<{ element: HTMLAudioElement | null }>({ element: null });
   const resolved = useRef<string | null>(null);
+  const native = useRef<ChatAudioPlayer | null>(null);
+  const unsubscribe = useRef<(() => void) | null>(null);
   const [state, dispatch] = useReducer(
     voiceNotePlayerReducer,
     { durationMs: estimatedDurationMs(attachment), peaks: peakCache.get(attachment.id) ?? [] },
     voiceNotePlayerInitialState
   );
   const { url, playing, progress, durationMs, peaks, speed, failed } = state;
+
+  /**
+   * The shell's engine, taken only when the native plugin is present. The
+   * browser keeps the `HTMLAudioElement` path below unchanged.
+   */
+  async function nativeHandle(): Promise<ChatAudioPlayer | null> {
+    if (native.current) return native.current;
+    const { chatAudioPlayer } = await import('@/frontend/shared/chat-audio/player');
+    const controller = await chatAudioPlayer();
+    if (!controller) return null;
+    native.current = controller;
+    unsubscribe.current = controller.subscribe(() => {
+      const current = controller.getState();
+      // One service can be playing another clip opened from the viewer; this
+      // bubble must not claim it is the one playing.
+      if (current.id && current.id !== attachment.id) {
+        dispatch({ type: 'paused' });
+        return;
+      }
+      dispatch({ type: current.status === 'playing' ? 'played' : 'paused' });
+      if (current.duration > 0) {
+        dispatch({ type: 'durationKnown', durationMs: current.duration * 1_000 });
+        dispatch({ type: 'progressed', progress: current.position / current.duration });
+      }
+      const index = SPEEDS.indexOf(current.speed as (typeof SPEEDS)[number]);
+      if (index >= 0) dispatch({ type: 'speedAdvanced', speed: index });
+      if (current.status === 'error') dispatch({ type: 'failed' });
+    });
+    return controller;
+  }
 
   // A blob URL made for this row belongs to this row; the viewer mints its own.
   useEffect(() => {
@@ -68,6 +101,9 @@ export function VoiceNotePlayer({
       if (holder.element && !holder.element.paused) holder.element.pause();
       revokePreviewUrl(resolved.current);
       resolved.current = null;
+      // A native clip is deliberately not stopped here: the point of the
+      // service is that it outlives this row and its WebView.
+      unsubscribe.current?.();
     };
   }, []);
 
@@ -110,6 +146,39 @@ export function VoiceNotePlayer({
   }
 
   async function toggle() {
+    const controller = await nativeHandle();
+    if (controller) {
+      if (playing) {
+        controller.pause();
+        return;
+      }
+      // A service in another process cannot read the thread's IndexedDB blob:
+      // ask the server for a fresh HTTPS signed URL instead (ADR-0246).
+      const signed = await getChatAttachmentUrl(conversationId, attachment.id);
+      if (!signed) {
+        dispatch({ type: 'failed' });
+        return;
+      }
+      dispatch({ type: 'opened', url: signed.url });
+      void drawShape(signed.url);
+      const refreshUrl = async () =>
+        (await getChatAttachmentUrl(conversationId, attachment.id))?.url ?? null;
+      const loaded = await controller.load(
+        [{ id: attachment.id, url: signed.url, title: attachment.fileName }],
+        refreshUrl
+      );
+      if (!loaded) {
+        dispatch({ type: 'failed' });
+        return;
+      }
+      try {
+        await controller.play();
+      } catch {
+        dispatch({ type: 'failed' });
+      }
+      return;
+    }
+
     if (playing) {
       player.current.element?.pause();
       return;
@@ -150,10 +219,16 @@ export function VoiceNotePlayer({
   }
 
   function seek(event: React.MouseEvent<HTMLDivElement>) {
-    const element = player.current.element;
-    if (!element || !Number.isFinite(element.duration) || element.duration <= 0) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+    if (native.current) {
+      if (durationMs <= 0) return;
+      native.current.seek((ratio * durationMs) / 1_000);
+      dispatch({ type: 'progressed', progress: ratio });
+      return;
+    }
+    const element = player.current.element;
+    if (!element || !Number.isFinite(element.duration) || element.duration <= 0) return;
     element.currentTime = ratio * element.duration;
     dispatch({ type: 'progressed', progress: ratio });
   }
@@ -161,7 +236,8 @@ export function VoiceNotePlayer({
   function cycleSpeed() {
     const next = (speed + 1) % SPEEDS.length;
     dispatch({ type: 'speedAdvanced', speed: next });
-    if (player.current.element) player.current.element.playbackRate = SPEEDS[next] ?? 1;
+    if (native.current) native.current.setSpeed(SPEEDS[next] ?? 1);
+    else if (player.current.element) player.current.element.playbackRate = SPEEDS[next] ?? 1;
   }
 
   if (failed) {

@@ -115,6 +115,9 @@ public class MainActivity extends BridgeActivity {
         // The recitation's bridge (ADR-0086) is this module's own plugin, not an
         // npm package, so it is registered before the bridge is built.
         registerPlugin(QuranPlayerPlugin.class);
+        // Chat audio's bridge (issue #2231) is this module's own plugin too: it
+        // is the page's handle on the background media service.
+        registerPlugin(ChatAudioPlayerPlugin.class);
         // The splash is the launcher's now (#647): `ShellActivity` installs it,
         // because the app's first drawn frame is the shell's rather than this
         // document's. A second splash here would be a frame of the platform between
@@ -611,6 +614,7 @@ public class MainActivity extends BridgeActivity {
                 // `setPlugins` replaces the list the bridge builder already has,
                 // so a plugin registered in `onCreate` has to be carried over.
                 kept.add(QuranPlayerPlugin.class);
+                kept.add(ChatAudioPlayerPlugin.class);
                 bridgeBuilder.setPlugins(kept);
                 Logger.info("No Firebase config in this build: the push plugin is withheld");
             } catch (PluginLoadException ex) {

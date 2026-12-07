@@ -208,7 +208,14 @@ export function FileViewer({
           />
         );
       case 'audio':
-        return <ViewerAudio url={url!} name={item.fileName} />;
+        return (
+          <ViewerAudio
+            id={item.id}
+            conversationId={item.conversationId}
+            url={url!}
+            name={item.fileName}
+          />
+        );
       case 'video':
         return <ViewerVideo url={url!} name={item.fileName} />;
       case 'pdf':
