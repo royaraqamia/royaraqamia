@@ -63,3 +63,5 @@ export const CHAT_MEDIA_ALT: Record<'image' | 'video', string> = {
   image: 'صورة أنشأها التطبيق المرتبط',
   video: 'فيديو أنشأه التطبيق المرتبط',
 };
+
+export { chatMediaFileName } from './chat-media-file-name';

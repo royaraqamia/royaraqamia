@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { PostSummary } from '@/shared/contracts/blogpress';
 import { PostCard } from '../post-card';
 
@@ -65,6 +65,16 @@ describe('PostCard', () => {
   it('renders a cover image when the post has one', () => {
     render(<PostCard post={{ ...post, cover_image: '/cover.png' }} index={0} />);
     expect(screen.getByAltText('هذا هو نص المنشور الكامل الذي يجب أن يظهر.')).toBeInTheDocument();
+  });
+
+  it('opens the cover in the same reader a chat attachment uses', async () => {
+    render(<PostCard post={{ ...post, cover_image: '/cover.webp' }} index={0} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /فتح cover\.webp/ }));
+
+    const viewer = await screen.findByRole('dialog', { name: 'cover.webp' });
+    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });
 
   it('renders the publisher name and avatar', () => {

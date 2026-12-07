@@ -28,6 +28,7 @@ import {
   type ChatThread,
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 
 /** The proposal card's words: one copy source for the page and the app (#1182). */
 const ACTION_LABELS: ActionCardLabels = {
@@ -145,6 +146,9 @@ export function ChatMessageList({
   const heightRef = useRef(0);
   const idsRef = useRef<Set<string>>(new Set());
 
+  /** Every generated picture in this thread is one swipe gallery (#2227). */
+  const generatedMedia = messages.flatMap((message) => (message.media ? [message.media] : []));
+
   const firstId = messages[0]?.id ?? null;
 
   // The question the composer painted, drawn until the thread's read carries the
@@ -253,6 +257,7 @@ export function ChatMessageList({
                     onEditStart={onEditStart}
                     onDownload={onDownload}
                     onOpen={onOpen}
+                    mediaGallery={generatedMedia}
                     resolveAttachmentUrl={resolveAttachmentUrl}
                     onDelete={onDelete}
                     attachmentOnlyLabel={attachmentOnlyLabel}
@@ -276,6 +281,7 @@ export function ChatMessageList({
               onEditStart={() => {}}
               onDownload={onDownload}
               onOpen={onOpen}
+              mediaGallery={generatedMedia}
               resolveAttachmentUrl={pendingUrl}
               onDelete={() => undefined}
               attachmentOnlyLabel={attachmentOnlyLabel}
@@ -374,6 +380,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onEditStart,
   onDownload,
   onOpen,
+  mediaGallery,
   resolveAttachmentUrl,
   onDelete,
   attachmentOnlyLabel,
@@ -396,6 +403,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onEditStart: (message: ChatMessage) => void;
   onDownload: (attachment: ChatAttachment) => void;
   onOpen?: (attachment: ChatAttachment) => void;
+  /** Every generated picture in the thread, for one swipe gallery (#2227). */
+  mediaGallery?: ChatMedia[];
   /** The bytes a chip reads: the device's copy for a queued line, else the server's. */
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   onDelete: (id: string) => void;
@@ -474,7 +483,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               outside the bubble: the card says what ran, the picture says what it
               made, and both survive a reload (ADR-0216). */}
           {!deleted && message.senderKind === 'agent' ? (
-            <AssistantMedia media={message.media} />
+            <AssistantMedia media={message.media} gallery={mediaGallery} />
           ) : null}
           {message.attachments.length > 0 && !deleted ? (
             <ul className="mt-2 space-y-1">

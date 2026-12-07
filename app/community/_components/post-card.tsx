@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { User } from 'lucide-react';
 import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
+import { ViewerImageLink } from '@/frontend/ui/viewer/viewer-launcher';
+import { markdownImageSources } from '@/frontend/ui/viewer/viewer-item';
 import { CollapsibleText } from '@/frontend/ui/shared/collapsible-text';
 import { LinkifiedText } from '@/frontend/ui/shared/linkified-text';
 import { PostViews } from '@/frontend/ui/shared/post-views';
@@ -24,6 +26,11 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
   const [removed, setRemoved] = useState(false);
   const body = post.content?.trim() ? stripMarkdown(post.content) : (post.meta_desc ?? '');
   const label = postExcerpt(post.content, post.meta_desc ?? '');
+  /** This card's cover and in-text pictures, never the whole feed (#2227). */
+  const imageSources = useMemo(
+    () => markdownImageSources(post.content, post.cover_image, label),
+    [post.content, post.cover_image, label]
+  );
 
   if (removed) return null;
 
@@ -34,10 +41,11 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
     >
       {post.cover_image && (
         <div className="relative aspect-16/10 w-full overflow-hidden bg-muted/80">
-          <Link
-            href={`/community/${post.slug}`}
-            className="block h-full w-full focus:outline-none"
-            tabIndex={-1}
+          {/* The cover opens the reader; the card's full-area link below still
+              takes the member to the post from anywhere else on the card. */}
+          <ViewerImageLink
+            sources={imageSources}
+            className="relative z-20 block h-full w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
           >
             <BoundedImage
               src={post.cover_image}
@@ -48,8 +56,8 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
               className="object-cover transition-transform duration-700 ease-out group-hover/community:scale-105"
             />
 
-            <div className="absolute inset-0 bg-linear-to-t from-background via-background/20 to-transparent opacity-60 group-hover/community:opacity-40 transition-opacity duration-500" />
-          </Link>
+            <span className="absolute inset-0 bg-linear-to-t from-background via-background/20 to-transparent opacity-60 group-hover/community:opacity-40 transition-opacity duration-500" />
+          </ViewerImageLink>
         </div>
       )}
 
