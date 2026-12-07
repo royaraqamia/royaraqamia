@@ -26,7 +26,8 @@ import {
   useAssistantIdentities,
 } from '@/frontend/state/assistant-identity-cache';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
-import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
+import { MessageCta } from '@/frontend/ui/shared/message-cta';
+import { PROFILE_CHAT_COPY } from '@/frontend/ui/shared/profile-chat-copy';
 import { SearchField } from '@/frontend/ui/shared/search-field';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
@@ -318,6 +319,15 @@ function AssistantHomeContent() {
         />
       )}
 
+      <nav aria-label={COPY.sectionsAria} className="flex flex-col gap-2.5">
+        <HomeRow
+          href="/account/memory"
+          icon={Brain}
+          title={COPY.memoryTitle}
+          body={COPY.memoryBody}
+        />
+      </nav>
+
       <section aria-label={COPY.rosterAria} className="space-y-3">
         {groupsForList.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border/60 px-4 py-3 text-xs text-muted-foreground">
@@ -352,15 +362,6 @@ function AssistantHomeContent() {
           ))
         )}
       </section>
-
-      <nav aria-label={COPY.sectionsAria} className="flex flex-col gap-2.5">
-        <HomeRow
-          href="/account/memory"
-          icon={Brain}
-          title={COPY.memoryTitle}
-          body={COPY.memoryBody}
-        />
-      </nav>
 
       {identityKey && (
         <AssistantIdentityDialog
@@ -420,7 +421,7 @@ function GeneralCard({
   return (
     <section
       aria-labelledby="hub-general-name"
-      className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center"
+      className="flex flex-col items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 text-center"
     >
       <button
         type="button"
@@ -448,41 +449,42 @@ function GeneralCard({
         </span>
       </button>
 
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            data-visual="assistant-general-badge"
-            className="shrink-0 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
-          >
-            {COPY.generalBadge}
-          </span>
+      <div className="flex w-full justify-center">
+        <div className="relative inline-flex max-w-full items-center">
           <h2
             id="hub-general-name"
-            className="min-w-0 truncate text-lg font-bold tracking-tight text-foreground"
+            className="max-w-full truncate text-lg font-bold tracking-tight text-foreground"
           >
             {identity.name}
           </h2>
-          <button
-            type="button"
-            onClick={onEditIdentity}
-            aria-label={`${COPY.generalEdit}: ${identity.name}`}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-          </button>
+          {/*
+           * The badge and the pen trail the name without taking part in its
+           * width, so «نور» stays centred in the card at every breakpoint.
+           */}
+          <span className="absolute inset-s-full top-1/2 ms-1.5 flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap">
+            <span
+              data-visual="assistant-general-badge"
+              className="shrink-0 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
+            >
+              {COPY.generalBadge}
+            </span>
+            <button
+              type="button"
+              onClick={onEditIdentity}
+              aria-label={`${COPY.generalEdit}: ${identity.name}`}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-card/60 text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+            </button>
+          </span>
         </div>
       </div>
 
-      <button
-        type="button"
-        data-specialist-key={ASSISTANT_KEY_DEFAULT}
+      <MessageCta
+        label={PROFILE_CHAT_COPY.message}
         onClick={onOpen}
-        aria-label={COPY.newThread}
-        title={COPY.newThread}
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary transition-safe hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-      >
-        <PlusIcon className="size-5" aria-hidden="true" />
-      </button>
+        specialistKey={ASSISTANT_KEY_DEFAULT}
+      />
     </section>
   );
 }

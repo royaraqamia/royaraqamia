@@ -108,8 +108,14 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     render(<AssistantHomeView />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'الفريق' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'نور' })).toBeInTheDocument();
-    expect(screen.getByText('عام')).toBeInTheDocument();
+    const name = screen.getByRole('heading', { level: 2, name: 'نور' });
+    const badge = screen.getByText('عام');
+    expect(name.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const memory = screen.getByRole('link', { name: /ما يتذكّره/ });
+    const specialist = screen.getByRole('button', { name: /طبيب أسنان — مشورة/ });
+    expect(
+      memory.compareDocumentPosition(specialist) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: /طبيب أسنان — مشورة/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
     expect(screen.queryByText('محادثاتك')).toBeNull();
@@ -133,7 +139,7 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /طبيب أسنان — مشورة/ }));
     expect(mocks.push).toHaveBeenCalledWith('/chats/new?specialist=dentist');
 
-    fireEvent.click(screen.getByRole('button', { name: 'محادثة جديدة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'راسلني' }));
     expect(mocks.push).toHaveBeenCalledWith('/chats/new');
   });
 
@@ -157,7 +163,10 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     render(<AssistantHomeView />);
 
     await waitFor(() => expect(screen.queryByText('عام')).toBeNull());
-    expect(screen.getAllByRole('button', { name: /طبيب أسنان — مشورة/ })).toHaveLength(1);
+    const message = screen.getByRole('button', { name: 'راسلني' });
+    expect(message).toHaveAttribute('data-specialist-key', 'dentist');
     expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
+    fireEvent.click(message);
+    expect(mocks.push).toHaveBeenCalledWith('/chats/new?specialist=dentist');
   });
 });

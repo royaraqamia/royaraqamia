@@ -1,14 +1,9 @@
 'use client';
 
-import Link from 'next/link';
-import { MessageCircle } from 'lucide-react';
-
+import { MessageCta } from '@/frontend/ui/shared/message-cta';
 import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
 
 import { PROFILE_CHAT_COPY } from './profile-chat-copy';
-
-const CTA_CLASSES =
-  'inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-bold text-muted-foreground transition-safe duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
 
 /**
  * The «راسلني» link on a public profile: the single way into a
@@ -40,27 +35,15 @@ export function MemberChatCta({
   if (isSelf) return null;
 
   const chatHref = `/chats/new?to=${encodeURIComponent(username)}`;
-  const body = (
-    <>
-      <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
-      {PROFILE_CHAT_COPY.message}
-    </>
-  );
 
   if (!signedIn) {
     return (
       <>
-        <button type="button" onClick={() => requireSignIn(chatHref)} className={CTA_CLASSES}>
-          {body}
-        </button>
+        <MessageCta label={PROFILE_CHAT_COPY.message} onClick={() => requireSignIn(chatHref)} />
         {dialog}
       </>
     );
   }
 
-  return (
-    <Link href={chatHref} className={CTA_CLASSES}>
-      {body}
-    </Link>
-  );
+  return <MessageCta label={PROFILE_CHAT_COPY.message} href={chatHref} />;
 }
