@@ -26,7 +26,7 @@ import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
  * has not begun — and a retry carrying the same client id finds its own row.
  */
 export interface ChatTurnStartDeps {
-  chats: Pick<ChatService, 'getThread' | 'sendMessage' | 'listMessages' | 'createAssistantThread'>;
+  chats: Pick<ChatService, 'getThread' | 'sendMessage' | 'listMessages'>;
   agent: Pick<
     ChatAgentRepository,
     | 'allowance'
@@ -58,30 +58,25 @@ export class ChatTurnStartService {
 
   async start(
     userId: string,
-    conversationId: string | null,
-    input: ChatAgentTurnInput,
-    draft?: { specialistKey: string | null }
+    conversationId: string,
+    input: ChatAgentTurnInput
   ): Promise<ChatTurnStartResult> {
     const body = normalizeChatBody(input.body ?? '');
     if (!body && (input.attachments?.length ?? 0) === 0) {
       throw new ChatAgentError(400, 'اكتب سؤالك');
     }
 
-    let threadId = conversationId;
-    if (threadId) {
-      const thread = await this.deps.chats.getThread(userId, threadId);
-      if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
-      if (thread.kind !== 'agent') {
-        throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');
-      }
-    } else if (!draft) {
-      throw new ChatAgentError(404, 'المحادثة غير موجودة');
+    const threadId = conversationId;
+    const thread = await this.deps.chats.getThread(userId, threadId);
+    if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
+    if (thread.kind !== 'agent') {
+      throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');
     }
 
     // A retried POST is a reconnect, not a second send. The client id names the
     // question it already wrote, so the same turn id comes back and the thread
     // still holds one bubble.
-    if (input.clientId && threadId) {
+    if (input.clientId) {
       const existing = await this.deps.agent.findTurnByClientId(input.clientId, threadId);
       if (existing) {
         const page = await this.deps.chats.listMessages(userId, threadId, null);
@@ -97,8 +92,8 @@ export class ChatTurnStartService {
     }
 
     // Refuse before writing: a second send must not leave a question bubble the
-    // thread cannot answer. A draft has no thread to check yet.
-    if (threadId && (await this.deps.agent.openTurnForThread(threadId))) {
+    // thread cannot answer.
+    if (await this.deps.agent.openTurnForThread(threadId)) {
       throw new ChatAgentError(409, FAILURE_SENTENCES.turnRunning);
     }
 
@@ -149,15 +144,6 @@ export class ChatTurnStartService {
     }
 
     try {
-      // The conversation is created here, after every refusal, in the same
-      // request as its first message. An abandoned draft therefore writes no
-      // row at all, and a refused first send leaves no empty thread behind.
-      if (draft) {
-        const started = await this.deps.chats.createAssistantThread(userId, draft.specialistKey);
-        threadId = started.conversationId;
-      }
-      if (!threadId) throw new ChatAgentError(500, 'تعذّر بدء المحادثة.');
-
       // The question is written before the turn is opened, so a thread reopened
       // a millisecond later already shows what the member asked.
       const message = await this.deps.chats.sendMessage(userId, threadId, {

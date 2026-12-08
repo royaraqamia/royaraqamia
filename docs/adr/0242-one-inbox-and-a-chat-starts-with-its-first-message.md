@@ -80,3 +80,6 @@ a file, not because a member should not open with a picture or a recording.
   thread under its key; the general draft asks
   `POST /api/chats/assistant/new` for a new one, because the panel's
   `POST /api/chats/assistant` is the idempotent single-thread door.
+- **One door.** The one-request `POST /api/chats/assistant/draft` is removed
+  once the split flow is live: mint, upload and start is the only way to begin
+  an assistant chat, so there is no second creation path to keep in step.
