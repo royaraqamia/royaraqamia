@@ -13,10 +13,10 @@ import { SNAPSHOT_SCREENFUL } from '@/frontend/shared/local-store/snapshot';
  * The digest is published, identical for every reader and kept for
  * {@link NEWS_RETENTION_DAYS} days — so the copy a reader looked at on the train
  * is exactly what they want in the tunnel, marked stale and read-only. What is
- * *not* recorded is the part of the board that belongs to a reader: which digest
- * is theirs (`personal`) and what their source selection did to the shared one
- * (`preferences`). Both are reader-scoped, and the route refuses a snapshot for
- * them by answering `no-store` (`app/api/news/board/route.ts`); this shape makes
+ * *not* recorded is the part of the board that belongs to a reader: the merged
+ * list's personal rows (`readerScoped`) and what their source selection did to
+ * the shared one (`preferences`). A merged answer carries its public half in
+ * `sharedDay`, and the caller records that instead (ADR-0253); this shape makes
  * the rule structural rather than a promise, so a field the surface does not
  * publish cannot reach storage.
  *

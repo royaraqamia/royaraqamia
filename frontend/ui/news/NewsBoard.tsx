@@ -26,7 +26,6 @@ import {
   trimNewsSnapshot,
   type NewsDigestSnapshot,
 } from '@/frontend/ui/news/news-snapshot';
-import { newsHref, newsViewFrom, type NewsView } from '@/frontend/ui/news/news-url';
 import { newsScreenScope } from '@/frontend/ui/news/news-screen-scope';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
@@ -87,20 +86,26 @@ export function NewsBoard() {
 
     requestWithMeta<{ board: NewsBoardData }>(apiUrl, { signal: controller.signal })
       .then(({ data, keepable }) => {
-        const next = toNewsDigestSnapshot(data.board, new Date().toISOString());
-        // A personalised answer is `no-store`: it is not a public row, so it is
-        // not recorded (the redaction rule, enforced at the response). A 200
-        // with no digest and no search is not recordable either: it would erase
-        // the last good offline copy on the next visit (#620).
-        const hasRows = data.board.day !== null || data.board.search !== null;
+        const capturedAt = new Date().toISOString();
+        const board = data.board;
+        const next = toNewsDigestSnapshot(board, capturedAt);
+        // A merged answer is `no-store` (ADR-0253), but the public half it
+        // carries is recordable: it is the shared digest, and it is what offline
+        // is allowed to paint. A 200 with no digest and no search is not
+        // recordable either: it would erase the last good offline copy on the
+        // next visit (#620).
+        const publicNext = board.sharedDay
+          ? toNewsDigestSnapshot({ ...board, day: board.sharedDay }, capturedAt)
+          : null;
+        const hasRows = board.day !== null || board.search !== null;
+        const recordable = publicNext ?? (keepable && !board.readerScoped && hasRows ? next : null);
         dispatch({
           type: 'readSucceeded',
           answer: {
             url: apiUrl,
             board: next,
-            personal: data.board.personal,
-            cards: data.board.cards ?? null,
-            recordable: keepable && hasRows ? next : null,
+            cards: board.cards ?? null,
+            recordable,
           },
         });
       })
@@ -151,7 +156,6 @@ export function NewsBoard() {
   // cold mount and an unreachable server have to paint.
   const view = live?.board ?? snapshot;
   const stale = live === null && snapshot !== null;
-  const personal = live?.personal ?? null;
   const cards = live?.cards ?? null;
   const query = useMemo(
     () => ({
@@ -161,11 +165,10 @@ export function NewsBoard() {
     }),
     [searchParams]
   );
-  const digestView = useMemo(() => newsViewFrom(searchParams.get('view')), [searchParams]);
 
-  // The one thing this path cannot name is which digest is drawn: `?view=mine`
-  // and the public board are one route (ADR-0181, #1420).
-  useScreenScope(newsScreenScope(digestView));
+  // One list, so the route names the whole screen; the query chips are the
+  // route provider's own state (ADR-0181, ADR-0253).
+  useScreenScope(newsScreenScope());
 
   if (!view) {
     return (
@@ -204,55 +207,16 @@ export function NewsBoard() {
         </div>
       ) : null}
 
-      <NewsSearch query={query.q} category={query.category} view={digestView} disabled={readOnly} />
+      <NewsSearch query={query.q} category={query.category} disabled={readOnly} />
 
       <NewsFilters
         date={query.date}
         category={query.category}
         query={query.q}
-        view={digestView}
         dates={view.dates}
         isSearching={view.search !== null}
         disabled={readOnly}
       />
-
-      {personal && view.search === null && (personal.active || personal.available) ? (
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[11px] text-muted-foreground">
-          {personal.active ? (
-            <>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 font-bold text-primary">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-                {NEWS_DIGEST_COPY.personalActive}
-              </span>
-              <Link
-                href={otherViewHref(query, 'public')}
-                className="font-bold text-primary underline-offset-4 hover:underline"
-              >
-                {NEWS_DIGEST_COPY.showPublic}
-              </Link>
-            </>
-          ) : (
-            <Link
-              href={otherViewHref(query, 'mine')}
-              className="font-bold text-primary underline-offset-4 hover:underline"
-            >
-              {NEWS_DIGEST_COPY.personalAvailable}
-            </Link>
-          )}
-        </div>
-      ) : null}
-
-      {view.search === null && personal?.ownSources && personal.ownSources.contributed === 0 ? (
-        <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-          <span>{NEWS_DIGEST_COPY.ownSourcesEmpty}</span>
-          <Link
-            href="/account/news"
-            className="font-bold text-primary underline-offset-4 hover:underline"
-          >
-            {NEWS_DIGEST_COPY.manageSources}
-          </Link>
-        </p>
-      ) : null}
 
       <div className="mt-8">
         {view.search ? (
@@ -361,14 +325,6 @@ export function NewsBoard() {
       {signInPrompt}
     </div>
   );
-}
-
-/** The same page, asked for the other digest. */
-function otherViewHref(
-  query: { q: string; date: string | null; category: NewsCategory | null },
-  view: NewsView
-): string {
-  return newsHref('/news', { ...query, view });
 }
 
 /**

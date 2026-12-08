@@ -16,22 +16,21 @@ import {
   newsQuerySchema,
   type NewsBoard,
   type NewsDay,
-  type NewsOwnSources,
-  type NewsPersonalView,
   type NewsQuery,
   type NewsSearchHit,
   type NewsSearchSuggestion,
   type NewsSearchSuggestions,
   type NewsSourcePreferences,
+  type NewsStory,
 } from '@/shared/contracts/news';
 
 /**
  * Reads everything `/news` renders for one request.
  *
- * The page is dynamic (its `searchParams` carry the reader's query, day, filter
- * and which digest they asked for), so this is a plain read per request rather
- * than an `unstable_cache` one: caching would fight the Realtime refresh the
- * page relies on to show a digest the moment the workflow publishes it.
+ * The page is dynamic (its `searchParams` carry the reader's query and day), so
+ * this is a plain read per request rather than an `unstable_cache` one: caching
+ * would fight the Realtime refresh the page relies on to show a digest the
+ * moment the workflow publishes it.
  *
  * A failure is thrown as {@link NewsBoardReadError} rather than answered as an
  * empty board, because the client records only what it actually read: an empty
@@ -41,13 +40,6 @@ import {
  */
 
 export type NewsSearchParams = Record<string, string | string[] | undefined>;
-
-/** `mine` is the reader's own digest when they have one; `public` is always the shared one. */
-export type NewsView = 'mine' | 'public';
-
-export function parseNewsView(params: NewsSearchParams): NewsView {
-  return firstValue(params.view) === 'public' ? 'public' : 'mine';
-}
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) return value[0];
@@ -86,8 +78,6 @@ interface Reader {
   userId: string;
   client: SupabaseClient<Database>;
   preferences: NewsSourcePreferences;
-  /** The feeds only this reader holds (`news_user_sources`), for the own-source notice. */
-  ownSourceIds: string[];
 }
 
 /** The reader a request already resolved, so the page does not resolve twice. */
@@ -120,45 +110,11 @@ async function readReader(viewer?: NewsViewer | null): Promise<Reader | null> {
       userId: resolved.userId,
       client: resolved.client,
       preferences,
-      ownSourceIds: await readOwnSourceIds(resolved),
     };
   } catch (error) {
     logger.warn("Failed to read the reader's news preferences", { error: String(error) });
     return null;
   }
-}
-
-/**
- * The reader's own feeds, read for the notice the page shows when none of them
- * reached the digest.
- *
- * A failure is "none": the notice is an explanation, never a reason to lose the
- * page, and the same read already answers on the account page.
- */
-async function readOwnSourceIds(reader: NewsViewer): Promise<string[]> {
-  try {
-    return await createNewsPersonalDigestServiceFor(reader.client).ownSourceIds(reader.userId);
-  } catch (error) {
-    logger.warn("Failed to read the reader's own news sources", { error: String(error) });
-    return [];
-  }
-}
-
-/**
- * How many of the reader's own feeds put a story in the digest on screen.
- *
- * A private source's id is a uuid and a catalogue source's is a slug, so the
- * digest's own `sourceId` is enough to answer it. `day` is null when nothing is
- * on screen, which is also zero contributions.
- */
-function summariseOwnSources(ownSourceIds: string[], day: NewsDay | null): NewsOwnSources | null {
-  if (ownSourceIds.length === 0) return null;
-
-  const shown = new Set((day?.stories ?? []).map((story) => story.sourceId));
-  return {
-    total: ownSourceIds.length,
-    contributed: ownSourceIds.filter((id) => shown.has(id)).length,
-  };
 }
 
 async function loadSharedBoard(
@@ -179,9 +135,38 @@ async function readBoard<T>(scope: 'shared' | 'personal', read: () => Promise<T>
   }
 }
 
+/**
+ * The page's one list: the reader's own stories first, then the shared digest's
+ * remainder (ADR-0253).
+ *
+ * Both digests are rewrites of the same candidate list, so the same article
+ * carries the same `sourceUrl`; the fragment never names a different article
+ * and is ignored. The personal copy wins the duplicate, because it is the one
+ * the reader asked the nightly run for.
+ */
+function mergeDays(shared: NewsDay | null, personal: NewsDay | null): NewsDay | null {
+  if (!personal) return shared;
+  if (!shared) return personal;
+
+  const seen = new Set(personal.stories.map(storyKey));
+  const stories = [
+    ...personal.stories,
+    ...shared.stories.filter((story) => !seen.has(storyKey(story))),
+  ].map((story, position) => ({ ...story, position }));
+
+  return {
+    digest: { ...shared.digest, storyCount: stories.length },
+    stories,
+  };
+}
+
+/** The article's identity across the two digests: its source URL, without the fragment. */
+function storyKey(story: NewsStory): string {
+  return story.sourceUrl.trim().replace(/#.*$/, '');
+}
+
 export async function loadNewsBoard(
   params: NewsSearchParams = {},
-  view: NewsView = 'mine',
   viewer?: NewsViewer | null
 ): Promise<NewsBoard> {
   const query = parseNewsQuery(params);
@@ -191,7 +176,7 @@ export async function loadNewsBoard(
   );
 
   if (!reader) {
-    return { ...shared, personal: null };
+    return { ...shared, sharedDay: null, readerScoped: false };
   }
 
   const personalService = createNewsPersonalDigestServiceFor(reader.client);
@@ -211,25 +196,16 @@ export async function loadNewsBoard(
     (query.date !== undefined ||
       shared.day === null ||
       personalDay.digest.date === shared.day.digest.date);
-  const active = personalMatchesDay && view !== 'public';
-  // What the page is actually showing: the reader's digest when it is active,
-  // the shared one otherwise. The own-source notice describes the digest a reader
-  // can see, not the one that exists behind a "show mine" link.
-  const shownDay = active ? personalDay : shared.day;
-
-  const personal: NewsPersonalView = {
-    available: personalMatchesDay,
-    active,
-    ownSources: summariseOwnSources(reader.ownSourceIds, shownDay),
-  };
+  const mergedPersonal = personalMatchesDay ? personalDay : null;
 
   return {
     ...shared,
-    day: active ? personalDay : shared.day,
-    // The personal digest was built from the reader's own sources, so the
-    // read-time filter (and its fallback notice) has nothing left to do.
-    preferences: active ? null : shared.preferences,
-    personal,
+    day: mergeDays(shared.day, mergedPersonal),
+    hasAnyDigest: shared.hasAnyDigest || personalDay !== null,
+    // The personal rows are reader-scoped; a preference-narrowed shared board
+    // is too. The public half is only recordable when neither narrowed it.
+    readerScoped: mergedPersonal !== null || shared.preferences !== null,
+    sharedDay: mergedPersonal !== null && shared.preferences === null ? shared.day : null,
   };
 }
 

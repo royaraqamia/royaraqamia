@@ -95,7 +95,8 @@ class NewsDigestScreenVisualTest {
             search = null,
             hasAnyDigest = true,
             preferences = null,
-            personal = null,
+            sharedDay = null,
+            readerScoped = false,
             cards = null,
         )
 

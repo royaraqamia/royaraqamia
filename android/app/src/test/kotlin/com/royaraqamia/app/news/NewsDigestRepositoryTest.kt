@@ -66,7 +66,8 @@ class NewsDigestRepositoryTest {
             "search": null,
             "hasAnyDigest": true,
             "preferences": null,
-            "personal": null,
+            "sharedDay": null,
+            "readerScoped": false,
             "cards": null
           }
         }
@@ -117,7 +118,7 @@ class NewsDigestRepositoryTest {
     }
 
     @Test
-    fun `a signed-in reader sends the session's bearer so the personal digest can answer`() {
+    fun `a signed-in reader sends the session's bearer so the merged list can answer`() {
         val transport = RecordingTransport { HttpResponse(200, body) }
 
         runBlocking { repository(transport, store(), signedIn = true).board() }
@@ -126,19 +127,17 @@ class NewsDigestRepositoryTest {
     }
 
     @Test
-    fun `a date and the public view are the page's own query, in their own snapshot file`() {
+    fun `a date is the page's own query, in its own snapshot file`() {
         val transport = RecordingTransport { HttpResponse(200, body) }
         val snapshot = store()
 
-        runBlocking {
-            repository(transport, snapshot).board(date = "2026-11-08", view = NewsDigestRepository.VIEW_PUBLIC)
-        }
+        runBlocking { repository(transport, snapshot).board(date = "2026-11-08") }
 
         assertEquals(
-            "https://app.test/api/news/board?date=2026-11-08&view=public",
+            "https://app.test/api/news/board?date=2026-11-08",
             transport.requests.single().url,
         )
-        assertNotNull(snapshot.read("news-2026-11-08-public"))
+        assertNotNull(snapshot.read("news-2026-11-08"))
         assertNull("one day's file is not the latest day's", snapshot.read("news"))
     }
 
@@ -186,21 +185,27 @@ class NewsDigestRepositoryTest {
     }
 
     @Test
-    fun `the reader's own active digest is not written to a public snapshot`() {
-        val personal =
+    fun `a merged answer keeps only its public half`() {
+        val merged =
             """
             {
               "board": {
                 "day": {
                   "digest": {
-                    "id": "mine-1", "date": "2026-11-08", "title": "t", "lede": "l",
-                    "storyCount": 1, "model": "m", "publishedAt": "2026-11-08T06:00:00.000Z"
+                    "id": "merged-1", "date": "2026-11-08", "title": "t", "lede": "l",
+                    "storyCount": 2, "model": "m", "publishedAt": "2026-11-08T06:00:00.000Z"
                   },
                   "stories": [
                     {
-                      "id": "story-1", "position": 1, "category": "tech", "region": "arab",
-                      "headline": "h", "summary": "s", "whyItMatters": null,
-                      "sourceId": "mine", "sourceName": "n", "sourceUrl": "https://example.com",
+                      "id": "personal-1", "position": 1, "category": "tech", "region": "arab",
+                      "headline": "خاص", "summary": "s", "whyItMatters": null,
+                      "sourceId": "mine", "sourceName": "n", "sourceUrl": "https://example.com/mine",
+                      "sourcePublishedAt": null
+                    },
+                    {
+                      "id": "public-1", "position": 2, "category": "tech", "region": "arab",
+                      "headline": "عام", "summary": "s", "whyItMatters": null,
+                      "sourceId": "shared", "sourceName": "n", "sourceUrl": "https://example.com/shared",
                       "sourcePublishedAt": null
                     }
                   ]
@@ -209,22 +214,41 @@ class NewsDigestRepositoryTest {
                 "search": null,
                 "hasAnyDigest": true,
                 "preferences": null,
-                "personal": { "available": true, "active": true, "ownSources": null },
+                "sharedDay": {
+                  "digest": {
+                    "id": "shared-1", "date": "2026-11-08", "title": "t", "lede": "l",
+                    "storyCount": 1, "model": "m", "publishedAt": "2026-11-08T06:00:00.000Z"
+                  },
+                  "stories": [
+                    {
+                      "id": "public-1", "position": 1, "category": "tech", "region": "arab",
+                      "headline": "عام", "summary": "s", "whyItMatters": null,
+                      "sourceId": "shared", "sourceName": "n", "sourceUrl": "https://example.com/shared",
+                      "sourcePublishedAt": null
+                    }
+                  ]
+                },
+                "readerScoped": true,
                 "cards": null
               }
             }
             """.trimIndent()
         val snapshot = store()
-        val transport = RecordingTransport { HttpResponse(200, personal) }
 
-        val result = runBlocking { repository(transport, snapshot).board() }
+        val result = runBlocking {
+            repository(RecordingTransport { HttpResponse(200, merged) }, snapshot).board()
+        }
 
         assertTrue(result is NewsDigestResult.Live)
-        assertNull("the reader's digest is not public rows", snapshot.read("news"))
+        val kept = snapshot.read("news")!!
+        assertTrue("the public half is kept", kept.contains("\"public-1\""))
+        assertFalse("the reader's half is not kept", kept.contains("\"personal-1\""))
+        assertFalse("the merged day is not kept", kept.contains("\"merged-1\""))
+        assertFalse("the reader's board flag is reset", kept.contains("\"readerScoped\": true"))
     }
 
     @Test
-    fun `the reader's own flags are stripped before the shared digest is kept`() {
+    fun `a reader-scoped answer without a public half is not kept`() {
         val readerScoped =
             """
             {
@@ -247,7 +271,8 @@ class NewsDigestRepositoryTest {
                 "search": null,
                 "hasAnyDigest": true,
                 "preferences": { "selectedSources": 2, "filtered": true, "fellBack": false },
-                "personal": { "available": true, "active": false, "ownSources": { "total": 2, "contributed": 0 } },
+                "sharedDay": null,
+                "readerScoped": true,
                 "cards": { "cap": 5, "total": 1, "shown": 1, "visitor": false }
               }
             }
@@ -257,29 +282,25 @@ class NewsDigestRepositoryTest {
 
         runBlocking { repository(transport, snapshot).board() }
 
-        val kept = snapshot.read("news")!!
-        assertTrue("the shared rows are kept", kept.contains("\"story-1\""))
-        assertFalse("no source selection is stored", kept.contains("\"selectedSources\""))
-        assertFalse("no personal flag is stored", kept.contains("\"available\""))
-        assertFalse("no card allowance is stored", kept.contains("\"cap\""))
+        assertNull("nothing about the reader is public rows", snapshot.read("news"))
     }
 
     @Test
-    fun `a stripped snapshot decodes on the next offline read`() {
-        val readerScoped =
+    fun `a public-half snapshot decodes on the next offline read`() {
+        val merged =
             """
             {
               "board": {
                 "day": {
                   "digest": {
-                    "id": "digest-1", "date": "2026-11-08", "title": "t", "lede": "l",
+                    "id": "merged-1", "date": "2026-11-08", "title": "t", "lede": "l",
                     "storyCount": 1, "model": "m", "publishedAt": "2026-11-08T06:00:00.000Z"
                   },
                   "stories": [
                     {
-                      "id": "story-1", "position": 1, "category": "tech", "region": "arab",
-                      "headline": "h", "summary": "s", "whyItMatters": null,
-                      "sourceId": "src", "sourceName": "n", "sourceUrl": "https://example.com",
+                      "id": "personal-1", "position": 1, "category": "tech", "region": "arab",
+                      "headline": "خاص", "summary": "s", "whyItMatters": null,
+                      "sourceId": "mine", "sourceName": "n", "sourceUrl": "https://example.com/mine",
                       "sourcePublishedAt": null
                     }
                   ]
@@ -287,19 +308,33 @@ class NewsDigestRepositoryTest {
                 "dates": ["2026-11-08"],
                 "search": null,
                 "hasAnyDigest": true,
-                "preferences": { "selectedSources": 2, "filtered": true, "fellBack": false },
-                "personal": { "available": true, "active": false, "ownSources": null },
+                "preferences": null,
+                "sharedDay": {
+                  "digest": {
+                    "id": "shared-1", "date": "2026-11-08", "title": "t", "lede": "l",
+                    "storyCount": 1, "model": "m", "publishedAt": "2026-11-08T06:00:00.000Z"
+                  },
+                  "stories": [
+                    {
+                      "id": "public-1", "position": 1, "category": "tech", "region": "arab",
+                      "headline": "عام", "summary": "s", "whyItMatters": null,
+                      "sourceId": "shared", "sourceName": "n", "sourceUrl": "https://example.com/shared",
+                      "sourcePublishedAt": null
+                    }
+                  ]
+                },
+                "readerScoped": true,
                 "cards": { "cap": 5, "total": 1, "shown": 1, "visitor": false }
               }
             }
             """.trimIndent()
         val snapshot = store()
-        runBlocking { repository(RecordingTransport { HttpResponse(200, readerScoped) }, snapshot).board() }
+        runBlocking { repository(RecordingTransport { HttpResponse(200, merged) }, snapshot).board() }
 
         val offline = RecordingTransport { throw IOException("offline") }
         val result = runBlocking { repository(offline, snapshot).board() }
 
         assertTrue("the kept body is readable after the reader's half is removed", result is NewsDigestResult.Snapshot)
-        assertEquals("story-1", (result as NewsDigestResult.Snapshot).board.day?.stories?.single()?.id)
+        assertEquals("public-1", (result as NewsDigestResult.Snapshot).board.day?.stories?.single()?.id)
     }
 }

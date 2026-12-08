@@ -69,8 +69,8 @@ const APPS: readonly AppFixture[] = [
     route: '/news',
     screenId: 'news',
     title: 'أخبار اليوم',
-    scopes: [newsScreenScope('public')],
-    expect: { tab: 'public', focus: null, fields: {}, overlays: [] },
+    scopes: [newsScreenScope()],
+    expect: { tab: null, focus: null, fields: {}, overlays: [] },
   },
   {
     app: 'rates',

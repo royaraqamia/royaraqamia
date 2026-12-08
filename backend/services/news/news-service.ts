@@ -130,7 +130,8 @@ export function createNewsService(repository: NewsRepository): NewsService {
           search: await search(query, term),
           hasAnyDigest: dates.length > 0,
           preferences: null,
-          personal: null,
+          sharedDay: null,
+          readerScoped: false,
           cards: null,
         };
       }
@@ -142,7 +143,8 @@ export function createNewsService(repository: NewsRepository): NewsService {
         search: null,
         hasAnyDigest: dates.length > 0,
         preferences: selected.preferences,
-        personal: null,
+        sharedDay: null,
+        readerScoped: false,
         cards: null,
       };
     },

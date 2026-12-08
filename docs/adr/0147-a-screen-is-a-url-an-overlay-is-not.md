@@ -61,3 +61,8 @@ Four exceptions are deliberate, and each has a reason the rule cannot overrule:
 
 - [ADR-0146](0146-the-homepage-is-the-app-door.md) — the door these views open
   inside.
+
+## Amendment (2026-12-08)
+
+ADR-0253 removed `view` from the news row: the screen's URL is `?q=&category=&date=`. An old
+`?view=public` link still resolves, because the parameter is ignored rather than refused.

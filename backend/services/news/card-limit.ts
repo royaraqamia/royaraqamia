@@ -38,22 +38,31 @@ export async function resolveNewsCardCap(userId: string | null): Promise<number>
  */
 export function applyNewsCardLimit(board: NewsBoard, cap: number, visitor: boolean): NewsBoard {
   const day = board.day;
+  const search = board.search;
+  // The public half is carried for the snapshot, not drawn, so it is trimmed
+  // quietly: the merged list is the page and it is what the `cards` notice
+  // describes (ADR-0253).
+  const sharedDay =
+    board.sharedDay && board.sharedDay.stories.length > cap
+      ? { ...board.sharedDay, stories: board.sharedDay.stories.slice(0, cap) }
+      : board.sharedDay;
+  const limited = sharedDay === board.sharedDay ? board : { ...board, sharedDay };
+
   if (day && day.stories.length > cap) {
     return {
-      ...board,
+      ...limited,
       day: { ...day, stories: day.stories.slice(0, cap) },
       cards: { cap, total: day.stories.length, shown: cap, visitor },
     };
   }
 
-  const search = board.search;
   if (search && search.hits.length > cap) {
     return {
-      ...board,
+      ...limited,
       search: { ...search, hits: search.hits.slice(0, cap) },
       cards: { cap, total: search.hits.length, shown: cap, visitor },
     };
   }
 
-  return board.cards === null ? board : { ...board, cards: null };
+  return limited.cards === null ? limited : { ...limited, cards: null };
 }

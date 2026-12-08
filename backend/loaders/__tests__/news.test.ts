@@ -4,7 +4,6 @@ const mockResolveOptional = vi.fn();
 const mockPreferencesGet = vi.fn();
 const mockGetBoard = vi.fn();
 const mockPersonalGet = vi.fn();
-const mockOwnSourceIds = vi.fn();
 const mockSearchSuggestions = vi.fn();
 
 vi.mock('@/backend/config/identity', () => ({
@@ -25,7 +24,6 @@ vi.mock('@/backend/config/news', () => ({
   }),
   createNewsPersonalDigestServiceFor: () => ({
     get: (...args: unknown[]) => mockPersonalGet(...args),
-    ownSourceIds: (...args: unknown[]) => mockOwnSourceIds(...args),
   }),
 }));
 
@@ -36,6 +34,7 @@ import type {
   NewsPreferencesEffect,
   NewsSearchHit,
   NewsSourcePreferences,
+  NewsStory,
 } from '@/shared/contracts/news';
 
 const READER_PREFERENCES: NewsSourcePreferences = {
@@ -70,7 +69,8 @@ function board(overrides: Partial<NewsBoard> = {}): NewsBoard {
     search: null,
     hasAnyDigest: true,
     preferences: null,
-    personal: null,
+    sharedDay: null,
+    readerScoped: false,
     cards: null,
     ...overrides,
   };
@@ -88,208 +88,172 @@ beforeEach(() => {
   mockResolveOptional.mockResolvedValue(session());
   mockPreferencesGet.mockResolvedValue(READER_PREFERENCES);
   mockPersonalGet.mockResolvedValue(null);
-  mockOwnSourceIds.mockResolvedValue([]);
   mockSearchSuggestions.mockResolvedValue([]);
 });
 
+/** A story with only the fields the merge reads. */
+function story(id: string, sourceUrl: string): NewsStory {
+  return {
+    id,
+    position: 1,
+    category: 'other',
+    region: 'world',
+    headline: `خبر ${id}`,
+    summary: 'ملخص الخبر.',
+    whyItMatters: null,
+    sourceId: 'example',
+    sourceName: 'مصدر',
+    sourceUrl,
+    sourcePublishedAt: null,
+  };
+}
+
 /**
- * The default `mine` view must not present yesterday's Personal Digest as
- * today's briefing. `getLatest` has no date floor, so the loader is where the
- * personal day is compared with the shared day the board is actually showing
- * (#600).
+ * One list, not two views (ADR-0253): the personal digest's stories lead, the
+ * shared digest's remainder follows, and the same article appears once.
  */
-describe('loadNewsBoard personal digest selection', () => {
+describe('loadNewsBoard merged list', () => {
   it('serves the shared day when the personal digest is from an earlier day', async () => {
-    const shared = board({
-      day: day('2026-10-26', 'shared-26'),
-      preferences: PREFERENCES_EFFECT,
-    });
+    const shared = board({ day: day('2026-10-26', 'shared-26') });
     mockGetBoard.mockResolvedValue(shared);
     mockPersonalGet.mockResolvedValue(day('2026-10-25', 'personal-25'));
 
-    const result = await loadNewsBoard({}, 'mine');
+    const result = await loadNewsBoard({});
 
     expect(result.day).toEqual(shared.day);
-    expect(result.preferences).toEqual(PREFERENCES_EFFECT);
-    expect(result.personal).toEqual({
-      available: false,
-      active: false,
-      ownSources: null,
-    });
+    expect(result.sharedDay).toBeNull();
+    expect(result.readerScoped).toBe(false);
   });
 
-  it('serves the personal digest when it is for the shared day', async () => {
-    const personal = day('2026-10-26', 'personal-26');
-    mockGetBoard.mockResolvedValue(board({ day: day('2026-10-26', 'shared-26') }));
-    mockPersonalGet.mockResolvedValue(personal);
-
-    const result = await loadNewsBoard({}, 'mine');
-
-    expect(result.day).toEqual(personal);
-    expect(result.preferences).toBeNull();
-    expect(result.personal).toEqual({
-      available: true,
-      active: true,
-      ownSources: null,
+  it('puts the personal stories first and appends the shared remainder', async () => {
+    const personalStories = [
+      story('personal-a', 'https://example.com/a'),
+      story('personal-b', 'https://example.com/b'),
+    ];
+    const sharedStories = [
+      story('shared-b', 'https://example.com/b'),
+      story('shared-c', 'https://example.com/c'),
+    ];
+    mockGetBoard.mockResolvedValue(
+      board({ day: { ...day('2026-10-26', 'shared-26'), stories: sharedStories } })
+    );
+    mockPersonalGet.mockResolvedValue({
+      ...day('2026-10-26', 'personal-26'),
+      stories: personalStories,
     });
+
+    const result = await loadNewsBoard({});
+
+    expect(result.day?.stories.map((entry) => entry.id)).toEqual([
+      'personal-a',
+      'personal-b',
+      'shared-c',
+    ]);
+    expect(result.day?.stories.map((entry) => entry.position)).toEqual([0, 1, 2]);
+    expect(result.day?.digest.storyCount).toBe(3);
+    expect(result.day?.digest.id).toBe('shared-26');
+    expect(result.sharedDay?.stories.map((entry) => entry.id)).toEqual(['shared-b', 'shared-c']);
+    expect(result.readerScoped).toBe(true);
+  });
+
+  it('treats the same URL with a different fragment as one story', async () => {
+    mockGetBoard.mockResolvedValue(
+      board({
+        day: {
+          ...day('2026-10-26', 'shared-26'),
+          stories: [story('shared-a', 'https://example.com/a')],
+        },
+      })
+    );
+    mockPersonalGet.mockResolvedValue({
+      ...day('2026-10-26', 'personal-26'),
+      stories: [story('personal-a', 'https://example.com/a#section')],
+    });
+
+    const result = await loadNewsBoard({});
+
+    expect(result.day?.stories.map((entry) => entry.id)).toEqual(['personal-a']);
   });
 
   it('keeps the personal digest for an explicit day', async () => {
-    const personal = day('2026-10-20', 'personal-20');
     mockGetBoard.mockResolvedValue(board({ day: day('2026-10-20', 'shared-20') }));
-    mockPersonalGet.mockResolvedValue(personal);
+    mockPersonalGet.mockResolvedValue({
+      ...day('2026-10-20', 'personal-20'),
+      stories: [story('personal-20', 'https://example.com/twenty')],
+    });
 
-    const result = await loadNewsBoard({ date: '2026-10-20' }, 'mine');
+    const result = await loadNewsBoard({ date: '2026-10-20' });
 
     expect(mockPersonalGet).toHaveBeenCalledWith('user-1', { date: '2026-10-20' });
-    expect(result.day).toEqual(personal);
-    expect(result.personal).toEqual({
-      available: true,
-      active: true,
-      ownSources: null,
-    });
+    expect(result.day?.stories[0]?.id).toBe('personal-20');
   });
 
   it('falls back to the shared digest for an explicit day without a personal one', async () => {
-    const shared = board({
-      day: day('2026-10-20', 'shared-20'),
-      preferences: PREFERENCES_EFFECT,
-    });
+    const shared = board({ day: day('2026-10-20', 'shared-20') });
     mockGetBoard.mockResolvedValue(shared);
     mockPersonalGet.mockResolvedValue(null);
 
-    const result = await loadNewsBoard({ date: '2026-10-20' }, 'mine');
+    const result = await loadNewsBoard({ date: '2026-10-20' });
 
     expect(result.day).toEqual(shared.day);
-    expect(result.preferences).toEqual(PREFERENCES_EFFECT);
-    expect(result.personal).toEqual({
-      available: false,
-      active: false,
-      ownSources: null,
-    });
+    expect(result.readerScoped).toBe(false);
   });
 
   it('may show the latest personal digest when there is no shared digest', async () => {
-    const personal = day('2026-10-25', 'personal-25');
     mockGetBoard.mockResolvedValue(board({ day: null }));
-    mockPersonalGet.mockResolvedValue(personal);
+    mockPersonalGet.mockResolvedValue(day('2026-10-25', 'personal-25'));
 
-    const result = await loadNewsBoard({}, 'mine');
+    const result = await loadNewsBoard({});
 
-    expect(result.day).toEqual(personal);
-    expect(result.personal).toEqual({
-      available: true,
-      active: true,
-      ownSources: null,
-    });
+    expect(result.day?.digest.id).toBe('personal-25');
+    expect(result.hasAnyDigest).toBe(true);
+    expect(result.sharedDay).toBeNull();
+    expect(result.readerScoped).toBe(true);
   });
 
-  it('reports a matching personal digest as available but not active in the public view', async () => {
-    const shared = board({ day: day('2026-10-26', 'shared-26') });
-    mockGetBoard.mockResolvedValue(shared);
-    mockPersonalGet.mockResolvedValue(day('2026-10-26', 'personal-26'));
-
-    const result = await loadNewsBoard({}, 'public');
-
-    expect(result.day).toEqual(shared.day);
-    expect(result.personal).toEqual({
-      available: true,
-      active: false,
-      ownSources: null,
+  it('ignores the retired `?view=public` parameter', async () => {
+    mockGetBoard.mockResolvedValue(board({ day: day('2026-10-26', 'shared-26') }));
+    mockPersonalGet.mockResolvedValue({
+      ...day('2026-10-26', 'personal-26'),
+      stories: [story('personal-26', 'https://example.com/twenty-six')],
     });
+
+    const result = await loadNewsBoard({ view: 'public' });
+
+    expect(result.day?.stories[0]?.id).toBe('personal-26');
   });
-});
 
-/**
- * A reader's own feeds are the one part of the digest the page has to explain:
- * "nothing from them today" and "your digest is switched off" look identical to
- * a reader who was promised their sources feed it (ADR-0106's 2026-11-04
- * amendment).
- */
-describe('loadNewsBoard own sources', () => {
-  const OWN_A = '11111111-1111-4111-8111-111111111111';
-  const OWN_B = '22222222-2222-4222-8222-222222222222';
-  const OWN = [OWN_A, OWN_B];
-
-  function withStories(entry: NewsDay, storySourceIds: string[]): NewsDay {
-    return {
-      ...entry,
-      stories: storySourceIds.map((sourceId, index) => ({
-        id: `story-${index + 1}`,
-        position: index + 1,
-        category: 'other',
-        region: 'world',
-        headline: `خبر ${index + 1}`,
-        summary: 'ملخص الخبر.',
-        whyItMatters: null,
-        sourceId,
-        sourceName: 'مصدر',
-        sourceUrl: 'https://example.com/1',
-        sourcePublishedAt: null,
-      })),
+  it('does not merge a search, and does not read the personal digest', async () => {
+    const search = {
+      query: 'خبر',
+      category: null,
+      hits: [{ ...story('hit', 'https://example.com/hit'), digestDate: '2026-10-26' }],
+      truncated: false,
     };
-  }
+    mockGetBoard.mockResolvedValue(board({ day: null, search }));
 
-  it('reports how many own sources reached the digest on screen', async () => {
-    mockGetBoard.mockResolvedValue(board({ day: day('2026-10-26', 'shared-26') }));
-    mockPersonalGet.mockResolvedValue(
-      withStories(day('2026-10-26', 'personal-26'), [OWN_A, 'aljazeera-ar'])
+    const result = await loadNewsBoard({ q: 'خبر' });
+
+    expect(mockPersonalGet).not.toHaveBeenCalled();
+    expect(result.day).toBeNull();
+    expect(result.search).toEqual(search);
+  });
+
+  it('withholds the public half when the reader narrowed the shared digest', async () => {
+    mockGetBoard.mockResolvedValue(
+      board({ day: day('2026-10-26', 'shared-26'), preferences: PREFERENCES_EFFECT })
     );
-    mockOwnSourceIds.mockResolvedValue(OWN);
-
-    const result = await loadNewsBoard({}, 'mine');
-
-    expect(result.personal?.ownSources).toEqual({ total: 2, contributed: 1 });
-  });
-
-  it('reports zero contributions when the digest has none of them', async () => {
-    mockGetBoard.mockResolvedValue(board({ day: day('2026-10-26', 'shared-26') }));
-    mockPersonalGet.mockResolvedValue(
-      withStories(day('2026-10-26', 'personal-26'), ['aljazeera-ar'])
-    );
-    mockOwnSourceIds.mockResolvedValue(OWN);
-
-    const result = await loadNewsBoard({}, 'mine');
-
-    expect(result.personal?.ownSources).toEqual({ total: 2, contributed: 0 });
-  });
-
-  it('counts what the shared digest shows when the reader asked for it', async () => {
-    const shared = board({
-      day: withStories(day('2026-10-26', 'shared-26'), [OWN_B, 'bbc-arabic']),
+    mockPersonalGet.mockResolvedValue({
+      ...day('2026-10-26', 'personal-26'),
+      stories: [story('personal-26', 'https://example.com/twenty-six')],
     });
-    mockGetBoard.mockResolvedValue(shared);
-    mockPersonalGet.mockResolvedValue(withStories(day('2026-10-26', 'personal-26'), [OWN_A]));
-    mockOwnSourceIds.mockResolvedValue(OWN);
 
-    const result = await loadNewsBoard({}, 'public');
+    const result = await loadNewsBoard({});
 
-    expect(result.personal?.ownSources).toEqual({ total: 2, contributed: 1 });
-  });
-
-  it('still reports them when there is no personal digest for the day', async () => {
-    mockPreferencesGet.mockResolvedValue({ sourceIds: [] });
-    mockGetBoard.mockResolvedValue(board({ day: day('2026-10-26', 'shared-26') }));
-    mockPersonalGet.mockResolvedValue(null);
-    mockOwnSourceIds.mockResolvedValue(OWN);
-
-    const result = await loadNewsBoard({}, 'mine');
-
-    expect(result.personal).toEqual({
-      available: false,
-      active: false,
-      ownSources: { total: 2, contributed: 0 },
-    });
-  });
-
-  it('keeps the page when the reader’s own list cannot be read', async () => {
-    mockGetBoard.mockResolvedValue(board({ day: day('2026-10-26', 'shared-26') }));
-    mockOwnSourceIds.mockRejectedValue(new Error('database down'));
-
-    const result = await loadNewsBoard({}, 'mine');
-
-    expect(result.day?.digest.id).toBe('shared-26');
-    expect(result.personal?.ownSources).toBeNull();
+    expect(result.day?.stories[0]?.id).toBe('personal-26');
+    expect(result.preferences).toEqual(PREFERENCES_EFFECT);
+    expect(result.sharedDay).toBeNull();
+    expect(result.readerScoped).toBe(true);
   });
 });
 
@@ -301,7 +265,7 @@ describe('loadNewsBoard failures', () => {
   it('throws a typed failure when the shared board cannot be read', async () => {
     mockGetBoard.mockRejectedValue(new Error('database down'));
 
-    const result = loadNewsBoard({}, 'mine');
+    const result = loadNewsBoard({});
 
     await expect(result).rejects.toBeInstanceOf(NewsBoardReadError);
     await expect(result).rejects.toMatchObject({ statusCode: 503, scope: 'shared' });
@@ -311,7 +275,7 @@ describe('loadNewsBoard failures', () => {
     mockGetBoard.mockResolvedValue(board({ day: day('2026-10-26', 'shared-26') }));
     mockPersonalGet.mockRejectedValue(new Error('database down'));
 
-    const result = loadNewsBoard({}, 'mine');
+    const result = loadNewsBoard({});
 
     await expect(result).rejects.toBeInstanceOf(NewsBoardReadError);
     await expect(result).rejects.toMatchObject({ statusCode: 503, scope: 'personal' });
@@ -322,7 +286,11 @@ describe('loadNewsBoard failures', () => {
     mockGetBoard.mockResolvedValue(shared);
     mockPreferencesGet.mockRejectedValue(new Error('database down'));
 
-    await expect(loadNewsBoard({}, 'mine')).resolves.toEqual({ ...shared, personal: null });
+    await expect(loadNewsBoard({})).resolves.toEqual({
+      ...shared,
+      sharedDay: null,
+      readerScoped: false,
+    });
   });
 });
 

@@ -35,14 +35,12 @@ vi.mock('@/backend/loaders/news', () => {
 
   return {
     NewsBoardReadError,
-    loadNewsBoard: (params: unknown, view: string, viewer?: unknown) =>
-      mockLoadNewsBoard(params, view, viewer),
+    loadNewsBoard: (params: unknown, viewer?: unknown) => mockLoadNewsBoard(params, viewer),
     parseNewsQuery: (params: Record<string, string | undefined>) => ({
       q: params.q,
       category: params.category,
       date: params.date,
     }),
-    parseNewsView: (params: { view?: string }) => (params.view === 'public' ? 'public' : 'mine'),
   };
 });
 
@@ -99,7 +97,8 @@ const SHARED_BOARD: NewsBoard = {
   search: null,
   hasAnyDigest: true,
   preferences: null,
-  personal: null,
+  sharedDay: null,
+  readerScoped: false,
   cards: null,
 };
 
@@ -144,16 +143,16 @@ describe('GET /api/news/board', () => {
     expect(res.status).toBe(200);
     expect(res.headers['Cache-Control']).toBe('public, max-age=0, must-revalidate');
     expect(mockLoadNewsBoard).toHaveBeenCalledWith(
-      { q: undefined, category: 'tech', date: '2026-10-25', view: 'mine' },
-      'mine',
+      { q: undefined, category: 'tech', date: '2026-10-25' },
       null
     );
   });
 
-  it('refuses a snapshot for the reader’s own digest', async () => {
+  it('refuses a snapshot for a merged list', async () => {
     mockLoadNewsBoard.mockResolvedValue({
       ...SHARED_BOARD,
-      personal: { enabled: true, available: true, active: true },
+      readerScoped: true,
+      sharedDay: SHARED_BOARD.day,
     });
 
     const res = (await boardGET(request())) as unknown as RouteResponse;
@@ -161,22 +160,10 @@ describe('GET /api/news/board', () => {
     expect(res.headers['Cache-Control']).toBe('no-store');
   });
 
-  it('refuses a snapshot for an available digest the shared view is not showing', async () => {
-    mockLoadNewsBoard.mockResolvedValue({
-      ...SHARED_BOARD,
-      personal: { enabled: true, available: true, active: false },
-      preferences: null,
-    });
-
-    const res = (await boardGET(request({ view: 'public' }))) as unknown as RouteResponse;
-
-    expect(res.headers['Cache-Control']).toBe('no-store');
-  });
-
   it('serves an anonymous board publicly', async () => {
     mockLoadNewsBoard.mockResolvedValue({
       ...SHARED_BOARD,
-      personal: null,
+      readerScoped: false,
       preferences: null,
     });
 
@@ -189,7 +176,7 @@ describe('GET /api/news/board', () => {
     mockLoadNewsBoard.mockResolvedValue({
       ...SHARED_BOARD,
       preferences: { selectedSources: 1, filtered: true, fellBack: false },
-      personal: { enabled: false, available: false, active: false },
+      readerScoped: true,
     });
 
     const res = (await boardGET(request())) as unknown as RouteResponse;
@@ -197,12 +184,11 @@ describe('GET /api/news/board', () => {
     expect(res.headers['Cache-Control']).toBe('no-store');
   });
 
-  it('passes the shared view through to the loader', async () => {
+  it('ignores the retired view parameter', async () => {
     await boardGET(request({ view: 'public', q: 'اتفاق' }));
 
     expect(mockLoadNewsBoard).toHaveBeenCalledWith(
-      { q: 'اتفاق', category: undefined, date: undefined, view: 'public' },
-      'public',
+      { q: 'اتفاق', category: undefined, date: undefined },
       null
     );
   });

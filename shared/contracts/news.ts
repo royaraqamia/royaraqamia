@@ -142,28 +142,6 @@ export const NEWS_PERSONAL_DIGEST_MAX_STORIES = 12;
 /** What one generated personal digest costs (`news.digest.generate`). */
 export const NEWS_PERSONAL_DIGEST_COST = 5;
 
-/** How the page is presenting the reader's own digest, when they have one. */
-export interface NewsPersonalView {
-  /** A personal digest exists for the day being viewed. */
-  available: boolean;
-  /** The page is showing it rather than the shared digest. */
-  active: boolean;
-  /**
-   * The feeds only this reader holds (`news_user_sources`), and how many of them
-   * a story reached the digest on screen (ADR-0106). Null when they hold none.
-   *
-   * It is the page's only way to say "your own sources produced nothing" instead
-   * of leaving a reader to assume a source is broken when the day simply had no
-   * story from it.
-   */
-  ownSources: NewsOwnSources | null;
-}
-
-export interface NewsOwnSources {
-  total: number;
-  contributed: number;
-}
-
 /**
  * The states a reader's source proposal can be in.
  *
@@ -448,6 +426,11 @@ export interface NewsSearch {
  * (the latest when no `date` was asked for, or the latest day a filter leaves
  * non-empty), `dates` is the archive strip, and `search` replaces both when the
  * reader typed a query.
+ *
+ * A signed-in reader's `day` is the merged list: their own digest's stories
+ * first, then the shared digest's remainder, deduplicated by source URL
+ * (ADR-0253). The personal digest's own metadata is not drawn, so the merged
+ * day keeps the shared digest's identity.
  */
 export interface NewsBoard {
   day: NewsDay | null;
@@ -462,8 +445,18 @@ export interface NewsBoard {
    * the page says why instead of showing a nearly empty morning.
    */
   preferences: NewsPreferencesEffect | null;
-  /** The reader's own digest for this day, when it exists; null otherwise. */
-  personal: NewsPersonalView | null;
+  /**
+   * The shared digest a merged `day` was built from, present only when nothing
+   * narrowed it (ADR-0253). It is the public half the snapshot may keep; the
+   * merged list itself is reader-scoped and never cached.
+   */
+  sharedDay: NewsDay | null;
+  /**
+   * True when this answer contains personal rows or was narrowed by the
+   * reader's selection. Such an answer is `no-store`, and a client must not
+   * persist more than `sharedDay`.
+   */
+  readerScoped: boolean;
   /**
    * Set when the plan caps how many cards the page may show. The page always
    * renders; only the number of story cards is limited (ADR-0093).
@@ -529,14 +522,14 @@ const newsDigestSchema = z.object({
   publishedAt: z.string(),
 });
 
+const newsDaySchema = z.object({
+  digest: newsDigestSchema,
+  stories: z.array(newsStorySchema),
+});
+
 export const newsBoardResponseSchema = z.object({
   board: z.object({
-    day: z
-      .object({
-        digest: newsDigestSchema,
-        stories: z.array(newsStorySchema),
-      })
-      .nullable(),
+    day: newsDaySchema.nullable(),
     dates: z.array(z.string()),
     search: z
       .object({
@@ -554,18 +547,8 @@ export const newsBoardResponseSchema = z.object({
         fellBack: z.boolean(),
       })
       .nullable(),
-    personal: z
-      .object({
-        available: z.boolean(),
-        active: z.boolean(),
-        ownSources: z
-          .object({
-            total: z.number().int(),
-            contributed: z.number().int(),
-          })
-          .nullable(),
-      })
-      .nullable(),
+    sharedDay: newsDaySchema.nullable(),
+    readerScoped: z.boolean(),
     cards: z
       .object({
         cap: z.number().int(),

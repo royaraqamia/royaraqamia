@@ -10,7 +10,7 @@
     "object": "NewsDigestCopy"
   },
   "notes": {
-    "source": "The digest's words, in both clients (#926): the page title, the failure sentence, the saved-copy banner, the personal-digest switch, the empty day, and the card allowance. The site renders them in `NewsBoard.tsx`, the island the app's screen is paired with; the search box keeps its own words because this slice ports the digest and its date filter, not the combobox.",
+    "source": "The digest's words, in both clients (#926): the page title, the failure sentence, the saved-copy banner, the empty day, and the card allowance. The site renders them in `NewsBoard.tsx`, the island the app's screen is paired with; the search box keeps its own words because this slice ports the digest and its date filter, not the combobox. The personal/public switch and the own-sources notice are gone with the unified list (ADR-0253).",
     "placeholders": "`emptyRetention` carries `{days}` and the card sentences carry `{shown}` and `{total}`; each client substitutes the same values rather than writing a second sentence.",
     "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `NewsBoard.tsx` does not render."
   },
@@ -18,11 +18,6 @@
     "pageError": "تعذّر تحميل ملخّص الأخبار. جرّب المحاولة مرة أخرى.",
     "staleMessage": "هذه نسخة محفوظة من المُلخَّص. لا يمكن تحديثه أو تغيير المرشّحات بلا اتصال.",
     "staleCaptured": "هذه نسخة محفوظة من المُلخَّص كما ظهر في {time}. لا يمكن تحديثه أو تغيير المرشّحات بلا اتصال.",
-    "personalActive": "مُلخَّصك الخاص",
-    "showPublic": "عرض المُلخَّص العام",
-    "personalAvailable": "لديك مُلخَّص خاص لهذا اليوم — اعرضه",
-    "ownSourcesEmpty": "لم يُنشَر شيء من مصادرك الخاصّة اليوم.",
-    "manageSources": "إدارة المصادر",
     "emptyTitle": "لا يوجد مُلخَّص لهذا اليوم",
     "emptyRetention": "قد يكون هذا اليوم خارج مدة الاحتفاظ ({days} أيام) أو لم يُنشَر فيه مُلخَّص بعد.",
     "emptyFirst": "لم يُنشَر أي مُلخَّص بعد. يُنشَر المُلخَّص كل صباح بعد السَّاعة السَّادسة بتوقيت دمشق.",

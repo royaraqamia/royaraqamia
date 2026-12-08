@@ -11,7 +11,6 @@ import type { ReadFailure } from '@/frontend/ui/shared/read-failure';
 const ANSWER = {
   url: '/api/news/board',
   board: {},
-  personal: null,
   cards: null,
 } as unknown as ReadAnswer;
 const FAILURE = { kind: 'network', message: 'تعذّر' } as unknown as ReadFailure;
