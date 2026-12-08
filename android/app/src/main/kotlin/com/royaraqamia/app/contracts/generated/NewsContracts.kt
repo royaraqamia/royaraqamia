@@ -188,7 +188,8 @@ data class NewsBoardResponseBoard(
     val search: NewsBoardResponseBoardSearch?,
     val hasAnyDigest: Boolean,
     val preferences: NewsBoardResponseBoardPreferences?,
-    val personal: NewsBoardResponseBoardPersonal?,
+    val sharedDay: NewsBoardResponseBoardSharedDay?,
+    val readerScoped: Boolean,
     val cards: NewsBoardResponseBoardCards?,
 )
 
@@ -300,17 +301,53 @@ data class NewsBoardResponseBoardPreferences(
 )
 
 @Serializable
-data class NewsBoardResponseBoardPersonal(
-    val available: Boolean,
-    val active: Boolean,
-    val ownSources: NewsBoardResponseBoardPersonalOwnSources?,
+data class NewsBoardResponseBoardSharedDay(
+    val digest: NewsBoardResponseBoardSharedDayDigest,
+    val stories: List<NewsBoardResponseBoardSharedDayStoriesItem>,
 )
 
 @Serializable
-data class NewsBoardResponseBoardPersonalOwnSources(
-    val total: Long,
-    val contributed: Long,
+data class NewsBoardResponseBoardSharedDayDigest(
+    val id: String,
+    val date: String,
+    val title: String,
+    val lede: String,
+    val storyCount: Long,
+    val model: String,
+    val publishedAt: String,
 )
+
+@Serializable
+data class NewsBoardResponseBoardSharedDayStoriesItem(
+    val id: String,
+    val position: Long,
+    val category: NewsBoardResponseBoardSharedDayStoriesItemCategory,
+    val region: NewsBoardResponseBoardSharedDayStoriesItemRegion,
+    val headline: String,
+    val summary: String,
+    val whyItMatters: String?,
+    val sourceId: String,
+    val sourceName: String,
+    val sourceUrl: String,
+    val sourcePublishedAt: String?,
+)
+
+@Serializable
+enum class NewsBoardResponseBoardSharedDayStoriesItemCategory {
+    @SerialName("tech") TECH,
+    @SerialName("politics") POLITICS,
+    @SerialName("religion") RELIGION,
+    @SerialName("economy") ECONOMY,
+    @SerialName("world") WORLD,
+    @SerialName("other") OTHER,
+}
+
+@Serializable
+enum class NewsBoardResponseBoardSharedDayStoriesItemRegion {
+    @SerialName("arab") ARAB,
+    @SerialName("islamic") ISLAMIC,
+    @SerialName("world") WORLD,
+}
 
 @Serializable
 data class NewsBoardResponseBoardCards(

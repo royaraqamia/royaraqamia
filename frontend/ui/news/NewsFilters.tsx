@@ -6,7 +6,7 @@ import { useTransition } from 'react';
 import { cn } from '@/frontend/shared/cn';
 import { NEWS_ARCHIVE_COPY } from './news-archive-copy';
 import { formatDigestDayShort } from './news-format';
-import { newsHref, type NewsView } from './news-url';
+import { newsHref } from './news-url';
 import { type NewsCategory } from '@/shared/contracts/news';
 
 interface NewsFiltersProps {
@@ -16,8 +16,6 @@ interface NewsFiltersProps {
   category: NewsCategory | null;
   /** The committed search term, kept across a chip or day change. */
   query: string;
-  /** The digest on screen, kept across a chip or day change: filtering is not a view change. */
-  view: NewsView;
   /** Every retained day, newest first, for the archive strip. */
   dates: string[];
   /** Search results are site-wide, so the day strip is hidden while searching. */
@@ -48,7 +46,6 @@ export function NewsFilters({
   date,
   category,
   query,
-  view,
   dates,
   isSearching,
   disabled = false,
@@ -65,7 +62,6 @@ export function NewsFilters({
       q: query,
       category,
       date: query ? null : nextDate,
-      view,
     });
 
     startTransition(() => {

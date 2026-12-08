@@ -51,3 +51,9 @@ switch was never what was protecting their credits.
 ADR 0079's opt-in clause and ADR 0106's "`personal_enabled` is not implied by
 adding a source" consequence. The digest itself — the same candidate list,
 narrowed to the reader, published after the shared one — is unchanged.
+
+## Amendment (2026-12-08): the board's two faces are gone
+
+ADR-0253 merged the reader's digest and the shared one into a single list, so the board no longer has
+a "shared face" and a "personal face" to switch between. Delivery, the nightly skip and the stored
+`personal_enabled` column are unchanged.

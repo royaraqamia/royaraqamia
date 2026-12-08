@@ -4,7 +4,6 @@ import {
   loadNewsBoard,
   NewsBoardReadError,
   parseNewsQuery,
-  parseNewsView,
   type NewsViewer,
 } from '@/backend/loaders/news';
 import { checkRateLimitApi } from '@/backend/middleware/http';
@@ -24,13 +23,14 @@ import type { NewsBoard } from '@/shared/contracts/news';
  * (ADR-0071). The read moved here, and the page reads it from the client, so the
  * document is the shell and the rows arrive as a read like any other.
  *
- * Two answers, two postures:
+ * One list, two postures:
  *
  * - the shared digest, when nothing about the reader changed it — `public`, so
  *   the worker may keep it and the snapshot store may record it;
- * - a digest built from, or filtered by, the reader's own sources — `no-store`,
- *   because that answer is theirs (ADR-0079). The snapshot writer refuses it by
- *   the response's own header, which is the hard half of #555's redaction rule.
+ * - the merged list, or a digest narrowed by the reader's own sources —
+ *   `no-store`, because that answer is theirs (ADR-0079, ADR-0253). The snapshot
+ *   writer keeps only the public `sharedDay` the answer carries, which is the
+ *   hard half of #555's redaction rule.
  *
  * Opening a digest is also a counted action (ADR-0093): the day's digest is
  * counted once per reader, and a reader who has opened every digest their plan
@@ -44,7 +44,6 @@ import type { NewsBoard } from '@/shared/contracts/news';
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const view = parseNewsView({ view: params.get('view') ?? undefined });
   const query = parseNewsQuery({
     q: params.get('q') ?? undefined,
     category: params.get('category') ?? undefined,
@@ -59,11 +58,7 @@ export async function GET(request: NextRequest) {
   const viewer = await resolveViewer();
   let board: NewsBoard;
   try {
-    board = await loadNewsBoard(
-      { q: query.q, category: query.category, date: query.date, view },
-      view,
-      viewer
-    );
+    board = await loadNewsBoard({ q: query.q, category: query.category, date: query.date }, viewer);
   } catch (error) {
     if (error instanceof NewsBoardReadError) {
       return NextResponse.json<{ success: false; error: string }>(
@@ -81,7 +76,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json<{ board: NewsBoard }>(
     { board: answered },
-    { headers: personalised(answered) || answered.cards !== null ? NO_STORE : PUBLIC_CACHEABLE }
+    { headers: answered.readerScoped || answered.cards !== null ? NO_STORE : PUBLIC_CACHEABLE }
   );
 }
 
@@ -97,24 +92,4 @@ async function resolveViewer(): Promise<NewsViewer | null> {
   } catch {
     return null;
   }
-}
-
-/**
- * Whether this answer depends on who asked: a digest that exists for them
- * (`available`, even when the shared view is being shown), their own digest
- * (`active`), the shared one narrowed to the sources they kept, or the count of
- * their own feeds that reached the digest on screen (`ownSources`, ADR-0106).
- *
- * `available` matters on its own: a reader who opted in and has a digest for
- * the day still gets `personal.available` on the shared view, and keeping that
- * body would offer a signed-out reader on the same device a digest that is not
- * theirs (ADR-0079).
- */
-function personalised(board: NewsBoard): boolean {
-  return (
-    board.personal?.available === true ||
-    board.personal?.active === true ||
-    board.personal?.ownSources != null ||
-    board.preferences !== null
-  );
 }

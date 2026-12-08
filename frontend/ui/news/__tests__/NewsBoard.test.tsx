@@ -59,7 +59,8 @@ const BOARD: NewsBoardData = {
   search: null,
   hasAnyDigest: true,
   preferences: null,
-  personal: null,
+  sharedDay: null,
+  readerScoped: false,
   cards: null,
 };
 
@@ -110,9 +111,9 @@ afterEach(() => {
  * The redaction rule, at the seam where it can actually be enforced (#555).
  *
  * `no-store` is the server saying "this answer is for this request only", and a
- * snapshot is a copy of exactly that answer. The surface records only what
- * `requestWithMeta` says may be kept, so a personalised digest — or any other
- * `no-store` read — writes nothing at all.
+ * snapshot is a copy of exactly that answer. The surface records what
+ * `requestWithMeta` says may be kept, and from a merged answer it records only
+ * the public `sharedDay` (ADR-0253); any other `no-store` read writes nothing.
  */
 describe('NewsBoard snapshots', () => {
   it('records a public answer after it paints', async () => {
@@ -303,114 +304,90 @@ describe('NewsBoard snapshots', () => {
 });
 
 /**
- * The digest toggle is a target, not a guess (#639).
- *
- * `otherViewHref` used to write `view=public` whatever the page was showing,
- * so «لديك مُلخَّص خاص لهذا اليوم — اعرضه» from the shared view navigated back to
- * the shared view. The link now names the digest it leads to and carries the
- * filters across.
+ * One list, no switch (ADR-0253). A merged answer draws the reader's stories and
+ * the shared remainder together, and only the public half may be recorded.
  */
-describe('NewsBoard digest toggle', () => {
-  const query = { q: 'اتفاق', date: '2026-10-26', category: 'tech' };
+describe('NewsBoard merged list', () => {
+  const PUBLIC_DAY = BOARD.day!;
+  const PUBLIC_STORY = PUBLIC_DAY.stories[0]!;
+  const MERGED_DAY: NewsBoardData['day'] = {
+    digest: { ...PUBLIC_DAY.digest, storyCount: 2 },
+    stories: [
+      {
+        ...PUBLIC_STORY,
+        id: 'personal-1',
+        headline: 'خبر خاص',
+        sourceUrl: 'https://example.com/private',
+      },
+      PUBLIC_STORY,
+    ],
+  };
 
-  function searchWith(view: string): string {
-    return new URLSearchParams({ ...query, view }).toString();
-  }
-
-  it('links from the shared view to the personal digest, keeping the filters', async () => {
-    navigation.search = searchWith('public');
+  it('draws the personal stories and the shared remainder without a toggle', async () => {
     fetchMock.mockResolvedValue(
       response('no-store', {
         board: {
           ...BOARD,
-          personal: { enabled: true, available: true, active: false, ownSources: null },
+          day: MERGED_DAY,
+          sharedDay: PUBLIC_DAY,
+          readerScoped: true,
         },
       })
     );
 
     render(<NewsBoard />);
 
-    const link = await screen.findByRole('link', { name: /لديك مُلخَّص خاص لهذا اليوم/ });
-    const href = link.getAttribute('href') ?? '';
-    const params = new URLSearchParams(href.slice(href.indexOf('?') + 1));
-
-    expect(params.get('view')).not.toBe('public');
-    expect(params.get('q')).toBe(query.q);
-    expect(params.get('date')).toBe(query.date);
-    expect(params.get('category')).toBe(query.category);
+    await expect(screen.findByText('خبر خاص')).resolves.toBeTruthy();
+    await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
+    expect(screen.queryByText('مُلخَّصك الخاص')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'عرض المُلخَّص العام' })).toBeNull();
   });
 
-  it('links from the personal digest to the shared view, keeping the filters', async () => {
-    navigation.search = new URLSearchParams({
-      q: query.q,
-      date: query.date,
-      category: query.category,
-    }).toString();
+  it('records only the public half of a merged answer', async () => {
     fetchMock.mockResolvedValue(
       response('no-store', {
         board: {
           ...BOARD,
-          personal: { enabled: true, available: true, active: true, ownSources: null },
+          day: MERGED_DAY,
+          sharedDay: PUBLIC_DAY,
+          readerScoped: true,
         },
       })
     );
 
     render(<NewsBoard />);
 
-    const link = await screen.findByRole('link', { name: 'عرض المُلخَّص العام' });
-    const href = link.getAttribute('href') ?? '';
-    const params = new URLSearchParams(href.slice(href.indexOf('?') + 1));
-
-    expect(params.get('view')).toBe('public');
-    expect(params.get('q')).toBe(query.q);
-    expect(params.get('date')).toBe(query.date);
-    expect(params.get('category')).toBe(query.category);
+    await waitFor(() => {
+      expect(readPublicSnapshot<NewsDigestSnapshot>('/news')?.day).toEqual(PUBLIC_DAY);
+    });
+    expect(readPublicSnapshot<NewsDigestSnapshot>('/news')?.day?.stories).toHaveLength(1);
   });
-});
 
-/**
- * A reader's own feeds (ADR-0106's 2026-11-04 amendment). Silence used to read
- * like a broken source, so the page names the two states that are not one: a day
- * the reader's sources did not reach, and a digest that is switched off.
- */
-describe('NewsBoard own sources', () => {
-  function withPersonal(overrides: {
-    available?: boolean;
-    active?: boolean;
-    ownSources?: { total: number; contributed: number } | null;
-  }): NewsBoardData {
-    return {
-      ...BOARD,
-      personal: { available: true, active: true, ownSources: null, ...overrides },
-    };
-  }
+  it('records a public board only when the answer is not reader-scoped', async () => {
+    fetchMock.mockResolvedValue(
+      response('public, max-age=0, must-revalidate', {
+        board: { ...BOARD, readerScoped: false },
+      })
+    );
 
-  it('says nothing when one of them reached the digest', async () => {
+    render(<NewsBoard />);
+
+    await waitFor(() => {
+      expect(readPublicSnapshot<NewsDigestSnapshot>('/news')?.day).toEqual(PUBLIC_DAY);
+    });
+  });
+
+  it('keeps a reader-scoped answer out of the snapshot when it has no public half', async () => {
     fetchMock.mockResolvedValue(
       response('no-store', {
-        board: withPersonal({ ownSources: { total: 2, contributed: 1 } }),
+        board: { ...BOARD, readerScoped: true },
       })
     );
 
     render(<NewsBoard />);
 
     await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
-    expect(screen.queryByText(/لم يُنشَر شيء من مصادرك/)).toBeNull();
-  });
-
-  it('names the empty day when none of them did', async () => {
-    fetchMock.mockResolvedValue(
-      response('no-store', {
-        board: withPersonal({ ownSources: { total: 2, contributed: 0 } }),
-      })
-    );
-
-    render(<NewsBoard />);
-
-    expect(await screen.findByText('لم يُنشَر شيء من مصادرك الخاصّة اليوم.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'إدارة المصادر' }).getAttribute('href')).toBe(
-      '/account/news'
-    );
+    expect(readPublicSnapshot<NewsDigestSnapshot>('/news')).toBeNull();
   });
 });
 
@@ -427,10 +404,7 @@ describe('NewsBoard and the URL a read answers', () => {
   it("never paints a previous URL's digest after the filters change", async () => {
     fetchMock.mockResolvedValueOnce(
       response('public, max-age=0, must-revalidate', {
-        board: {
-          ...BOARD,
-          personal: { enabled: true, available: true, active: true, ownSources: null },
-        },
+        board: { ...BOARD, readerScoped: false },
       })
     );
 
@@ -444,7 +418,6 @@ describe('NewsBoard and the URL a read answers', () => {
     const { rerender } = render(<NewsBoard />);
 
     await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
-    await expect(screen.findByText('مُلخَّصك الخاص')).resolves.toBeTruthy();
 
     // The reader picks another day: same component, new URL, no answer yet.
     navigation.search = 'date=2026-10-27';
@@ -452,8 +425,6 @@ describe('NewsBoard and the URL a read answers', () => {
 
     // A's stories are not painted under B's filters while B loads…
     expect(screen.queryByText('خبر اليوم')).toBeNull();
-    // …and A's reader-scoped half is not carried across either.
-    expect(screen.queryByText('مُلخَّصك الخاص')).toBeNull();
 
     await act(async () => {
       failSecondRead(new TypeError('Failed to fetch'));
@@ -464,6 +435,5 @@ describe('NewsBoard and the URL a read answers', () => {
     await expect(screen.findAllByText(/تعذّر تحميل/)).resolves.not.toHaveLength(0);
     expect(screen.getAllByRole('button', { name: 'إعادة المحاولة' }).length).toBeGreaterThan(0);
     expect(screen.queryByText('خبر اليوم')).toBeNull();
-    expect(screen.queryByText('مُلخَّصك الخاص')).toBeNull();
   });
 });

@@ -19,7 +19,6 @@ function renderFilters(overrides: Partial<Parameters<typeof NewsFilters>[0]> = {
       date={null}
       category={null}
       query=""
-      view="mine"
       dates={DATES}
       isSearching={false}
       {...overrides}
@@ -66,14 +65,14 @@ describe('NewsFilters', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/news', { scroll: false }));
   });
 
-  it('keeps the shared view, the query and the category when the day changes (#639)', async () => {
-    renderFilters({ view: 'public', query: 'اتفاق', category: 'politics', date: '2026-10-26' });
+  it('keeps the query and the category when the day changes (#639)', async () => {
+    renderFilters({ query: 'اتفاق', category: 'politics', date: '2026-10-26' });
 
     fireEvent.click(screen.getByRole('button', { name: 'الأحدث' }));
 
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith(
-        '/news?q=%D8%A7%D8%AA%D9%81%D8%A7%D9%82&category=politics&view=public',
+        '/news?q=%D8%A7%D8%AA%D9%81%D8%A7%D9%82&category=politics',
         { scroll: false }
       )
     );

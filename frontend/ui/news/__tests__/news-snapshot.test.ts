@@ -41,17 +41,18 @@ const BOARD: NewsBoard = {
   search: null,
   hasAnyDigest: true,
   preferences: { selectedSources: 2, filtered: true, fellBack: false },
-  personal: { available: true, active: false, ownSources: null },
+  sharedDay: null,
+  readerScoped: false,
   cards: null,
 };
 
 /**
  * What `/news` may record (#555).
  *
- * The digest is published content; `personal` and `preferences` are the parts
- * that describe *this* reader. The snapshot shape has no field for them, which is
- * the rule made structural: the writer takes the rendered rows, and there is no
- * way to render an account id into it.
+ * The digest is published content; `sharedDay`, `readerScoped` and `preferences`
+ * are the parts that describe *this* reader. The snapshot shape has no field for
+ * them, which is the rule made structural: the writer takes the rendered rows,
+ * and there is no way to render a personal row into it (ADR-0253).
  */
 describe('toNewsDigestSnapshot', () => {
   it('keeps the digest, the archive and the chips the day contains', () => {
@@ -68,9 +69,11 @@ describe('toNewsDigestSnapshot', () => {
     const snapshot = toNewsDigestSnapshot(BOARD, CAPTURED_AT);
     const serialised = JSON.stringify(snapshot);
 
-    expect(snapshot).not.toHaveProperty('personal');
+    expect(snapshot).not.toHaveProperty('sharedDay');
+    expect(snapshot).not.toHaveProperty('readerScoped');
     expect(snapshot).not.toHaveProperty('preferences');
-    expect(serialised).not.toContain('"personal"');
+    expect(serialised).not.toContain('"sharedDay"');
+    expect(serialised).not.toContain('"readerScoped"');
     expect(serialised).not.toContain('"preferences"');
     expect(serialised).not.toContain('selectedSources');
   });

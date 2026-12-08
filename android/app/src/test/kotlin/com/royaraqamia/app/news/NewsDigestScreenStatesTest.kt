@@ -8,7 +8,6 @@ import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoardDayDigest
 import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoardDayStoriesItem
 import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoardDayStoriesItemCategory
 import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoardDayStoriesItemRegion
-import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoardPersonal
 import com.royaraqamia.app.shared.NeedsConnectionCopy
 import com.royaraqamia.app.shared.ReadFailureCopy
 import com.royaraqamia.app.theme.RoyaraqamiaTheme
@@ -23,9 +22,8 @@ import org.robolectric.annotation.GraphicsMode
  * The digest's faces (#926): a live board, a last-seen board that says so, and
  * the two failures ADR-0031 keeps apart.
  *
- * The personal badge is held here too, because it is the one control that tells
- * a reader the digest they are looking at is their own rather than the shared
- * one.
+ * A merged board is held here too, because one list must draw the personal
+ * stories and the shared remainder side by side (ADR-0253).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -72,7 +70,8 @@ class NewsDigestScreenStatesTest {
             search = null,
             hasAnyDigest = true,
             preferences = null,
-            personal = null,
+            sharedDay = null,
+            readerScoped = false,
             cards = null,
         )
 
@@ -101,27 +100,28 @@ class NewsDigestScreenStatesTest {
     }
 
     @Test
-    fun `the reader's own digest is named as theirs`() {
+    fun `a merged board draws both halves in one list`() {
+        val merged =
+            board.copy(
+                day =
+                    board.day!!.copy(
+                        stories =
+                            listOf(
+                                board.day!!.stories.single().copy(id = "personal-1", headline = "خبر خاص"),
+                                board.day!!.stories.single().copy(id = "public-1", headline = "خبر عام"),
+                            )
+                    ),
+                sharedDay = null,
+                readerScoped = true,
+            )
         compose.setContent {
             RoyaraqamiaTheme {
-                NewsDigestScreen(
-                    state =
-                        NewsDigestUiState.Live(
-                            board.copy(
-                                personal =
-                                    NewsBoardResponseBoardPersonal(
-                                        available = true,
-                                        active = true,
-                                        ownSources = null,
-                                    )
-                            )
-                        )
-                )
+                NewsDigestScreen(state = NewsDigestUiState.Live(merged))
             }
         }
 
-        compose.onNodeWithText(NewsDigestCopy.PERSONAL_ACTIVE).assertExists()
-        compose.onNodeWithText(NewsDigestCopy.SHOW_PUBLIC).assertExists()
+        compose.onNodeWithText("خبر خاص").assertExists()
+        compose.onNodeWithText("خبر عام").assertExists()
     }
 
     @Test

@@ -1,6 +1,6 @@
 import type { ReadFailure } from '@/frontend/ui/shared/read-failure';
 import type { NewsDigestSnapshot } from '@/frontend/ui/news/news-snapshot';
-import type { NewsCardsLimit, NewsPersonalView } from '@/shared/contracts/news';
+import type { NewsCardsLimit } from '@/shared/contracts/news';
 
 /**
  * One read's answer, and the URL it answered.
@@ -13,7 +13,6 @@ import type { NewsCardsLimit, NewsPersonalView } from '@/shared/contracts/news';
 export interface ReadAnswer {
   url: string;
   board: NewsDigestSnapshot;
-  personal: NewsPersonalView | null;
   cards: NewsCardsLimit | null;
   /** What the store may keep of this answer; `null` for a `no-store` one. */
   recordable: NewsDigestSnapshot | null;

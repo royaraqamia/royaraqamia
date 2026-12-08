@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +36,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoard
 import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoardCards
-import com.royaraqamia.app.contracts.generated.NewsBoardResponseBoardPersonal
 import com.royaraqamia.app.shared.NeedsConnection
 import com.royaraqamia.app.shared.NeedsConnectionState
 import com.royaraqamia.app.shared.ReadFailureNotice
@@ -56,7 +54,6 @@ object NewsDigestMetrics {
     const val EMPTY = "news-empty"
     const val CARDS = "news-cards"
     const val STALE = "news-stale"
-    const val PERSONAL = "news-personal"
     const val UNAVAILABLE = "news-unavailable"
 
     /** The page's own box for the title, recorded at 393 CSS px (#1345). */
@@ -88,18 +85,14 @@ object NewsDigestMetrics {
 /**
  * The site's `/news` as a screen (#926).
  *
- * The page's digest and its one visible filter: the title, the day strip, the
- * story cards and the plan's card allowance, plus the two faces the page has for
- * a reader's own sources. Search is the page's own combobox and is not part of
- * this slice; the digest never needs a query to answer.
- *
- * The personal digest is the same read with `view=mine` (the route's default)
- * and the shared one with `view=public`. A signed-in reader whose own digest
- * exists sees the badge and the switch, exactly as the page draws them; a reader
- * who has one is never shown the shared digest without being told.
+ * The page's one list and its one visible filter: the title, the day strip, the
+ * story cards and the plan's card allowance. A signed-in reader's board is the
+ * merged list — their own stories first, the shared digest's remainder after —
+ * exactly as the page draws it (ADR-0253). Search is the page's own combobox
+ * and is not part of this slice; the digest never needs a query to answer.
  *
  * Offline is the shared public-surface rule (`docs/specs/offline-first.md`): the
- * last board this device saw for the same day and view is painted under the
+ * last public board this device saw for the same day is painted under the
  * needs-connection line, filters disabled, and the retry is the only control.
  * With nothing kept, the same named state is the whole screen — or the
  * read-failure state when the server refused rather than being unreachable
@@ -116,35 +109,24 @@ fun NewsDigestScreen(
     onOpenUrl: (String) -> Unit = {},
     onSignIn: () -> Unit = {},
     onSeePlans: () -> Unit = {},
-    onManageSources: () -> Unit = {},
 ) {
     var state by remember { mutableStateOf<NewsDigestUiState?>(null) }
     var attempts by remember { mutableIntStateOf(0) }
     var date by remember { mutableStateOf<String?>(null) }
-    var view by remember { mutableStateOf(NewsDigestRepository.VIEW_MINE) }
 
-    LaunchedEffect(repository, attempts, date, view) {
+    LaunchedEffect(repository, attempts, date) {
         state = null
-        state = NewsDigestUiState.of(repository.board(date, view))
+        state = NewsDigestUiState.of(repository.board(date))
     }
 
     NewsDigestContent(
         state = state,
         date = date,
         onSelectDate = { date = it },
-        onToggleView = {
-            view =
-                if (view == NewsDigestRepository.VIEW_PUBLIC) {
-                    NewsDigestRepository.VIEW_MINE
-                } else {
-                    NewsDigestRepository.VIEW_PUBLIC
-                }
-        },
         onRetry = { attempts += 1 },
         onOpenUrl = onOpenUrl,
         onSignIn = onSignIn,
         onSeePlans = onSeePlans,
-        onManageSources = onManageSources,
         modifier = modifier,
     )
 }
@@ -155,24 +137,20 @@ internal fun NewsDigestScreen(
     state: NewsDigestUiState?,
     date: String? = null,
     onSelectDate: (String?) -> Unit = {},
-    onToggleView: () -> Unit = {},
     onRetry: () -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onSignIn: () -> Unit = {},
     onSeePlans: () -> Unit = {},
-    onManageSources: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     NewsDigestContent(
         state = state,
         date = date,
         onSelectDate = onSelectDate,
-        onToggleView = onToggleView,
         onRetry = onRetry,
         onOpenUrl = onOpenUrl,
         onSignIn = onSignIn,
         onSeePlans = onSeePlans,
-        onManageSources = onManageSources,
         modifier = modifier,
     )
 }
@@ -182,12 +160,10 @@ private fun NewsDigestContent(
     state: NewsDigestUiState?,
     date: String?,
     onSelectDate: (String?) -> Unit,
-    onToggleView: () -> Unit,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onSignIn: () -> Unit,
     onSeePlans: () -> Unit,
-    onManageSources: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val type = LocalRoyTypeScale.current
@@ -235,12 +211,10 @@ private fun NewsDigestContent(
                     stale = true,
                     date = date,
                     onSelectDate = onSelectDate,
-                    onToggleView = onToggleView,
                     onRetry = onRetry,
                     onOpenUrl = onOpenUrl,
                     onSignIn = onSignIn,
                     onSeePlans = onSeePlans,
-                    onManageSources = onManageSources,
                 )
             is NewsDigestUiState.Live ->
                 Body(
@@ -248,30 +222,26 @@ private fun NewsDigestContent(
                     stale = false,
                     date = date,
                     onSelectDate = onSelectDate,
-                    onToggleView = onToggleView,
                     onRetry = onRetry,
                     onOpenUrl = onOpenUrl,
                     onSignIn = onSignIn,
                     onSeePlans = onSeePlans,
-                    onManageSources = onManageSources,
                 )
         }
     }
 }
 
-/** The saved-copy banner, the personal switch, the day strip, the stories, the allowance. */
+/** The saved-copy banner, the day strip, the stories, the allowance. */
 @Composable
 private fun Body(
     board: NewsBoardResponseBoard,
     stale: Boolean,
     date: String?,
     onSelectDate: (String?) -> Unit,
-    onToggleView: () -> Unit,
     onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onSignIn: () -> Unit,
     onSeePlans: () -> Unit,
-    onManageSources: () -> Unit,
 ) {
     if (stale) {
         Box(modifier = Modifier.testTag(NewsDigestMetrics.STALE)) {
@@ -282,13 +252,6 @@ private fun Body(
             )
         }
     }
-
-    PersonalBanner(
-        personal = board.personal,
-        stale = stale,
-        onToggleView = onToggleView,
-        onManageSources = onManageSources,
-    )
 
     if (board.search == null && board.dates.isNotEmpty()) {
         NewsArchiveRow(
@@ -339,62 +302,6 @@ private fun StoryColumn(
     ) {
         for (story in stories) {
             NewsStoryCard(story = story, onOpenUrl = onOpenUrl)
-        }
-    }
-}
-
-/** The page's badge and the link to the other digest, when the reader has one. */
-@Composable
-private fun PersonalBanner(
-    personal: NewsBoardResponseBoardPersonal?,
-    stale: Boolean,
-    onToggleView: () -> Unit,
-    onManageSources: () -> Unit,
-) {
-    val type = LocalRoyTypeScale.current
-
-    if (personal != null && (personal.active || personal.available)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().testTag(NewsDigestMetrics.PERSONAL),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (personal.active) {
-                Text(
-                    text = NewsDigestCopy.PERSONAL_ACTIVE,
-                    style = type.xs.copy(fontWeight = FontWeight.Bold),
-                    color = RoyColors.primary,
-                )
-            }
-            Link(
-                text =
-                    if (personal.active) {
-                        NewsDigestCopy.SHOW_PUBLIC
-                    } else {
-                        NewsDigestCopy.PERSONAL_AVAILABLE
-                    },
-                enabled = !stale,
-                onClick = onToggleView,
-            )
-        }
-    }
-
-    if (personal?.ownSources != null && personal.ownSources.contributed == 0L) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = NewsDigestCopy.OWN_SOURCES_EMPTY,
-                style = type.xs,
-                color = RoyColors.mutedForeground,
-            )
-            Link(
-                text = NewsDigestCopy.MANAGE_SOURCES,
-                enabled = true,
-                onClick = onManageSources,
-            )
         }
     }
 }

@@ -59,3 +59,9 @@ and it is a sentence the picker can say.
 ## Amendment (2026-11-05): the opt-in is automatic
 
 ADR-0131 makes the digest automatic for every account that has something of its own to narrow or to add, so 'a reader who opts in' above is now 'a reader the nightly run does not skip'. The cost still follows intent, because a reader with no selection and no private source is skipped by construction; what went away is the switch that let a reader ask for delivery and then see nothing arrive.
+
+## Amendment (2026-12-08): one list, no switch
+
+ADR-0253 removes the link and the second face. `/news` draws the personal digest's stories followed
+by the shared digest's remainder in one list, with no `?view` and no personal badge. Everything above
+about the narrowed candidate list, the nightly write and the size rules still holds.

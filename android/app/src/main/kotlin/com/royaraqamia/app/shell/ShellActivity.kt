@@ -587,17 +587,14 @@ class ShellActivity : ComponentActivity() {
                                     onOpenExternal = ::openExternal,
                                     onCopy = ::copyToClipboard,
                                 )
-                            // The public digest and the reader's own (#926): the
-                            // page's day strip, cards and personal switch. Ported and
-                            // off until the visual gate passes (ADR-0117), so the
-                            // document still opens on top of it.
+                            // The one news list (#926, ADR-0253): the page's
+                            // day strip and cards, merged for a signed-in reader.
                             "/news" ->
                                 NewsDigestScreen(
                                     repository = graph.newsDigest,
                                     onOpenUrl = ::openExternal,
                                     onSignIn = ::showSignIn,
                                     onSeePlans = { openRoute("/pricing") },
-                                    onManageSources = { openRoute("/account/news") },
                                 )
                             // The notification centre (#1391): the page's Alerts
                             // feed, its marks and its destinations. A write is a
@@ -1080,7 +1077,6 @@ class ShellActivity : ComponentActivity() {
                     onOpenUrl = ::openExternal,
                     onSignIn = ::showSignIn,
                     onSeePlans = { openRoute("/pricing") },
-                    onManageSources = { openRoute("/account/news") },
                 )
             "/rates" -> RatesScreen(repository = graph.rates)
             "/scan" ->
