@@ -12,9 +12,9 @@ package com.royaraqamia.app.account
  * A `{name}` is a placeholder the card substitutes, not a format string.
  */
 object AccountMemoryCopy {
-    const val PAGE_TITLE = "ذاكرة نور"
+    const val PAGE_TITLE = "الذَّاكرة"
     const val LOADING_LABEL = "جاري التحميل..."
-    const val SIGNED_OUT_TITLE = "سجّل الدُّخول لترى ذاكرة {name}"
+    const val SIGNED_OUT_TITLE = "سجّل الدُّخول لترى الذَّاكرة"
     const val SIGN_IN = "تسجيل الدُّخول"
     const val LOAD_FAILED = "تعذّر تحميل المحفوظات."
     const val SAVE_FAILED = "تعذّر الحفظ."

@@ -151,3 +151,11 @@ its own if a surface ever needs it; the two clients' single switch simply names 
 **What would reopen it.** A product surface that wants to close one scope alone (say, conversations
 but not account facts) and can explain, in the member's words, why the two differ. Until then the
 three headings are the only place a scope is named.
+
+## Amendment (2026-12-08) — the page is «الذَّاكرة»
+
+The page and the hub's row are titled «الذَّاكرة», and the signed-out sentence
+reads «سجّل الدُّخول لترى الذَّاكرة». The title no longer mirrors the assistant's
+name, and the hub's row loses its subtitle; the page keeps the one switch, the
+three scope headings and the per-fact edit and forget. The copy stays one source
+shared by web and Android, so both clients read the same title (ADR-0098).

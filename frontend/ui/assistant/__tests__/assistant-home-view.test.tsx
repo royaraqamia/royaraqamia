@@ -48,6 +48,8 @@ vi.mock('next/dynamic', async () => {
   };
 });
 
+import { siteTitle } from '@/frontend/shared/metadata';
+
 import { AssistantHomeView } from '../assistant-home-view';
 
 const IDENTITY = {
@@ -95,6 +97,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  document.title = '';
   mocks.searchParams = new URLSearchParams();
   mocks.getAssistantIdentity.mockResolvedValue({ success: true, identity: IDENTITY });
   mocks.getTeamSpecialists.mockResolvedValue({
@@ -104,14 +107,15 @@ beforeEach(() => {
 });
 
 describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
-  it('draws the centred title, the general card and the roster', async () => {
+  it('draws the general card and the roster without a page title', async () => {
     render(<AssistantHomeView />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'الفريق' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'نور' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     const name = screen.getByRole('heading', { level: 2, name: 'نور' });
     const badge = screen.getByText('عام');
     expect(name.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const memory = screen.getByRole('link', { name: /ما يتذكّره/ });
+    const memory = screen.getByRole('link', { name: /الذَّاكرة/ });
     const specialist = screen.getByRole('button', { name: /طبيب أسنان — مشورة/ });
     expect(
       memory.compareDocumentPosition(specialist) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -122,6 +126,7 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     expect(screen.queryByText('اختر مختصاً، أو تابع محادثة قائمة.')).toBeNull();
     expect(screen.queryByText('كل الأدوات، وكل ما يخصّك.')).toBeNull();
     expect(screen.queryByText('مهام البرمجة')).toBeNull();
+    await waitFor(() => expect(document.title).toBe(siteTitle('نور')));
   });
 
   it('opens the name/voice/tone/note dialog from the pen and the face dialog from the avatar', async () => {
@@ -166,6 +171,7 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     const message = screen.getByRole('button', { name: 'راسلني' });
     expect(message).toHaveAttribute('data-specialist-key', 'dentist');
     expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe(siteTitle('طبيب أسنان')));
     fireEvent.click(message);
     expect(mocks.push).toHaveBeenCalledWith('/chats/new?specialist=dentist');
   });

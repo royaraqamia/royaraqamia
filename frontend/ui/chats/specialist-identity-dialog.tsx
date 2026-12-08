@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dia
 import { Input } from '@/frontend/ui/primitives/input';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+import { Spinner } from '@/frontend/ui/shared/spinner';
 import {
   ASSISTANT_DEFAULT_VOICE,
   ASSISTANT_KEY_DEFAULT,
@@ -49,14 +50,11 @@ export function SpecialistIdentityDialog({
   open,
   onOpenChange,
   assistantKey,
-  displayName,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   assistantKey: string;
-  /** The name to put in the scope sentence before the member renames it. */
-  displayName: string;
   onSaved?: (identity: AssistantIdentity) => void;
 }) {
   const [identity, setIdentity] = useState<AssistantIdentity | null>(null);
@@ -99,9 +97,6 @@ export function SpecialistIdentityDialog({
   }, [open, assistantKey, seed]);
 
   const isGeneral = assistantKey === ASSISTANT_KEY_DEFAULT;
-  const scope = isGeneral
-    ? CHAT_THREAD_COPY.identityEverywhereGeneral.replace('{name}', displayName)
-    : CHAT_THREAD_COPY.identityEverywhere.replace('{name}', displayName);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -198,7 +193,6 @@ export function SpecialistIdentityDialog({
                 aria-label={CHAT_THREAD_COPY.identityNameLabel}
               />
               <p className="text-xs text-muted-foreground">{CHAT_THREAD_COPY.identityNameHint}</p>
-              <p className="text-xs text-muted-foreground">{scope}</p>
             </div>
 
             <fieldset className="space-y-2.5 border-t border-border/50 pt-4">
@@ -229,7 +223,6 @@ export function SpecialistIdentityDialog({
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">{CHAT_THREAD_COPY.voiceHint}</p>
             </fieldset>
 
             <fieldset className="space-y-2.5 border-t border-border/50 pt-4">
@@ -260,7 +253,6 @@ export function SpecialistIdentityDialog({
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">{CHAT_THREAD_COPY.toneHint}</p>
             </fieldset>
 
             <div className="space-y-2.5 border-t border-border/50 pt-4">
@@ -292,8 +284,19 @@ export function SpecialistIdentityDialog({
               onCancel={() => onOpenChange(false)}
               cancelLabel={CHAT_THREAD_COPY.cancel}
             >
-              <HeroCtaButton type="submit" disabled={saving || !identity}>
-                {saving ? CHAT_THREAD_COPY.identitySaving : CHAT_THREAD_COPY.save}
+              <HeroCtaButton
+                type="submit"
+                disabled={saving || !identity}
+                className="w-full sm:w-auto"
+              >
+                {saving ? (
+                  <>
+                    <Spinner />
+                    <span aria-live="polite">{CHAT_THREAD_COPY.identitySaving}</span>
+                  </>
+                ) : (
+                  CHAT_THREAD_COPY.save
+                )}
               </HeroCtaButton>
             </DialogActions>
           </form>

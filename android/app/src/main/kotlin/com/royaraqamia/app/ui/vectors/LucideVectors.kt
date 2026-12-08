@@ -184,7 +184,7 @@ object LucideVectors {
             viewportHeight = 24f,
         ).apply {
             addPath(
-                addPathNodes("M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76"),
+                addPathNodes("M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -236,14 +236,14 @@ object LucideVectors {
             viewportHeight = 24f,
         ).apply {
             addPath(
-                addPathNodes("M10 2v7.751a.25.25 0 0 0 .407.195l2.28-1.834a.5.5 0 0 1 .627 0l2.28 1.834A.25.25 0 0 0 16 9.751V2"),
+                addPathNodes("M10 2v7.751a.25.25 0 00.407.195l2.28-1.834a.5.5 0 01.627 0l2.28 1.834A.25.25 0 0016 9.751V2"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"),
+                addPathNodes("M4 19.5v-15A2.5 2.5 0 016.5 2H19a1 1 0 011 1v18a1 1 0 01-1 1H6.5a1 1 0 010-5H20"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -269,7 +269,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"),
+                addPathNodes("M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -302,7 +302,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M22 6V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2h4.001A2 2 0 0 0 22 17v-1.344"),
+                addPathNodes("M22 6V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2h4.001A2 2 0 0022 17v-1.344"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -406,42 +406,42 @@ object LucideVectors {
             viewportHeight = 24f,
         ).apply {
             addPath(
-                addPathNodes("M19 3H5"),
+                addPathNodes("M 19 3 L 5 3"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M21 13V5"),
+                addPathNodes("M 21 13 L 21 5"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M21 5a2 2 0 0 0-2-2"),
+                addPathNodes("M 21 5 A2 2 0 0 0 19 3"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M3 19a2 2 0 0 0 2 2"),
+                addPathNodes("M 3 19 A2 2 0 0 0 5 21"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M3 5v14"),
+                addPathNodes("M 3 5 L 3 19"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M5 3a2 2 0 0 0-2 2"),
+                addPathNodes("M 5 3 A2 2 0 0 0 3 5"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -469,7 +469,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M5 21h7.5"),
+                addPathNodes("M5 21 L12.5 21"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -509,7 +509,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935"),
+                addPathNodes("M21 8.936V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h3.935"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -905,7 +905,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"),
+                addPathNodes("M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -1051,14 +1051,14 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M5 16.75A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742"),
+                addPathNodes("M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("m9 16 3-3 3 3"),
+                addPathNodes("m8 17 4-4 4 4"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -1124,7 +1124,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M7 21v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"),
+                addPathNodes("M7 21v-2a2 2 0 012-2h6a2 2 0 012 2v2"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -1307,7 +1307,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M17 5H9.5a1 1 0 0 0 0 7h5a1 1 0 0 1 0 7H6"),
+                addPathNodes("M17 5H9.5a1 1 0 000 7h5a1 1 0 010 7H6"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -1451,7 +1451,7 @@ object LucideVectors {
             viewportHeight = 24f,
         ).apply {
             addPath(
-                addPathNodes("M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49"),
+                addPathNodes("M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -1564,7 +1564,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z"),
+                addPathNodes("M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -1804,10 +1804,10 @@ object LucideVectors {
         }.build()
     }
 
-    /** `link-horizontal`, the site's own drawing. */
+    /** `link-2`, the site's own drawing. */
     val Link2: ImageVector by lazy {
         ImageVector.Builder(
-            name = "link-horizontal",
+            name = "link-2",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
@@ -2901,14 +2901,14 @@ object LucideVectors {
             viewportHeight = 24f,
         ).apply {
             addPath(
-                addPathNodes("M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"),
+                addPathNodes("M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M20.7 3.3 9.34 14.66"),
+                addPathNodes("m21.854 2.147-10.94 10.939"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
@@ -3047,7 +3047,7 @@ object LucideVectors {
                 strokeLineJoin = StrokeJoin.Round,
             )
             addPath(
-                addPathNodes("M9.309 3.652A12.3 12.3 0 0 0 11.24 2.28a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7a10 10 0 0 1-.08 1.264"),
+                addPathNodes("M9.309 3.652A12.252 12.252 0 0 0 11.24 2.28a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7a9.784 9.784 0 0 1-.08 1.264"),
                 stroke = stroke,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,

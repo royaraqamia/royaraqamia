@@ -9,15 +9,12 @@ import type { TeamDivision } from '@/shared/contracts/team';
  * (the phase lines, the unread cap, the reply prefix) are imported from the
  * generated `chats-list` module, not repeated.
  *
- * The page's title is static «الفريق»: the member's chosen name titles their
- * general assistant's card and its thread, never the page (ADR-0229's
- * amendment). Sentences about the assistant are written without a gendered
- * verb, so they read correctly for either voice.
+ * The page draws no heading; the browser tab follows the member's chosen name
+ * for the assistant or the pinned specialist (ADR-0229's 2026-12-08 amendment).
+ * Sentences about the assistant are written without a gendered verb, so they
+ * read correctly for either voice.
  */
 export const ASSISTANT_HOME_COPY = {
-  /** The tab title and the page's `h1` (ADR-0229's amendment). */
-  metaTitle: 'الفريق',
-  pageTitle: 'الفريق',
   openPage: 'افتح صفحة الفريق',
   openSpecialist: 'افتح صفحة {name}',
   guestTitle: 'بياناتك بعد تسجيل الدُّخول',
@@ -73,8 +70,7 @@ export const ASSISTANT_HOME_COPY = {
 
   /** The remaining row the page already carried. */
   sectionsAria: 'روابط إضافية',
-  memoryTitle: 'ما يتذكّره',
-  memoryBody: 'الحقائق التي تُحفظ عنك، وتصديرها أو حذفها.',
+  memoryTitle: 'الذَّاكرة',
 
   /** The catalogue's division ids, in the member's words. */
   divisionLabels: {

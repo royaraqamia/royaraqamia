@@ -61,7 +61,6 @@ function renderDialog(overrides: Partial<ComponentProps<typeof SpecialistIdentit
       open
       onOpenChange={onOpenChange}
       assistantKey="dentist"
-      displayName="طبيب أسنان"
       onSaved={onSaved}
       {...overrides}
     />
@@ -122,5 +121,16 @@ describe('the chat header identity dialog', () => {
 
     expect(document.querySelector('input[type="file"]')).toBeNull();
     expect(mocks.uploadAssistantAvatar).not.toHaveBeenCalled();
+  });
+
+  it('keeps the short name hint and drops the retired explanations', async () => {
+    renderDialog();
+    await screen.findByRole('textbox', { name: 'الاسم' });
+
+    expect(screen.getByText('اتركه فارغاً ليعود إلى الاسم الافتراضي.')).toBeInTheDocument();
+    expect(screen.queryByText(/من 1 إلى 24 حرفاً/)).toBeNull();
+    expect(screen.queryByText(/تتبعها نصوص الموقع/)).toBeNull();
+    expect(screen.queryByText(/يغيّر شكل الرد/)).toBeNull();
+    expect(screen.queryByText(/تسري التغييرات/)).toBeNull();
   });
 });
