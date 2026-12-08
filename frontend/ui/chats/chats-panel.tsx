@@ -149,7 +149,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
    * by recency rather than pinned (#2011). The rule lives in `chats-rows.ts` so
    * the app can be held against it (#2013).
    */
-  const { assistant, open, count: visibleCount } = chatsSections(threads);
+  const { assistant, open } = chatsSections(threads);
   const hasAssistant = assistant !== null;
   const agentGroups = agentThreadGroups(threads, assistantName ?? '');
   const openThreads = open.filter((thread) => thread.kind !== 'agent');
@@ -198,12 +198,6 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-xs font-medium text-muted-foreground/80">
-        {visibleCount === 0
-          ? CHATS_LIST_COPY.noThreads
-          : CHATS_LIST_COPY.threadCount.replace('{count}', String(visibleCount))}
-      </p>
-
       {failure && (
         <p
           role="alert"

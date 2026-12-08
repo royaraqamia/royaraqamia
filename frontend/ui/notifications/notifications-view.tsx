@@ -24,6 +24,7 @@ import { cn } from '@/frontend/shared/cn';
 import { useNotifications } from '@/frontend/state/NotificationContext';
 import { useSession } from '@/frontend/state/session-provider';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
+import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { notificationTarget } from './notification-target';
 import { NOTIFICATIONS_COPY } from './notifications-copy';
@@ -93,6 +94,11 @@ export function NotificationsView() {
 
   return (
     <main id="main-content" className="mx-auto w-full max-w-3xl px-4 pb-16 pt-6 sm:px-6">
+      <header className="mb-8 text-center">
+        <SectionTitle as="h1">
+          <SectionTitleHighlight>الإشعارات</SectionTitleHighlight>
+        </SectionTitle>
+      </header>
       {user ? (
         <div className="mb-3 flex min-h-7 items-center justify-end">
           {unreadCount > 0 && (

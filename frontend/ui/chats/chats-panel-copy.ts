@@ -12,7 +12,6 @@
 export const CHATS_LIST_COPY = {
   loading: 'جاري التَّحميل...',
   signInTitle: 'سجِّل الدُّخول لمتابعة محادثاتك',
-  noThreads: 'لا محادثات بعد',
   threadCount: '{count} محادثة',
   assistantTitle: '{name}',
   assistantBody: 'اسأل عن أي شيء، والرد يصلك هنا.',

@@ -2010,7 +2010,7 @@
       "states": [
         {
           "name": "Live",
-          "copy": "threadCount"
+          "copy": "assistantTitle"
         },
         {
           "name": "Empty",

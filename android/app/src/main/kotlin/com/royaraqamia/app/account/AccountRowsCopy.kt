@@ -12,11 +12,11 @@ package com.royaraqamia.app.account
  * A `{name}` is a placeholder the card substitutes, not a format string.
  */
 object AccountRowsCopy {
-    const val DATE_CALENDAR_TITLE = "نوع التقويم"
+    const val DATE_CALENDAR_TITLE = "نوع التَّقويم"
     const val DATE_CALENDAR_HIJRI = "هجري"
     const val DATE_CALENDAR_GREGORIAN = "ميلادي"
-    const val DATE_CALENDAR_SWITCH_ON = "التقويم الهجري"
-    const val DATE_CALENDAR_SWITCH_OFF = "التقويم الميلادي"
+    const val DATE_CALENDAR_SWITCH_ON = "التَّقويم الهجري"
+    const val DATE_CALENDAR_SWITCH_OFF = "التَّقويم الميلادي"
     const val DATE_CALENDAR_ERROR = "تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى."
     const val NAV_LABEL = "إجراءات الحساب"
     const val SUBMISSIONS = "طلباتي"

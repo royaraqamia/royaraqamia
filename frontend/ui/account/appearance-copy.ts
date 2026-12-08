@@ -7,7 +7,7 @@ export const APPEARANCE_COPY = {
   label: 'المظهر',
   light: 'فاتح',
   dark: 'داكن',
-  system: 'حسب النظام',
+  system: 'حسب النِّظام',
 } as const;
 
 export type AppearanceCopyStrings = typeof APPEARANCE_COPY;
