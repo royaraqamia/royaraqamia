@@ -39,6 +39,18 @@ describe('security configuration', () => {
     expect(config).toMatch(/media-src [^;]*https:\/\/audio\.royaraqamia\.com[^;]*blob:/);
   });
 
+  it('lets the reader fetch a file the page already holds, and no new host', () => {
+    // ADR-0252: the reader fetches the URL it is given. A staged attachment is
+    // a `blob:` URL and a generated export a `data:` URL, and neither matches
+    // `'self'`, so `connect-src` refused both and every staged PDF, staged text
+    // file and generated export painted the reader's "unreadable" message. The
+    // two tokens are scheme sources for content already in the page — a host
+    // joining `connect-src` is still a decision of its own (ADR-0081).
+    const config = read('next.config.js');
+    expect(config).toMatch(/connect-src [^;]*\bblob:/);
+    expect(config).toMatch(/connect-src [^;]*\bdata:/);
+  });
+
   it('lets our own origin use the microphone, and no other origin', () => {
     // ADR-0127: a chat voice note is `getUserMedia({ audio: true })`, and the
     // empty allowlist this header shipped with (`microphone=()`) refused it in
