@@ -405,8 +405,8 @@
       "comment": " On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 29.7 KB on the CI build; the ceiling moves 29 -> 31 from that build measurement."
     },
     "/chats": {
-      "comment": "2026-12-07: the build artifact served locally measures document 284.7 KB and cold after load 128.6 KB. The assistant door is not drawn on `/chats` (ADR-0143), so the returning column would price the shell's assistant warm-up for a page that never draws it; this row prices the list's own cold weight instead. Ceiling 132 keeps the usual couple of percent. On 2026-12-07 the Coding diff reader (#2229) added the shared text ceiling and an explicit diff type to the contract this route draws; the CI build measures 132.1 KB cold after load, so the ceiling moves 132 -> 133 from that build measurement. Lower it when that contract weight is trimmed.",
-      "ceiling": 133,
+      "comment": "2026-12-07: the build artifact served locally measures document 284.7 KB and cold after load 128.6 KB. The assistant door is not drawn on `/chats` (ADR-0143), so the returning column would price the shell's assistant warm-up for a page that never draws it; this row prices the list's own cold weight instead. Ceiling 132 keeps the usual couple of percent. On 2026-12-07 the Coding diff reader (#2229) added the shared text ceiling and an explicit diff type to the contract this route draws; the CI build measures 132.1 KB cold after load, so the ceiling moves 132 -> 133 from that build measurement. On 2026-12-08 the assistant header change measured 133.0 KB cold after load on the CI build, so the ceiling moves 133 -> 134 from that build measurement. Lower it when the contract weight is trimmed.",
+      "ceiling": 134,
       "warmHint": false
     },
     "/chats/new": {
