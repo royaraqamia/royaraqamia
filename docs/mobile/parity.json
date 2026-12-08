@@ -2268,6 +2268,7 @@
       "web": {
         "route": "app/account/page.tsx",
         "component": "frontend/ui/account/profile-editor.tsx",
+        "also": ["frontend/ui/account/gender-select.tsx"],
         "copyModule": "frontend/ui/account/profile-card-copy.ts",
         "copyExport": "PROFILE_CARD_COPY"
       },

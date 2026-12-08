@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { Camera, Loader2, Pencil, User } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,13 +10,6 @@ import { cn } from '@/frontend/shared/cn';
 import { Input } from '@/frontend/ui/primitives/input';
 import { Textarea } from '@/frontend/ui/primitives/textarea';
 import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/frontend/ui/primitives/select';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { AvatarUploadDialog } from '@/frontend/ui/shared/avatar-upload-dialog';
@@ -29,6 +23,18 @@ import {
   ProfileNameSchema,
   type MemberGender,
 } from '@/shared/contracts/users';
+
+/**
+ * Radix Select is a vendor chunk the account tab would otherwise prefetch on
+ * every page. The picker is only drawn inside the open dialog, so it arrives
+ * with the dialog's first paint instead of the shell's idle prefetch.
+ */
+const GenderSelect = dynamic(() => import('./gender-select').then((mod) => mod.GenderSelect), {
+  ssr: false,
+  loading: () => (
+    <div className="h-11 rounded-xl border border-input/80 bg-background/80" aria-hidden="true" />
+  ),
+});
 
 interface ProfileEditorProps {
   userName: string | null;
@@ -375,20 +381,11 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
               >
                 {PROFILE_CARD_COPY.genderLabel}
               </label>
-              <Select
-                value={gender ?? 'unset'}
-                onValueChange={(next) => void chooseGender(next)}
+              <GenderSelect
+                value={gender}
                 disabled={savingGender}
-              >
-                <SelectTrigger id="profile-gender" aria-label={PROFILE_CARD_COPY.genderLabel}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unset">{PROFILE_CARD_COPY.genderUnset}</SelectItem>
-                  <SelectItem value="feminine">{PROFILE_CARD_COPY.genderFeminine}</SelectItem>
-                  <SelectItem value="masculine">{PROFILE_CARD_COPY.genderMasculine}</SelectItem>
-                </SelectContent>
-              </Select>
+                onChange={(next) => void chooseGender(next)}
+              />
             </div>
 
             <DialogActions onCancel={closeNameDialog}>

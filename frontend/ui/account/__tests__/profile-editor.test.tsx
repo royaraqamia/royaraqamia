@@ -55,7 +55,7 @@ describe('ProfileEditor presence wording (ADR 0249)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
-    const trigger = screen.getByRole('combobox', { name: 'صيغة الخطاب' });
+    const trigger = await screen.findByRole('combobox', { name: 'صيغة الخطاب' });
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('option', { name: 'مؤنث' }));
 
