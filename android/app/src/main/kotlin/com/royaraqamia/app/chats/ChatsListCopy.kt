@@ -14,7 +14,6 @@ package com.royaraqamia.app.chats
 object ChatsListCopy {
     const val LOADING = "جاري التَّحميل..."
     const val SIGN_IN_TITLE = "سجِّل الدُّخول لمتابعة محادثاتك"
-    const val NO_THREADS = "لا محادثات بعد"
     const val THREAD_COUNT = "{count} محادثة"
     const val ASSISTANT_TITLE = "{name}"
     const val ASSISTANT_BODY = "اسأل عن أي شيء، والرد يصلك هنا."

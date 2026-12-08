@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { Camera, Loader2, Pencil, User } from 'lucide-react';
 import { toast } from 'sonner';
@@ -23,6 +24,18 @@ import {
   type MemberGender,
 } from '@/shared/contracts/users';
 
+/**
+ * Radix Select is a vendor chunk the account tab would otherwise prefetch on
+ * every page. The picker is only drawn inside the open dialog, so it arrives
+ * with the dialog's first paint instead of the shell's idle prefetch.
+ */
+const GenderSelect = dynamic(() => import('./gender-select').then((mod) => mod.GenderSelect), {
+  ssr: false,
+  loading: () => (
+    <div className="h-11 rounded-xl border border-input/80 bg-background/80" aria-hidden="true" />
+  ),
+});
+
 interface ProfileEditorProps {
   userName: string | null;
   userEmail: string | null;
@@ -38,10 +51,11 @@ const dialogClassName =
   'sm:max-w-md w-[calc(100%-2rem)] mx-auto p-6 sm:p-8 rounded-2xl sm:rounded-3xl border border-border/80 bg-background shadow-2xl';
 
 /**
- * The signed-in member's profile card. The name, the public bio and the avatar
- * (upload / replace / remove) each have their own dialog, triggered from the
- * card. The profile row is the source of truth; after every successful write we
- * ask the session to re-read it so the header and community surfaces pick it up.
+ * The signed-in member's profile card. The name, the public bio and the gender
+ * wording are edited in one dialog; the avatar (upload / replace / remove) has
+ * its own. The profile row is the source of truth; after every successful write
+ * we ask the session to re-read it so the header and community surfaces pick it
+ * up.
  *
  * The words come from `shared/copy/account-profile.json` through
  * [PROFILE_CARD_COPY] (#946), so the app's card is the same card rather than a
@@ -55,7 +69,6 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
   const [nameError, setNameError] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
 
-  const [bioDialogOpen, setBioDialogOpen] = useState(false);
   const [bioValue, setBioValue] = useState(bio ?? '');
   const [bioError, setBioError] = useState<string | null>(null);
   const [savingBio, setSavingBio] = useState(false);
@@ -80,31 +93,22 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
   const openNameDialog = () => {
     setNameValue(userName ?? '');
     setNameError(null);
+    setBioValue(bio ?? '');
+    setBioError(null);
     setNameDialogOpen(true);
   };
 
   const closeNameDialog = () => {
     setNameDialogOpen(false);
     setNameError(null);
-  };
-
-  const openBioDialog = () => {
-    setBioValue(bio ?? '');
-    setBioError(null);
-    setBioDialogOpen(true);
-  };
-
-  const closeBioDialog = () => {
-    setBioDialogOpen(false);
     setBioError(null);
   };
 
-  const saveBio = async (event?: React.FormEvent) => {
-    event?.preventDefault();
+  const saveBio = async (): Promise<boolean> => {
     const parsed = ProfileBioSchema.safeParse(bioValue);
     if (!parsed.success) {
       setBioError(PROFILE_CARD_COPY.bioTooLong);
-      return;
+      return false;
     }
 
     setBioError(null);
@@ -113,13 +117,12 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
       const result = await updateBio(parsed.data);
       if (!result.success) {
         setBioError(result.error ?? PROFILE_CARD_COPY.bioFailed);
-        return;
+        return false;
       }
-      await refreshProfile();
-      setBioDialogOpen(false);
-      toast.success(PROFILE_CARD_COPY.bioSaved);
+      return true;
     } catch (error) {
       setBioError(error instanceof Error ? error.message : PROFILE_CARD_COPY.bioFailed);
+      return false;
     } finally {
       setSavingBio(false);
     }
@@ -160,6 +163,7 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
       return;
     }
 
+    if (savingName || savingBio) return;
     setNameError(null);
     setSavingName(true);
     try {
@@ -168,9 +172,16 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
         setNameError(result.error ?? PROFILE_CARD_COPY.nameFailed);
         return;
       }
+      if (!(await saveBio())) return;
       await refreshProfile();
       setNameDialogOpen(false);
-      toast.success(PROFILE_CARD_COPY.nameSaved);
+      // The one save covers both fields: say which one moved, so a member who
+      // only edited the bio is not told the name changed.
+      const nameChanged = parsed.data !== (userName ?? '').trim();
+      const bioChanged = bioValue.trim() !== (bio ?? '').trim();
+      toast.success(
+        !nameChanged && bioChanged ? PROFILE_CARD_COPY.bioSaved : PROFILE_CARD_COPY.nameSaved
+      );
     } catch (error) {
       setNameError(error instanceof Error ? error.message : PROFILE_CARD_COPY.nameFailed);
     } finally {
@@ -291,33 +302,7 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
           >
             {bio?.trim() || PROFILE_CARD_COPY.noBio}
           </p>
-          <button
-            type="button"
-            onClick={openBioDialog}
-            aria-label={bio?.trim() ? PROFILE_CARD_COPY.editBio : PROFILE_CARD_COPY.addBio}
-            className={cn(iconButtonClasses, 'h-6 w-6 rounded-lg')}
-          >
-            <Pencil className="size-3" aria-hidden="true" />
-          </button>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <label htmlFor="profile-gender" className="text-xs font-medium text-foreground/80">
-            {PROFILE_CARD_COPY.genderLabel}
-          </label>
-          <select
-            id="profile-gender"
-            value={gender ?? ''}
-            disabled={savingGender}
-            onChange={(event) => void chooseGender(event.target.value)}
-            aria-label={PROFILE_CARD_COPY.genderLabel}
-            className="rounded-md border border-border/60 bg-background px-1.5 py-0.5 text-xs"
-          >
-            <option value="">{PROFILE_CARD_COPY.genderUnset}</option>
-            <option value="feminine">{PROFILE_CARD_COPY.genderFeminine}</option>
-            <option value="masculine">{PROFILE_CARD_COPY.genderMasculine}</option>
-          </select>
-        </div>
-        <p className="mt-1 text-[11px] text-muted-foreground">{PROFILE_CARD_COPY.genderHint}</p>
       </div>
 
       <Dialog
@@ -360,38 +345,7 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
                 {nameError}
               </p>
             )}
-            <DialogActions onCancel={closeNameDialog}>
-              <HeroCtaButton type="submit" disabled={savingName} className="w-full sm:w-auto">
-                {savingName ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin shrink-0" aria-hidden="true" />
-                    <span aria-live="polite">{PROFILE_CARD_COPY.saving}</span>
-                  </>
-                ) : (
-                  PROFILE_CARD_COPY.save
-                )}
-              </HeroCtaButton>
-            </DialogActions>
-          </form>
-        </DialogContent>
-      </Dialog>
 
-      <Dialog
-        open={bioDialogOpen}
-        onOpenChange={(open) => {
-          if (!open) closeBioDialog();
-        }}
-      >
-        <DialogContent
-          hideClose
-          aria-describedby={undefined}
-          className={cn(dialogClassName, 'gap-0')}
-        >
-          <DialogTitle className="sr-only">
-            {bio?.trim() ? PROFILE_CARD_COPY.editBio : PROFILE_CARD_COPY.addBio}
-          </DialogTitle>
-
-          <form onSubmit={saveBio} className="space-y-4">
             <div className="space-y-2.5">
               <label
                 htmlFor="profile-bio"
@@ -401,7 +355,6 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
               </label>
               <Textarea
                 id="profile-bio"
-                autoFocus
                 value={bioValue}
                 onChange={(event) => {
                   setBioValue(event.target.value);
@@ -411,7 +364,7 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
                 showCount
                 placeholder={PROFILE_CARD_COPY.bioPlaceholder}
                 error={Boolean(bioError)}
-                aria-label={PROFILE_CARD_COPY.bioLabel}
+                aria-label={bio?.trim() ? PROFILE_CARD_COPY.editBio : PROFILE_CARD_COPY.addBio}
               />
               <p className="text-xs text-muted-foreground">{PROFILE_CARD_COPY.bioLimit}</p>
             </div>
@@ -420,9 +373,28 @@ export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: P
                 {bioError}
               </p>
             )}
-            <DialogActions onCancel={closeBioDialog}>
-              <HeroCtaButton type="submit" disabled={savingBio} className="w-full sm:w-auto">
-                {savingBio ? (
+
+            <div className="space-y-2.5">
+              <label
+                htmlFor="profile-gender"
+                className="block text-[13px] font-medium text-foreground/80"
+              >
+                {PROFILE_CARD_COPY.genderLabel}
+              </label>
+              <GenderSelect
+                value={gender}
+                disabled={savingGender}
+                onChange={(next) => void chooseGender(next)}
+              />
+            </div>
+
+            <DialogActions onCancel={closeNameDialog}>
+              <HeroCtaButton
+                type="submit"
+                disabled={savingName || savingBio}
+                className="w-full sm:w-auto"
+              >
+                {savingName || savingBio ? (
                   <>
                     <Loader2 className="size-4 animate-spin shrink-0" aria-hidden="true" />
                     <span aria-live="polite">{PROFILE_CARD_COPY.saving}</span>

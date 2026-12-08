@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
+  updateName: vi.fn(),
   updateBio: vi.fn(),
   updateGender: vi.fn(),
   refreshProfile: vi.fn(),
@@ -10,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/frontend/api/me', () => ({
   updateBio: (...args: unknown[]) => mocks.updateBio(...args),
   updateGender: (...args: unknown[]) => mocks.updateGender(...args),
-  updateName: vi.fn(),
+  updateName: (...args: unknown[]) => mocks.updateName(...args),
   uploadAvatar: vi.fn(),
   removeAvatar: vi.fn(),
 }));
@@ -35,6 +36,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.updateName.mockResolvedValue({ success: true, name: 'أحمد' });
   mocks.updateBio.mockResolvedValue({ success: true, bio: 'كاتبة' });
   mocks.updateGender.mockResolvedValue({ success: true, gender: 'feminine' });
   mocks.refreshProfile.mockResolvedValue(undefined);
@@ -52,9 +54,10 @@ describe('ProfileEditor presence wording (ADR 0249)', () => {
       />
     );
 
-    fireEvent.change(screen.getByLabelText('صيغة حالة الظهور'), {
-      target: { value: 'feminine' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
+    const trigger = await screen.findByRole('combobox', { name: 'صيغة الخطاب' });
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'مؤنث' }));
 
     await waitFor(() => expect(mocks.updateGender).toHaveBeenCalledWith('feminine'));
     expect(mocks.refreshProfile).toHaveBeenCalled();
@@ -62,7 +65,7 @@ describe('ProfileEditor presence wording (ADR 0249)', () => {
 });
 
 describe('ProfileEditor bio', () => {
-  it('opens the bio dialog, writes the value, and refreshes the session', async () => {
+  it('writes the bio from the name dialog and refreshes the session', async () => {
     render(
       <ProfileEditor
         userName="أحمد"
@@ -73,13 +76,14 @@ describe('ProfileEditor bio', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /إضافة نبذة تعريفية/ }));
-    fireEvent.change(screen.getByRole('textbox', { name: /النبذة التعريفية/ }), {
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /إضافة نبذة تعريفية/ }), {
       target: { value: 'كاتبة' },
     });
     fireEvent.click(screen.getByRole('button', { name: /^حفظ$/ }));
 
     await waitFor(() => expect(mocks.updateBio).toHaveBeenCalledWith('كاتبة'));
+    expect(mocks.updateName).toHaveBeenCalledWith('أحمد');
     expect(mocks.refreshProfile).toHaveBeenCalledTimes(1);
   });
 
@@ -95,7 +99,7 @@ describe('ProfileEditor bio', () => {
     );
 
     expect(screen.getByText('كاتب')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /تعديل النبذة/ }));
-    expect(screen.getByRole('textbox', { name: /النبذة التعريفية/ })).toHaveValue('كاتب');
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
+    expect(screen.getByRole('textbox', { name: /تعديل النبذة/ })).toHaveValue('كاتب');
   });
 });

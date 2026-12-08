@@ -40,7 +40,7 @@ test('a stored light preference is painted before the body exists', async ({ pag
 test('system mode follows the browser colour scheme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/account');
-  await page.getByRole('radio', { name: 'حسب النظام' }).click();
+  await page.getByRole('radio', { name: 'حسب النِّظام' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
   await page.emulateMedia({ colorScheme: 'dark' });

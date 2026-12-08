@@ -15,11 +15,11 @@
     "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw."
   },
   "strings": {
-    "dateCalendarTitle": "نوع التقويم",
+    "dateCalendarTitle": "نوع التَّقويم",
     "dateCalendarHijri": "هجري",
     "dateCalendarGregorian": "ميلادي",
-    "dateCalendarSwitchOn": "التقويم الهجري",
-    "dateCalendarSwitchOff": "التقويم الميلادي",
+    "dateCalendarSwitchOn": "التَّقويم الهجري",
+    "dateCalendarSwitchOff": "التَّقويم الميلادي",
     "dateCalendarError": "تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى.",
     "navLabel": "إجراءات الحساب",
     "submissions": "طلباتي",

@@ -333,7 +333,6 @@ private fun ChatsList(
     val assistant = sections.assistant
     val open = sections.open
     val hasAssistant = assistant != null
-    val visibleCount = sections.count
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -349,19 +348,6 @@ private fun ChatsList(
                 ),
             verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm),
         ) {
-            item {
-                Text(
-                    text =
-                        if (visibleCount == 0) {
-                            ChatsListCopy.NO_THREADS
-                        } else {
-                            ChatsListCopy.THREAD_COUNT.replace("{count}", visibleCount.toString())
-                        },
-                    style = type.xs.copy(fontWeight = FontWeight.Medium),
-                    color = RoyColors.mutedForeground,
-                )
-            }
-
             if (failure != null) {
                 item {
                     Text(

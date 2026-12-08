@@ -22,7 +22,7 @@ export type CommunityTab = (typeof TABS)[number]['id'];
 
 export function CommunityTabs({ active }: { active: CommunityTab }) {
   return (
-    <div className="mb-8 flex justify-center sm:mb-10 lg:mb-12">
+    <div className="mb-8 mt-6 flex justify-center sm:mb-10 sm:mt-8 lg:mb-12 lg:mt-10">
       <TabChipsNav
         label="أقسام المجتمع"
         items={TABS}
