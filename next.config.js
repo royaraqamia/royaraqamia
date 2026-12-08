@@ -49,7 +49,17 @@ const imageMaxPixels = () => {
   return Number(match[1].replaceAll('_', ''));
 };
 
-/** @type {import('next').NextConfig} */
+/**
+ * `connect-src` carries `blob:` and `data:` because the file reader fetches the
+ * URL it is handed: PDF.js range-requests it, and the code renderer reads it as
+ * text. A staged attachment is a `blob:` URL and a generated export is a
+ * `data:` URL, and neither matches `'self'`, so both were refused and the
+ * reader painted "unreadable" for every staged PDF, staged text file and
+ * generated export (ADR-0252). Both are scheme sources for content the page
+ * already holds; no host joins the allowlist.
+ *
+ * @type {import('next').NextConfig}
+ */
 const csp = `
 default-src 'self';
 script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com ${process.env.NODE_ENV === 'development' ? "'unsafe-eval'" : ''};
@@ -58,7 +68,7 @@ font-src 'self' https://fonts.gstatic.com data:;
 img-src 'self' data: https: blob: https://*.supabase.co;
 media-src 'self' https://audio.royaraqamia.com https://*.supabase.co blob:;
 worker-src 'self' blob:;
-connect-src 'self' https://api.royaraqamia.com https://royaraqamia.com https://*.supabase.co https://challenges.cloudflare.com https://audio.royaraqamia.com wss: ws:;
+connect-src 'self' blob: data: https://api.royaraqamia.com https://royaraqamia.com https://*.supabase.co https://challenges.cloudflare.com https://audio.royaraqamia.com wss: ws:;
 frame-src https://challenges.cloudflare.com;
 base-uri 'self';
 form-action 'self' https://forms.gle http://127.0.0.1:* http://localhost:*;
