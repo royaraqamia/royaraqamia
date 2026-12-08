@@ -40,15 +40,14 @@ import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import {
-  CHAT_ATTACHMENT_QUOTA_BYTES,
   type AssistantOpening,
   type AssistantSuggestion,
   type ChatAssistantState,
   type ChatAttachment,
   type ChatMessage,
   type ChatPeer,
-  type ChatAttachmentQuota,
 } from '@/shared/contracts/chat';
+import { FIRST_SCREEN_QUOTA } from '@/frontend/ui/chats/first-screen-quota';
 import { AssistantFirstScreen } from './assistant-first-screen';
 import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
@@ -74,18 +73,6 @@ const NewConversationPanel = dynamic(
     ),
   { ssr: false }
 );
-
-/**
- * The first screen's field checks files locally; the server still enforces the
- * member's real quota on the message itself. No thread exists to read a quota
- * from yet, so the field uses the deployment's ceiling before the first send.
- */
-const FIRST_SCREEN_QUOTA: ChatAttachmentQuota = {
-  fileBytes: CHAT_ATTACHMENT_QUOTA_BYTES,
-  today: { usedBytes: 0, limitBytes: CHAT_ATTACHMENT_QUOTA_BYTES },
-  total: { usedBytes: 0, limitBytes: CHAT_ATTACHMENT_QUOTA_BYTES },
-  project: { usedBytes: 0, limitBytes: CHAT_ATTACHMENT_QUOTA_BYTES },
-};
 
 /**
  * نور in the corner, opened over whatever the member was reading (ADR-0143).
