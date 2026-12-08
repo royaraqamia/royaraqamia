@@ -146,11 +146,45 @@ test('a tab opens its app under the strip and stays on the door', async ({ page 
   await page.reload();
 
   await page.getByRole('tab', { name: 'أذكار الصَّباح والمساء' }).click();
-  // The tab is a selection, not a navigation (ADR-0151): the door stays the
-  // address, the strip stays mounted and the app's own surface renders under it.
-  await expect(page).toHaveURL(/\/$/);
+  // The tab is a selection, not a navigation (ADR-0151): `/` stays the page,
+  // the strip stays mounted and the app's own surface renders under it. The
+  // address names the tab without fetching it again (ADR-0156, amended).
+  await expect(page).toHaveURL(/\?tab=\/athkar$/);
   await expect(page.getByRole('tab', { selected: true })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+/**
+ * A drawn tab stays drawn (ADR-0251): the door keeps every surface it has shown
+ * mounted and hides the others, so going back is a style change rather than a
+ * chunk, a mount and a fresh read. The wrapper's identity is what proves it —
+ * a remount would replace the node, and its `aria-busy` skeleton would come back
+ * until the read answered again.
+ */
+test('going back to a tab already drawn is not a new load', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() =>
+    window.localStorage.setItem(
+      'royaraqamia:home-services:v1',
+      JSON.stringify(['/quran', '/athkar'])
+    )
+  );
+  await page.reload();
+
+  const quran = page.locator('[data-home-surface="/quran"]');
+  await expect(quran).toBeVisible();
+  await expect(quran.locator('[aria-busy="true"]')).toHaveCount(0);
+  const drawn = await quran.elementHandle();
+
+  await page.getByRole('tab', { name: 'أذكار الصَّباح والمساء' }).click();
+  await expect(page.locator('[data-home-surface="/athkar"]')).toBeVisible();
+  await expect(quran).toBeHidden();
+
+  await page.getByRole('tab', { name: 'القرآن الكريم' }).click();
+  await expect(quran).toBeVisible();
+
+  expect(await drawn?.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(quran.locator('[aria-busy="true"]')).toHaveCount(0);
 });
 
 /**

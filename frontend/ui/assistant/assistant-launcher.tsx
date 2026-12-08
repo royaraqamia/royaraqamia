@@ -12,6 +12,7 @@ import { usePathname } from 'next/navigation';
 
 import { assistantWasOpened } from './assistant-hint';
 import { warmUpIsAffordable } from './assistant-warm-up';
+import { doorIdleBudget } from '@/frontend/shared/idle-budget';
 import { useSession } from '@/frontend/state/session-provider';
 import { assistantNameIn } from './assistant-name';
 import { ASSISTANT_LAUNCHER_COPY } from './assistant-launcher-copy';
@@ -97,17 +98,46 @@ export function AssistantLauncher() {
   // connection is not a first visit and not a fast one, so the same chunk waits
   // for the tap there instead of being downloaded on the member's behalf
   // (ADR-0230).
+  //
+  // On the homepage door the panel goes second (ADR-0251): the door warms the
+  // chunk of the tab the member is about to open, and a 211 KB panel started in
+  // the same idle period is the download that delays it. The door marks
+  // `doorIdleBudget` when its own chunks are in; the timeout in `whenSettled`
+  // covers a door that never marks.
   useEffect(() => {
     if (Panel || !assistantWasOpened() || !warmUpIsAffordable()) return;
 
-    if (typeof window.requestIdleCallback === 'function') {
-      const handle = window.requestIdleCallback(() => void loadPanel(), { timeout: 3000 });
-      return () => window.cancelIdleCallback?.(handle);
+    let cancelled = false;
+    let cancelIdle: (() => void) | null = null;
+
+    const schedule = () => {
+      const run = () => {
+        if (!cancelled) void loadPanel();
+      };
+
+      if (typeof window.requestIdleCallback === 'function') {
+        const handle = window.requestIdleCallback(run, { timeout: 3000 });
+        cancelIdle = () => window.cancelIdleCallback?.(handle);
+        return;
+      }
+
+      const timer = window.setTimeout(run, 1500);
+      cancelIdle = () => window.clearTimeout(timer);
+    };
+
+    if (pathname === '/') {
+      void doorIdleBudget.whenSettled().then(() => {
+        if (!cancelled) schedule();
+      });
+    } else {
+      schedule();
     }
 
-    const timer = window.setTimeout(() => void loadPanel(), 1500);
-    return () => window.clearTimeout(timer);
-  }, [Panel, loadPanel]);
+    return () => {
+      cancelled = true;
+      cancelIdle?.();
+    };
+  }, [Panel, loadPanel, pathname]);
 
   if (isHidden(pathname ?? '')) return null;
 

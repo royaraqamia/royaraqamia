@@ -1,5 +1,12 @@
 # An app root is a tab, and its address is `?tab=`
 
+> **Amended by [ADR-0251](0251-the-door-warms-and-keeps-its-tabs.md).** A
+> selection still rewrites the query, but with the native History API
+> (`replaceSearch`) rather than `router.replace`: the door's document does not
+> change, so a router navigation fetches the same page again and remounts the
+> surface under the strip. The address, its meaning and the Back behaviour are
+> unchanged.
+
 [ADR-0151](0151-a-tab-is-a-state-not-a-route.md) made the strip a tablist and
 kept every app root as its own page, on the argument that a typed URL, a push
 notification, a sitemap entry and a bookmark still need an address. The owner's

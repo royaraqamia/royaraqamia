@@ -1,3 +1,5 @@
+import { isConnectionAffordable } from '@/frontend/shared/connection-budget';
+
 /**
  * Whether this connection can afford the returning reader's warm-up (ADR-0230).
  *
@@ -9,25 +11,15 @@
  * is metered: `saveData` is that statement, and `2g`/`slow-2g` are the estimate
  * a browser without it still gives.
  *
- * Nothing is taken away. A tap still fetches the panel; it just no longer
- * arrives before the member asks for it.
+ * The pure rule lives in `frontend/shared/connection-budget.ts` because the
+ * homepage spends idle bytes for the same member and answers the same question;
+ * this module keeps the assistant's name for it.
  */
-export type ConnectionBudget = {
-  saveData?: boolean | null;
-  effectiveType?: string | null;
-};
+export {
+  connectionAffordsWarmUp,
+  type ConnectionBudget,
+} from '@/frontend/shared/connection-budget';
 
-const EXPENSIVE_EFFECTIVE_TYPES = new Set(['slow-2g', '2g']);
-
-/** The pure seam, so the gate is tested without a browser's network stack. */
-export function connectionAffordsWarmUp(connection: ConnectionBudget | null | undefined): boolean {
-  if (!connection) return true;
-  if (connection.saveData === true) return false;
-  return !EXPENSIVE_EFFECTIVE_TYPES.has(connection.effectiveType ?? '');
-}
-
-/** The browser's own answer; a browser that reports no connection is not gated. */
 export function warmUpIsAffordable(): boolean {
-  const connection = (navigator as Navigator & { connection?: ConnectionBudget | null }).connection;
-  return connectionAffordsWarmUp(connection);
+  return isConnectionAffordable();
 }

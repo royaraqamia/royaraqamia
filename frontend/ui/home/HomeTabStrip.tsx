@@ -11,6 +11,7 @@ import { SERVICES_BY_ROUTE } from '@/frontend/ui/navbar/services-link';
 import type { HomeServiceKey } from '@/shared/contracts/home-services-catalog';
 
 import { HOME_STRIP_COPY } from './home-strip-copy';
+import { homeWarmth } from './home-warmth';
 import { useHomeTabOrder } from './use-home-tab-order';
 
 interface HomeTabStripProps {
@@ -130,6 +131,13 @@ export function HomeTabStrip({ selected, onSelect, onReorder }: HomeTabStripProp
                       role="tab"
                       aria-selected={active}
                       onKeyDown={drag.onKeyDown}
+                      // The pointer and the keyboard both say which tab is about
+                      // to open; its chunk starts there rather than on the tap
+                      // (ADR-0251). A hover that never becomes a click costs one
+                      // chunk, which the next visit's cache keeps.
+                      onPointerEnter={() => homeWarmth.warmTab(item.href as HomeServiceKey)}
+                      onPointerDown={() => homeWarmth.warmTab(item.href as HomeServiceKey)}
+                      onFocus={() => homeWarmth.warmTab(item.href as HomeServiceKey)}
                       onClick={() => {
                         onSelect(item.href as HomeServiceKey);
                         if (arranging) closeArrange();

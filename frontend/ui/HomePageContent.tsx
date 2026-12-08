@@ -1,21 +1,22 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 
 import {
   readHomeTab,
   readRequestedHomeTab,
   writeHomeTab,
 } from '@/frontend/shared/home-services-local';
+import { replaceSearch } from '@/frontend/shared/replace-search';
 import { SITE_NAME, siteTitle } from '@/frontend/shared/metadata';
 import { useHomeServices } from '@/frontend/state/home-services-provider';
 import { SERVICES_BY_ROUTE } from '@/frontend/ui/navbar/services-link';
-import { homeTabHref, type HomeServiceKey } from '@/shared/contracts/home-services-catalog';
+import { homeTabSearch, type HomeServiceKey } from '@/shared/contracts/home-services-catalog';
 
 import { HomeAppSurface } from './home/HomeAppSurface';
 import { HomeEmptyState } from './home/HomeEmptyState';
 import { HomeTabStrip } from './home/HomeTabStrip';
+import { homeWarmth } from './home/home-warmth';
 import { ShellUpdateBridgeBanner } from './home/shell-update-bridge-banner';
 
 /**
@@ -25,11 +26,14 @@ import { ShellUpdateBridgeBanner } from './home/shell-update-bridge-banner';
  * A tab is a selection, and its address is `/?tab=/<app>` (ADR-0156): the
  * selected app is drawn under the strip, `/` stays the page, and the query is
  * what a bookmark, a shared link, a push notification and a retired app route
- * hand to the door. A selection rewrites the query with `replace`, so Back
- * leaves the door instead of walking the tabs, and the address always names the
- * tab on screen. The choice is also remembered on the device, which is what a
- * plain `/` paints; an app removed from the strip falls back to the first one
- * left.
+ * hand to the door. A selection rewrites the query through the native History
+ * API (`replaceSearch`) rather than a router navigation: the document is the
+ * same one, and routing to it would fetch it again and remount the surface the
+ * member is looking at (ADR-0156, amended). The write keeps the entry the
+ * member is on, so Back leaves the door instead of walking the tabs, and the
+ * address always names the tab on screen. The choice is also remembered on the
+ * device, which is what a plain `/` paints; an app removed from the strip falls
+ * back to the first one left.
  *
  * An address that names an app the strip does not hold still draws that app,
  * without adding a tab for it: the shortener is a public tool, and a guest with
@@ -43,13 +47,13 @@ import { ShellUpdateBridgeBanner } from './home/shell-update-bridge-banner';
  */
 export function HomePageContent() {
   const { order, status, reorder } = useHomeServices();
-  const router = useRouter();
   const [chosen, setChosen] = useState<HomeServiceKey | null>(null);
+  const [mounted, setMounted] = useState<readonly HomeServiceKey[]>([]);
 
   const requested = readRequestedHomeTab();
   const remembered = readHomeTab();
-  // A tab the member just picked wins over the address for the frame before
-  // `replace` lands; the address wins over the remembered preference.
+  // A tab the member just picked wins over the address until the next render;
+  // the address wins over the remembered preference.
   const addressed =
     requested ?? (remembered && order.includes(remembered) ? remembered : (order[0] ?? null));
   const selected = chosen ?? addressed;
@@ -72,21 +76,65 @@ export function HomePageContent() {
   // The address is the stronger statement, and a reload after the redirect that
   // brought the member here has to keep landing on that tab. An address naming
   // an app this build does not have is corrected to the tab actually drawn.
+  //
+  // `replaceSearch` writes the query with the native History API: the tab is a
+  // view of the door, and routing to it would fetch the same document again and
+  // remount the surface the member is looking at (ADR-0156, amended).
   useEffect(() => {
     if (chosen || !selected) return;
 
     const raw = new URLSearchParams(window.location.search).get('tab');
     if (raw && requested !== selected) {
-      router.replace(homeTabHref(selected), { scroll: false });
+      replaceSearch(homeTabSearch(selected));
       return;
     }
     if (requested === selected) writeHomeTab(selected);
-  }, [chosen, selected, requested, router]);
+  }, [chosen, selected, requested]);
+
+  // A bare `/` is about to draw the remembered tab. Its chunk starts here,
+  // before the strip's read answers, because the account read is a round trip
+  // the surface would otherwise sit behind (ADR-0251).
+  useEffect(() => {
+    const last = readHomeTab();
+    if (last) homeWarmth.warmTab(last);
+  }, []);
+
+  // The chunks the strip is most likely to need next: the tabs beside the one
+  // on screen, then the idle budget belongs to the assistant. `warmTabs` is
+  // serial and deduplicated, so tapping through the strip converges on a warm
+  // door one neighbour at a time instead of warming all nine up front.
+  useEffect(() => {
+    if (status === 'loading') return;
+    if (!selected) {
+      homeWarmth.warmTabs([]);
+      return;
+    }
+
+    const at = order.indexOf(selected);
+    const nearby =
+      at < 0
+        ? []
+        : [order[at - 1], order[at + 1]].filter((key): key is HomeServiceKey => key !== undefined);
+    homeWarmth.warmTabs(nearby);
+  }, [order, selected, status]);
+
+  // Every tab the member has drawn stays mounted for the life of the door. The
+  // app's own state (a note being read, a search, a day's dashboard) is what a
+  // returning tab is worth, and a chunk that already parsed should never be
+  // paid for twice (ADR-0251). Hidden tabs are `inert` and `hidden`, so they
+  // leave the accessibility tree and the tab order while they wait.
+  useEffect(() => {
+    if (!selected) return;
+    setMounted((current) => (current.includes(selected) ? current : [...current, selected]));
+  }, [selected]);
+
+  const live: readonly HomeServiceKey[] =
+    selected && !mounted.includes(selected) ? [...mounted, selected] : mounted;
 
   const select = (key: HomeServiceKey) => {
     setChosen(key);
     writeHomeTab(key);
-    router.replace(homeTabHref(key), { scroll: false });
+    replaceSearch(homeTabSearch(key));
     // The surface under the strip starts at its top: a reader who was deep in
     // the previous app should not land in the middle of the next one.
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -100,7 +148,16 @@ export function HomePageContent() {
       ) : selected ? (
         <>
           <HomeTabStrip selected={selected} onSelect={select} onReorder={reorder} />
-          <HomeAppSurface tab={selected} />
+          {live.map((key) => (
+            <div
+              key={key}
+              data-home-surface={key}
+              hidden={key !== selected}
+              inert={key !== selected}
+            >
+              <HomeAppSurface tab={key} />
+            </div>
+          ))}
         </>
       ) : (
         <HomeEmptyState />

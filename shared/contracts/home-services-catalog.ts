@@ -26,6 +26,16 @@ export function isHomeServiceKey(value: string | null | undefined): value is Hom
 }
 
 /**
+ * The door's query for one tab (ADR-0156): `?tab=/quran`.
+ *
+ * Separate from the href because the door writes the address with the native
+ * History API, which takes a query string, while a link needs the whole path.
+ */
+export function homeTabSearch(key: HomeServiceKey): string {
+  return `?tab=${key}`;
+}
+
+/**
  * The door's address for one tab (ADR-0156): `/` with the tab's key in `?tab=`.
  *
  * The key is the app's own path, so the strip, the catalog and the address all
@@ -33,5 +43,5 @@ export function isHomeServiceKey(value: string | null | undefined): value is Hom
  * the door, never a second route.
  */
 export function homeTabHref(key: HomeServiceKey): string {
-  return `/?tab=${key}`;
+  return `/${homeTabSearch(key)}`;
 }

@@ -1,10 +1,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const navigation = vi.hoisted(() => ({ pathname: '/' }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
+}));
+
+// The door's idle work (ADR-0251): the panel waits for it on `/`.
+const budget = vi.hoisted(() => {
+  const waiters: Array<() => void> = [];
+  return {
+    waiters,
+    whenSettled: vi.fn(() => new Promise<void>((resolve) => waiters.push(resolve))),
+    settle: () => waiters.splice(0).forEach((resolve) => resolve()),
+  };
+});
+
+vi.mock('@/frontend/shared/idle-budget', () => ({
+  doorIdleBudget: { whenSettled: budget.whenSettled, markSettled: vi.fn() },
 }));
 
 // The conversation chunk is not this test's subject; the door and the hand-off
@@ -29,6 +43,8 @@ describe('AssistantLauncher', () => {
   beforeEach(() => {
     navigation.pathname = '/';
     window.localStorage.clear();
+    budget.waiters.length = 0;
+    budget.whenSettled.mockClear();
   });
 
   afterEach(() => {
@@ -90,13 +106,30 @@ describe('AssistantLauncher', () => {
     expect(screen.getByTestId('assistant-panel')).toBe(panel);
   });
 
-  it('warms the chunk for a returning reader while the page is idle (ADR-0150)', () => {
+  it('warms the chunk for a returning reader once the door hands over (ADR-0150, ADR-0251)', async () => {
+    window.localStorage.setItem('royaraqamia:assistant:opened', '1');
+    const idle = stubIdleCallback();
+
+    render(<AssistantLauncher />);
+
+    // The door's own tab chunks go first: the panel is the idle download that
+    // used to race the tab the member was about to tap.
+    expect(idle).not.toHaveBeenCalled();
+
+    await act(async () => budget.settle());
+
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
+
+  it('warms the chunk at idle on a page that is not the door', () => {
+    navigation.pathname = '/news';
     window.localStorage.setItem('royaraqamia:assistant:opened', '1');
     const idle = stubIdleCallback();
 
     render(<AssistantLauncher />);
 
     expect(idle).toHaveBeenCalledTimes(1);
+    expect(budget.whenSettled).not.toHaveBeenCalled();
   });
 
   it('pays nothing for the warm-up on a first visit', () => {
