@@ -5,6 +5,8 @@ import { Check, LoaderCircle, Pause, Play, Square, Trash2, TriangleAlert } from 
 
 import { cn } from '@/frontend/shared/cn';
 import { byteSizeParts } from '@/frontend/shared/format-bytes';
+import { useAudioFocusOwner } from '@/frontend/state/audio-focus';
+import { useChatAudio } from '@/frontend/state/chats/chat-audio-context';
 import { useQuranPlayer } from '@/frontend/state/quran/player-context';
 import { QURAN_PLAYER_COPY } from './quran-player-copy';
 import { usePlayerLift } from './player-lift';
@@ -34,7 +36,10 @@ interface PlayerFloatProps {
  */
 export function PlayerFloat({ surah, ayahCount }: PlayerFloatProps) {
   const { state, saved, savedBytes, keep, actions } = useQuranPlayer();
-  const liftRef = usePlayerLift<HTMLElement>('float');
+  const owner = useAudioFocusOwner();
+  const { track: chatTrack } = useChatAudio();
+  const chatOwns = owner === 'chat' || (owner === null && chatTrack !== null);
+  const liftRef = usePlayerLift<HTMLElement>('float', !chatOwns);
   const [removeFailed, setRemoveFailed] = useState(false);
   const isActive = state.surah === surah;
   const isPlaying = isActive && state.status === 'playing';
@@ -53,6 +58,11 @@ export function PlayerFloat({ surah, ayahCount }: PlayerFloatProps) {
   useEffect(() => {
     actions.refreshSaved(surah, ayahCount);
   }, [actions, surah, ayahCount]);
+
+  // A chat clip owns the sound (or is the restored, unclaimed clip): the
+  // page-level chat float is the control the member sees, and this reader float
+  // would be a second paused transport.
+  if (chatOwns) return null;
 
   const label = isPlaying
     ? QURAN_PLAYER_COPY.pause

@@ -13,6 +13,11 @@ import {
 } from 'react';
 
 import { readDownloadedSurahBytes, removeDownloadedSurah } from '@/frontend/api/quran/audio';
+import {
+  claimAudioFocus,
+  onAudioFocusLost,
+  releaseAudioFocus,
+} from '@/frontend/shared/audio-focus';
 import type { SurahAudioState } from '@/frontend/shared/local-store/audio';
 import { logRecitationFailure } from '@/frontend/shared/recitation/log';
 import {
@@ -164,6 +169,23 @@ export function QuranPlayerProvider({ children, engine }: QuranPlayerProviderPro
   const getSnapshot = useCallback(() => player?.getState() ?? INITIAL_RECITATION_STATE, [player]);
   const state = useSyncExternalStore(subscribe, getSnapshot, () => INITIAL_RECITATION_STATE);
 
+  // The recitation is one of the two sounds the app can make. Starting it takes
+  // the sound from a chat clip; the chat clip takes it back the same way. The
+  // player pauses without unloading, so the sura keeps its place.
+  useEffect(() => {
+    if (state.status === 'playing') claimAudioFocus('recitation');
+  }, [state.status]);
+
+  useEffect(
+    () =>
+      onAudioFocusLost('recitation', () => {
+        if (playerRef.current?.getState().status === 'playing') {
+          void playerRef.current.toggle();
+        }
+      }),
+    []
+  );
+
   const [saved, setSaved] = useState<Record<number, SurahAudioState | null>>({});
   const [savedBytes, setSavedBytes] = useState<Record<number, number>>({});
   const [keep, setKeep] = useState<Record<number, KeepState>>({});
@@ -297,6 +319,7 @@ export function QuranPlayerProvider({ children, engine }: QuranPlayerProviderPro
       },
       stop: () => {
         playerRef.current?.stop();
+        releaseAudioFocus('recitation');
       },
       next: () => {
         playerRef.current?.next();

@@ -2,6 +2,7 @@
 
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -13,6 +14,7 @@ import { CircleAlert, Pencil, Trash } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import { pendingIsStored } from '@/frontend/state/chats/pending-turn';
+import { onChatAudioFocus } from '@/frontend/state/chats/chat-audio-focus';
 import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assistant';
 import { cn } from '@/frontend/shared/cn';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
@@ -131,6 +133,11 @@ export interface ChatMessageListProps {
    * coalesced when they are reading further up (#2262).
    */
   atBottom?: RefObject<boolean>;
+  /**
+   * A line the address asks to show (`?message=`), or one the floating player
+   * just asked for. The list scrolls it into view once and stops there.
+   */
+  focusMessageId?: string | null;
 }
 
 export function ChatMessageList({
@@ -161,6 +168,7 @@ export function ChatMessageList({
   attachmentOnlyLabel,
   dismissOnNavigate,
   atBottom,
+  focusMessageId,
 }: ChatMessageListProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   /** Whether the reader is at the bottom: only then may a new line move them. */
@@ -169,6 +177,8 @@ export function ChatMessageList({
   const firstIdRef = useRef<string | null>(null);
   const heightRef = useRef(0);
   const idsRef = useRef<Set<string>>(new Set());
+  /** The address's line has been revealed; a second render must not jump back. */
+  const focusedRef = useRef<string | null>(null);
 
   const firstId = messages[0]?.id ?? null;
 
@@ -208,12 +218,59 @@ export function ChatMessageList({
     idsRef.current = new Set(messages.map((message) => message.id));
   }, [firstId, messages, assistant.streamingText, pendingId, peerPresence]);
 
+  /**
+   * Walk to a line the player names, without turning the list into a pinball:
+   * the reader is no longer pinned to the bottom, and the line gets one flash so
+   * the eye finds it after the scroll.
+   */
+  const revealMessage = useCallback(
+    (messageId: string) => {
+      const scroller = scrollerRef.current;
+      if (!scroller) return;
+      const target = Array.from(scroller.querySelectorAll<HTMLElement>('[data-chat-message]')).find(
+        (element) => element.dataset.chatMessage === messageId
+      );
+      if (!target) return;
+
+      pinnedRef.current = false;
+      if (atBottom) atBottom.current = false;
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      if (typeof target.animate === 'function') {
+        target.animate(
+          [
+            { boxShadow: '0 0 0 3px rgba(139, 92, 246, 0.35)' },
+            { boxShadow: '0 0 0 3px rgba(139, 92, 246, 0)' },
+          ],
+          { duration: 1_600, easing: 'ease-out' }
+        );
+      }
+    },
+    [atBottom]
+  );
+
+  // A float already on the page asks the mounted list directly; the address
+  // covers the case where the list has not mounted yet.
+  useEffect(() => onChatAudioFocus(revealMessage), [revealMessage]);
+
+  useEffect(() => {
+    if (!focusMessageId || focusedRef.current === focusMessageId) return;
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const found = Array.from(scroller.querySelectorAll<HTMLElement>('[data-chat-message]')).some(
+      (element) => element.dataset.chatMessage === focusMessageId
+    );
+    if (!found) return;
+    focusedRef.current = focusMessageId;
+    revealMessage(focusMessageId);
+  }, [focusMessageId, messages, revealMessage]);
+
   const actionByMessage = useMemo(() => {
     const byMessage = new Map<string, ChatAgentAction>();
     for (const action of actions) byMessage.set(action.messageId, action);
     return byMessage;
   }, [actions]);
-
   /**
    * The introduction is the empty conversation's face, not a header: a question
    * already on its way, an answer being written or one that was interrupted is
@@ -268,6 +325,7 @@ export function ChatMessageList({
                   <ChatMessageRow
                     message={message}
                     mine={mine}
+                    threadTitle={thread.title}
                     receipt={readReceiptOf(thread, message, mine)}
                     action={action}
                     canGrant={Boolean(action && grantableTools?.has(action.tool))}
@@ -295,6 +353,7 @@ export function ChatMessageList({
             <ChatMessageRow
               message={pendingTurn.message}
               mine
+              threadTitle={thread.title}
               receipt={null}
               action={null}
               /* The composer's own line, until the thread's read has it. */
@@ -405,6 +464,7 @@ export function ChatMessageList({
 export const ChatMessageRow = memo(function ChatMessageRow({
   message,
   mine,
+  threadTitle,
   receipt,
   action,
   canGrant = false,
@@ -424,6 +484,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 }: {
   message: ChatMessage;
   mine: boolean;
+  /** The conversation's name, for the bubble's floating player. */
+  threadTitle: string;
   /** Who has read this line, or `null` when nobody has reached it yet (#816). */
   receipt: ChatReadReceipt | null;
   /** The assistant's proposal on this line, or `null` (#818). */
@@ -542,6 +604,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     <ChatAttachmentPreview
                       conversationId={message.conversationId}
                       attachment={attachment}
+                      messageId={message.id}
+                      threadTitle={threadTitle}
                       mine={mine}
                       label={downloadLabel}
                       onDownload={onDownload}

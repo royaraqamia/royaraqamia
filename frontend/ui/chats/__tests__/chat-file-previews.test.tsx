@@ -42,6 +42,8 @@ function preview(
     <ChatAttachmentPreview
       conversationId="c-1"
       attachment={file}
+      messageId={`m-${file.id}`}
+      threadTitle="نور"
       mine
       label={`تنزيل ${file.fileName}`}
       onDownload={onDownload}
@@ -77,17 +79,18 @@ describe('chat bubble file previews', () => {
     expect(onOpen).toHaveBeenCalledWith(file);
   });
 
-  it('keeps a voice note as a waveform with its length and speed', () => {
+  it('keeps a voice note as a waveform with its length, speed and download', () => {
     const file = attachment('v-1', 'voice.wav', 'audio/wav', 48_000);
-    const { onOpen } = preview(file);
+    const { onDownload } = preview(file);
 
-    expect(screen.getByRole('slider')).toBeInTheDocument();
-    expect(screen.getByText('0:02')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.getByText('0:00 / 0:02')).toBeInTheDocument();
     const speed = screen.getByRole('button', { name: 'سرعة التشغيل' });
     expect(speed).toHaveTextContent('1x');
-    fireEvent.click(screen.getByRole('button', { name: 'فتح voice.wav' }));
+    expect(screen.queryByRole('button', { name: 'فتح voice.wav' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'تنزيل voice.wav' }));
 
-    expect(onOpen).toHaveBeenCalledWith(file);
+    expect(onDownload).toHaveBeenCalledWith(file);
   });
 
   it('draws other audio as a named, playable card with its length', async () => {
@@ -95,7 +98,7 @@ describe('chat bubble file previews', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
     vi.spyOn(HTMLMediaElement.prototype, 'duration', 'get').mockReturnValue(42);
     const file = attachment('a-1', 'song.mp3', 'audio/mpeg', 800_000);
-    const { container, onOpen } = preview(file, { resolveUrl: async () => 'blob:song' });
+    const { container, onDownload } = preview(file, { resolveUrl: async () => 'blob:song' });
 
     const audio = await waitFor(() => {
       const element = container.querySelector('audio');
@@ -105,11 +108,12 @@ describe('chat bubble file previews', () => {
     fireEvent.loadedMetadata(audio);
 
     expect(screen.getByText('song.mp3')).toBeInTheDocument();
-    expect(screen.getByText('0:42')).toBeInTheDocument();
+    expect(screen.getByText('0:00 / 0:42')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'تشغيل الملف الصوتي' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'فتح song.mp3' }));
+    expect(screen.queryByRole('button', { name: 'فتح song.mp3' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'تنزيل song.mp3' }));
 
-    expect(onOpen).toHaveBeenCalledWith(file);
+    expect(onDownload).toHaveBeenCalledWith(file);
   });
 
   it('draws a video first frame, a play badge and its length within a bound', async () => {
