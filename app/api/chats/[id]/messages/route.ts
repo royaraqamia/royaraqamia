@@ -5,7 +5,16 @@ import { toNextResponse } from '@/backend/transport/http-result';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return toNextResponse(await listChatMessages(id, req.nextUrl.searchParams.get('before')));
+  // `before` steps back through the thread; `after` asks only for the lines
+  // newer than the newest one the member holds (#2262), which is what a live
+  // insert costs instead of the whole page.
+  return toNextResponse(
+    await listChatMessages(
+      id,
+      req.nextUrl.searchParams.get('before'),
+      req.nextUrl.searchParams.get('after')
+    )
+  );
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

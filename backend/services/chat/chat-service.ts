@@ -19,6 +19,7 @@ import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import {
   chatAttachmentIsDocument,
   chatAttachmentIsInlineImage,
+  CHAT_MESSAGE_PAGE_SIZE,
   chatTitle,
   normalizeChatBody,
   type ChatAttachment,
@@ -130,7 +131,7 @@ export interface ChatServiceDeps {
   }) => Promise<void>;
 }
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = CHAT_MESSAGE_PAGE_SIZE;
 
 /** The Chats panel asks for one bounded page; the badge never uses this read. */
 export const CHAT_THREAD_PAGE_SIZE = 50;
@@ -421,11 +422,24 @@ export class ChatService {
   async listMessages(
     userId: string,
     conversationId: string,
-    before: string | null
+    before: string | null,
+    /**
+     * The live delta's floor (#2262): only what arrived after this `created_at`.
+     * The answer has no older-page cursor, because it is merged into a thread
+     * the client already holds; a delta long enough to fill a page is answered
+     * as the newest page, so the client turns it into a full read rather than
+     * drawing a gap.
+     */
+    after: string | null = null
   ): Promise<ChatMessagePage> {
     await this.assertMember(userId, conversationId);
 
-    const page = await this.repo.findMessages(conversationId, before, PAGE_SIZE + 1);
+    const page = await this.repo.findMessages(
+      conversationId,
+      after ? null : before,
+      PAGE_SIZE + 1,
+      after
+    );
     const hasMore = page.length > PAGE_SIZE;
     const records = hasMore ? page.slice(0, PAGE_SIZE) : page;
 
@@ -439,7 +453,7 @@ export class ChatService {
 
     return {
       messages: messages.reverse(),
-      nextCursor: hasMore ? (records[records.length - 1]?.createdAt ?? null) : null,
+      nextCursor: after || !hasMore ? null : (records[records.length - 1]?.createdAt ?? null),
       actions,
     };
   }

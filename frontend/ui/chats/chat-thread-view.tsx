@@ -152,6 +152,13 @@ function presenceText(state: ChatPresenceState | null): string | null {
  * from, so a member reads the same title and the same last line in both places.
  */
 export function ChatThreadView({ conversationId }: { conversationId: string }) {
+  /**
+   * Whether the reader is pinned to the newest line. The list owns the scroll
+   * anchor and the thread's hook owns the read, so the one ref is shared: a
+   * line read at once while the reader is at the bottom, coalesced when they
+   * are reading further up (#2262).
+   */
+  const atBottomRef = useRef(true);
   const {
     thread,
     messages,
@@ -177,7 +184,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     grantedTools,
     grantTool,
     refresh,
-  } = useChatThread(conversationId);
+  } = useChatThread(conversationId, { pinned: atBottomRef });
   const router = useRouter();
   const { user } = useSession();
   /** A specialist's member-chosen name, shared by every thread of its type. */
@@ -672,6 +679,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onOpenMedia={openMedia}
         resolveAttachmentUrl={attachmentUrl}
         className="dialog-scrollbar-touch-none"
+        atBottom={atBottomRef}
         intro={
           messages.length === 0 ? (
             isAssistant && opening ? (

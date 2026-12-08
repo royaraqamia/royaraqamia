@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { IDBFactory } from 'fake-indexeddb';
 
 const api = vi.hoisted(() => ({
@@ -773,5 +773,184 @@ describe('assistant tool grants born in the conversation', () => {
 
     expect(refusal).toBe('هذه الأداة لا يمكن منحها: لا بدّ من تأكيدها في كل مرة.');
     expect(captured?.grantedTools.has('publish_post_draft')).toBe(false);
+  });
+});
+
+/**
+ * What a live hint costs (#2262): a burst is one read, an insert is a delta
+ * rather than the page, a receipt is the header rather than the page, and a
+ * reader pinned to the newest line sees its first hint at once.
+ */
+describe('useChatThread realtime reads (#2262)', () => {
+  const first = {
+    id: 'm-1',
+    conversationId: 'c-1',
+    senderId: 'peer-1',
+    senderKind: 'user',
+    body: 'قبل',
+    replyToId: null,
+    editedAt: null,
+    deletedAt: null,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    clientId: null,
+    attachments: [],
+  } as unknown as ChatMessage;
+
+  const second = {
+    ...first,
+    id: 'm-2',
+    body: 'بعد',
+    createdAt: '2026-11-01T10:01:00.000Z',
+  } as unknown as ChatMessage;
+
+  let onThreadChange: ((change: 'insert' | 'update' | 'delete') => void) | null = null;
+  let onRosterChange: (() => void) | null = null;
+
+  function LiveHarness({ pinned = false }: { pinned?: boolean }) {
+    const pinnedRef = useRef(pinned);
+    const state = useChatThread('c-1', { pinned: pinnedRef });
+    useEffect(() => {
+      captured = state;
+    });
+    return null;
+  }
+
+  async function renderLive(pinned = false) {
+    render(<LiveHarness pinned={pinned} />);
+    await waitFor(() => expect(captured?.isLoading).toBe(false));
+    return captured!;
+  }
+
+  beforeEach(() => {
+    captured = null;
+    onThreadChange = null;
+    onRosterChange = null;
+    Object.defineProperty(globalThis, 'indexedDB', {
+      value: new IDBFactory(),
+      configurable: true,
+      writable: true,
+    });
+    api.markChatRead.mockReset().mockResolvedValue(undefined);
+    api.getChatThread.mockReset().mockResolvedValue(null);
+    api.getChatMessages.mockReset().mockResolvedValue({ messages: [first], nextCursor: null });
+    api.subscribeToChatThread.mockReset().mockImplementation((_id, change) => {
+      onThreadChange = change;
+      return () => {};
+    });
+    api.subscribeToChatRoster.mockReset().mockImplementation((_id, change) => {
+      onRosterChange = change;
+      return () => {};
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads one delta for a burst of ten inserts', async () => {
+    await renderLive();
+    const readsBefore = api.getChatMessages.mock.calls.length;
+    const threadsBefore = api.getChatThread.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => {
+      for (let hint = 0; hint < 10; hint += 1) onThreadChange?.('insert');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 1);
+    expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1', {
+      after: first.createdAt,
+    });
+    // The header did not move, so it is not read again.
+    expect(api.getChatThread.mock.calls.length).toBe(threadsBefore);
+  });
+
+  it('merges the delta into the thread it already holds', async () => {
+    await renderLive();
+    api.getChatMessages.mockResolvedValue({ messages: [second], nextCursor: null });
+
+    vi.useFakeTimers();
+    act(() => onThreadChange?.('insert'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(captured!.messages.map((message) => message.id)).toEqual(['m-1', 'm-2']);
+  });
+
+  it('reads the page once for a burst of edits', async () => {
+    await renderLive();
+    const readsBefore = api.getChatMessages.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => {
+      for (let hint = 0; hint < 5; hint += 1) onThreadChange?.('update');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 1);
+    expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1');
+  });
+
+  it('reads the header, not the page, for a receipt', async () => {
+    await renderLive();
+    const pagesBefore = api.getChatMessages.mock.calls.length;
+    const threadsBefore = api.getChatThread.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => {
+      onRosterChange?.();
+      onRosterChange?.();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(api.getChatThread.mock.calls.length).toBe(threadsBefore + 1);
+    expect(api.getChatMessages.mock.calls.length).toBe(pagesBefore);
+  });
+
+  it('reads the first insert at once when the reader is pinned to the bottom', async () => {
+    await renderLive(true);
+    const readsBefore = api.getChatMessages.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => onThreadChange?.('insert'));
+
+    // Already read, before the window has elapsed.
+    expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    // The lone hint is the leading read; the window closes with nothing to do.
+    expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 1);
+  });
+
+  it('reads the page when a delta fills a whole page', async () => {
+    await renderLive();
+    const page = Array.from({ length: 30 }, (_, index) => ({
+      ...second,
+      id: `m-new-${index}`,
+      createdAt: `2026-11-01T11:00:${String(index).padStart(2, '0')}.000Z`,
+    }));
+    api.getChatMessages.mockResolvedValueOnce({ messages: page, nextCursor: null });
+    api.getChatMessages.mockResolvedValue({ messages: [], nextCursor: null });
+    const readsBefore = api.getChatMessages.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => onThreadChange?.('insert'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    // The delta, then the page it could not be trusted to complete.
+    expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 2);
+    expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1');
   });
 });

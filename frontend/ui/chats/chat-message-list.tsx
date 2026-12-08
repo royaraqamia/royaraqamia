@@ -1,6 +1,14 @@
 'use client';
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { CircleAlert, Pencil, Trash } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
@@ -117,6 +125,12 @@ export interface ChatMessageListProps {
   attachmentOnlyLabel?: string;
   /** The surface is an overlay that closes before a handle in a line navigates. */
   dismissOnNavigate?: () => void;
+  /**
+   * The reader's anchor, handed to the surface that also owns the thread's
+   * reads: a new line may be read at once while the reader is at the bottom, and
+   * coalesced when they are reading further up (#2262).
+   */
+  atBottom?: RefObject<boolean>;
 }
 
 export function ChatMessageList({
@@ -146,6 +160,7 @@ export function ChatMessageList({
   live = true,
   attachmentOnlyLabel,
   dismissOnNavigate,
+  atBottom,
 }: ChatMessageListProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   /** Whether the reader is at the bottom: only then may a new line move them. */
@@ -213,9 +228,11 @@ export function ChatMessageList({
       data-chat-list
       onScroll={() => {
         const element = scrollerRef.current;
-        pinnedRef.current = element
+        const pinned = element
           ? element.scrollHeight - element.scrollTop - element.clientHeight < 96
           : true;
+        pinnedRef.current = pinned;
+        if (atBottom) atBottom.current = pinned;
       }}
       className={cn(
         'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-4 dialog-scrollbar',

@@ -241,7 +241,12 @@ export interface ChatRepository {
   findMessages(
     conversationId: string,
     before: string | null,
-    limit: number
+    limit: number,
+    /**
+     * The live delta's floor (#2262): only rows at or after this `created_at`.
+     * `before` and `after` are never both set by a caller.
+     */
+    after?: string | null
   ): Promise<ChatMessageRecord[]>;
   findMessagesByIds(ids: string[]): Promise<ChatMessageRecord[]>;
   findAttachments(messageIds: string[]): Promise<ChatAttachmentRecord[]>;

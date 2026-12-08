@@ -1,6 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 
 import {
   confirmChatAgentAction,
@@ -20,6 +28,7 @@ import {
   unblockChatUser,
   withdrawChatRequest,
 } from '@/frontend/api/chats';
+import { CHAT_REALTIME_DEBOUNCE_MS, trailingDebounce } from '@/frontend/shared/trailing-debounce';
 import { touchLastSeen } from '@/frontend/api/presence';
 import { getAgentToolGrants, grantAgentTool } from '@/frontend/api/agent-tool-grants';
 import { clearAssistantTurn } from '@/frontend/state/chats/assistant-turn';
@@ -45,11 +54,12 @@ import { useSnapshot, useSnapshotRecorder } from '@/frontend/shared/local-store/
 import type { SyncEngine } from '@/frontend/shared/local-store/sync-engine';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { logger } from '@/frontend/shared/logger';
-import type {
-  ChatAttachment,
-  ChatAttachmentInput,
-  ChatMessage,
-  ChatThread,
+import {
+  CHAT_MESSAGE_PAGE_SIZE,
+  type ChatAttachment,
+  type ChatAttachmentInput,
+  type ChatMessage,
+  type ChatThread,
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { chatThreadInitialState, chatThreadReducer } from './use-chat-thread.reducer';
@@ -161,7 +171,7 @@ function trimChatThread(data: ChatThreadSnapshot): ChatThreadSnapshot | null {
  */
 export function useChatThread(
   conversationId: string,
-  { active = true }: { active?: boolean } = {}
+  { active = true, pinned }: { active?: boolean; pinned?: RefObject<boolean> } = {}
 ): ChatThreadState {
   const [state, dispatch] = useReducer(chatThreadReducer, undefined, chatThreadInitialState);
   const { thread, messages, actions, cursor, isLoading, isSending, error, readFailed } = state;
@@ -251,6 +261,104 @@ export function useChatThread(
       dispatch({ type: 'readFailed' });
     }
   }, [conversationId, markSeen]);
+
+  /**
+   * The rows as drawn, so a live delta reads from what the member holds rather
+   * than from a render a burst has not reached yet.
+   */
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  messagesRef.current = messages;
+
+  /**
+   * The live path (#2262): read only the lines newer than the newest one the
+   * thread holds, instead of the header and the whole page again. A delta that
+   * fills a page cannot be known to be complete, so it is answered as a page
+   * read — one extra read in the rare burst past the page size, never a gap.
+   */
+  const refreshNewer = useCallback(async () => {
+    const held = messagesRef.current;
+    const newest = held[held.length - 1]?.createdAt;
+    if (!newest) {
+      await refresh();
+      return;
+    }
+
+    try {
+      const page = await getChatMessages(conversationId, { after: newest });
+      if (page.messages.length >= CHAT_MESSAGE_PAGE_SIZE) {
+        await refresh();
+        return;
+      }
+      if (page.messages.length === 0 && page.actions.length === 0) return;
+
+      // Appended, not replaced: this is a delta on top of the window the device
+      // already holds (#1033).
+      await storeRef.current?.saveMessages(conversationId, page.messages);
+      dispatch({ type: 'messagesMerged', messages: page.messages, actions: page.actions });
+
+      const last = page.messages[page.messages.length - 1];
+      if (last) {
+        newestRef.current = last.id;
+        markSeen();
+      }
+    } catch {
+      // A lost hint costs the next one, never the paint.
+    }
+  }, [conversationId, markSeen, refresh]);
+
+  /**
+   * A receipt is the peer's watermark moving, which is the header and not a
+   * line (#816): the page is not read again for it (#2262).
+   */
+  const refreshHeader = useCallback(async () => {
+    try {
+      const nextThread = await getChatThread(conversationId);
+      if (!nextThread) return;
+      await storeRef.current?.saveThread(nextThread);
+      dispatch({ type: 'threadUpdated', thread: nextThread });
+    } catch {
+      // The last header stays on screen; the next hint or focus retries.
+    }
+  }, [conversationId]);
+
+  /**
+   * One read per burst (ADR-0060, #2262): a run of inserts is one delta, a run
+   * of edits one page, and a receipt one header. When a burst carries more than
+   * one kind, the wider read answers all of them.
+   */
+  const pendingReadRef = useRef<'newer' | 'header' | 'full' | null>(null);
+  const runPendingRead = useCallback(() => {
+    const mode = pendingReadRef.current ?? 'full';
+    pendingReadRef.current = null;
+    if (mode === 'newer') void refreshNewer();
+    else if (mode === 'header') void refreshHeader();
+    else void refresh();
+  }, [refresh, refreshNewer, refreshHeader]);
+
+  const realtimeRead = useMemo(
+    () =>
+      trailingDebounce(runPendingRead, CHAT_REALTIME_DEBOUNCE_MS, {
+        /**
+         * A reader pinned to the newest line sees the first hint at once; the
+         * rest of that burst still folds into one read.
+         */
+        leading: () => pinned?.current === true,
+      }),
+    [pinned, runPendingRead]
+  );
+
+  useEffect(() => () => realtimeRead.cancel(), [realtimeRead]);
+
+  const queueRead = useCallback(
+    (mode: 'newer' | 'header' | 'full') => {
+      const pending = pendingReadRef.current;
+      // A burst of one kind is that read; a burst that mixes kinds is the page,
+      // which answers all of them in one request.
+      pendingReadRef.current = pending === null || pending === mode ? mode : 'full';
+      realtimeRead.schedule();
+    },
+    [realtimeRead]
+  );
 
   /**
    * The assistant's trust lists, read from the server rather than inferred: the
@@ -427,23 +535,23 @@ export function useChatThread(
 
   useEffect(() => {
     if (!active) return;
-    return subscribeToChatThread(conversationId, () => {
-      void refresh();
+    return subscribeToChatThread(conversationId, (change) => {
+      // An insert can be read as a delta; an edit or a tombstone changes a line
+      // already on screen, so the page is read again (#2262).
+      queueRead(change === 'insert' ? 'newer' : 'full');
     });
-  }, [conversationId, refresh, active]);
+  }, [conversationId, queueRead, active]);
 
   // A receipt is a peer's watermark moving, which is a roster write rather than
   // a message; without this the sender waits for the peer's next line to see it.
   useEffect(() => {
     if (!active) return;
-    return subscribeToChatRoster(conversationId, () => {
-      void refresh();
-    });
-  }, [conversationId, refresh, active]);
+    return subscribeToChatRoster(conversationId, () => queueRead('header'));
+  }, [conversationId, queueRead, active]);
 
   const loadOlder = useCallback(async () => {
     if (!cursor) return;
-    const page = await getChatMessages(conversationId, cursor);
+    const page = await getChatMessages(conversationId, { before: cursor });
     await storeRef.current?.saveMessages(conversationId, page.messages);
     dispatch({
       type: 'olderLoaded',

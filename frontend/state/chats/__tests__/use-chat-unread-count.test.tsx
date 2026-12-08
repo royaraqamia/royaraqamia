@@ -14,6 +14,7 @@ vi.mock('@/frontend/transport/supabase/realtime', () => ({
 }));
 
 import { useChatUnreadConversations } from '@/frontend/state/chats/use-chat-unread-count';
+import { publishChatBadge } from '@/frontend/state/chats/unread-badge';
 
 let seen = 0;
 
@@ -27,6 +28,9 @@ function Harness({ enabled }: { enabled: boolean }) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The published badge is module state: a list a previous test mounted must
+  // not be the number this one reads (#2262).
+  publishChatBadge(null, null);
   seen = 0;
   mocks.totals.mockResolvedValue({ messages: 9, conversations: 3 });
   mocks.subscribe.mockImplementation(() => {
@@ -75,6 +79,28 @@ describe('useChatUnreadConversations', () => {
     await waitFor(() => expect(mocks.totals).toHaveBeenCalledTimes(1));
 
     expect(seen).toBe(0);
+  });
+
+  it('takes the mounted list’s number and opens no channel of its own (#2262)', async () => {
+    act(() => publishChatBadge('u-1', 4));
+
+    render(<Harness enabled />);
+    await waitFor(() => expect(seen).toBe(4));
+
+    expect(mocks.totals).not.toHaveBeenCalled();
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
+  it('falls back to its own aggregate when the list unmounts (#2262)', async () => {
+    act(() => publishChatBadge('u-1', 4));
+    render(<Harness enabled />);
+    await waitFor(() => expect(seen).toBe(4));
+
+    act(() => publishChatBadge('u-1', null));
+    await waitFor(() => expect(seen).toBe(3));
+
+    expect(mocks.totals).toHaveBeenCalledTimes(1);
+    expect(mocks.subscribe).toHaveBeenCalledTimes(2);
   });
 
   it('does nothing for a guest', async () => {

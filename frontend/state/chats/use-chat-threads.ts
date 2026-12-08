@@ -9,6 +9,8 @@ import {
   startDirectChat,
   subscribeToChatList,
 } from '@/frontend/api/chats';
+import { CHAT_REALTIME_DEBOUNCE_MS, trailingDebounce } from '@/frontend/shared/trailing-debounce';
+import { publishChatBadge } from './unread-badge';
 import { ChatsLocalStore, type StoredThread } from '@/frontend/api/chats/local-store';
 import { createChatHttpSyncTransport } from '@/frontend/api/chats/sync-transport';
 import { ChatsSyncEngine } from '@/frontend/api/chats/sync-engine';
@@ -200,13 +202,6 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
     };
   }, [enabled, identity, refresh]);
 
-  useEffect(() => {
-    if (!enabled || !user) return;
-    return subscribeToChatList(user.id, () => {
-      void refresh();
-    });
-  }, [enabled, user, refresh]);
-
   const unreadCount = useMemo(
     () => threads.reduce((total, thread) => total + thread.unreadCount, 0),
     [threads]
@@ -251,6 +246,60 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
     [ready, threads]
   );
   useSnapshotRecorder(identity, CHATS_SNAPSHOT_ROUTE, recorded, { trim: trimChatsList });
+
+  /**
+   * The conversations the message binding names (#2262). A stable key, because
+   * the row array is new on every refresh and a re-subscribe per read would be
+   * the cost this change removes.
+   */
+  const conversationKey = useMemo(
+    () => [...new Set(rendered.map((thread) => thread.id))].sort().join(','),
+    [rendered]
+  );
+
+  /**
+   * One read per burst (ADR-0060, #2262): ten inserts in a thread the member is
+   * not looking at are one list read, not ten.
+   */
+  const refreshSoon = useMemo(
+    () => trailingDebounce(() => void refresh(), CHAT_REALTIME_DEBOUNCE_MS),
+    [refresh]
+  );
+
+  useEffect(() => () => refreshSoon.cancel(), [refreshSoon]);
+
+  useEffect(() => {
+    if (!enabled || !user) return;
+    return subscribeToChatList(user.id, conversationKey ? conversationKey.split(',') : [], () =>
+      refreshSoon.schedule()
+    );
+  }, [enabled, user, conversationKey, refreshSoon]);
+
+  /**
+   * On its own screen the list is the bar's badge (#2262): the rows are already
+   * here, so the mount publishes the count of conversations with unread and the
+   * bar opens neither a second channel nor a second aggregate. The aggregate
+   * answers everywhere else.
+   */
+  const unreadConversations = useMemo(
+    () => rendered.filter((thread) => thread.unreadCount > 0).length,
+    [rendered]
+  );
+
+  const selfId = identityUserId(identity);
+
+  // The hold and the number are two effects on purpose: the hold is what says
+  // "a list is mounted", and it must not be released and retaken every time a
+  // row's unread changes.
+  useEffect(() => {
+    if (!enabled || !selfId) return;
+    return () => publishChatBadge(selfId, null);
+  }, [enabled, selfId]);
+
+  useEffect(() => {
+    if (!enabled || !selfId) return;
+    publishChatBadge(selfId, unreadConversations);
+  }, [enabled, selfId, unreadConversations]);
 
   return {
     threads: rendered,

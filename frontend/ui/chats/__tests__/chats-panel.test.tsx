@@ -42,7 +42,9 @@ const live = vi.hoisted(() => ({
 }));
 
 vi.mock('@/frontend/state/chats/use-chat-presence-list', () => ({
-  useChatPresenceList: () => live.presence,
+  // The list's own refs are what decide a row's channel; presence behaviour is
+  // under test in `use-chat-presence-list.test.tsx`.
+  useChatPresenceList: () => ({ presence: live.presence, observe: () => () => {} }),
 }));
 
 vi.mock('@/frontend/state/chats/assistant-turn', () => ({

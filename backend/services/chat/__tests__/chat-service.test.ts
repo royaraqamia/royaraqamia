@@ -1835,3 +1835,83 @@ describe('ChatService.listThreads pages', () => {
     expect(repository.listThreads).not.toHaveBeenCalled();
   });
 });
+
+describe('ChatService.listMessages', () => {
+  const participants = [
+    {
+      conversationId: 'c-1',
+      userId: me,
+      role: 'owner',
+      status: 'active',
+      lastReadAt: null,
+      invitedBy: null,
+      createdAt: '2026-11-01T09:00:00.000Z',
+    },
+  ];
+
+  const record = (id: string, createdAt: string) => ({
+    id,
+    conversationId: 'c-1',
+    senderId: peerId,
+    senderKind: 'user' as const,
+    body: id,
+    replyToId: null,
+    editedAt: null,
+    deletedAt: null,
+    createdAt,
+    clientId: null,
+  });
+
+  it('answers the newest page with its older cursor on a cold read', async () => {
+    const rows = [
+      record('m-3', '2026-11-01T10:03:00.000Z'),
+      record('m-2', '2026-11-01T10:02:00.000Z'),
+    ];
+    const findMessages = vi.fn(async () => rows);
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => participants as never),
+      findMessages,
+    });
+
+    const page = await service.listMessages(me, 'c-1', null);
+
+    expect(findMessages).toHaveBeenCalledWith('c-1', null, 31, null);
+    expect(page.messages.map((message) => message.id)).toEqual(['m-2', 'm-3']);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('reads only what is newer for a live delta, with no older cursor (#2262)', async () => {
+    const rows = [
+      record('m-5', '2026-11-01T10:05:00.000Z'),
+      record('m-4', '2026-11-01T10:04:00.000Z'),
+    ];
+    const findMessages = vi.fn(async () => rows);
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => participants as never),
+      findMessages,
+    });
+
+    const page = await service.listMessages(me, 'c-1', null, '2026-11-01T10:03:00.000Z');
+
+    // `before` is dropped: a delta is a forward window, not a page step.
+    expect(findMessages).toHaveBeenCalledWith('c-1', null, 31, '2026-11-01T10:03:00.000Z');
+    expect(page.messages.map((message) => message.id)).toEqual(['m-4', 'm-5']);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it('answers a full delta as the newest page, so the client reads the page instead', async () => {
+    const rows = Array.from({ length: 31 }, (_, index) =>
+      record(`m-new-${index}`, `2026-11-01T11:00:${String(index).padStart(2, '0')}.000Z`)
+    );
+    const findMessages = vi.fn(async () => rows.reverse());
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => participants as never),
+      findMessages,
+    });
+
+    const page = await service.listMessages(me, 'c-1', null, '2026-11-01T10:00:00.000Z');
+
+    expect(page.messages).toHaveLength(30);
+    expect(page.nextCursor).toBeNull();
+  });
+});

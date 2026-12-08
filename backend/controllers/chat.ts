@@ -335,10 +335,23 @@ export async function addChatMembers(
   );
 }
 
-export async function listChatMessages(id: string, cursor: string | null): Promise<HttpResult> {
+export async function listChatMessages(
+  id: string,
+  cursor: string | null,
+  after: string | null = null
+): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
-      const page = await createSupabaseChatService(supabase).listMessages(userId, id, cursor);
+      // A cursor is a timestamp the client echoes back; anything else is not a
+      // thread read. `after` is new (#2262) and validated the same way `before`
+      // is trusted today, so a malformed value is a page start, not a filter.
+      const since = after && Number.isFinite(Date.parse(after)) ? after : null;
+      const page = await createSupabaseChatService(supabase).listMessages(
+        userId,
+        id,
+        cursor,
+        since
+      );
       return jsonResult(
         200,
         { success: true, ...page } satisfies {
