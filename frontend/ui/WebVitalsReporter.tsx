@@ -8,6 +8,17 @@ const REPORT_PATH = '/api/app-perf';
 const MAX_MS = 60_000;
 
 /**
+ * One page life in ten is recorded (#2273).
+ *
+ * Field vitals are read as a distribution, not as a ledger: a tenth of the page
+ * lives is still thousands of samples a day, and the other nine tenths cost a
+ * row, an insert and an autovacuum pass each on the Free plan. The launch/tap
+ * beacon in `perf-marks` is deliberately not sampled — it answers a rarer
+ * question and its rate is already bounded by the interaction.
+ */
+const VITALS_SAMPLE_RATE = 0.1;
+
+/**
  * Field Core Web Vitals (#1498 follow-up). The launch/tap beacon covers the
  * instant-feel program; it says nothing about a server-rendered page's LCP or
  * about the layout stability of a feed. This reporter closes that gap with one
@@ -20,6 +31,10 @@ const MAX_MS = 60_000;
  */
 export function WebVitalsReporter() {
   useEffect(() => {
+    // Sampling is decided once per page life, before any observer exists: an
+    // unsampled page pays nothing at all, and the record is never half-built.
+    if (Math.random() >= VITALS_SAMPLE_RATE) return;
+
     const metrics = { lcpMs: 0, cls: 0, inpMs: 0, ttfbMs: 0 };
     const observers: PerformanceObserver[] = [];
 

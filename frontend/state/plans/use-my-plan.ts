@@ -1,13 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useReducer } from 'react';
-import { getMyPlan, getMyUsage } from '@/frontend/api/plans';
+import { getMyPlan } from '@/frontend/api/plans';
+import { request } from '@/frontend/transport/http';
 import { logger } from '@/frontend/shared/logger';
 import {
   planResourceInitialState,
   planResourceReducer,
 } from '@/frontend/state/plans/plan-resource.reducer';
 import type { MyPlan, UsageState } from '@/shared/contracts/plans';
+
+/**
+ * The account card's own read, always through the server's cache.
+ *
+ * The shell's page-load read takes the five-minute cache (`/api/me/usage`); a
+ * member who opened this card is asking about the action they just took, so the
+ * card and its reload pass `fresh=1`. The URL lives here rather than in
+ * `frontend/api/plans.ts` because that module ships in the shell, and a
+ * question only this page asks should not cost every route a byte.
+ */
+async function getFreshUsage(): Promise<UsageState> {
+  const data = await request<{ success: boolean; state: UsageState }>('/api/me/usage?fresh=1');
+  return data.state;
+}
 
 /**
  * The signed-in account's allowance. `enabled` is false for a visitor and while
@@ -24,7 +39,7 @@ export function useMyUsage(enabled: boolean) {
   const reload = useCallback(async () => {
     dispatch({ type: 'loadStarted' });
     try {
-      dispatch({ type: 'loadSucceeded', value: await getMyUsage() });
+      dispatch({ type: 'loadSucceeded', value: await getFreshUsage() });
     } catch (error) {
       logger.error('Failed to load usage state', { error: String(error) });
       dispatch({ type: 'loadFailed' });

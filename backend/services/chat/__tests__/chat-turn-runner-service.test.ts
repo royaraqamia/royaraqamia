@@ -176,4 +176,38 @@ describe('the fair bounded pool (#2007)', () => {
     expect(events.append).toHaveBeenCalledWith(TURN.id, { type: 'phase', phase: 'running' });
     expect(events.append).toHaveBeenCalledWith(SECOND.id, { type: 'phase', phase: 'running' });
   });
+
+  it('backs the idle poll off to the cap and resets it when a turn arrives', async () => {
+    const delays: number[] = [];
+    let claims = 0;
+    const turns = {
+      claimQueuedTurn: vi.fn(async () => {
+        claims += 1;
+        return claims === 6 ? TURN : null;
+      }),
+      failTurn: vi.fn(async () => undefined),
+      settleTurn: vi.fn(async () => undefined),
+      queueStats: vi.fn(async () => ({ queued: 0, running: 0, oldestWaitMs: 0, oldestRunMs: 0 })),
+    };
+    const runner = new ChatTurnRunnerService({
+      turns,
+      events: { append: vi.fn(async () => 1) } as never,
+      openSession: async () => ({ supabase: {} as never, release: vi.fn(async () => undefined) }),
+      service: () => ({
+        executeTurn: async function* () {
+          yield DONE;
+        },
+      }),
+      queue: { poolSize: 1, queueMax: 64, alertPct: 80, metricsMs: 60000 },
+      sleep: async (ms) => {
+        delays.push(ms);
+        if (delays.length >= 7) runner.stop();
+      },
+    });
+
+    await runner.run();
+
+    // 1s, 2s, 4s, 8s, cap at 15s, then the claimed turn resets the delay.
+    expect(delays).toEqual([1000, 2000, 4000, 8000, 15000, 1000, 2000]);
+  });
 });

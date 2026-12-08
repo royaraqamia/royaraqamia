@@ -1,0 +1,63 @@
+# Rewrite the images that were stored before the upload path bounded them (#2273).
+#
+# Manual only, like the Android cut: it rewrites production bytes, and the
+# owner decides when. It also never touches an object it would not shrink, so a
+# second dispatch reports "keep" for everything and changes nothing.
+#
+# Secrets:
+#   SUPABASE_PROJECT_REF       - the project whose buckets are rewritten
+#   SUPABASE_SERVICE_ROLE_KEY  - the only key that can overwrite a stored object
+
+name: 'Recompress stored images'
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report what would change, write nothing'
+        type: boolean
+        default: true
+  # No schedule: the write is a one-time cleanup, not a recurring job.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recompress-stored-images
+  cancel-in-progress: false
+
+jobs:
+  recompress:
+    name: Bound the stored avatars and post images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Recompress
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "${{ inputs.dry_run }}" == "true" ]]; then args+=(--dry-run); fi
+          node scripts/recompress-stored-images.mjs "${args[@]}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '## Stored images'
+            echo
+            echo "- Dry run: ${{ inputs.dry_run }}"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

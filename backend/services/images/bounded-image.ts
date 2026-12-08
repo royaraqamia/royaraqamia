@@ -26,7 +26,8 @@ export type PreparedImage =
  */
 export async function prepareBoundedImage(
   file: File,
-  maxPixels: number = IMAGE_MAX_PIXELS
+  maxPixels: number = IMAGE_MAX_PIXELS,
+  maxEdgePx: number = IMAGE_MAX_EDGE_PX
 ): Promise<PreparedImage> {
   const bytes = new Uint8Array(await file.arrayBuffer());
 
@@ -46,8 +47,8 @@ export async function prepareBoundedImage(
 
   const animated = file.type === 'image/gif' && (pages ?? 1) > 1;
   const pipeline = sharp(bytes, { limitInputPixels: maxPixels, animated }).rotate().resize({
-    width: IMAGE_MAX_EDGE_PX,
-    height: IMAGE_MAX_EDGE_PX,
+    width: maxEdgePx,
+    height: maxEdgePx,
     fit: 'inside',
     withoutEnlargement: true,
   });

@@ -7,6 +7,7 @@
 #
 # Secrets (all required):
 #   SCRATCH_DB_URL         - direct Postgres URL of a disposable scratch project
+#   SUPABASE_ACCESS_TOKEN  - wakes the scratch project and pauses it again
 #   SUPABASE_PROJECT_REF   - production ref, used only as a guard against a
 #                            scratch URL that accidentally points at production
 #   R2_*                   - same read credentials as database-backup.yml
@@ -84,6 +85,43 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C restore
           echo "DRILL_ARCHIVE=$archive" >> "$GITHUB_ENV"
 
+      # The scratch project is paused between drills (#2273): it is a second
+      # database that exists for an hour a month, and on the Free plan an idle
+      # project still spends the organization's allowance. The restore needs it
+      # awake, so this wakes it and waits; the last step puts it back to sleep.
+      - name: Unpause the scratch project
+        env:
+          SCRATCH_DB_URL: ${{ secrets.SCRATCH_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          ref="$(printf '%s' "$SCRATCH_DB_URL" | sed -nE 's#.*@db\.([a-z0-9]+)\.supabase\.co.*#\1#p')"
+          if [[ -z "$ref" ]]; then
+            ref="$(printf '%s' "$SCRATCH_DB_URL" | sed -nE 's#^postgres(ql)?://postgres\.([a-z0-9]+):.*#\2#p')"
+          fi
+          if [[ -z "$ref" ]]; then
+            echo 'Could not read the scratch project ref from SCRATCH_DB_URL.' >&2
+            exit 1
+          fi
+          echo "SCRATCH_PROJECT_REF=$ref" >> "$GITHUB_ENV"
+          status="$(curl -sS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$ref" | jq -r .status)"
+          if [[ "$status" == "ACTIVE_HEALTHY" ]]; then
+            echo "$ref is already awake."
+            exit 0
+          fi
+          curl -sS -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$ref/restore" > /dev/null
+          for _ in $(seq 1 60); do
+            sleep 10
+            status="$(curl -sS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              "https://api.supabase.com/v1/projects/$ref" | jq -r .status)"
+            echo "status: $status"
+            if [[ "$status" == "ACTIVE_HEALTHY" ]]; then exit 0; fi
+          done
+          echo 'The scratch project did not come back within ten minutes.' >&2
+          exit 1
+
       - name: Refuse to drill against production
         env:
           SCRATCH_DB_URL: ${{ secrets.SCRATCH_DB_URL }}
@@ -118,6 +156,22 @@ jobs:
             echo "- Duration: ${{ steps.drill.outputs.duration }}"
             echo "- Result: passed (row counts matched the artifact and its floors)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Back to sleep, even when the drill failed: a failed drill leaves a
+      # scratch project that the next run resets anyway, and an idle one costs
+      # the plan for nothing.
+      - name: Pause the scratch project
+        if: always()
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SCRATCH_PROJECT_REF:-}" ]]; then
+            echo 'No scratch project was woken; nothing to pause.'
+            exit 0
+          fi
+          curl -sS -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SCRATCH_PROJECT_REF/pause" > /dev/null || true
 
       - name: Notify on failure
         if: failure()

@@ -34,6 +34,16 @@ export async function recordAppPerf(body: unknown, ip: string): Promise<HttpResu
   if (rateLimited) return rateLimited;
 
   const report = parsed.data;
+
+  // One page life in ten is kept. Field vitals are read as a distribution, not
+  // as a ledger, and every unsampled page life was an insert, a table page and
+  // an autovacuum pass on the Free plan. The decision is here rather than in the
+  // browser so the shell ships no bytes for it, and the answer is still 200: the
+  // client never waits for this beacon.
+  if (report.kind === 'vitals' && Math.random() >= 0.1) {
+    return jsonResult(200, { success: true });
+  }
+
   if (report.kind === 'launch') {
     logger.info('[app-perf]', {
       version: report.version,

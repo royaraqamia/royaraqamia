@@ -26,6 +26,19 @@ export const TURN_EVENT_FLUSH_MS = 1500;
 /** The idle poll: a queued turn is visible to the worker within a second. */
 export const TURN_POLL_MS = 1000;
 
+/**
+ * The idle poll backs off to this when the queue stays empty.
+ *
+ * One claim per second per runner is a request to PostgREST and a transaction
+ * every second of every day, whether or not a member is waiting — on the Free
+ * plan that idle cost is the single largest source of requests and disk IO.
+ * The first claim after a sleep still runs within `TURN_POLL_MS` when the queue
+ * was busy, because a claim resets the delay; only a genuinely idle worker
+ * waits longer, and the pg_cron `wake_agent_turns` job still nudges a row that
+ * arrives in the meantime.
+ */
+export const TURN_POLL_MAX_MS = 15_000;
+
 export interface ChatTurnRunnerDeps {
   turns: Pick<ChatAgentRepository, 'claimQueuedTurn' | 'failTurn' | 'settleTurn' | 'queueStats'>;
   events: AgentTurnEventsRepository;
@@ -81,6 +94,7 @@ export class ChatTurnRunnerService {
     const active = new Set<Promise<unknown>>();
     const inFlightMembers = new Set<string>();
     let lastMetrics = Date.now();
+    let idleDelay = TURN_POLL_MS;
 
     while (!this.stopping || active.size > 0) {
       // One dispatcher, not N workers racing: a claim adds its member to the
@@ -95,6 +109,7 @@ export class ChatTurnRunnerService {
           });
         if (!turn) break;
 
+        idleDelay = TURN_POLL_MS;
         inFlightMembers.add(turn.memberId);
         const task = this.execute(turn).finally(() => {
           inFlightMembers.delete(turn.memberId);
@@ -110,7 +125,8 @@ export class ChatTurnRunnerService {
 
       if (active.size === 0) {
         if (this.stopping) break;
-        await sleep(TURN_POLL_MS);
+        await sleep(idleDelay);
+        idleDelay = Math.min(idleDelay * 2, TURN_POLL_MAX_MS);
         continue;
       }
       await Promise.race(active);

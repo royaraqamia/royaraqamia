@@ -3,6 +3,12 @@ import { checkRateLimitApi } from '@/backend/middleware/http';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import {
+  readCachedCaps,
+  readCachedUsageState,
+  writeCachedCaps,
+  writeCachedUsageState,
+} from '@/backend/services/plans/plan-cache';
+import {
   LocalUsageReportSchema,
   MyPlanResponseSchema,
   MyUsageResponseSchema,
@@ -12,11 +18,17 @@ import {
  * The signed-in user's own counted actions: plan, each counter against its cap,
  * and when the daily ones return. The account card reads it; nothing here
  * mutates anything.
+ *
+ * `fresh` is the account card's own reload: it skips the instance's five-minute
+ * cache, because a member who pressed the button is asking about the write they
+ * just made. The shell's page-load read takes the cache.
  */
-export async function getMyUsage(): Promise<HttpResult> {
+export async function getMyUsage(fresh = false): Promise<HttpResult> {
   return withAuthenticatedUser(
     async (identity) => {
-      const state = await createUsageService().state(identity.userId);
+      const cached = fresh ? null : readCachedUsageState(identity.userId);
+      const state = cached ?? (await createUsageService().state(identity.userId));
+      if (!cached) writeCachedUsageState(identity.userId, state);
       // Parsed rather than spread: this is the shape the app decodes, so a
       // state that drifts from the contract fails here instead of on a device.
       return jsonResult(200, MyUsageResponseSchema.parse({ success: true, state }));
@@ -29,11 +41,16 @@ export async function getMyUsage(): Promise<HttpResult> {
  * The standing caps for the account's current plan. The offline client caches
  * them so a create can be refused on the device, before an intent the server is
  * certain to reject joins the Outbox (ADR-0075).
+ *
+ * Resolving the caps reads the same usage state the counters body does, so this
+ * answer shares that five-minute cache: the pair is two requests, one read.
  */
 export async function getMyCaps(): Promise<HttpResult> {
   return withAuthenticatedUser(
     async (identity) => {
-      const caps = await createUsageService().caps(identity.userId);
+      const cached = readCachedCaps(identity.userId);
+      const caps = cached ?? (await createUsageService().caps(identity.userId));
+      if (!cached) writeCachedCaps(identity.userId, caps);
       return jsonResult(200, { success: true, ...caps });
     },
     { whenFailed: { success: false, error: 'تعذّر تحميل حدود الخطَّة.' } }

@@ -8,7 +8,7 @@ import { ProfileService } from '@/backend/services/users/profile-service';
 import type { UserProfileRepository } from '@/backend/repositories/users/user-profile-repository';
 import type { PublicUsersRepository } from '@/backend/repositories/users/public-users-repository';
 import type { AvatarStorageRepository } from '@/backend/repositories/users/avatar-storage-repository';
-import { IMAGE_MAX_PIXELS } from '@/shared/contracts/images';
+import { AVATAR_MAX_EDGE_PX, IMAGE_MAX_PIXELS } from '@/shared/contracts/images';
 
 // Both upload paths must hand the one ceiling to the same helper. The helper
 // itself is tested against real pixels elsewhere; here only the wiring counts.
@@ -57,7 +57,7 @@ describe('the image pixel ceiling', () => {
 
     expect(vi.mocked(prepareBoundedImage).mock.calls).toEqual([
       [expect.any(File), IMAGE_MAX_PIXELS],
-      [expect.any(File), IMAGE_MAX_PIXELS],
+      [expect.any(File), IMAGE_MAX_PIXELS, AVATAR_MAX_EDGE_PX],
     ]);
 
     const config = require('../../../next.config.js') as {
