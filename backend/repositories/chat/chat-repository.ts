@@ -184,6 +184,12 @@ export interface ChatThreadsPageRequest {
 export interface ChatRepository {
   listThreads(page?: ChatThreadsPageRequest): Promise<ChatThreadRow[]>;
   /**
+   * One conversation's row, by id: the same projection the list answers, for a
+   * thread that is opened rather than listed. Reading the list and finding one
+   * row in it made every open pay for the whole page's subqueries.
+   */
+  findThreadSummary(conversationId: string): Promise<ChatThreadRow | null>;
+  /**
    * The member's archived threads, newest archive first (#2012). The same row
    * shape as the live list, through the same participant rules and the same
    * last-line projection, because the hub and the tab must not disagree.
