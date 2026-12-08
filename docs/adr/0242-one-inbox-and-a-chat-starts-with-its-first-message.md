@@ -73,7 +73,9 @@ a file, not because a member should not open with a picture or a recording.
 - **An abandoned send may leave an empty row.** A send that mints the thread and
   is then refused leaves a conversation with no message. Both list reads and the
   cap already ignore such rows (decisions 2 and 4), so it is unreachable and
-  costs nothing; the attachment sweep owns any object the failed send uploaded.
+  costs nothing; the attachment sweep owns any object the failed send uploaded,
+  and a daily thread sweep applies decision 4's predicate to the rows created
+  after that migration, so the invisible set does not accumulate.
 - **General and specialist share the door.** A specialist draft starts a new
   thread under its key; the general draft asks
   `POST /api/chats/assistant/new` for a new one, because the panel's

@@ -43,6 +43,7 @@ import { createVisualRender } from '@/backend/services/chat/visual-render';
 import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import { createChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import { createChatAttachmentSweepRepository } from '@/backend/repositories/chat/chat-attachment-sweep-repository';
+import { createChatThreadSweepRepository } from '@/backend/repositories/chat/chat-thread-sweep-repository';
 import { ChatService, type ChatServiceDeps } from '@/backend/services/chat/chat-service';
 import { specialistAppName } from '@/backend/services/chat/specialist-app-registry';
 import { specialistByKey } from '@/backend/services/chat/specialist-catalogue';
@@ -55,6 +56,7 @@ import {
   type ChatAgentServiceDeps,
 } from '@/backend/services/chat/chat-agent-service';
 import { ChatAttachmentSweepService } from '@/backend/services/chat/chat-attachment-sweep';
+import { ChatThreadSweepService } from '@/backend/services/chat/chat-thread-sweep';
 import { attachAppNames } from '@/backend/services/chat/chat-app-tools';
 import { appToolParts } from '@/shared/contracts/chat-agent-actions';
 import {
@@ -253,6 +255,15 @@ export function createSpecialistDirectoryService(): SpecialistDirectoryService {
  */
 export function createChatAttachmentSweepService(): ChatAttachmentSweepService {
   return new ChatAttachmentSweepService(createChatAttachmentSweepRepository(getAdminSupabase()));
+}
+
+/**
+ * The empty-thread sweep's wiring. It shares the attachment sweep's service
+ * role for the same reason: the rows it removes have no member who can see
+ * them, and it deletes only conversations no other row depends on.
+ */
+export function createChatThreadSweepService(): ChatThreadSweepService {
+  return new ChatThreadSweepService(createChatThreadSweepRepository(getAdminSupabase()));
 }
 
 /**

@@ -4661,6 +4661,12 @@ export type Database = {
         Args: { p_conversation_id: string };
         Returns: string | null;
       };
+      chat_thread_sweep_empty: {
+        Args: { p_limit: number; p_older_than: string };
+        Returns: {
+          deleted: number;
+        }[];
+      };
       chat_unread_count: {
         Args: Record<string, never>;
         Returns: number;
