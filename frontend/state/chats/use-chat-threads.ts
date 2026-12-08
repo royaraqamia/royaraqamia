@@ -276,6 +276,28 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
   }, [enabled, user, conversationKey, refreshSoon]);
 
   /**
+   * The binding names the threads the list holds, so a thread past the page it
+   * stopped at is not heard. Coming back to the tab is what bounds that: the
+   * list is read once more, and the member who has more threads than a page
+   * sees one that returned to the top since they left (#2262).
+   */
+  useEffect(() => {
+    if (!enabled || typeof document === 'undefined') return;
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshSoon.schedule();
+    };
+
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [enabled, refreshSoon]);
+
+  /**
    * On its own screen the list is the bar's badge (#2262): the rows are already
    * here, so the mount publishes the count of conversations with unread and the
    * bar opens neither a second channel nor a second aggregate. The aggregate

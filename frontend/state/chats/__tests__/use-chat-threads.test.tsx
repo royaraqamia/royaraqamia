@@ -256,6 +256,27 @@ describe('useChatThreads realtime (#2262)', () => {
     expect(api.getChatThreads.mock.calls.length).toBe(before + 1);
   });
 
+  it('reads once more when the tab comes back, which bounds the filtered binding', async () => {
+    api.getChatThreads.mockResolvedValue({
+      threads: [thread('c-1', '2026-12-08T10:00:00.000Z')],
+      nextCursor: null,
+    });
+
+    await renderHook();
+    await waitFor(() => expect(api.subscribeToChatList).toHaveBeenCalled());
+    const readsBefore = api.getChatThreads.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(api.getChatThreads.mock.calls.length).toBe(readsBefore + 1);
+  });
+
   it('publishes the conversations that need the member for the bar', async () => {
     api.getChatThreads.mockResolvedValue({
       threads: [
