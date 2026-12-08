@@ -93,7 +93,7 @@
       "jsGzipKb": 339
     },
     "/chats": {
-      "comment": "The Chats destination, priced from the 2026-12-07 build artifact at 284.7 KB gzip JS (ADR-0244). It is a live-gate row like `/notifications`: the build sample for the chats surface stays `/chats/new`, and the daily live audit prices this one after deploy.",
+      "comment": "The Chats destination, a prerendered data-free shell since ADR-0244's 2026-12-08 amendment, so the build gate now prices its own document instead of leaving it to the daily audit. `/chats/new` remains the concrete sample for the thread route. The 2026-12-07 build artifact measured 284.7 KB gzip JS; the daily live audit still prices this one after deploy.",
       "jsGzipKb": 290
     },
     "/chats/new": {

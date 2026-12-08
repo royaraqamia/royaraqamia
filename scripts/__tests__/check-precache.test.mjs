@@ -32,6 +32,7 @@ function audit(overrides = {}) {
     prerendered: overrides.prerendered ?? prerendered,
     neverCachePrefixes: NEVER_CACHE,
     dynamicByDesign: overrides.dynamicByDesign ?? [],
+    prerenderedNotPrecached: overrides.prerenderedNotPrecached ?? [],
     maxRoutes: overrides.maxRoutes,
   });
 }
@@ -57,6 +58,15 @@ describe('precache audit', () => {
     expect(stale.staleDeclarations).toEqual(['/privacy']);
   });
 
+  it('keeps a prerendered page out of the list, and flags an exclusion that stopped prerendering', () => {
+    const excluded = audit({ prerenderedNotPrecached: ['/privacy'] });
+    expect(excluded.routes).toEqual(['/terms']);
+    expect(excluded.staleExclusions).toEqual([]);
+
+    const stale = audit({ prerenderedNotPrecached: ['/feed'] });
+    expect(stale.staleExclusions).toEqual(['/feed']);
+  });
+
   it('reports what the cap dropped instead of hiding it', () => {
     const result = audit({ maxRoutes: 1 });
     expect(result.routes).toEqual(['/privacy']);
@@ -80,6 +90,13 @@ describe('precache check', () => {
 
     expect(errors.some((error) => error.includes('/feed'))).toBe(true);
     expect(errors.some((error) => error.includes('/news'))).toBe(true);
+  });
+
+  it('fails with the route named when a prerendered exclusion is stale', () => {
+    const result = audit({ prerenderedNotPrecached: ['/feed'] });
+    const errors = errorsFor({ result, scriptSource: null });
+    expect(errors.some((error) => error.includes('PRERENDERED_NOT_PRECACHED'))).toBe(true);
+    expect(errors.some((error) => error.includes('/feed'))).toBe(true);
   });
 
   it('fails when the generated script is not what the build selects', () => {

@@ -252,7 +252,7 @@
       "write": "none",
       "shell": "swr",
       "specs": [],
-      "ungated": "A conversation is per-identity and read on the client (`/api/chats/…`), so with the radio off the thread reports the missing connection. There is no snapshot to render on purpose: messages are other members' writes, and a cached copy would outlive the membership RLS that scopes them (ADR-0113). The worker caches the document at runtime, not in the precache list (DYNAMIC_BY_DESIGN)."
+      "ungated": "A conversation is per-identity and read on the client (`/api/chats/…`), so with the radio off the thread reports the missing connection. The client keeps the last painted thread as a first-frame snapshot, identity-scoped and purged on sign-out; the live page is still a network read. `/chats` and `/chats/new` are prerendered data-free shells, but deliberately kept out of the precache list (the slot belongs to `/verify`); `/chats/[id]` stays a per-request shell, and the worker stores all three documents at runtime."
     },
     {
       "id": "community",

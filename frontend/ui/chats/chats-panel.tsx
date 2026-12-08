@@ -211,6 +211,8 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
         <button
           type="button"
           onClick={openAssistant}
+          onPointerEnter={() => router.prefetch('/chats/new')}
+          onFocus={() => router.prefetch('/chats/new')}
           className="flex w-full items-center gap-3.5 rounded-2xl border border-border/70 bg-card/60 px-4 py-3.5 text-start shadow-xs transition-safe hover:bg-muted/50"
         >
           <AssistantMark
@@ -384,10 +386,22 @@ function ThreadRow({
   presence: ChatPresenceState | null;
   pinned?: boolean;
 }) {
+  /**
+   * The thread is per request (its address names a conversation), so the full
+   * route is fetched on intent rather than for every row in the viewport: one
+   * pointer or focus turns the link's own prefetch on, and the tap then finds it
+   * in the router's cache. `staleTimes.dynamic` keeps it there for two minutes.
+   */
+  const [prefetch, setPrefetch] = useState(false);
+
   return (
     <li className={cn('transition-safe', pinned ? 'hover:bg-primary/10' : 'hover:bg-muted/50')}>
       <Link
         href={`/chats/${thread.id}`}
+        prefetch={prefetch}
+        onPointerEnter={() => setPrefetch(true)}
+        onPointerDown={() => setPrefetch(true)}
+        onFocus={() => setPrefetch(true)}
         className="flex items-start gap-3.5 px-4 py-3.5 focus-visible:bg-accent/80 focus-visible:outline-none"
       >
         <ThreadIdentity thread={thread} presence={presence} />

@@ -10,9 +10,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** Account-scoped and resolved per request, like the thread it leads to. */
-export const dynamic = 'force-dynamic';
-
+/**
+ * A data-free shell since ADR-0244's 2026-12-08 amendment: the member, the
+ * `?to=` handle and the thread this pair already has are all read on the client
+ * with the session's own client. The document prerenders and the router can
+ * prefetch it whole; it stays out of the service worker's precache list for the
+ * same reason as `/chats`, and the worker stores it at runtime instead.
+ */
 export default function NewChatPage() {
   return (
     <main

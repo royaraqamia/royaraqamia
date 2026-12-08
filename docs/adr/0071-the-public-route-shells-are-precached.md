@@ -306,6 +306,10 @@ caches only the RSC payload.
 `e2e/chats-offline.spec.ts` now cuts the radio (rather than the chats `fetch`) and reloads both
 surfaces from their own cached documents.
 
+_2026-12-08 (ADR-0244's amendment):_ `/chats` and `/chats/new` now prerender, but they are
+deliberately excluded from the precache list — that slot is `/verify`'s — so they remain runtime
+shells. Only `/notifications` and `/chats/[id]` are still rendered per request.
+
 ## Amendment (2026-11-13, #1370): the ladder is not for a screen that belongs to one viewer
 
 Two wrong documents were reproduced on production on 2026-11-13. A navigation to

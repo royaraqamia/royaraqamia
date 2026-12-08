@@ -17,11 +17,13 @@ import {
  * offline open fell through to the nearest ancestor (#490). Nothing failed when
  * the list outgrew its cap either — `slice()` dropped the tail in silence.
  *
- * Three questions, all after a build:
+ * Four questions, all after a build:
  *
  * 1. Is a public page dynamic without a `DYNAMIC_BY_DESIGN` declaration?
  * 2. Has a declaration gone stale (the page became static)?
- * 3. Did the cap drop routes?
+ * 3. Has a `PRERENDERED_NOT_PRECACHED` entry gone stale (the page stopped
+ *    prerendering, so the exclusion no longer describes it)?
+ * 4. Did the cap drop routes?
  *
  * And one consistency check: `public/sw-precache.js` has to be what this
  * selection says it is. It is a build output — gitignored, like `sw-version.js` —
@@ -63,6 +65,11 @@ export function errorsFor({ result, scriptSource }) {
   for (const route of result.staleDeclarations) {
     errors.push(
       `${route} is in DYNAMIC_BY_DESIGN but the build prerendered it — remove the declaration so it can be precached`
+    );
+  }
+  for (const route of result.staleExclusions) {
+    errors.push(
+      `${route} is in PRERENDERED_NOT_PRECACHED but the build did not prerender it — make the page static or declare it in DYNAMIC_BY_DESIGN`
     );
   }
   if (result.truncated.length > 0) {
@@ -119,7 +126,7 @@ export function main() {
   }
 
   console.log(
-    `  ✓ ${result.routes.length} route shells, ${result.total - result.routes.length} dropped, ${result.undeclaredDynamic.length} undeclared, ${result.staleDeclarations.length} stale declarations`
+    `  ✓ ${result.routes.length} route shells, ${result.total - result.routes.length} dropped, ${result.undeclaredDynamic.length} undeclared, ${result.staleDeclarations.length} stale declarations, ${result.staleExclusions.length} stale exclusions`
   );
   return 0;
 }
