@@ -23,7 +23,10 @@ export type PlayerLiftName = 'bar' | 'float';
  * a number in CSS would be a second copy of both that drifts from what it
  * describes.
  */
-export function usePlayerLift<T extends HTMLElement>(name: PlayerLiftName): RefObject<T | null> {
+export function usePlayerLift<T extends HTMLElement>(
+  name: PlayerLiftName,
+  active = true
+): RefObject<T | null> {
   const ref = useRef<T>(null);
 
   const publish = useCallback(() => {
@@ -39,7 +42,11 @@ export function usePlayerLift<T extends HTMLElement>(name: PlayerLiftName): RefO
 
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element || !active) {
+      document.documentElement.style.removeProperty(`--roy-player-${name}-lift`);
+      document.documentElement.style.removeProperty(`--roy-player-${name}-bottom`);
+      return;
+    }
 
     publish();
 
@@ -63,7 +70,7 @@ export function usePlayerLift<T extends HTMLElement>(name: PlayerLiftName): RefO
       document.documentElement.style.removeProperty(`--roy-player-${name}-lift`);
       document.documentElement.style.removeProperty(`--roy-player-${name}-bottom`);
     };
-  }, [name, publish]);
+  }, [name, publish, active]);
 
   return ref;
 }

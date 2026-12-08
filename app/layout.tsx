@@ -15,6 +15,8 @@ import { PWAProvider } from '../frontend/ui/PWAProvider';
 import { Navbar } from '../frontend/ui/Navbar';
 import { QuranPlayerProvider } from '@/frontend/state/quran/player-context';
 import { GlobalPlayer } from '@/frontend/ui/quran/global-player';
+import { ChatAudioProvider } from '@/frontend/state/chats/chat-audio-context';
+import { ChatAudioFloat } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import { BottomTabBar } from '../frontend/ui/navbar/BottomTabBar';
 import { SecondaryHeader } from '../frontend/ui/navbar/SecondaryHeader';
 import { NavHistoryTracker } from '../frontend/ui/navbar/NavHistoryTracker';
@@ -171,44 +173,47 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ErrorBoundary>
           <DirectionProvider dir={DIRECTION}>
             <QuranPlayerProvider>
-              <SessionProvider>
-                <PostEngagementProvider>
-                  <HomeServicesProvider>
-                    <UIProvider>
-                      <NotificationProvider>
-                        {/* No Vercel beacons: the origin is Render (ADR-0174), where
+              <ChatAudioProvider>
+                <SessionProvider>
+                  <PostEngagementProvider>
+                    <HomeServicesProvider>
+                      <UIProvider>
+                        <NotificationProvider>
+                          {/* No Vercel beacons: the origin is Render (ADR-0174), where
                           their endpoints 404 and the CSP never allowed the ingest
                           host, so each visit paid two failed requests (#1498). */}
-                        <PWAProvider>
-                          <LastSeenHeartbeat />
-                          <RouteChangeFocus />
-                          <AppPerfObserver />
-                          <WebVitalsReporter />
-                          <ScrollbarReveal />
-                          {/* App chrome is route-aware: primary routes keep the top
+                          <PWAProvider>
+                            <LastSeenHeartbeat />
+                            <RouteChangeFocus />
+                            <AppPerfObserver />
+                            <WebVitalsReporter />
+                            <ScrollbarReveal />
+                            {/* App chrome is route-aware: primary routes keep the top
                         nav + bottom tab bar, secondary pages swap both for a
                         floating back control. */}
-                          <NavHistoryTracker />
-                          {/* The top nav is shell chrome, not a page's: one mount
+                            <NavHistoryTracker />
+                            {/* The top nav is shell chrome, not a page's: one mount
                             here puts it on every page that wears the app chrome
                             (ADR-0149), and `/` reserves the same band it always
                             did. */}
-                          <Navbar reserveSpace />
-                          <SecondaryHeader />
-                          {children}
-                          <BottomTabBar />
-                          <GlobalPlayer />
-                          {/* The assistant's door is chrome, not a page: one
+                            <Navbar reserveSpace />
+                            <SecondaryHeader />
+                            {children}
+                            <BottomTabBar />
+                            <GlobalPlayer />
+                            <ChatAudioFloat />
+                            {/* The assistant's door is chrome, not a page: one
                             mount here puts it on every screen the member can
                             reach, including the ones added later (ADR-0143). */}
-                          <AssistantLauncher />
-                        </PWAProvider>
-                        <RoyaToaster />
-                      </NotificationProvider>
-                    </UIProvider>
-                  </HomeServicesProvider>
-                </PostEngagementProvider>
-              </SessionProvider>
+                            <AssistantLauncher />
+                          </PWAProvider>
+                          <RoyaToaster />
+                        </NotificationProvider>
+                      </UIProvider>
+                    </HomeServicesProvider>
+                  </PostEngagementProvider>
+                </SessionProvider>
+              </ChatAudioProvider>
             </QuranPlayerProvider>
           </DirectionProvider>
         </ErrorBoundary>

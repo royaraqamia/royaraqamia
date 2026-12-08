@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
 
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
@@ -186,6 +186,9 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     refresh,
   } = useChatThread(conversationId, { pinned: atBottomRef });
   const router = useRouter();
+  const searchParams = useSearchParams();
+  /** The floating player's "take me back" names the line in the address. */
+  const focusMessageId = searchParams.get('message');
   const { user } = useSession();
   /** A specialist's member-chosen name, shared by every thread of its type. */
   const [specialistName, setSpecialistName] = useState<string | null>(null);
@@ -680,6 +683,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         resolveAttachmentUrl={attachmentUrl}
         className="dialog-scrollbar-touch-none"
         atBottom={atBottomRef}
+        focusMessageId={focusMessageId}
         intro={
           messages.length === 0 ? (
             isAssistant && opening ? (

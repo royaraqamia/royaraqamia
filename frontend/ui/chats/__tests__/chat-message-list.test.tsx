@@ -405,3 +405,38 @@ describe('web citations (ADR-0206)', () => {
     expect(screen.queryByText('المصادر')).toBeNull();
   });
 });
+
+describe('the floating player’s way back (ADR-0254)', () => {
+  it('walks to the line the address names', async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLDivElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+
+    render(
+      list([message({ id: 'm-1', body: 'أولاً' }), message({ id: 'm-2', body: 'ثانياً' })], {
+        focusMessageId: 'm-2',
+      })
+    );
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(scrollIntoView.mock.instances.at(-1)).toHaveProperty('dataset.chatMessage', 'm-2');
+  });
+
+  it('walks to a line the mounted player asks for, even after the address settled', async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLDivElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+
+    render(list([message({ id: 'm-1', body: 'أولاً' })]));
+
+    const { focusChatMessage } = await import('@/frontend/state/chats/chat-audio-focus');
+    focusChatMessage('m-1');
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(scrollIntoView.mock.instances.at(-1)).toHaveProperty('dataset.chatMessage', 'm-1');
+  });
+});

@@ -50,6 +50,9 @@
 @source '../frontend/ui/quran/player-bar.tsx';
 @source '../frontend/ui/quran/player-lift.ts';
 @source '../frontend/ui/quran/route.ts';
+/* The chat clip's float is shell chrome: it can outlive any chat route. The
+   bubble and the card stay with `app/chats/app.css`. */
+@source '../frontend/ui/chat-audio';
 @source '../frontend/ui/{AppPerfObserver,PWAProvider,RouteChangeFocus}.tsx';
 @source '../frontend/{api,shared,state,transport}';
 @source '../shared';
@@ -1745,6 +1748,9 @@ select,
      shares this line instead of clearing the float's top (ADR-0087). */
   --roy-player-float-bottom: 0px;
   --roy-player-lift: max(var(--roy-player-bar-lift), var(--roy-player-float-lift));
+  /* A chat surface publishes its composer's measured height; 1rem keeps the
+     chat float off the page edge if it paints before the measurement lands. */
+  --roy-chat-composer-lift: 1rem;
   /* Where a corner float rests, and how far the player raises it. Declared here
      so the tab bar below can move the rest without touching the floats. */
   --roy-corner-rest: calc(20px + var(--roy-safe-bottom));

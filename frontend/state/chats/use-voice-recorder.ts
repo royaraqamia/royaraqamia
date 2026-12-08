@@ -231,29 +231,11 @@ async function decode(recorded: Blob): Promise<AudioBuffer> {
 }
 
 /**
- * A clip's shape, as bars: the peak of each slice, normalised so the loudest bar
- * is full height. The player draws it, so a note is recognisable before it is
- * played. Silence is flat rather than a division by zero.
+ * The shape helper moved next to the player's cache so the bubble and the float
+ * share one decode. Re-exported here because the recorder's tests and the
+ * composer's staged preview have always imported it from this module.
  */
-export function peaksOf(samples: Float32Array, bars: number): number[] {
-  if (bars <= 0) return [];
-  const size = Math.max(1, Math.floor(samples.length / bars));
-  const peaks: number[] = [];
-  let loudest = 0;
-
-  for (let bar = 0; bar < bars; bar += 1) {
-    let peak = 0;
-    const start = bar * size;
-    for (let index = start; index < Math.min(start + size, samples.length); index += 1) {
-      const value = Math.abs(samples[index] ?? 0);
-      if (value > peak) peak = value;
-    }
-    peaks.push(peak);
-    if (peak > loudest) loudest = peak;
-  }
-
-  return loudest === 0 ? peaks : peaks.map((peak) => peak / loudest);
-}
+export { peaksOf } from '@/frontend/shared/chat-audio/peaks';
 
 /** A mono 16-bit PCM WAV: 44-byte header, then the samples little-endian. */
 export function encodeWav(samples: Float32Array, sampleRate: number): ArrayBuffer {

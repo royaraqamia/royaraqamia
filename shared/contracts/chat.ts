@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CHAT_VOICE_NOTE_BYTES_PER_SECOND } from '@/shared/contracts/chat-audio';
 import type { PlanId } from '@/shared/contracts/plans.constants';
 import { ChatAgentActionSchema, type ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { ChatMessageSourceSchema, type WebSource } from '@/shared/contracts/web-search';
@@ -93,13 +94,15 @@ export const CHAT_APP_CALLS_PER_TURN = 5;
 /** One Mimo input is at most a minute, on both the client and the server. */
 export const CHAT_VOICE_NOTE_MAX_MS = 60 * 1_000;
 /**
- * The clip's sample rate. 16 kHz mono is what speech needs; at 24 kHz the same
- * clip is half again as large for no gain in transcription. At 16 kHz a full
- * sixty-second note is about 1.9 MB, well inside the per-file allowance.
+ * The clip's sample rate and the bytes a recorded second costs live in
+ * `chat-audio.ts`, away from the schemas, because the shell's chat player reads
+ * the length estimate on every route (ADR-0254). Re-exported here so the
+ * composer and the server keep one source.
  */
-export const CHAT_VOICE_NOTE_SAMPLE_RATE = 16_000;
-/** What a recorded second costs in the WAV: mono, 16-bit PCM. */
-export const CHAT_VOICE_NOTE_BYTES_PER_SECOND = CHAT_VOICE_NOTE_SAMPLE_RATE * 2;
+export {
+  CHAT_VOICE_NOTE_BYTES_PER_SECOND,
+  CHAT_VOICE_NOTE_SAMPLE_RATE,
+} from '@/shared/contracts/chat-audio';
 /** The server's duration check: a byte ceiling on the same 16 kHz WAV. */
 export const CHAT_VOICE_NOTE_MAX_BYTES =
   44 + (CHAT_VOICE_NOTE_MAX_MS / 1_000) * CHAT_VOICE_NOTE_BYTES_PER_SECOND;

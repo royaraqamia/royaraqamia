@@ -18,6 +18,8 @@ import { VoiceNotePlayer } from './voice-note-player';
 export function ChatAttachmentPreview({
   conversationId,
   attachment,
+  messageId,
+  threadTitle,
   mine,
   label,
   onDownload,
@@ -26,6 +28,10 @@ export function ChatAttachmentPreview({
 }: {
   conversationId: string;
   attachment: ChatAttachment;
+  /** The line this file sits in; the floating player navigates back to it. */
+  messageId: string;
+  /** The conversation's name; the floating player names the clip with it. */
+  threadTitle: string;
   mine: boolean;
   label: string;
   onDownload: (attachment: ChatAttachment) => void;
@@ -52,19 +58,22 @@ export function ChatAttachmentPreview({
       <VoiceNotePlayer
         conversationId={conversationId}
         attachment={attachment}
+        messageId={messageId}
+        threadTitle={threadTitle}
         mine={mine}
+        label={label}
         onDownload={onDownload}
-        onOpen={onOpen}
         resolveUrl={resolveUrl}
       />
     ) : (
       <ChatAudioCard
         conversationId={conversationId}
         attachment={attachment}
+        messageId={messageId}
+        threadTitle={threadTitle}
         mine={mine}
         label={label}
         onDownload={onDownload}
-        onOpen={onOpen}
         resolveUrl={resolveUrl}
       />
     );

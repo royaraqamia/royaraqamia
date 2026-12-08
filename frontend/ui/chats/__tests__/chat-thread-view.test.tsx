@@ -69,6 +69,7 @@ const nav = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => nav,
   usePathname: () => '/chats/c-1',
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const api = vi.hoisted(() => ({
@@ -643,10 +644,12 @@ describe('ChatThreadView pictures', () => {
 });
 
 /**
- * Every kind of file in a bubble is a door into the same reader (#2233): the
- * preview says what the file is before the tap, and the tap carries its name
- * and its toolbar with it. The bubbles are drawn by the shared list, so this
- * covers the thread's wiring of `onOpen` to `FileViewer`.
+ * Every file that opens is a door into the same reader (#2233): the preview says
+ * what the file is before the tap, and the tap carries its name and its toolbar
+ * with it. Audio is the exception: it stays in the bubble and plays there, with
+ * a download action where the expand button used to be (ADR-0254). The bubbles
+ * are drawn by the shared list, so this covers the thread's wiring of `onOpen`
+ * to `FileViewer`.
  */
 describe('ChatThreadView file previews', () => {
   afterEach(() => {
@@ -663,11 +666,6 @@ describe('ChatThreadView file previews', () => {
       'a video',
       { id: 'p-2', fileName: 'clip.mp4', mimeType: 'video/mp4', byteSize: 900_000 },
       'clip.mp4',
-    ],
-    [
-      'a voice note',
-      { id: 'p-3', fileName: 'voice.wav', mimeType: 'audio/wav', byteSize: 48_000 },
-      'voice.wav',
     ],
     [
       'a PDF',
@@ -721,16 +719,22 @@ describe('ChatThreadView file previews', () => {
     }
   );
 
-  it('opens a piece of audio from its playable card', async () => {
-    // The card reads metadata on its own tick; keep the button steady while the
-    // test taps it, as a real member does once the row has settled.
+  it('keeps a voice note and other audio in the bubble instead of the reader', async () => {
+    // The card reads metadata on its own tick; keep it steady while the row
+    // paints, as a real member's thread does.
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
-    api.getChatAttachmentUrl.mockResolvedValueOnce({ url: 'blob:song' });
+    api.getChatAttachmentUrl.mockResolvedValue({ url: 'blob:song' });
     hook.messages.current = [
       {
         ...mineMessage(),
         body: null,
         attachments: [
+          {
+            id: 'p-3',
+            fileName: 'voice.wav',
+            mimeType: 'audio/wav',
+            byteSize: 48_000,
+          },
           {
             id: 'p-4',
             fileName: 'song.mp3',
@@ -742,11 +746,13 @@ describe('ChatThreadView file previews', () => {
     ];
 
     render(<ChatThreadView conversationId="c-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'فتح song.mp3' }));
 
-    const viewer = await screen.findByRole('dialog', { name: 'song.mp3' });
-    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'فتح voice.wav' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'فتح song.mp3' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'تنزيل voice.wav' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تنزيل song.mp3' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

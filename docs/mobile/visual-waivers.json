@@ -133,6 +133,12 @@
       "reason": "The only change in the gated web file is a canonical metadata entry for the clean document path. No JSX, class, colour or visible word changed, so neither the recorded contract numbers nor the captures can move.",
       "issue": "#2153",
       "until": "2026-12-31"
+    },
+    {
+      "surface": "quran-surah",
+      "reason": "The only change in the gated file is a conditional return: the reader's recitation float is hidden while a chat clip owns audio focus (ADR-0254). The recorded at-rest state has no chat clip playing, so the float's markup, box, classes, icon and copy are identical; no recorded number or raster can move. The chat side's float is covered by its own component tests, and the shared audio-focus claim is asserted in frontend/shared/__tests__/audio-focus.test.ts.",
+      "issue": "#2273",
+      "until": "2026-12-31"
     }
   ]
 }

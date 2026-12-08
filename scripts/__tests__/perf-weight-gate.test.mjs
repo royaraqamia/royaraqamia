@@ -41,7 +41,7 @@ describe('the live weight gate is a scheduled audit', () => {
   it('prices the prerendered assistant shell in the blocking gate', () => {
     expect(budget.note).toContain('live ceiling');
     expect(budget.measure).toContain('/assistant');
-    expect(budget.routes['/assistant'].jsGzipKb).toBe(258);
+    expect(budget.routes['/assistant'].jsGzipKb).toBe(266);
     expect(read('app/assistant/page.tsx')).not.toContain('force-dynamic');
     expect(read('app/assistant/page.tsx')).toContain('prerendered');
   });

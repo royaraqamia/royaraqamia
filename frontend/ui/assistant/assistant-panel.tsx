@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { CircleAlert } from 'lucide-react';
 
 import { getChatAssistant, startAssistantChat } from '@/frontend/api/chats';
@@ -13,6 +14,9 @@ import {
   type AssistantSnapshot,
 } from '@/frontend/api/chats/assistant-cache';
 import { rememberAssistantOpened } from './assistant-hint';
+import { setAssistantPanelOpen } from '@/frontend/state/assistant-panel-presence';
+import { focusChatMessage } from '@/frontend/state/chats/chat-audio-focus';
+import type { ChatAudioTrack } from '@/frontend/state/chats/chat-audio-context';
 import { useChatAssistant } from '@/frontend/state/chats/use-chat-assistant';
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
@@ -24,12 +28,14 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/frontend/ui/primitives/dialog';
+import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { useDismissThenNavigate } from '@/frontend/ui/shared/dismiss-then-navigate';
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
+import { ChatAudioInline } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import type { ChatComposerMode } from '@/frontend/ui/chats/chat-composer';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
@@ -116,6 +122,7 @@ export function AssistantPanel({
   } = useSession();
   const { identity } = useLocalIdentity();
   const navigate = useDismissThenNavigate(onDismiss);
+  const router = useRouter();
   const userId = user?.id ?? null;
   const [threadId, setThreadId] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -203,6 +210,30 @@ export function AssistantPanel({
       ]),
     [messages, attachmentUrl]
   );
+
+  // The shell's floating player steps aside for this sheet: the sheet draws its
+  // own copy above the composer, inside the card.
+  useEffect(() => {
+    setAssistantPanelOpen(open);
+    return () => setAssistantPanelOpen(false);
+  }, [open]);
+
+  /**
+   * A clip from this conversation scrolls to its line in the sheet. A clip from
+   * another conversation dismisses the sheet and opens that thread, because the
+   * member asked to return to it.
+   */
+  function jumpToClip(track: ChatAudioTrack): void {
+    if (!track.conversationId || !track.messageId) return;
+    if (thread?.id === track.conversationId) {
+      focusChatMessage(track.messageId);
+      return;
+    }
+    onDismiss();
+    void whenGuardDropped().then(() =>
+      router.push(`/chats/${track.conversationId}?message=${encodeURIComponent(track.messageId)}`)
+    );
+  }
 
   function openMedia(media: ChatMedia) {
     const index = viewerItems.findIndex((item) => item.id === `media:${media.url}`);
@@ -624,6 +655,8 @@ export function AssistantPanel({
             {notice ?? failure}
           </p>
         )}
+
+        <ChatAudioInline onJump={jumpToClip} />
 
         {state === 'ready' && thread ? (
           <AssistantComposer

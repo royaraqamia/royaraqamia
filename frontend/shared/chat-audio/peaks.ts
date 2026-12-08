@@ -1,0 +1,83 @@
+'use client';
+
+/**
+ * The shape of a clip, decoded once and kept for the page.
+ *
+ * A voice note draws its waveform from the audio itself. Decoding is a network
+ * read and an `AudioContext`; the thread must not pay for it again every time a
+ * row scrolls back into view, and the floating player must draw the same shape
+ * as the bubble it came from. One cache serves both views.
+ */
+
+/** The bars every chat player draws, so the bubble and the float agree. */
+export const CHAT_AUDIO_BARS = 40;
+
+const cache = new Map<string, number[]>();
+
+export function cachedPeaks(id: string): number[] | undefined {
+  return cache.get(id);
+}
+
+export function rememberPeaks(id: string, peaks: readonly number[]): void {
+  if (peaks.length > 0) cache.set(id, [...peaks]);
+}
+
+/**
+ * A clip's loudness per bar, 0-1, from its decoded samples.
+ *
+ * The loudest bar is the scale, so a quietly recorded note still shows its
+ * shape instead of a flat line. Silence stays silence.
+ */
+export function peaksOf(samples: Float32Array, bars: number): number[] {
+  if (bars <= 0) return [];
+  const size = Math.max(1, Math.floor(samples.length / bars));
+  const peaks: number[] = [];
+  let loudest = 0;
+
+  for (let bar = 0; bar < bars; bar += 1) {
+    let peak = 0;
+    const start = bar * size;
+    for (let index = start; index < Math.min(start + size, samples.length); index += 1) {
+      const value = Math.abs(samples[index] ?? 0);
+      if (value > peak) peak = value;
+    }
+    peaks.push(peak);
+    if (peak > loudest) loudest = peak;
+  }
+
+  return loudest === 0 ? peaks : peaks.map((peak) => peak / loudest);
+}
+
+/**
+ * Fetch and decode a clip. Null means "no shape today": an unreadable file, a
+ * browser without Web Audio, or a fetch that failed. The player then draws flat
+ * bars and still plays, because a shape is decoration, never a precondition.
+ */
+export async function decodeChatAudio(
+  source: string,
+  bars: number = CHAT_AUDIO_BARS
+): Promise<{ peaks: number[]; durationMs: number } | null> {
+  if (typeof AudioContext === 'undefined') return null;
+  try {
+    const response = await fetch(source);
+    if (!response.ok) return null;
+    const bytes = await response.arrayBuffer();
+    const context = new AudioContext();
+    try {
+      const decoded = await context.decodeAudioData(bytes);
+      return {
+        peaks: peaksOf(decoded.getChannelData(0), bars),
+        durationMs: decoded.duration * 1_000,
+      };
+    } finally {
+      await context.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Tests only: drop every remembered shape. */
+export function resetPeaks(): void {
+  cache.clear();
+}
