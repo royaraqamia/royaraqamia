@@ -52,9 +52,10 @@ rather than nine apps, but it made a tab a cold start every time:
    door that never marks cannot strand the panel. Every other route warms the
    panel exactly as before.
 6. **A selection writes the address with the native History API.**
-   `replaceSearch`/`homeTabSearch` replace `router.replace`: the URL keeps the
-   entry the member is on, names the tab on screen, and does not fetch or
-   remount anything. This is the same rule the filters already follow
+   `replaceSearch` replaces `router.replace`: the URL keeps the entry the member
+   is on, names the tab on screen, and does not fetch or remount anything. The
+   query is `homeTabHref` minus its path, so the catalog still spells the
+   address once. This is the same rule the filters already follow
    (`frontend/shared/replace-search.ts`, ADR-0147).
 7. **A metered or very slow connection pays for none of it.** The same
    `saveData`/`2g` gate as the assistant warm-up (ADR-0230) skips every

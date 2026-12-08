@@ -11,13 +11,23 @@ import { replaceSearch } from '@/frontend/shared/replace-search';
 import { SITE_NAME, siteTitle } from '@/frontend/shared/metadata';
 import { useHomeServices } from '@/frontend/state/home-services-provider';
 import { SERVICES_BY_ROUTE } from '@/frontend/ui/navbar/services-link';
-import { homeTabSearch, type HomeServiceKey } from '@/shared/contracts/home-services-catalog';
+import { homeTabHref, type HomeServiceKey } from '@/shared/contracts/home-services-catalog';
 
 import { HomeAppSurface } from './home/HomeAppSurface';
 import { HomeEmptyState } from './home/HomeEmptyState';
 import { HomeTabStrip } from './home/HomeTabStrip';
 import { homeWarmth } from './home/home-warmth';
 import { ShellUpdateBridgeBanner } from './home/shell-update-bridge-banner';
+
+/**
+ * The door's address as the query `replaceSearch` writes: `?tab=/quran`.
+ *
+ * `homeTabHref` is the one spelling of the address (ADR-0156); the native
+ * History API keeps the path the member is already on and takes only the query.
+ */
+function tabQuery(key: HomeServiceKey): string {
+  return homeTabHref(key).slice(1);
+}
 
 /**
  * The homepage door (ADR-0146): the member's apps as a strip, or the empty
@@ -85,7 +95,7 @@ export function HomePageContent() {
 
     const raw = new URLSearchParams(window.location.search).get('tab');
     if (raw && requested !== selected) {
-      replaceSearch(homeTabSearch(selected));
+      replaceSearch(tabQuery(selected));
       return;
     }
     if (requested === selected) writeHomeTab(selected);
@@ -134,7 +144,7 @@ export function HomePageContent() {
   const select = (key: HomeServiceKey) => {
     setChosen(key);
     writeHomeTab(key);
-    replaceSearch(homeTabSearch(key));
+    replaceSearch(tabQuery(key));
     // The surface under the strip starts at its top: a reader who was deep in
     // the previous app should not land in the middle of the next one.
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
