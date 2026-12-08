@@ -51,6 +51,16 @@ interface CachedCaps extends PlanCaps {
   fetchedAt: number;
 }
 
+/**
+ * How long a fetched cap set stands before a page life asks again.
+ *
+ * The cache exists for the offline pre-check, not as a second authority: the
+ * server refuses an over-cap create either way. Asking on every navigation was
+ * two `get_usage_counters` calls per page life, which the Free plan's disk
+ * budget cannot pay for a number that changes at most once a day.
+ */
+const CAPS_TTL_MS = 5 * 60 * 1000;
+
 interface QueuedLocalUsage {
   clientEventId: string;
   actionKey: LocalUsageActionKey;
@@ -297,6 +307,13 @@ export async function flushLocalUsage(userId: string): Promise<void> {
  */
 export async function refreshPlanLimits(userId: string): Promise<void> {
   await flushLocalUsage(userId);
+
+  // A page life reads the caps once, not once per navigation. Five
+  // minutes is inside the window a create can wait: the server still refuses a
+  // create the fresh plan would refuse, and the cache is only the device's
+  // pre-check. `online` and a new sign-in both miss the cache naturally.
+  const cached = readJson<CachedCaps>(scopedKey(CAPS_PREFIX, userId));
+  if (cached && Date.now() - cached.fetchedAt < CAPS_TTL_MS) return;
 
   try {
     const [caps, usage] = await Promise.all([getMyCaps(), getMyUsage()]);

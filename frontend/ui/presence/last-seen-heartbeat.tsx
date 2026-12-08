@@ -5,8 +5,8 @@ import { useEffect } from 'react';
 import { touchLastSeen } from '@/frontend/api/presence';
 import { useSession } from '@/frontend/state/session-provider';
 
-/** Twice a minute while the member is actually looking at the app (ADR 0212). */
-const HEARTBEAT_MS = 30_000;
+/** Once every two minutes while the member is actually looking at the app (ADR 0212). */
+const HEARTBEAT_MS = 120_000;
 
 /**
  * The one writer of the caller's last seen. Mounted once in the shell, so a

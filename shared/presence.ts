@@ -1,5 +1,5 @@
 /** Twice the heartbeat interval, so a dropped ping does not flicker (ADR 0212). */
-export const ONLINE_WINDOW_MS = 60_000;
+export const ONLINE_WINDOW_MS = 240_000;
 
 /**
  * Whether a last-seen stamp reads as "here now". The one predicate behind the

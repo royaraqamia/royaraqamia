@@ -1,5 +1,9 @@
 import { prepareBoundedImage } from '@/backend/services/images/bounded-image';
-import { IMAGE_MAX_PIXELS, IMAGE_PIXEL_REFUSAL } from '@/shared/contracts/images';
+import {
+  AVATAR_MAX_EDGE_PX,
+  IMAGE_MAX_PIXELS,
+  IMAGE_PIXEL_REFUSAL,
+} from '@/shared/contracts/images';
 import { AVATAR_ALLOWED_MIME_TYPES, AVATAR_MAX_BYTES } from '@/shared/contracts/users';
 
 /**
@@ -25,7 +29,7 @@ export async function prepareAvatarFile(file: File): Promise<File> {
     throw new AvatarValidationError('يجب أن تكون الصورة أقل من 5 ميغابايت');
   }
 
-  const prepared = await prepareBoundedImage(file, IMAGE_MAX_PIXELS);
+  const prepared = await prepareBoundedImage(file, IMAGE_MAX_PIXELS, AVATAR_MAX_EDGE_PX);
   if (!prepared.accepted) {
     throw new AvatarValidationError(
       prepared.reason === 'pixels' ? IMAGE_PIXEL_REFUSAL : 'يجب أن يكون الملف صورة صالحة'

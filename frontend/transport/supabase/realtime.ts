@@ -32,32 +32,21 @@ export function subscribeToPostgresChanges(options: PostgresChangesOptions): () 
         .on(
           'postgres_changes',
           {
-            event: 'INSERT',
+            // One binding, not three. Realtime stores one
+            // `realtime.subscription` row per binding and re-checks the table's
+            // publication and policies for each, so INSERT+UPDATE+DELETE was
+            // three rows and three checks for the same channel. The wildcard
+            // carries the same events; the handlers keep their names.
+            event: '*',
             schema: 'public',
             table: options.table,
             ...(options.filter ? { filter: options.filter } : {}),
           },
-          options.handlers.onInsert
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: options.table,
-            ...(options.filter ? { filter: options.filter } : {}),
-          },
-          options.handlers.onUpdate
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: 'DELETE',
-            schema: 'public',
-            table: options.table,
-            ...(options.filter ? { filter: options.filter } : {}),
-          },
-          options.handlers.onDelete
+          (payload) => {
+            if (payload.eventType === 'INSERT') options.handlers.onInsert(payload);
+            else if (payload.eventType === 'UPDATE') options.handlers.onUpdate(payload);
+            else if (payload.eventType === 'DELETE') options.handlers.onDelete(payload);
+          }
         )
         .subscribe();
 

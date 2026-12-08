@@ -7,8 +7,10 @@ import type {
 } from '@/shared/contracts/plans';
 import { request } from '@/frontend/transport/http';
 
-export async function getMyUsage(): Promise<UsageState> {
-  const data = await request<{ success: boolean; state: UsageState }>('/api/me/usage');
+export async function getMyUsage(fresh = false): Promise<UsageState> {
+  const data = await request<{ success: boolean; state: UsageState }>(
+    fresh ? '/api/me/usage?fresh=1' : '/api/me/usage'
+  );
   return data.state;
 }
 

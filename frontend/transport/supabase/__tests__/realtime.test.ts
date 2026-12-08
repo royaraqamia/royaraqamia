@@ -121,53 +121,41 @@ describe('subscribeToPostgresChanges', () => {
     expect(fake.removeChannel).not.toHaveBeenCalled();
   });
 
-  it('binds one INSERT, UPDATE and DELETE handler to the given table and filter', async () => {
+  it('binds one wildcard handler and dispatches it by event type', async () => {
     const fake = fakeSupabase();
     createClientMock.mockReturnValue(Promise.resolve(fake.supabase));
 
     subscribeToPostgresChanges(OPTIONS);
     await flush();
 
-    expect(fake.builder.on).toHaveBeenCalledTimes(3);
+    // One binding per channel, not three: each binding is a realtime.subscription
+    // row and a fresh publication/policy check.
+    expect(fake.builder.on).toHaveBeenCalledTimes(1);
 
-    const registered = fake.builder.on.mock.calls.map(([event, config, handler]) => ({
-      event,
-      config,
-      handler,
-    }));
+    const [event, config, handler] = fake.builder.on.mock.calls[0] as [
+      string,
+      unknown,
+      (payload: { eventType: string }) => void,
+    ];
 
-    expect(registered).toEqual([
-      {
-        event: 'postgres_changes',
-        config: {
-          event: 'INSERT',
-          schema: 'public',
-          table: OPTIONS.table,
-          filter: OPTIONS.filter,
-        },
-        handler: handlers.onInsert,
-      },
-      {
-        event: 'postgres_changes',
-        config: {
-          event: 'UPDATE',
-          schema: 'public',
-          table: OPTIONS.table,
-          filter: OPTIONS.filter,
-        },
-        handler: handlers.onUpdate,
-      },
-      {
-        event: 'postgres_changes',
-        config: {
-          event: 'DELETE',
-          schema: 'public',
-          table: OPTIONS.table,
-          filter: OPTIONS.filter,
-        },
-        handler: handlers.onDelete,
-      },
-    ]);
+    expect(event).toBe('postgres_changes');
+    expect(config).toEqual({
+      event: '*',
+      schema: 'public',
+      table: OPTIONS.table,
+      filter: OPTIONS.filter,
+    });
+
+    handler({ eventType: 'INSERT' });
+    expect(handlers.onInsert).toHaveBeenCalledTimes(1);
+    expect(handlers.onUpdate).not.toHaveBeenCalled();
+
+    handler({ eventType: 'UPDATE' });
+    expect(handlers.onUpdate).toHaveBeenCalledTimes(1);
+
+    handler({ eventType: 'DELETE' });
+    expect(handlers.onDelete).toHaveBeenCalledTimes(1);
+
     expect(fake.builder.subscribe).toHaveBeenCalledTimes(1);
   });
 

@@ -71,6 +71,9 @@ describe('recordAppPerf', () => {
   });
 
   it('writes field vitals as one log line with no page or user context', async () => {
+    // One page life in ten is kept; this one is inside the sample.
+    vi.spyOn(Math, 'random').mockReturnValue(0.05);
+
     await recordAppPerf({ ...VITALS, url: '/account', userId: 'x' }, IP);
 
     expect(mockInfo).toHaveBeenCalledWith('[app-perf]', {
@@ -83,6 +86,20 @@ describe('recordAppPerf', () => {
       ttfbMs: 300,
     });
     expect(mockRecord).toHaveBeenCalledWith(VITALS);
+
+    vi.restoreAllMocks();
+  });
+
+  it('drops nine vitals page lives in ten without touching the log or the table', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+
+    const result = await recordAppPerf(VITALS, IP);
+
+    expect(result).toEqual({ status: 200, body: { success: true } });
+    expect(mockInfo).not.toHaveBeenCalled();
+    expect(mockRecord).not.toHaveBeenCalled();
+
+    vi.restoreAllMocks();
   });
 
   it('records nothing a reporter did not send', async () => {

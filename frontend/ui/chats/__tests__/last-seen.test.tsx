@@ -35,7 +35,7 @@ describe('lastSeenLabel', () => {
   });
 
   it('uses the exact-time sentence once the window has passed', () => {
-    expect(label(ago(61_000))).toContain('آخر ظهور اليوم الساعة');
+    expect(label(ago(241_000))).toContain('آخر ظهور اليوم الساعة');
   });
 
   it('distinguishes yesterday from an older date', () => {
@@ -52,7 +52,7 @@ describe('lastSeenLabel', () => {
 
   it('keeps digits ASCII in every sentence (ADR 0212)', () => {
     for (const text of [
-      label(ago(61_000)),
+      label(ago(241_000)),
       label(ago(24 * 60 * 60_000 + 60_000)),
       label(ago(4 * 24 * 60 * 60_000)),
     ]) {

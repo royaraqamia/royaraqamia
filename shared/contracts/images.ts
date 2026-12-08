@@ -12,6 +12,15 @@
 /** Longest edge of an image stored after an accepted upload. */
 export const IMAGE_MAX_EDGE_PX = 2400;
 
+/**
+ * Longest edge of an avatar, drawn at 96 px at its largest.
+ *
+ * The 2400 px ceiling exists so a full-width cover is sharp; an avatar that
+ * large is bytes nobody displays — a quantised 512 px face is ~8 kB, and the
+ * Free plan pays for every one of those bytes on every fetch.
+ */
+export const AVATAR_MAX_EDGE_PX = 512;
+
 /** Quality of the re-encoded copy, on sharp's 1-100 scale. */
 export const IMAGE_ENCODE_QUALITY = 80;
 
