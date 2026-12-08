@@ -4,19 +4,21 @@ import { HomePageContent } from '../HomePageContent';
 import * as home from '@/frontend/state/home-services-provider';
 import { SITE_NAME, siteTitle } from '@/frontend/shared/metadata';
 import { SERVICES_BY_ROUTE } from '@/frontend/ui/navbar/services-link';
-
-const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
-
-vi.mock('next/navigation', () => ({
-  usePathname: () => '/',
-  useRouter: () => ({ replace }),
-}));
+import type { HomeServiceKey } from '@/shared/contracts/home-services-catalog';
 
 vi.mock('@/frontend/state/home-services-provider', () => ({ useHomeServices: vi.fn() }));
 
-// The strip is the unit here; the surface under it is a separate component with
-// its own lazy imports (ADR-0151).
-vi.mock('../home/HomeAppSurface', () => ({ HomeAppSurface: () => null }));
+// The surface under the strip is a separate component with its own lazy
+// imports (ADR-0151); the strip and the door's keep-alive are the units here.
+vi.mock('../home/HomeAppSurface', () => ({
+  HomeAppSurface: ({ tab }: { tab: HomeServiceKey }) => (
+    <div data-testid="surface" data-tab={tab} />
+  ),
+}));
+
+// A chunk warm is bytes, not behaviour: the door's own tests assert the calls.
+const warmth = vi.hoisted(() => ({ warmTab: vi.fn(), warmTabs: vi.fn() }));
+vi.mock('../home/home-warmth', () => ({ homeWarmth: warmth }));
 
 const useHomeServices = vi.mocked(home.useHomeServices);
 
@@ -31,11 +33,16 @@ function says(order: string[], status: 'loading' | 'ready' | 'failed' = 'ready')
   });
 }
 
+function surfaces(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>('[data-home-surface]'));
+}
+
 /** The door (ADR-0146): empty state, then the member's tabs. */
 describe('HomePageContent', () => {
   beforeEach(() => {
     useHomeServices.mockReset();
-    replace.mockReset();
+    warmth.warmTab.mockReset();
+    warmth.warmTabs.mockReset();
     window.localStorage.clear();
     window.history.replaceState({}, '', '/');
   });
@@ -73,7 +80,10 @@ describe('HomePageContent', () => {
 
     expect(screen.getAllByRole('tab')[1]).toHaveAttribute('aria-selected', 'true');
     expect(window.localStorage.getItem('royaraqamia:home-tab:v1')).toBe('/quran');
-    expect(replace).toHaveBeenCalledWith('/?tab=/quran', { scroll: false });
+    // The address follows the tab through the native History API: a router
+    // navigation would refetch the door's document for the same page (ADR-0251).
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe('?tab=/quran');
   });
 
   it('opens the tab the address names and remembers it', () => {
@@ -84,7 +94,7 @@ describe('HomePageContent', () => {
 
     expect(screen.getAllByRole('tab')[1]).toHaveAttribute('aria-selected', 'true');
     expect(window.localStorage.getItem('royaraqamia:home-tab:v1')).toBe('/quran');
-    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('?tab=/quran');
   });
 
   it('shows an addressed tab the strip does not hold, without adding it to the strip', () => {
@@ -95,7 +105,7 @@ describe('HomePageContent', () => {
 
     const tabs = screen.getAllByRole('tab');
     expect(tabs.every((item) => item.getAttribute('aria-selected') === 'false')).toBe(true);
-    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('?tab=/notes');
     expect(window.localStorage.getItem('royaraqamia:home-tab:v1')).toBe('/notes');
   });
 
@@ -116,7 +126,60 @@ describe('HomePageContent', () => {
 
     render(<HomePageContent />);
 
-    expect(replace).toHaveBeenCalledWith('/?tab=/athkar', { scroll: false });
+    expect(window.location.search).toBe('?tab=/athkar');
+  });
+
+  it('keeps every tab it has drawn mounted, so going back is not a fresh load', () => {
+    says(['/athkar', '/quran']);
+    const { container } = render(<HomePageContent />);
+
+    const first = surfaces(container);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.dataset.homeSurface).toBe('/athkar');
+    expect(first[0]).not.toHaveAttribute('hidden');
+    const drawnAthkar = first[0];
+
+    fireEvent.click(screen.getAllByRole('tab')[1]!);
+
+    const both = surfaces(container);
+    expect(both).toHaveLength(2);
+    expect(both[0]?.dataset.homeSurface).toBe('/athkar');
+    expect(both[0]).toHaveAttribute('hidden');
+    expect(both[0]).toHaveAttribute('inert');
+    expect(both[1]?.dataset.homeSurface).toBe('/quran');
+    expect(both[1]).not.toHaveAttribute('hidden');
+
+    fireEvent.click(screen.getAllByRole('tab')[0]!);
+
+    // The same node, not a new one: the surface's own state survived the trip.
+    expect(surfaces(container)[0]).toBe(drawnAthkar);
+    expect(surfaces(container)[0]).not.toHaveAttribute('hidden');
+  });
+
+  it('warms the tab beside the one on screen, not the whole strip', () => {
+    says(['/athkar', '/quran', '/notes']);
+
+    render(<HomePageContent />);
+
+    expect(warmth.warmTabs).toHaveBeenCalledWith(['/quran']);
+    expect(warmth.warmTabs).not.toHaveBeenCalledWith(['/athkar', '/quran', '/notes']);
+  });
+
+  it('starts the remembered tab chunk before the strip read answers', () => {
+    window.localStorage.setItem('royaraqamia:home-tab:v1', '/quran');
+    says(['/athkar', '/quran'], 'loading');
+
+    render(<HomePageContent />);
+
+    expect(warmth.warmTab).toHaveBeenCalledWith('/quran');
+  });
+
+  it('hands the idle budget over when there is nothing to warm', () => {
+    says([]);
+
+    render(<HomePageContent />);
+
+    expect(warmth.warmTabs).toHaveBeenCalledWith([]);
   });
 
   it('draws the skeleton while the read settles', () => {

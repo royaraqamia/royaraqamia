@@ -8,13 +8,16 @@ import { HomeMotionRoot } from '@/frontend/ui/home/HomeMotionRoot';
 import type { HomeServiceKey } from '@/shared/contracts/home-services-catalog';
 
 import { HOME_COPY } from './home-copy';
+import { HOME_SURFACE_CHUNKS } from './home-surface-chunks';
 
 /**
  * The app the strip selected, drawn under it (ADR-0151).
  *
  * Each surface is the same component its route renders, imported lazily so the
  * door ships the picker's weight and not eleven apps' code; the tab is a
- * selection, never a navigation, and `/` stays the address bar's answer.
+ * selection, never a navigation, and `/` stays the address bar's answer. The
+ * imports live in `home-surface-chunks.ts` so the boundary and the idle warm-up
+ * (ADR-0251) cannot ask for different bytes.
  *
  * The three frames are the ones the routes already draw: the public tools own
  * their `max-w`, the local-first apps sit in the AppShell's band, and Quran and
@@ -101,64 +104,41 @@ function SurfaceSkeleton({ tab }: { tab: HomeServiceKey }) {
 const loadingFor = (tab: HomeServiceKey) => () => <SurfaceSkeleton tab={tab} />;
 
 const NewsSurface = dynamic(
-  () =>
-    import('@/frontend/ui/news/news-surface').then((module) => ({ default: module.NewsSurface })),
+  () => HOME_SURFACE_CHUNKS['/news']().then((module) => ({ default: module.NewsSurface })),
   { loading: loadingFor('/news'), ssr: false }
 );
 const RatesSurface = dynamic(
-  () =>
-    import('@/frontend/ui/rates/rates-surface').then((module) => ({
-      default: module.RatesSurface,
-    })),
+  () => HOME_SURFACE_CHUNKS['/rates']().then((module) => ({ default: module.RatesSurface })),
   { loading: loadingFor('/rates'), ssr: false }
 );
 const ScanSurface = dynamic(
-  () =>
-    import('@/frontend/ui/scan/scan-surface').then((module) => ({
-      default: module.ScanSurface,
-    })),
+  () => HOME_SURFACE_CHUNKS['/scan']().then((module) => ({ default: module.ScanSurface })),
   { loading: loadingFor('/scan'), ssr: false }
 );
 const QuranSurface = dynamic(
-  () =>
-    import('@/frontend/ui/quran/quran-surface').then((module) => ({
-      default: module.QuranSurface,
-    })),
+  () => HOME_SURFACE_CHUNKS['/quran']().then((module) => ({ default: module.QuranSurface })),
   { loading: loadingFor('/quran'), ssr: false }
 );
 const AthkarSurface = dynamic(
-  () =>
-    import('@/frontend/ui/athkar/athkar-surface').then((module) => ({
-      default: module.AthkarSurface,
-    })),
+  () => HOME_SURFACE_CHUNKS['/athkar']().then((module) => ({ default: module.AthkarSurface })),
   { loading: loadingFor('/athkar'), ssr: false }
 );
 const NotesSurface = dynamic(
-  () =>
-    import('@/frontend/ui/notes/notes-surface').then((module) => ({
-      default: module.NotesSurface,
-    })),
+  () => HOME_SURFACE_CHUNKS['/notes']().then((module) => ({ default: module.NotesSurface })),
   { loading: loadingFor('/notes'), ssr: false }
 );
 const HabitflowSurface = dynamic(
   () =>
-    import('@/frontend/ui/habitflow/habitflow-surface').then((module) => ({
-      default: module.HabitflowSurface,
-    })),
+    HOME_SURFACE_CHUNKS['/habitflow']().then((module) => ({ default: module.HabitflowSurface })),
   { loading: loadingFor('/habitflow'), ssr: false }
 );
 const SpendtrackSurface = dynamic(
   () =>
-    import('@/frontend/ui/spendtrack/spendtrack-surface').then((module) => ({
-      default: module.SpendtrackSurface,
-    })),
+    HOME_SURFACE_CHUNKS['/spendtrack']().then((module) => ({ default: module.SpendtrackSurface })),
   { loading: loadingFor('/spendtrack'), ssr: false }
 );
 const LinkSnapSurface = dynamic(
-  () =>
-    import('@/frontend/ui/linksnap/linksnap-surface').then((module) => ({
-      default: module.LinkSnapSurface,
-    })),
+  () => HOME_SURFACE_CHUNKS['/linksnap']().then((module) => ({ default: module.LinkSnapSurface })),
   { loading: loadingFor('/linksnap'), ssr: false }
 );
 
