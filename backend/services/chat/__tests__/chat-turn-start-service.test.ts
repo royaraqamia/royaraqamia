@@ -56,7 +56,6 @@ function make(
     ),
     sendMessage: vi.fn(async () => MESSAGE),
     listMessages: vi.fn(async () => ({ messages: [MESSAGE], nextCursor: null })),
-    createAssistantThread: vi.fn(async () => ({ conversationId: 'conversation-1' })),
   };
   const events = { append: vi.fn(async () => 1) };
   const release = vi.fn(async () => undefined);
@@ -73,22 +72,6 @@ function make(
 }
 
 describe('the POST half of a durable turn (ADR-0233)', () => {
-  it('creates a draft thread only after every refusal, in the question request', async () => {
-    const { service, chats, agent } = make();
-
-    const result = await service.start('user-1', null, INPUT, { specialistKey: 'dentist' });
-
-    expect(chats.createAssistantThread).toHaveBeenCalledWith('user-1', 'dentist');
-    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
-      body: 'سؤالي',
-      clientId: 'client-1',
-    });
-    expect(agent.startTurn).toHaveBeenCalledWith('conversation-1', 'user-1', 'سؤالي', {
-      clientId: 'client-1',
-    });
-    expect(result.threadId).toBe('conversation-1');
-  });
-
   it('writes the question, opens a queued row, projects waiting, and answers 202 data', async () => {
     const { service, agent, chats, events } = make();
 

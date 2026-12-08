@@ -322,9 +322,8 @@ export async function getBlockedChatMembers(): Promise<ChatPeer[]> {
  * Mint the general assistant's thread immediately before its first message.
  *
  * The floating panel calls this from its send handler, never from opening the
- * sheet, so the row is created on the first message (#1859). The hub and the
- * Chats tab use `startAssistantDraft`, which writes the row and the question in
- * one request.
+ * sheet, so the row is created on the first message (#1859). The draft screen
+ * needs a *new* thread and asks `createAssistantChat`.
  */
 export async function startAssistantChat(): Promise<ChatStartResponse> {
   return request<ChatStartResponse>('/api/chats/assistant', { method: 'POST' });
@@ -342,29 +341,6 @@ export async function startAssistantChat(): Promise<ChatStartResponse> {
  */
 export async function createAssistantChat(): Promise<ChatStartResponse> {
   return request<ChatStartResponse>('/api/chats/assistant/new', { method: 'POST' });
-}
-
-/**
- * Start an assistant thread with its first message (ADR-0113, #817).
- *
- * The conversation row is written by this request, in the same request as the
- * question, so opening a draft never leaves an empty row behind. A specialist
- * key names the hired specialist; no key is the member's general assistant.
- *
- * The web draft now stages files before its row exists, so it mints the thread
- * first (`createAssistantChat` / `startSpecialistThread`), uploads to it, then
- * starts the turn (ADR-0242's amendment). This one-request door remains for a
- * first message that carries no upload.
- */
-export async function startAssistantDraft(input: {
-  specialistKey?: string | null;
-  body: string;
-  clientId: string;
-}): Promise<ChatStartResponse & { turnId?: string }> {
-  return request<ChatStartResponse & { turnId?: string }>('/api/chats/assistant/draft', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
 }
 
 /** A fresh id per screen, so a retried read cannot count as a second open. */
