@@ -85,8 +85,8 @@
       "fontsGzipKb": 251
     },
     "/rates": {
-      "comment": "#2153 made `/rates` a crawlable document instead of a redirect to `/?tab=/rates`. The 2026-12-02 build artifact measures 284.2 KB gzip JS across 19 chunks; the ceiling is 287, above the artifact and the deployed document, and perf:check now prices it from the build.",
-      "jsGzipKb": 287
+      "comment": "#2153 made `/rates` a crawlable document instead of a redirect to `/?tab=/rates`. The 2026-12-02 build artifact measures 284.2 KB gzip JS across 19 chunks; the ceiling is 287, above the artifact and the deployed document, and perf:check now prices it from the build. On 2026-12-08 the static chat shells moved a shared chunk by a fraction: the build measures 287.0 KB, so the ceiling moves 287 -> 288 from that build measurement.",
+      "jsGzipKb": 288
     },
     "/spendtrack": {
       "comment": "#2153 made SpendTrack a crawlable document instead of a redirect to `/?tab=/spendtrack`. The 2026-12-02 build artifact measures 334.7 KB gzip JS across 24 chunks; the ceiling is 337, with small headroom over the artifact, and perf:check prices it from the build. Raised from 337 to 339 for the minor-and-patch dependency group (Next 16.5.0 among 31 updates): the runner measured 337.6 KB gzip JS on this branch. On 2026-12-08 the static chat shells moved a shared chunk by a fraction: the build measures 560.6 KB total, so this route's total ceiling moves from the 560 KB default to 562 instead of raising the default for every route.",
