@@ -140,3 +140,15 @@ or nothing where there is no such line — so there is no generic sentence left 
 interpolate. `{name}` remains in the guest invitation, which both clients still
 resolve. A specialist draft uses that specialist's identity name, never the
 general assistant's.
+
+## Amendment (2026-12-08) — no page heading; the tab follows the name
+
+The 2026-11-29 amendment's static «الفريق» title is withdrawn. `/assistant` draws
+no heading: the general assistant's card, or the pinned specialist, is the top of
+the page and takes the member profile header's shape — cover, overlapping avatar,
+name at the profile's scale and the badges on their own line. The browser tab
+carries the name the member chose for that assistant or specialist, falling back
+to the catalogue name, and it is written on the client because the identity is a
+client read; the layout declares no static title to overwrite it. `openPage` keeps
+«افتح صفحة الفريق»: the destination is still the hub, and the label names a place
+rather than the page's title.

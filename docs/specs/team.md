@@ -99,30 +99,26 @@ platform, its requirement and the order.
 
 The page is a document surface: `docs/mobile/screens.json` keeps `native: null`
 with a new reason, and the app's door is the floating sheet's header. One column,
-under the existing profile header treatment: the page title and lead, the search,
-the roster, the member's live threads, the archived section, then the identity and
-the grants.
+under the existing profile header treatment: the page has no heading — the
+general assistant's card (or the pinned specialist) is the top of the page, in
+the member profile's header shape — followed by the search, the memory row and
+the roster.
+
+Amended 2026-12-08: the static «الفريق» heading is removed, the general card and
+the pinned specialist take the profile header's cover, avatar, name scale, bio
+line and badge row, and the browser tab carries the member's chosen name for the
+assistant or the pinned specialist (ADR-0229's 2026-12-08 amendment). The memory
+row is «الذَّاكرة» and carries no subtitle.
 
 ```
-[الفريق]
-[اختر مختصاً، أو تابع محادثة قائمة.]
+[cover] [عام]  [name]  [تعديل]
 [ابحث باسم أو تخصص...]                       [×]
-
-[عام]  [name]  [mark]      [تعديل]
-                 [كل الأدوات، وكل ما يخصّك.]
-[محادثاتك]
-  [mark] [name]              [آخر سطر]      [3]  [جاري الرد...]
-  ...
-[المؤرشفة (2)]                                   [فتح]
-  [mark] [name]  [آخر سطر]                       [استعادة]
+[الذَّاكرة]
 [المختصون]
-  [الكل] [هندسة] [تصميم] ...
   [mark] [طبيب أسنان]  [تنفيذ]        [محادثة جديدة]
          [تسوس، تقويم، وعلاج اللثة.]
   [mark] [مؤرّخ]       [مشورة]        [محادثة جديدة]
          [تحليل المصادر وكتابة السرد.]
-[الصلاحيات]  (the existing grants list, unchanged)
-[ما يتذكّره]  (the remaining link)
 ```
 
 ### States
@@ -130,7 +126,7 @@ the grants.
 | State                | What is drawn                                                                                                                                                           | Copy keys                                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | First run            | No live and no archived threads. The lead (`firstRunTitle`, `firstRunBody`) sits above the roster; the general card is first; the live and archived sections are absent | `firstRunTitle`, `firstRunBody`                                                                       |
-| Default              | The general card, the live section, the archived section (collapsed) and the roster                                                                                     | `pageTitle`, `pageLead`, `rosterTitle`, `rosterAria`, `liveTitle`, `archivedTitle`                    |
+| Default              | The general card, the live section, the archived section (collapsed) and the roster                                                                                     | `rosterTitle`, `rosterAria`, `liveTitle`, `archivedTitle`                                             |
 | Empty live           | The general card and the roster, with `liveEmpty` where the rows would be                                                                                               | `liveEmpty`                                                                                           |
 | Loading              | The existing pulse skeleton; no text is invented while it loads                                                                                                         | `loading`                                                                                             |
 | Read failure         | The existing failure card and retry button                                                                                                                              | `loadFailed`, `retry`                                                                                 |
@@ -172,9 +168,6 @@ module.
 
 | Key                 | Arabic                                                         | Where                                        |
 | ------------------- | -------------------------------------------------------------- | -------------------------------------------- |
-| `metaTitle`         | الفريق                                                         | route metadata (was the member's name)       |
-| `pageTitle`         | الفريق                                                         | the page's `h1`                              |
-| `pageLead`          | اختر مختصاً، أو تابع محادثة قائمة.                              | under the title                              |
 | `searchLabel`       | ابحث في الفريق                                                 | the search field's accessible name           |
 | `searchPlaceholder` | ابحث باسم أو تخصص...                                           | the field                                    |
 | `searchNoResults`   | لا يوجد مختص يطابق «{query}».                                  | search empty                                 |
@@ -204,8 +197,7 @@ module.
 | `loadFailed`        | تعذّر تحميل البيانات.                                           | error card                                   |
 | `retry`             | إعادة المحاولة                                                 | error card                                   |
 | `sectionsAria`      | روابط إضافية                                                   | the remaining link's nav                     |
-| `memoryTitle`       | ما يتذكّره                                                      | link to `/account/memory`                    |
-| `memoryBody`        | الحقائق التي تُحفظ عنك، وتصديرها أو حذفها.                      | link body                                    |
+| `memoryTitle`       | الذَّاكرة                                                        | link to `/account/memory`                    |
 
 ## Surface 2 — the chat header editor
 
@@ -218,11 +210,10 @@ separate avatar dialog on the mark.
 ```
 [تعديل الاسم]
 [الاسم]                         [input]
-[من 1 إلى 24 حرفاً ...]
+[اتركه فارغاً ليعود إلى الاسم الافتراضي.]
 [صيغة الخطاب]   (مؤنث) (مذكر)
 [الأسلوب]       (متوازن) (مختصر) (ودود) (رسمي)
 [ملاحظة دائمة (اختياري)]        [input]
-[تسري على كل محادثات {name}.]
 [إلغاء] [حفظ]
 ```
 
@@ -230,9 +221,7 @@ separate avatar dialog on the mark.
 
 | State                | What is drawn                                                              | Copy keys                                                                                                                                                                                                                                                                                           |
 | -------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| At rest              | The name, the voice pair, the four tones and the note, seeded from the row | `identityEdit`, `identityNameLabel`, `identityNameHint`, `voiceLabel`, `voiceHint`, `voiceFeminine`, `voiceMasculine`, `toneLabel`, `toneHint`, `toneDefault`, `toneConcise`, `toneWarm`, `toneFormal`, `noteLabel`, `noteHint`, `notePlaceholder`                                                  |
-| Specialist scope     | The dialog says the edit reaches every chat of this type                   | `identityEverywhere`                                                                                                                                                                                                                                                                                |
-| General scope        | The dialog says it reaches the member's one general thread                 | `identityEverywhereGeneral`                                                                                                                                                                                                                                                                         |
+| At rest              | The name, the voice pair, the four tones and the note, seeded from the row | `identityEdit`, `identityNameLabel`, `identityNameHint`, `voiceLabel`, `voiceFeminine`, `voiceMasculine`, `toneLabel`, `toneDefault`, `toneConcise`, `toneWarm`, `toneFormal`, `noteLabel`, `noteHint`, `notePlaceholder`                                                                           |
 | Empty name           | The name may be cleared to return to the deployment default                | `identityNameHint`                                                                                                                                                                                                                                                                                  |
 | Invalid name         | The field shows the sentence under the input                               | `identityNameRequired`, `identityNameTooLong`, `identityInvalidName`, `identityReserved`                                                                                                                                                                                                            |
 | Saving               | The save button is busy with its own label; the dialog stays open          | `identitySaving`                                                                                                                                                                                                                                                                                    |
@@ -247,7 +236,7 @@ separate avatar dialog on the mark.
 - One `PUT` writes name, avatar variant (carried, unused), voice, tone and note;
   the avatar is its own `POST`/`DELETE`, so a name save never blanks a face.
 - An edit on a specialist writes the row keyed by the catalogue key, so every
-  thread of that type changes at once. The dialog says so before saving.
+  thread of that type changes at once.
 - The general assistant's row is `default`; a specialist's row is its key. The
   reserved-name set is checked at the API for every key, not only in the form.
 - The name is 1-24 letters (Arabic or Latin), ASCII digits and single spaces; a
@@ -376,68 +365,64 @@ a scope line sits under the name; the first screen shows the type's
 
 ### Copy keys — thread and dialog (`shared/copy/chat-thread.json`)
 
-| Key                         | Arabic                                                                                 | Where                                 |
-| --------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
-| `scopeActs`                 | النطاق: تنفيذ الأدوات الممنوحة                                                         | thread header                         |
-| `scopeAdvises`              | النطاق: مشورة فقط                                                                      | thread header                         |
-| `actsBadge`                 | تنفيذ                                                                                  | card and header                       |
-| `advisesBadge`              | مشورة                                                                                  | card and header                       |
-| `requiresAppLine`           | يتطلب ربط {app} لتنفيذ أدواته.                                                         | thread, required app missing          |
-| `unknownSpecialistLine`     | تعذّر العثور على هذا المختص، فأجاب المساعد العام.                                       | thread, unknown key                   |
-| `archivedThreadNotice`      | هذه المحادثة مؤرشفة. استعِدها لتكمل الحديث.                                             | thread, archived                      |
-| `restoreThread`             | استعادة                                                                                | thread and hub's archived rows        |
-| `restoreFailed`             | تعذّرت الاستعادة.                                                                       | restore error                         |
-| `restored`                  | أُعيدت المحادثة.                                                                        | restore success toast                 |
-| `archive`                   | أرشفة المحادثة                                                                         | the thread menu                       |
-| `archiveTitle`              | أرشفة المحادثة                                                                         | the archive dialog                    |
-| `archiveMessage`            | ستختفي من المحادثات، وتبقى رسائلها ومرفقاتها. يمكنك استعادتها من «الفريق».             | the archive dialog                    |
-| `archiveConfirm`            | أرشفة                                                                                  | the archive dialog                    |
-| `archiveFailed`             | تعذّرت الأرشفة.                                                                         | archive error                         |
-| `archivedToast`             | أُرشفت المحادثة.                                                                        | archive success toast                 |
-| `specialistEdit`            | تعديل المختص                                                                           | the header pen (aria)                 |
-| `identityEdit`              | تعديل الاسم                                                                            | the dialog's title and the pen (aria) |
-| `identityNameLabel`         | الاسم                                                                                  | the field                             |
-| `identityNameHint`          | من 1 إلى 24 حرفاً: الحروف والأرقام والمسافة فقط. اتركه فارغاً ليعود إلى الاسم الافتراضي. | under the field                       |
-| `identityNameRequired`      | الاسم مطلوب                                                                            | validation                            |
-| `identityNameTooLong`       | الاسم طويل جدًا                                                                         | validation                            |
-| `identityInvalidName`       | اسم غير صالح                                                                           | validation                            |
-| `identityReserved`          | هذا الاسم محجوز                                                                        | validation                            |
-| `identityEverywhere`        | تسري التغييرات على كل محادثات {name}.                                                  | the dialog, specialist                |
-| `identityEverywhereGeneral` | تسري التغييرات على محادثتك مع {name}.                                                  | the dialog, general                   |
-| `identitySaving`            | جاري الحفظ...                                                                          | busy                                  |
-| `identitySaved`             | تمَّ حفظ التغييرات                                                                       | toast                                 |
-| `identitySaveFailed`        | تعذَّر حفظ التغييرات                                                                     | error                                 |
-| `voiceLabel`                | صيغة الخطاب                                                                            | the fieldset                          |
-| `voiceHint`                 | تتبعها نصوص الموقع وردود المحادثة.                                                     | under the pair                        |
-| `voiceFeminine`             | مؤنث                                                                                   | the pair                              |
-| `voiceMasculine`            | مذكر                                                                                   | the pair                              |
-| `toneLabel`                 | الأسلوب                                                                                | the fieldset                          |
-| `toneHint`                  | يغيّر شكل الرد ونبرته، لا صلاحياته.                                                     | under the presets                     |
-| `toneDefault`               | متوازن                                                                                 | preset                                |
-| `toneConcise`               | مختصر                                                                                  | preset                                |
-| `toneWarm`                  | ودود                                                                                   | preset                                |
-| `toneFormal`                | رسمي                                                                                   | preset                                |
-| `noteLabel`                 | ملاحظة دائمة (اختياري)                                                                 | the field                             |
-| `noteHint`                  | سطر واحد يبقى في نظر المساعد في كل رد: تفضيل أو سياق، لا تعليمات. حتى 120 حرفاً.        | under the field                       |
-| `notePlaceholder`           | مثال: أحبّ الإجابات التي تنتهي بخطوة واحدة                                              | the field                             |
-| `avatarTitle`               | الصورة                                                                                 | the face dialog                       |
-| `avatarLimit`               | الحد الأقصى لحجم الصورة 5 ميغابايت                                                     | the face dialog                       |
-| `avatarAdd`                 | إضافة صورة                                                                             | the mark's aria, no face              |
-| `avatarEdit`                | تعديل أو حذف الصورة                                                                    | the mark's aria, has a face           |
-| `avatarChange`              | تغيير الصورة                                                                           | the dialog                            |
-| `avatarUpload`              | رفع صورة                                                                               | the dialog                            |
-| `avatarUploading`           | جاري الرفع...                                                                          | busy                                  |
-| `avatarRemove`              | حذف الصورة                                                                             | the dialog                            |
-| `avatarRemoving`            | جاري الحذف...                                                                          | busy                                  |
-| `avatarRemoveMessage`       | هل أنت متأكِّد أنَّك تريد حذف هذه الصورة؟                                                  | the confirm                           |
-| `avatarRemoveConfirm`       | حذف                                                                                    | the confirm                           |
-| `avatarInvalid`             | يجب أن يكون الملف صورة صالحة                                                           | validation                            |
-| `avatarTooLarge`            | يجب أن تكون الصورة أقل من 5 ميغابايت                                                   | validation                            |
-| `avatarFailed`              | تعذَّر رفع الصورة                                                                        | error                                 |
-| `avatarSaved`               | تمَّ تحديث الصورة                                                                        | toast                                 |
-| `avatarRemoveFailed`        | تعذَّر حذف الصورة                                                                        | error                                 |
-| `avatarRemoved`             | تمَّ حذف الصورة                                                                          | toast                                 |
-| `cancel`                    | إلغاء                                                                                  | both dialogs (existing key)           |
+| Key                     | Arabic                                                                          | Where                                 |
+| ----------------------- | ------------------------------------------------------------------------------- | ------------------------------------- |
+| `scopeActs`             | النطاق: تنفيذ الأدوات الممنوحة                                                  | thread header                         |
+| `scopeAdvises`          | النطاق: مشورة فقط                                                               | thread header                         |
+| `actsBadge`             | تنفيذ                                                                           | card and header                       |
+| `advisesBadge`          | مشورة                                                                           | card and header                       |
+| `requiresAppLine`       | يتطلب ربط {app} لتنفيذ أدواته.                                                  | thread, required app missing          |
+| `unknownSpecialistLine` | تعذّر العثور على هذا المختص، فأجاب المساعد العام.                                | thread, unknown key                   |
+| `archivedThreadNotice`  | هذه المحادثة مؤرشفة. استعِدها لتكمل الحديث.                                      | thread, archived                      |
+| `restoreThread`         | استعادة                                                                         | thread and hub's archived rows        |
+| `restoreFailed`         | تعذّرت الاستعادة.                                                                | restore error                         |
+| `restored`              | أُعيدت المحادثة.                                                                 | restore success toast                 |
+| `archive`               | أرشفة المحادثة                                                                  | the thread menu                       |
+| `archiveTitle`          | أرشفة المحادثة                                                                  | the archive dialog                    |
+| `archiveMessage`        | ستختفي من المحادثات، وتبقى رسائلها ومرفقاتها. يمكنك استعادتها من «الفريق».      | the archive dialog                    |
+| `archiveConfirm`        | أرشفة                                                                           | the archive dialog                    |
+| `archiveFailed`         | تعذّرت الأرشفة.                                                                  | archive error                         |
+| `archivedToast`         | أُرشفت المحادثة.                                                                 | archive success toast                 |
+| `specialistEdit`        | تعديل المختص                                                                    | the header pen (aria)                 |
+| `identityEdit`          | تعديل الاسم                                                                     | the dialog's title and the pen (aria) |
+| `identityNameLabel`     | الاسم                                                                           | the field                             |
+| `identityNameHint`      | اتركه فارغاً ليعود إلى الاسم الافتراضي.                                          | under the field                       |
+| `identityNameRequired`  | الاسم مطلوب                                                                     | validation                            |
+| `identityNameTooLong`   | الاسم طويل جدًا                                                                  | validation                            |
+| `identityInvalidName`   | اسم غير صالح                                                                    | validation                            |
+| `identityReserved`      | هذا الاسم محجوز                                                                 | validation                            |
+| `identitySaving`        | جاري الحفظ...                                                                   | busy                                  |
+| `identitySaved`         | تمَّ حفظ التغييرات                                                                | toast                                 |
+| `identitySaveFailed`    | تعذَّر حفظ التغييرات                                                              | error                                 |
+| `voiceLabel`            | صيغة الخطاب                                                                     | the fieldset                          |
+| `voiceFeminine`         | مؤنث                                                                            | the pair                              |
+| `voiceMasculine`        | مذكر                                                                            | the pair                              |
+| `toneLabel`             | الأسلوب                                                                         | the fieldset                          |
+| `toneDefault`           | متوازن                                                                          | preset                                |
+| `toneConcise`           | مختصر                                                                           | preset                                |
+| `toneWarm`              | ودود                                                                            | preset                                |
+| `toneFormal`            | رسمي                                                                            | preset                                |
+| `noteLabel`             | ملاحظة دائمة (اختياري)                                                          | the field                             |
+| `noteHint`              | سطر واحد يبقى في نظر المساعد في كل رد: تفضيل أو سياق، لا تعليمات. حتى 120 حرفاً. | under the field                       |
+| `notePlaceholder`       | مثال: أحبّ الإجابات التي تنتهي بخطوة واحدة                                       | the field                             |
+| `avatarTitle`           | الصورة                                                                          | the face dialog                       |
+| `avatarLimit`           | الحد الأقصى لحجم الصورة 5 ميغابايت                                              | the face dialog                       |
+| `avatarAdd`             | إضافة صورة                                                                      | the mark's aria, no face              |
+| `avatarEdit`            | تعديل أو حذف الصورة                                                             | the mark's aria, has a face           |
+| `avatarChange`          | تغيير الصورة                                                                    | the dialog                            |
+| `avatarUpload`          | رفع صورة                                                                        | the dialog                            |
+| `avatarUploading`       | جاري الرفع...                                                                   | busy                                  |
+| `avatarRemove`          | حذف الصورة                                                                      | the dialog                            |
+| `avatarRemoving`        | جاري الحذف...                                                                   | busy                                  |
+| `avatarRemoveMessage`   | هل أنت متأكِّد أنَّك تريد حذف هذه الصورة؟                                           | the confirm                           |
+| `avatarRemoveConfirm`   | حذف                                                                             | the confirm                           |
+| `avatarInvalid`         | يجب أن يكون الملف صورة صالحة                                                    | validation                            |
+| `avatarTooLarge`        | يجب أن تكون الصورة أقل من 5 ميغابايت                                            | validation                            |
+| `avatarFailed`          | تعذَّر رفع الصورة                                                                 | error                                 |
+| `avatarSaved`           | تمَّ تحديث الصورة                                                                 | toast                                 |
+| `avatarRemoveFailed`    | تعذَّر حذف الصورة                                                                 | error                                 |
+| `avatarRemoved`         | تمَّ حذف الصورة                                                                   | toast                                 |
+| `cancel`                | إلغاء                                                                           | both dialogs (existing key)           |
 
 Every other key in the file is unchanged (the composer, the report and block
 dialogs, the tombstones, the relative-time words).

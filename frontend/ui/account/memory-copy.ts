@@ -10,9 +10,9 @@
  * A `{name}` is a placeholder the caller substitutes, not a format string.
  */
 export const ACCOUNT_MEMORY_COPY = {
-  pageTitle: 'ذاكرة نور',
+  pageTitle: 'الذَّاكرة',
   loadingLabel: 'جاري التحميل...',
-  signedOutTitle: 'سجّل الدُّخول لترى ذاكرة {name}',
+  signedOutTitle: 'سجّل الدُّخول لترى الذَّاكرة',
   signIn: 'تسجيل الدُّخول',
   loadFailed: 'تعذّر تحميل المحفوظات.',
   saveFailed: 'تعذّر الحفظ.',

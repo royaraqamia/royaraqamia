@@ -18,6 +18,7 @@ import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw, Search, X } from 'lucide
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { getTeamSpecialists } from '@/frontend/api/chats';
 import { writeAssistantSnapshot } from '@/frontend/api/chats/assistant-cache';
+import { siteTitle } from '@/frontend/shared/metadata';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import {
@@ -28,8 +29,8 @@ import {
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
 import { MessageCta } from '@/frontend/ui/shared/message-cta';
 import { PROFILE_CHAT_COPY } from '@/frontend/ui/shared/profile-chat-copy';
+import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
 import { SearchField } from '@/frontend/ui/shared/search-field';
-import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import {
   ASSISTANT_KEY_DEFAULT,
@@ -146,6 +147,20 @@ function AssistantHomeContent() {
   useEffect(() => {
     setImageFailed(false);
   }, [identity?.avatarUrl]);
+
+  /**
+   * The tab carries the name the member gave the assistant or the specialist
+   * they pinned — the page itself has no heading any more (ADR-0229's
+   * 2026-12-08 amendment). It is written here because the identity is a client
+   * read; the layout deliberately declares no static title to fight it.
+   */
+  useEffect(() => {
+    if (!identity) return;
+    const pinnedEntry = pinnedKey ? directory.find((entry) => entry.key === pinnedKey) : null;
+    document.title = siteTitle(
+      pinnedEntry ? (identities[pinnedEntry.key]?.customName ?? pinnedEntry.nameAr) : identity.name
+    );
+  }, [identity, pinnedKey, directory, identities]);
 
   // Returning from a draft puts focus back on the card that opened it.
   useEffect(() => {
@@ -265,14 +280,28 @@ function AssistantHomeContent() {
 
   return (
     <div className="space-y-8">
-      <header
-        data-visual="assistant-title"
-        className="flex flex-col items-center text-center mb-8 sm:mb-10 lg:mb-12"
-      >
-        <SectionTitle as="h1">
-          <SectionTitleHighlight>{COPY.pageTitle}</SectionTitleHighlight>
-        </SectionTitle>
-      </header>
+      {pinned ? (
+        <SpecialistCard
+          entry={pinned}
+          identity={identities[pinned.key] ?? null}
+          memberId={user.id}
+          onStart={(target, trigger) => openDraft(target.key, trigger)}
+          onEditIdentity={() => editIdentity(pinned.key)}
+          onEditAvatar={() => editAvatar(pinned.key)}
+          editing={identityKey === pinned.key || avatarKey === pinned.key}
+          pinned
+        />
+      ) : (
+        <GeneralCard
+          identity={identity}
+          memberId={user.id}
+          showAvatar={showAvatar}
+          onEditIdentity={() => editIdentity(ASSISTANT_KEY_DEFAULT)}
+          onEditAvatar={() => editAvatar(ASSISTANT_KEY_DEFAULT)}
+          onOpen={() => openDraft(ASSISTANT_KEY_DEFAULT)}
+          onImageError={() => setImageFailed(true)}
+        />
+      )}
 
       <div className="relative">
         <Search
@@ -298,34 +327,8 @@ function AssistantHomeContent() {
         )}
       </div>
 
-      {pinned ? (
-        <SpecialistCard
-          entry={pinned}
-          identity={identities[pinned.key] ?? null}
-          onStart={(target, trigger) => openDraft(target.key, trigger)}
-          onEditIdentity={() => editIdentity(pinned.key)}
-          onEditAvatar={() => editAvatar(pinned.key)}
-          editing={identityKey === pinned.key || avatarKey === pinned.key}
-          pinned
-        />
-      ) : (
-        <GeneralCard
-          identity={identity}
-          showAvatar={showAvatar}
-          onEditIdentity={() => editIdentity(ASSISTANT_KEY_DEFAULT)}
-          onEditAvatar={() => editAvatar(ASSISTANT_KEY_DEFAULT)}
-          onOpen={() => openDraft(ASSISTANT_KEY_DEFAULT)}
-          onImageError={() => setImageFailed(true)}
-        />
-      )}
-
       <nav aria-label={COPY.sectionsAria} className="flex flex-col gap-2.5">
-        <HomeRow
-          href="/account/memory"
-          icon={Brain}
-          title={COPY.memoryTitle}
-          body={COPY.memoryBody}
-        />
+        <HomeRow href="/account/memory" icon={Brain} title={COPY.memoryTitle} />
       </nav>
 
       <section aria-label={COPY.rosterAria} className="space-y-3">
@@ -350,6 +353,7 @@ function AssistantHomeContent() {
                     <SpecialistCard
                       entry={entry}
                       identity={identities[entry.key] ?? null}
+                      memberId={user.id}
                       onStart={(target, trigger) => openDraft(target.key, trigger)}
                       onEditIdentity={() => editIdentity(entry.key)}
                       onEditAvatar={() => editAvatar(entry.key)}
@@ -370,7 +374,6 @@ function AssistantHomeContent() {
             if (!next) setIdentityKey(null);
           }}
           assistantKey={identityKey}
-          displayName={identity.name}
           onSaved={(next) => onIdentitySaved(next, identityKey)}
         />
       )}
@@ -405,6 +408,7 @@ export function AssistantHomeView() {
 
 function GeneralCard({
   identity,
+  memberId,
   showAvatar,
   onEditIdentity,
   onEditAvatar,
@@ -412,62 +416,59 @@ function GeneralCard({
   onImageError,
 }: {
   identity: AssistantIdentity;
+  memberId: string;
   showAvatar: boolean;
   onEditIdentity: () => void;
   onEditAvatar: () => void;
   onOpen: () => void;
   onImageError: () => void;
 }) {
-  return (
-    <section
-      aria-labelledby="hub-general-name"
-      className="flex flex-col items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 text-center"
+  const face = (
+    <button
+      type="button"
+      data-visual="assistant-avatar"
+      onClick={onEditAvatar}
+      aria-label={COPY.faceLabel.replace('{name}', identity.name)}
+      className="group relative size-20 shrink-0 rounded-full transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <button
-        type="button"
-        data-visual="assistant-avatar"
-        onClick={onEditAvatar}
-        aria-label={COPY.faceLabel.replace('{name}', identity.name)}
-        className="group relative size-20 shrink-0 rounded-full transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-      >
-        <span className="relative flex size-full items-center justify-center overflow-hidden rounded-full border border-primary/20 bg-primary/10 p-[2px]">
-          <AssistantOrb className="size-full" />
-          {showAvatar && (
-            <Image
-              src={identity.avatarUrl!}
-              alt=""
-              width={80}
-              height={80}
-              unoptimized
-              onError={onImageError}
-              className="absolute inset-0 size-full object-cover"
-            />
-          )}
-        </span>
-        <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
-          <Camera className="size-3" aria-hidden="true" />
-        </span>
-      </button>
+      <span className="relative flex size-full items-center justify-center overflow-hidden rounded-full border border-primary/20 bg-primary/10 p-[2px]">
+        <AssistantOrb className="size-full" />
+        {showAvatar && (
+          <Image
+            src={identity.avatarUrl!}
+            alt=""
+            width={80}
+            height={80}
+            unoptimized
+            onError={onImageError}
+            className="absolute inset-0 size-full object-cover"
+          />
+        )}
+      </span>
+      <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
+        <Camera className="size-3" aria-hidden="true" />
+      </span>
+    </button>
+  );
 
-      <div className="flex w-full justify-center">
-        <div className="relative inline-flex max-w-full items-center">
+  return (
+    <ProfileHeader
+      memberId={memberId}
+      avatar={face}
+      dataVisual="assistant-general-hero"
+      className="text-center"
+    >
+      <div className="min-w-0 w-full">
+        {/* The pen trails the name without taking part in its width, so «نور»
+            stays centred in the header at every breakpoint. */}
+        <div className="relative mx-auto inline-flex max-w-full items-center">
           <h2
             id="hub-general-name"
-            className="max-w-full truncate text-lg font-bold tracking-tight text-foreground"
+            className="max-w-full truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
           >
             {identity.name}
           </h2>
-          {/*
-           * The badge and the pen trail the name without taking part in its
-           * width, so «نور» stays centred in the card at every breakpoint.
-           */}
-          <span className="absolute inset-s-full top-1/2 ms-1.5 flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap">
-            <span
-              data-visual="assistant-general-badge"
-              className="shrink-0 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
-            >
-              {COPY.generalBadge}
-            </span>
+          <span className="absolute inset-s-full top-1/2 ms-1.5 flex -translate-y-1/2 items-center whitespace-nowrap">
             <button
               type="button"
               onClick={onEditIdentity}
@@ -478,14 +479,24 @@ function GeneralCard({
             </button>
           </span>
         </div>
-      </div>
 
-      <MessageCta
-        label={PROFILE_CHAT_COPY.message}
-        onClick={onOpen}
-        specialistKey={ASSISTANT_KEY_DEFAULT}
-      />
-    </section>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+          <span
+            data-visual="assistant-general-badge"
+            className="shrink-0 rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
+          >
+            {COPY.generalBadge}
+          </span>
+        </div>
+
+        <MessageCta
+          label={PROFILE_CHAT_COPY.message}
+          onClick={onOpen}
+          specialistKey={ASSISTANT_KEY_DEFAULT}
+          className="mt-5"
+        />
+      </div>
+    </ProfileHeader>
   );
 }
 
@@ -498,7 +509,7 @@ function HomeRow({
   href: string;
   icon: typeof Pencil;
   title: string;
-  body: string;
+  body?: string;
 }) {
   return (
     <Link
@@ -510,7 +521,7 @@ function HomeRow({
       </span>
       <span className="min-w-0 flex-1 space-y-0.5">
         <span className="block text-sm font-bold text-foreground">{title}</span>
-        <span className="block text-xs text-muted-foreground">{body}</span>
+        {body ? <span className="block text-xs text-muted-foreground">{body}</span> : null}
       </span>
       <ArrowUpLeft aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </Link>
@@ -520,9 +531,8 @@ function HomeRow({
 function HomeSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true">
-      <div className="mx-auto h-10 w-40 animate-pulse rounded-xl bg-muted/60" />
+      <div className="h-52 w-full animate-pulse rounded-3xl bg-muted/60" />
       <div className="h-11 w-full animate-pulse rounded-xl bg-muted/60" />
-      <div className="h-28 w-full animate-pulse rounded-2xl bg-muted/60" />
       <div className="h-20 w-full animate-pulse rounded-2xl bg-muted/60" />
       <span className="sr-only">{COPY.loading}</span>
     </div>
