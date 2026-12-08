@@ -58,8 +58,51 @@ const REQUESTED: ChatConversationSummary = {
   status: 'requested',
 };
 
+/**
+ * A minimal IntersectionObserver: the hook's only contract with it is "watch
+ * this element, and tell me when it intersects", so the test drives that.
+ *
+ * `autoShow` is the screen whose viewport holds every row — the default here, so
+ * the presence behaviour tests read as "the member's rows are on screen". The
+ * viewport tests below turn it off and place rows themselves.
+ */
+class FakeObserver {
+  static instances: FakeObserver[] = [];
+  static autoShow = true;
+  readonly observed = new Set<Element>();
+  constructor(private readonly callback: IntersectionObserverCallback) {
+    FakeObserver.instances.push(this);
+  }
+  observe(node: Element) {
+    this.observed.add(node);
+    if (FakeObserver.autoShow) this.show([node]);
+  }
+  unobserve(node: Element) {
+    this.observed.delete(node);
+  }
+  disconnect() {
+    this.observed.clear();
+  }
+  takeRecords(): IntersectionObserverEntry[] {
+    return [];
+  }
+  show(nodes: Element[]) {
+    this.callback(
+      nodes.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry),
+      this as unknown as IntersectionObserver
+    );
+  }
+  hide(nodes: Element[]) {
+    this.callback(
+      nodes.map((target) => ({ target, isIntersecting: false }) as IntersectionObserverEntry),
+      this as unknown as IntersectionObserver
+    );
+  }
+}
+
 let captured: ChatPresenceMap = {};
 
+/** The list as the panel draws it: a row element per conversation. */
 function Harness({
   threads,
   selfId,
@@ -67,11 +110,17 @@ function Harness({
   threads: ChatConversationSummary[];
   selfId: string | null;
 }) {
-  const presence = useChatPresenceList(threads, selfId);
+  const list = useChatPresenceList(threads, selfId);
   useEffect(() => {
-    captured = presence;
+    captured = list.presence;
   });
-  return null;
+  return (
+    <ul>
+      {threads.map((thread) => (
+        <li key={thread.id} ref={list.observe(thread.id)} />
+      ))}
+    </ul>
+  );
 }
 
 const leave = vi.fn();
@@ -96,6 +145,9 @@ describe('useChatPresenceList', () => {
     // The registry is module state: a topic a previous test left waiting must
     // not be the one this test joins.
     closeAllChatPresence();
+    FakeObserver.instances = [];
+    FakeObserver.autoShow = true;
+    globalThis.IntersectionObserver = FakeObserver as unknown as typeof IntersectionObserver;
     api.joinChatPresenceChannel
       .mockReset()
       .mockReturnValue({ announce: vi.fn(), stop: vi.fn(), leave });
@@ -202,5 +254,61 @@ describe('useChatPresenceList', () => {
 
     expect(api.joinChatPresenceChannel).toHaveBeenCalledTimes(1);
     expect(leave).not.toHaveBeenCalled();
+  });
+});
+
+describe('useChatPresenceList viewport (#2262)', () => {
+  const rows = [direct('c-1', 'peer-1'), direct('c-2', 'peer-2'), direct('c-3', 'peer-3')];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    closeAllChatPresence();
+    FakeObserver.instances = [];
+    FakeObserver.autoShow = false;
+    globalThis.IntersectionObserver = FakeObserver as unknown as typeof IntersectionObserver;
+    api.joinChatPresenceChannel
+      .mockReset()
+      .mockReturnValue({ announce: vi.fn(), stop: vi.fn(), leave });
+    leave.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('joins only the rows in or near the viewport', () => {
+    const view = render(<Harness threads={rows} selfId="me" />);
+    const nodes = [...view.container.querySelectorAll('li')];
+
+    // Nothing has intersected yet: a fifty-row page joins nothing on open.
+    expect(api.joinChatPresenceChannel).not.toHaveBeenCalled();
+
+    act(() => FakeObserver.instances[0]!.show([nodes[0]!]));
+
+    expect(api.joinChatPresenceChannel).toHaveBeenCalledTimes(1);
+    expect(api.joinChatPresenceChannel).toHaveBeenCalledWith('c-1', 'me', expect.any(Function));
+
+    act(() => FakeObserver.instances[0]!.show([nodes[1]!, nodes[2]!]));
+
+    expect(api.joinChatPresenceChannel).toHaveBeenCalledTimes(3);
+    expect(api.joinChatPresenceChannel).toHaveBeenCalledWith('c-2', 'me', expect.any(Function));
+    expect(api.joinChatPresenceChannel).toHaveBeenCalledWith('c-3', 'me', expect.any(Function));
+  });
+
+  it('releases a row that scrolls away into the grace window', () => {
+    const view = render(<Harness threads={rows} selfId="me" />);
+    const nodes = [...view.container.querySelectorAll('li')];
+
+    act(() => FakeObserver.instances[0]!.show([nodes[0]!, nodes[1]!]));
+    expect(api.joinChatPresenceChannel).toHaveBeenCalledTimes(2);
+    leave.mockReset();
+
+    act(() => FakeObserver.instances[0]!.hide([nodes[0]!]));
+
+    // Released, not closed: scrolling back reclaims the same join (ADR-0171).
+    expect(leave).not.toHaveBeenCalled();
+
+    act(() => vi.advanceTimersByTime(CHAT_PRESENCE_CHANNEL_GRACE_MS));
+    expect(leave).toHaveBeenCalledTimes(1);
   });
 });

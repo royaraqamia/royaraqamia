@@ -47,7 +47,10 @@ export type ChatThreadAction =
        */
       type: 'messagesMerged';
       messages: ChatMessage[];
+      /** The proposals that arrived with a live delta (#2262). */
+      actions?: ChatAgentAction[];
     }
+  | { type: 'threadUpdated'; thread: ChatThread }
   | { type: 'messageRemoved'; messageId: string }
   | { type: 'actionReplaced'; action: ChatAgentAction }
   | { type: 'errorSet'; message: string | null };
@@ -124,13 +127,26 @@ export function chatThreadReducer(state: ChatThreadData, action: ChatThreadActio
           !incoming.has(message.id) &&
           !(message.clientId && replaced.has(message.clientId))
       );
+      const arrived = action.actions ?? [];
+      const actions = arrived.length
+        ? [
+            ...state.actions.filter((current) => !arrived.some((next) => next.id === current.id)),
+            ...arrived,
+          ]
+        : state.actions;
       return {
         ...state,
         messages: [...kept, ...incoming.values()].sort(
           (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
         ),
+        actions,
       };
     }
+
+    case 'threadUpdated':
+      // A roster hint moved the header: the receipts and the member's rights
+      // only, because no line arrived with it (#2262).
+      return { ...state, thread: action.thread };
 
     case 'messageRemoved':
       // The server keeps a tombstone; the thread does not draw one (ADR-0113).

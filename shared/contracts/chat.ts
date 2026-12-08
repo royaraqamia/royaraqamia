@@ -474,6 +474,13 @@ export interface ChatMessagePage {
 }
 
 /**
+ * The newest-page size of a thread read. A live delta that fills a whole page
+ * means the client cannot know what it missed, so it reads the page instead
+ * (#2262) — the same bound the server pages by.
+ */
+export const CHAT_MESSAGE_PAGE_SIZE = 30;
+
+/**
  * The assistant's own meters, as the composer reads them. Both numbers reset at
  * Damascus midnight (`resetsAt`), and the project's is shared by every member
  * because the provider's free limits are per project (#817).

@@ -132,14 +132,25 @@ export async function getChatPresence(id: string): Promise<string | null> {
   return result.lastSeenAt ?? null;
 }
 
+/**
+ * One page of a thread. `before` steps back from the oldest line held; `after`
+ * asks only for what is newer than the newest line held, so a live insert costs
+ * a delta instead of the page (#2262). `after` is the newest line's
+ * `createdAt`, and the server answers the newest page if more than one page
+ * arrived, which is the caller's cue to do a full read instead.
+ */
 export async function getChatMessages(
   id: string,
-  before?: string | null
+  query: { before?: string | null; after?: string | null } = {}
 ): Promise<ChatMessagePage> {
-  const query = before ? `?before=${encodeURIComponent(before)}` : '';
-  const result = await request<ChatMessagesResponse>(`/api/chats/${id}/messages${query}`, {
-    cache: 'no-store',
-  });
+  const search = new URLSearchParams();
+  if (query.before) search.set('before', query.before);
+  if (query.after) search.set('after', query.after);
+  const suffix = search.toString();
+  const result = await request<ChatMessagesResponse>(
+    `/api/chats/${id}/messages${suffix ? `?${suffix}` : ''}`,
+    { cache: 'no-store' }
+  );
   return {
     messages: result.messages ?? [],
     nextCursor: result.nextCursor ?? null,
@@ -656,19 +667,57 @@ export async function stopChatAgentTurn(id: string, turnId: string): Promise<voi
   forgetTurn(id);
 }
 
+/** The longest `in.(...)` the list's message binding carries before it goes table-wide. */
+export const CHAT_LIST_FILTER_MAX = 100;
+
+/**
+ * Each subscription gets its own channel name: `supabase.channel(name)` answers
+ * a live channel with that name, so a re-subscribe under the same name would add
+ * a second binding instead of replacing the first (#2262).
+ */
+let chatListChannelSequence = 0;
+
 /**
  * The list's hint (ADR-0060): a message or a participant change means "pull
  * again", never "here is the row". RLS decides what actually arrives.
+ *
+ * The message binding names the conversations the list holds, so a thread past
+ * the page the member stopped at costs nothing until it is read. A new
+ * conversation still reaches the list through the roster binding — its first
+ * row is the caller's own participant row — and a set too long for a filter
+ * falls back to the table-wide binding, which RLS still bounds to the member's
+ * threads (#2262).
  */
-export function subscribeToChatList(userId: string, onChange: () => void): () => void {
-  const stopMessages = subscribeToPostgresChanges({
-    channel: `chats-list:${userId}`,
-    table: 'chat_messages',
-    handlers: { onInsert: onChange, onUpdate: onChange, onDelete: onChange },
-  });
+export function subscribeToChatList(
+  userId: string,
+  conversationIds: readonly string[],
+  onChange: () => void
+): () => void {
+  const ids = [...new Set(conversationIds)];
+  const sequence = (chatListChannelSequence += 1);
+  /**
+   * `undefined` = nothing to hear (an empty list; a new thread arrives through
+   * the roster binding), `null` = too many ids for a filter.
+   */
+  const filter: string | null | undefined =
+    ids.length === 0
+      ? undefined
+      : ids.length <= CHAT_LIST_FILTER_MAX
+        ? `conversation_id=in.(${ids.map((id) => `"${id}"`).join(',')})`
+        : null;
+
+  const stopMessages =
+    filter === undefined
+      ? () => {}
+      : subscribeToPostgresChanges({
+          channel: `chats-list:${userId}:${sequence}`,
+          table: 'chat_messages',
+          ...(filter ? { filter } : {}),
+          handlers: { onInsert: onChange, onUpdate: onChange, onDelete: onChange },
+        });
 
   const stopParticipants = subscribeToPostgresChanges({
-    channel: `chats-invites:${userId}`,
+    channel: `chats-invites:${userId}:${sequence}`,
     table: 'chat_participants',
     filter: `user_id=eq.${userId}`,
     handlers: { onInsert: onChange, onUpdate: onChange, onDelete: onChange },
@@ -680,13 +729,26 @@ export function subscribeToChatList(userId: string, onChange: () => void): () =>
   };
 }
 
-/** One open thread: new lines, edits and tombstones for this conversation. */
-export function subscribeToChatThread(conversationId: string, onChange: () => void): () => void {
+/**
+ * One open thread: new lines, edits and tombstones for this conversation.
+ *
+ * The kind is the caller's: an insert is a line it may fetch as a delta, while
+ * an edit or a tombstone changes a line already on screen and needs the page
+ * again (#2262).
+ */
+export function subscribeToChatThread(
+  conversationId: string,
+  onChange: (change: 'insert' | 'update' | 'delete') => void
+): () => void {
   return subscribeToPostgresChanges({
     channel: `chat-thread:${conversationId}`,
     table: 'chat_messages',
     filter: `conversation_id=eq.${conversationId}`,
-    handlers: { onInsert: onChange, onUpdate: onChange, onDelete: onChange },
+    handlers: {
+      onInsert: () => onChange('insert'),
+      onUpdate: () => onChange('update'),
+      onDelete: () => onChange('delete'),
+    },
   });
 }
 

@@ -82,3 +82,22 @@ now a product, not a corner of notifications.
   as the single-number contract it already was.
 - The app's `NativeSurfaces` no longer special-cases `?tab=chats`, because that
   address is a redirect now, not a route.
+
+## Amendment (2026-12-08, #2262): on `/chats` the list is the badge
+
+Decision 3 kept the badge independent of the list so a member who never opens Chats pays one
+aggregate instead of a conversation read (#1803). The cost nobody priced was the screen that draws
+both: `/chats` mounted the list and the bar, so one message opened two table-wide `chat_messages`
+bindings and two reads — the list page and `chat_unread_totals()`.
+
+The list now publishes its own answer while it is mounted (`publishChatBadge`), and
+`useChatUnreadConversations` reads it instead of opening its own channel or reading the aggregate.
+The number keeps its meaning — conversations with unread, never a message sum — because the list
+counts the rows whose `unreadCount` is above zero. The moment the list unmounts, the bar resumes its
+own aggregate and subscriptions.
+
+What follows from that, and is accepted rather than hidden: on `/chats` the badge counts the rows the
+list holds. A thread archived with unread, or a page the member has not loaded yet, is still counted
+by `chat_unread_totals()` and by the badge on every other screen, so the two numbers can differ by
+exactly those cases. On this screen the rows are the answer the member can act on, which is the
+property decision 3 was after in the first place.

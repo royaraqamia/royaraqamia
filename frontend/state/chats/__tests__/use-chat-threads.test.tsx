@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
 import { useEffect } from 'react';
 import { IDBFactory } from 'fake-indexeddb';
@@ -8,7 +8,9 @@ const api = vi.hoisted(() => ({
   getChatThreads: vi.fn(),
   respondToChat: vi.fn(),
   startDirectChat: vi.fn(),
-  subscribeToChatList: vi.fn(() => () => {}),
+  subscribeToChatList: vi.fn(
+    (_userId: string, _ids: readonly string[], _onChange: () => void) => () => {}
+  ),
 }));
 
 vi.mock('@/frontend/api/chats', () => ({
@@ -23,6 +25,7 @@ vi.mock('@/frontend/state/session-provider', () => ({
 }));
 
 import { useChatThreads, type ChatThreadsState } from '@/frontend/state/chats/use-chat-threads';
+import { publishChatBadge, useChatBadgeFromList } from '@/frontend/state/chats/unread-badge';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
 import type { ChatConversationSummary } from '@/shared/contracts/chat';
 
@@ -45,9 +48,11 @@ function thread(id: string, lastMessageAt: string): ChatConversationSummary {
 }
 
 let captured: ChatThreadsState | null = null;
+let badge: number | null = null;
 
 function Harness() {
   const state = useChatThreads(true, IDENTITY);
+  badge = useChatBadgeFromList('u-1');
   useEffect(() => {
     captured = state;
   });
@@ -183,5 +188,108 @@ describe('useChatThreads cache', () => {
     store.close();
 
     expect(cached.map((row) => row.id)).toEqual(['c-new', 'c-old']);
+  });
+});
+
+/**
+ * The list's own subscription (#2262): it names the conversations it holds, it
+ * reads once per burst, and it is the bar's badge while it is on screen.
+ */
+describe('useChatThreads realtime (#2262)', () => {
+  beforeEach(() => {
+    captured = null;
+    badge = null;
+    publishChatBadge(null, null);
+    Object.defineProperty(globalThis, 'indexedDB', {
+      value: new IDBFactory(),
+      configurable: true,
+      writable: true,
+    });
+    api.getChatThreads.mockReset().mockResolvedValue({ threads: [], nextCursor: null });
+    api.subscribeToChatList.mockReset().mockReturnValue(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('names the conversations the list holds, sorted, in one binding', async () => {
+    api.getChatThreads.mockResolvedValue({
+      threads: [
+        thread('c-2', '2026-12-08T10:00:00.000Z'),
+        thread('c-1', '2026-12-08T09:00:00.000Z'),
+      ],
+      nextCursor: null,
+    });
+
+    await renderHook();
+    await waitFor(() => expect(api.getChatThreads).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(api.subscribeToChatList).toHaveBeenCalledWith(
+        'u-1',
+        ['c-1', 'c-2'],
+        expect.any(Function)
+      )
+    );
+  });
+
+  it('reads once for a burst of ten inserts', async () => {
+    api.getChatThreads.mockResolvedValue({
+      threads: [thread('c-1', '2026-12-08T10:00:00.000Z')],
+      nextCursor: null,
+    });
+
+    await renderHook();
+    await waitFor(() => expect(api.subscribeToChatList).toHaveBeenCalled());
+
+    const onChange = api.subscribeToChatList.mock.calls.at(-1)![2] as () => void;
+    const before = api.getChatThreads.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => {
+      for (let hint = 0; hint < 10; hint += 1) onChange();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(api.getChatThreads.mock.calls.length).toBe(before + 1);
+  });
+
+  it('reads once more when the tab comes back, which bounds the filtered binding', async () => {
+    api.getChatThreads.mockResolvedValue({
+      threads: [thread('c-1', '2026-12-08T10:00:00.000Z')],
+      nextCursor: null,
+    });
+
+    await renderHook();
+    await waitFor(() => expect(api.subscribeToChatList).toHaveBeenCalled());
+    const readsBefore = api.getChatThreads.mock.calls.length;
+
+    vi.useFakeTimers();
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(api.getChatThreads.mock.calls.length).toBe(readsBefore + 1);
+  });
+
+  it('publishes the conversations that need the member for the bar', async () => {
+    api.getChatThreads.mockResolvedValue({
+      threads: [
+        { ...thread('c-1', '2026-12-08T10:00:00.000Z'), unreadCount: 3 },
+        thread('c-2', '2026-12-08T09:00:00.000Z'),
+        { ...thread('c-3', '2026-12-08T08:00:00.000Z'), unreadCount: 1 },
+      ],
+      nextCursor: null,
+    });
+
+    await renderHook();
+
+    // Two conversations with unread, not the four messages they hold.
+    await waitFor(() => expect(badge).toBe(2));
   });
 });

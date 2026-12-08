@@ -436,7 +436,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       if (error) throw repositoryFailure('chat.setLastRead', error);
     },
 
-    async findMessages(conversationId, before, limit) {
+    async findMessages(conversationId, before, limit, after) {
       let query = supabase
         .from('chat_messages')
         .select('*')
@@ -444,12 +444,15 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         // A tombstone stays in the table for Realtime and replay, but it is not
         // part of a thread: a deleted line vanishes for both parties (ADR-0113).
         .is('deleted_at', null)
-        .order('created_at', { ascending: false })
-        .limit(limit);
+        .order('created_at', { ascending: false });
 
       if (before) query = query.lt('created_at', before);
+      // `gte`, not `gt`: the newest line the client holds is a second copy of
+      // the boundary row, which its own merge drops by id, and a line written in
+      // the same instant is not lost to a tie (#2262).
+      if (after) query = query.gte('created_at', after);
 
-      const { data, error } = await query;
+      const { data, error } = await query.limit(limit);
       if (error) throw repositoryFailure('chat.findMessages', error);
       return (data ?? []).map(toMessage);
     },

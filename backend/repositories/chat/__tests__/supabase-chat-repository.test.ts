@@ -49,6 +49,9 @@ class Builder {
   lt(column: string, value: unknown) {
     return this.log(`lt ${column}=${String(value)}`);
   }
+  gte(column: string, value: unknown) {
+    return this.log(`gte ${column}=${String(value)}`);
+  }
   single() {
     this.log('single');
     return Promise.resolve(this.next());
@@ -179,5 +182,18 @@ describe('SupabaseChatRepository.findMessages', () => {
     expect(calls).toContain('chat_messages:is deleted_at=null');
     expect(calls).toContain('chat_messages:limit 20');
     expect(rows).toHaveLength(1);
+  });
+
+  it('floors a live delta at the newest line the client holds (#2262)', async () => {
+    const { client, calls } = makeClient({
+      chat_messages: { data: [messageRow], error: null },
+    });
+    const repository = createSupabaseChatRepository(client);
+
+    await repository.findMessages('c-1', null, 31, '2026-11-01T10:05:00.000Z');
+
+    expect(calls).toContain('chat_messages:gte created_at=2026-11-01T10:05:00.000Z');
+    // The window is forward, never a page step backwards.
+    expect(calls.some((call) => call.startsWith('chat_messages:lt'))).toBe(false);
   });
 });

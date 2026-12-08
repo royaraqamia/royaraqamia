@@ -100,8 +100,9 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
   const identities = useAssistantIdentities();
   const { threads, isLoading, painted, error, refresh, respond, nextCursor, loadMore } = chats;
   // The dot comes from the row's own Realtime channel; the list is read once on
-  // open and once per page step, never on a timer (#1803).
-  const presence = useChatPresenceList(threads, identityUserId(identity));
+  // open and once per page step, never on a timer (#1803). Only the rows in or
+  // near the viewport join one (#2262).
+  const { presence, observe } = useChatPresenceList(threads, identityUserId(identity));
   const [loadingMore, setLoadingMore] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [answering, setAnswering] = useState<{
@@ -249,6 +250,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                       key={thread.id}
                       thread={thread}
                       presence={presence[thread.id] ?? null}
+                      rowRef={thread.kind === 'direct' ? observe(thread.id) : undefined}
                     />
                   ))}
                 </ul>
@@ -258,7 +260,12 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
           {openThreads.length > 0 && (
             <ul className="divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/70 bg-card/60 shadow-xs">
               {openThreads.map((thread) => (
-                <ThreadRow key={thread.id} thread={thread} presence={presence[thread.id] ?? null} />
+                <ThreadRow
+                  key={thread.id}
+                  thread={thread}
+                  presence={presence[thread.id] ?? null}
+                  rowRef={thread.kind === 'direct' ? observe(thread.id) : undefined}
+                />
               ))}
             </ul>
           )}
@@ -353,11 +360,14 @@ function ThreadRow({
   thread,
   presence,
   pinned = false,
+  rowRef,
 }: {
   thread: ChatConversationSummary;
   /** What the peer is doing, or null when the row shows its last line. */
   presence: ChatPresenceState | null;
   pinned?: boolean;
+  /** The element the list watches to decide whether this row joins its topic (#2262). */
+  rowRef?: (node: HTMLElement | null) => void;
 }) {
   /**
    * The thread is per request (its address names a conversation), so the full
@@ -368,7 +378,10 @@ function ThreadRow({
   const [prefetch, setPrefetch] = useState(false);
 
   return (
-    <li className={cn('transition-safe', pinned ? 'hover:bg-primary/10' : 'hover:bg-muted/50')}>
+    <li
+      ref={rowRef}
+      className={cn('transition-safe', pinned ? 'hover:bg-primary/10' : 'hover:bg-muted/50')}
+    >
       <Link
         href={`/chats/${thread.id}`}
         prefetch={prefetch}
