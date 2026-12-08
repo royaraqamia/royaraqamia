@@ -3,10 +3,9 @@ import type { NewsCategory } from '@/shared/contracts/news';
 /**
  * A `/news` URL for a query.
  *
- * The page has one list (ADR-0253): a filter or a search rewrites the query and
- * leaves the digest the reader is looking at alone. The old `view` parameter is
- * ignored and no longer written, so an existing shared link lands on the same
- * unified list.
+ * The page has one list (ADR-0253), so a filter or a search only rewrites the
+ * query. The old `view` parameter is ignored and no longer written, so an
+ * existing shared link lands on the same unified list.
  */
 export function newsHref(
   pathname: string,

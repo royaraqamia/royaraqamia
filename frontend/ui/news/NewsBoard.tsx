@@ -62,9 +62,11 @@ const REFRESH_DEBOUNCE_MS = 1200;
  * state), and every filter inside it is disabled, because a filter is a read and
  * a read without a connection is the thing being named.
  *
- * What the snapshot never holds is the reader's own half of the board: their
- * digest and their source selection are `no-store` answers, and
- * `requestWithMeta` reports that so nothing is recorded from them.
+ * What the snapshot never holds is the reader's own half of the board: the
+ * merged list and the reader's source selection are `no-store` answers. A
+ * merged answer carries the public `sharedDay`, and that is the only part
+ * recorded — so offline paints the public digest, never a personal row
+ * (ADR-0079, ADR-0253).
  */
 export function NewsBoard() {
   const pathname = usePathname();
