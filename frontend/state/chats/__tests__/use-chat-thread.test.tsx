@@ -65,8 +65,14 @@ vi.mock('@/frontend/state/use-local-identity', () => ({
   }),
 }));
 
-import { useChatThread, type ChatThreadState } from '@/frontend/state/chats/use-chat-thread';
+import {
+  CHAT_THREAD_SNAPSHOT_ROUTE,
+  useChatThread,
+  type ChatThreadSnapshot,
+  type ChatThreadState,
+} from '@/frontend/state/chats/use-chat-thread';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
+import { writeSnapshot } from '@/frontend/shared/local-store/snapshot';
 import { ApiError } from '@/frontend/transport/http';
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
 
@@ -101,6 +107,109 @@ async function renderThread() {
   await waitFor(() => expect(captured?.isLoading).toBe(false));
   return captured!;
 }
+
+/**
+ * The first frame (#1033): the last thread an identity painted is read from
+ * `localStorage` during render. Both the store's own read and the network are
+ * made to hang below, so a painted thread can only have come from the snapshot.
+ */
+describe('useChatThread first frame', () => {
+  const thread = {
+    id: 'c-1',
+    kind: 'agent',
+    status: 'active',
+    title: 'نور',
+    counterpart: null,
+    myStatus: 'active',
+    lastMessage: null,
+    unreadCount: 0,
+    openActions: 0,
+    lastMessageAt: null,
+    createdAt: '2026-11-01T09:00:00.000Z',
+    participants: [],
+    me: null,
+    blockedByMe: false,
+    canWrite: true,
+    attachmentQuota: {
+      fileBytes: 1_000,
+      today: { usedBytes: 0, limitBytes: 10_000 },
+      total: { usedBytes: 0, limitBytes: 100_000 },
+      project: { usedBytes: 0, limitBytes: 500_000 },
+    },
+  } as unknown as ChatThread;
+  const message = {
+    id: 'm-1',
+    conversationId: 'c-1',
+    senderId: null,
+    senderKind: 'agent',
+    body: 'أهلاً',
+    replyToId: null,
+    editedAt: null,
+    deletedAt: null,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    clientId: null,
+    attachments: [],
+  } as unknown as ChatMessage;
+  const snapshot: ChatThreadSnapshot = {
+    conversationId: 'c-1',
+    thread,
+    messages: [message],
+    actions: [],
+    cursor: null,
+  };
+
+  function SnapshotHarness({ id }: { id: string }) {
+    const state = useChatThread(id);
+    useEffect(() => {
+      captured = state;
+    });
+    return null;
+  }
+
+  beforeEach(() => {
+    captured = null;
+    Object.defineProperty(globalThis, 'indexedDB', {
+      value: new IDBFactory(),
+      configurable: true,
+      writable: true,
+    });
+    api.getChatThread.mockReset().mockReturnValue(new Promise(() => {}));
+    api.getChatMessages.mockReset().mockReturnValue(new Promise(() => {}));
+    api.subscribeToChatThread.mockReset().mockReturnValue(() => {});
+    api.subscribeToChatRoster.mockReset().mockReturnValue(() => {});
+    api.markChatRead.mockReset().mockResolvedValue(undefined);
+    writeSnapshot('user:u-1', CHAT_THREAD_SNAPSHOT_ROUTE, snapshot);
+  });
+
+  it('paints the last thread before the store or the network answers', async () => {
+    render(<SnapshotHarness id="c-1" />);
+    await waitFor(() => expect(captured).not.toBeNull());
+
+    expect(captured!.isLoading).toBe(false);
+    expect(captured!.thread?.id).toBe('c-1');
+    expect(captured!.messages.map((row) => row.id)).toEqual(['m-1']);
+  });
+
+  it('never paints one conversation for another', async () => {
+    render(<SnapshotHarness id="c-2" />);
+    await waitFor(() => expect(captured).not.toBeNull());
+
+    expect(captured!.thread).toBeNull();
+    expect(captured!.isLoading).toBe(true);
+  });
+
+  it('lets a real "gone" answer win over the remembered thread', async () => {
+    api.getChatThread.mockReset().mockResolvedValue(null);
+    api.getChatMessages.mockReset().mockResolvedValue({ messages: [], nextCursor: null });
+
+    render(<SnapshotHarness id="c-1" />);
+    // The snapshot paints first, so `isLoading` is already false; wait for the
+    // read's own answer to replace it.
+    await waitFor(() => expect(captured?.thread).toBeNull());
+
+    expect(captured!.messages).toHaveLength(0);
+  });
+});
 
 /**
  * `request` throws for every non-2xx, so a write helper that awaits it without a

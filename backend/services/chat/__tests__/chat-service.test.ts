@@ -29,6 +29,7 @@ function makeRepository(
 ) {
   const repository: ChatRepository = {
     listThreads: vi.fn(async () => []),
+    findThreadSummary: vi.fn(async () => null),
     listArchivedThreads: vi.fn(async () => []),
     chatUnreadTotals: vi.fn(async () => ({ messages: 0, conversations: 0 })),
     setThreadArchived: vi.fn(async () => true),
@@ -1428,34 +1429,23 @@ describe('ChatService.attachmentUrl', () => {
 describe('ChatService.getThread attachments', () => {
   it('reads the allowances from the server and shapes them for the composer', async () => {
     const { service } = makeRepository({
-      listThreads: vi.fn(async () => [
-        {
-          id: 'c-1',
-          kind: 'direct',
-          title: null,
-          status: 'active',
-          createdAt: '2026-11-01T10:00:00.000Z',
-          lastMessageAt: null,
-          unreadCount: 0,
-          openActions: 0,
-          lastMessageBody: null,
-          lastMessageSenderKind: null,
-          lastMessageCreatedAt: null,
-          lastMessageHasAttachments: false,
-          counterpartId: peerId,
-          myStatus: 'active',
-          myRole: 'owner',
-          myLastReadAt: null,
-        },
-      ]),
-      findConversation: vi.fn(async () => ({
+      findThreadSummary: vi.fn(async () => ({
         id: 'c-1',
         kind: 'direct',
         title: null,
         status: 'active',
-        createdBy: me,
-        lastMessageAt: null,
         createdAt: '2026-11-01T10:00:00.000Z',
+        lastMessageAt: null,
+        unreadCount: 0,
+        openActions: 0,
+        lastMessageBody: null,
+        lastMessageSenderKind: null,
+        lastMessageCreatedAt: null,
+        lastMessageHasAttachments: false,
+        counterpartId: peerId,
+        myStatus: 'active',
+        myRole: 'owner',
+        myLastReadAt: null,
       })),
       findParticipants: vi.fn(async () => myMembership),
       attachmentAllowance: vi.fn(async () => ({
@@ -1477,6 +1467,58 @@ describe('ChatService.getThread attachments', () => {
       total: { usedBytes: 2048, limitBytes: 100 * 1024 * 1024 },
       project: { usedBytes: 4096, limitBytes: 500 * 1024 * 1024 },
     });
+  });
+});
+
+describe('ChatService.getThread', () => {
+  const summary = {
+    id: 'c-1',
+    kind: 'direct',
+    title: null,
+    status: 'active',
+    createdAt: '2026-11-01T10:00:00.000Z',
+    lastMessageAt: '2026-11-01T10:05:00.000Z',
+    unreadCount: 0,
+    openActions: 0,
+    lastMessageBody: 'مرحباً',
+    lastMessageSenderKind: 'user' as const,
+    lastMessageCreatedAt: '2026-11-01T10:05:00.000Z',
+    lastMessageHasAttachments: false,
+    counterpartId: peerId,
+    myStatus: 'active',
+    myRole: 'owner',
+    myLastReadAt: null,
+    turnPhase: null,
+    archivedAt: null,
+  };
+
+  it('reads the conversation by id instead of paging the list', async () => {
+    const findThreadSummary = vi.fn(async () => summary);
+    const listThreads = vi.fn(async () => []);
+    const { service } = makeRepository({
+      findThreadSummary,
+      listThreads,
+      findParticipants: vi.fn(async () => myMembership),
+    });
+
+    const thread = await service.getThread(me, 'c-1');
+
+    expect(findThreadSummary).toHaveBeenCalledWith('c-1');
+    expect(listThreads).not.toHaveBeenCalled();
+    expect(thread).toMatchObject({ id: 'c-1', kind: 'direct', archivedAt: null });
+    expect(thread?.me?.userId).toBe(me);
+    expect(thread?.canWrite).toBe(true);
+  });
+
+  it('answers null without reading a roster the caller cannot see', async () => {
+    const findParticipants = vi.fn(async () => []);
+    const { service } = makeRepository({
+      findThreadSummary: vi.fn(async () => null),
+      findParticipants,
+    });
+
+    await expect(service.getThread(me, 'c-404')).resolves.toBeNull();
+    expect(findParticipants).not.toHaveBeenCalled();
   });
 });
 

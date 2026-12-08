@@ -148,17 +148,20 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
         opened = store;
         if (cancelled) return store.close();
 
-        // Thirty days is the retention the cache promises (#1033): sweep before
-        // painting, so a month-old conversation cannot come back from the dead.
-        await store.prune();
-        if (cancelled) return store.close();
-
+        // Read before the sweep: the rows are the first frame's paint, and the
+        // thirty-day retention (#1033) is housekeeping that must not stand
+        // between the member and the conversations already on the device. The
+        // prune still runs in the same open, and the read after it is the
+        // network's own answer.
         const cached = await store.getThreads();
         if (cancelled) return store.close();
 
         storeRef.current = store;
         if (cached.length > 0) dispatch({ type: 'storeRows', threads: cached });
         dispatch({ type: 'storeAnswered', identity });
+        void store.prune().catch((cause) => {
+          logger.warn('Chats list prune failed', { error: String(cause) });
+        });
 
         store.subscribeWrites(() => {
           void store.getThreads().then((rows) => {

@@ -8,6 +8,7 @@ import {
 import type {
   ChatRepository,
   ChatMessageRecord,
+  ChatThreadRow,
   ChatThreadsPageRequest,
   ChatUnreadTotals,
 } from '@/backend/repositories/chat/chat-repository';
@@ -133,12 +134,6 @@ const PAGE_SIZE = 30;
 
 /** The Chats panel asks for one bounded page; the badge never uses this read. */
 export const CHAT_THREAD_PAGE_SIZE = 50;
-/**
- * A thread open still resolves its summary through the list projection. That
- * lookup is one read per open, not a timer, and is capped rather than unbounded;
- * a per-thread projection can replace it without changing the surface.
- */
-const THREAD_LOOKUP_LIMIT = 1000;
 
 /** The database's quota refusal, and a policy refusal, as sentences. */
 const QUOTA_EXCEEDED_CODE = '53400';
@@ -214,6 +209,15 @@ function toMessage(
 }
 
 /**
+ * A declined group invite is not a thread the member can enter: the room stays
+ * open for everyone else, and this side never agreed to be in it, so the list
+ * does not draw a dead entry that never closes.
+ */
+function isPresentedThread(row: ChatThreadRow): boolean {
+  return !(row.kind === 'group' && row.myStatus === 'declined');
+}
+
+/**
  * Chat's business rules, on top of what the database already refuses. The
  * database owns consent, membership, blocks and the edit window; this class
  * owns what the list and the thread *say*, and the two reads that need more
@@ -263,75 +267,71 @@ export class ChatService {
 
   /** One row shape for both list reads: the tab and the hub cannot disagree. */
   private async presentThreads(
-    rows: Awaited<ReturnType<ChatRepository['listThreads']>>,
+    rows: ChatThreadRow[],
     identities: Record<string, AssistantIdentity> = {}
   ): Promise<ChatConversationSummary[]> {
     const peers = await this.loadPeers(
       rows.map((row) => row.counterpartId).filter((id): id is string => Boolean(id))
     );
 
-    return (
-      rows
-        // A declined group invite is not a thread the member can enter: the room
-        // stays open for everyone else, and this side never agreed to be in it,
-        // so leaving the row in the list would be a dead entry that never closes.
-        .filter((row) => !(row.kind === 'group' && row.myStatus === 'declined'))
-        .map((row) => {
-          // A group is named by its title, so its "counterpart" — whichever
-          // member the list read happened to order first — is nobody's face.
-          const counterpart =
-            row.kind === 'direct' && row.counterpartId
-              ? toPeer(peers.get(row.counterpartId))
-              : null;
-          // The row's mark and scope are projected from the catalogue, never
-          // stored twice (#2013). A key with no entry — retired and rolled back
-          // — leaves all three null, which draws the assistant's own mark.
-          const specialist = row.specialistKey
-            ? (this.deps.specialists?.nameFor(row.specialistKey) ?? null)
-            : null;
-          // A specialist the member renamed is named by that choice everywhere;
-          // the trailing ordinal stays so two chats with the same name differ.
-          const chosen = row.specialistKey
-            ? (identities[row.specialistKey]?.customName ?? null)
-            : null;
-          const ordinal = row.title?.match(/[\s—–-](\d+)$/)?.[1];
+    return rows.filter(isPresentedThread).map((row) => this.presentThread(row, peers, identities));
+  }
 
-          return {
-            id: row.id,
+  /** One row of the list's projection, from a roster the caller already read. */
+  private presentThread(
+    row: ChatThreadRow,
+    peers: ReadonlyMap<string, PublicUser>,
+    identities: Record<string, AssistantIdentity> = {}
+  ): ChatConversationSummary {
+    // A group is named by its title, so its "counterpart" — whichever member
+    // the list read happened to order first — is nobody's face.
+    const counterpart =
+      row.kind === 'direct' && row.counterpartId ? toPeer(peers.get(row.counterpartId)) : null;
+    // The row's mark and scope are projected from the catalogue, never stored
+    // twice (#2013). A key with no entry — retired and rolled back — leaves all
+    // three null, which draws the assistant's own mark.
+    const specialist = row.specialistKey
+      ? (this.deps.specialists?.nameFor(row.specialistKey) ?? null)
+      : null;
+    // A specialist the member renamed is named by that choice everywhere; the
+    // trailing ordinal stays so two chats with the same name differ.
+    const chosen = row.specialistKey ? (identities[row.specialistKey]?.customName ?? null) : null;
+    const ordinal = row.title?.match(/[\s—–-](\d+)$/)?.[1];
+
+    return {
+      id: row.id,
+      kind: row.kind as ChatConversationSummary['kind'],
+      status: row.status as ChatConversationSummary['status'],
+      title: chosen
+        ? `${chosen}${ordinal ? ` ${ordinal}` : ''}`
+        : chatTitle({
             kind: row.kind as ChatConversationSummary['kind'],
-            status: row.status as ChatConversationSummary['status'],
-            title: chosen
-              ? `${chosen}${ordinal ? ` ${ordinal}` : ''}`
-              : chatTitle({
-                  kind: row.kind as ChatConversationSummary['kind'],
-                  title: row.title,
-                  counterpart,
-                }),
-            specialistKey: row.specialistKey,
-            // The member's chosen name wins; the catalogue name stays the
-            // fallback for a specialist they never renamed.
-            specialistName: chosen ?? specialist?.nameAr ?? null,
-            specialistMarkVariant: specialist?.markVariant ?? null,
-            specialistScope: specialist?.scope ?? null,
-            turnPhase: row.turnPhase ?? null,
-            archivedAt: row.archivedAt ?? null,
+            title: row.title,
             counterpart,
-            myStatus: row.myStatus as ChatParticipantStatus,
-            lastMessage: row.lastMessageCreatedAt
-              ? {
-                  body: row.lastMessageBody,
-                  senderKind: row.lastMessageSenderKind ?? 'user',
-                  createdAt: row.lastMessageCreatedAt,
-                  hasAttachments: row.lastMessageHasAttachments,
-                }
-              : null,
-            unreadCount: row.unreadCount,
-            openActions: row.openActions,
-            lastMessageAt: row.lastMessageAt,
-            createdAt: row.createdAt,
-          };
-        })
-    );
+          }),
+      specialistKey: row.specialistKey,
+      // The member's chosen name wins; the catalogue name stays the fallback
+      // for a specialist they never renamed.
+      specialistName: chosen ?? specialist?.nameAr ?? null,
+      specialistMarkVariant: specialist?.markVariant ?? null,
+      specialistScope: specialist?.scope ?? null,
+      turnPhase: row.turnPhase ?? null,
+      archivedAt: row.archivedAt ?? null,
+      counterpart,
+      myStatus: row.myStatus as ChatParticipantStatus,
+      lastMessage: row.lastMessageCreatedAt
+        ? {
+            body: row.lastMessageBody,
+            senderKind: row.lastMessageSenderKind ?? 'user',
+            createdAt: row.lastMessageCreatedAt,
+            hasAttachments: row.lastMessageHasAttachments,
+          }
+        : null,
+      unreadCount: row.unreadCount,
+      openActions: row.openActions,
+      lastMessageAt: row.lastMessageAt,
+      createdAt: row.createdAt,
+    };
   }
 
   /** The tab badge's own aggregate: one read, never the list (#1803). */
@@ -341,33 +341,46 @@ export class ChatService {
 
   /** One thread's header, roster and the caller's own rights in it. */
   async getThread(userId: string, conversationId: string): Promise<ChatThread | null> {
-    const summary = (
-      await this.listThreads(userId, {
-        limit: THREAD_LOOKUP_LIMIT,
-        before: null,
-        beforeId: null,
-      })
-    ).threads.find((thread) => thread.id === conversationId);
-    if (!summary) return null;
+    /**
+     * One row, by id. The thread's own projection is the list's, so the header
+     * a member opens and the row they tapped cannot disagree; what changes is
+     * the scope of the read — the list's per-row subqueries now answer for one
+     * conversation instead of a thousand (#1033).
+     */
+    const summary = await this.repo.findThreadSummary(conversationId);
+    if (!summary || !isPresentedThread(summary)) return null;
 
-    const [conversation, participants] = await Promise.all([
-      this.repo.findConversation(conversationId),
-      this.repo.findParticipants(conversationId),
-    ]);
-    if (!conversation) return null;
+    // A renamed specialist is named by that choice in the header too, so the
+    // one row reads the same identity record the list's page does.
+    const identities =
+      this.deps.identities && summary.specialistKey ? await this.deps.identities.list(userId) : {};
 
-    const peers = await this.loadPeers(participants.map((participant) => participant.userId));
-    const me = participants.find((participant) => participant.userId === userId);
     // A block is a fact between two people. In a group the block still refuses
     // posting (the database's `chat_can_write` checks every peer), but it does
     // not close the thread, so the surface is not told it did.
     const counterpartId =
-      conversation.kind === 'direct'
-        ? participants.find((participant) => participant.userId !== userId)?.userId
-        : undefined;
-    const blockedByMe = counterpartId
-      ? (await this.repo.findBlockedIds(userId)).includes(counterpartId)
-      : false;
+      summary.kind === 'direct' ? (summary.counterpartId ?? undefined) : undefined;
+
+    // The roster, the block list and the attachment allowance do not need each
+    // other: one round trip answers all three, and only the peers wait on the
+    // roster.
+    const [participants, blockedIds, attachmentQuota] = await Promise.all([
+      this.repo.findParticipants(conversationId),
+      counterpartId ? this.repo.findBlockedIds(userId) : Promise.resolve([] as string[]),
+      this.attachmentQuota(),
+    ]);
+
+    // The row's counterpart may be hidden from the roster (a peer who left),
+    // and the list's projection still draws their face; answer from the union.
+    const peerIds = [
+      ...new Set([
+        ...participants.map((participant) => participant.userId),
+        ...(summary.counterpartId ? [summary.counterpartId] : []),
+      ]),
+    ];
+    const peers = await this.loadPeers(peerIds);
+    const me = participants.find((participant) => participant.userId === userId);
+    const blockedByMe = counterpartId ? blockedIds.includes(counterpartId) : false;
 
     const roster: ChatParticipant[] = participants.map((participant) => ({
       userId: participant.userId,
@@ -378,14 +391,15 @@ export class ChatService {
       peer: toPeer(peers.get(participant.userId)),
     }));
 
+    const presented = this.presentThread(summary, peers, identities);
+
     return {
-      ...summary,
-      archivedAt: conversation.archivedAt,
+      ...presented,
       participants: roster,
       me: roster.find((participant) => participant.userId === userId) ?? null,
       blockedByMe,
-      canWrite: Boolean(me?.status === 'active' && conversation.status === 'active'),
-      attachmentQuota: await this.attachmentQuota(),
+      canWrite: Boolean(me?.status === 'active' && presented.status === 'active'),
+      attachmentQuota,
     };
   }
 

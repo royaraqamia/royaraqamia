@@ -4870,6 +4870,30 @@ export type Database = {
           total: number;
         }[];
       };
+      get_chat_thread: {
+        Args: { p_conversation_id: string };
+        Returns: {
+          archived_at: string | null;
+          counterpart_id: string | null;
+          created_at: string;
+          id: string;
+          kind: string;
+          last_message_at: string | null;
+          last_message_body: string | null;
+          last_message_created_at: string | null;
+          last_message_has_attachments: boolean;
+          last_message_sender_kind: string | null;
+          my_last_read_at: string | null;
+          my_role: string;
+          my_status: string;
+          open_actions: number;
+          specialist_key: string | null;
+          status: string;
+          title: string | null;
+          turn_phase: string | null;
+          unread_count: number;
+        }[];
+      };
       get_daily_totals: {
         Args: {
           p_categories?: string[];

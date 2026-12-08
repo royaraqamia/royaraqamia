@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import {
   confirmChatAgentAction,
@@ -41,6 +41,7 @@ import {
 import { ChatsSyncEngine } from '@/frontend/api/chats/sync-engine';
 import { flushOutbox } from '@/frontend/shared/local-store/background-sync';
 import { identityUserId } from '@/frontend/shared/local-store/identity';
+import { useSnapshot, useSnapshotRecorder } from '@/frontend/shared/local-store/snapshot';
 import type { SyncEngine } from '@/frontend/shared/local-store/sync-engine';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { logger } from '@/frontend/shared/logger';
@@ -111,6 +112,40 @@ export interface ChatThreadState {
 }
 
 /**
+ * The last thread this identity painted (#1033's first-frame copy).
+ *
+ * One entry, not one per conversation: `localStorage` is the synchronous read
+ * the first paint needs, and a per-thread key would grow with every conversation
+ * a member ever opens. The payload names its conversation, so a different thread
+ * is never painted from it — the store's own read still answers that one.
+ */
+export const CHAT_THREAD_SNAPSHOT_ROUTE = 'chats/thread';
+
+export interface ChatThreadSnapshot {
+  conversationId: string;
+  thread: ChatThread | null;
+  messages: ChatMessage[];
+  actions: ChatAgentAction[];
+  /** The next older page, so scroll-back is armed on the first frame too. */
+  cursor: string | null;
+}
+
+/**
+ * The byte budget's second pass over a thread: keep the newest lines, because
+ * the thread is read from the bottom. A header with no lines is still worth
+ * keeping; a snapshot that cannot hold even that is dropped.
+ */
+function trimChatThread(data: ChatThreadSnapshot): ChatThreadSnapshot | null {
+  if (data.messages.length === 0) return null;
+  if (data.messages.length === 1) return { ...data, messages: [] };
+
+  return {
+    ...data,
+    messages: data.messages.slice(-Math.ceil(data.messages.length / 2)),
+  };
+}
+
+/**
  * One open thread: its header, its first page and the writes it owns.
  *
  * The read watermark is stamped on open, on a new line that arrives while the
@@ -131,6 +166,11 @@ export function useChatThread(
   const [state, dispatch] = useReducer(chatThreadReducer, undefined, chatThreadInitialState);
   const { thread, messages, actions, cursor, isLoading, isSending, error, readFailed } = state;
   const { identity } = useLocalIdentity();
+  // The last thread this identity painted, read synchronously in render. It is
+  // the same conversation or it is nothing: a row from another thread is never
+  // allowed to stand in for this one.
+  const snapshot = useSnapshot<ChatThreadSnapshot>(identity, CHAT_THREAD_SNAPSHOT_ROUTE);
+  const restored = snapshot?.conversationId === conversationId ? snapshot : null;
   const storeRef = useRef<ChatsLocalStore | null>(null);
   const engineRef = useRef<SyncEngine | null>(null);
   const [pending, setPending] = useState<Record<string, ChatMessageState>>({});
@@ -280,9 +320,10 @@ export function useChatThread(
         opened = store;
         if (cancelled) return store.close();
 
-        await store.prune();
-        if (cancelled) return store.close();
-
+        // The read is the paint; the thirty-day sweep is housekeeping. Running
+        // the sweep first put a delete pass between the member and the lines
+        // already on the device, so a cold entry paid for storage maintenance
+        // before it could draw anything.
         const [cachedThread, cachedMessages] = await Promise.all([
           store.getThread(conversationId),
           store.getMessages(conversationId),
@@ -290,6 +331,9 @@ export function useChatThread(
         if (cancelled) return store.close();
 
         storeRef.current = store;
+        void store.prune().catch((cause) => {
+          logger.warn('Chat thread prune failed', { error: String(cause) });
+        });
         if (cachedThread || cachedMessages.length > 0) {
           dispatch({
             type: 'readSucceeded',
@@ -644,15 +688,35 @@ export function useChatThread(
     [conversationId, loadGrants]
   );
 
+  /**
+   * The first frame. The snapshot stands in only while the reducer holds
+   * nothing — the store is still opening, or the read failed with no cached
+   * thread — and only for the conversation it names. A read that answers "this
+   * thread is gone" is a real answer (an empty thread, not a failure), so it
+   * wins over the snapshot and the screen says so.
+   */
+  const paintedFromSnapshot =
+    restored !== null && thread === null && messages.length === 0 && (isLoading || readFailed)
+      ? restored
+      : null;
+
+  // What the screen rendered, for the next cold entry (#495). A snapshot is
+  // never recorded from itself: only the reducer's own answer is durable.
+  const recorded = useMemo(() => {
+    if (isLoading || thread === null) return null;
+    return { conversationId, thread, messages, actions, cursor };
+  }, [conversationId, thread, messages, actions, cursor, isLoading]);
+  useSnapshotRecorder(identity, CHAT_THREAD_SNAPSHOT_ROUTE, recorded, { trim: trimChatThread });
+
   return {
-    thread,
-    messages,
-    actions,
-    isLoading,
+    thread: paintedFromSnapshot ? paintedFromSnapshot.thread : thread,
+    messages: paintedFromSnapshot ? paintedFromSnapshot.messages : messages,
+    actions: paintedFromSnapshot ? paintedFromSnapshot.actions : actions,
+    isLoading: isLoading && paintedFromSnapshot === null,
     isSending,
     error,
     readFailed,
-    hasOlder: cursor !== null,
+    hasOlder: (paintedFromSnapshot ? paintedFromSnapshot.cursor : cursor) !== null,
     pending,
     refresh,
     loadOlder,

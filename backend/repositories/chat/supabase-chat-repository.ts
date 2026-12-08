@@ -175,6 +175,13 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       myStatus: String(row.my_status),
       myRole: String(row.my_role),
       myLastReadAt: (row.my_last_read_at as string | null) ?? null,
+      /**
+       * The single-thread RPC projects the conversation's own columns, so the
+       * row arrives complete. The list RPC does not, which is why
+       * `attachThreadExtras` still fills them there.
+       */
+      turnPhase: (row.turn_phase as ChatThreadRow['turnPhase']) ?? null,
+      archivedAt: (row.archived_at as string | null) ?? null,
     }));
   }
 
@@ -223,6 +230,15 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       if (error) throw repositoryFailure('chat.listThreads', error);
 
       return attachThreadExtras(toThreadRows(data));
+    },
+
+    async findThreadSummary(conversationId) {
+      const { data, error } = await supabase.rpc('get_chat_thread', {
+        p_conversation_id: conversationId,
+      });
+      if (error) throw repositoryFailure('chat.findThreadSummary', error);
+
+      return toThreadRows(data)[0] ?? null;
     },
 
     async listArchivedThreads(limit = 100) {
