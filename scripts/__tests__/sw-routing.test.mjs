@@ -149,10 +149,11 @@ describe('sw-routing predicates', () => {
   });
 
   it('stores the data-free chat shells through the runtime cache (#1128)', () => {
-    // `/notifications`, `/chats` and the thread are `force-dynamic`, so Next
-    // answers `no-store`; all paint every row on the client from the Local Store,
-    // so the document is stored anyway and the sign-out purge removes it with the
-    // rest of the runtime cache.
+    // `/notifications` and the thread are `force-dynamic`, so Next answers
+    // `no-store`; the chats list and the new-conversation screen prerender now
+    // but stay out of the precache list, so the worker still stores them at
+    // runtime. All paint every row on the client from the Local Store, and the
+    // sign-out purge removes them with the rest of the runtime cache.
     for (const path of ['/notifications', '/chats', '/chats/c-1', '/chats/new']) {
       expect(routing.isRuntimeShell(u(path))).toBe(true);
     }

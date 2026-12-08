@@ -72,8 +72,8 @@
       "jsGzipKb": 258
     },
     "/news": {
-      "comment": "#2153 made the newsroom a crawlable document instead of a redirect to `/?tab=/news`. The 2026-12-02 build artifact measures 262.5 KB gzip JS across 17 chunks, so the ceiling moves from the 260 KB default to 265 with the usual small headroom; perf:check prices this route from the artifact now that it is in `measure`.",
-      "jsGzipKb": 265
+      "comment": "#2153 made the newsroom a crawlable document instead of a redirect to `/?tab=/news`. The 2026-12-02 build artifact measures 262.5 KB gzip JS across 17 chunks, so the ceiling moves from the 260 KB default to 265 with the usual small headroom; perf:check prices this route from the artifact now that it is in `measure`. On 2026-12-08 the static chat shells moved a shared chunk by a fraction: the build measures 265.3 KB, so the ceiling moves 265 -> 266 from that build measurement.",
+      "jsGzipKb": 266
     },
     "/notes": {
       "comment": "#2153 made `/notes` a crawlable document instead of a redirect to `/?tab=/notes`. The 2026-12-02 build artifact measures 266.2 KB gzip JS across 19 chunks; the ceiling is 268, a few percent above that artifact rather than an origin snapshot. perf:check prices it from the build. The 2026-12-07 build measured 268.4 after the bar's fourth slot (ADR-0244), so the ceiling moves to 270 — still the same few percent, priced from the artifact.",
@@ -85,15 +85,16 @@
       "fontsGzipKb": 251
     },
     "/rates": {
-      "comment": "#2153 made `/rates` a crawlable document instead of a redirect to `/?tab=/rates`. The 2026-12-02 build artifact measures 284.2 KB gzip JS across 19 chunks; the ceiling is 287, above the artifact and the deployed document, and perf:check now prices it from the build.",
-      "jsGzipKb": 287
+      "comment": "#2153 made `/rates` a crawlable document instead of a redirect to `/?tab=/rates`. The 2026-12-02 build artifact measures 284.2 KB gzip JS across 19 chunks; the ceiling is 287, above the artifact and the deployed document, and perf:check now prices it from the build. On 2026-12-08 the static chat shells moved a shared chunk by a fraction: the build measures 287.0 KB, so the ceiling moves 287 -> 288 from that build measurement.",
+      "jsGzipKb": 288
     },
     "/spendtrack": {
-      "comment": "#2153 made SpendTrack a crawlable document instead of a redirect to `/?tab=/spendtrack`. The 2026-12-02 build artifact measures 334.7 KB gzip JS across 24 chunks; the ceiling is 337, with small headroom over the artifact, and perf:check prices it from the build. Raised from 337 to 339 for the minor-and-patch dependency group (Next 16.5.0 among 31 updates): the runner measured 337.6 KB gzip JS on this branch.",
-      "jsGzipKb": 339
+      "comment": "#2153 made SpendTrack a crawlable document instead of a redirect to `/?tab=/spendtrack`. The 2026-12-02 build artifact measures 334.7 KB gzip JS across 24 chunks; the ceiling is 337, with small headroom over the artifact, and perf:check prices it from the build. Raised from 337 to 339 for the minor-and-patch dependency group (Next 16.5.0 among 31 updates): the runner measured 337.6 KB gzip JS on this branch. On 2026-12-08 the static chat shells moved a shared chunk by a fraction: the build measures 560.6 KB total, so this route's total ceiling moves from the 560 KB default to 562 instead of raising the default for every route.",
+      "jsGzipKb": 339,
+      "totalGzipKb": 562
     },
     "/chats": {
-      "comment": "The Chats destination, priced from the 2026-12-07 build artifact at 284.7 KB gzip JS (ADR-0244). It is a live-gate row like `/notifications`: the build sample for the chats surface stays `/chats/new`, and the daily live audit prices this one after deploy.",
+      "comment": "The Chats destination, a prerendered data-free shell since ADR-0244's 2026-12-08 amendment, so the build gate now prices its own document instead of leaving it to the daily audit. `/chats/new` remains the concrete sample for the thread route. The 2026-12-07 build artifact measured 284.7 KB gzip JS; the daily live audit still prices this one after deploy.",
       "jsGzipKb": 290
     },
     "/chats/new": {

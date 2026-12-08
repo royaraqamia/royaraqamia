@@ -15,6 +15,13 @@ export const metadata: Metadata = {
  * on the client, where the session's own client is the reader RLS expects. The
  * route is a data-free shell, like the account area's pages.
  *
+ * The thread stays per request rather than prerendered (ADR-0244's 2026-12-08
+ * amendment): the address names a conversation, and Next cannot prerender an
+ * arbitrary dynamic segment without enumerating every id. The list's rows carry
+ * `prefetch={true}` from the first pointer or focus, so the full route is
+ * already on its way when the tap lands, and the client snapshot paints the last
+ * opened thread from the first frame (#1033).
+ *
  * The page is the surface's whole height, and it does not scroll: the thread's
  * own header and composer are its two fixed edges and only the messages move —
  * WhatsApp and Telegram's shape, at every width (#1021). `dvh` is what makes a

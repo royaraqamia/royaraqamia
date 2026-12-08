@@ -583,8 +583,10 @@ than treating one sample as a regression.
 
 The static gate reads `.next/server/app/<route>.html`, which only exists for
 prerendered routes. A document rendered per request — `/notifications`,
-`/community`, `/u/<handle>`, `/mcp/apps`, `/chats/new` — has no such file and
-was invisible to the gate while still shipping bytes to users (#1662).
+`/community`, `/u/<handle>`, `/mcp/apps` — has no such file and was invisible to
+the gate while still shipping bytes to users (#1662). `/chats` and `/chats/new`
+joined the priced set on 2026-12-08 when they became prerendered shells
+(ADR-0244's amendment).
 
 `npm run perf:weight:report` closes that hole. It derives the concrete path list from
 `perf/surfaces.json`: every declared route is measured, and a dynamic segment

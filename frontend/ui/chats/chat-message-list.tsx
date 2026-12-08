@@ -14,7 +14,7 @@ import { ChatBody } from './chat-body';
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
-import { chatTimeAgo } from './chats-panel';
+import { chatTimeAgo } from './chats-time';
 import { WebSources } from './web-sources';
 import { AssistantVisual } from './assistant-visual';
 import { AssistantMedia } from './assistant-media';

@@ -35,10 +35,19 @@ now a product, not a corner of notifications.
    change. The app's chats screen is still the document: `screens.json` keeps
    the port off until `check:visual` passes, and the tab opens the page until
    then, exactly like `/chats/[id]` does today.
-6. **The list is a runtime shell.** `/chats` is `force-dynamic` and data-free on
-   the server, so `sw-routing.js` stores its document at runtime and the
-   sign-out purge removes it with the rest of the member's cache. It is not
-   precached: the slot belongs to `/verify`.
+6. **The pages are prerendered shells, and the precache slot is still
+   `/verify`'s.** _(Amended 2026-12-08.)_ `/chats` and `/chats/new` are
+   data-free on the server, so they prerender and the router can prefetch them
+   whole; their rows are painted from the identity-scoped Local Store. The
+   bar's Chats link asks for the list on pointer or focus rather than in every
+   primary screen's viewport, because its client graph is the largest of the
+   four slots. They are deliberately **not** in the service worker's precache
+   list — that slot belongs to `/verify` — so `sw-routing.js` still stores the
+   documents at runtime and the sign-out purge removes them with the rest of the
+   member's cache. `/chats/[id]` stays a per-request shell: its address names a
+   conversation, and Next cannot prerender an arbitrary dynamic segment without
+   enumerating every id; the list's rows prefetch the full route on pointer or
+   focus instead.
 
 ## Why not the alternatives
 

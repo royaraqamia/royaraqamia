@@ -131,24 +131,9 @@ export const DYNAMIC_BY_DESIGN = [
   // the slot it costs evicts `/verify`'s shell from the tail. The page stays a
   // shell the worker caches at runtime after the first visit.
   {
-    route: '/chats',
-    reason:
-      'the conversation list is a per-identity client read (the same list the thread opens), so there is nothing to serve offline; the slot belongs to `/verify`, and the worker caches the document at runtime',
-  },
-  {
     route: '/notifications',
     reason:
       'the feed is a per-identity client read, so there is nothing to serve offline; the slot belongs to `/verify`',
-  },
-  // The new-conversation screen, which `/chats/[id]` leads to and which is
-  // dynamic for the same reason: who the `?to=` handle is, and the thread this
-  // pair already has, are read on the client with the session's own client. A
-  // precached copy would paint an empty frame that then navigates somewhere else
-  // — the one thing a shell must not do offline. Cached at runtime instead.
-  {
-    route: '/chats/new',
-    reason:
-      'the member and the existing thread are a per-identity client read, so a precached shell would paint an empty frame; the thread it resolves to is dynamic too',
   },
   // The blocked list is a title and nothing until the account's own list
   // arrives, so a precached copy buys an offline visitor nothing the ancestor
@@ -173,6 +158,34 @@ export const DYNAMIC_BY_DESIGN = [
     route: '/mcp/apps',
     reason:
       'reads the tab and the connect outcome from the request; the connections and the catalogue are per-identity client reads',
+  },
+];
+
+/**
+ * Public pages that prerender now (so the router can prefetch them whole) but
+ * whose shells are deliberately kept out of the precache list (#2259).
+ *
+ * The precache list is a measured budget with a hard cap (ADR-0071): a shell in
+ * it is bytes on every device and a slot the tail cannot use. `/chats` and its
+ * new-conversation screen are data-free documents that paint their rows from an
+ * identity-scoped client read, so a frozen copy serves nothing with the radio
+ * off — the runtime document works because it is the same shell. The slot stays
+ * with `/verify`, the link printed on physical certificates.
+ *
+ * The distinction from `DYNAMIC_BY_DESIGN` matters: these pages *must* be
+ * prerendered (a stale exclusion is a failure), because prerendering is what
+ * lets Next prefetch them whole; they are simply not precached.
+ */
+export const PRERENDERED_NOT_PRECACHED = [
+  {
+    route: '/chats',
+    reason:
+      'the conversation list is a per-identity client read, so a frozen shell serves nothing offline; the slot belongs to `/verify`, and the worker stores the runtime document after the first visit',
+  },
+  {
+    route: '/chats/new',
+    reason:
+      'the member and the existing thread are a per-identity client read, so a frozen shell would paint an empty frame; the slot belongs to `/verify`, and the thread it resolves to stays a runtime shell',
   },
 ];
 
@@ -215,15 +228,21 @@ export function auditPrecacheRoutes({
   prerendered,
   neverCachePrefixes,
   dynamicByDesign = DYNAMIC_BY_DESIGN,
+  prerenderedNotPrecached = PRERENDERED_NOT_PRECACHED,
   maxRoutes = MAX_PRECACHE_ROUTES,
 }) {
   const staticRoutes = new Set(Object.keys(prerendered ?? {}));
   const declared = new Set(
     dynamicByDesign.map((entry) => (typeof entry === 'string' ? entry : entry.route))
   );
+  const excluded = new Set(
+    prerenderedNotPrecached.map((entry) => (typeof entry === 'string' ? entry : entry.route))
+  );
 
   const candidates = shellCandidates({ appPaths, neverCachePrefixes });
-  const full = candidates.filter((route) => staticRoutes.has(route));
+  // A prerendered route may still be kept out of the list; its slot is the
+  // budget's, and `PRERENDERED_NOT_PRECACHED` is where that choice is recorded.
+  const full = candidates.filter((route) => staticRoutes.has(route) && !excluded.has(route));
 
   return {
     routes: full.slice(0, maxRoutes),
@@ -233,6 +252,7 @@ export function auditPrecacheRoutes({
       (route) => !staticRoutes.has(route) && !declared.has(route)
     ),
     staleDeclarations: [...declared].filter((route) => staticRoutes.has(route)).sort(),
+    staleExclusions: [...excluded].filter((route) => !staticRoutes.has(route)).sort(),
   };
 }
 
@@ -296,6 +316,11 @@ export function main() {
   for (const route of audit.staleDeclarations) {
     console.log(
       `  ! ${route} is declared dynamic by design but the build prerendered it — drop it`
+    );
+  }
+  for (const route of audit.staleExclusions) {
+    console.log(
+      `  ! ${route} is declared prerendered but the build did not prerender it — drop the exclusion or fix the page`
     );
   }
   for (const route of audit.truncated) {

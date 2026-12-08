@@ -15,11 +15,14 @@ export const metadata: Metadata = {
  * A thread is still a drill-down (`/chats/[id]`), where the frame drops the bar.
  *
  * The rows are account-scoped and read on the client, like the thread they open,
- * so the document is rendered per request and never precached — the chats
- * surface's own row in `perf/surfaces.json` records why.
+ * so the document is a data-free shell and prerenders (ADR-0244, amended
+ * 2026-12-08). The router can prefetch it whole; the bar's own link asks for it
+ * on intent rather than in every primary screen's viewport, so no other page
+ * pays for this list's client graph. It is deliberately kept out of the service
+ * worker's precache list — that slot is `/verify`'s — so the worker still stores
+ * the document at runtime after the first visit; the chats row in
+ * `perf/surfaces.json` records why.
  */
-export const dynamic = 'force-dynamic';
-
 export default function ChatsPage() {
   return (
     <main id="main-content" className="mx-auto w-full max-w-3xl px-4 pb-16 pt-6 sm:px-6">

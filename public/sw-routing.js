@@ -237,14 +237,15 @@
   }
 
   /**
-   * Documents that are data-free shells but rendered per request (#1128).
+   * Documents that are data-free shells whose rows are the member's (#1128).
    *
-   * `/notifications` and `/chats/[id]` paint every row on the client from the
-   * identity-scoped Local Store; the server document carries no account data.
-   * They are `force-dynamic`, so Next answers `no-store` and `isCacheable` would
-   * refuse the write, leaving a radio-off reload on an ancestor shell. The
-   * worker stores these documents anyway, keyed by their exact URL, and the
-   * sign-out purge deletes them with every other runtime entry.
+   * `/notifications` and `/chats/[id]` are rendered per request: Next answers
+   * `no-store`, so `isCacheable` would refuse the write and a radio-off reload
+   * would fall back to an ancestor shell. The chats list and the
+   * new-conversation screen now prerender, but they are deliberately out of the
+   * precache list (the slot is `/verify`'s), so this list is what still stores
+   * them at runtime on the first open. The worker keys each by its exact URL,
+   * and the sign-out purge deletes them with every other runtime entry.
    *
    * A prefix for `/chats/` covers the thread and the composer's new-conversation
    * screen; `/api/chats` is a different path and keeps its own rules.
