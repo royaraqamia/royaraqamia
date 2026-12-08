@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import tokens from '../tokens/tokens.json';
 import {
   COVER_FIXTURES,
   COVER_PALETTE_COUNT,
@@ -15,6 +16,10 @@ import {
  * one implementation fails in the other.
  */
 describe('coverLook', () => {
+  it('names exactly the palettes the tokens hold', () => {
+    expect(COVER_PALETTE_COUNT).toBe(tokens.cover.palettes.length);
+  });
+
   it.each(COVER_FIXTURES)('paints $id with palette $palette, shape $shape', (fixture) => {
     expect(coverLook(fixture.id)).toEqual({ palette: fixture.palette, shape: fixture.shape });
   });

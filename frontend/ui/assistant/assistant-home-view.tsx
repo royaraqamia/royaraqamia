@@ -158,9 +158,7 @@ function AssistantHomeContent() {
     if (!identity) return;
     const pinnedEntry = pinnedKey ? directory.find((entry) => entry.key === pinnedKey) : null;
     document.title = siteTitle(
-      pinnedEntry
-        ? (identities[pinnedEntry.key]?.customName ?? pinnedEntry.nameAr)
-        : identity.name
+      pinnedEntry ? (identities[pinnedEntry.key]?.customName ?? pinnedEntry.nameAr) : identity.name
     );
   }, [identity, pinnedKey, directory, identities]);
 

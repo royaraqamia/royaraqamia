@@ -1,5 +1,3 @@
-import tokens from './tokens/tokens.json';
-
 /**
  * The seeded look of a member's profile cover (ADR-0201).
  *
@@ -14,7 +12,17 @@ import tokens from './tokens/tokens.json';
  * The seed is the id and never the handle. A member who renames themselves must
  * not be repainted, and the id is the only value that survives a rename.
  */
-export const COVER_PALETTE_COUNT = tokens.cover.palettes.length;
+
+/**
+ * The number of palettes in `shared/tokens/tokens.json` (ADR-0201).
+ *
+ * It is a constant rather than `tokens.cover.palettes.length` because this
+ * module reaches the browser through `/assistant`: importing the tokens JSON to
+ * read the length would ship the whole file in that route's first-load chunk.
+ * `shared/__tests__/profile-cover.test.ts` holds the number against the tokens,
+ * so a palette added there fails before this can point at a missing pair.
+ */
+export const COVER_PALETTE_COUNT = 12;
 
 /** The orb placements an index can take. Four is enough to read as varied at a glance. */
 export const COVER_SHAPE_COUNT = 4;
