@@ -16,10 +16,12 @@ export const metadata: Metadata = {
  *
  * The rows are account-scoped and read on the client, like the thread they open,
  * so the document is a data-free shell and prerenders (ADR-0244, amended
- * 2026-12-08). The router can prefetch it whole, and the bar's own link does.
- * It is deliberately kept out of the service worker's precache list — that slot
- * is `/verify`'s — so the worker still stores the document at runtime after the
- * first visit; the chats row in `perf/surfaces.json` records why.
+ * 2026-12-08). The router can prefetch it whole; the bar's own link asks for it
+ * on intent rather than in every primary screen's viewport, so no other page
+ * pays for this list's client graph. It is deliberately kept out of the service
+ * worker's precache list — that slot is `/verify`'s — so the worker still stores
+ * the document at runtime after the first visit; the chats row in
+ * `perf/surfaces.json` records why.
  */
 export default function ChatsPage() {
   return (

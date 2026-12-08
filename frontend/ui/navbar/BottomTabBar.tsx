@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { House, MessagesSquare, Users, UserRound, type LucideIcon } from 'lucide-react';
@@ -88,6 +89,16 @@ function PrimaryTabBar() {
   // The Chats slot's count only, read as one aggregate rather than the list
   // (#1803).
   const unreadConversations = useChatUnreadConversations(Boolean(user), user?.id ?? null);
+  /**
+   * The chats list is a static route now, and its client graph is the largest
+   * of the four slots. A viewport prefetch on every primary screen would load
+   * ~38 KB of it on a page the member is not reading — the runtime weight gate
+   * caught exactly that. The tab asks for the full route on intent instead, so
+   * the tap still finds it in the router cache.
+   */
+  const [intent, setIntent] = useState<Record<string, boolean>>({});
+  const markIntent = (href: string) =>
+    setIntent((current) => (current[href] ? current : { ...current, [href]: true }));
 
   return (
     <nav
@@ -105,11 +116,21 @@ function PrimaryTabBar() {
           const isActive = tab.isActive(pathname ?? '');
           const Icon = tab.icon;
           const badge = tab.href === '/chats' ? unreadConversations : 0;
+          const intentLink =
+            tab.href === '/chats'
+              ? {
+                  prefetch: intent[tab.href] ?? false,
+                  onPointerEnter: () => markIntent(tab.href),
+                  onPointerDown: () => markIntent(tab.href),
+                  onFocus: () => markIntent(tab.href),
+                }
+              : {};
 
           return (
             <li key={tab.href} className="flex-1">
               <Link
                 href={tab.href}
+                {...intentLink}
                 data-visual={tab.visual}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
