@@ -16,6 +16,8 @@ import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { ACCOUNT_ROWS_COPY } from '@/frontend/ui/account/account-rows-copy';
 import { AssistantDraftView } from '@/frontend/ui/assistant/assistant-draft-view';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
+import { LastSeenLine } from './last-seen';
+import { LAST_SEEN_LABELS } from './last-seen-labels';
 import {
   isAssistantDraftRequest,
   newChatInitialState,
@@ -192,9 +194,25 @@ function NewChatFrame({
       <MemberAvatar name={name} avatarUrl={peer.avatarUrl} size="sm" ring={false} />
       <div className="min-w-0 flex-1 text-start">
         <p className="truncate text-sm font-bold text-foreground">{name}</p>
-        <p className="truncate text-xs text-muted-foreground/70 text-end" dir="ltr">
-          @{peer.username}
-        </p>
+        {/*
+          The same slot the accepted thread's header draws (ADR-0212). The
+          preview carries one honest stamp; the line ages locally from it, and a
+          pending request joins no presence topic (ADR-0167), so it never claims
+          more than the last seen it was given. A member never seen keeps the
+          handle rather than an invented timestamp.
+        */}
+        {peer.lastSeenAt ? (
+          <LastSeenLine
+            labels={LAST_SEEN_LABELS}
+            lastSeenAt={peer.lastSeenAt}
+            gender={peer.gender ?? null}
+            className="text-xs"
+          />
+        ) : (
+          <p className="truncate text-xs text-muted-foreground/70 text-end" dir="ltr">
+            @{peer.username}
+          </p>
+        )}
       </div>
     </>
   );

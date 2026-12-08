@@ -38,8 +38,8 @@ export const ASSISTANT_HOME_COPY = {
   advisesBadge: 'مشورة',
   newThread: 'محادثة جديدة',
   newThreadFailed: 'تعذّر بدء المحادثة.',
-  /** The first message mints the thread; files join it once it exists. */
-  draftAttachmentsNote: 'أرسل رسالتك أولاً، ثم أضف المرفقات داخل المحادثة.',
+  /** The first message may carry files, so the note teaches the field, not a wait. */
+  draftAttachmentsNote: 'يمكنك إرفاق صورة أو ملف أو تسجيل صوتي من أول رسالة.',
   /** `requireApp` lives in `shared/contracts/team.ts`: the refusal uses it too (#2016). */
   connectApp: 'ربط التطبيق',
 

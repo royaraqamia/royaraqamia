@@ -320,11 +320,30 @@ export async function startAssistantChat(): Promise<ChatStartResponse> {
 }
 
 /**
+ * Mint a *new* general-assistant thread, empty until its first message.
+ *
+ * `startAssistantChat` is the panel's idempotent door: one general thread per
+ * member. A draft is the opposite — every sent first message is its own chat
+ * (ADR-0234's amendment) — and a draft that carries files has to create the
+ * row before it can upload them, because the storage policy reads the thread id
+ * from the object's first folder. The row stays invisible to both list reads
+ * until its first message lands (ADR-0242).
+ */
+export async function createAssistantChat(): Promise<ChatStartResponse> {
+  return request<ChatStartResponse>('/api/chats/assistant/new', { method: 'POST' });
+}
+
+/**
  * Start an assistant thread with its first message (ADR-0113, #817).
  *
  * The conversation row is written by this request, in the same request as the
  * question, so opening a draft never leaves an empty row behind. A specialist
  * key names the hired specialist; no key is the member's general assistant.
+ *
+ * The web draft now stages files before its row exists, so it mints the thread
+ * first (`createAssistantChat` / `startSpecialistThread`), uploads to it, then
+ * starts the turn (ADR-0242's amendment). This one-request door remains for a
+ * first message that carries no upload.
  */
 export async function startAssistantDraft(input: {
   specialistKey?: string | null;
@@ -469,22 +488,21 @@ function clientMessageId(): string | undefined {
 }
 
 /**
- * Start a turn, then tail it from a durable buffer (ADR-0233).
+ * Start a turn and return its id, without tailing it.
  *
- * The POST answers JSON with the turn id; it never carries the answer. The
- * `question` frame is synthesized from that response so the composer keeps the
- * one bubble it painted, and every later frame is read from the event route.
- * Aborting this reader is not a cancellation — it is only a closed tab.
+ * The draft screen uses this after it has minted the conversation and uploaded
+ * the first message's files: the turn belongs to the server once the POST
+ * answers, so the screen navigates to the thread and lets the thread read the
+ * answer. A closed reader is not a cancellation (ADR-0233).
  */
-export async function streamChatAgentTurn(
+export async function startChatAgentTurn(
   id: string,
   body: string,
-  onEvent: (event: ChatAgentEvent) => void,
   attachments?: ChatAttachmentInput[] | null,
   screen?: ScreenContextInput | null,
   signal?: AbortSignal,
   firstScreen?: { toolId: string; eventId: string }
-): Promise<void> {
+): Promise<{ turnId: string; message?: ChatMessage }> {
   const action = firstScreen
     ? `?action=${encodeURIComponent(firstScreen.toolId)}&event=${encodeURIComponent(firstScreen.eventId)}`
     : '';
@@ -516,9 +534,36 @@ export async function streamChatAgentTurn(
   };
   if (!started.turnId) throw new ApiError('تعذّر بدء الردّ. حاول مرّة أخرى.', response.status);
   rememberTurn(id, started.turnId, 0);
-  if (started.message) onEvent({ type: 'question', message: started.message });
+  return { turnId: started.turnId, ...(started.message ? { message: started.message } : {}) };
+}
 
-  await subscribeChatAgentTurn(id, started.turnId, onEvent, { signal });
+/**
+ * Start a turn, then tail it from a durable buffer (ADR-0233).
+ *
+ * The POST answers JSON with the turn id; it never carries the answer. The
+ * `question` frame is synthesized from that response so the composer keeps the
+ * one bubble it painted, and every later frame is read from the event route.
+ * Aborting this reader is not a cancellation — it is only a closed tab.
+ */
+export async function streamChatAgentTurn(
+  id: string,
+  body: string,
+  onEvent: (event: ChatAgentEvent) => void,
+  attachments?: ChatAttachmentInput[] | null,
+  screen?: ScreenContextInput | null,
+  signal?: AbortSignal,
+  firstScreen?: { toolId: string; eventId: string }
+): Promise<void> {
+  const { turnId, message } = await startChatAgentTurn(
+    id,
+    body,
+    attachments,
+    screen,
+    signal,
+    firstScreen
+  );
+  if (message) onEvent({ type: 'question', message });
+  await subscribeChatAgentTurn(id, turnId, onEvent, { signal });
 }
 
 /**

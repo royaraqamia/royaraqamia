@@ -1,42 +1,58 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 
-import { getChatAssistant, startAssistantDraft } from '@/frontend/api/chats';
+import {
+  createAssistantChat,
+  getChatAssistant,
+  startChatAgentTurn,
+  startSpecialistThread,
+} from '@/frontend/api/chats';
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
+import { uploadChatAttachment } from '@/frontend/transport/supabase/chat-attachments';
 import { useSession } from '@/frontend/state/session-provider';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { ChatFrame } from '@/frontend/ui/chats/chat-frame';
-import { DraftField } from '@/frontend/ui/chats/draft-field';
+import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
+import { FIRST_SCREEN_QUOTA } from '@/frontend/ui/chats/first-screen-quota';
+import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
+import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
+import type { ChatAgentAllowance } from '@/shared/contracts/chat';
 
 import { AssistantFirstScreen } from './assistant-first-screen';
 import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
+import { assistantNameIn } from './assistant-name';
 import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
 
 /**
  * The empty chat a «محادثة جديدة» button opens. Nothing is written until the
- * first message: the POST creates the conversation and its turn together, then
- * this screen hands over to the full thread (ADR-0113's amendment).
+ * first message: the first send mints the conversation, uploads whatever the
+ * composer staged, starts the turn, and hands over to the full thread (ADR-0113's
+ * amendment, ADR-0242's amendment).
  *
- * The frame, header, first screen and composer row are the same ones an empty
- * thread draws; only the field stays text-only because there is no conversation
- * to upload into yet (#2156).
+ * The frame, header and composer row are the thread's own, so the draft reads as
+ * the same screen one state earlier instead of a smaller cousin of it. The
+ * composer takes files and voice before the conversation exists — the thread's
+ * bucket policy reads the conversation id from the upload path, so the row is
+ * minted first and stays invisible to both lists until its first message lands.
  */
 export function AssistantDraftView({ specialistKey }: { specialistKey: string | null }) {
   const router = useRouter();
-  const { user, isLoading: sessionLoading, assistantName } = useSession();
+  const { user, isLoading: sessionLoading, assistantName, assistantVoice } = useSession();
   const goBack = useBackAction('/chats');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [available, setAvailable] = useState(true);
+  const [allowance, setAllowance] = useState<ChatAgentAllowance | null>(null);
   const [name, setName] = useState<string | null>(null);
 
   /** The guest's way back must carry the specialist they picked with it. */
@@ -49,7 +65,9 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     let alive = true;
     void getChatAssistant({ opening: true })
       .then((state) => {
-        if (alive) setAvailable(state.available);
+        if (!alive) return;
+        setAvailable(state.available);
+        setAllowance(state.allowance);
       })
       .catch(() => {
         if (alive) setFailure(ASSISTANT_PANEL_COPY.failed);
@@ -76,22 +94,30 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     };
   }, [user, specialistKey]);
 
-  async function send(body: string) {
+  async function ask(body: string, files: File[]) {
     if (sending) return;
+    const question = body.trim();
+    if (!question && files.length === 0) return;
     setSending(true);
     setFailure(null);
     setDraft('');
     try {
-      const result = await startAssistantDraft({
-        ...(specialistKey ? { specialistKey } : {}),
-        body,
-        clientId: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-      });
-      if (!result.conversationId) {
-        setFailure(result.error ?? ASSISTANT_PANEL_COPY.failed);
+      const started = specialistKey
+        ? await startSpecialistThread(specialistKey)
+        : await createAssistantChat();
+      const conversationId = started.conversationId ?? null;
+      if (!conversationId) {
+        setFailure(started.error ?? ASSISTANT_PANEL_COPY.failed);
         return;
       }
-      router.replace(`/chats/${result.conversationId}`);
+
+      // The upload path carries the thread id, so the row is minted first. It
+      // stays invisible to both list reads until this turn's question lands.
+      const uploaded = await Promise.all(
+        files.map((file) => uploadChatAttachment(conversationId, file))
+      );
+      await startChatAgentTurn(conversationId, question, uploaded);
+      router.replace(`/chats/${conversationId}`);
     } catch (error) {
       setFailure(
         error instanceof Error && error.message ? error.message : ASSISTANT_PANEL_COPY.failed
@@ -119,6 +145,10 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   // A specialist draft is named by that specialist, not by the general
   // assistant; the failed read falls back to the key rather than to نور.
   const label = specialistKey ? (name ?? specialistKey) : assistantName;
+  /** The same door the accepted thread's header draws (ADR-0224). */
+  const headingHref = specialistKey
+    ? `/assistant?specialist=${encodeURIComponent(specialistKey)}`
+    : '/assistant';
 
   return (
     <ChatFrame
@@ -132,23 +162,49 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           >
             <ArrowRight className="size-5" aria-hidden="true" />
           </button>
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+
+          <Link
+            href={headingHref}
+            aria-label={assistantNameIn(
+              specialistKey ? ASSISTANT_HOME_COPY.openSpecialist : ASSISTANT_HOME_COPY.openPage,
+              label
+            )}
+            className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 transition-safe hover:bg-muted/40 focus-ring"
+          >
             {specialistKey ? (
               <SpecialistMark variant={1} name={label} className="size-9" />
             ) : (
               <AssistantOrb className="size-9" />
             )}
-            <p className="truncate text-sm font-bold text-foreground">{label}</p>
-          </div>
+            <div className="min-w-0 flex-1 text-start">
+              <p className="truncate text-sm font-bold text-foreground">{label}</p>
+              {/* One slot, two lines: the avatar fixes the height, as in the
+                  accepted thread's header (ADR-0212, ADR-0242). */}
+              <LastSeenLine
+                labels={assistantOnlineLabels(assistantVoice)}
+                alwaysOnline
+                className="text-xs"
+              />
+            </div>
+          </Link>
         </header>
       }
       footer={
-        <DraftField
+        <AssistantComposer
+          assistant={{
+            available,
+            allowance,
+            error: null,
+            isStreaming: false,
+            stop: () => undefined,
+          }}
+          quota={FIRST_SCREEN_QUOTA}
           draft={draft}
           onDraft={setDraft}
-          onAsk={(body) => void send(body)}
-          busy={sending}
-          disabled={!available}
+          onAsk={(body, files) => void ask(body, files)}
+          placeholder={ASSISTANT_PANEL_COPY.placeholder}
+          sendLabel={ASSISTANT_PANEL_COPY.send}
+          stopLabel={ASSISTANT_PANEL_COPY.stop}
         />
       }
     >

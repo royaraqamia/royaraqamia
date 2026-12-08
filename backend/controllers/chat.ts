@@ -770,6 +770,29 @@ export async function startChatAssistant(headers: Headers): Promise<HttpResult> 
 }
 
 /**
+ * A new general-assistant thread with no message yet.
+ *
+ * The draft screen needs the id before it can upload the first message's files:
+ * the bucket policy reads the conversation id from the object's first folder
+ * (ADR-0242, amended). The empty row is invisible to both list reads and
+ * excluded from the cap until a message lands, so an abandoned send leaves
+ * nothing a member can reach.
+ */
+export async function createAssistantChat(headers: Headers): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      if (!isSameOrigin(headers)) {
+        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+      }
+
+      const result = await createSupabaseChatService(supabase).createAssistantThread(userId, null);
+      return jsonResult(201, { success: true, ...result }, { headers: NO_STORE });
+    },
+    { mapError: chatFailure('تعذّر بدء المحادثة مع نور') }
+  );
+}
+
+/**
  * The hub's roster (#2012): the code catalogue's public fields and, per entry,
  * whether the apps its tools need are connected for this member. `no-store`
  * because the connection state is the member's own, never a shared page.
@@ -920,9 +943,13 @@ export async function startChatAgentTurn(
 }
 
 /**
- * A draft's first message is the only write that creates an assistant thread.
- * Every refusal happens before the conversation row exists, so closing a draft
- * never leaves an empty chat behind (ADR-0113's amendment).
+ * A draft's first message in one request: create the thread, write the question
+ * and start its turn. Every refusal happens before the conversation row exists,
+ * so closing a draft never leaves an empty chat behind (ADR-0113's amendment).
+ *
+ * The web draft with files mints the thread first (`createAssistantChat`)
+ * so it can upload into it (ADR-0242's amendment); this door stays for a first
+ * message that carries no upload.
  */
 export async function startAssistantDraft(
   body: Record<string, unknown>,

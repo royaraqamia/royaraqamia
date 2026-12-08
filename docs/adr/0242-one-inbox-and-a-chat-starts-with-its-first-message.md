@@ -56,3 +56,25 @@ could reasonably want several separate conversations with it.
 - The cap now counts general chats with messages, and excludes empty rows.
 - Android keeps its own delayed plan; the web-only change does not touch
   `shared/copy` or the parity manifest.
+
+## Amendment (2026-12-08) — the first message may carry files
+
+Decision 7 made the draft text-only because the write order left nowhere to put
+a file, not because a member should not open with a picture or a recording.
+
+- **The draft has the thread's composer.** The first message may carry an image,
+  a document or a voice note, and the field is the same one the accepted thread
+  draws (#1859's panel already worked this way).
+- **The order is mint, upload, start.** The storage policy reads the
+  conversation id from the object's first folder, so the client mints the thread
+  first, uploads the staged files to it, then starts the first turn with their
+  metadata. Nothing is written while the member is composing; closing an
+  untouched draft still writes no row.
+- **An abandoned send may leave an empty row.** A send that mints the thread and
+  is then refused leaves a conversation with no message. Both list reads and the
+  cap already ignore such rows (decisions 2 and 4), so it is unreachable and
+  costs nothing; the attachment sweep owns any object the failed send uploaded.
+- **General and specialist share the door.** A specialist draft starts a new
+  thread under its key; the general draft asks
+  `POST /api/chats/assistant/new` for a new one, because the panel's
+  `POST /api/chats/assistant` is the idempotent single-thread door.
