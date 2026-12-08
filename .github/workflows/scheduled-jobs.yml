@@ -19,7 +19,9 @@
 # A fourth check, `job-health`, is new here rather than a former Vercel entry:
 # it reads the database scheduler's own run log so a dark pg_cron job is red too
 # (#1744). A fifth, `agent-tasks`, is the assistant's daily scheduled-run sweep
-# (ADR-0184, #1444). All of them authorise themselves the same way.
+# (ADR-0184, #1444). A sixth, `chat-threads`, removes empty assistant threads a
+# failed first send minted and never filled (ADR-0242's amendment). All of them
+# authorise themselves the same way.
 #
 # Secrets:
 #   CRON_SECRET - the same value the origin holds; without it every call
@@ -35,6 +37,8 @@ on:
   schedule:
     # 03:30 — prune chat attachments past their retention.
     - cron: '30 3 * * *'
+    # 03:45 — remove empty assistant threads a failed first send left behind.
+    - cron: '45 3 * * *'
     # 04:00 — refresh the MCP catalogue mirror, so the agent at 04:45 reads a
     # fresh page (its own schedule lives in `mcp-catalog-agent.yml`).
     - cron: '0 4 * * *'
@@ -53,7 +57,16 @@ on:
       job:
         description: 'Which job to run now.'
         type: choice
-        options: ['all', 'rates', 'chat-attachments', 'mcp-catalog', 'job-health', 'agent-tasks']
+        options:
+          [
+            'all',
+            'rates',
+            'chat-attachments',
+            'chat-threads',
+            'mcp-catalog',
+            'job-health',
+            'agent-tasks',
+          ]
         default: 'all'
 
 permissions:
@@ -104,6 +117,27 @@ jobs:
             "${BASE_URL}/api/cron/chat-attachments"
           cat "$response"
           jq -e '.complete' "$response"
+
+  chat-threads:
+    name: Empty chat threads
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","chat-threads"]'), inputs.job))
+      || (github.event_name == 'schedule' && github.event.schedule == '45 3 * * *')
+    steps:
+      - name: GET /api/cron/chat-threads
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # The body names the cutoff and how many rows went. `complete` is
+          # what turns a backlog the page budget did not drain into a red job.
+          response="$(mktemp)"
+          curl -sS --fail-with-body --max-time 300 -o "$response" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL}/api/cron/chat-threads"
+          cat "$response"
+          jq -e '.success and .complete' "$response"
 
   mcp-catalog:
     name: MCP catalogue mirror
