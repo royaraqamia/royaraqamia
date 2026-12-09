@@ -106,7 +106,7 @@ export function NavDropdown({ link, isActive, className = '', visual }: NavDropd
         className={cn(
           'group relative inline-flex items-center gap-2 text-sm font-medium rounded-full px-3.5 py-2 min-h-10 transition-safe duration-200 ease-out cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95',
           isActive
-            ? 'bg-secondary text-primary shadow-sm border border-border font-bold'
+            ? 'bg-secondary text-secondary-foreground shadow-sm border border-primary/40 font-bold'
             : 'text-foreground hover:bg-muted',
           className
         )}

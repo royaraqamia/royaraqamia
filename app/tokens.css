@@ -38,6 +38,14 @@
     --popover-foreground: 0 0% 96%;
     --primary: 256 70% 67%;
     --primary-foreground: 0 0% 100%;
+    /*
+       The neutral raised surface, and the fill the chrome's active apps trigger
+       sits on. Its label is drawn in --secondary-foreground (13.81:1 on it) and
+       the accent moves to the icon and border, because --primary on this fill is
+       4.04:1, under AA for a 14px label (#2312). Both are declared: the label pair
+       in fillPairs, the icon's 4.04:1 against the 3:1 non-text threshold in the
+       trigger spec.
+     */
     --secondary: 240 6% 16%;
     --secondary-foreground: 0 0% 96%;
     --muted: 240 5% 18%;
