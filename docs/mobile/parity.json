@@ -348,6 +348,10 @@
           "copy": "notes"
         },
         {
+          "name": "Cards",
+          "copy": "cards"
+        },
+        {
           "name": "Verify",
           "copy": "verify"
         },

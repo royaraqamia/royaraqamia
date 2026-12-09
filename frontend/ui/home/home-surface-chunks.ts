@@ -23,4 +23,5 @@ export const HOME_SURFACE_CHUNKS = {
   '/habitflow': () => import('@/frontend/ui/habitflow/habitflow-surface'),
   '/spendtrack': () => import('@/frontend/ui/spendtrack/spendtrack-surface'),
   '/notes': () => import('@/frontend/ui/notes/notes-surface'),
+  '/cards': () => import('@/frontend/ui/flashcards/flashcards-surface'),
 } as const satisfies Record<HomeServiceKey, () => Promise<unknown>>;

@@ -62,7 +62,7 @@ const TABS: BottomTab[] = [
 
 /**
  * App-style bottom tab bar for the homepage, the account, chats and community
- * doors, and the eleven app roots, shown at every width (ADR-0146, ADR-0149,
+ * doors, and the app roots, shown at every width (ADR-0146, ADR-0149,
  * ADR-0244). It pairs with the fixed top navbar: phone and tablet get it flush to
  * the viewport edge, `lg` and up get the same bar floating clear of the page as a
  * fully rounded pill.

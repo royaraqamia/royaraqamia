@@ -23,6 +23,7 @@ object ServicesCopy {
     const val HABIT_FLOW = "تتبُّع العادات"
     const val SPEND_TRACK = "تتبُّع المصاريف"
     const val NOTES = "الملاحظات"
+    const val CARDS = "بطاقات الاستذكار"
     const val MCP_GUIDE = "ربط الـ MCP"
     const val MARKETPLACE_SECTION = "تطبيقات خارجية"
     const val MARKETPLACE = "متجر التطبيقات"

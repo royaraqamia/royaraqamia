@@ -21,7 +21,7 @@ object Routes {
     private val tabDestinations: List<String> = listOf("/", "/chats", "/community", "/account")
 
     /**
-     * The routes that wear the app chrome (#967): the destinations, the nine app
+     * The routes that wear the app chrome (#967): the destinations, the app
      * roots the picker offers (ADR-0149), the reader's own mode route,
      * and `/verify`, the standalone destination a printed certificate opens
      * (ADR-0152). It mirrors `isPrimaryRoute` in

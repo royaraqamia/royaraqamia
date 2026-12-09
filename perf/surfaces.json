@@ -104,11 +104,12 @@
     },
     {
       "id": "flashcards",
-      "routes": ["/cards"],
+      "routes": ["/?tab=/cards", "/cards"],
       "owner": "local-store",
       "read": "store",
       "write": "outbox",
-      "shell": "none"
+      "shell": "none",
+      "specs": ["e2e/home-apps.spec.ts"]
     },
     {
       "id": "quran-surah",

@@ -42,6 +42,7 @@ object Screens {
             ScreenRouteRow("/", "linksnap", "linksnap", "/linksnap"),
             ScreenRouteRow("/", "quran", "quran", "/quran"),
             ScreenRouteRow("/", "notes", "notes", "/notes"),
+            ScreenRouteRow("/", "flashcards", "flashcards", "/cards"),
             ScreenRouteRow("/", "athkar", "athkar", "/athkar"),
             ScreenRouteRow("/", "news", "news", "/news"),
             ScreenRouteRow("/", "rates", "rates", "/rates"),

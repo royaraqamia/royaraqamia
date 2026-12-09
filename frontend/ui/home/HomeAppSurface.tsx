@@ -14,7 +14,7 @@ import { HOME_SURFACE_CHUNKS } from './home-surface-chunks';
  * The app the strip selected, drawn under it (ADR-0151).
  *
  * Each surface is the same component its route renders, imported lazily so the
- * door ships the picker's weight and not eleven apps' code; the tab is a
+ * door ships the picker's weight and not ten apps' code; the tab is a
  * selection, never a navigation, and `/` stays the address bar's answer. The
  * imports live in `home-surface-chunks.ts` so the boundary and the idle warm-up
  * (ADR-0251) cannot ask for different bytes.
@@ -62,6 +62,12 @@ const SKELETON_SHAPES: Record<HomeServiceKey, ReactNode> = {
   ),
   '/athkar': <SkeletonRows rows={8} height="3.5rem" />,
   '/notes': <SkeletonRows rows={5} height="4rem" />,
+  '/cards': (
+    <>
+      <div className={`${block} h-11 w-1/2`} />
+      <SkeletonRows rows={4} height="5rem" />
+    </>
+  ),
   '/habitflow': (
     <>
       <div className={`${block} mb-4 h-12`} />
@@ -127,6 +133,10 @@ const NotesSurface = dynamic(
   () => HOME_SURFACE_CHUNKS['/notes']().then((module) => ({ default: module.NotesSurface })),
   { loading: loadingFor('/notes'), ssr: false }
 );
+const FlashcardsSurface = dynamic(
+  () => HOME_SURFACE_CHUNKS['/cards']().then((module) => ({ default: module.FlashcardsSurface })),
+  { loading: loadingFor('/cards'), ssr: false }
+);
 const HabitflowSurface = dynamic(
   () =>
     HOME_SURFACE_CHUNKS['/habitflow']().then((module) => ({ default: module.HabitflowSurface })),
@@ -146,6 +156,10 @@ function NotesTab() {
   return <NotesSurface embedded />;
 }
 
+function FlashcardsTab() {
+  return <FlashcardsSurface embedded />;
+}
+
 const SURFACES: Record<HomeServiceKey, ComponentType> = {
   '/news': NewsSurface,
   '/rates': RatesSurface,
@@ -156,6 +170,7 @@ const SURFACES: Record<HomeServiceKey, ComponentType> = {
   '/habitflow': HabitflowSurface,
   '/spendtrack': SpendtrackSurface,
   '/notes': NotesTab,
+  '/cards': FlashcardsTab,
 };
 
 /** The frame the route draws around a surface, repeated for the tab. */
@@ -166,6 +181,7 @@ const FRAMES: Record<HomeServiceKey, string> = {
   '/quran': '',
   '/athkar': '',
   '/notes': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
+  '/cards': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
   '/habitflow': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
   '/spendtrack': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
   '/linksnap': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',

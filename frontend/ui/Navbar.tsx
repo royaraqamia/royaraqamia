@@ -9,7 +9,7 @@ import { chromeFor } from './navbar/route-kind';
 
 /**
  * The app's top nav, for the pages that keep it: the homepage, the account and
- * community doors, the eleven app roots (ADR-0146, ADR-0149), and the public
+ * community doors, the app roots (ADR-0146, ADR-0149), and the public
  * entries a stranger can land on — where the nav is the way into the site but
  * the member's tab bar is not.
  *

@@ -406,7 +406,7 @@ class ShellActivity : ComponentActivity() {
                         // identity, so a recomposition cannot re-PUT the set.
                         LaunchedEffect(signedIn) { homeServices.identityChanged() }
                         when (Routes.normalize(current)) {
-                            // The door (#1399): the nine apps as tabs under the
+                            // The door (#1399): the apps as tabs under the
                             // strip, the selected one drawn beneath it, and the
                             // first-run card when the member has kept none. A tab
                             // is a selection, so `/` stays the destination.

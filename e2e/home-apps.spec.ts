@@ -155,6 +155,28 @@ test('a tab opens its app under the strip and stays on the door', async ({ page 
 });
 
 /**
+ * A local-store product drawn in the door (ADR-0259): the flashcards surface is
+ * the same component `/cards` renders, so its first-run deck list has to paint
+ * under the strip without a navigation, from the same local read.
+ */
+test('the flashcards tab paints its decks under the strip', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() =>
+    window.localStorage.setItem('royaraqamia:home-services:v1', JSON.stringify(['/cards']))
+  );
+  await page.reload();
+
+  await page.getByRole('tab', { name: 'بطاقات الاستذكار' }).click();
+
+  await expect(page).toHaveURL(/\?tab=\/cards$/);
+  const surface = page.locator('[data-home-surface="/cards"]');
+  await expect(surface).toBeVisible();
+  await expect(surface.getByRole('heading', { level: 1, name: 'بطاقات الاستذكار' })).toBeVisible();
+  await expect(surface.getByText('لا مجموعات بعد')).toBeVisible();
+  await expect(page).toHaveTitle(siteTitle('بطاقات الاستذكار'));
+});
+
+/**
  * A drawn tab stays drawn (ADR-0251): the door keeps every surface it has shown
  * mounted and hides the others, so going back is a style change rather than a
  * chunk, a mount and a fresh read. The wrapper's identity is what proves it —

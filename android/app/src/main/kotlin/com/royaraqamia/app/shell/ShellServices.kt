@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.royaraqamia.app.ui.vectors.LucideVectors
 
 /**
- * The `التَّطبيقات` menu: its trigger, and the nine apps the picker offers (#647).
+ * The `التَّطبيقات` menu: its trigger, and the ten apps the picker offers (#647).
  *
  * The rows are the site's (`frontend/ui/navbar/services-link.ts`), in the site's
  * order and with the site's words — `shared/copy/shell-services.json`, generated
@@ -88,6 +88,10 @@ sealed interface ServicesEntry {
         override val route: String = "/notes"
     }
 
+    data object Cards : ServicesEntry {
+        override val route: String = "/cards"
+    }
+
     data object McpGuide : ServicesEntry {
         override val route: String = "/mcp/guide"
     }
@@ -95,7 +99,7 @@ sealed interface ServicesEntry {
     /**
      * The marketplace (ADR-0155, phase 3 / #1224): not one of our apps, so it
      * is not in [rows] and can never be added to the homepage. It is drawn under
-     * the nine, behind a divider and a section label, and it navigates.
+     * the ten, behind a divider and a section label, and it navigates.
      */
     data object Marketplace : ServicesEntry {
         override val route: String = "/mcp/apps"
@@ -119,6 +123,7 @@ sealed interface ServicesEntry {
                 HabitFlow,
                 SpendTrack,
                 Notes,
+                Cards,
             )
     }
 }
@@ -187,6 +192,7 @@ internal fun labelOf(entry: ServicesEntry): String =
         ServicesEntry.HabitFlow -> ServicesCopy.HABIT_FLOW
         ServicesEntry.SpendTrack -> ServicesCopy.SPEND_TRACK
         ServicesEntry.Notes -> ServicesCopy.NOTES
+        ServicesEntry.Cards -> ServicesCopy.CARDS
         ServicesEntry.McpGuide -> ServicesCopy.MCP_GUIDE
         ServicesEntry.Marketplace -> ServicesCopy.MARKETPLACE
     }
@@ -205,6 +211,7 @@ internal fun iconOf(entry: ServicesEntry): ImageVector =
         ServicesEntry.HabitFlow -> LucideVectors.SquareCheck
         ServicesEntry.SpendTrack -> LucideVectors.Wallet
         ServicesEntry.Notes -> LucideVectors.StickyNote
+        ServicesEntry.Cards -> LucideVectors.Layers
         ServicesEntry.McpGuide -> LucideVectors.Plug
         ServicesEntry.Marketplace -> LucideVectors.Plug
     }

@@ -11,7 +11,7 @@ import { HOME_EMPTY_COPY } from './home-empty-copy';
  * The first-run homepage (ADR-0146): no tab strip, one action.
  *
  * The Add control opens the same sheet the navbar does, so the first app is
- * added by the same list that adds the eleventh â€” there is no separate
+ * added by the same list that adds the rest â€” there is no separate
  * onboarding flow to keep in step.
  */
 export function HomeEmptyState() {

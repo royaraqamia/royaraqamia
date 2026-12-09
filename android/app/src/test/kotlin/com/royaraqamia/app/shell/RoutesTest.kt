@@ -42,7 +42,7 @@ class RoutesTest {
 
     @Test
     fun `the app chrome is the page's isPrimaryRoute`() {
-        // The destinations, the nine app roots, the reader's mode and the
+        // The destinations, the app roots, the reader's mode and the
         // printed certificate's standalone route (ADR-0149, ADR-0152).
         for (path in
             listOf(
