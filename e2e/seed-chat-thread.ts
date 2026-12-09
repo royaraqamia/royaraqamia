@@ -10,7 +10,8 @@ dotenv.config({ path: ['.env.local', '.env'] });
  * holding 200 lines, ten of which carry a picture.
  *
  *   node e2e/seed-chat-thread.ts            # create or complete the fixture
- *   node e2e/seed-chat-thread.ts --reset    # drop its lines and pictures first
+ *   node e2e/seed-chat-thread.ts --reset    # drop its lines and pictures, then seed
+ *   node e2e/seed-chat-thread.ts --clear    # drop them and leave nothing behind
  *
  * Why a fixture at all: the media work (#2302) and the render work (#2263) are
  * claims about what a *real* long thread costs, and a thread with ten pictures
@@ -175,6 +176,7 @@ async function main() {
   const peerId = await ensurePeer();
   const conversationId = await ensureThread(userId, peerId);
   const reset = process.argv.includes('--reset');
+  const clearOnly = process.argv.includes('--clear');
 
   const lines = await supabase
     .from('chat_messages')
@@ -182,7 +184,7 @@ async function main() {
     .eq('conversation_id', conversationId);
   if (lines.error) fail(`Could not read the fixture's lines: ${lines.error.message}`);
 
-  if (reset && (lines.count ?? 0) > 0) {
+  if ((reset || clearOnly) && (lines.count ?? 0) > 0) {
     const stored = await supabase.storage.from(BUCKET).list(`${conversationId}/${peerId}`);
     if (stored.data && stored.data.length > 0) {
       await supabase.storage
@@ -195,6 +197,7 @@ async function main() {
       .eq('conversation_id', conversationId);
     if (cleared.error) fail(`Could not reset the fixture: ${cleared.error.message}`);
     console.log(`Reset ${lines.count} line(s) of ${conversationId}.`);
+    if (clearOnly) return;
   } else if ((lines.count ?? 0) >= LINES) {
     console.log(`Fixture already holds ${lines.count} lines: ${conversationId}`);
     console.log(`CHAT_THREAD_FIXTURE_ID=${conversationId}`);
