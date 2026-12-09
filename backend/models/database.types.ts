@@ -1741,6 +1741,166 @@ export type Database = {
           },
         ];
       };
+      flashcard_decks: {
+        Row: {
+          client_id: string | null;
+          created_at: string;
+          deleted_at: string | null;
+          description: string;
+          id: string;
+          server_updated_at: string;
+          title: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          client_id?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          description?: string;
+          id?: string;
+          server_updated_at?: string;
+          title?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          client_id?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          description?: string;
+          id?: string;
+          server_updated_at?: string;
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      flashcard_reviews: {
+        Row: {
+          card_id: string;
+          client_id: string | null;
+          difficulty: number | null;
+          elapsed_days: number;
+          id: string;
+          rating: number;
+          reviewed_at: string;
+          scheduled_days: number;
+          stability: number | null;
+          state_after: string;
+          state_before: string;
+          user_id: string;
+        };
+        Insert: {
+          card_id: string;
+          client_id?: string | null;
+          difficulty?: number | null;
+          elapsed_days?: number;
+          id?: string;
+          rating: number;
+          reviewed_at?: string;
+          scheduled_days?: number;
+          stability?: number | null;
+          state_after: string;
+          state_before: string;
+          user_id: string;
+        };
+        Update: {
+          card_id?: string;
+          client_id?: string | null;
+          difficulty?: number | null;
+          elapsed_days?: number;
+          id?: string;
+          rating?: number;
+          reviewed_at?: string;
+          scheduled_days?: number;
+          stability?: number | null;
+          state_after?: string;
+          state_before?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'flashcard_reviews_card_owner_fkey';
+            columns: ['card_id', 'user_id'];
+            isOneToOne: false;
+            referencedRelation: 'flashcards';
+            referencedColumns: ['id', 'user_id'];
+          },
+        ];
+      };
+      flashcards: {
+        Row: {
+          back: string;
+          client_id: string | null;
+          created_at: string;
+          deck_id: string;
+          deleted_at: string | null;
+          difficulty: number | null;
+          due_at: string | null;
+          front: string;
+          id: string;
+          kind: string;
+          lapses: number;
+          last_reviewed_at: string | null;
+          reps: number;
+          server_updated_at: string;
+          stability: number | null;
+          state: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          back?: string;
+          client_id?: string | null;
+          created_at?: string;
+          deck_id: string;
+          deleted_at?: string | null;
+          difficulty?: number | null;
+          due_at?: string | null;
+          front?: string;
+          id?: string;
+          kind?: string;
+          lapses?: number;
+          last_reviewed_at?: string | null;
+          reps?: number;
+          server_updated_at?: string;
+          stability?: number | null;
+          state?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          back?: string;
+          client_id?: string | null;
+          created_at?: string;
+          deck_id?: string;
+          deleted_at?: string | null;
+          difficulty?: number | null;
+          due_at?: string | null;
+          front?: string;
+          id?: string;
+          kind?: string;
+          lapses?: number;
+          last_reviewed_at?: string | null;
+          reps?: number;
+          server_updated_at?: string;
+          stability?: number | null;
+          state?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'flashcards_deck_owner_fkey';
+            columns: ['deck_id', 'user_id'];
+            isOneToOne: false;
+            referencedRelation: 'flashcard_decks';
+            referencedColumns: ['id', 'user_id'];
+          },
+        ];
+      };
       follows: {
         Row: {
           created_at: string;

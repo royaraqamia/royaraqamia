@@ -106,13 +106,29 @@ const FALLBACK_LIMITS: PlanLimit[] = [
     proCap: 50,
     sortOrder: 120,
   },
+  {
+    key: 'flashcard_decks',
+    label: 'مجموعات الاستذكار',
+    visitorCap: 1,
+    freeCap: 5,
+    proCap: 50,
+    sortOrder: 150,
+  },
+  {
+    key: 'flashcards',
+    label: 'بطاقات الاستذكار',
+    visitorCap: 5,
+    freeCap: 100,
+    proCap: 10000,
+    sortOrder: 160,
+  },
 ];
 
 /** The per-plan numbers that are neither a row nor an action. */
 const FALLBACK_QUOTAS: PlanQuota[] = [
   {
     key: 'news.story.cards',
-    label: 'بطاقات أخبار في الصفحة',
+    label: 'عدد الأخبار في الصفحة',
     visitorCap: 1,
     freeCap: 5,
     proCap: 50,

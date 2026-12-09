@@ -483,6 +483,22 @@ export class SupabaseUsageRepository implements UsageRepository {
             .eq('user_id', userId)
             .is('deleted_at', null)
         );
+      case 'flashcard_decks':
+        return this.headCount(
+          this.supabase
+            .from('flashcard_decks')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .is('deleted_at', null)
+        );
+      case 'flashcards':
+        return this.headCount(
+          this.supabase
+            .from('flashcards')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .is('deleted_at', null)
+        );
     }
   }
 

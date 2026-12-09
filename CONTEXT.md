@@ -623,6 +623,26 @@ the shared candidate list with fewer items, and the same validator gates it. The
 _Sold as_: مُلخَّصك الخاص
 _Avoid_: Private feed, custom digest, my newsletter
 
+### Flashcards
+
+**Deck**:
+A member's own grouping of flashcards in «بطاقات الاستذكار». Nothing is seeded, so an
+empty account honestly shows no decks, and a deck's delete is a tombstone that syncs.
+_Sold as_: مجموعات الاستذكار
+_Avoid_: Collection (Anki's whole database), folder, notebook
+
+**Flashcard**:
+One reviewable unit inside a Deck: a basic front and back, or a cloze prompt. It is the
+only content a member authors, and it is always personal — never a shared card someone
+else can change.
+_Sold as_: بطاقات الاستذكار
+_Avoid_: Card (a news card, a plan card), note (Anki's row of fields), item
+
+**Review**:
+One graded encounter with a Flashcard — Again, Hard, Good or Easy — appended to the
+review log and read by FSRS. The grade is evidence, not an editable row.
+_Avoid_: Attempt, session, repetition
+
 ### Shared
 
 **Admin**:
