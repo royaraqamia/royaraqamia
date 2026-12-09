@@ -5,6 +5,10 @@ import { pullBlogpressData } from '@/frontend/api/blogpress/pull';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
 import { ChatsSyncEngine } from '@/frontend/api/chats/sync-engine';
 import { createChatHttpSyncTransport } from '@/frontend/api/chats/sync-transport';
+import { FlashcardsLocalStore } from '@/frontend/api/flashcards/local-store';
+import { pullFlashcardsData } from '@/frontend/api/flashcards/pull';
+import { FlashcardsSyncEngine } from '@/frontend/api/flashcards/sync-engine';
+import { createFlashcardsHttpSyncTransport } from '@/frontend/api/flashcards/sync-transport';
 import { HabitLocalStore } from '@/frontend/api/habitflow/local-store';
 import { pullHabitData } from '@/frontend/api/habitflow/pull';
 import { HabitSyncEngine } from '@/frontend/api/habitflow/sync-engine';
@@ -167,6 +171,12 @@ export const DRAINABLE_PRODUCTS: readonly DrainableProduct[] = [
     createEngine: (deps) => new NotesSyncEngine(deps),
   },
   {
+    product: 'flashcards',
+    identity: signedInIdentity,
+    open: openOutboxOnly('flashcards', createFlashcardsHttpSyncTransport),
+    createEngine: (deps) => new FlashcardsSyncEngine(deps),
+  },
+  {
     product: 'leads',
     /**
      * Lead submissions are the exception to the identity rule: the store *is*
@@ -288,6 +298,19 @@ export const PULLABLE_PRODUCTS: readonly PullableProduct[] = [
       const store = await NotesLocalStore.open(identity, factory);
       try {
         return await pullNotesData(store);
+      } finally {
+        store.close();
+      }
+    },
+  },
+  {
+    product: 'flashcards',
+    identity: signedInIdentity,
+    async refresh({ identity, existingDatabases, factory }) {
+      if (!existingDatabases?.includes(localStoreName('flashcards', identity))) return 0;
+      const store = await FlashcardsLocalStore.open(identity, factory);
+      try {
+        return await pullFlashcardsData(store);
       } finally {
         store.close();
       }

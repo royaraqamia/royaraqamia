@@ -29,6 +29,7 @@ export const LOCAL_STORE_PRODUCTS: readonly LocalStoreProduct[] = [
   { product: 'leads', label: 'طَلبات التَّواصل' },
   { product: 'chats', label: 'المحادثات' },
   { product: 'notes', label: 'الملاحظات' },
+  { product: 'flashcards', label: 'بطاقات الاستذكار' },
 ];
 
 /** The surface a product resolves its boot identity in (#493), and its snapshot (#495). */
@@ -106,5 +107,15 @@ export const LOCAL_STORE_ROOTS: readonly LocalStoreRoot[] = [
     product: 'notes',
     root: 'frontend/state/notes/use-notes.ts',
     snapshot: 'frontend/state/notes/use-notes.ts',
+  },
+  {
+    // The store lands before the surface: `/cards` and its hook follow, and
+    // that change replaces this exemption with `use-flashcards.ts` as both the
+    // root and the snapshot.
+    product: 'flashcards',
+    root: null,
+    snapshot: null,
+    exemption:
+      'store-first: the Local Store and its sync transport land before the /cards surface, whose hook will resolve the partition and record the first frame',
   },
 ];

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BlogpressLocalStore } from '@/frontend/api/blogpress/local-store';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
+import { FlashcardsLocalStore } from '@/frontend/api/flashcards/local-store';
 import { HabitLocalStore } from '@/frontend/api/habitflow/local-store';
 import { LeadsLocalStore } from '@/frontend/api/leads/local-store';
 import { LinksnapLocalStore } from '@/frontend/api/linksnap/local-store';
@@ -35,6 +36,7 @@ const PAGE_STORES: Record<
   quran: (factory) => QuranLocalStore.open(userIdentity(SESSION.userId), factory),
   linksnap: (factory) => LinksnapLocalStore.open(userIdentity(SESSION.userId), factory),
   notes: (factory) => NotesLocalStore.open(userIdentity(SESSION.userId), factory),
+  flashcards: (factory) => FlashcardsLocalStore.open(userIdentity(SESSION.userId), factory),
   // The only product with a row per partition: this opens whichever identity
   // the registry resolved, so the guest queue and an account's queue are both
   // found under the same database name.
@@ -106,7 +108,7 @@ describe('DRAINABLE_PRODUCTS', () => {
 describe('PULLABLE_PRODUCTS', () => {
   it('covers the products whose pull can run without the page', () => {
     expect(PULLABLE_PRODUCTS.map((product) => product.product).sort()).toEqual(
-      ['blogpress', 'habitflow', 'linksnap', 'notes', 'quran', 'spendtrack'].sort()
+      ['blogpress', 'flashcards', 'habitflow', 'linksnap', 'notes', 'quran', 'spendtrack'].sort()
     );
   });
 
