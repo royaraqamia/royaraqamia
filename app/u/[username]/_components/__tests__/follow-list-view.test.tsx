@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { FollowListEntry } from '@/shared/contracts/follows';
 import { FollowListView } from '../follow-list-view';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 function entry(username: string, name: string | null, following: boolean): FollowListEntry {
   return {

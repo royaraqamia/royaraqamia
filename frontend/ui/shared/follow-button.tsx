@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { followMember, unblockMember, unfollowMember } from '@/frontend/api/follows';
 import { publishFollowCounts } from '@/frontend/shared/follow-live';
 import { cn } from '@/frontend/shared/cn';
@@ -94,10 +95,27 @@ export function FollowButton({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const { requireSignIn, dialog: signInPrompt } = useSignInPrompt();
+  const router = useRouter();
 
   // The hero variant carries the colour and the shadow; the size stays this
   // control's own, so a list row does not grow a landing-page call to action.
   const buttonClass = cn('rounded-full font-bold', size === 'md' && 'h-11 px-6');
+
+  /**
+   * Replaces the render this route already cached with the one the write made
+   * true.
+   *
+   * The button's own state is correct at once, but the page behind it is not:
+   * Next keeps a dynamic route in the client cache (`staleTimes.dynamic`), and
+   * a write through a route handler invalidates no cache. `router.refresh()`
+   * clears this route's entry and re-reads the server answer, which also
+   * repairs the copy Next keeps for back/forward navigation - that copy is
+   * restored without checking its stale time, so a press without this refresh
+   * would come back as the pre-write header (ADR-0255).
+   */
+  function refreshView() {
+    router.refresh();
+  }
 
   async function run(action: PendingAction) {
     setPending(action);
@@ -109,6 +127,7 @@ export function FollowButton({
         // feed), so lifting it goes through the route that already owns that write.
         if (memberId) await unblockMember(memberId);
         setState('not_following');
+        refreshView();
         return;
       }
 
@@ -127,6 +146,7 @@ export function FollowButton({
 
       setState(body.state);
       if (body.counts) publishFollowCounts(username, body.counts);
+      refreshView();
     } catch {
       setError(
         action === 'follow'

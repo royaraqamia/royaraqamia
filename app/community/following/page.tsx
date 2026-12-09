@@ -28,6 +28,9 @@ import { CommunityIndexQuerySchema } from '@/shared/contracts/community';
  */
 export const dynamic = 'force-dynamic';
 
+/** The caller's own feed: never reused from the client cache (ADR-0255). */
+export const unstable_dynamicStaleTime = 0;
+
 export const metadata: Metadata = {
   title: 'المجتمع',
   description: 'منشورات الأعضاء الذين تتابعهم في مجتمع رؤيَة رقَميَّة',

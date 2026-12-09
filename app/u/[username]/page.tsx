@@ -34,6 +34,18 @@ import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
  */
 export const dynamic = 'force-dynamic';
 
+/**
+ * The browser's route cache does not answer for this page either.
+ *
+ * `force-dynamic` opts out of the server caches only; Next still keeps a dynamic
+ * render in the client cache for `staleTimes.dynamic` (120 s, `next.config.js`),
+ * and a follow written from this or another screen cannot invalidate it. That
+ * copy is the pre-write header this page must never show again, so every
+ * navigation asks the server - the same class the service worker refuses to
+ * store (`public/sw-routing.js`, `isViewerDocument`; ADR-0255).
+ */
+export const unstable_dynamicStaleTime = 0;
+
 function displayName(member: { name: string | null; username: string }): string {
   return member.name?.trim() || `@${member.username}`;
 }
