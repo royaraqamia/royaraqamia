@@ -33,7 +33,7 @@ vi.mock('@/frontend/api/community-members', () => ({
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
 }));
 
 function member(id: string, username: string, name: string | null = username): PublicUser {
