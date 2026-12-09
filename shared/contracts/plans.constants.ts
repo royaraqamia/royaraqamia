@@ -36,6 +36,8 @@ export const OWNED_ITEMS = {
   mcpInboundApps: 'mcp_inbound_apps',
   mcpOutboundApps: 'mcp_outbound_apps',
   memories: 'memories',
+  flashcardDecks: 'flashcard_decks',
+  flashcards: 'flashcards',
 } as const;
 
 export type OwnedItemKey = (typeof OWNED_ITEMS)[keyof typeof OWNED_ITEMS];
@@ -201,6 +203,10 @@ export const VISITOR_ITEM_CAPS: Record<OwnedItemKey, number> = {
   // Memory is written by the assistant behind a settled turn: a visitor has no
   // account, no turn and no store at all.
   memories: 0,
+  // Flashcards are the one local product where one item is not a taste: five
+  // cards are the smallest deck that shows FSRS scheduling (ADR-0259).
+  flashcard_decks: 1,
+  flashcards: 5,
 };
 
 /** The quota keys the code names; the numbers live in `plan_quotas`. */
