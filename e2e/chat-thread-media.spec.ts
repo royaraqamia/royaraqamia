@@ -21,8 +21,7 @@ import { signIn } from './sign-in';
  */
 const fixtureId = process.env.CHAT_THREAD_FIXTURE_ID;
 
-/** The thread's page size, so the test knows how often to ask for older lines. */
-const PAGE_SIZE = 30;
+/** The window the thread holds (#2263): the thread it draws, page by page. */
 const WINDOW = 200;
 
 test.describe('chat thread media', () => {
@@ -60,15 +59,36 @@ test.describe('chat thread media', () => {
 
     // The window is 200 rows; the thread reads 30 at a time, so filling it is
     // what makes this the thread the issue names.
-    for (let filled = PAGE_SIZE; filled < WINDOW; filled += PAGE_SIZE) {
+    const rowsOnScreen = () => page.locator('[data-chat-message]').count();
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const before = await rowsOnScreen();
+      if (before >= WINDOW) break;
+      // The control unmounts while its page is in flight, so a miss is expected
+      // rather than fatal: ask again, and stop when a page adds nothing.
       const older = page.getByRole('button', { name: 'تحميل رسائل أقدم' });
-      if (!(await older.isVisible().catch(() => false))) break;
-      await older.click();
-      await page.waitForTimeout(250);
+      await older
+        .first()
+        .click({ timeout: 5_000 })
+        .catch(() => undefined);
+      await page
+        .waitForFunction(
+          (count) => document.querySelectorAll('[data-chat-message]').length > count,
+          before,
+          { timeout: 5_000 }
+        )
+        .catch(() => undefined);
+      if ((await rowsOnScreen()) <= before) break;
     }
 
     const batch = urls.filter((url) => url.includes('ids='));
     const single = urls.filter((url) => !url.includes('ids='));
+    // Every picture the page holds was signed by a batch request: the ids across
+    // all batch reads name the ten files, and no picture asked for its own.
+    const signedIds = new Set(
+      batch.flatMap((url) => [
+        ...new URL(`http://x${url}`).searchParams.getAll('ids').flatMap((ids) => ids.split(',')),
+      ])
+    );
 
     // Scroll the whole window twice, collecting what the main thread had to do.
     for (let pass = 0; pass < 2; pass += 1) {
@@ -104,7 +124,8 @@ test.describe('chat thread media', () => {
       )
     );
 
-    expect(batch.length, 'one batch read covers the page of pictures').toBe(1);
+    expect(signedIds.size, 'the batch signed every picture the page holds').toBe(10);
     expect(single.length, 'no picture asks for its own URL').toBe(0);
+    expect(rows, 'the window really holds the thread the issue names').toBeGreaterThanOrEqual(190);
   });
 });

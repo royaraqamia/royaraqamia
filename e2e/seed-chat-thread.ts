@@ -1,24 +1,30 @@
 import dotenv from 'dotenv';
+import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 dotenv.config({ path: ['.env.local', '.env'] });
 
 /**
- * The thread `e2e/chat-thread-media.spec.ts` measures: one agent conversation
- * the shared E2E account owns, 200 lines of which 10 carry a picture.
+ * The thread `e2e/chat-thread-media.spec.ts` measures: one direct conversation
+ * between the shared E2E account and a peer that exists only for this fixture,
+ * holding 200 lines, ten of which carry a picture.
  *
  *   node e2e/seed-chat-thread.ts            # create or complete the fixture
  *   node e2e/seed-chat-thread.ts --reset    # drop its lines and pictures first
  *
  * Why a fixture at all: the media work (#2302) and the render work (#2263) are
  * claims about what a *real* long thread costs, and a thread with ten pictures
- * and two hundred rows cannot be reached through the UI in a test. This seeds
- * it with the service role, the same way `setup-test-user.ts` seeds the chats
- * fixture, and prints the id the spec reads from the environment.
+ * and two hundred rows cannot be reached through the UI in a test. This seeds it
+ * with the service role, the way `setup-test-user.ts` seeds the chats fixture,
+ * and prints the id the spec reads from the environment.
+ *
+ * Its own peer, not the shared ones: the account's assistant thread belongs to
+ * the assistant specs, and `e2e-peer@…` owns the one line `chats-offline.spec.ts`
+ * reads. Two hundred lines in either would rewrite another test's fixture, so
+ * this pair is created once and reused, and `--reset` clears only its lines.
  *
  * Kept standalone like its neighbour: no path aliases, so `node` runs it
- * directly. It writes to whatever project `NEXT_PUBLIC_SUPABASE_URL` names —
- * point that at the dev project, never production.
+ * directly. It writes to whatever project `NEXT_PUBLIC_SUPABASE_URL` names.
  */
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
@@ -26,12 +32,18 @@ const supabase = createClient(
 );
 
 const EMAIL = process.env.E2E_TEST_EMAIL;
+const PEER_EMAIL = 'e2e-thread@royaraqamia.test';
+const PEER_NAME = 'E2E Thread';
 
-/** The page size the thread reads, so 200 lines is seven pages (#2263). */
+/** The page size the thread reads, so 200 lines is seven pages. */
 const LINES = 200;
-/** Every twentieth line carries a picture, which is ten of them. */
-const PICTURE_EVERY = 20;
-const PICTURES = Math.floor(LINES / PICTURE_EVERY);
+/**
+ * Ten pictures, all in the newest page — the thread reads thirty lines at a
+ * time, so the reader opens on a page holding all ten. That is the case #2302
+ * is about: ten pictures in one answer instead of ten requests. Spread through
+ * the window instead, and no page would ever hold ten.
+ */
+const PICTURES = 10;
 
 const BUCKET = 'chat-attachments';
 
@@ -46,59 +58,123 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-async function findUserId(email: string): Promise<string> {
+async function findUserId(email: string): Promise<string | null> {
   for (let page = 1; page <= 20; page += 1) {
     const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
     if (error) fail(`Could not list the auth users: ${error.message}`);
     const found = data.users.find((user) => user.email === email);
     if (found) return found.id;
-    if (data.users.length < 200) break;
+    if (data.users.length < 200) return null;
   }
-  return fail(`${email} has no account. Run \`node e2e/setup-test-user.ts\` first.`);
+  return null;
 }
 
-async function main() {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    fail('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set (a dev project).');
+/** The profile row a chat participant's foreign key needs; hidden like the suite's others. */
+async function ensureProfile(id: string, email: string, name: string) {
+  const inserted = await supabase.from('users').insert({
+    id,
+    email,
+    name,
+    avatar_url: null,
+    created_at: new Date().toISOString(),
+  });
+  // 23505 is the row already existing: it is the member's own profile, so there
+  // is nothing to overwrite.
+  if (inserted.error && inserted.error.code !== '23505') {
+    fail(`Failed to create the public.users row for ${email}: ${inserted.error.message}`);
   }
-  if (!EMAIL) fail('E2E_TEST_EMAIL must be set: the fixture belongs to that account.');
+  const hidden = await supabase.from('users').update({ is_hidden: true }).eq('id', id);
+  if (hidden.error && hidden.error.code !== '42703') {
+    fail(`Failed to hide ${email}: ${hidden.error.message}`);
+  }
+}
 
-  const userId = await findUserId(EMAIL);
-  const reset = process.argv.includes('--reset');
+/** The fixture's other member: confirmed, hidden, and never signed in as. */
+async function ensurePeer(): Promise<string> {
+  const existing = await findUserId(PEER_EMAIL);
+  if (existing) {
+    await ensureProfile(existing, PEER_EMAIL, PEER_NAME);
+    return existing;
+  }
 
-  // The account's assistant thread is the fixture's home: it needs no peer, and
-  // the app already draws it at `/chats/<id>` for its owner.
+  // Satisfies the project's character-class rule; the suite never signs in as it.
+  const { data, error } = await supabase.auth.admin.createUser({
+    email: PEER_EMAIL,
+    password: `${randomUUID()}Aa1!`,
+    email_confirm: true,
+    user_metadata: { name: PEER_NAME },
+  });
+  if (error || !data.user) {
+    fail(`Failed to create the fixture's peer: ${error?.message ?? 'no user returned'}`);
+  }
+
+  await ensureProfile(data.user.id, PEER_EMAIL, PEER_NAME);
+  return data.user.id;
+}
+
+/** The fixture's thread: the pair's own direct conversation, created once. */
+async function ensureThread(userId: string, peerId: string): Promise<string> {
+  const key = [userId, peerId].sort().join('|');
   const found = await supabase
     .from('chat_conversations')
     .select('id')
-    .eq('kind', 'agent')
-    .eq('created_by', userId)
+    .eq('direct_key', key)
     .maybeSingle();
   if (found.error) fail(`Could not read the fixture's thread: ${found.error.message}`);
+  if (found.data?.id) return found.data.id as string;
 
-  let conversationId = (found.data?.id as string | undefined) ?? null;
-  if (!conversationId) {
-    const created = await supabase
-      .from('chat_conversations')
-      // No status: the participants trigger derives it from the roster, and a
-      // creator who joins as active opens the thread (#2304's neighbours).
-      .insert({ kind: 'agent', created_by: userId })
-      .select('id')
-      .single();
-    if (created.error || !created.data) {
-      fail(`Failed to create the fixture's thread: ${created.error?.message ?? 'no row'}`);
-    }
-    conversationId = created.data.id as string;
+  const created = await supabase
+    .from('chat_conversations')
+    .insert({ kind: 'direct', created_by: userId })
+    .select('id')
+    .single();
+  if (created.error || !created.data) {
+    fail(`Failed to create the fixture's thread: ${created.error?.message ?? 'no row'}`);
+  }
+  const conversationId = created.data.id as string;
 
-    const joined = await supabase.from('chat_participants').insert({
+  const joinedAt = new Date().toISOString();
+  const joined = await supabase.from('chat_participants').insert([
+    {
       conversation_id: conversationId,
       user_id: userId,
       role: 'owner',
       status: 'active',
-      joined_at: new Date().toISOString(),
-    });
-    if (joined.error) fail(`Failed to join the fixture's thread: ${joined.error.message}`);
+      joined_at: joinedAt,
+    },
+    {
+      conversation_id: conversationId,
+      user_id: peerId,
+      role: 'member',
+      status: 'active',
+      joined_at: joinedAt,
+    },
+  ]);
+  if (joined.error) fail(`Failed to join the fixture's thread: ${joined.error.message}`);
+
+  // The roster trigger derives `active`; read it back so a stuck request is not
+  // measured as an empty screen.
+  const status = await supabase
+    .from('chat_conversations')
+    .select('status')
+    .eq('id', conversationId)
+    .maybeSingle();
+  if (status.data?.status !== 'active') {
+    fail(`The fixture's thread is ${status.data?.status ?? 'missing'}, not active.`);
   }
+  return conversationId;
+}
+
+async function main() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    fail('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.');
+  }
+  if (!EMAIL) fail('E2E_TEST_EMAIL must be set: the fixture belongs to that account.');
+
+  const userId = (await findUserId(EMAIL)) ?? fail(`${EMAIL} has no account.`);
+  const peerId = await ensurePeer();
+  const conversationId = await ensureThread(userId, peerId);
+  const reset = process.argv.includes('--reset');
 
   const lines = await supabase
     .from('chat_messages')
@@ -107,11 +183,11 @@ async function main() {
   if (lines.error) fail(`Could not read the fixture's lines: ${lines.error.message}`);
 
   if (reset && (lines.count ?? 0) > 0) {
-    const stored = await supabase.storage.from(BUCKET).list(`${conversationId}/${userId}`);
+    const stored = await supabase.storage.from(BUCKET).list(`${conversationId}/${peerId}`);
     if (stored.data && stored.data.length > 0) {
       await supabase.storage
         .from(BUCKET)
-        .remove(stored.data.map((file) => `${conversationId}/${userId}/${file.name}`));
+        .remove(stored.data.map((file) => `${conversationId}/${peerId}/${file.name}`));
     }
     const cleared = await supabase
       .from('chat_messages')
@@ -124,15 +200,13 @@ async function main() {
     console.log(`CHAT_THREAD_FIXTURE_ID=${conversationId}`);
     return;
   } else if ((lines.count ?? 0) > 0) {
-    fail(
-      `The fixture holds ${lines.count} line(s), fewer than ${LINES}. Run with --reset to rebuild it.`
-    );
+    fail(`The fixture holds ${lines.count} line(s). Run with --reset to rebuild it.`);
   }
 
   // One picture per picture-bearing line, uploaded before the row that names it.
   const paths: string[] = [];
   for (let index = 0; index < PICTURES; index += 1) {
-    const path = `${conversationId}/${userId}/perf-${index + 1}.png`;
+    const path = `${conversationId}/${peerId}/perf-${index + 1}.png`;
     const uploaded = await supabase.storage
       .from(BUCKET)
       .upload(path, PNG, { contentType: 'image/png', upsert: true });
@@ -140,27 +214,30 @@ async function main() {
     paths.push(path);
   }
 
-  // Ascending, a minute apart, ending now: the thread reads newest-first and the
-  // list orders by `last_message_at`, which the insert trigger stamps.
+  // Ascending, a minute apart, ending now: the thread reads newest-first, and the
+  // insert trigger stamps `last_message_at`.
   const now = Date.now();
   const at = (offset: number) => new Date(now - (LINES - offset) * 60_000).toISOString();
-  const messageRows = Array.from({ length: LINES }, (_, index) => ({
-    conversation_id: conversationId,
-    sender_id: userId,
-    sender_kind: 'user',
-    body: `سطر تجريبي ${index + 1} من ${LINES}`,
-    created_at: at(index),
-  }));
-
-  const written = await supabase.from('chat_messages').insert(messageRows).select('id');
+  const written = await supabase
+    .from('chat_messages')
+    .insert(
+      Array.from({ length: LINES }, (_, index) => ({
+        conversation_id: conversationId,
+        sender_id: peerId,
+        sender_kind: 'user',
+        body: `سطر تجريبي ${index + 1} من ${LINES}`,
+        created_at: at(index),
+      }))
+    )
+    .select('id');
   if (written.error || !written.data) {
     fail(`Failed to write the fixture's lines: ${written.error?.message ?? 'no rows'}`);
   }
 
-  const pictureLines = written.data.filter((_, index) => index % PICTURE_EVERY === 0);
+  const pictureLines = written.data.slice(LINES - PICTURES);
   const attachmentRows = pictureLines.slice(0, paths.length).map((row, index) => ({
     message_id: row.id as string,
-    uploader_id: userId,
+    uploader_id: peerId,
     storage_path: paths[index]!,
     file_name: `perf-${index + 1}.png`,
     mime_type: 'image/png',
