@@ -414,19 +414,19 @@
       "warmHint": false
     },
     "/chats/new": {
-      "comment": "2026-11-28: cold 16.8 KB; the assistant door is not drawn on /chats (ADR-0143). On 2026-12-03 the build artifact served locally measures cold 34.2 KB: #2155 moved the guest sign-in prompt behind `next/dynamic`, and that prompt's own chunk is fetched after load on a clean visit. The ceiling moves 18 -> 37 from that build measurement, not from an origin snapshot. Ratchet down if the guest prompt stops loading on an idle visit.",
+      "comment": "2026-11-28: cold 16.8 KB; the assistant door is not drawn on /chats (ADR-0143). On 2026-12-03 the build artifact served locally measures cold 34.2 KB: #2155 moved the guest sign-in prompt behind `next/dynamic`, and that prompt's own chunk is fetched after load on a clean visit. On 2026-12-09 the bare path is the assistant door and its draft is lazy (#2279): the build artifact served locally measures document 261.5 KB and cold after load 159.0 KB, of which 122.1 KB is the Tiptap composer the document used to list. The member request door (`?to=<handle>`, every profile's «راسلني») draws no editor at all; this tool prices anonymous visits only, so the row belongs to the assistant door and the ceiling moves 37 -> 162 from that build measurement, not from an origin snapshot. The document column is what the split bought, and `perf:check` now prices it too.",
       "warmHint": false,
-      "documentJsGzipKb": 263.8,
-      "afterLoadGzipKb": 16.8,
-      "totalJsGzipKb": 280.6,
+      "documentJsGzipKb": 261.5,
+      "afterLoadGzipKb": 159,
+      "totalJsGzipKb": 420.5,
       "reporterGzipKb": 0,
       "reporterUrls": [],
       "reporterOnErrorGzipKb": 0,
-      "measuredAt": "2026-11-28T11:14:30.933Z",
-      "coldAfterLoadGzipKb": 16.8,
+      "measuredAt": "2026-12-09T13:59:57.636Z",
+      "coldAfterLoadGzipKb": 159,
       "returningAfterLoadGzipKb": null,
       "warmDeltaGzipKb": null,
-      "ceiling": 37
+      "ceiling": 162
     },
     "/consultation/book": {
       "documentJsGzipKb": 290.2,

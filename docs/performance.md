@@ -636,6 +636,14 @@ prerendered shell, joined `measure`, and its ceiling was ratcheted from a build
 artifact. The two measurements keep their separate jobs: the blocking gate
 prices this branch's artifact, the audit watches the deployed origin.
 
+`/chats/new` took the same road on 2026-12-09 (#2279). It is one entry with two
+doors, and the assistant draft — the chats surface's Tiptap composer — was a
+static import, so the document every profile's «راسلني» prefetches listed a
+122.1 KB gzip editor chunk. With the draft behind `next/dynamic` the artifact
+measures 261.5 KB gzip JS (from 399.9), the route joined `measure`, and its
+ceiling moved down to 264; the editor is priced where it now loads, in
+`perf/runtime-weight.json`.
+
 ## Post-paint script weight
 
 Both gates above price the document's own script list. A chunk pulled in by a

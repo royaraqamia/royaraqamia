@@ -14,7 +14,6 @@ import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { ACCOUNT_ROWS_COPY } from '@/frontend/ui/account/account-rows-copy';
-import { AssistantDraftView } from '@/frontend/ui/assistant/assistant-draft-view';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { LastSeenLine } from './last-seen';
 import { LAST_SEEN_LABELS } from './last-seen-labels';
@@ -32,6 +31,19 @@ import type { ChatPreview } from '@/shared/contracts/chat';
 const SignInPromptDialog = dynamic(
   () => import('@/frontend/ui/shared/sign-in-prompt-dialog').then((mod) => mod.SignInPromptDialog),
   { ssr: false }
+);
+
+/**
+ * The assistant door's draft draws the chats surface's full composer, and the
+ * composer is the Tiptap editor — 122 KB gzip of it. The request door (every
+ * profile's «راسلني») has no editor at all, so the draft loads as its own chunk
+ * when the assistant door mounts instead of riding in the document that every
+ * «راسلني» link prefetches (#2279, the seam #2135 gave the notes editor).
+ */
+const AssistantDraftView = dynamic(
+  () =>
+    import('@/frontend/ui/assistant/assistant-draft-view').then((mod) => mod.AssistantDraftView),
+  { ssr: false, loading: () => <LoadingThread label="جاري التَّحميل..." /> }
 );
 
 /**
