@@ -55,6 +55,11 @@
       "enabled": true
     },
     {
+      "surface": "flashcards",
+      "native": null,
+      "reason": "New local-store product: the page is the deliverable until a port passes check:visual, and the app opens it in the document."
+    },
+    {
       "surface": "quran-surah",
       "native": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahScreen.kt",
       "enabled": true

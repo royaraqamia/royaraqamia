@@ -18,11 +18,11 @@ rules, the gates and the phases.
 
 ## Status
 
-Accepted (2026-12-09). Phase 1 — the schema and the plan rows — landed in #2301,
-and phase 2's engine in #2308. This change lands the store half of phase 3: the
-Local Store, its pull/flush transport, the guest claim and the background drain.
-The `/cards` surface and its registration follow; the Android surface stays the
-document until a port passes `check:visual` (ADR-0117, ADR-0118).
+Accepted (2026-12-09). Phases 1-3 landed in #2301, #2308 and #2310. This change
+lands phase 4: the `/cards` surface — deck list, deck view, card editors and the
+review session — registered in the surface matrix and the port plan. `.apkg`,
+sharing and the Android port follow; the Android surface stays the document until
+a port passes `check:visual` (ADR-0117, ADR-0118).
 
 ## Vocabulary
 
@@ -176,13 +176,13 @@ Basic and cloze are the two kinds:
 
 Web first, all under `/cards`:
 
-| Route                    | What it is                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------------- |
-| `/cards`                 | The deck list: title, due/new counts, last reviewed, create and import; empty state |
-| `/cards/[deckId]`        | One deck: its cards, add/edit/delete, rename/delete the deck, start review          |
-| `/cards/[deckId]/review` | The session: prompt, reveal, four grades, remaining count, the session summary      |
-| `/cards/import`          | The `.apkg` picker, the mapping report and the ceiling refusal                      |
-| `/cards/shared/[token]`  | A shared deck's preview and "add to my decks" (phase 4)                             |
+| Route                       | What it is                                                                |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `/cards`                    | The deck list: title, due/new counts, create; `?deck=<id>` opens one deck |
+| `/cards?deck=<id>`          | One deck: its cards, add/edit/delete, rename/delete, start review         |
+| `/cards?deck=<id>&review=1` | The session: prompt, reveal, four grades, progress, the summary           |
+| `/cards/import`             | The `.apkg` picker, the mapping report and the ceiling refusal (phase 5)  |
+| `/cards/shared/[token]`     | A shared deck's preview and "add to my decks" (phase 6)                   |
 
 Every surface has four states: empty (nothing authored), populated, at the
 ceiling (the refusal names the number and the upgrade), and offline (reads and
@@ -267,10 +267,11 @@ native port to measure. The full suite is CI's.
    is untouched.
 2. **The engine (#2308).** The contracts, the FSRS module, the deck/card and
    review endpoints, the review transaction and the server-side re-schedule.
-3. **The store (this change).** The Local Store, the pull/flush transport, the
-   guest claim and the background drain. No surface yet.
-4. **The surface.** `/cards`, the deck and card editors, the review session, the
-   route registration in the surface matrix and the port plan as `document`.
+3. **The store (#2310).** The Local Store, the pull/flush transport, the guest
+   claim and the background drain. No surface yet.
+4. **The surface (this change).** `/cards`, the deck and card editors, the review
+   session, the route registration in the surface matrix and the port plan as
+   `todo`.
 5. **Migration.** `.apkg` import and export, the mapping report, the ceiling
    refusal, round-trip tests against Anki and AnkiDroid.
 6. **Sharing.** `deck_shares`, the preview, the copy and the revoke.

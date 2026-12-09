@@ -103,6 +103,14 @@
       "paint": "notes"
     },
     {
+      "id": "flashcards",
+      "routes": ["/cards"],
+      "owner": "local-store",
+      "read": "store",
+      "write": "outbox",
+      "shell": "none"
+    },
+    {
       "id": "quran-surah",
       "routes": ["/quran/[surah]"],
       "owner": "local-store",

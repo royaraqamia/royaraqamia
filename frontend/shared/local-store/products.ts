@@ -109,13 +109,10 @@ export const LOCAL_STORE_ROOTS: readonly LocalStoreRoot[] = [
     snapshot: 'frontend/state/notes/use-notes.ts',
   },
   {
-    // The store lands before the surface: `/cards` and its hook follow, and
-    // that change replaces this exemption with `use-flashcards.ts` as both the
-    // root and the snapshot.
+    // The hook plays both roles: it resolves the partition and records the
+    // first frame for the surface that paints the store.
     product: 'flashcards',
-    root: null,
-    snapshot: null,
-    exemption:
-      'store-first: the Local Store and its sync transport land before the /cards surface, whose hook will resolve the partition and record the first frame',
+    root: 'frontend/state/flashcards/use-flashcards.ts',
+    snapshot: 'frontend/state/flashcards/use-flashcards.ts',
   },
 ];
