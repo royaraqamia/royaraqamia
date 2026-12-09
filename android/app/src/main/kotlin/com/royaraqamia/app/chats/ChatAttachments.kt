@@ -1,5 +1,6 @@
 package com.royaraqamia.app.chats
 
+import android.net.Uri
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadAttachmentQuota
 import com.royaraqamia.app.shared.ByteSizeParts
 import com.royaraqamia.app.shared.byteSizeParts
@@ -10,13 +11,15 @@ import java.io.InputStream
  *
  * [open] hands the bytes to the storage upload when the member sends; nothing is
  * read at pick time, so a refused file costs nothing. The metadata is what the
- * message row carries beside the object.
+ * message row carries beside the object. [previewUri] is the picker's own grant,
+ * kept only so the staged tile can draw a picture's frame; a recording has none.
  */
 data class ChatComposeFile(
     val fileName: String,
     val mimeType: String,
     val byteSize: Long,
     val open: () -> InputStream,
+    val previewUri: Uri? = null,
 )
 
 /** What a pick did to the staged list: the files to keep, or the sentence why not. */

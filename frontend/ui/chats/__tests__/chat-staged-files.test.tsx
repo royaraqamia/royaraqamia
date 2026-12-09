@@ -143,6 +143,8 @@ afterEach(() => {
 });
 
 const image = (name: string) => new File([new Uint8Array(64)], name, { type: 'image/png' });
+const documentFile = (name: string) =>
+  new File([new Uint8Array(64)], name, { type: 'application/pdf' });
 
 describe('ChatStagedFiles previews', () => {
   it('paints a raster picture and opens that file in the reader', async () => {
@@ -157,11 +159,12 @@ describe('ChatStagedFiles previews', () => {
     expect(within(viewer).getByRole('button', { name: 'إزالة picture.png' })).toBeInTheDocument();
   });
 
-  it('keeps a script-bearing SVG on the chip path, never in an img', async () => {
+  it('keeps a script-bearing SVG on the document tile path, never in an img', async () => {
     const svg = new File(['<svg />'], 'icon.svg', { type: 'image/svg+xml' });
     const { container } = render(<ChatStagedFiles files={[svg]} onRemoveFile={vi.fn()} />);
 
-    expect(screen.getByText('icon.svg')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'فتح icon.svg' })).toBeInTheDocument();
+    expect(screen.getByText('SVG')).toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
     expect(create).not.toHaveBeenCalled();
 
@@ -173,9 +176,53 @@ describe('ChatStagedFiles previews', () => {
     const clip = new File([new Uint8Array(48_000)], 'note.wav', { type: 'audio/wav' });
     const { container } = render(<ChatStagedFiles files={[clip]} onRemoveFile={vi.fn()} />);
 
-    expect(container.querySelector('[data-chat-waveform]')?.children).toHaveLength(28);
-    expect(screen.getByText('رسالة صوتية')).toBeInTheDocument();
+    expect(container.querySelector('[data-chat-waveform]')?.children).toHaveLength(18);
     expect(screen.getByText('0:02')).toBeInTheDocument();
+    expect(screen.queryByText('رسالة صوتية')).toBeNull();
+  });
+
+  it('draws every type as one fixed square in a single scrolling row', async () => {
+    const files = [image('one.png'), documentFile('notes.pdf'), image('three.png')];
+    const { container } = render(<ChatStagedFiles files={files} onRemoveFile={vi.fn()} />);
+
+    const row = await screen.findByRole('list');
+    expect(row.className).toContain('flex-nowrap');
+    expect(row.className).toContain('overflow-x-auto');
+    expect(row).toHaveAttribute('data-hidden-start', 'false');
+    expect(row).toHaveAttribute('data-hidden-end', 'false');
+    expect(within(row).getAllByRole('listitem')).toHaveLength(3);
+    expect(container.querySelector('ul')).toBe(row);
+
+    for (const tile of screen.getAllByRole('button', { name: /^فتح / })) {
+      expect(tile.className).toContain('size-[72px]');
+    }
+    // The remove badge is a sibling of the tile, so a tap on it never opens
+    // the file, and it carries the copy's own label.
+    expect(screen.getByRole('button', { name: 'إزالة notes.pdf' })).toBeInTheDocument();
+  });
+
+  it('brings an appended tile into the row', async () => {
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    try {
+      const { rerender } = render(
+        <ChatStagedFiles files={[image('first.png')]} onRemoveFile={vi.fn()} />
+      );
+      await screen.findByRole('img', { name: 'first.png' });
+
+      rerender(
+        <ChatStagedFiles files={[image('first.png'), image('second.png')]} onRemoveFile={vi.fn()} />
+      );
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    } finally {
+      if (original) Element.prototype.scrollIntoView = original;
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
   });
 
   it('walks staged pictures in order with a swipe in the reader', async () => {

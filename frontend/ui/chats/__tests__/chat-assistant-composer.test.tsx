@@ -84,8 +84,10 @@ describe('AssistantComposer pictures', () => {
     await waitFor(() => expect(shrink.shrinkChatImage).toHaveBeenCalledTimes(2));
     expect(shrink.shrinkChatImage).toHaveBeenCalledWith(first);
     expect(shrink.shrinkChatImage).toHaveBeenCalledWith(second);
-    await waitFor(() => expect(screen.getByText('shot-1.png')).toBeInTheDocument());
-    expect(screen.getByText('shot-2.png')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'فتح shot-1.png' })).toBeInTheDocument()
+    );
+    expect(screen.getByRole('button', { name: 'فتح shot-2.png' })).toBeInTheDocument();
   });
 
   it('refuses a fourth picture without decoding or uploading it', async () => {
@@ -100,7 +102,9 @@ describe('AssistantComposer pictures', () => {
     );
 
     pick(container, [image(1), image(2), image(3)]);
-    await waitFor(() => expect(screen.getByText('shot-3.png')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'فتح shot-3.png' })).toBeInTheDocument()
+    );
 
     pick(container, [image(4)]);
 
@@ -111,7 +115,7 @@ describe('AssistantComposer pictures', () => {
     );
     // Three decodes, not four: the refusal happens before the work.
     expect(shrink.shrinkChatImage).toHaveBeenCalledTimes(3);
-    expect(screen.queryByText('shot-4.png')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'فتح shot-4.png' })).toBeNull();
   });
 });
 

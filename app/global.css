@@ -949,6 +949,42 @@ select,
   display: none;
 }
 
+/* The chat composer's staged row: fixed-width tiles in one line (ADR-0127).
+   The fade is the scroller's own mask, so it needs no background colour and
+   works on the card the composer sits on. Each side is drawn only while it
+   hides a tile — the component sets the two data attributes from the scroll
+   position — and `start`/`end` follow the page's direction, so in Arabic the
+   fade sits on the right while the list still has tiles before it. */
+.chat-staged-strip {
+  --staged-strip-start: 0px;
+  --staged-strip-end: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    black var(--staged-strip-start),
+    black calc(100% - var(--staged-strip-end)),
+    transparent 100%
+  );
+}
+
+.chat-staged-strip[data-hidden-start='true'] {
+  --staged-strip-start: 24px;
+}
+
+.chat-staged-strip[data-hidden-end='true'] {
+  --staged-strip-end: 24px;
+}
+
+[dir='rtl'] .chat-staged-strip {
+  mask-image: linear-gradient(
+    to left,
+    transparent 0,
+    black var(--staged-strip-start),
+    black calc(100% - var(--staged-strip-end)),
+    transparent 100%
+  );
+}
+
 /* Horizontal scroll */
 .horizontal-scroll {
   display: flex;

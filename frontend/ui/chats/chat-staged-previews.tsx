@@ -1,15 +1,14 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@/frontend/shared/cn';
-import { formatAttachmentSize } from '@/frontend/shared/format-bytes';
 import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { fileViewerKind, type FileViewerItem } from '@/shared/contracts/file-viewer';
-import { CHAT_VOICE_NOTE_SAMPLE_RATE, chatAttachmentIsAudio } from '@/shared/contracts/chat';
-import { formatVoiceDuration, VOICE_COPY } from './voice-copy';
+import { CHAT_VOICE_NOTE_SAMPLE_RATE } from '@/shared/contracts/chat';
+import { formatVoiceDuration } from './voice-copy';
 
 /**
  * The viewer owns PDF.js, Highlight.js and the gesture code. A composer must
@@ -21,12 +20,29 @@ const FileViewer = dynamic(
   { ssr: false }
 );
 
-/** The bars a staged clip's shape is drawn with. */
-const PREVIEW_BARS = 28;
+/**
+ * Every staged file is one fixed square, whatever its type. The row never
+ * reflows as names and sizes differ: a picture fills the square, a clip carries
+ * its first frame, a recording its shape, and a document its extension. 72px is
+ * the tile's own box (the `size-[72px]` on the button below), not a minimum, so
+ * five fixtures line up with the composer's edges on a phone and on a desktop.
+ */
+const TILE = 'size-[72px]';
+
+/** The bars a staged clip's shape is drawn with; enough to fill a 72px tile. */
+const PREVIEW_BARS = 18;
+
+/** The extension a document tile names, and only when the name carries one. */
+const EXTENSION = /\.([A-Za-z0-9]{1,10})$/;
+
+function extensionOf(name: string): string {
+  const match = EXTENSION.exec(name.trim());
+  return (match?.[1] ?? '').toUpperCase();
+}
 
 /**
  * A staged file stays on the device until the message is sent. The object URL
- * belongs to the preview that made it: removing the chip or sending the draft
+ * belongs to the preview that made it: removing the tile or sending the draft
  * unmounts this component, and the cleanup below returns the blob.
  */
 function usePreviewUrl(file: File, enabled: boolean): string | null {
@@ -72,10 +88,118 @@ function useAudioPeaks(file: File, enabled: boolean): number[] {
   return peaks;
 }
 
+/** A WAV's length from its size alone: 24 kHz mono, 16 bits. */
+function wavDurationMs(bytes: number): number {
+  return (bytes / (CHAT_VOICE_NOTE_SAMPLE_RATE * 2)) * 1_000;
+}
+
 /**
- * What a member sees before sending: a picture, a video's first frame, a
- * clip's shape or a chip. The kind comes from the viewer's exact allowlist, so
- * an SVG named as a picture stays a chip and never takes the image path.
+ * A tile's drawing, chosen from the viewer's exact allowlist: an SVG named as a
+ * picture stays a document and never takes the image path, so the same rule
+ * that guards `<img>` guards this square. The glyph is the caller's — the
+ * parity-checked control beside this module owns it, so the site and the app
+ * cannot draw two different icons for one file.
+ */
+function TileArt({
+  file,
+  kind,
+  icon,
+}: {
+  file: File;
+  kind: ReturnType<typeof fileViewerKind>;
+  icon: ReactNode;
+}) {
+  const url = usePreviewUrl(file, kind === 'image' || kind === 'video');
+  const peaks = useAudioPeaks(file, kind === 'audio');
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
+  const bars = peaks.length > 0 ? peaks : new Array<number>(PREVIEW_BARS).fill(0.15);
+
+  if (kind === 'image' && url) {
+    return <img src={url} alt={file.name} className="size-full object-cover" />;
+  }
+
+  if (kind === 'video' && url) {
+    return (
+      <>
+        <video
+          src={`${url}#t=0.1`}
+          aria-label={file.name}
+          preload="metadata"
+          muted
+          playsInline
+          onLoadedMetadata={(event) => setVideoDuration(event.currentTarget.duration)}
+          className="size-full object-cover"
+        />
+        <span
+          aria-hidden
+          className="absolute inset-0 grid place-items-center bg-black/25 text-white"
+        >
+          <span className="grid size-6 place-items-center rounded-full bg-black/55">{icon}</span>
+        </span>
+        {videoDuration !== null && Number.isFinite(videoDuration) ? (
+          <span
+            aria-hidden
+            className="font-digits absolute bottom-1 end-1 rounded bg-black/60 px-1 text-[9px] leading-4 text-white"
+          >
+            {formatVoiceDuration(videoDuration * 1_000)}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+
+  if (kind === 'audio') {
+    return (
+      <>
+        <span aria-hidden className="absolute inset-x-0 top-1.5 grid place-items-center">
+          {icon}
+        </span>
+        <span
+          data-chat-waveform
+          aria-hidden
+          className="absolute inset-x-1.5 bottom-4 flex h-7 items-end gap-px"
+        >
+          {bars.map((peak, index) => (
+            <span
+              key={index}
+              className={cn(
+                'w-0.5 rounded-full bg-foreground/60',
+                peak > 0.75 ? 'h-7' : peak > 0.5 ? 'h-5' : peak > 0.25 ? 'h-3.5' : 'h-2'
+              )}
+            />
+          ))}
+        </span>
+        <span
+          aria-hidden
+          className="font-digits absolute inset-x-0 bottom-1 text-center text-[9px] leading-4 text-foreground/80"
+        >
+          {formatVoiceDuration(wavDurationMs(file.size))}
+        </span>
+      </>
+    );
+  }
+
+  const extension = extensionOf(file.name);
+  return (
+    <>
+      <span aria-hidden className="translate-y-[-5px]">
+        {icon}
+      </span>
+      {extension ? (
+        <span
+          aria-hidden
+          className="absolute inset-x-0 bottom-1.5 text-center text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          {extension}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * What a member sees before sending: a fixed square that opens the file in the
+ * same reader a sent attachment uses.
  */
 export function StagedFilePreview({
   file,
@@ -83,54 +207,23 @@ export function StagedFilePreview({
   onOpen,
 }: {
   file: File;
-  /** The chip's glyph, owned by the parity-checked control beside this module. */
   icon: ReactNode;
   onOpen: () => void;
 }) {
   const kind = fileViewerKind(file.type, file.name);
-  const url = usePreviewUrl(file, kind === 'image' || kind === 'video');
-  const peaks = useAudioPeaks(file, kind === 'audio');
-  const audio = kind === 'audio';
-  const bars = peaks.length > 0 ? peaks : new Array<number>(PREVIEW_BARS).fill(0.15);
 
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={`${FILE_VIEWER_INLINE_COPY.open} ${file.name}`}
-      className="flex min-w-0 items-center gap-1.5 rounded-lg bg-muted/60 px-1.5 py-1 text-[11px] text-foreground/80 hover:bg-muted"
+      title={file.name}
+      className={cn(
+        TILE,
+        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/60 bg-muted/40 text-muted-foreground transition-safe hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-primary/40'
+      )}
     >
-      {icon}
-      {kind === 'image' && url ? (
-        <img src={url} alt={file.name} className="size-8 shrink-0 rounded object-cover" />
-      ) : kind === 'video' && url ? (
-        <video
-          src={`${url}#t=0.1`}
-          aria-label={file.name}
-          preload="metadata"
-          muted
-          playsInline
-          className="h-8 w-12 shrink-0 rounded object-cover"
-        />
-      ) : audio ? (
-        <span data-chat-waveform aria-hidden className="flex h-8 shrink-0 items-end gap-px">
-          {bars.map((peak, index) => (
-            <span
-              key={index}
-              className={cn(
-                'w-0.5 rounded-full bg-foreground/60',
-                peak > 0.75 ? 'h-8' : peak > 0.5 ? 'h-6' : peak > 0.25 ? 'h-4' : 'h-2'
-              )}
-            />
-          ))}
-        </span>
-      ) : null}
-      <span className="min-w-0 truncate">{audio ? VOICE_COPY.voiceNote : file.name}</span>
-      <span className="font-digits shrink-0 tabular-nums text-muted-foreground/70" dir="ltr">
-        {audio && chatAttachmentIsAudio(file.type)
-          ? formatVoiceDuration(wavDurationMs(file.size))
-          : formatAttachmentSize(file.size)}
-      </span>
+      <TileArt file={file} kind={kind} icon={icon} />
     </button>
   );
 }
@@ -204,9 +297,29 @@ export function StagedFileViewer({
 }
 
 /**
+ * Whether a side of the row hides a tile, from the scroll position alone.
+ *
+ * Written against `scrollLeft`'s magnitude rather than its sign because the
+ * three engines disagree on the sign in RTL: 0 is the inline start in every
+ * direction (the right edge in Arabic), so the distance travelled is what tells
+ * the two hidden sides apart.
+ */
+function hiddenSides(element: HTMLElement): { start: boolean; end: boolean } {
+  const furthest = element.scrollWidth - element.clientWidth;
+  const travelled = Math.abs(element.scrollLeft);
+  return { start: travelled > 1, end: furthest > 1 && travelled < furthest - 1 };
+}
+
+/**
  * The staged list, loaded only once a member actually stages something. The
  * composer's first paint — including the assistant panel that warms up on
  * other routes — never pays for the waveform or the viewer loader.
+ *
+ * One row, whatever the width: the tiles keep their 72px and the strip scrolls
+ * inside the composer instead of wrapping under it. In Arabic the first file
+ * sits at the right edge (the page's own direction), a new pick is appended at
+ * the inline end, and the strip carries that tile into view. The fade is drawn
+ * only on a side that actually hides a tile, so a short list looks unfaded.
  */
 export function StagedAttachmentList({
   files,
@@ -222,6 +335,58 @@ export function StagedAttachmentList({
   onRemoveFile: (index: number) => void;
 }) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const stripRef = useRef<HTMLUListElement | null>(null);
+  const [hidden, setHidden] = useState({ start: false, end: false });
+  const count = useRef(files.length);
+
+  const measure = useCallback(() => {
+    const element = stripRef.current;
+    if (element) setHidden(hiddenSides(element));
+  }, []);
+
+  useEffect(() => {
+    const element = stripRef.current;
+    if (!element) return;
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [measure, files.length]);
+
+  // A vertical wheel over the row moves it sideways, so a plain mouse can see
+  // the tiles a phone reaches by swiping. The listener is native and
+  // non-passive: React's own wheel handler cannot cancel the page's scroll.
+  useEffect(() => {
+    const element = stripRef.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      if (element.scrollWidth <= element.clientWidth) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const rtl = getComputedStyle(element).direction === 'rtl';
+      element.scrollLeft += (rtl ? -1 : 1) * event.deltaY;
+      event.preventDefault();
+    };
+    const onScroll = () => measure();
+    element.addEventListener('wheel', onWheel, { passive: false });
+    element.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+      element.removeEventListener('scroll', onScroll);
+    };
+  }, [measure]);
+
+  // Appends land at the inline end; bring the new tile into the row's view
+  // without moving the page itself.
+  useEffect(() => {
+    const previous = count.current;
+    count.current = files.length;
+    if (files.length <= previous) return;
+    const tile = stripRef.current?.lastElementChild as HTMLElement | null;
+    if (tile && typeof tile.scrollIntoView === 'function') {
+      tile.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    }
+  }, [files.length]);
 
   function remove(index: number) {
     onRemoveFile(index);
@@ -233,18 +398,20 @@ export function StagedAttachmentList({
 
   return (
     <>
-      <ul className="flex flex-wrap gap-1.5">
+      <ul
+        ref={stripRef}
+        data-hidden-start={hidden.start ? 'true' : 'false'}
+        data-hidden-end={hidden.end ? 'true' : 'false'}
+        className="chat-staged-strip scrollbar-none flex flex-nowrap items-start gap-1.5 overflow-x-auto overflow-y-hidden"
+      >
         {files.map((file, index) => (
-          <li
-            key={`${file.name}-${index}`}
-            className="flex max-w-64 items-center gap-1 rounded-lg bg-muted/60 px-1.5 py-1 text-[11px] text-foreground/80"
-          >
+          <li key={`${file.name}-${index}`} className="relative shrink-0">
             <StagedFilePreview file={file} icon={icon(file)} onOpen={() => setViewerIndex(index)} />
             <button
               type="button"
               onClick={() => remove(index)}
               aria-label={removeLabel(file.name)}
-              className="shrink-0 rounded p-0.5 hover:text-destructive"
+              className="absolute top-0.5 start-0.5 z-10 grid size-5 place-items-center rounded-full bg-background/95 text-foreground/70 shadow-sm ring-1 ring-border/60 transition-safe hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary/40"
             >
               {removeIcon}
             </button>
@@ -262,9 +429,4 @@ export function StagedAttachmentList({
       )}
     </>
   );
-}
-
-/** A WAV's length from its size alone: 24 kHz mono, 16 bits. */
-function wavDurationMs(bytes: number): number {
-  return (bytes / (CHAT_VOICE_NOTE_SAMPLE_RATE * 2)) * 1_000;
 }
