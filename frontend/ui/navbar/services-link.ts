@@ -1,6 +1,7 @@
 import {
   BookOpen,
   Coins,
+  Layers,
   Link2,
   Newspaper,
   Plug,
@@ -16,7 +17,7 @@ import type { NavLink } from './NavDropdown';
 import { SERVICES_COPY } from './services-copy';
 
 /**
- * The `التَّطبيقات` sheet and the homepage strip: its trigger and its nine live
+ * The `التَّطبيقات` sheet and the homepage strip: its trigger and its ten live
  * apps, in the order the site ships (ADR-0146). `/verify` and `/mcp/guide` are
  * retired from the picker (ADR-0152): they keep their row here so the copy and
  * the glyph stay one shared source, and the sheet, the strip and the catalog
@@ -102,6 +103,12 @@ export const SERVICES_LINK: NavLink = {
       label: SERVICES_COPY.notes,
       isRoute: true,
       icon: StickyNote,
+    },
+    {
+      href: '/cards',
+      label: SERVICES_COPY.cards,
+      isRoute: true,
+      icon: Layers,
     },
     {
       href: '/mcp/guide',

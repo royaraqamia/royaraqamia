@@ -4,7 +4,7 @@ import { HOME_SERVICE_ROUTES } from '@/shared/contracts/home-services-catalog';
  * Which chrome a page wears.
  *
  * The homepage is the app door (ADR-0146), so its tabs are the member's apps:
- * the eleven roots open inside the same shell, exactly like the three bottom-tab
+ * the app roots open inside the same shell, exactly like the three bottom-tab
  * destinations. The member's following feed is a mode of the Community tab and
  * wears the same chrome. A drill-down is still a page of its own and drops to
  * the floating back control, and a public entry a stranger can land on (a printed
@@ -100,7 +100,7 @@ function segmentsOf(pathname: string): string[] {
 }
 
 /**
- * True for the homepage and the eleven app roots — the destinations the bottom
+ * True for the homepage and the app roots — the destinations the bottom
  * bar's Home tab stands for.
  */
 export function isAppRoot(pathname: string | null | undefined): boolean {

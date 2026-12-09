@@ -7,7 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /**
- * The apps sheet offers the site's nine apps, and only the nine (#1194, ADR-0146).
+ * The apps sheet offers the site's ten apps, and only the ten (#1194, ADR-0146).
  *
  * The sheet is the picker, so its row list is also the set of apps a member can
  * add to the homepage. `/verify` and `/mcp/guide` kept their copy and glyph
@@ -20,8 +20,8 @@ import org.junit.Test
  * itself, which no checker reads.
  */
 class ServicesRowsTest {
-    /** The nine, in the order the site ships them. */
-    private val nine =
+    /** The ten, in the order the site ships them. */
+    private val ten =
         listOf(
             "/news",
             "/rates",
@@ -32,11 +32,12 @@ class ServicesRowsTest {
             "/habitflow",
             "/spendtrack",
             "/notes",
+            "/cards",
         )
 
     @Test
-    fun `the picker offers the site's nine apps in its order`() {
-        assertEquals(nine, ServicesEntry.rows.map { it.route })
+    fun `the picker offers the site's ten apps in its order`() {
+        assertEquals(ten, ServicesEntry.rows.map { it.route })
     }
 
     @Test
@@ -50,7 +51,7 @@ class ServicesRowsTest {
 
     @Test
     fun `every row the picker offers is a row the catalog can store`() {
-        assertEquals(nine, HomeServicesCatalog.routes)
+        assertEquals(ten, HomeServicesCatalog.routes)
         for (entry in ServicesEntry.rows) {
             assertNotNull("${entry.route} has no contract key", HomeServicesCatalog.keyOf(entry))
         }

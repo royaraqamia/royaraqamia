@@ -20,6 +20,7 @@ export const SCREEN_ROUTES: readonly ScreenRouteRow[] = [
   { pattern: '/', surface: 'linksnap', product: 'linksnap', tab: '/linksnap' },
   { pattern: '/', surface: 'quran', product: 'quran', tab: '/quran' },
   { pattern: '/', surface: 'notes', product: 'notes', tab: '/notes' },
+  { pattern: '/', surface: 'flashcards', product: 'flashcards', tab: '/cards' },
   { pattern: '/', surface: 'athkar', product: 'athkar', tab: '/athkar' },
   { pattern: '/', surface: 'news', product: 'news', tab: '/news' },
   { pattern: '/', surface: 'rates', product: 'rates', tab: '/rates' },

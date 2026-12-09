@@ -21,6 +21,7 @@ export const SERVICES_COPY = {
   habitFlow: 'تتبُّع العادات',
   spendTrack: 'تتبُّع المصاريف',
   notes: 'الملاحظات',
+  cards: 'بطاقات الاستذكار',
   mcpGuide: 'ربط الـ MCP',
   marketplaceSection: 'تطبيقات خارجية',
   marketplace: 'متجر التطبيقات',

@@ -141,7 +141,7 @@ class AppsSheetTest {
         compose.onNodeWithTag("apps-search-input").performTextInput("القرآن")
 
         val after = compose.onAllNodesWithTag("services-row").fetchSemanticsNodes().size
-        assertTrue("the filter should leave fewer rows than the nine", after < before)
+        assertTrue("the filter should leave fewer rows than the whole sheet", after < before)
         compose.onNodeWithTag("services-row").assertIsDisplayed()
     }
 

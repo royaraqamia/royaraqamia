@@ -36,7 +36,7 @@ object NativeSurfaces {
      */
     private val routes: Set<String> =
         setOf(
-            // The door (#1399): the one route that hosts the nine apps as tabs.
+            // The door (#1399): the one route that hosts the apps as tabs.
             "/",
             "/verify",
             "/account/faq",
