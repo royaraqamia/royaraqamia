@@ -12,7 +12,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     await listChatMessages(
       id,
       req.nextUrl.searchParams.get('before'),
-      req.nextUrl.searchParams.get('after')
+      req.nextUrl.searchParams.get('after'),
+      // `with=thread` rides the header on the page (#2264), so a cold open is
+      // one request instead of two. Every other caller leaves it out.
+      req.nextUrl.searchParams.get('with') === 'thread'
     )
   );
 }

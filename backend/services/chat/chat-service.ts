@@ -8,6 +8,7 @@ import {
 import type {
   ChatRepository,
   ChatMessageRecord,
+  ChatParticipantRecord,
   ChatThreadRow,
   ChatThreadsPageRequest,
   ChatUnreadTotals,
@@ -342,6 +343,21 @@ export class ChatService {
 
   /** One thread's header, roster and the caller's own rights in it. */
   async getThread(userId: string, conversationId: string): Promise<ChatThread | null> {
+    return this.readThread(userId, conversationId);
+  }
+
+  /**
+   * The header itself. `findThreadSummary` reads through the caller's own RLS,
+   * so a thread they cannot see is `null` rather than a refusal; the page read
+   * that asks for this header in the same answer (#2264) has already checked
+   * membership, which is why the two share this body instead of one calling the
+   * other through a second check.
+   */
+  private async readThread(
+    userId: string,
+    conversationId: string,
+    known?: ChatParticipantRecord[]
+  ): Promise<ChatThread | null> {
     /**
      * One row, by id. The thread's own projection is the list's, so the header
      * a member opens and the row they tapped cannot disagree; what changes is
@@ -366,7 +382,7 @@ export class ChatService {
     // other: one round trip answers all three, and only the peers wait on the
     // roster.
     const [participants, blockedIds, attachmentQuota] = await Promise.all([
-      this.repo.findParticipants(conversationId),
+      known ?? this.repo.findParticipants(conversationId),
       counterpartId ? this.repo.findBlockedIds(userId) : Promise.resolve([] as string[]),
       this.attachmentQuota(),
     ]);
@@ -430,9 +446,15 @@ export class ChatService {
      * as the newest page, so the client turns it into a full read rather than
      * drawing a gap.
      */
-    after: string | null = null
+    after: string | null = null,
+    /**
+     * Ask for the header in the same answer (#2264). A cold open then costs one
+     * request and one membership check: the roster this read already needs is
+     * the one the header is built from.
+     */
+    withThread = false
   ): Promise<ChatMessagePage> {
-    await this.assertMember(userId, conversationId);
+    const roster = await this.assertMember(userId, conversationId);
 
     const page = await this.repo.findMessages(
       conversationId,
@@ -451,11 +473,16 @@ export class ChatService {
         )
       : [];
 
-    return {
+    const answer: ChatMessagePage = {
       messages: messages.reverse(),
       nextCursor: after || !hasMore ? null : (records[records.length - 1]?.createdAt ?? null),
       actions,
     };
+    if (!withThread) return answer;
+
+    // The caller has already been proved a member, so the header is read
+    // without the check `getThread` would repeat.
+    return { ...answer, thread: await this.readThread(userId, conversationId, roster) };
   }
 
   /**
@@ -1275,12 +1302,22 @@ export class ChatService {
     };
   }
 
-  private async assertMember(userId: string, conversationId: string): Promise<void> {
+  /**
+   * The roster, once the caller is known to be active in it (#2264). Returning
+   * it is what lets the header share the page read's roster instead of asking
+   * the same table a second time; a caller that only needs the check ignores
+   * the answer.
+   */
+  private async assertMember(
+    userId: string,
+    conversationId: string
+  ): Promise<ChatParticipantRecord[]> {
     const participants = await this.repo.findParticipants(conversationId);
     const me = participants.find((participant) => participant.userId === userId);
     if (!me || me.status !== 'active') {
       throw new ChatError(403, 'أنت لست عضواً في هذه المحادثة');
     }
+    return participants;
   }
 
   private async findDirectThread(userId: string, peerId: string): Promise<string | null> {

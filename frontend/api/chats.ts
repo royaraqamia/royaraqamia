@@ -141,11 +141,12 @@ export async function getChatPresence(id: string): Promise<string | null> {
  */
 export async function getChatMessages(
   id: string,
-  query: { before?: string | null; after?: string | null } = {}
+  query: { before?: string | null; after?: string | null; withThread?: boolean } = {}
 ): Promise<ChatMessagePage> {
   const search = new URLSearchParams();
   if (query.before) search.set('before', query.before);
   if (query.after) search.set('after', query.after);
+  if (query.withThread) search.set('with', 'thread');
   const suffix = search.toString();
   const result = await request<ChatMessagesResponse>(
     `/api/chats/${id}/messages${suffix ? `?${suffix}` : ''}`,
@@ -154,6 +155,7 @@ export async function getChatMessages(
   return {
     messages: result.messages ?? [],
     nextCursor: result.nextCursor ?? null,
+    thread: result.thread ?? null,
     actions: result.actions ?? [],
   };
 }

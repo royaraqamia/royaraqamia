@@ -1967,6 +1967,61 @@ describe('ChatService.listMessages', () => {
     expect(page.nextCursor).toBeNull();
   });
 
+  /**
+   * #2264: a cold open is one request and one membership check. The header is
+   * built from the roster the page read already loaded, so `findParticipants`
+   * is not asked twice.
+   */
+  it('carries the header in the page answer, on one membership check', async () => {
+    const findParticipants = vi.fn(async () => myMembership);
+    const findThreadSummary = vi.fn(async () => ({
+      id: 'c-1',
+      kind: 'direct',
+      title: null,
+      status: 'active',
+      createdAt: '2026-11-01T10:00:00.000Z',
+      lastMessageAt: null,
+      unreadCount: 0,
+      openActions: 0,
+      lastMessageBody: null,
+      lastMessageSenderKind: null,
+      lastMessageCreatedAt: null,
+      lastMessageHasAttachments: false,
+      counterpartId: peerId,
+      myStatus: 'active',
+      myRole: 'owner',
+      myLastReadAt: null,
+      turnPhase: null,
+      archivedAt: null,
+    }));
+    const { service } = makeRepository({
+      findParticipants,
+      findThreadSummary,
+      findMessages: vi.fn(async () => [record('m-1', '2026-11-01T10:01:00.000Z')]),
+    });
+
+    const page = await service.listMessages(me, 'c-1', null, null, true);
+
+    expect(page.thread).toMatchObject({ id: 'c-1', kind: 'direct' });
+    expect(page.messages.map((message) => message.id)).toEqual(['m-1']);
+    expect(findParticipants).toHaveBeenCalledTimes(1);
+    expect(findThreadSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the header out when the caller did not ask for it', async () => {
+    const findThreadSummary = vi.fn(async () => null);
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => myMembership),
+      findThreadSummary,
+      findMessages: vi.fn(async () => []),
+    });
+
+    const page = await service.listMessages(me, 'c-1', null);
+
+    expect(page.thread).toBeUndefined();
+    expect(findThreadSummary).not.toHaveBeenCalled();
+  });
+
   it('reads only what is newer for a live delta, with no older cursor (#2262)', async () => {
     const rows = [
       record('m-5', '2026-11-01T10:05:00.000Z'),

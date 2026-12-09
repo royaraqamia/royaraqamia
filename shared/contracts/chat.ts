@@ -481,6 +481,12 @@ export interface ChatMessagePage {
   nextCursor: string | null;
   /** The assistant's proposals drawn under this page's lines (#818). */
   actions: ChatAgentAction[];
+  /**
+   * The header, when the caller asked for it in the same answer (#2264). A cold
+   * thread open then costs one request; an older page or a live delta leaves it
+   * out, because the header it would carry is already on screen.
+   */
+  thread?: ChatThread | null;
 }
 
 /**
