@@ -240,6 +240,11 @@
       "issue": "#1628"
     },
     {
+      "surface": "flashcards",
+      "phase": "products",
+      "state": "todo"
+    },
+    {
       "surface": "coding",
       "phase": "products",
       "state": "document",
