@@ -92,7 +92,6 @@ const CLOZE = /\{\{c(\d+)::([\s\S]*?)(?:::[\s\S]*?)?\}\}/g;
 const MEDIA_REFERENCE =
   /\[sound:[^\]]*\]|<img\b[^>]*>|<audio\b[^>]*>|<video\b[^>]*>|\[anki:play:[^\]]*\]/gi;
 const BLOCK_BREAK = /<br\s*\/?>|<\/?(?:div|p|li|tr|h[1-6])\b[^>]*>/gi;
-const REMAINING_TAG = /<[^>]*>/g;
 
 /** The named entities an Anki field carries; the numeric ones are handled below. */
 const ENTITIES: Record<string, string> = {
@@ -345,13 +344,40 @@ function plainText(raw: string, counters: Counter): string {
     return '';
   });
 
-  const text = decodeEntities(withoutMedia.replace(BLOCK_BREAK, '\n').replace(REMAINING_TAG, ''))
+  const text = decodeEntities(stripTags(withoutMedia.replace(BLOCK_BREAK, '\n')))
     .replace(/\r\n?/g, '\n')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
   return text.slice(0, CARD_TEXT_MAX);
+}
+
+/**
+ * Every `<…>` tag, dropped in one pass.
+ *
+ * A single scan rather than a replacement to a fixed point: the text this
+ * returns is plain text the product stores, and a pass that removes one tag can
+ * leave a second one behind (`<scr<script>ipt>`), which is exactly the shape a
+ * rule against incomplete sanitisation names (CodeQL `js/incomplete-multi-character-sanitization`).
+ * A `<` with no closing `>` after it is kept as the character it is.
+ */
+function stripTags(text: string): string {
+  let out = '';
+  let index = 0;
+
+  while (index < text.length) {
+    const open = text.indexOf('<', index);
+    if (open < 0) return out + text.slice(index);
+
+    const close = text.indexOf('>', open + 1);
+    if (close < 0) return out + text.slice(index);
+
+    out += text.slice(index, open);
+    index = close + 1;
+  }
+
+  return out;
 }
 
 function decodeEntities(text: string): string {
