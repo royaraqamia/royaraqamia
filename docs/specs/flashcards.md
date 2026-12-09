@@ -18,11 +18,11 @@ rules, the gates and the phases.
 
 ## Status
 
-Accepted (2026-12-09). Phase 1 — the schema and the plan rows — landed in #2301.
-This change lands phase 2's engine: the contracts, the FSRS module, the sync
-endpoints and the review transaction. The Local Store, the `/cards` surface and
-its registration follow; the Android surface stays the document until a port
-passes `check:visual` (ADR-0117, ADR-0118).
+Accepted (2026-12-09). Phase 1 — the schema and the plan rows — landed in #2301,
+and phase 2's engine in #2308. This change lands the store half of phase 3: the
+Local Store, its pull/flush transport, the guest claim and the background drain.
+The `/cards` surface and its registration follow; the Android surface stays the
+document until a port passes `check:visual` (ADR-0117, ADR-0118).
 
 ## Vocabulary
 
@@ -246,7 +246,7 @@ for account deletion and the cascade.
 ### Sharing
 
 A share link is a snapshot, not a collaboration. Creating one writes a
-`deck_shares` row (phase 5) with the deck's content and a random token; the
+`deck_shares` row (phase 6) with the deck's content and a random token; the
 preview is public, and adding it copies the deck into the receiver's account or
 guest bucket, spending the receiver's ceilings. Editing the source afterwards
 does not change what the link holds. Revoking the link removes the preview and
@@ -265,15 +265,16 @@ native port to measure. The full suite is CI's.
 1. **Foundation (#2301).** ADR-0259, this plan, the three tables, RLS,
    triggers, the two cap rows, the quota rename. No route, so the surface list
    is untouched.
-2. **The engine (this change).** The contracts, the FSRS module, the deck/card
-   and review endpoints, the review transaction and the server-side re-schedule.
-3. **The surface.** `/cards`, the deck and card editors, the review session,
-   the Local Store bucket, account sync and the merge with undo. The route is
-   registered in the surface matrix and the port plan as `document`.
-4. **Migration.** `.apkg` import and export, the mapping report, the ceiling
+2. **The engine (#2308).** The contracts, the FSRS module, the deck/card and
+   review endpoints, the review transaction and the server-side re-schedule.
+3. **The store (this change).** The Local Store, the pull/flush transport, the
+   guest claim and the background drain. No surface yet.
+4. **The surface.** `/cards`, the deck and card editors, the review session, the
+   route registration in the surface matrix and the port plan as `document`.
+5. **Migration.** `.apkg` import and export, the mapping report, the ceiling
    refusal, round-trip tests against Anki and AnkiDroid.
-5. **Sharing.** `deck_shares`, the preview, the copy and the revoke.
-6. **Android.** A port only if the two measurements pass; until then the page
+6. **Sharing.** `deck_shares`, the preview, the copy and the revoke.
+7. **Android.** A port only if the two measurements pass; until then the page
    is the app (ADR-0118).
 
 ## Open items

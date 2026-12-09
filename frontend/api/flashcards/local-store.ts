@@ -1,0 +1,622 @@
+import { newFlashcardSchedule, scheduleReview } from '@/shared/flashcards/fsrs';
+import {
+  hasClozeMarker,
+  normalizeCardText,
+  normalizeDeckDescription,
+  normalizeDeckTitle,
+  type Flashcard,
+  type FlashcardDeck,
+  type FlashcardGrade,
+  type FlashcardKind,
+  type FlashcardReview,
+  type FlashcardsSyncSnapshot,
+} from '@/shared/contracts/flashcards';
+import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
+import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
+import {
+  openProductStore,
+  type ProductStoreScope,
+} from '@/frontend/shared/local-store/open-product-store';
+import type { RecordAccess } from '@/frontend/shared/local-store/records';
+import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
+import { uuidv7 } from '@/frontend/shared/local-store/uuid';
+import { assertOwnedItemSlot } from '@/frontend/shared/plans/plan-limits';
+import {
+  OUTBOX_STORE,
+  type NewOutboxEntry,
+  type OutboxEntry,
+} from '@/frontend/shared/local-store/outbox';
+
+const PRODUCT = 'flashcards';
+const DECKS_STORE = 'decks';
+const CARDS_STORE = 'cards';
+const REVIEWS_STORE = 'reviews';
+const META_STORE = 'meta';
+
+const SYNC_CURSOR_KEY = 'syncCursor';
+
+export interface DeckWriteInputLocal {
+  title?: string;
+  description?: string;
+}
+
+export interface CardWriteInputLocal {
+  kind?: FlashcardKind;
+  front?: string;
+  back?: string;
+}
+
+/** The one rejection a store write can raise; the UI owns the wording. */
+export class FlashcardStoreRejected extends Error {
+  constructor(readonly reason: 'deck-missing' | 'cloze-marker' | 'card-missing') {
+    super(reason);
+    this.name = 'FlashcardStoreRejected';
+  }
+}
+
+/**
+ * Forward-only schema. Version 1 is the whole store: two owned rows, the
+ * append-only review log the scheduler writes, the cursor and the Outbox.
+ */
+export const FLASHCARDS_STORE_VERSION = 1;
+
+export const flashcardsStoreMigrations: readonly LocalStoreMigration[] = [
+  {
+    version: 1,
+    migrate: (db) => {
+      const decks = db.createObjectStore(DECKS_STORE, { keyPath: 'clientId' });
+      decks.createIndex('by_updated_at', 'updatedAt');
+      const cards = db.createObjectStore(CARDS_STORE, { keyPath: 'clientId' });
+      cards.createIndex('by_deck', 'deckId');
+      cards.createIndex('by_due', 'dueAt');
+      db.createObjectStore(REVIEWS_STORE, { keyPath: 'clientId' });
+      db.createObjectStore(META_STORE, { keyPath: 'key' });
+      // `seq` is auto-increment so replay order is the exact write order.
+      db.createObjectStore(OUTBOX_STORE, { keyPath: 'seq', autoIncrement: true });
+    },
+  },
+];
+
+/**
+ * The Local Store for Flashcards: the source of truth the UI renders from, one
+ * IndexedDB database per identity (`flashcards__guest`, `flashcards__user:<id>`).
+ *
+ * Every mutation lands here and enqueues an Outbox intent in the same
+ * transaction; the Sync Engine replays those intents to the server. A review is
+ * scheduled on the device with the same FSRS module the server re-runs, so the
+ * queue keeps working offline and the card moves exactly once.
+ */
+export class FlashcardsLocalStore {
+  private readonly connection: LocalStoreLease;
+  private readonly records: RecordAccess;
+  private readonly outbox: OutboxStore;
+
+  private constructor(
+    scope: ProductStoreScope,
+    readonly identity: LocalIdentity
+  ) {
+    this.connection = scope.connection;
+    this.records = scope.records;
+    this.outbox = scope.outbox;
+  }
+
+  subscribeWrites(listener: () => void): () => void {
+    return this.records.subscribeWrites(listener);
+  }
+
+  static async open(
+    identity: LocalIdentity,
+    factory: IDBFactory = globalThis.indexedDB
+  ): Promise<FlashcardsLocalStore> {
+    const scope = await openProductStore({
+      product: PRODUCT,
+      identity,
+      migrations: flashcardsStoreMigrations,
+      stores: {
+        [DECKS_STORE]: 'clientId',
+        [CARDS_STORE]: 'clientId',
+        [REVIEWS_STORE]: 'clientId',
+        [META_STORE]: 'key',
+      },
+      factory,
+    });
+    return new FlashcardsLocalStore(scope, identity);
+  }
+
+  close(): void {
+    this.connection.close();
+  }
+
+  // --- Reads ----------------------------------------------------------------
+
+  /** The live decks, by title — the product's own order, not the clock's. */
+  async getDecks(): Promise<FlashcardDeck[]> {
+    const rows = await this.records.readAll<FlashcardDeck>(DECKS_STORE);
+    return rows
+      .filter((deck) => !deck.deletedAt)
+      .sort((a, b) => a.title.localeCompare(b.title, 'ar'));
+  }
+
+  async getDeck(id: string): Promise<FlashcardDeck | null> {
+    return this.records.getOne<FlashcardDeck>(DECKS_STORE, id);
+  }
+
+  /** A deck's live cards, in the order they were written. */
+  async getCards(deckId: string): Promise<Flashcard[]> {
+    const rows = await this.records.readAll<Flashcard>(CARDS_STORE);
+    return rows
+      .filter((card) => card.deckId === deckId && !card.deletedAt)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async getCard(id: string): Promise<Flashcard | null> {
+    return this.records.getOne<Flashcard>(CARDS_STORE, id);
+  }
+
+  /** The live cards whose next review is due, soonest first. */
+  async getDueCards(deckId?: string, now: Date = new Date()): Promise<Flashcard[]> {
+    const rows = await this.records.readAll<Flashcard>(CARDS_STORE);
+    return rows
+      .filter(
+        (card) =>
+          !card.deletedAt &&
+          (deckId === undefined || card.deckId === deckId) &&
+          card.dueAt !== null &&
+          new Date(card.dueAt).getTime() <= now.getTime()
+      )
+      .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''));
+  }
+
+  /** The live cards that have never been graded, in authoring order. */
+  async getNewCards(deckId?: string): Promise<Flashcard[]> {
+    const rows = await this.records.readAll<Flashcard>(CARDS_STORE);
+    return rows
+      .filter(
+        (card) =>
+          !card.deletedAt &&
+          (deckId === undefined || card.deckId === deckId) &&
+          card.state === 'new'
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  // --- Deck writes ----------------------------------------------------------
+
+  async createDeck(input: DeckWriteInputLocal = {}): Promise<FlashcardDeck> {
+    const live = await this.getDecks();
+    assertOwnedItemSlot(this.identity, 'flashcard_decks', live.length);
+
+    const now = new Date().toISOString();
+    const id = uuidv7();
+    const deck: FlashcardDeck = {
+      id,
+      clientId: id,
+      title: normalizeDeckTitle(input.title ?? ''),
+      description: normalizeDeckDescription(input.description ?? ''),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    await this.records.commit([[DECKS_STORE, deck]], {
+      entity: 'deck',
+      type: 'deck.create',
+      payload: {
+        clientId: deck.clientId,
+        title: deck.title,
+        description: deck.description,
+        createdAt: deck.createdAt,
+        updatedAt: deck.updatedAt,
+      },
+    });
+    return deck;
+  }
+
+  async updateDeck(id: string, input: DeckWriteInputLocal): Promise<FlashcardDeck | null> {
+    const existing = await this.getDeck(id);
+    if (!existing || existing.deletedAt) return null;
+
+    const updated: FlashcardDeck = {
+      ...existing,
+      title: input.title === undefined ? existing.title : normalizeDeckTitle(input.title),
+      description:
+        input.description === undefined
+          ? existing.description
+          : normalizeDeckDescription(input.description),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await this.records.commit([[DECKS_STORE, updated]], {
+      entity: 'deck',
+      type: 'deck.update',
+      payload: {
+        clientId: updated.clientId,
+        title: updated.title,
+        description: updated.description,
+        updatedAt: updated.updatedAt,
+      },
+    });
+    return updated;
+  }
+
+  /** Tombstones the deck and its live cards; the server cascades them too. */
+  async deleteDeck(id: string): Promise<boolean> {
+    const existing = await this.getDeck(id);
+    if (!existing || existing.deletedAt) return false;
+
+    const now = new Date().toISOString();
+    const cards = await this.getCards(id);
+    const writes: Array<[string, unknown]> = [
+      [DECKS_STORE, { ...existing, deletedAt: now, updatedAt: now }],
+      ...cards.map((card): [string, unknown] => [
+        CARDS_STORE,
+        { ...card, deletedAt: now, updatedAt: now },
+      ]),
+    ];
+
+    await this.records.commit(writes, {
+      entity: 'deck',
+      type: 'deck.delete',
+      payload: { clientId: existing.clientId, updatedAt: now },
+    });
+    return true;
+  }
+
+  // --- Card writes ----------------------------------------------------------
+
+  async createCard(deckId: string, input: CardWriteInputLocal = {}): Promise<Flashcard> {
+    const deck = await this.getDeck(deckId);
+    if (!deck || deck.deletedAt) throw new FlashcardStoreRejected('deck-missing');
+
+    const live = await this.records.readAll<Flashcard>(CARDS_STORE);
+    assertOwnedItemSlot(this.identity, 'flashcards', live.filter((card) => !card.deletedAt).length);
+
+    const now = new Date().toISOString();
+    const kind = input.kind ?? 'basic';
+    const front = normalizeCardText(input.front ?? '');
+    if (kind === 'cloze' && !hasClozeMarker(front)) {
+      throw new FlashcardStoreRejected('cloze-marker');
+    }
+
+    const id = uuidv7();
+    const card: Flashcard = {
+      id,
+      clientId: id,
+      deckId,
+      kind,
+      front,
+      back: normalizeCardText(input.back ?? ''),
+      ...newFlashcardSchedule(),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    await this.records.commit([[CARDS_STORE, card]], {
+      entity: 'card',
+      type: 'card.create',
+      payload: {
+        clientId: card.clientId,
+        deckId: card.deckId,
+        kind: card.kind,
+        front: card.front,
+        back: card.back,
+        createdAt: card.createdAt,
+        updatedAt: card.updatedAt,
+      },
+    });
+    return card;
+  }
+
+  async updateCard(id: string, input: CardWriteInputLocal): Promise<Flashcard | null> {
+    const existing = await this.getCard(id);
+    if (!existing || existing.deletedAt) return null;
+
+    const kind = input.kind ?? existing.kind;
+    const front = input.front === undefined ? existing.front : normalizeCardText(input.front);
+    if (kind === 'cloze' && !hasClozeMarker(front)) {
+      throw new FlashcardStoreRejected('cloze-marker');
+    }
+
+    const updated: Flashcard = {
+      ...existing,
+      kind,
+      front,
+      back: input.back === undefined ? existing.back : normalizeCardText(input.back),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await this.records.commit([[CARDS_STORE, updated]], {
+      entity: 'card',
+      type: 'card.update',
+      payload: {
+        clientId: updated.clientId,
+        kind: updated.kind,
+        front: updated.front,
+        back: updated.back,
+        updatedAt: updated.updatedAt,
+      },
+    });
+    return updated;
+  }
+
+  async deleteCard(id: string): Promise<boolean> {
+    const existing = await this.getCard(id);
+    if (!existing || existing.deletedAt) return false;
+
+    const now = new Date().toISOString();
+    await this.records.commit([[CARDS_STORE, { ...existing, deletedAt: now, updatedAt: now }]], {
+      entity: 'card',
+      type: 'card.delete',
+      payload: { clientId: existing.clientId, updatedAt: now },
+    });
+    return true;
+  }
+
+  // --- Review ---------------------------------------------------------------
+
+  /**
+   * Grades one card: FSRS runs here, so the queue works offline, and the card's
+   * next state and the log row commit together with the intent that replays the
+   * grade. The server re-schedules from its own copy; a divergence is settled by
+   * the next pull's last-write-wins.
+   */
+  async recordReview(
+    cardId: string,
+    rating: FlashcardGrade,
+    now: Date = new Date()
+  ): Promise<{ card: Flashcard; review: FlashcardReview } | null> {
+    const existing = await this.getCard(cardId);
+    if (!existing || existing.deletedAt) return null;
+
+    const { card: next, log } = scheduleReview(existing, rating, now);
+    const reviewId = uuidv7();
+    const review: FlashcardReview = {
+      id: reviewId,
+      clientId: reviewId,
+      cardId,
+      rating,
+      stateBefore: log.stateBefore,
+      stateAfter: log.stateAfter,
+      elapsedDays: log.elapsedDays,
+      scheduledDays: log.scheduledDays,
+      stability: log.stability,
+      difficulty: log.difficulty,
+      reviewedAt: log.reviewedAt,
+    };
+    const card: Flashcard = { ...existing, ...next, updatedAt: log.reviewedAt };
+
+    await this.records.commit(
+      [
+        [CARDS_STORE, card],
+        [REVIEWS_STORE, review],
+      ],
+      {
+        entity: 'review',
+        type: 'review.record',
+        payload: {
+          clientId: reviewId,
+          cardId,
+          rating,
+          reviewedAt: log.reviewedAt,
+        },
+      }
+    );
+    return { card, review };
+  }
+
+  async getReviews(cardId?: string): Promise<FlashcardReview[]> {
+    const rows = await this.records.readAll<FlashcardReview>(REVIEWS_STORE);
+    return cardId === undefined ? rows : rows.filter((review) => review.cardId === cardId);
+  }
+
+  // --- Bulk / lifecycle -----------------------------------------------------
+
+  async getLocalData(): Promise<{
+    decks: FlashcardDeck[];
+    cards: Flashcard[];
+    reviews: FlashcardReview[];
+  }> {
+    const [decks, cards, reviews] = await Promise.all([
+      this.records.readAll<FlashcardDeck>(DECKS_STORE),
+      this.records.readAll<Flashcard>(CARDS_STORE),
+      this.records.readAll<FlashcardReview>(REVIEWS_STORE),
+    ]);
+    return { decks, cards, reviews };
+  }
+
+  // --- Server merge & guest claim -------------------------------------------
+
+  async applySyncSnapshot(snapshot: FlashcardsSyncSnapshot): Promise<void> {
+    const skipped = await this.mergeServerPage(snapshot.decks, snapshot.cards);
+    if (skipped > 0 || !snapshot.cursor) return;
+    await this.setSyncCursor(snapshot.cursor);
+  }
+
+  /** Merges a server page; returns how many rows a pending intent held back. */
+  private async mergeServerPage(
+    serverDecks: readonly FlashcardDeck[],
+    serverCards: readonly Flashcard[]
+  ): Promise<number> {
+    const [localDecks, localCards, outbox] = await Promise.all([
+      this.records.readAll<FlashcardDeck>(DECKS_STORE),
+      this.records.readAll<Flashcard>(CARDS_STORE),
+      this.getOutbox(),
+    ]);
+    const pending = pendingClientIds(outbox);
+    const deckByKey = new Map(localDecks.map((deck) => [deck.clientId, deck]));
+    const cardByKey = new Map(localCards.map((card) => [card.clientId, card]));
+
+    const writes: Array<[string, unknown]> = [];
+    let skipped = 0;
+
+    for (const deck of serverDecks) {
+      // A queued local write is authoritative until it flushes (#313).
+      if (pending.has(deck.clientId)) {
+        skipped += 1;
+        continue;
+      }
+      const current = deckByKey.get(deck.clientId);
+      if (!current || deck.updatedAt > current.updatedAt) {
+        writes.push([DECKS_STORE, deck]);
+      }
+    }
+
+    for (const card of serverCards) {
+      if (pending.has(card.clientId)) {
+        skipped += 1;
+        continue;
+      }
+      const current = cardByKey.get(card.clientId);
+      if (!current || card.updatedAt > current.updatedAt) {
+        writes.push([CARDS_STORE, card]);
+      }
+    }
+
+    if (writes.length > 0) await this.records.commit(writes);
+    return skipped;
+  }
+
+  /**
+   * Claims a guest store into this (signed-in) store (ADR-0259): every guest
+   * deck is kept, a card whose text already exists in an account deck of the
+   * same title is skipped, intents are re-homed, and only then is the guest
+   * emptied.
+   */
+  async claimFrom(guest: FlashcardsLocalStore): Promise<void> {
+    const [guestData, guestOutbox, localDecks, localCards, localReviews] = await Promise.all([
+      guest.getLocalData(),
+      guest.getOutbox(),
+      this.records.readAll<FlashcardDeck>(DECKS_STORE),
+      this.records.readAll<Flashcard>(CARDS_STORE),
+      this.records.readAll<FlashcardReview>(REVIEWS_STORE),
+    ]);
+
+    const localDeckById = new Map(localDecks.map((deck) => [deck.clientId, deck]));
+    const localCardById = new Map(localCards.map((card) => [card.clientId, card]));
+    const localReviewIds = new Set(localReviews.map((review) => review.clientId));
+    const decksByTitle = new Map<string, FlashcardDeck[]>();
+    for (const deck of localDecks) {
+      if (deck.deletedAt) continue;
+      const list = decksByTitle.get(deck.title) ?? [];
+      list.push(deck);
+      decksByTitle.set(deck.title, list);
+    }
+
+    const guestDeckById = new Map(guestData.decks.map((deck) => [deck.clientId, deck]));
+    const writes: Array<[string, unknown]> = [];
+    const skippedCards = new Set<string>();
+
+    for (const deck of guestData.decks) {
+      const current = localDeckById.get(deck.clientId);
+      if (!current || deck.updatedAt > current.updatedAt) writes.push([DECKS_STORE, deck]);
+    }
+
+    for (const card of guestData.cards) {
+      const current = localCardById.get(card.clientId);
+      const guestDeck = guestDeckById.get(card.deckId);
+      const duplicates = guestDeck
+        ? (decksByTitle.get(guestDeck.title) ?? []).some((deck) =>
+            localCards.some(
+              (local) =>
+                local.deckId === deck.clientId &&
+                !local.deletedAt &&
+                local.kind === card.kind &&
+                local.front === card.front &&
+                local.back === card.back
+            )
+          )
+        : false;
+
+      if (duplicates && !card.deletedAt) {
+        skippedCards.add(card.clientId);
+        continue;
+      }
+      if (!current || card.updatedAt > current.updatedAt) {
+        writes.push([CARDS_STORE, card]);
+      }
+    }
+
+    for (const review of guestData.reviews) {
+      if (skippedCards.has(review.cardId) || localReviewIds.has(review.clientId)) continue;
+      writes.push([REVIEWS_STORE, review]);
+    }
+
+    for (const entry of guestOutbox) {
+      if (entry.type === 'review.record') {
+        const { cardId } = entry.payload as { cardId?: string };
+        if (cardId && skippedCards.has(cardId)) continue;
+      } else {
+        const { clientId } = entry.payload as { clientId?: string };
+        if (clientId && skippedCards.has(clientId)) continue;
+      }
+      // Drop `seq` so the account store assigns fresh, monotonic keys.
+      const intent: NewOutboxEntry = { ...entry };
+      delete (intent as Partial<OutboxEntry>).seq;
+      writes.push([OUTBOX_STORE, intent]);
+    }
+
+    if (writes.length > 0) {
+      const claimed = await this.records.commit(writes);
+      // Absorb the guest only once its rows are actually here.
+      if (!claimed) return;
+    }
+    await guest.clear();
+  }
+
+  // --- Outbox ---------------------------------------------------------------
+
+  getOutbox(): Promise<OutboxEntry[]> {
+    return this.outbox.getOutbox();
+  }
+
+  removeOutbox(seq: number): Promise<void> {
+    return this.outbox.removeOutbox(seq);
+  }
+
+  patchOutbox(seq: number, patch: Partial<OutboxEntry>): Promise<void> {
+    return this.outbox.patchOutbox(seq, patch);
+  }
+
+  retryFailedOutbox(): Promise<void> {
+    return this.outbox.retryFailedOutbox();
+  }
+
+  // --- Sync cursor ----------------------------------------------------------
+
+  async getSyncCursor(): Promise<string | null> {
+    const row = await this.records.getOne<{ key: string; value: string }>(
+      META_STORE,
+      SYNC_CURSOR_KEY
+    );
+    return row?.value ?? null;
+  }
+
+  async setSyncCursor(value: string): Promise<void> {
+    await this.records.commit([[META_STORE, { key: SYNC_CURSOR_KEY, value }]]);
+  }
+
+  /** Empties every owned store. */
+  async clear(): Promise<void> {
+    await this.records.clear([DECKS_STORE, CARDS_STORE, REVIEWS_STORE, OUTBOX_STORE, META_STORE]);
+  }
+}
+
+/** The local keys that currently have a queued intent. */
+function pendingClientIds(outbox: OutboxEntry[]): Set<string> {
+  const keys = new Set<string>();
+  for (const entry of outbox) {
+    // A pending review moves its card, so the card must not be overwritten by a
+    // server row until the grade flushes.
+    if (entry.entity === 'review') {
+      const { cardId } = entry.payload as { cardId?: unknown };
+      if (typeof cardId === 'string') keys.add(cardId);
+      continue;
+    }
+    if (entry.entity !== 'deck' && entry.entity !== 'card') continue;
+    const payload = (entry.payload ?? {}) as { clientId?: unknown };
+    if (typeof payload.clientId === 'string') keys.add(payload.clientId);
+  }
+  return keys;
+}
