@@ -127,6 +127,18 @@
       "anon": ["SELECT"],
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
     },
+    "flashcard_decks": {
+      "anon": [],
+      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+    },
+    "flashcard_reviews": {
+      "anon": [],
+      "authenticated": ["INSERT", "SELECT"]
+    },
+    "flashcards": {
+      "anon": [],
+      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+    },
     "following_feed": {
       "anon": ["SELECT"],
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
