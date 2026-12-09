@@ -41,6 +41,20 @@ describe('request', () => {
     expect(error.cause).toBe(cause);
   });
 
+  /**
+   * #2303: a caller that aborts its own read is not reporting an outage. The
+   * picker aborts the term it replaced, and the sentence «تعذّر الاتصال» may not
+   * be drawn for a word nobody is asking about any more.
+   */
+  it('leaves an aborted read as the abort it was', async () => {
+    const cause = Object.assign(new Error('The operation was aborted.'), {
+      name: 'AbortError',
+    });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(cause));
+
+    await expect(request('/api/chats/members?q=sa')).rejects.toBe(cause);
+  });
+
   it('falls back to Arabic when a 500 has no body to read', async () => {
     vi.stubGlobal(
       'fetch',

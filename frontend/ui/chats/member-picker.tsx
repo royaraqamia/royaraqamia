@@ -1,6 +1,6 @@
 'use client';
 
-import { useReducer } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 import { Search, X } from 'lucide-react';
 
 import { searchChatMembers } from '@/frontend/api/chats';
@@ -9,6 +9,7 @@ import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import type { ChatPeer } from '@/shared/contracts/chat';
 import {
   isMemberSearchable,
+  MEMBER_SEARCH_DEBOUNCE_MS,
   memberSearchInitialState,
   memberSearchReducer,
 } from './member-picker.reducer';
@@ -40,19 +41,57 @@ export function MemberPicker({
 }) {
   const [state, dispatch] = useReducer(memberSearchReducer, undefined, memberSearchInitialState);
   const { term, results, busy } = state;
+  /** The term still waiting out its debounce, and the read it will replace. */
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlight = useRef<AbortController | null>(null);
 
-  async function searchFor(value: string) {
+  // A picker that closes mid-word leaves neither a timer nor a read behind.
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      inFlight.current?.abort();
+    },
+    []
+  );
+
+  /**
+   * One keystroke. The field answers at once, the directory waits
+   * {@link MEMBER_SEARCH_DEBOUNCE_MS}, and whatever was in flight for the
+   * previous term is aborted before the new term can own one (#2303). The
+   * result is dispatched with its term, so an answer that already resolved
+   * under an older word is dropped by the reducer rather than drawn.
+   */
+  function searchFor(value: string) {
     dispatch({ type: 'typed', term: value });
+
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    inFlight.current?.abort();
+    inFlight.current = null;
     if (!isMemberSearchable(value)) return;
 
-    dispatch({ type: 'searchStarted' });
-    try {
-      dispatch({ type: 'searchSucceeded', results: await searchChatMembers(value) });
-    } catch {
-      dispatch({ type: 'searchFailed' });
-    } finally {
-      dispatch({ type: 'searchFinished' });
-    }
+    dispatch({ type: 'searchStarted', term: value });
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      const controller = new AbortController();
+      inFlight.current = controller;
+
+      void (async () => {
+        try {
+          const members = await searchChatMembers(value, { signal: controller.signal });
+          if (controller.signal.aborted) return;
+          dispatch({ type: 'searchSucceeded', term: value, results: members });
+        } catch {
+          // An aborted read is the member's own next keystroke, not a failure.
+          if (controller.signal.aborted) return;
+          dispatch({ type: 'searchFailed', term: value });
+        } finally {
+          if (!controller.signal.aborted) {
+            dispatch({ type: 'searchFinished', term: value });
+          }
+        }
+      })();
+    }, MEMBER_SEARCH_DEBOUNCE_MS);
   }
 
   return (

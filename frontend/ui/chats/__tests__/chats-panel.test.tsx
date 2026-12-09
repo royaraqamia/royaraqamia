@@ -20,6 +20,16 @@ const hooks = vi.hoisted(() => ({
   respond: vi.fn(),
 }));
 
+/** How many times each direct row's avatar was drawn, for the memo assertion. */
+const avatarRenders = vi.hoisted(() => new Map<string, number>());
+
+vi.mock('@/frontend/ui/shared/presence-avatar', () => ({
+  PresenceAvatar: ({ name, avatarUrl }: { name: string; avatarUrl: string | null }) => {
+    avatarRenders.set(name, (avatarRenders.get(name) ?? 0) + 1);
+    return <img src={avatarUrl ?? ''} alt={name} />;
+  },
+}));
+
 vi.mock('@/frontend/state/chats/use-chat-threads', () => ({
   useChatThreads: () => ({
     threads: hooks.threads,
@@ -36,15 +46,30 @@ vi.mock('@/frontend/state/chats/use-chat-threads', () => ({
 }));
 
 /** Presence and the assistant's live turn are streams under test elsewhere. */
-const live = vi.hoisted(() => ({
-  presence: {} as Record<string, 'typing' | 'recording'>,
-  assistantPhase: null as ChatAgentPhase | null,
-}));
+const live = vi.hoisted(() => {
+  /**
+   * The real hook memoizes one ref callback per conversation (#2262), and that
+   * stability is half of what lets a memoized row skip a presence tick, so the
+   * stand-in keeps the same shape rather than minting a function per render.
+   */
+  const watch = new Map<string, (node: HTMLElement | null) => void>();
+  return {
+    presence: {} as Record<string, 'typing' | 'recording'>,
+    assistantPhase: null as ChatAgentPhase | null,
+    observe: (id: string) => {
+      const known = watch.get(id);
+      if (known) return known;
+      const ref = (_node: HTMLElement | null) => {};
+      watch.set(id, ref);
+      return ref;
+    },
+  };
+});
 
 vi.mock('@/frontend/state/chats/use-chat-presence-list', () => ({
   // The list's own refs are what decide a row's channel; presence behaviour is
   // under test in `use-chat-presence-list.test.tsx`.
-  useChatPresenceList: () => ({ presence: live.presence, observe: () => () => {} }),
+  useChatPresenceList: () => ({ presence: live.presence, observe: live.observe }),
 }));
 
 vi.mock('@/frontend/state/chats/assistant-turn', () => ({
@@ -155,6 +180,7 @@ describe('ChatsPanel', () => {
     navigation.push.mockReset();
     live.presence = {};
     live.assistantPhase = null;
+    avatarRenders.clear();
     session.user = { id: 'user-1' };
     session.isLoading = false;
   });
@@ -324,6 +350,38 @@ describe('ChatsPanel', () => {
 
     expect(navigation.push).toHaveBeenCalledWith('/chats/new');
     expect(api.startAssistantChat).not.toHaveBeenCalled();
+  });
+
+  /**
+   * #2303: presence is a stream, and appending to its map must not redraw the
+   * whole page. The row whose peer is typing has new words to draw; every other
+   * row's props are identical, so a memoized row is skipped whole.
+   */
+  it('re-renders only the row whose peer started typing', () => {
+    const amina: ChatConversationSummary = {
+      ...THREAD,
+      id: 'c-a',
+      title: 'Amina',
+      counterpart: { ...PEER, id: 'peer-a', username: 'amina', name: 'Amina' },
+    };
+    const bilal: ChatConversationSummary = {
+      ...THREAD,
+      id: 'c-b',
+      title: 'Bilal',
+      counterpart: { ...PEER, id: 'peer-b', username: 'bilal', name: 'Bilal' },
+    };
+    hooks.threads = [amina, bilal];
+
+    const view = render(<ChatsPanel />);
+    expect(avatarRenders.get('Amina')).toBe(1);
+    expect(avatarRenders.get('Bilal')).toBe(1);
+
+    live.presence = { 'c-a': 'typing' };
+    view.rerender(<ChatsPanel />);
+
+    expect(screen.getByText('يكتب الآن')).toBeInTheDocument();
+    expect(avatarRenders.get('Amina')).toBe(2);
+    expect(avatarRenders.get('Bilal')).toBe(1);
   });
 });
 
