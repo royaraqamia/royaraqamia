@@ -145,6 +145,8 @@ export function createSupabaseChatService(
 ): ChatService {
   const users = createPublicUsersRepositoryServer();
 
+  const attachments = createChatAttachmentStorage(supabase);
+
   return new ChatService(createSupabaseChatRepository(supabase), {
     users: {
       getById: (id) => users.getById(id),
@@ -155,8 +157,14 @@ export function createSupabaseChatService(
     checkRateLimit: (key, limit, windowMs) =>
       checkRateLimit(key, limit, windowMs, { failClosed: true }),
     // The bucket is private and its policies ask the same membership question
-    // the table does, so signing and removal run on the caller's own session.
-    attachments: createChatAttachmentStorage(supabase),
+    // the table does, so signing runs on the caller's own session. Removal is
+    // the exception: the tombstone RPC has already decided that this member may
+    // remove the line, and the bucket's delete policy is uploader-only, so a
+    // peer's file needs the service role (ADR-0113 amendment).
+    attachments: {
+      ...attachments,
+      remove: (paths) => createChatAttachmentStorage(getAdminSupabase()).remove(paths),
+    },
     // A specialist's chosen name and face are read with the list so the Chats
     // tab and every thread header name the same person as the hub (ADR-0234).
     identities: createSupabaseAssistantIdentityRepository(supabase),

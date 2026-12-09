@@ -41,6 +41,7 @@ import com.royaraqamia.app.community.CommunityMarkdown
 import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItem
 import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemSenderKind
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThread
+import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadKind
 import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.RoyColors
@@ -226,6 +227,12 @@ private fun MessageRow(
     val deleted = message.deletedAt != null
     val settled = pending == MessagePending.Sent
     val editable = mine && !deleted && settled && withinEditWindow(message.createdAt)
+    // A direct or assistant thread is one-to-one, so either side removes any
+    // line for both (ADR-0113 amendment). A group keeps the sender-only rule.
+    val canDeleteOthers =
+        thread?.kind == ChatThreadResponseThreadKind.DIRECT ||
+            thread?.kind == ChatThreadResponseThreadKind.AGENT
+    val deletable = !deleted && settled && (mine || canDeleteOthers)
     val receipt = thread?.let { ChatText.receiptOf(it, message.createdAt, mine, deleted) }
 
     Column(
@@ -351,7 +358,7 @@ private fun MessageRow(
                     color = RoyColors.mutedForeground.copy(alpha = 0.6f),
                 )
             }
-            if (mine && !deleted && settled) {
+            if (deletable) {
                 if (editable) {
                     IconButton(
                         onClick = onEditStart,

@@ -604,32 +604,16 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       return data ? toMessage(data) : null;
     },
 
-    async tombstoneMessage(id, userId) {
-      const { data, error } = await supabase
-        .from('chat_messages')
-        .update({ deleted_at: new Date().toISOString(), body: null })
-        .eq('id', id)
-        .eq('sender_id', userId)
-        // A tombstone is final, so an already deleted row is not rewritten and
-        // the caller is told no row changed rather than a silent success.
-        .is('deleted_at', null)
-        .select('id')
-        .maybeSingle();
+    async tombstoneMessage(id) {
+      // The database is the one rule: a direct or agent thread lets either
+      // participant remove any line, a group lets the sender remove theirs.
+      // `false` is a refusal, not an outage (ADR-0113 amendment).
+      const { data, error } = await supabase.rpc('tombstone_chat_message', {
+        p_message_id: id,
+      });
 
-      if (error && !isNotFoundError(error)) {
-        throw repositoryFailure('chat.tombstoneMessage', error);
-      }
-      return data !== null;
-    },
-
-    async deleteMessageAttachments(messageId, userId) {
-      const { error } = await supabase
-        .from('chat_attachments')
-        .delete()
-        .eq('message_id', messageId)
-        .eq('uploader_id', userId);
-
-      if (error) throw repositoryFailure('chat.deleteMessageAttachments', error);
+      if (error) throw repositoryFailure('chat.tombstoneMessage', error);
+      return data === true;
     },
 
     async reportConversation(conversationId, reason, reportedUserId) {

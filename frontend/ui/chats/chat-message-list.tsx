@@ -190,6 +190,12 @@ export function ChatMessageList({
   const pendingId = pendingTurn?.message.id ?? null;
   const { dismissPending, pendingUrl } = assistant;
 
+  /**
+   * A direct or assistant thread is one-to-one, so either side removes any line
+   * for both (ADR-0113 amendment). A group keeps the sender-only rule.
+   */
+  const canDeleteOthers = thread.kind !== 'group';
+
   // The stored row arrives: the local copy has done its job (#1541).
   useEffect(() => {
     if (assistant.pending && pendingIsStored(assistant.pending, messages)) dismissPending();
@@ -325,6 +331,7 @@ export function ChatMessageList({
                   <ChatMessageRow
                     message={message}
                     mine={mine}
+                    canDeleteOthers={canDeleteOthers}
                     threadTitle={thread.title}
                     receipt={readReceiptOf(thread, message, mine)}
                     action={action}
@@ -353,6 +360,7 @@ export function ChatMessageList({
             <ChatMessageRow
               message={pendingTurn.message}
               mine
+              canDeleteOthers={false}
               threadTitle={thread.title}
               receipt={null}
               action={null}
@@ -464,6 +472,7 @@ export function ChatMessageList({
 export const ChatMessageRow = memo(function ChatMessageRow({
   message,
   mine,
+  canDeleteOthers = false,
   threadTitle,
   receipt,
   action,
@@ -484,6 +493,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 }: {
   message: ChatMessage;
   mine: boolean;
+  /** A one-to-one thread removes any line for both; a group only its own. */
+  canDeleteOthers?: boolean;
   /** The conversation's name, for the bubble's floating player. */
   threadTitle: string;
   /** Who has read this line, or `null` when nobody has reached it yet (#816). */
@@ -514,7 +525,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const generated = message.media;
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
   const settled = state === undefined;
-  const editable = mine && !deleted && settled && canEditChatMessage(message.createdAt);
+  const editable = mine && !deleted && settled && !action && canEditChatMessage(message.createdAt);
+  /** A one-to-one thread lets either side remove any settled line (ADR-0113). */
+  const deletable = !deleted && settled && !action && (mine || canDeleteOthers);
 
   // The server keeps a tombstone for Realtime and replay; the thread draws
   // nothing for it, so a deleted line vanishes for both parties (ADR-0113).
@@ -651,27 +664,25 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           (message.body?.trim().length ?? 0) > 0 && (
             <PublishArtifactAction kind="answer" artifactId={message.id} variant="quiet" />
           )}
-        {mine && !deleted && !action && settled && (
-          <>
-            {editable && (
-              <button
-                type="button"
-                onClick={() => onEditStart(message)}
-                aria-label={CHAT_THREAD_COPY.editLabel}
-                className="rounded p-0.5 transition-safe hover:text-foreground"
-              >
-                <Pencil size={12} />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onDelete(message.id)}
-              aria-label={CHAT_THREAD_COPY.deleteLabel}
-              className="rounded p-0.5 transition-safe hover:text-destructive"
-            >
-              <Trash size={12} />
-            </button>
-          </>
+        {editable && (
+          <button
+            type="button"
+            onClick={() => onEditStart(message)}
+            aria-label={CHAT_THREAD_COPY.editLabel}
+            className="rounded p-0.5 transition-safe hover:text-foreground"
+          >
+            <Pencil size={12} />
+          </button>
+        )}
+        {deletable && (
+          <button
+            type="button"
+            onClick={() => onDelete(message.id)}
+            aria-label={CHAT_THREAD_COPY.deleteLabel}
+            className="rounded p-0.5 transition-safe hover:text-destructive"
+          >
+            <Trash size={12} />
+          </button>
         )}
       </div>
     </div>

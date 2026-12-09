@@ -5318,6 +5318,10 @@ export type Database = {
           user_id: string | null;
         }[];
       };
+      tombstone_chat_message: {
+        Args: { p_message_id: string };
+        Returns: boolean;
+      };
       withdraw_chat_request: {
         Args: { p_conversation_id: string };
         Returns: undefined;
