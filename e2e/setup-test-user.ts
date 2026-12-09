@@ -1,6 +1,8 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+
+dotenv.config({ path: ['.env.local', '.env'] });
 
 /**
  * Bootstraps the Playwright test account: the `auth.users` row, the

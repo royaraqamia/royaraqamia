@@ -1,7 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 
-dotenv.config();
+// `.env.local` first: it is the file the app and the dev server read, and the
+// suite's credentials live with every other local value rather than in a shell
+// export (which is both easy to leak into a history file and easy to forget).
+dotenv.config({ path: ['.env.local', '.env'] });
 
 const isCI = Boolean(process.env.CI);
 
