@@ -23,7 +23,15 @@
       theirs — so this stays a reading aid rather than decoration.
     -->
     <string name="shell_update_title">تحديث التَّطبيق</string>
-    <string name="shell_update_message">يتوفَّر إصدار جديد من التَّطبيق. أصبح تحديث التَّطبيق يحمل إصلاحات الواجهة، ولم يعد نشر الموقع يصل إلى التَّطبيق. تنزيله الآن؟</string>
+    <!--
+      The card says only that an update exists and what taking it costs — the
+      version jump and the size, both from the manifest. It never carries release
+      notes (ADR-0090's amendment, #1694), and it never carries an announcement
+      about a past release either: one sentence that described the move to
+      per-release updates (#705) was still shown on every card years later, in
+      place of the only two facts the reader came for.
+    -->
+    <string name="shell_update_message">يتوفَّر إصدار جديد من التَّطبيق. تنزيله الآن؟</string>
     <string name="shell_update_install">تنزيل وتثبيت</string>
     <string name="shell_update_later">لاحقًا</string>
     <string name="shell_update_required_title">تحديث مطلوب</string>
