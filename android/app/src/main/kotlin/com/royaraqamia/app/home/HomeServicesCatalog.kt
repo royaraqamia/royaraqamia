@@ -52,6 +52,7 @@ object HomeServicesCatalog {
             ServicesEntry.HabitFlow -> UpdateHomeServicesServicesItem.HABITFLOW
             ServicesEntry.SpendTrack -> UpdateHomeServicesServicesItem.SPENDTRACK
             ServicesEntry.Notes -> UpdateHomeServicesServicesItem.NOTES
+            ServicesEntry.Cards -> UpdateHomeServicesServicesItem.CARDS
             // The trigger is the menu itself, `/verify` and `/mcp/guide` left
             // the picker (ADR-0152), and the marketplace is not one of our apps
             // (ADR-0155): they keep their copy and glyph, never a slot.
