@@ -15,6 +15,7 @@ import {
   deleteChatMessage,
   editChatMessage,
   getChatAttachmentUrl,
+  getChatAttachmentUrls,
   getChatMessages,
   getChatThread,
   inviteChatMembers,
@@ -55,6 +56,7 @@ import type { SyncEngine } from '@/frontend/shared/local-store/sync-engine';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { logger } from '@/frontend/shared/logger';
 import {
+  CHAT_ATTACHMENT_BATCH_LIMIT,
   CHAT_MESSAGE_PAGE_SIZE,
   type ChatAttachment,
   type ChatAttachmentInput,
@@ -72,6 +74,27 @@ import { chatThreadInitialState, chatThreadReducer } from './use-chat-thread.red
 function failureOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
+
+/**
+ * Runs unasked work when the browser has nothing better to do (#2302). The
+ * prefetch is a cache fill for files nobody has opened yet; it must not compete
+ * with the pictures the reader is looking at. A browser without
+ * `requestIdleCallback` waits a beat instead.
+ */
+function scheduleIdle(run: () => void): void {
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(() => run(), { timeout: 3_000 });
+    return;
+  }
+  setTimeout(run, 1_500);
+}
+
+/**
+ * How long a URL from the page's batch read is trusted (#2302). The server signs
+ * for a minute; the rest of that minute is the fetch's, so a picture that mounts
+ * late asks for its own URL instead of drawing an expired one.
+ */
+const CHAT_ATTACHMENT_URL_FRESH_MS = 40_000;
 
 export interface ChatThreadState {
   thread: ChatThread | null;
@@ -197,8 +220,51 @@ export function useChatThread(
   const markedRef = useRef<string | null>(null);
   /** One Wi-Fi prefetch per open, not one per revalidation. */
   const prefetchedRef = useRef(false);
+  /**
+   * The page's signed URLs, keyed by attachment (#2302). The server signs for a
+   * minute, so an entry is trusted for less than that: a picture scrolled to
+   * later asks again rather than drawing a stale URL.
+   */
+  const pageUrlsRef = useRef(new Map<string, { url: string; at: number }>());
   /** A press is in flight before React has re-rendered the disabled composer. */
   const sendingRef = useRef(false);
+
+  /** This attachment's URL from the page's own read, when it is still fresh. */
+  const pageUrl = useCallback((attachmentId: string): string | null => {
+    const entry = pageUrlsRef.current.get(attachmentId);
+    if (!entry) return null;
+    return Date.now() - entry.at < CHAT_ATTACHMENT_URL_FRESH_MS ? entry.url : null;
+  }, []);
+
+  /**
+   * Signs the page's files in one request (#2302), so a thread with ten
+   * pictures opens one URL request instead of ten. Only the ids the page holds
+   * and no fresh entry covers are named, which keeps a revalidation from
+   * re-signing what is already known.
+   *
+   * A failure is not the thread's failure: `attachmentUrl` still falls back to
+   * the single read when a picture mounts.
+   */
+  const warmAttachmentUrls = useCallback(
+    async (rows: readonly ChatMessage[]) => {
+      const wanted = [
+        ...new Set(rows.flatMap((row) => (row.attachments ?? []).map((a) => a.id))),
+      ].filter((id) => pageUrl(id) === null);
+      if (wanted.length === 0) return;
+
+      try {
+        const files = await getChatAttachmentUrls(
+          conversationId,
+          wanted.slice(0, CHAT_ATTACHMENT_BATCH_LIMIT)
+        );
+        const at = Date.now();
+        for (const file of files) pageUrlsRef.current.set(file.id, { url: file.url, at });
+      } catch {
+        // The rows ask for themselves; this was only the cheaper way to ask.
+      }
+    },
+    [conversationId, pageUrl]
+  );
 
   /**
    * A hidden tab has shown nobody anything, so it stamps nothing: the watermark
@@ -228,19 +294,27 @@ export function useChatThread(
       if (store) {
         if (nextThread) await store.saveThread(nextThread);
         await store.saveMessages(conversationId, page.messages, { replace: true });
+      }
 
-        // The read is answered, so this is a good moment to keep the files it
-        // names (#1033) — on Wi-Fi only, and only once per open.
-        if (nextThread && !prefetchedRef.current) {
-          prefetchedRef.current = true;
+      // One request for every file the page names (#2302), before the rows
+      // mount: a picture then reads its URL instead of asking for one.
+      await warmAttachmentUrls(page.messages);
+
+      if (store && nextThread && !prefetchedRef.current) {
+        prefetchedRef.current = true;
+        // Unasked traffic waits for idle: the files the reader is looking at
+        // (the batch above) go first, and a prefetch never races them (#2302).
+        scheduleIdle(() => {
           void prefetchChatAttachments(
             store,
             conversationId,
             page.messages,
             async (attachmentId) =>
-              (await getChatAttachmentUrl(conversationId, attachmentId))?.url ?? null
+              pageUrl(attachmentId) ??
+              (await getChatAttachmentUrl(conversationId, attachmentId))?.url ??
+              null
           ).catch(() => undefined);
-        }
+        });
       }
 
       dispatch({
@@ -260,7 +334,7 @@ export function useChatThread(
       // (ADR-0031's face belongs to a thread there is nothing to draw).
       dispatch({ type: 'readFailed' });
     }
-  }, [conversationId, markSeen]);
+  }, [conversationId, markSeen, pageUrl, warmAttachmentUrls]);
 
   /**
    * The rows as drawn, so a live delta reads from what the member holds rather
@@ -295,6 +369,7 @@ export function useChatThread(
       // already holds (#1033).
       await storeRef.current?.saveMessages(conversationId, page.messages);
       dispatch({ type: 'messagesMerged', messages: page.messages, actions: page.actions });
+      void warmAttachmentUrls(page.messages);
 
       const last = page.messages[page.messages.length - 1];
       if (last) {
@@ -304,7 +379,7 @@ export function useChatThread(
     } catch {
       // A lost hint costs the next one, never the paint.
     }
-  }, [conversationId, markSeen, refresh]);
+  }, [conversationId, markSeen, refresh, warmAttachmentUrls]);
 
   /**
    * A receipt is the peer's watermark moving, which is the header and not a
@@ -559,7 +634,9 @@ export function useChatThread(
       actions: page.actions,
       cursor: page.nextCursor,
     });
-  }, [conversationId, cursor]);
+    // The older page is read, so its files are signed together too (#2302).
+    void warmAttachmentUrls(page.messages);
+  }, [conversationId, cursor, warmAttachmentUrls]);
 
   /**
    * Files go up first, then the message that describes them. A failed send
@@ -758,14 +835,19 @@ export function useChatThread(
         if (blob) return URL.createObjectURL(blob);
       }
 
-      const file = await getChatAttachmentUrl(conversationId, attachment.id);
+      // The page's own read already signed this file (#2302); a fresh entry
+      // costs no request at all, and the single route covers the rest.
+      const signed = pageUrl(attachment.id);
+      const file = signed
+        ? { url: signed, fileName: attachment.fileName, inline: false }
+        : await getChatAttachmentUrl(conversationId, attachment.id);
       if (!file?.url) return null;
       if (!store) return file.url;
 
       const blob = await cacheChatAttachment(store, conversationId, attachment, file.url);
       return blob ? URL.createObjectURL(blob) : file.url;
     },
-    [conversationId]
+    [conversationId, pageUrl]
   );
 
   const resolveAction = useCallback(

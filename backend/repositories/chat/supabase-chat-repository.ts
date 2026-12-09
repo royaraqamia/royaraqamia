@@ -492,6 +492,20 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       return data ? toAttachment(data as unknown as AttachmentRow) : null;
     },
 
+    async findAttachmentsInConversation(conversationId, attachmentIds) {
+      // Same filter as the single read, widened to a page's ids (#2302): the
+      // answer is only ever the attachments of the thread the caller opened.
+      if (attachmentIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from('chat_attachments')
+        .select('*, chat_messages!inner(conversation_id)')
+        .in('id', attachmentIds)
+        .eq('chat_messages.conversation_id', conversationId);
+
+      if (error) throw repositoryFailure('chat.findAttachmentsInConversation', error);
+      return (data ?? []).map((row) => toAttachment(row as unknown as AttachmentRow));
+    },
+
     async attachmentAllowance() {
       const { data, error } = await supabase.rpc('chat_attachment_allowance');
       if (error) throw repositoryFailure('chat.attachmentAllowance', error);

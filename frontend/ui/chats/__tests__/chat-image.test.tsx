@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+
+import type { ChatAttachment } from '@/shared/contracts/chat';
+
+const api = vi.hoisted(() => ({ getChatAttachmentUrl: vi.fn() }));
+
+vi.mock('@/frontend/api/chats', () => ({ getChatAttachmentUrl: api.getChatAttachmentUrl }));
+
+import { ChatImage } from '@/frontend/ui/chats/chat-image';
+
+const ATTACHMENT: ChatAttachment = {
+  id: 'a-1',
+  fileName: 'photo.png',
+  mimeType: 'image/png',
+  byteSize: 4096,
+};
+
+/**
+ * A picture that mounts is not a picture the reader can see: a 200-line thread
+ * holds every row, so reading on mount spent a request and a download on files
+ * nobody had scrolled to (#2302).
+ */
+describe('ChatImage', () => {
+  /** The observer the component created, and a way to say "this row is near". */
+  let intersect: (() => void) | null = null;
+  let observed = 0;
+
+  class FakeObserver {
+    root = null;
+    rootMargin = '';
+    thresholds = [];
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe() {
+      observed += 1;
+      intersect = () =>
+        this.callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver
+        );
+    }
+    disconnect() {}
+    unobserve() {}
+    takeRecords() {
+      return [];
+    }
+  }
+
+  function draw(resolveUrl = vi.fn(async () => 'blob:photo')) {
+    render(
+      <ChatImage
+        conversationId="c-1"
+        attachment={ATTACHMENT}
+        label="تنزيل photo.png"
+        onDownload={() => {}}
+        resolveUrl={resolveUrl}
+      />
+    );
+    return resolveUrl;
+  }
+
+  beforeEach(() => {
+    // The picture is laid out where a scrolled-to row would be, so the gate can
+    // actually judge it; jsdom lays nothing out and reports a 0x0 box.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 120,
+      height: 80,
+      top: 4000,
+      bottom: 4080,
+      left: 0,
+      right: 120,
+      x: 0,
+      y: 4000,
+      toJSON: () => ({}),
+    } as DOMRect);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    intersect = null;
+    observed = 0;
+  });
+
+  it('reads nothing until the picture is nearly on screen', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    const resolveUrl = draw();
+
+    expect(observed).toBe(1);
+    expect(resolveUrl).not.toHaveBeenCalled();
+    expect(screen.getByText('photo.png')).toBeInTheDocument();
+
+    await act(async () => {
+      intersect?.();
+    });
+
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toHaveAttribute(
+      'src',
+      'blob:photo'
+    );
+  });
+
+  it('decodes off the paint path once it has bytes', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    draw();
+
+    await act(async () => {
+      intersect?.();
+    });
+
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toHaveAttribute(
+      'decoding',
+      'async'
+    );
+  });
+
+  it('reads at once in an engine without an observer', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const resolveUrl = draw();
+
+    await act(async () => {});
+
+    expect(resolveUrl).toHaveBeenCalledTimes(1);
+  });
+});

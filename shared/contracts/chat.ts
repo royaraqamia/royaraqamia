@@ -333,6 +333,13 @@ export function chatAttachmentIsInlineImage(mimeType: string): boolean {
   return normalized.startsWith('image/') && normalized !== 'image/svg+xml';
 }
 
+/**
+ * How many attachments one page may name in a batch URL read (#2302). The
+ * controller refuses a longer list and the client never sends one, so the cap
+ * is one number both sides read.
+ */
+export const CHAT_ATTACHMENT_BATCH_LIMIT = 24;
+
 export interface ChatMessage {
   id: string;
   conversationId: string;

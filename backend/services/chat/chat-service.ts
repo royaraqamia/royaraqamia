@@ -977,6 +977,50 @@ export class ChatService {
   }
 
   /**
+   * The signed URLs for one page's attachments, in one answer (#2302).
+   *
+   * The thread's pictures used to be signed one at a time, on each picture's
+   * mount, so ten of them meant ten requests before the first one could paint.
+   * The page is one read here: membership is asserted once, the rows come back
+   * under the same embedded RLS filter as the single read, and the URLs are
+   * signed together. Ids that are not this thread's are simply absent — the
+   * caller gets the files it may see, never an error about the ones it may not.
+   */
+  async attachmentUrls(
+    userId: string,
+    conversationId: string,
+    attachmentIds: readonly string[]
+  ): Promise<
+    Array<{ id: string; url: string; fileName: string; mimeType: string; inline: boolean }>
+  > {
+    await this.assertMember(userId, conversationId);
+
+    const attachments = await this.repo.findAttachmentsInConversation(conversationId, [
+      ...new Set(attachmentIds),
+    ]);
+    const signed = await Promise.all(
+      attachments.map(async (attachment) => {
+        const inline = chatAttachmentIsInlineImage(attachment.mimeType);
+        const url = await this.deps.attachments.signedUrl(
+          attachment.storagePath,
+          inline ? null : attachment.fileName
+        );
+        return url
+          ? {
+              id: attachment.id,
+              url,
+              fileName: attachment.fileName,
+              mimeType: attachment.mimeType,
+              inline,
+            }
+          : null;
+      })
+    );
+
+    return signed.filter((file) => file !== null);
+  }
+
+  /**
    * The same words the assistant reads, for the in-app document viewer. The
    * viewer never reimplements a zip/xml reader on the client: it asks for the
    * extractor's output under the same bounded slot and byte ceilings, so a

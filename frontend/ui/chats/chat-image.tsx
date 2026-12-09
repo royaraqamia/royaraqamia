@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
@@ -21,6 +20,13 @@ import { revokePreviewUrl } from './video-first-frame';
  * A picture is drawn on the screen only: the assistant's history stays text,
  * so an old image is not sent to the model again on every later question.
  */
+/**
+ * How far past the viewport a picture starts reading (#2302): one flick away, so
+ * its bytes are already here when the row arrives, and nothing is asked for a
+ * picture the reader may never scroll to.
+ */
+const CHAT_IMAGE_ROOT_MARGIN = '200px 0px';
+
 export function ChatImage({
   conversationId,
   attachment,
@@ -41,8 +47,49 @@ export function ChatImage({
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const resolved = useRef<string | null>(null);
+  /** The element the thread watches to decide whether this picture is worth reading. */
+  const anchor = useRef<HTMLSpanElement | null>(null);
+  const [near, setNear] = useState(false);
+
+  /**
+   * The bytes are asked for when the picture is nearly on screen, not when the
+   * row mounts (#2302): a 200-line thread holds every row, and only the ones the
+   * reader can scroll to should cost a request and a download. An engine without
+   * `IntersectionObserver` reads at once, which is the behaviour this replaced.
+   */
+  useEffect(() => {
+    if (near) return;
+    const node = anchor.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setNear(true);
+        observer.disconnect();
+      },
+      { rootMargin: CHAT_IMAGE_ROOT_MARGIN }
+    );
+
+    // An element with no layout at all — a renderer that lays nothing out, a
+    // panel closed with `display: none` — cannot be judged off screen, and an
+    // observer would never call back for it. Reading is the safe answer.
+    const box = node.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) {
+      setNear(true);
+      return;
+    }
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [near]);
 
   useEffect(() => {
+    if (!near) return;
     let live = true;
 
     void (async () => {
@@ -65,16 +112,18 @@ export function ChatImage({
       revokePreviewUrl(resolved.current);
       resolved.current = null;
     };
-  }, [attachment, conversationId, resolveUrl]);
+  }, [attachment, conversationId, resolveUrl, near]);
 
   if (!url) {
     return (
-      <AttachmentChip
-        attachment={attachment}
-        label={label}
-        onDownload={onDownload}
-        onOpen={onOpen}
-      />
+      <span ref={anchor} className="block">
+        <AttachmentChip
+          attachment={attachment}
+          label={label}
+          onDownload={onDownload}
+          onOpen={onOpen}
+        />
+      </span>
     );
   }
 
@@ -92,6 +141,7 @@ export function ChatImage({
         src={url}
         alt={attachment.fileName}
         loading="lazy"
+        decoding="async"
         className="max-h-64 w-auto max-w-full object-contain"
       />
     </button>

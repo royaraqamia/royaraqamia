@@ -71,6 +71,7 @@ function makeRepository(
       attachmentFailure: null,
     })),
     findAttachmentInConversation: vi.fn(async () => null),
+    findAttachmentsInConversation: vi.fn(async () => []),
     attachmentAllowance: vi.fn(async () => ({
       fileBytes: 10 * 1024 * 1024,
       todayUsedBytes: 0,
@@ -1421,6 +1422,94 @@ describe('ChatService.attachmentUrl', () => {
     await expect(service.attachmentUrl(me, 'c-1', 'a-theirs')).rejects.toMatchObject({
       status: 404,
     });
+  });
+});
+
+describe('ChatService.attachmentUrls', () => {
+  const storage = (
+    signedUrl: (path: string, download: string | null) => Promise<string | null>
+  ) => ({
+    attachments: {
+      signedUrl,
+      download: vi.fn(async () => null),
+      upload: vi.fn(async () => true),
+      remove: vi.fn(async () => undefined),
+    },
+  });
+
+  it('signs a page together, with the single read’s own inline rule (#2302)', async () => {
+    const signedUrl = vi.fn(async (_path: string, _download: string | null) => 'https://s/url');
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+        findAttachmentsInConversation: vi.fn(async () => [
+          attachmentRecord(),
+          attachmentRecord({
+            id: 'a-2',
+            storagePath: 'c-1/u-1/photo.png',
+            fileName: 'photo.png',
+            mimeType: 'image/png',
+          }),
+        ]),
+      },
+      storage(signedUrl)
+    );
+
+    const files = await service.attachmentUrls(me, 'c-1', ['a-1', 'a-2']);
+
+    expect(files.map((file) => file.id)).toEqual(['a-1', 'a-2']);
+    expect(files[0]?.inline).toBe(false);
+    expect(files[1]?.inline).toBe(true);
+    expect(signedUrl).toHaveBeenCalledWith('c-1/u-1/report.pdf', 'report.pdf');
+    expect(signedUrl).toHaveBeenCalledWith('c-1/u-1/photo.png', null);
+  });
+
+  it('asks the thread once for the ids, without repeating one', async () => {
+    const findAttachmentsInConversation = vi.fn(async () => [attachmentRecord()]);
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+        findAttachmentsInConversation,
+      },
+      storage(vi.fn(async () => 'https://s/url'))
+    );
+
+    await service.attachmentUrls(me, 'c-1', ['a-1', 'a-1']);
+
+    expect(findAttachmentsInConversation).toHaveBeenCalledTimes(1);
+    expect(findAttachmentsInConversation).toHaveBeenCalledWith('c-1', ['a-1']);
+  });
+
+  it('answers only the files it could sign', async () => {
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+        findAttachmentsInConversation: vi.fn(async () => [
+          attachmentRecord(),
+          attachmentRecord({ id: 'a-2', storagePath: 'c-1/u-1/photo.png' }),
+        ]),
+      },
+      storage(
+        vi.fn(async (path: string) => (path === 'c-1/u-1/report.pdf' ? null : 'https://s/url'))
+      )
+    );
+
+    const files = await service.attachmentUrls(me, 'c-1', ['a-1', 'a-2']);
+
+    expect(files.map((file) => file.id)).toEqual(['a-2']);
+  });
+
+  it('refuses a caller who is not a member before it reads anything', async () => {
+    const findAttachmentsInConversation = vi.fn(async () => []);
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => []),
+      findAttachmentsInConversation,
+    });
+
+    await expect(service.attachmentUrls(me, 'c-1', ['a-1'])).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(findAttachmentsInConversation).not.toHaveBeenCalled();
   });
 });
 
