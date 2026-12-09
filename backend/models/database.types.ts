@@ -1844,7 +1844,9 @@ export type Database = {
           kind: string;
           lapses: number;
           last_reviewed_at: string | null;
+          learning_steps: number;
           reps: number;
+          scheduled_days: number;
           server_updated_at: string;
           stability: number | null;
           state: string;
@@ -1864,7 +1866,9 @@ export type Database = {
           kind?: string;
           lapses?: number;
           last_reviewed_at?: string | null;
+          learning_steps?: number;
           reps?: number;
+          scheduled_days?: number;
           server_updated_at?: string;
           stability?: number | null;
           state?: string;
@@ -1884,7 +1888,9 @@ export type Database = {
           kind?: string;
           lapses?: number;
           last_reviewed_at?: string | null;
+          learning_steps?: number;
           reps?: number;
+          scheduled_days?: number;
           server_updated_at?: string;
           stability?: number | null;
           state?: string;
@@ -4543,6 +4549,27 @@ export type Database = {
       };
     };
     Functions: {
+      record_flashcard_review: {
+        Args: {
+          p_card_id: string;
+          p_difficulty: number;
+          p_due_at: string;
+          p_elapsed_days: number;
+          p_lapses: number;
+          p_last_reviewed_at: string;
+          p_learning_steps: number;
+          p_rating: number;
+          p_reps: number;
+          p_reviewed_at: string;
+          p_review_id: string;
+          p_scheduled_days: number;
+          p_stability: number;
+          p_state_after: string;
+          p_state_before: string;
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
       agent_memory_find_duplicate: {
         Args: {
           p_kind: string;

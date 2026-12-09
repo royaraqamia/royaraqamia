@@ -1,0 +1,87 @@
+import type {
+  FlashcardDeck,
+  Flashcard,
+  FlashcardGrade,
+  FlashcardsSyncSnapshot,
+} from '@/shared/contracts/flashcards';
+
+/**
+ * The client's half of an owned write (ADR-0029): `clientId` is the id the
+ * device minted, `updatedAt` the write time last-write-wins compares. A
+ * non-replayed write (a first sign-in push) has no queue behind it, so both are
+ * optional.
+ */
+export interface FlashcardWriteMeta {
+  clientId?: string | null;
+  updatedAt?: string;
+}
+
+export interface DeckWrite {
+  title: string;
+  description: string;
+  createdAt?: string;
+}
+
+/** Content only: scheduling is the review path's job and is never clobbered. */
+export interface CardWrite {
+  deckId: string;
+  kind: Flashcard['kind'];
+  front: string;
+  back: string;
+  createdAt?: string;
+}
+
+/** What a review appends to the log and writes onto the card. */
+export interface ReviewRecord {
+  reviewId: string;
+  rating: FlashcardGrade;
+  stateBefore: Flashcard['state'];
+  stateAfter: Flashcard['state'];
+  elapsedDays: number;
+  scheduledDays: number;
+  stability: number | null;
+  difficulty: number | null;
+  dueAt: string;
+  reps: number;
+  lapses: number;
+  learningSteps: number;
+  lastReviewedAt: string;
+  reviewedAt: string;
+}
+
+/**
+ * Flashcards' server half (ADR-0259).
+ *
+ * A deck and a card are identified by the client-minted id, so every write is an
+ * idempotent upsert against that key, never an insert of a new identity. A
+ * delete is a tombstone; deleting a deck tombstones its live cards in the same
+ * call, so the free slot and the vanished deck agree. A review is one
+ * transaction in Postgres: the log row decides whether the card moves, which is
+ * what makes a replayed grade a no-op.
+ */
+export interface FlashcardsRepository {
+  /** Every owned deck and card, tombstones included, from `since` onward. */
+  getSyncSnapshot(userId: string, since?: string | null): Promise<FlashcardsSyncSnapshot>;
+
+  /** One deck, tombstone included — the fact the cap check needs (ADR-0075). */
+  getDeck(userId: string, id: string): Promise<FlashcardDeck | null>;
+  /** One card, tombstone included. */
+  getCard(userId: string, id: string): Promise<Flashcard | null>;
+
+  /** Creates or edits a deck; an older replay is dropped, not applied. */
+  saveDeck(userId: string, id: string, write: DeckWrite, meta?: FlashcardWriteMeta): Promise<void>;
+  /** Tombstones a deck and its live cards; an older replay is dropped. */
+  deleteDeck(userId: string, id: string, meta?: FlashcardWriteMeta): Promise<void>;
+
+  /** Creates or edits a card's content; an older replay is dropped. */
+  saveCard(userId: string, id: string, write: CardWrite, meta?: FlashcardWriteMeta): Promise<void>;
+  /** Tombstones a card; an older replay is dropped. */
+  deleteCard(userId: string, id: string, meta?: FlashcardWriteMeta): Promise<void>;
+
+  /**
+   * Records one grade and moves its card in one transaction. Answers false when
+   * the review id was already recorded, so the caller can tell a replay from a
+   * first write.
+   */
+  recordReview(userId: string, cardId: string, review: ReviewRecord): Promise<boolean>;
+}

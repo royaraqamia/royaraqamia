@@ -1,0 +1,84 @@
+import type {
+  CardWrite,
+  DeckWrite,
+  FlashcardsRepository,
+  FlashcardWriteMeta,
+} from '@/backend/repositories/flashcards/flashcards-repository';
+import { scheduleReview } from '@/shared/flashcards/fsrs';
+
+/**
+ * The server half of Flashcards' sync (ADR-0259).
+ *
+ * A deck and a card are single-owner rows identified by the id the device
+ * minted, so there is no rule here beyond the idempotent upsert the repository
+ * owns. The one piece of product logic is the review: the server reads its own
+ * copy of the card, runs the same FSRS module the device runs, and records the
+ * result in one transaction. A device's payload never carries the next state,
+ * so a replayed grade cannot apply a stale interval.
+ */
+export class FlashcardsService {
+  constructor(private readonly repository: FlashcardsRepository) {}
+
+  getSyncSnapshot(userId: string, since?: string | null) {
+    return this.repository.getSyncSnapshot(userId, since);
+  }
+
+  getDeck(userId: string, id: string) {
+    return this.repository.getDeck(userId, id);
+  }
+
+  getCard(userId: string, id: string) {
+    return this.repository.getCard(userId, id);
+  }
+
+  saveDeck(userId: string, id: string, write: DeckWrite, meta?: FlashcardWriteMeta) {
+    return this.repository.saveDeck(userId, id, write, meta);
+  }
+
+  deleteDeck(userId: string, id: string, meta?: FlashcardWriteMeta) {
+    return this.repository.deleteDeck(userId, id, meta);
+  }
+
+  saveCard(userId: string, id: string, write: CardWrite, meta?: FlashcardWriteMeta) {
+    return this.repository.saveCard(userId, id, write, meta);
+  }
+
+  deleteCard(userId: string, id: string, meta?: FlashcardWriteMeta) {
+    return this.repository.deleteCard(userId, id, meta);
+  }
+
+  /**
+   * Grades one card.
+   *
+   * Answers `null` when the card is missing or deleted (the controller answers
+   * 404), `false` when this review id was already recorded (a replay), and
+   * `true` when the grade moved the card.
+   */
+  async recordReview(
+    userId: string,
+    input: { clientId: string; cardId: string; rating: 1 | 2 | 3 | 4; reviewedAt?: string }
+  ): Promise<boolean | null> {
+    const card = await this.repository.getCard(userId, input.cardId);
+    if (!card || card.deletedAt) return null;
+
+    const reviewedAt = input.reviewedAt ? new Date(input.reviewedAt) : new Date();
+    const { card: next, log } = scheduleReview(card, input.rating, reviewedAt);
+
+    return this.repository.recordReview(userId, card.id, {
+      reviewId: input.clientId,
+      rating: log.rating,
+      stateBefore: log.stateBefore,
+      stateAfter: log.stateAfter,
+      elapsedDays: log.elapsedDays,
+      scheduledDays: log.scheduledDays,
+      stability: log.stability,
+      difficulty: log.difficulty,
+      dueAt: next.dueAt,
+      reps: next.reps,
+      lapses: next.lapses,
+      learningSteps: next.learningSteps,
+      lastReviewedAt: next.lastReviewedAt,
+      reviewedAt: log.reviewedAt,
+    });
+  }
+}
