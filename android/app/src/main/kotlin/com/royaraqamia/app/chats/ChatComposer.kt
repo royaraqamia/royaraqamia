@@ -7,11 +7,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,10 +24,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.Recipes
@@ -37,11 +43,13 @@ import kotlinx.coroutines.withContext
  * The composer's attachment control, the app's half of the site's paperclip
  * (#933).
  *
- * It draws the files the member picked, each with its size and the close button
- * whose label comes from [ChatComposeAttachmentsCopy], and the paperclip that
- * opens the system picker. The picking itself is the platform's: the control
- * reads the file's name, type and size only, and the bytes are handed to the
- * storage put when the member sends ([ChatComposeFile]).
+ * It draws the files the member picked as one scrolling row of fixed squares —
+ * a picture its own frame, a recording the microphone, a document its extension
+ * — each with the close button whose label comes from
+ * [ChatComposeAttachmentsCopy], and the paperclip that opens the system picker.
+ * The picking itself is the platform's: the control reads the file's name, type
+ * and size, and keeps the picked `Uri` for the tile's own preview, while the
+ * bytes are handed to the storage put when the member sends ([ChatComposeFile]).
  *
  * Quotas are not this row's job. The thread validates a pick with
  * [ChatAttachments.stage] before it becomes [files], so a refused file never
@@ -57,7 +65,6 @@ fun ChatComposerAttach(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val type = LocalRoyTypeScale.current
     val spacing = LocalRoySpacing.current
 
     val picker =
@@ -80,54 +87,16 @@ fun ChatComposerAttach(
         verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2),
     ) {
         if (state == ChatComposerUiState.Staged) {
-            files.forEachIndexed { index, file ->
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .background(RoyColors.muted.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = spacing.elementGapSm, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector =
-                            if (file.mimeType.trim().lowercase().startsWith("audio/")) {
-                                LucideVectors.Mic
-                            } else {
-                                LucideVectors.Paperclip
-                            },
-                        contentDescription = null,
-                        tint = RoyColors.mutedForeground,
-                        modifier = Modifier.size(11.dp),
-                    )
-                    Text(
-                        text = file.fileName,
-                        style = type.xs,
-                        color = RoyColors.foreground.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = ChatAttachments.formatSize(file.byteSize),
-                        style = type.xs,
-                        color = RoyColors.mutedForeground.copy(alpha = 0.7f),
-                    )
-                    IconButton(
-                        onClick = { onRemove(index) },
-                        modifier = Modifier.size(20.dp),
-                    ) {
-                        Icon(
-                            imageVector = LucideVectors.X,
-                            contentDescription =
-                                ChatComposeAttachmentsCopy.REMOVE_FILE.replace(
-                                    "{name}",
-                                    file.fileName,
-                                ),
-                            tint = RoyColors.mutedForeground,
-                            modifier = Modifier.size(11.dp),
-                        )
-                    }
+            // One scrolling row of fixed squares, the site's shape (ADR-0127):
+            // the tiles never wrap and never resize with a file's name, so the
+            // strip above the field is the same height for one file and for
+            // five, and the newest pick sits at the row's inline end.
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2),
+            ) {
+                itemsIndexed(files) { index, file ->
+                    StagedTile(file = file, onRemove = { onRemove(index) })
                 }
             }
         }
@@ -147,6 +116,86 @@ fun ChatComposerAttach(
                     modifier = Modifier.size(Recipes.Glyph.sm),
                 )
             }
+        }
+    }
+}
+
+/**
+ * One staged file: a fixed 72dp square, whatever its type (ADR-0127).
+ *
+ * A picture fills it with its own frame; a recording, a video and a document
+ * carry a glyph, and the document also names its extension, which is the only
+ * text that fits a square this size. The remove button is the inline-start
+ * corner — top-right in Arabic, because [Alignment.TopStart] follows the
+ * layout direction — so the same file cannot be opened and removed by one tap.
+ */
+@Composable
+private fun StagedTile(file: ChatComposeFile, onRemove: () -> Unit) {
+    val type = LocalRoyTypeScale.current
+    val shape = RoundedCornerShape(12.dp)
+    val mime = file.mimeType.trim().lowercase()
+    val isImage = mime.startsWith("image/")
+    val isAudio = mime.startsWith("audio/")
+    val isVideo = mime.startsWith("video/")
+    val extension = file.fileName.substringAfterLast('.', "").take(10).uppercase()
+
+    Box(modifier = Modifier.size(72.dp)) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(RoyColors.muted.copy(alpha = 0.4f), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isImage && file.previewUri != null) {
+                AsyncImage(
+                    model = file.previewUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(shape),
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(
+                        imageVector =
+                            when {
+                                isAudio -> LucideVectors.Mic
+                                isVideo -> LucideVectors.Play
+                                else -> LucideVectors.Paperclip
+                            },
+                        contentDescription = null,
+                        tint = RoyColors.mutedForeground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    val label =
+                        if (extension.isNotEmpty()) extension
+                        else ChatAttachments.formatSize(file.byteSize)
+                    if (label.isNotEmpty()) {
+                        Text(
+                            text = label,
+                            style = type.xs,
+                            color = RoyColors.mutedForeground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        IconButton(
+            onClick = onRemove,
+            modifier =
+                Modifier.align(Alignment.TopStart)
+                    .size(20.dp)
+                    .background(RoyColors.background, CircleShape),
+        ) {
+            Icon(
+                imageVector = LucideVectors.X,
+                contentDescription =
+                    ChatComposeAttachmentsCopy.REMOVE_FILE.replace("{name}", file.fileName),
+                tint = RoyColors.mutedForeground,
+                modifier = Modifier.size(11.dp),
+            )
         }
     }
 }
@@ -182,6 +231,7 @@ private fun readPickedFile(context: Context, uri: Uri): ChatComposeFile? =
                 fileName = fileName,
                 mimeType = mimeType,
                 byteSize = if (size >= 0) size else 0L,
+                previewUri = uri,
                 open = {
                     resolver.openInputStream(uri)
                         ?: error("the picked file could not be opened")
