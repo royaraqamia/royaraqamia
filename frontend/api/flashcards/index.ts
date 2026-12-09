@@ -1,4 +1,4 @@
-import type { FlashcardsSyncSnapshot } from '@/shared/contracts/flashcards';
+import type { FlashcardImportReport, FlashcardsSyncSnapshot } from '@/shared/contracts/flashcards';
 import { request } from '@/frontend/transport/http';
 
 /**
@@ -12,4 +12,23 @@ export async function getFlashcardsSyncSnapshot(
   if (since) params.set('since', since);
   const qs = params.toString();
   return request<FlashcardsSyncSnapshot>(`/cards/api/sync${qs ? `?${qs}` : ''}`);
+}
+
+/**
+ * One `.apkg` upload (ADR-0259).
+ *
+ * The deck's id is minted here, before the file leaves the device: a retried
+ * upload carries the same id, so the server finds the deck its first attempt
+ * wrote instead of importing the package a second time.
+ */
+export async function importFlashcards(file: File, deckId: string): Promise<FlashcardImportReport> {
+  const body = new FormData();
+  body.set('deckId', deckId);
+  body.set('file', file);
+
+  const answer = await request<{ report: FlashcardImportReport }>('/cards/api/import', {
+    method: 'POST',
+    body,
+  });
+  return answer.report;
 }

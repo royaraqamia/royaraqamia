@@ -4549,6 +4549,15 @@ export type Database = {
       };
     };
     Functions: {
+      import_flashcard_deck: {
+        Args: {
+          p_cards: Json;
+          p_deck_id: string;
+          p_title: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
       record_flashcard_review: {
         Args: {
           p_card_id: string;

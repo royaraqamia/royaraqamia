@@ -6,6 +6,8 @@ import type {
   DeckWrite,
   FlashcardWriteMeta,
   FlashcardsRepository,
+  ImportedCard,
+  ImportedDeck,
   ReviewRecord,
 } from '@/backend/repositories/flashcards/flashcards-repository';
 import { guardRepositoryMethods } from '@/backend/shared/repository-error';
@@ -68,6 +70,23 @@ function toCard(row: CardRow): Flashcard {
     updatedAt: instant(row.updated_at),
     deletedAt: row.deleted_at ? instant(row.deleted_at) : null,
   };
+}
+
+/**
+ * The import transaction's answer, checked before it reaches the caller: the
+ * function returns `jsonb`, so the shape is asserted once here rather than
+ * trusted through three layers.
+ */
+function importedDeck(value: unknown): ImportedDeck {
+  const row = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  const { deckId, title, cards } = row;
+  if (typeof deckId !== 'string' || typeof title !== 'string') {
+    throw new Error('the import answered without a deck');
+  }
+  if (typeof cards !== 'number' || !Number.isInteger(cards) || cards < 0) {
+    throw new Error('the import answered without a card count');
+  }
+  return { deckId, title, cards, replayed: row.replayed === true };
 }
 
 /** The pull's cursor: the newest stamp across both tables, or the one it started from. */
@@ -267,6 +286,25 @@ export function createFlashcardsRepository(
         .eq('id', id)
         .eq('user_id', userId);
       if (error) throw new Error(error.message);
+    },
+
+    async importDeck(
+      userId: string,
+      deck: { id: string; title: string },
+      cards: readonly ImportedCard[]
+    ): Promise<ImportedDeck> {
+      const { data, error } = await supabase.rpc('import_flashcard_deck', {
+        p_user_id: userId,
+        p_deck_id: deck.id,
+        p_title: deck.title,
+        p_cards: cards.map((card) => ({
+          kind: card.kind,
+          front: card.front,
+          back: card.back,
+        })),
+      });
+      if (error) throw new Error(error.message);
+      return importedDeck(data);
     },
 
     async recordReview(userId: string, cardId: string, review: ReviewRecord): Promise<boolean> {

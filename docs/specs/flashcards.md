@@ -18,11 +18,10 @@ rules, the gates and the phases.
 
 ## Status
 
-Accepted (2026-12-09). Phases 1-3 landed in #2301, #2308 and #2310. This change
-lands phase 4: the `/cards` surface — deck list, deck view, card editors and the
-review session — registered in the surface matrix and the port plan. `.apkg`,
-sharing and the Android port follow; the Android surface stays the document until
-a port passes `check:visual` (ADR-0117, ADR-0118).
+Accepted (2026-12-09). Phases 1-4 landed in #2301, #2308, #2310 and #2313. Phase
+5's import half has landed: the `.apkg` reader, the one-transaction write, and the
+import action on `/cards`. Export, sharing and the Android port follow; the Android
+surface stays the document until a port passes `check:visual` (ADR-0117, ADR-0118).
 
 ## Vocabulary
 
@@ -198,15 +197,21 @@ the route, with the reason that the page is the deliverable until a port passes
 
 ### Import and export
 
-`.apkg` is a zip holding `collection.anki2` (SQLite) or `collection.anki21`
-(zstd), a `media` map and the media files. The reader and writer are written
-against the current schema and tested against current Anki and AnkiDroid; no
-Anki source, asset or mark is used.
+`.apkg` is a zip holding `collection.anki2` (SQLite), the zstd frame in
+`collection.anki21`, a `media` map and the media files. The reader is ours: a
+read-only SQLite reader for the two tables the import needs, and `node:zlib` for
+the zstd member, with no Anki source, asset or mark and no database engine in the
+bundle. Its fixtures are packages written by the real SQLite engine in Anki's
+schema; a package exported by an installed Anki or AnkiDroid is the round trip no
+fixture can stand in for, and the export half (phase 5) is what closes it.
 
 Import rules:
 
 - A basic note becomes a `basic` card: field 1 to `front`, field 2 to `back`.
 - A cloze note becomes one `cloze` card per `{{cN::…}}`, with the marker kept.
+  Each card keeps its own marker and prints the note's other clozes as their
+  answers, which is how Anki reads the same note; without it two clozes would be
+  two identical cards whose prompt hides both answers.
 - A note type with more than two meaningful fields keeps the first two and
   reports the rest.
 - Images and audio are dropped in v1 and counted in the report; the import
@@ -215,6 +220,12 @@ Import rules:
   a number rather than merging two decks.
 - The whole import is one transaction against the ceiling: if the deck or the
   cards would exceed it, nothing is written and the refusal names the number.
+- Import is a signed-in action. A visitor holds one deck and five cards, so a
+  real package is a refusal by definition; and reading the package on the server
+  is what lets the deck and its cards land together instead of as a thousand
+  Outbox intents replayed one request at a time.
+- The device mints the deck's id before it uploads, so a retried upload finds the
+  deck its first attempt wrote and writes nothing twice.
 
 Export rules:
 

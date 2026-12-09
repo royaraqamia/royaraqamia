@@ -31,6 +31,18 @@ export interface CardWrite {
   createdAt?: string;
 }
 
+/** One card an import writes; its content only, exactly as `CardWrite` holds it. */
+export type ImportedCard = Pick<CardWrite, 'kind' | 'front' | 'back'>;
+
+/** What the import transaction wrote, and whether it wrote anything at all. */
+export interface ImportedDeck {
+  deckId: string;
+  title: string;
+  cards: number;
+  /** True when this deck id had already landed, so nothing was written now. */
+  replayed: boolean;
+}
+
 /** What a review appends to the log and writes onto the card. */
 export interface ReviewRecord {
   reviewId: string;
@@ -77,6 +89,17 @@ export interface FlashcardsRepository {
   saveCard(userId: string, id: string, write: CardWrite, meta?: FlashcardWriteMeta): Promise<void>;
   /** Tombstones a card; an older replay is dropped. */
   deleteCard(userId: string, id: string, meta?: FlashcardWriteMeta): Promise<void>;
+
+  /**
+   * Writes one imported deck and its cards in one transaction (ADR-0259). The
+   * deck id is the device's, so a retried upload finds its own deck and writes
+   * nothing; the ceiling trigger is what refuses a batch over the plan.
+   */
+  importDeck(
+    userId: string,
+    deck: { id: string; title: string },
+    cards: readonly ImportedCard[]
+  ): Promise<ImportedDeck>;
 
   /**
    * Records one grade and moves its card in one transaction. Answers false when

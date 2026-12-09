@@ -3,6 +3,7 @@ import type {
   DeckWrite,
   FlashcardsRepository,
   FlashcardWriteMeta,
+  ImportedCard,
 } from '@/backend/repositories/flashcards/flashcards-repository';
 import { scheduleReview } from '@/shared/flashcards/fsrs';
 
@@ -45,6 +46,17 @@ export class FlashcardsService {
 
   deleteCard(userId: string, id: string, meta?: FlashcardWriteMeta) {
     return this.repository.deleteCard(userId, id, meta);
+  }
+
+  /**
+   * Writes one imported deck and its cards.
+   *
+   * The transaction is the repository's (`import_flashcard_deck`): the deck and
+   * every card land together or not at all, and a deck id that already landed
+   * writes nothing. The caller has already refused an import over the ceiling.
+   */
+  importDeck(userId: string, deckId: string, title: string, cards: readonly ImportedCard[]) {
+    return this.repository.importDeck(userId, { id: deckId, title }, cards);
   }
 
   /**

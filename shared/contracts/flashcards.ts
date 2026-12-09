@@ -8,6 +8,11 @@ export const DECK_TITLE_MAX = 200;
 export const DECK_DESCRIPTION_MAX = 2_000;
 /** One card side's ceiling: an ayah, a definition, a long sentence. */
 export const CARD_TEXT_MAX = 10_000;
+/**
+ * Bytes one `.apkg` upload may be (ADR-0259). Shared so the picker can refuse a
+ * file the server would, without reading it first.
+ */
+export const APKG_MAX_BYTES = 20 * 1024 * 1024;
 
 export type FlashcardKind = 'basic' | 'cloze';
 export type FlashcardState = 'new' | 'learning' | 'review' | 'relearning';
@@ -193,3 +198,24 @@ export const FlashcardReviewInputSchema = z.object({
 });
 
 export type FlashcardReviewInput = z.infer<typeof FlashcardReviewInputSchema>;
+
+/**
+ * What one `.apkg` import wrote, and what it could not keep (ADR-0259).
+ *
+ * The report is the screen's whole answer: the new deck, how many cards landed,
+ * and the two things the product dropped rather than refused — media, and the
+ * fields of a note type past the first two.
+ */
+export const FlashcardImportReportSchema = z.object({
+  deckId: z.string(),
+  deckTitle: z.string(),
+  cards: z.number().int().nonnegative(),
+  notes: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  extraFields: z.number().int().nonnegative(),
+  droppedMedia: z.number().int().nonnegative(),
+  /** True when this upload had already landed and wrote nothing this time. */
+  replayed: z.boolean(),
+});
+
+export type FlashcardImportReport = z.infer<typeof FlashcardImportReportSchema>;
