@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 
 const MIGRATION = resolve(
   process.cwd(),
-  'supabase/migrations/20270223000000_chat_delete_for_both_sides.sql'
+  'supabase/migrations/20270224000000_chat_delete_for_both_sides.sql'
 );
 const sql = readFileSync(MIGRATION, 'utf8');
 
