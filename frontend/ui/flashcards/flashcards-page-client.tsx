@@ -2,11 +2,19 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Layers, Play, Plus, Trash2, Pencil } from 'lucide-react';
+import { ArrowLeft, Layers, Play, Plus, Trash2, Pencil, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
-import type { Flashcard, FlashcardDeck, FlashcardKind } from '@/shared/contracts/flashcards';
+import {
+  APKG_MAX_BYTES,
+  type Flashcard,
+  type FlashcardDeck,
+  type FlashcardImportReport,
+  type FlashcardKind,
+} from '@/shared/contracts/flashcards';
+import { importFlashcards } from '@/frontend/api/flashcards';
 import { FlashcardStoreRejected } from '@/frontend/api/flashcards/local-store';
+import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { useFlashcards } from '@/frontend/state/flashcards/use-flashcards';
 import { showActionError } from '@/frontend/ui/plans/show-plan-error';
 import { Button } from '@/frontend/ui/primitives/button';
@@ -16,6 +24,7 @@ import { SyncStatusPill } from '@/frontend/ui/shared/sync-status-pill';
 import { CardEditorDialog } from './card-editor-dialog';
 import { DeckDialog } from './deck-dialog';
 import { DeckList, type DeckCounts } from './deck-list';
+import { ImportReport } from './import-report';
 import { ReviewSession } from './review-session';
 import { clozePrompt } from './cloze';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
@@ -66,6 +75,7 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
     ready,
     painted,
     online,
+    isSignedIn,
     store,
     decks,
     revision,
@@ -75,6 +85,7 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
     lastError,
     lastFailedType,
     retry,
+    pull,
     refreshError,
     retryRefresh,
   } = useFlashcards();
@@ -99,6 +110,9 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
     title: string;
   } | null>(null);
   const [confirmPending, setConfirmPending] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importReport, setImportReport] = useState<FlashcardImportReport | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const initialised = useRef(false);
 
   // The open deck is view state in the URL, read once on arrival: a reload or a
@@ -260,9 +274,48 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
     }
   };
 
+  // The import is the one action that is not a Local Store write (ADR-0259):
+  // the package is read and written on the server in one transaction, because
+  // a thousand cards replayed from the Outbox would be a thousand requests. The
+  // pull is what brings its rows onto this device.
+  const handleImportFile = useCallback(
+    async (file: File) => {
+      if (file.size > APKG_MAX_BYTES) {
+        toast.error(C.importTooLarge);
+        return;
+      }
+
+      setImporting(true);
+      try {
+        const report = await importFlashcards(file, uuidv7());
+        setImportReport(report);
+        await pull();
+        if (store && (await store.getDeck(report.deckId))) select(report.deckId);
+      } catch (error) {
+        showActionError(error, C.importFailed);
+      } finally {
+        setImporting(false);
+      }
+    },
+    [pull, select, store]
+  );
+
+  const startImport = useCallback(() => {
+    if (!isSignedIn) {
+      toast.error(C.importSignIn, {
+        duration: 8000,
+        action: {
+          label: C.signIn,
+          onClick: () => window.location.assign('/login'),
+        },
+      });
+      return;
+    }
+    fileInput.current?.click();
+  }, [isSignedIn]);
+
   const deckCounts = selectedDeck ? (counts[selectedDeck.id] ?? { due: 0, new: 0 }) : null;
   const reviewable = deckCounts ? deckCounts.due + deckCounts.new : 0;
-
   return (
     <div
       className="mx-auto w-full max-w-3xl space-y-4"
@@ -290,20 +343,52 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
           </div>
         </div>
 
-        <SyncStatusPill
-          status={{
-            syncing,
-            pending,
-            failed,
-            online,
-            retry,
-            lastError,
-            lastFailedType,
-            refreshError,
-            retryRefresh,
-          }}
-        />
+        <div className="flex shrink-0 items-center gap-2">
+          {!reviewing && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              isLoading={importing}
+              onClick={startImport}
+            >
+              {!importing && <Upload className="size-4" aria-hidden="true" />}
+              {importing ? C.importRunning : C.importDeck}
+            </Button>
+          )}
+          <SyncStatusPill
+            status={{
+              syncing,
+              pending,
+              failed,
+              online,
+              retry,
+              lastError,
+              lastFailedType,
+              refreshError,
+              retryRefresh,
+            }}
+          />
+        </div>
       </div>
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".apkg,application/zip,application/octet-stream"
+        className="hidden"
+        aria-label={C.importPickHint}
+        onChange={(event) => {
+          const file = event.target.files?.[0] ?? null;
+          // Clearing the value lets the same file be picked again after a refusal.
+          event.target.value = '';
+          if (file) void handleImportFile(file);
+        }}
+      />
+
+      {importReport ? (
+        <ImportReport report={importReport} onDismiss={() => setImportReport(null)} />
+      ) : null}
 
       {!painted ? (
         <FlashcardsSkeleton />

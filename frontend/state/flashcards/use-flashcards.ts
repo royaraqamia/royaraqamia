@@ -47,6 +47,8 @@ export interface FlashcardsStoreState {
   lastFailedType: string | null;
   retry: () => void;
   refresh: () => Promise<void>;
+  /** Reconcile with the server now — what an import on the server needs to be seen. */
+  pull: () => Promise<void>;
   /** Rows are renderable: the store answered, or the last painted screen stands in. */
   painted: boolean;
   refreshError: string | null;
@@ -258,6 +260,7 @@ export function useFlashcards(): FlashcardsStoreState {
       lastFailedType: status.lastFailedType,
       retry,
       refresh,
+      pull,
       refreshError,
       retryRefresh,
     }),
@@ -272,6 +275,7 @@ export function useFlashcards(): FlashcardsStoreState {
       status,
       retry,
       refresh,
+      pull,
       refreshError,
       retryRefresh,
     ]

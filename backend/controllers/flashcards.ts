@@ -3,6 +3,12 @@ import { z } from 'zod';
 import { createFlashcardsService } from '@/backend/config/flashcards';
 import { createPlanGate } from '@/backend/config/plans';
 import { errorResultAt } from '@/backend/middleware/http';
+import {
+  ApkgReadError,
+  readApkg,
+  type ApkgImport,
+  type ApkgRejection,
+} from '@/backend/services/flashcards/apkg';
 import { messageError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
@@ -16,6 +22,7 @@ import {
   type DeckUpdateInput,
   type DeckWriteInput,
   type FlashcardDeleteInput,
+  type FlashcardImportReport,
   type FlashcardReviewInput,
   type FlashcardUpdateInput,
   type FlashcardWriteInput,
@@ -254,5 +261,88 @@ export async function recordFlashcardReview(input: FlashcardReviewInput): Promis
       return jsonResult(200, { success: true, applied });
     },
     { mapError: errorResultAt(400, 'فشل تسجيل المراجعة') }
+  );
+}
+
+/** What each refusal means to the person holding the file. */
+const APKG_REFUSALS: Record<ApkgRejection | 'no-cards', string> = {
+  empty: 'الملف فارغ.',
+  'not-a-package': 'هذا الملف ليس حزمة Anki (.apkg) صالحة.',
+  'too-large': 'الملف أكبر مما يمكن استيراده. صدّر مجموعة أصغر من Anki ثم حاول مرة أخرى.',
+  'no-collection': 'لا يحتوي الملف على مجموعة Anki.',
+  'unsupported-collection': 'تعذّرت قراءة مجموعة Anki في هذا الملف. صدّرها من Anki ثم أعد المحاولة.',
+  'no-cards': 'لم نجد بطاقات نصية في هذا الملف. الصور والصوت لا تُستورد في هذه النسخة.',
+};
+
+/**
+ * One `.apkg` upload, read on the server and written in one transaction
+ * (ADR-0259).
+ *
+ * The import is a signed-in action on purpose. A visitor holds one deck and
+ * five cards, so a real deck is a refusal by definition; and reading the
+ * package here is what lets the ceiling, the deck's name and every card land
+ * together instead of as a thousand Outbox intents the device would have to
+ * replay one request at a time. The device mints `deckId` before it uploads, so
+ * a retried upload finds its own deck and writes nothing twice.
+ */
+export async function importDeck(input: {
+  fileName: string;
+  deckId: string;
+  bytes: Uint8Array;
+}): Promise<HttpResult> {
+  if (!IdSchema.safeParse(input.deckId).success) {
+    return jsonResult(400, { success: false, error: 'معرّف المجموعة غير صالح.' });
+  }
+
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      let imported: ApkgImport;
+      try {
+        imported = await readApkg(input.bytes, input.fileName);
+      } catch (error) {
+        if (error instanceof ApkgReadError) {
+          return jsonResult(400, { success: false, error: APKG_REFUSALS[error.reason] });
+        }
+        throw error;
+      }
+
+      if (imported.cards.length === 0) {
+        return jsonResult(400, { success: false, error: APKG_REFUSALS['no-cards'] });
+      }
+
+      const service = createFlashcardsService(supabase);
+
+      // A replay holds the slots it already took; only a first import spends
+      // them (ADR-0075).
+      const existing = await service.getDeck(userId, input.deckId);
+      if (!existing || existing.deletedAt) {
+        const gate = createPlanGate();
+        await gate.cap(userId, OWNED_ITEMS.flashcardDecks, 1);
+        await gate.cap(userId, OWNED_ITEMS.flashcards, imported.cards.length);
+      }
+
+      const written = await service.importDeck(
+        userId,
+        input.deckId,
+        imported.deckTitle,
+        imported.cards
+      );
+
+      const report: FlashcardImportReport = {
+        deckId: written.deckId,
+        deckTitle: written.title,
+        cards: written.cards,
+        // A replay has no mapping to report: the rows are the ones the first
+        // upload wrote, so the counts that describe *this* read are zero.
+        notes: written.replayed ? 0 : imported.notes,
+        skipped: written.replayed ? 0 : imported.skipped,
+        extraFields: written.replayed ? 0 : imported.extraFields,
+        droppedMedia: written.replayed ? 0 : imported.droppedMedia,
+        replayed: written.replayed,
+      };
+
+      return jsonResult(200, { success: true, report });
+    },
+    { mapError: errorResultAt(400, 'فشل استيراد الملف') }
   );
 }
