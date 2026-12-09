@@ -44,6 +44,14 @@ export class ApiError extends Error {
   }
 }
 
+function isAbortError(cause: unknown): boolean {
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    (cause as { name?: unknown }).name === 'AbortError'
+  );
+}
+
 function serverMessage(data: unknown): string | undefined {
   if (typeof data !== 'object' || data === null) return undefined;
   const { error, message } = data as { error?: unknown; message?: unknown };
@@ -123,6 +131,11 @@ export async function requestWithMeta<T>(
   try {
     res = await fetch(url, { ...options, headers });
   } catch (cause) {
+    // A caller's own `AbortController` is not a failed read: the search that
+    // aborted it has already been replaced, and drawing «تعذّر الاتصال» for a
+    // term nobody is asking about would be a lie. It travels as itself, and
+    // only a genuine transport failure becomes the Arabic network error.
+    if (isAbortError(cause)) throw cause;
     throw new ApiError(NETWORK_ERROR_MESSAGE, undefined, { cause });
   }
 

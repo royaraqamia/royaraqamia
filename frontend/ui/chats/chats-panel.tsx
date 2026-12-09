@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, MessagesSquare, X } from 'lucide-react';
@@ -111,9 +111,20 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
   } | null>(null);
   const [isAnswering, setIsAnswering] = useState(false);
 
-  const pending = threads.filter(
-    (thread) =>
-      thread.kind !== 'group' && (thread.myStatus === 'requested' || thread.myStatus === 'invited')
+  /**
+   * The rows, split once per list read rather than once per presence tick. A
+   * peer typing updates the presence map, and the panel has no reason to walk
+   * the threads again for that: `threads` is the only input, and it changes
+   * when the list is re-read (#2303).
+   */
+  const pending = useMemo(
+    () =>
+      threads.filter(
+        (thread) =>
+          thread.kind !== 'group' &&
+          (thread.myStatus === 'requested' || thread.myStatus === 'invited')
+      ),
+    [threads]
   );
   /**
    * The general assistant is the one agent thread with no specialist key, and
@@ -123,10 +134,13 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
    * by recency rather than pinned (#2011). The rule lives in `chats-rows.ts` so
    * the app can be held against it (#2013).
    */
-  const { assistant, open } = chatsSections(threads);
+  const { assistant, open } = useMemo(() => chatsSections(threads), [threads]);
   const hasAssistant = assistant !== null;
-  const agentGroups = agentThreadGroups(threads, assistantName ?? '');
-  const openThreads = open.filter((thread) => thread.kind !== 'agent');
+  const agentGroups = useMemo(
+    () => agentThreadGroups(threads, assistantName ?? ''),
+    [threads, assistantName]
+  );
+  const openThreads = useMemo(() => open.filter((thread) => thread.kind !== 'agent'), [open]);
 
   /** A draft writes no row until its first message (ADR-0113's amendment). */
   function openAssistant() {
@@ -351,24 +365,48 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
   );
 }
 
-/**
- * One row of the list, shared by the pinned assistant row and every open thread,
- * so the two cannot drift apart. `pinned` is the assistant's tile: same row, its
- * own surface, and it always sits above the requests and the open threads.
- */
-function ThreadRow({
-  thread,
-  presence,
-  pinned = false,
-  rowRef,
-}: {
+interface ThreadRowProps {
   thread: ChatConversationSummary;
   /** What the peer is doing, or null when the row shows its last line. */
   presence: ChatPresenceState | null;
   pinned?: boolean;
   /** The element the list watches to decide whether this row joins its topic (#2262). */
   rowRef?: (node: HTMLElement | null) => void;
-}) {
+}
+
+/**
+ * What React compares before redrawing a row.
+ *
+ * A peer row draws only what its props hold, so identical props mean nothing new
+ * on screen and the tick is skipped whole. An agent row is different: its live
+ * turn (`useAssistantPhase`) is a subscription inside the row, not a prop, and
+ * the parent render is the only signal it gets — so it redraws, and there are
+ * only ever a handful of them (#2303).
+ */
+function sameRow(prev: ThreadRowProps, next: ThreadRowProps): boolean {
+  if (next.thread.kind === 'agent') return false;
+  return (
+    prev.thread === next.thread &&
+    prev.presence === next.presence &&
+    prev.pinned === next.pinned &&
+    prev.rowRef === next.rowRef
+  );
+}
+
+/**
+ * One row of the list, shared by the pinned assistant row and every open thread,
+ * so the two cannot drift apart. `pinned` is the assistant's tile: same row, its
+ * own surface, and it always sits above the requests and the open threads.
+ *
+ * Memoized because presence is a stream: a peer typing updates the list's map and
+ * re-renders the panel, and only that peer's row has anything new to draw (#2303).
+ */
+const ThreadRow = memo(function ThreadRow({
+  thread,
+  presence,
+  pinned = false,
+  rowRef,
+}: ThreadRowProps) {
   /**
    * The thread is per request (its address names a conversation), so the full
    * route is fetched on intent rather than for every row in the viewport: one
@@ -406,7 +444,7 @@ function ThreadRow({
       </Link>
     </li>
   );
-}
+}, sameRow);
 
 function ThreadIdentity({
   thread,

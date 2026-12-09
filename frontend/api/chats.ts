@@ -282,12 +282,21 @@ export async function unblockChatUser(userId: string): Promise<ChatOkResponse> {
   return request<ChatOkResponse>(`/api/chats/blocks/${userId}`, { method: 'DELETE' });
 }
 
-/** The "new chat" picker: verified members matching the term. */
-export async function searchChatMembers(query: string): Promise<ChatPeer[]> {
+/**
+ * The "new chat" picker: verified members matching the term.
+ *
+ * The term is carried as the request's own signal so a member still typing can
+ * abort the answer they no longer want (#2303); an aborted read throws the
+ * browser's own `AbortError` rather than the Arabic network sentence.
+ */
+export async function searchChatMembers(
+  query: string,
+  options: { signal?: AbortSignal } = {}
+): Promise<ChatPeer[]> {
   if (query.trim().length < 2) return [];
   const result = await request<{ success: boolean; members?: ChatPeer[] }>(
     `/api/chats/members?q=${encodeURIComponent(query.trim())}`,
-    { cache: 'no-store' }
+    { cache: 'no-store', signal: options.signal }
   );
   return result.members ?? [];
 }
