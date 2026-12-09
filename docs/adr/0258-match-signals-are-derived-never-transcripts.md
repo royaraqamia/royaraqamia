@@ -4,8 +4,8 @@
 
 Proposed (2026-12-09). Applies [ADR-0182](0182-memory-is-identity-facts-and-cited-recall.md)
 (the member owns their memory) and
-[ADR-0185](0185-an-embedding-model-is-not-the-chat-model.md) (recall is a vector
-search with a floor). The work order is
+[ADR-0185](0185-an-embedding-model-is-not-the-chat-model.md) (an embedding
+model is not the chat model). The work order is
 [docs/specs/matchmaking.md](../specs/matchmaking.md).
 
 ## Context
