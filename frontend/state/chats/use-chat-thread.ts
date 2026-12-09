@@ -282,10 +282,14 @@ export function useChatThread(
 
   const refresh = useCallback(async () => {
     try {
-      const [nextThread, page] = await Promise.all([
-        getChatThread(conversationId),
-        getChatMessages(conversationId),
-      ]);
+      // One read, not two (#2264): the page carries the header, so a cold open
+      // costs one request and one membership check instead of two of each. The
+      // separate route is asked only when the answer carries no header field at
+      // all — a page served by a build from before this field existed — which is
+      // a deploy window, not the normal path.
+      const page = await getChatMessages(conversationId, { withThread: true });
+      const nextThread =
+        page.thread === undefined ? await getChatThread(conversationId) : page.thread;
 
       // The device keeps what the server just answered (#1033): the header and
       // the newest page are written down before they are painted, so the next

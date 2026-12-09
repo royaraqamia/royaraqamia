@@ -898,7 +898,7 @@ describe('useChatThread realtime reads (#2262)', () => {
     });
 
     expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 1);
-    expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1');
+    expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1', { withThread: true });
   });
 
   it('reads the header, not the page, for a receipt', async () => {
@@ -955,7 +955,7 @@ describe('useChatThread realtime reads (#2262)', () => {
 
     // The delta, then the page it could not be trusted to complete.
     expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 2);
-    expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1');
+    expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1', { withThread: true });
   });
 });
 
@@ -1044,5 +1044,44 @@ describe('useChatThread attachments', () => {
     });
 
     expect(api.getChatAttachmentUrl).toHaveBeenCalledWith('c-1', 'a-late');
+  });
+});
+
+/**
+ * #2264: the header rides the page. A cold open used to cost two requests and
+ * two membership checks; the page's answer now carries the header, so the
+ * separate route is not read at all.
+ */
+describe('useChatThread round trip', () => {
+  beforeEach(() => {
+    captured = null;
+    api.markChatRead.mockReset().mockResolvedValue(undefined);
+    api.subscribeToChatRoster.mockReset().mockReturnValue(() => {});
+    api.subscribeToChatThread.mockReset().mockReturnValue(() => {});
+    api.getChatThread.mockReset().mockResolvedValue(null);
+    api.getChatMessages.mockReset().mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+      thread: { id: 'c-1', title: 'سارة' },
+    });
+  });
+
+  it('draws the header the page carries, without a second read', async () => {
+    const state = await renderThread();
+
+    expect(api.getChatMessages).toHaveBeenCalledTimes(1);
+    expect(api.getChatMessages).toHaveBeenCalledWith('c-1', { withThread: true });
+    expect(state.thread?.title).toBe('سارة');
+    expect(api.getChatThread).not.toHaveBeenCalled();
+  });
+
+  it('asks the header route only when the page carries no header field', async () => {
+    api.getChatMessages.mockReset().mockResolvedValue({ messages: [], nextCursor: null });
+    api.getChatThread.mockReset().mockResolvedValue({ id: 'c-1', title: 'سارة' });
+
+    const state = await renderThread();
+
+    expect(api.getChatThread).toHaveBeenCalledWith('c-1');
+    expect(state.thread?.title).toBe('سارة');
   });
 });

@@ -339,7 +339,12 @@ export async function addChatMembers(
 export async function listChatMessages(
   id: string,
   cursor: string | null,
-  after: string | null = null
+  after: string | null = null,
+  /**
+   * Ask for the thread's header in the same answer (#2264). A cold open then
+   * costs one request: the messages route is the only read it makes.
+   */
+  withThread = false
 ): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
@@ -351,7 +356,8 @@ export async function listChatMessages(
         userId,
         id,
         cursor,
-        since
+        since,
+        withThread
       );
       return jsonResult(
         200,
