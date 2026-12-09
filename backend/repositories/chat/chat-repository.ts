@@ -258,6 +258,15 @@ export interface ChatRepository {
     conversationId: string,
     attachmentId: string
   ): Promise<ChatAttachmentRecord | null>;
+  /**
+   * The named attachments of one thread, read through the same RLS with the same
+   * embedded filter. A page's pictures are signed in one answer (#2302), so this
+   * is the read behind that batch; ids of another thread simply do not come back.
+   */
+  findAttachmentsInConversation(
+    conversationId: string,
+    attachmentIds: string[]
+  ): Promise<ChatAttachmentRecord[]>;
   /** The caller's attachment allowances: the file cap, the day, the totals. */
   attachmentAllowance(): Promise<ChatAttachmentAllowanceRecord>;
   insertMessage(input: InsertMessageInput): Promise<InsertMessageResult>;

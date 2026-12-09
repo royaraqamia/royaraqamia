@@ -7,6 +7,8 @@ import { IDBFactory } from 'fake-indexeddb';
 const api = vi.hoisted(() => ({
   deleteChatMessage: vi.fn(),
   editChatMessage: vi.fn(),
+  getChatAttachmentUrl: vi.fn(),
+  getChatAttachmentUrls: vi.fn(),
   getChatMessages: vi.fn(),
   getChatThread: vi.fn(),
   inviteChatMembers: vi.fn(),
@@ -38,6 +40,8 @@ vi.mock('@/frontend/api/agent-tool-grants', () => ({
 vi.mock('@/frontend/api/chats', () => ({
   deleteChatMessage: api.deleteChatMessage,
   editChatMessage: api.editChatMessage,
+  getChatAttachmentUrl: api.getChatAttachmentUrl,
+  getChatAttachmentUrls: api.getChatAttachmentUrls,
   getChatMessages: api.getChatMessages,
   getChatThread: api.getChatThread,
   inviteChatMembers: api.inviteChatMembers,
@@ -952,5 +956,93 @@ describe('useChatThread realtime reads (#2262)', () => {
     // The delta, then the page it could not be trusted to complete.
     expect(api.getChatMessages.mock.calls.length).toBe(readsBefore + 2);
     expect(api.getChatMessages).toHaveBeenLastCalledWith('c-1');
+  });
+});
+
+/**
+ * #2302: a thread's pictures are signed by the page, not by the picture. One
+ * request covers the page, and a row that mounts later draws from that answer
+ * rather than asking again.
+ */
+describe('useChatThread attachments', () => {
+  const image = { id: 'a-1', fileName: 'one.png', mimeType: 'image/png', byteSize: 2048 };
+  const second = { id: 'a-2', fileName: 'two.jpg', mimeType: 'image/jpeg', byteSize: 2048 };
+  const line: ChatMessage = {
+    id: 'm-1',
+    conversationId: 'c-1',
+    senderId: 'u-2',
+    senderKind: 'user',
+    body: 'صورتان',
+    replyToId: null,
+    editedAt: null,
+    deletedAt: null,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    attachments: [image, second],
+    replyTo: null,
+  };
+
+  beforeEach(() => {
+    captured = null;
+    api.markChatRead.mockReset().mockResolvedValue(undefined);
+    api.subscribeToChatRoster.mockReset().mockReturnValue(() => {});
+    api.subscribeToChatThread.mockReset().mockReturnValue(() => {});
+    api.getChatThread.mockReset().mockResolvedValue({ id: 'c-1' });
+    api.getChatMessages.mockReset().mockResolvedValue({ messages: [line], nextCursor: null });
+    api.getChatAttachmentUrl.mockReset().mockResolvedValue({
+      url: 'https://signed/single',
+      fileName: 'one.png',
+      inline: true,
+    });
+    api.getChatAttachmentUrls.mockReset().mockResolvedValue([
+      {
+        id: 'a-1',
+        url: 'https://signed/one',
+        fileName: 'one.png',
+        mimeType: 'image/png',
+        inline: true,
+      },
+      {
+        id: 'a-2',
+        url: 'https://signed/two',
+        fileName: 'two.jpg',
+        mimeType: 'image/jpeg',
+        inline: true,
+      },
+    ]);
+    // The device cache is not what this test is about, and a signed URL is a
+    // host the test must not actually reach.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, blob: async () => new Blob() }))
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('signs the page in one request, and the rows draw from it', async () => {
+    const state = await renderThread();
+
+    expect(api.getChatAttachmentUrls).toHaveBeenCalledTimes(1);
+    expect(api.getChatAttachmentUrls).toHaveBeenCalledWith('c-1', ['a-1', 'a-2']);
+
+    let drawn: string | null = null;
+    await act(async () => {
+      drawn = await state.attachmentUrl(image);
+    });
+
+    expect(drawn).toBe('https://signed/one');
+    expect(api.getChatAttachmentUrl).not.toHaveBeenCalled();
+  });
+
+  it('asks the single route only for a file the page did not sign', async () => {
+    const state = await renderThread();
+
+    await act(async () => {
+      await state.attachmentUrl({ ...image, id: 'a-late' });
+    });
+
+    expect(api.getChatAttachmentUrl).toHaveBeenCalledWith('c-1', 'a-late');
   });
 });

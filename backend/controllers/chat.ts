@@ -37,6 +37,7 @@ import {
   ChatReportSchema,
   CreateGroupChatSchema,
   StartDirectChatSchema,
+  CHAT_ATTACHMENT_BATCH_LIMIT,
   type ChatAssistantState,
   type ChatConversationSummary,
   type ChatMessage,
@@ -475,6 +476,32 @@ export async function getChatAttachment(
         },
         { headers: NO_STORE }
       );
+    },
+    { mapError: chatFailure('تعذّر تجهيز الملف') }
+  );
+}
+
+/**
+ * One page's attachment URLs, signed together (#2302). The single read above
+ * stays for a chip's download and for a re-mint after a URL expires; this is
+ * what a thread's first paint asks for, so ten pictures cost one request.
+ */
+export async function getChatAttachments(
+  conversationId: string,
+  attachmentIds: string[]
+): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      if (attachmentIds.length === 0 || attachmentIds.length > CHAT_ATTACHMENT_BATCH_LIMIT) {
+        return jsonResult(400, { success: false, error: 'طلب غير صالح' }, { headers: NO_STORE });
+      }
+
+      const files = await createSupabaseChatService(supabase).attachmentUrls(
+        userId,
+        conversationId,
+        attachmentIds
+      );
+      return jsonResult(200, { success: true, files }, { headers: NO_STORE });
     },
     { mapError: chatFailure('تعذّر تجهيز الملف') }
   );

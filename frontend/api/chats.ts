@@ -207,6 +207,34 @@ export async function deleteChatMessage(messageId: string): Promise<ChatOkRespon
   return request<ChatOkResponse>(`/api/chats/messages/${messageId}`, { method: 'DELETE' });
 }
 
+/** One attachment's signed URL and what it may be drawn as (#2302). */
+export interface ChatAttachmentFile {
+  id: string;
+  url: string;
+  fileName: string;
+  mimeType: string;
+  inline: boolean;
+}
+
+/**
+ * One page's signed URLs in one request (#2302).
+ *
+ * A thread's pictures used to be signed one at a time, when each picture
+ * mounted. The page is what the reader is looking at, so it is also what one
+ * answer covers; the single route below stays for a file the page did not name.
+ */
+export async function getChatAttachmentUrls(
+  conversationId: string,
+  attachmentIds: readonly string[]
+): Promise<ChatAttachmentFile[]> {
+  if (attachmentIds.length === 0) return [];
+  const result = await request<{ success: boolean; files?: ChatAttachmentFile[] }>(
+    `/api/chats/${conversationId}/attachments?ids=${encodeURIComponent(attachmentIds.join(','))}`,
+    { cache: 'no-store' }
+  );
+  return result.files ?? [];
+}
+
 /**
  * One attachment's short-lived signed URL. The client never holds the object
  * path: it names the thread and the attachment, and the server answers a URL a
