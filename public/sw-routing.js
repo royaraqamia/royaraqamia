@@ -224,6 +224,7 @@
     '/spendtrack/api',
     '/notes/api',
     '/linksnap/api',
+    '/cards/api',
 
   ];
 
