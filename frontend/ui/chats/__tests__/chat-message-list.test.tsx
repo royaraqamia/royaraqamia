@@ -266,6 +266,27 @@ describe('ChatMessageList', () => {
     expect(screen.getByRole('button', { name: 'حذف الرسالة' })).toBeInTheDocument();
   });
 
+  it('offers delete on an assistant line in a one-to-one thread', () => {
+    render(
+      list([message({ id: 'm-1', senderId: null, senderKind: 'agent', body: 'إجابة المساعد' })])
+    );
+
+    expect(screen.getByRole('button', { name: 'حذف الرسالة' })).toBeInTheDocument();
+  });
+
+  it('keeps another member’s line in a group out of reach', () => {
+    const group = { ...THREAD, kind: 'group', title: 'مجموعة' } as unknown as ChatThread;
+
+    render(
+      list([message({ id: 'm-1', senderId: 'u-2', body: 'رسالة زميل' })], {
+        thread: group,
+        isMine: (row) => row.senderId === 'u-1',
+      })
+    );
+
+    expect(screen.queryByRole('button', { name: 'حذف الرسالة' })).toBeNull();
+  });
+
   it('says nothing about a queued line but keeps the failure and its retry', () => {
     const queued = message({ id: 'm-1', body: 'مرحباً', clientId: 'client-1' });
     const { rerender } = render(list([queued], { pending: { 'client-1': 'queued' } }));

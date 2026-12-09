@@ -262,9 +262,12 @@ export interface ChatRepository {
   attachmentAllowance(): Promise<ChatAttachmentAllowanceRecord>;
   insertMessage(input: InsertMessageInput): Promise<InsertMessageResult>;
   updateMessageBody(id: string, userId: string, body: string): Promise<ChatMessageRecord | null>;
-  /** False when no row changed: a refusal, or a message already tombstoned. */
-  tombstoneMessage(id: string, userId: string): Promise<boolean>;
-  deleteMessageAttachments(messageId: string, userId: string): Promise<void>;
+  /**
+   * Tombstones one message for both sides through the database's single rule
+   * (ADR-0113). False when the caller may not remove it, the id is unknown, or
+   * the row was already a tombstone.
+   */
+  tombstoneMessage(id: string): Promise<boolean>;
   reportConversation(
     conversationId: string,
     reason: string,

@@ -82,7 +82,6 @@ function makeRepository(
     })),
     updateMessageBody: vi.fn(async () => null),
     tombstoneMessage: vi.fn(async () => true),
-    deleteMessageAttachments: vi.fn(async () => undefined),
     reportConversation: vi.fn(async () => 'r-1'),
     withdrawRequest: vi.fn(async () => undefined),
     requestThread: vi.fn(async () => false),
@@ -1084,7 +1083,7 @@ describe('ChatService.deleteMessage', () => {
 
     await service.deleteMessage(me, 'm-old');
 
-    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-old', me);
+    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-old');
   });
 
   it('answers a refusal when no row changed', async () => {
@@ -1137,9 +1136,9 @@ const myMembership = [
 ];
 
 describe('ChatService.deleteMessage attachments', () => {
-  it('removes the rows and the objects of the caller’s own attachments', async () => {
+  it('removes every attachment object of the message, whoever uploaded it', async () => {
     const remove = vi.fn(async () => undefined);
-    const { service, repository } = makeRepository(
+    const { service } = makeRepository(
       {
         findAttachments: vi.fn(async () => [
           attachmentRecord(),
@@ -1163,9 +1162,8 @@ describe('ChatService.deleteMessage attachments', () => {
 
     await service.deleteMessage(me, 'm-1');
 
-    expect(repository.deleteMessageAttachments).toHaveBeenCalledWith('m-1', me);
-    // Only what the caller uploaded: another member's file is not theirs to remove.
-    expect(remove).toHaveBeenCalledWith(['c-1/u-1/report.pdf']);
+    // The tombstone decides who may remove the line; its files go with it.
+    expect(remove).toHaveBeenCalledWith(['c-1/u-1/report.pdf', 'c-1/u-2/theirs.png']);
   });
 });
 
@@ -1206,7 +1204,7 @@ describe('ChatService.sendMessage attachments', () => {
     });
 
     // No message that claims files it does not have.
-    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9', me);
+    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9');
   });
 
   it('answers the project wall as its own sentence', async () => {
@@ -1280,7 +1278,7 @@ describe('ChatService.sendMessage attachments', () => {
       })
     ).rejects.toMatchObject({ status: 409, message: 'تعذّر إرسال الرسالة' });
 
-    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9', me);
+    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9');
   });
 
   it('answers the too-large refusal with the one copy sentence and the live cap (#1805)', async () => {
@@ -1327,7 +1325,7 @@ describe('ChatService.sendMessage attachments', () => {
       message: copy.strings.tooLarge.replace('{size}', '8.0 م.ب'),
     });
 
-    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9', me);
+    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9');
   });
 
   it('names a path the guard refused as a policy answer', async () => {

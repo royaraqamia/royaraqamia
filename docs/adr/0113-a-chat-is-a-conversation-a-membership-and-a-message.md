@@ -197,3 +197,32 @@ placeholder for it.
 - **The cost is accepted.** A reader can no longer see that something was
   deleted, so an in-thread trace exists only in the report snapshot. This is a
   presentation decision, not a change to retention or to who may delete.
+
+## Amendment (2026-12-09) — a private thread deletes for both sides
+
+The owner asked for Telegram's private-chat rule: in a direct chat or an
+assistant thread, either participant may remove **any** line, and it disappears
+for both of them. A group keeps decision 5's sender-only rule.
+
+- **One database gate.** `public.tombstone_chat_message(uuid)` is the only
+  writer. It allows an active member of an active thread to remove any message
+  when the kind is `direct` or `agent`, and only their own message in a `group`;
+  anything else, an unknown id, or an already tombstoned row answers `false`,
+  which the service turns into 403. It replaces the repository's
+  `sender_id`-filtered UPDATE, so the rule cannot drift between a policy and a
+  trigger. A line carrying an open assistant proposal is refused as well: the
+  card is a write waiting for an answer, and the surface withholds the control.
+- **The attachments go with it.** The function deletes the message's
+  `chat_attachments` rows, whoever uploaded them, so a peer's file is not left
+  readable behind a hidden line. The bucket's own delete policy stays
+  uploader-only; the service removes the objects on the service role only after
+  the gate has said yes, and the daily sweep is the backstop for a failed
+  removal.
+- **The evidence cost is accepted.** A participant can remove a peer's line
+  before anyone reports it, exactly as Telegram allows. A report filed first
+  keeps its frozen snapshot (decision 7), and nothing is hard-deleted: the row
+  remains for Realtime, replay and reply ids, and a tombstone is still final.
+- **Both clients mirror it.** Web and Android offer the trash on any settled
+  line in a direct or agent thread, and keep it off another member's group
+  message. This is not the rejected delete-for-me: the line still vanishes for
+  both sides, the difference is who may ask.

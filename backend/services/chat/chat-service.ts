@@ -879,7 +879,7 @@ export class ChatService {
       // The message is already a row. A bubble that claims files it does not
       // have is worse than a tombstone, so the failed send leaves the tombstone
       // the thread can explain and the composer shows the sentence (#815).
-      await this.repo.tombstoneMessage(result.record.id, userId);
+      await this.repo.tombstoneMessage(result.record.id);
 
       if (result.attachmentFailure.code === QUOTA_EXCEEDED_CODE) {
         const raise = result.attachmentFailure.message ?? '';
@@ -923,23 +923,24 @@ export class ChatService {
   }
 
   /**
-   * A tombstone, not a delete: the thread keeps its shape. The database bounds
-   * an edit in time, never a tombstone, so the only refusal here is "this is not
-   * your live message" — someone else's, or one already deleted.
+   * A tombstone, not a delete: the thread keeps its shape. The database owns
+   * who may remove a line (ADR-0113 amendment): either participant removes
+   * anything in a direct or agent thread, while a group keeps the sender-only
+   * rule. The only refusal here is "not yours to remove, unknown, or already
+   * deleted".
    *
-   * The rows go with the tombstone, and so do their objects. #811 left the rows
-   * in place and hid them in the UI, which is a storage leak that this closes.
+   * The rows go with the tombstone, and the objects are removed on the service
+   * role: the RPC has already decided that this member may remove the message,
+   * and the bucket's own delete policy is uploader-only. A failed object removal
+   * is logged, and the daily sweep is the backstop (#1701).
    */
-  async deleteMessage(userId: string, messageId: string): Promise<void> {
-    const attachments = (await this.repo.findAttachments([messageId])).filter(
-      (attachment) => attachment.uploaderId === userId
-    );
+  async deleteMessage(_userId: string, messageId: string): Promise<void> {
+    const attachments = await this.repo.findAttachments([messageId]);
 
-    if (!(await this.repo.tombstoneMessage(messageId, userId))) {
+    if (!(await this.repo.tombstoneMessage(messageId))) {
       throw new ChatError(403, 'لا يمكن حذف هذه الرسالة');
     }
 
-    await this.repo.deleteMessageAttachments(messageId, userId);
     await this.deps.attachments.remove(attachments.map((attachment) => attachment.storagePath));
   }
 
