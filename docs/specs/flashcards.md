@@ -18,10 +18,11 @@ rules, the gates and the phases.
 
 ## Status
 
-Accepted (2026-12-09). Phase 1 — the schema and the plan rows — is the first
-pull request; no route is drawn until phase 2. The Android surface is registered
-with the route and stays the document until a port passes `check:visual`
-(ADR-0117, ADR-0118).
+Accepted (2026-12-09). Phase 1 — the schema and the plan rows — landed in #2301.
+This change lands phase 2's engine: the contracts, the FSRS module, the sync
+endpoints and the review transaction. The Local Store, the `/cards` surface and
+its registration follow; the Android surface stays the document until a port
+passes `check:visual` (ADR-0117, ADR-0118).
 
 ## Vocabulary
 
@@ -87,6 +88,8 @@ create table public.flashcards (
   due_at timestamptz,
   stability double precision,
   difficulty double precision,
+  scheduled_days integer not null default 0,
+  learning_steps integer not null default 0,
   reps integer not null default 0,
   lapses integer not null default 0,
   last_reviewed_at timestamptz,
@@ -123,6 +126,11 @@ for the deck list, `(user_id, due_at)` partial on live cards for the queue,
 the card's history. Decks and cards wear `touch_server_updated_at`; reviews do
 not (they are immutable).
 
+`public.record_flashcard_review` is the one write that must not split: it
+inserts the review with `on conflict (id) do nothing`, and only when that row is
+new does it move the card, in the same transaction. A replayed grade answers
+false and changes nothing, which is what makes the Outbox safe.
+
 ### The cap table
 
 | Item       | Visitor | Free | Pro    |
@@ -142,10 +150,15 @@ The rename is part of the same migration: the news quota was «بطاقات أخ
 ### The scheduler
 
 FSRS over four grades. A new card enters `learning` on its first grade; FSRS
-returns the next `due_at`, `state`, `stability`, `difficulty` and the interval
-in days, and the grade is written to `flashcard_reviews` in the same
-transaction as the card update. Default desired retention is 0.90; per-member
-parameters are a later optimisation over the same log, never a second store.
+returns the next `due_at`, `state`, `stability`, `difficulty`, the interval in
+days and the learning-step cursor, and the grade is written to
+`flashcard_reviews` in the same transaction as the card update. Default desired
+retention is 0.90; per-member parameters are a later optimisation over the same
+log, never a second store.
+
+The client schedules offline; the server re-schedules from its own stored copy
+when the grade reaches it, so a replayed review never applies a stale interval
+and a second device always pulls the state the log supports.
 
 The review queue is every live card with `due_at <= now()`, ordered by
 `due_at`, plus the day's new cards in creation order. v1 has no daily new-card
@@ -219,8 +232,9 @@ notes (ADR-0088). Signing in claims that bucket additively:
 
 1. Every guest deck is inserted as a new deck; a card whose `front` and `back`
    both match a card in the account's deck of the same title is skipped.
-2. Per card, the later `updated_at` wins the scheduling fields; reviews merge on
-   their client-minted id, so a replayed grade is one row.
+2. Per card, the later `updated_at` wins; the card carries the current schedule.
+   Reviews are not pulled in v1 — each device keeps the log it wrote, and the
+   server's copy is what a later optimisation reads.
 3. The claim reports "N decks, M cards added" with an undo that tombstones the
    imported rows for 30 days.
 
@@ -232,7 +246,7 @@ for account deletion and the cascade.
 ### Sharing
 
 A share link is a snapshot, not a collaboration. Creating one writes a
-`deck_shares` row (phase 4) with the deck's content and a random token; the
+`deck_shares` row (phase 5) with the deck's content and a random token; the
 preview is public, and adding it copies the deck into the receiver's account or
 guest bucket, spending the receiver's ceilings. Editing the source afterwards
 does not change what the link holds. Revoking the link removes the preview and
@@ -248,17 +262,18 @@ native port to measure. The full suite is CI's.
 
 ## Phases
 
-1. **Foundation (this pull request).** ADR-0259, this plan, the three tables,
-   RLS, triggers, the two cap rows, the quota rename. No route, so the surface
-   list is untouched.
-2. **The loop.** `/cards`, the deck and card editors, creation and editing,
-   the Local Store bucket, the FSRS scheduler and the review log, account sync
-   and the merge with undo. The route is registered in the surface matrix and
-   the port plan as `document`.
-3. **Migration.** `.apkg` import and export, the mapping report, the ceiling
+1. **Foundation (#2301).** ADR-0259, this plan, the three tables, RLS,
+   triggers, the two cap rows, the quota rename. No route, so the surface list
+   is untouched.
+2. **The engine (this change).** The contracts, the FSRS module, the deck/card
+   and review endpoints, the review transaction and the server-side re-schedule.
+3. **The surface.** `/cards`, the deck and card editors, the review session,
+   the Local Store bucket, account sync and the merge with undo. The route is
+   registered in the surface matrix and the port plan as `document`.
+4. **Migration.** `.apkg` import and export, the mapping report, the ceiling
    refusal, round-trip tests against Anki and AnkiDroid.
-4. **Sharing.** `deck_shares`, the preview, the copy and the revoke.
-5. **Android.** A port only if the two measurements pass; until then the page
+5. **Sharing.** `deck_shares`, the preview, the copy and the revoke.
+6. **Android.** A port only if the two measurements pass; until then the page
    is the app (ADR-0118).
 
 ## Open items
