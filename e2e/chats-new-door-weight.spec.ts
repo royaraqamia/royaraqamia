@@ -64,6 +64,21 @@ async function editorScripts(read: () => Promise<string[]>): Promise<number> {
   return texts.filter((body) => EDITOR_MARKERS.some((marker) => body.includes(marker))).length;
 }
 
+/**
+ * The fixture accounts this file made, so each one is removed when its test
+ * ends. A run that leaves them behind writes a visible member into the
+ * directory — the insert trigger mints the profile, and nothing hid it.
+ */
+const fixtures: string[] = [];
+
+function admin() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  );
+}
+
 /** The peer the request door opens: a fixture account with no thread anywhere. */
 async function createFixturePeer(): Promise<{ name: string; handle: string }> {
   const supabase = createClient(
@@ -81,19 +96,26 @@ async function createFixturePeer(): Promise<{ name: string; handle: string }> {
   });
   expect(created.error, created.error?.message).toBeNull();
 
+  // The account is a fixture, not a member: it is removed when its test ends,
+  // and queued here first so a failed assertion cannot leave it behind. It is
+  // not hidden while it lives — the request door resolves the peer by handle,
+  // and a hidden member is one the directory refuses to find.
+  const id = created.data.user!.id;
+  fixtures.push(id);
+
   // The insert trigger writes public.users and mints the handle, so the row is
   // read back rather than assumed.
-  const row = await supabase
-    .from('users')
-    .select('username')
-    .eq('id', created.data.user!.id)
-    .single();
+  const row = await supabase.from('users').select('username').eq('id', id).single();
   expect(row.error, row.error?.message).toBeNull();
   expect(typeof row.data?.username).toBe('string');
   return { name, handle: row.data!.username as string };
 }
 
 test.describe('the /chats/new document is the door that was opened', () => {
+  test.afterEach(async () => {
+    for (const id of fixtures.splice(0)) await admin().auth.admin.deleteUser(id);
+  });
+
   test('the request door ships no editor', async ({ context, page, baseURL }) => {
     test.skip(!HAS_FIXTURE, 'needs the shared E2E account and the service role key');
     test.setTimeout(180_000);
