@@ -10,6 +10,9 @@ import { FollowListView } from '../_components/follow-list-view';
  */
 export const dynamic = 'force-dynamic';
 
+/** The caller's own screen: never reused from the client cache (ADR-0255). */
+export const unstable_dynamicStaleTime = 0;
+
 export const metadata: Metadata = {
   title: 'المتابَعون',
   robots: { index: false, follow: false },

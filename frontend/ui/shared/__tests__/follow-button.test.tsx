@@ -3,17 +3,19 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FollowButton } from '../follow-button';
 import type { FollowToggleResponse } from '@/shared/contracts/follows';
 
-const { api, live } = vi.hoisted(() => ({
+const { api, live, router } = vi.hoisted(() => ({
   api: {
     followMember: vi.fn(),
     unfollowMember: vi.fn(),
     unblockMember: vi.fn(),
   },
   live: { publishFollowCounts: vi.fn() },
+  router: { refresh: vi.fn() },
 }));
 
 vi.mock('@/frontend/api/follows', () => api);
 vi.mock('@/frontend/shared/follow-live', () => live);
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 /** A write that stays in flight until the test releases it. */
 function deferred() {
@@ -26,6 +28,53 @@ function deferred() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe('FollowButton client cache', () => {
+  it('refreshes the route after a follow the server accepted', async () => {
+    api.followMember.mockResolvedValue({ success: true, state: 'following' });
+
+    render(<FollowButton username="sara" initialState="not_following" signedIn />);
+    fireEvent.click(screen.getByRole('button', { name: 'متابعة' }));
+
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the route after an unfollow the server accepted', async () => {
+    api.unfollowMember.mockResolvedValue({ success: true, state: 'not_following' });
+
+    render(<FollowButton username="sara" initialState="following" signedIn />);
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء المتابعة' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'نعم، إلغاء المتابعة' }));
+
+    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the route after a block is lifted', async () => {
+    api.unblockMember.mockResolvedValue(undefined);
+
+    render(<FollowButton username="sara" memberId="member-1" initialState="blocked" signedIn />);
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء الحظر' }));
+
+    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refresh after a refused write', async () => {
+    api.followMember.mockResolvedValue({
+      success: false,
+      state: 'not_following',
+      error: 'لا يمكن متابعة هذا العضو.',
+    });
+
+    render(<FollowButton username="sara" initialState="not_following" signedIn />);
+    fireEvent.click(screen.getByRole('button', { name: 'متابعة' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('لا يمكن متابعة هذا العضو.');
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
 });
 
 describe('FollowButton busy label', () => {

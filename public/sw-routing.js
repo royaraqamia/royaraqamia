@@ -278,7 +278,8 @@
    * rules would already refuse the write; this list is the worker's own second
    * lock, because a document written by an older build outlives the release that
    * stopped being cacheable (#488) and nothing refreshes a route that left the
-   * precache list.
+   * precache list. The pages export `unstable_dynamicStaleTime = 0` so the Next
+   * client cache keeps the same rule (ADR-0255).
    */
   const VIEWER_DOCUMENT_EXACT = ['/community/following'];
   const VIEWER_DOCUMENT_PREFIXES = ['/u/'];
