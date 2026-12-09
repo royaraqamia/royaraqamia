@@ -116,11 +116,22 @@ describe('the source', () => {
   });
 });
 
-describe('the filled-control pair', () => {
-  it('is the darker fill with white labels, at AA for normal text', () => {
-    expect(tokens.fillPairs).toEqual([
-      { fill: 'selected', foreground: 'selected-foreground', minContrast: 4.5 },
-    ]);
+describe('the filled-control pairs', () => {
+  it('declare the selected fill and the same neutral surfaces as light', () => {
+    expect(tokens.fillPairs).toContainEqual({
+      fill: 'selected',
+      foreground: 'selected-foreground',
+      minContrast: 4.5,
+    });
+
+    // The dark palette is what the site's default and the shell paint, so it has
+    // to declare every promise the light palette does — the active apps trigger
+    // sits on `secondary` and was the first pair nobody had declared (#2312).
+    const names = (pairs) => pairs.map((pair) => `${pair.fill}/${pair.foreground}`);
+    expect(names(tokens.fillPairs)).toEqual(names(tokens.lightFillPairs));
+  });
+
+  it('measure the selected fill at AA for normal text', () => {
     expect(
       contrastRatio(tokens.color.selected, tokens.color['selected-foreground'])
     ).toBeGreaterThanOrEqual(4.5);
