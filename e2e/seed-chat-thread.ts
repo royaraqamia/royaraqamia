@@ -1,5 +1,7 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
+
+dotenv.config({ path: ['.env.local', '.env'] });
 
 /**
  * The thread `e2e/chat-thread-media.spec.ts` measures: one agent conversation
