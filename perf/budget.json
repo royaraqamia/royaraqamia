@@ -3,6 +3,7 @@
     "/",
     "/assistant",
     "/community",
+    "/chats/new",
     "/scan",
     "/terms",
     "/habitflow",
@@ -99,9 +100,8 @@
       "jsGzipKb": 290
     },
     "/chats/new": {
-      "comment": "Live weight gate (#1662): 264.4 KB gzip JS on 2026-11-22. This is the concrete sample for the chats surface, including /chats/[id]. The cssRawKb override is the origin's measurement before #1931 removed frontend/ui/shared from this surface's @source: the live gate reads the deployed origin, so it cannot see the branch's chunk until the change ships. The branch measures 282.3 KB raw (from 347.0 KB); drop the override with the next ratchet. On 2026-12-03 the draft's first message replaced the thread's full composer with a text-only field (ADR 0242): the build artifact measures 253.9 KB gzip JS / 471.5 KB total from a local server, down from 388.5 KB JS / 606.0 KB total on the same build before the trim. #2156 was that origin drift; the ceiling stays 266 rather than being raised to meet it.",
-      "jsGzipKb": 266,
-      "cssRawKb": 350
+      "comment": "The concrete sample for the chats surface, including /chats/[id], priced by the build gate since #2279. `/chats/new` is one entry with two doors: the assistant draft draws the chats surface's Tiptap composer, and the member request (`?to=<handle>`, every profile's «راسلني») draws no editor. Until #2279 the draft was a static import, so the document every «راسلني» link prefetches listed the 122 KB gzip editor chunk and priced 399.9 KB / 617.8 KB total. The 2026-12-09 build artifact, with the draft behind `next/dynamic`, measures 261.5 KB gzip JS / 479.4 KB total; the ceiling is 264 from that measurement, down from 266. The assistant door's chunk is priced after load in perf/runtime-weight.json, and the `cssRawKb` override is gone with the ratchet: it existed because the live gate could not see the branch's chunk before #1931 removed frontend/ui/shared from this surface's @source, and the artifact now prices the same column.",
+      "jsGzipKb": 264
     },
     "/consultation/book": {
       "comment": "Live weight gate (#1662): 292.7 KB gzip JS on 2026-11-22.",
