@@ -479,13 +479,12 @@ describe('the wave 3 catalogue', () => {
     }
 
     const nothing = createSpecialistConnections({
-      connectedApps: async () => [],
+      connectedRegistries: async () => [],
       githubConnected: async () => false,
     });
     expect(await nothing.list('member-1')).toEqual([]);
 
     const connected = createSpecialistConnections({
-      connectedApps: async () => [],
       connectedRegistries: async () => wave3.map((item) => item.requires?.app ?? ''),
       githubConnected: async () => false,
     });
