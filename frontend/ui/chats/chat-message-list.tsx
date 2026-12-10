@@ -365,7 +365,10 @@ export function ChatMessageList({
               receipt={null}
               action={null}
               /* The composer's own line, until the thread's read has it. */
-              state={pendingTurn.status === 'failed' ? 'failed' : 'queued'}
+              state={{
+                status: pendingTurn.status === 'failed' ? 'failed' : 'queued',
+                ...(assistant.error ? { error: assistant.error } : {}),
+              }}
               onRetry={assistant.retryPending}
               onResolve={async () => null}
               onEditStart={() => {}}
@@ -645,14 +648,14 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         className="flex items-center gap-2 text-fluid-xs text-metadata"
       >
         <span>{chatTimeAgo(message.createdAt)}</span>
-        {state === 'failed' && (
-          <span className="inline-flex items-center gap-1 text-destructive/80">
-            <CircleAlert size={12} />
-            {CHAT_THREAD_COPY.sendFailed}
+        {state?.status === 'failed' && (
+          <span className="inline-flex min-w-0 items-center gap-1 text-destructive/80">
+            <CircleAlert size={12} className="shrink-0" aria-hidden="true" />
+            <span className="truncate">{state.error ?? CHAT_THREAD_COPY.sendFailed}</span>
             <button
               type="button"
               onClick={onRetry}
-              className="font-bold underline-offset-2 hover:underline"
+              className="shrink-0 font-bold underline-offset-2 hover:underline"
             >
               {CHAT_THREAD_COPY.retry}
             </button>

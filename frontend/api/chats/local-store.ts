@@ -168,7 +168,16 @@ export interface StoredMedia {
 }
 
 /** What a message's row is doing, as the Outbox knows it. */
-export type ChatMessageState = 'queued' | 'failed';
+export interface ChatMessageState {
+  status: 'queued' | 'failed';
+  /**
+   * The refusal the outbox recorded — the server's own sentence or the
+   * transport's. Only a failed row has one; the row shows it rather than a
+   * fixed generic sentence that hides whether the cause was the connection,
+   * the allowance or the file.
+   */
+  error?: string;
+}
 
 /** Newest activity first: the list's order, and the thread's tiebreaker. */
 function activityOf(thread: StoredThread): string {
@@ -643,7 +652,11 @@ export class ChatsLocalStore {
       if (entry.entity !== 'chat_message') continue;
       const payload = (entry.payload ?? {}) as { clientId?: unknown };
       if (typeof payload.clientId !== 'string') continue;
-      states[payload.clientId] = entry.status === 'failed' ? 'failed' : 'queued';
+      const failed = entry.status === 'failed';
+      states[payload.clientId] = {
+        status: failed ? 'failed' : 'queued',
+        ...(failed && entry.lastError ? { error: entry.lastError } : {}),
+      };
     }
     return states;
   }

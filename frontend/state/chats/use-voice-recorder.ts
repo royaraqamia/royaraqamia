@@ -74,15 +74,32 @@ export interface VoiceRecorderState {
 export const VOICE_PERMISSION_ERROR = 'تعذّر التسجيل. تحقّق من إذن الميكروفون.';
 /** A tap, not a note: nothing is sent, and the bar says why. */
 export const VOICE_TOO_SHORT_ERROR = 'اضغط مطوّلاً للتسجيل، ثم اترك الزر للإرسال.';
-/** The device or another app took the microphone mid-clip. */
-export const VOICE_INTERRUPTED_ERROR = 'انقطع التسجيل. حاول مرة أخرى.';
+
+/**
+ * Why a capture ended without the composer's own stop press. `ready` is the
+ * shell's service finishing from the notification or at the cap: the member
+ * asked for it to send. `interrupted` is the microphone disappearing: the bytes
+ * are kept, but nobody asked to send them yet.
+ */
+export type VoiceCaptureEnd = 'ready' | 'interrupted';
+
+export interface VoiceRecorderOptions {
+  /**
+   * A clip the recorder finished by itself. The composer owns what to do with
+   * it — send a `ready` clip, stage an `interrupted` one — because only the
+   * surface knows whether it is a thread or a question.
+   */
+  onFinished?: (file: File, reason: VoiceCaptureEnd) => void;
+}
 
 /** How often the timer and the level meter read the capture. */
 const TICK_MS = 100;
 
-export function useVoiceRecorder(): VoiceRecorderState {
+export function useVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRecorderState {
   const [state, dispatch] = useReducer(voiceRecorderReducer, undefined, voiceRecorderInitialState);
   const { isRecording, isPaused, isPreparing, elapsedMs, levels, error } = state;
+  const onFinished = useRef(options.onFinished);
+  onFinished.current = options.onFinished;
 
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -145,23 +162,18 @@ export function useVoiceRecorder(): VoiceRecorderState {
   /**
    * A stream that dies (the device is unplugged, another app takes the mic, the
    * recorder errors) ends the capture instead of leaving a bar nothing can stop.
+   *
+   * The bytes already captured are not thrown away: the capture is finalized
+   * through the ordinary stop path, so the composer gets a WAV it can stage
+   * unsent. The member did not ask to send, so nothing is sent blind.
    */
   const interrupted = useCallback(() => {
-    const active = recorder.current;
-    if (!active) return;
-    recorder.current = null;
-    finishing.current = false;
-    if (active.state !== 'inactive') {
-      try {
-        active.stop();
-      } catch {
-        // Already stopped; the release below is what matters.
-      }
-    }
-    release();
-    releaseAudioFocus('recording');
-    dispatch({ type: 'failed', message: VOICE_INTERRUPTED_ERROR });
-  }, [release]);
+    if (!recorder.current) return;
+    void finishRef.current(true).then((file) => {
+      if (!file || !mounted.current) return;
+      onFinished.current?.(file, 'interrupted');
+    });
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -200,7 +212,13 @@ export function useVoiceRecorder(): VoiceRecorderState {
           {
             onTick: (elapsed, level) => dispatch({ type: 'ticked', elapsedMs: elapsed, level }),
             onReady: () => {
-              void finishRef.current(true);
+              // The service stopped itself — the notification's stop-and-send or
+              // the cap. The WAV must reach the composer, not die in this hook:
+              // the notification promised to send it.
+              void finishRef.current(true).then((file) => {
+                if (!file || !mounted.current) return;
+                onFinished.current?.(file, 'ready');
+              });
             },
             onIdle: () => {
               native.current = null;

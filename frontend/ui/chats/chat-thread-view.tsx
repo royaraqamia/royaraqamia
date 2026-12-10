@@ -461,6 +461,22 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   }
 
   /**
+   * A clip the microphone finished after an interruption. The member never
+   * asked to send it, so it joins the staged files and waits for the send
+   * button; the composer's toast says why it is there.
+   */
+  function handleRecovered(clip: File) {
+    if (!thread) return;
+    const staged = stageFiles(files, [clip], meters);
+    if ('refusal' in staged) {
+      setNotice(staged.refusal);
+      return;
+    }
+    setNotice(null);
+    setFiles(staged.files);
+  }
+
+  /**
    * Files are checked before they are staged, so a refusal is immediate rather
    * than a wasted upload: the file cap, the five-per-message cap, then the three
    * allowances — today, the caller's own, and the project's. The same helper
@@ -626,6 +642,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onSend={() => void handleSend()}
           mode={composerMode}
           onRecorded={handleRecorded}
+          onRecovered={handleRecovered}
           onRecording={noteRecording}
           recordLimitMs={recordLimitMs}
           onAsk={(body, staged) => {
@@ -1147,6 +1164,7 @@ function ThreadFooter({
   onSend,
   mode,
   onRecorded,
+  onRecovered,
   onRecording,
   recordLimitMs,
   onAsk,
@@ -1175,6 +1193,8 @@ function ThreadFooter({
   onSend: () => void;
   mode: ChatComposerMode;
   onRecorded: (clip: File) => void;
+  /** An interrupted clip, staged unsent rather than sent by itself. */
+  onRecovered: (clip: File) => void;
   /** The microphone opened or closed, for the peer's live line. */
   onRecording: (recording: boolean) => void;
   /** The longest note the member's per-file allowance can carry. */
@@ -1222,6 +1242,7 @@ function ThreadFooter({
           onAddFiles={onAddFiles}
           onRemoveFile={onRemoveFile}
           onRecorded={onRecorded}
+          onRecovered={onRecovered}
           onRecordingChange={onRecording}
           maxDurationMs={recordLimitMs}
           disabled={isSending}

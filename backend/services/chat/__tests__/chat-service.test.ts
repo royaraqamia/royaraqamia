@@ -1283,6 +1283,46 @@ describe('ChatService.sendMessage attachments', () => {
     expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9');
   });
 
+  it('refuses a voice note the stored object says is over a minute', async () => {
+    const { service, repository } = makeRepository({
+      insertMessage: vi.fn(async () => ({
+        record: {
+          id: 'm-9',
+          conversationId: 'c-1',
+          senderId: me,
+          senderKind: 'user' as const,
+          body: null,
+          replyToId: null,
+          editedAt: null,
+          deletedAt: null,
+          createdAt: '2026-11-01T10:05:00.000Z',
+          clientId: null,
+        },
+        // The declared size can lie; the trigger measured the object. The
+        // one-minute bound is the recorder's, enforced on the WAV itself.
+        attachmentFailure: { code: '53400', message: 'chat voice note is too long' },
+      })),
+    });
+
+    await expect(
+      service.sendMessage(me, 'c-1', {
+        attachments: [
+          {
+            storagePath: 'c-1/u-1/file.wav',
+            fileName: 'voice-note.wav',
+            mimeType: 'audio/wav',
+            byteSize: 2048,
+          },
+        ],
+      })
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'الرسالة الصوتية تتجاوز 60 ثانية',
+    });
+
+    expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9');
+  });
+
   it('answers the too-large refusal with the one copy sentence and the live cap (#1805)', async () => {
     const { service, repository } = makeRepository({
       insertMessage: vi.fn(async () => ({

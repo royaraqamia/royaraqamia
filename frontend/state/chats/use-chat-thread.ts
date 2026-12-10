@@ -56,6 +56,7 @@ import { useSnapshot, useSnapshotRecorder } from '@/frontend/shared/local-store/
 import type { SyncEngine } from '@/frontend/shared/local-store/sync-engine';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { logger } from '@/frontend/shared/logger';
+import { requestPersistentStorageOnce } from '@/frontend/shared/persistent-storage';
 import { ApiError } from '@/frontend/transport/http';
 import {
   CHAT_ATTACHMENT_BATCH_LIMIT,
@@ -732,6 +733,11 @@ export function useChatThread(
             })),
           });
           dispatch({ type: 'messageAppended', message });
+          // The queue and a staged clip are IndexedDB rows the browser may evict
+          // under pressure. A committed write is the "real save" browsers weigh
+          // for durable storage; ask once per page session, never on the read
+          // path.
+          requestPersistentStorageOnce();
           void engineRef.current?.flush();
           return true;
         } catch (error) {

@@ -301,11 +301,27 @@ describe('ChatMessageList', () => {
 
   it('says nothing about a queued line but keeps the failure and its retry', () => {
     const queued = message({ id: 'm-1', body: 'مرحباً', clientId: 'client-1' });
-    const { rerender } = render(list([queued], { pending: { 'client-1': 'queued' } }));
+    const { rerender } = render(list([queued], { pending: { 'client-1': { status: 'queued' } } }));
     expect(screen.queryByText('قيد الإرسال')).toBeNull();
 
-    rerender(list([queued], { pending: { 'client-1': 'failed' } }));
+    rerender(list([queued], { pending: { 'client-1': { status: 'failed' } } }));
     expect(screen.getByText('تعذّر إرسال الرسالة')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument();
+  });
+
+  it('shows the refusal the outbox recorded instead of the generic sentence', () => {
+    const queued = message({ id: 'm-1', body: 'مرحباً', clientId: 'client-1' });
+
+    render(
+      list([queued], {
+        pending: {
+          'client-1': { status: 'failed', error: 'الرسالة الصوتية تتجاوز 60 ثانية' },
+        },
+      })
+    );
+
+    expect(screen.getByText('الرسالة الصوتية تتجاوز 60 ثانية')).toBeInTheDocument();
+    expect(screen.queryByText('تعذّر إرسال الرسالة')).toBeNull();
     expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument();
   });
 

@@ -279,6 +279,18 @@ export function AssistantComposer({
             send(staged.files);
           })();
         }}
+        onRecovered={(clip) => {
+          // The microphone died mid-question: keep the words, but let the member
+          // decide whether the half sentence is still worth asking.
+          void (async () => {
+            const staged = stageFiles(stagedRef.current, [clip], await meters());
+            if ('refusal' in staged) {
+              toast.error(staged.refusal, { id: 'assistant-composer-attachment' });
+              return;
+            }
+            setStaged(staged.files);
+          })();
+        }}
         disabled={preparing}
         streaming={assistant.isStreaming}
         onStop={assistant.stop}

@@ -952,6 +952,12 @@ export class ChatService {
               : undefined;
           throw new ChatError(refusal.status, attachmentRefusalSentence(refusal.key, fileBytes));
         }
+        // The recorder's own one-minute bound, enforced on the stored object so
+        // a declared size cannot get past it. A longer WAV is a voice note that
+        // outgrew the transcriber's input, not a storage refusal.
+        if (raise === 'chat voice note is too long') {
+          throw new ChatError(422, 'الرسالة الصوتية تتجاوز 60 ثانية');
+        }
         // Not a cap: Storage never measured the object, so a replay would fail
         // the same way. Its sentence is the composer's failed-send fallback.
         if (raise === 'chat attachment size is unknown') {
