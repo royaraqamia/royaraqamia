@@ -8,12 +8,9 @@ import {
   CHAT_VOICE_NOTE_SAMPLE_RATE,
 } from '@/shared/contracts/chat';
 import { claimAudioFocus, releaseAudioFocus } from '@/frontend/shared/audio-focus';
-import {
-  nativeChatRecorder,
-  recorderLabels,
-  type NativeChatRecorderLabels,
-  type NativeChatRecorderPayload,
-  type NativeChatRecorderPlugin,
+import type {
+  NativeChatRecorderLabels,
+  NativeRecorderController,
 } from '@/frontend/shared/chat-audio/native-recorder';
 import {
   VOICE_LEVEL_BARS,
@@ -82,20 +79,6 @@ export const VOICE_INTERRUPTED_ERROR = 'انقطع التسجيل. حاول مر
 
 /** How often the timer and the level meter read the capture. */
 const TICK_MS = 100;
-/** The WAV header the shell's recorder writes; a shorter file has no audio. */
-const HEADER_BYTES = 44;
-
-/** The shell hands the finished WAV back as base64; the upload path wants a `File`. */
-function fileFromBase64(payload: NativeChatRecorderPayload): File {
-  const binary = atob(payload.base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return new File([bytes], payload.fileName || 'voice-note.wav', {
-    type: payload.mimeType || 'audio/wav',
-  });
-}
 
 export function useVoiceRecorder(): VoiceRecorderState {
   const [state, dispatch] = useReducer(voiceRecorderReducer, undefined, voiceRecorderInitialState);
@@ -116,9 +99,7 @@ export function useVoiceRecorder(): VoiceRecorderState {
   const finishing = useRef(false);
   const mounted = useRef(true);
   /** The shell's recorder, when the page is running inside the app. */
-  const native = useRef<NativeChatRecorderPlugin | null>(null);
-  /** The native clock, which keeps counting while the WebView is frozen. */
-  const nativeElapsed = useRef(0);
+  const native = useRef<NativeRecorderController | null>(null);
   /** The poller can find a finished capture before the member presses stop. */
   const finishRef = useRef<(keep: boolean) => Promise<File | null>>(async () => null);
 
@@ -196,72 +177,59 @@ export function useVoiceRecorder(): VoiceRecorderState {
           // Nothing to stop.
         }
       }
-      const plugin = native.current;
+      const controller = native.current;
       native.current = null;
-      if (plugin) void plugin.cancel().catch(() => undefined);
+      if (controller) controller.cancel();
       release();
       releaseAudioFocus('recording');
     };
   }, [release]);
 
-  /** One poll of the shell's recorder; the service owns the clock and the cap. */
-  const pollNative = useCallback(
-    async (plugin: NativeChatRecorderPlugin) => {
+  /**
+   * The shell's recorder lives behind a dynamic import: only an installed app
+   * loads the controller, so a browser route never pays for it.
+   */
+  const startShell = useCallback(
+    async (labels?: NativeChatRecorderLabels) => {
+      starting.current = true;
       try {
-        const state = await plugin.state();
-        if (native.current !== plugin) return;
-        nativeElapsed.current = Math.max(0, Number(state.elapsedMs) || 0);
-
-        if (state.status === 'ready') {
-          // The service stopped itself (the cap, or the notification's action);
-          // the page collects the kept clip as soon as it is awake again.
-          void finishRef.current(true);
-          return;
-        }
-        if (state.status === 'idle') {
-          // The service is gone: the notification's cancel, or a capture that
-          // failed after start. Either way the bar closes; a real refusal was
-          // already a sentence from `start`.
-          native.current = null;
-          release();
-          releaseAudioFocus('recording');
-          dispatch({ type: 'captureStopped' });
-          return;
-        }
-        dispatch({
-          type: 'ticked',
-          elapsedMs: nativeElapsed.current,
-          level: state.status === 'paused' ? null : Number(state.level) || 0,
-        });
-      } catch {
-        // A frozen bridge is the next tick's problem; `state()` is the resync.
-      }
-    },
-    [release]
-  );
-
-  const startNative = useCallback(
-    async (plugin: NativeChatRecorderPlugin, labels?: NativeChatRecorderLabels) => {
-      try {
-        await plugin.start(recorderLabels(labels ?? { title: '', stop: '', cancel: '' }));
-        if (!mounted.current) {
-          await plugin.cancel().catch(() => undefined);
+        const { startNativeRecording } =
+          await import('@/frontend/shared/chat-audio/native-recorder');
+        const controller = await startNativeRecording(
+          labels ?? { title: '', stop: '', cancel: '' },
+          {
+            onTick: (elapsed, level) => dispatch({ type: 'ticked', elapsedMs: elapsed, level }),
+            onReady: () => {
+              void finishRef.current(true);
+            },
+            onIdle: () => {
+              native.current = null;
+              release();
+              releaseAudioFocus('recording');
+              dispatch({ type: 'captureStopped' });
+            },
+          }
+        );
+        if (!controller) {
+          dispatch({ type: 'failed', message: VOICE_PERMISSION_ERROR });
           return false;
         }
-        native.current = plugin;
-        nativeElapsed.current = 0;
+        if (!mounted.current) {
+          controller.cancel();
+          return false;
+        }
+        native.current = controller;
         dispatch({ type: 'captureStarted' });
         claimAudioFocus('recording');
-        ticker.current = setInterval(() => {
-          void pollNative(plugin);
-        }, TICK_MS);
         return true;
       } catch {
         dispatch({ type: 'failed', message: VOICE_PERMISSION_ERROR });
         return false;
+      } finally {
+        starting.current = false;
       }
     },
-    [pollNative]
+    [release]
   );
 
   const start = useCallback(
@@ -269,15 +237,7 @@ export function useVoiceRecorder(): VoiceRecorderState {
       dispatch({ type: 'attempted' });
       if (recorder.current || native.current || starting.current || finishing.current) return false;
 
-      const plugin = nativeChatRecorder();
-      if (plugin) {
-        starting.current = true;
-        try {
-          return await startNative(plugin, labels);
-        } finally {
-          starting.current = false;
-        }
-      }
+      if (isNativeShell()) return startShell(labels);
 
       starting.current = true;
       try {
@@ -337,13 +297,13 @@ export function useVoiceRecorder(): VoiceRecorderState {
         starting.current = false;
       }
     },
-    [interrupted, release, startNative, tick]
+    [interrupted, release, startShell, tick]
   );
 
   const pause = useCallback(() => {
-    const plugin = native.current;
-    if (plugin) {
-      void plugin.pause().catch(() => undefined);
+    const controller = native.current;
+    if (controller) {
+      controller.pause();
       dispatch({ type: 'paused' });
       return;
     }
@@ -361,9 +321,9 @@ export function useVoiceRecorder(): VoiceRecorderState {
   }, []);
 
   const resume = useCallback(() => {
-    const plugin = native.current;
-    if (plugin) {
-      void plugin.resume().catch(() => undefined);
+    const controller = native.current;
+    if (controller) {
+      controller.resume();
       dispatch({ type: 'resumed' });
       return;
     }
@@ -382,27 +342,25 @@ export function useVoiceRecorder(): VoiceRecorderState {
 
   const finish = useCallback(
     async (keep: boolean): Promise<File | null> => {
-      const plugin = native.current;
-      if (plugin) {
+      const controller = native.current;
+      if (controller) {
         if (finishing.current) return null;
         finishing.current = true;
         dispatch({ type: 'prepareStarted' });
 
         try {
-          const payload = await plugin.stop();
+          const result = await controller.stop();
           native.current = null;
-          nativeElapsed.current = 0;
           release();
           releaseAudioFocus('recording');
           dispatch({ type: 'captureStopped' });
 
-          if (!payload) return null;
-          if (!keep || payload.durationMs < CHAT_VOICE_NOTE_MIN_MS) {
+          if (!result) return null;
+          if (!keep || result.durationMs < CHAT_VOICE_NOTE_MIN_MS) {
             if (keep) dispatch({ type: 'failed', message: VOICE_TOO_SHORT_ERROR });
             return null;
           }
-          const file = fileFromBase64(payload);
-          return file.size > HEADER_BYTES ? file : null;
+          return result.file;
         } catch {
           native.current = null;
           release();
@@ -456,10 +414,10 @@ export function useVoiceRecorder(): VoiceRecorderState {
 
   const stop = useCallback(() => finish(true), [finish]);
   const cancel = useCallback(() => {
-    const plugin = native.current;
-    if (plugin) {
+    const controller = native.current;
+    if (controller) {
       native.current = null;
-      void plugin.cancel().catch(() => undefined);
+      controller.cancel();
       release();
       releaseAudioFocus('recording');
       dispatch({ type: 'captureStopped' });
@@ -486,6 +444,16 @@ export function useVoiceRecorder(): VoiceRecorderState {
     resume,
     reset,
   };
+}
+
+/**
+ * The shell's bridge, checked without importing the controller. A browser and
+ * the static export both answer false.
+ */
+function isNativeShell(): boolean {
+  if (typeof globalThis === 'undefined') return false;
+  const bridge = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return bridge?.isNativePlatform?.() === true;
 }
 
 /**
