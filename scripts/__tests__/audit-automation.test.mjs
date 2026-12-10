@@ -147,4 +147,28 @@ describe('the workflows keep the guard and the dead-man switch connected', () =>
     }
     expect(health).not.toContain('audit-product.yml');
   });
+
+  it('wakes the implementer and the watchdog from a clock they do not share', () => {
+    // #2329: the implementer's 12:45 slot produced no run on 2026-12-09, and the
+    // watchdog that should have caught it had one run in the whole two-day window.
+    // Both are dispatched by pg_cron now (ADR 0261), and both keep GitHub's schedule
+    // as the no-config backstop.
+    const dispatch = read(
+      'supabase/migrations/20270301000000_dispatch_the_implementer_and_its_watchdog.sql'
+    );
+    const implementer = read('.github/workflows/issue-implementer.yml');
+    expect(dispatch).toContain("'dispatch-issue-implementer'");
+    expect(dispatch).toContain("'45 12 * * *'");
+    expect(dispatch).toContain("'issue-implementer.yml', 'main'");
+    expect(dispatch).toContain("'dispatch-issue-automation-health'");
+    expect(dispatch).toContain("'0 5,11,17,23 * * *'");
+    expect(dispatch).toContain("'issue-automation-health.yml', 'main'");
+    // A live job with no expectation row is a `no_expectation` failure on
+    // /api/cron/job-health, so both rows are planted by name in the same file.
+    expect(dispatch).toContain("('dispatch-issue-implementer', interval '26 hours', 'platform')");
+    expect(dispatch).toMatch(/\(\s*'dispatch-issue-automation-health',\s*interval '7 hours'/);
+    // The backstops stay: a fork or a fresh clone has no pg_cron.
+    expect(implementer).toMatch(/^\s*- cron: '45 12 \* \* \*'$/m);
+    expect(health).toMatch(/^\s*- cron: '0 5,11,17,23 \* \* \*'$/m);
+  });
 });

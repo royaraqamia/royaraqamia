@@ -32,6 +32,11 @@
 # Re-dispatching works with the default GITHUB_TOKEN: `workflow_dispatch` is exempt
 # from the "token-triggered events do not start workflows" rule the audits and
 # implementer rely on, so no extra PAT is needed here. See ADR 0032.
+#
+# Its own ticks are dispatched by pg_cron (ADR 0261), because a dead-man's switch on the
+# same best-effort clock as the thing it watches is not a switch: on 2026-12-10 it had one
+# run in the whole two-day window the run list holds, and it missed the 05:00 tick on the
+# day it filed #2329. The `schedule` below stays as the no-config backstop.
 
 name: 'Issue Automation Health'
 

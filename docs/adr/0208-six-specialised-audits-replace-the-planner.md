@@ -19,6 +19,12 @@ _Amended (2026-12-07) by [ADR 0247](0247-one-finding-issue-a-day-and-no-report-l
 one finding issue a day per domain, with no report log and no issue on a clean
 day. Decision 2's three-issue cadence is historical, not the running contract._
 
+_Amended (2026-12-10) by [ADR 0261](0261-the-implementer-and-its-watchdog-are-dispatched-too.md):
+the Issue Implementer and `issue-automation-health.yml` are dispatched by pg_cron as
+well. Decision 3's "its own schedule and the health monitor only" described a workflow
+on the one clock this ADR had already stopped trusting; the audits still never wake the
+implementer._
+
 ## Context
 
 The generic Issue Planner reviewed the whole repository once a day and filed three
