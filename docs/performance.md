@@ -644,6 +644,14 @@ measures 261.5 KB gzip JS (from 399.9), the route joined `measure`, and its
 ceiling moved down to 264; the editor is priced where it now loads, in
 `perf/runtime-weight.json`.
 
+`/chats` — the list shell — joined `measure` on 2026-12-10. It had carried a
+290 KB ceiling since 2026-12-07, but no blocking gate read it from the artifact,
+and the page-level chat audio player (ADR-0254) added to the shell the next day
+with nothing there to notice: the artifact now prices the route at 294.7 KB gzip
+JS, and the same artifact built without the change prices the same 294.7 KB. The
+ceiling moves to 297 from that artifact, so the route's next growth fails a pull
+request instead of waiting for the daily audit.
+
 ## Post-paint script weight
 
 Both gates above price the document's own script list. A chunk pulled in by a
@@ -700,6 +708,15 @@ connection asked for them. A Playwright spec (`e2e/assistant-warm-up.spec.ts`)
 seeds the hint, stubs `navigator.connection`, and asserts the panel chunk is
 absent from the network until the tap, with a fast-connection control proving
 the assertion can see the chunk.
+
+The warm-up and the render now read one predicate (#2079): `AssistantLauncher`
+returns `null` where the door is not drawn, and the idle effect asks the same
+`isHidden(pathname)` before it schedules anything, so `/chats` and `/auth` are
+never warmed for a control that cannot open. The spec's third case seeds a
+returning reader and asserts no script carrying `data-assistant-panel` is
+requested on `/chats` or `/auth/login`. Those rows still carry
+`warmHint: false` — the absence is now asserted rather than assumed, and the
+recorded `returning` column for them remains on #2079.
 
 The gate keeps its three-at-a-time pace because the committed ceilings were
 recorded with it: serial visits load more lazy chunks inside the settle window
