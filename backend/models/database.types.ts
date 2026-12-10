@@ -854,6 +854,7 @@ export type Database = {
           created_at: string;
           deleted_at: string | null;
           edited_at: string | null;
+          has_visual: boolean;
           id: string;
           media: Json | null;
           reply_to_id: string | null;
@@ -861,7 +862,9 @@ export type Database = {
           sender_kind: string;
           sources: Json | null;
           turn_id: string | null;
+          visual_height: number | null;
           visual_svg: Json | null;
+          visual_width: number | null;
         };
         Insert: {
           body?: string | null;
@@ -877,7 +880,9 @@ export type Database = {
           sender_kind?: string;
           sources?: Json | null;
           turn_id?: string | null;
+          visual_height?: number | null;
           visual_svg?: Json | null;
+          visual_width?: number | null;
         };
         Update: {
           body?: string | null;
@@ -893,7 +898,9 @@ export type Database = {
           sender_kind?: string;
           sources?: Json | null;
           turn_id?: string | null;
+          visual_height?: number | null;
           visual_svg?: Json | null;
+          visual_width?: number | null;
         };
         Relationships: [
           {

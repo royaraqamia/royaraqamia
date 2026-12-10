@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 // The agent row carries the artifact door (#1952), whose composer navigates
@@ -7,6 +7,14 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
+// The drawing is read on demand (#2324); the rest of the transport stays real
+// for the attachment and presence paths the list also uses.
+vi.mock('@/frontend/api/chats', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/frontend/api/chats')>()),
+  getChatMessageVisual: vi.fn(),
+}));
+
+import { getChatMessageVisual } from '@/frontend/api/chats';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { formatDaySeparator } from '@/frontend/ui/chats/thread-days';
@@ -118,6 +126,10 @@ function list(messages: ChatMessage[], extra: Partial<Parameters<typeof ChatMess
  * line are here so neither door can draw them its own way.
  */
 describe('ChatMessageList', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it('draws a direct peer’s live state in the log above the composer', () => {
     render(
       list([message({ id: 'm-1', senderKind: 'user', body: 'مرحباً' })], {
@@ -459,5 +471,43 @@ describe('the floating player’s way back (ADR-0254)', () => {
 
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
     expect(scrollIntoView.mock.instances.at(-1)).toHaveProperty('dataset.chatMessage', 'm-1');
+  });
+
+  it('reserves a drawing’s box and reads it only when the row is drawn (#2324)', async () => {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:visual'),
+    });
+    vi.mocked(getChatMessageVisual).mockResolvedValue({
+      svg: '<svg viewBox="0 0 10 10"></svg>',
+    });
+
+    const { container } = render(
+      list([
+        message({
+          id: 'm-1',
+          senderKind: 'agent',
+          body: '',
+          hasVisual: true,
+          visualSize: { width: 320, height: 180 },
+        }),
+      ])
+    );
+
+    // The space is held before the SVG arrives, so the thread does not move.
+    const pending = container.querySelector('[data-chat-visual-pending="m-1"]');
+    expect(pending).not.toBeNull();
+    expect(pending?.getAttribute('style') ?? '').toContain('aspect-ratio: 320 / 180');
+    expect(pending?.getAttribute('style') ?? '').toContain('max-width: 320px');
+
+    expect(getChatMessageVisual).toHaveBeenCalledWith('m-1');
+    expect(await screen.findByAltText('رسم توضيحي')).toBeInTheDocument();
+  });
+
+  it('draws a row with no visual, media or sources as before (#2324)', () => {
+    render(list([message({ id: 'm-1', senderKind: 'agent', body: 'جواب' })]));
+
+    expect(getChatMessageVisual).not.toHaveBeenCalled();
+    expect(screen.queryByAltText('رسم توضيحي')).toBeNull();
   });
 });

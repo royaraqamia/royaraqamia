@@ -89,6 +89,11 @@ export interface ChatMessageRecord {
   sources?: WebSource[] | null;
   /** A model-written drawing the page turns into a PNG (ADR-0215). */
   visual?: VisualSpec | null;
+  /** Whether the row carries a drawing, fetched only when it is drawn (#2324). */
+  hasVisual?: boolean;
+  /** The drawing's intrinsic box, so its row can reserve its space (#2324). */
+  visualWidth?: number | null;
+  visualHeight?: number | null;
   /** Member-paid media stored in our bucket (ADR-0216). */
   media?: ChatMedia | null;
 }
@@ -249,6 +254,11 @@ export interface ChatRepository {
     after?: string | null
   ): Promise<ChatMessageRecord[]>;
   findMessagesByIds(ids: string[]): Promise<ChatMessageRecord[]>;
+  /**
+   * One message's stored drawing, read through the caller's own RLS (#2324).
+   * `null` is "not yours to see" or "no drawing", never "broken".
+   */
+  findMessageVisual(id: string): Promise<VisualSpec | null>;
   findAttachments(messageIds: string[]): Promise<ChatAttachmentRecord[]>;
   /**
    * One attachment of a thread, read through the caller's own RLS, so a

@@ -18,6 +18,7 @@ import {
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
+import type { VisualSpec } from '@/shared/contracts/visual';
 import type { TeamDirectory, TeamThreadStart } from '@/shared/contracts/team';
 import { ApiError, request } from '@/frontend/transport/http';
 import {
@@ -55,6 +56,12 @@ interface ChatMessagesResponse extends ChatMessagePage {
 interface ChatMessageResponse {
   success: boolean;
   message?: ChatMessage;
+  error?: string;
+}
+
+interface ChatMessageVisualResponse {
+  success: boolean;
+  visual?: VisualSpec;
   error?: string;
 }
 
@@ -158,6 +165,19 @@ export async function getChatMessages(
     thread: result.thread ?? null,
     actions: result.actions ?? [],
   };
+}
+
+/**
+ * One stored drawing, read by the row that is about to draw it (#2324). A page
+ * read carries only `hasVisual`; the SVG is asked for as the row approaches the
+ * viewport, so a thread the reader never scrolls does not pay for it.
+ */
+export async function getChatMessageVisual(messageId: string): Promise<VisualSpec | null> {
+  const result = await request<ChatMessageVisualResponse>(
+    `/api/chats/messages/${encodeURIComponent(messageId)}/visual`,
+    { cache: 'no-store' }
+  );
+  return result.visual ?? null;
 }
 
 export async function startDirectChat(

@@ -367,9 +367,22 @@ export interface ChatMessage {
   sources?: WebSource[] | null;
   /**
    * A drawing the assistant wrote in code (ADR-0215). The page rasterizes it;
-   * the stored spec is what makes a thread reopen with the same picture.
+   * the stored spec is what makes a thread reopen with the same picture. A page
+   * read no longer carries it (#2324): it is fetched when the row draws it, and
+   * a live turn still receives it inline.
    */
   visual?: VisualSpec | null;
+  /**
+   * Whether this row carries a drawing that is fetched on demand (#2324). The
+   * page reads no `visual_svg` with a thread, so this is the marker the row
+   * uses to ask for its own.
+   */
+  hasVisual?: boolean;
+  /**
+   * The drawing's intrinsic box, so a row can reserve its space before the SVG
+   * arrives and the thread does not move when it lands (#2324).
+   */
+  visualSize?: { width: number; height: number } | null;
   /**
    * Media the member paid for through a connected app (ADR-0216). The bytes are
    * ours, the URL is a same-origin route, and a reload draws the same file.
@@ -890,6 +903,11 @@ export const ChatMessageSchema = z.object({
   attachments: z.array(ChatAttachmentSchema),
   sources: z.array(ChatMessageSourceSchema).nullable().optional(),
   visual: VisualSpecSchema.nullable().optional(),
+  hasVisual: z.boolean().optional(),
+  visualSize: z
+    .object({ width: z.number().positive(), height: z.number().positive() })
+    .nullable()
+    .optional(),
   media: ChatMediaSchema.nullable().optional(),
 });
 
