@@ -131,7 +131,7 @@ if [ -n "$mem" ] && [ "$mem" -ge "$MEM_SOFT_PCT" ]; then
   problems+=("memory ${mem}% used")
 fi
 
-for container in "$APP" "$CADDY"; do
+for container in "$APP" "royaraqamia-turn-worker" "$CADDY"; do
   running=$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || echo missing)
   if [ "$running" != 'true' ]; then
     problems+=("container ${container} is not running (${running})")

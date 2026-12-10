@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# The origin image is built in GitHub Actions, not on the VPS: the 2 GB box
-# cannot hold this repo's `next build` (page-data collection needs a 6 GB
-# old-generation heap). The VPS only pulls and runs the result.
+# The origin image is built in GitHub Actions, not on the VPS: the box is a
+# runtime, and this repo's `next build` can need a 6 GB old-generation heap for
+# page-data collection. The VPS only pulls and runs the result.
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app

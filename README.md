@@ -369,8 +369,7 @@ This produces the optimized production bundle in `.next/` ready for `next start`
 ### Deploy the origin
 
 1. **Build and publish the image** — `gh workflow run 'Publish origin image'` on `main`. It builds
-   in Actions because the 2 GB box cannot hold the build, and pushes `:latest` plus the commit tag
-   to GHCR.
+   in Actions so the origin stays a pure runtime, and pushes `:latest` plus the commit tag to GHCR.
 2. **Pull it on the box** — `ssh -p 2222 deploy@91.98.55.148`, then
    `cd /opt/royaraqamia && sudo bash deploy.sh`. The script pulls, recreates the container and
    refuses to call the deploy done until the container answers `/manifest.json`.

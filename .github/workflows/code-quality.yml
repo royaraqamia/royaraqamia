@@ -185,6 +185,8 @@ jobs:
 
       - name: Type Check
         run: npx tsc --noEmit
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
 
   test:
     name: Unit Tests
@@ -241,6 +243,7 @@ jobs:
       - name: Build
         run: npm run build
         env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
           NEXT_PUBLIC_WHATSAPP_PHONE: '963968478904'
           # The public origin is read while prerendering (ADR-0178) and would
           # otherwise throw in a production build. It is public by definition.

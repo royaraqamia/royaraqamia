@@ -9,6 +9,11 @@ Two properties of the origin make the answer cheap. It is a single Compose host,
 watching are countable and local. And the registry keeps a tag per commit, so a local image is a cache:
 losing one costs a re-pull, never the rollback.
 
+> **Amended 2026-12-10 — the monitor checks three containers.** `deploy/vps/monitor.sh` now covers the
+> turn worker (`royaraqamia-turn-worker`) alongside the app and Caddy, so a runner that dies no longer
+> looks healthy. The box also grew from 2 GB to 8 GB on the same day; the 2 GB references in the
+> alternatives below are the record at the time, not the current host.
+
 ## Decision
 
 1. **One cron, on the box.** `deploy/vps/monitor.sh` runs hourly from root's crontab and checks disk,

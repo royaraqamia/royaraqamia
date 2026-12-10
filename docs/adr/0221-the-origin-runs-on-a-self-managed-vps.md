@@ -34,6 +34,13 @@ platform limit. Supabase stays managed; only the Next.js origin moves.
 > so health checks run inside the container. Render stays alive as the rollback until the owner signs
 > off, and `render.yaml` is then deleted.
 
+> **Third amendment, 2026-12-10 — the box has 8 GB.** The host was upgraded from 2 GB to 8 GB
+> (7.8 GiB), and the app container's ceiling moved from 1,536 MB to **5 GB** in
+> `deploy/vps/compose.yaml`, with the turn worker still at 384 MB and Caddy at 192 MB. The 2 GB
+> figures above and below stay as the record of the purchase and of how the build was placed; they
+> are not the plan in force. The budget and the runbook carry the current numbers
+> ([docs/memory-budget.md](../memory-budget.md), [docs/agents/vps-deploy.md](../agents/vps-deploy.md)).
+
 ## The decision
 
 1. **Build the image in GitHub Actions, publish to GHCR, run it on the VPS.**
