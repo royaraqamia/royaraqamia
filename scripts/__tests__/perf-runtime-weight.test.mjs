@@ -421,7 +421,7 @@ describe('measureRuntimeSurface', () => {
       hint: { localStorage: { 'royaraqamia:assistant:opened': '1' } },
     });
 
-    expect(browser.contexts).toBe(2);
+    expect(browser.contexts).toBe(3);
     expect(measured.summary.afterLoadJs).toBe(0);
     expect(measured.returning.summary.afterLoadJs / 1024).toBeGreaterThan(120);
     expect(
@@ -429,7 +429,7 @@ describe('measureRuntimeSurface', () => {
     ).toBeGreaterThan(120);
   });
 
-  it('measures a surface that cannot act on the hint once', async () => {
+  it('measures a surface that cannot act on the hint twice: priced and prefetch', async () => {
     const browser = fakeBrowser({ html, scripts: [doc] });
     const measured = await measureRuntimeSurface('/', {
       origin: ORIGIN,
@@ -438,7 +438,33 @@ describe('measureRuntimeSurface', () => {
       hint: null,
     });
 
-    expect(browser.contexts).toBe(1);
+    expect(browser.contexts).toBe(2);
     expect(measured.returning).toBeNull();
+  });
+
+  it('reports the prefetch pass separately and never in the priced column (#2174)', async () => {
+    const measure = vi.fn(async (route, options) => ({
+      route,
+      summary: {
+        documentJs: 1000,
+        afterLoadJs: options.abortPrefetch ? 50 : 150,
+        totalJs: options.abortPrefetch ? 1050 : 1150,
+        reporter: 0,
+      },
+      scripts: [],
+      reporterOnError: 0,
+    }));
+
+    const measured = await measureRuntimeSurface('/', {
+      origin: ORIGIN,
+      settleMs: 0,
+      hint: null,
+      measure,
+    });
+
+    expect(measure.mock.calls.map(([, options]) => options.abortPrefetch)).toEqual([true, false]);
+    expect(measured.summary.afterLoadJs).toBe(50);
+    expect(measured.prefetchedJs).toBe(100);
+    expect(measured.summary.prefetchedJs).toBe(100);
   });
 });

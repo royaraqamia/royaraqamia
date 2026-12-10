@@ -149,16 +149,32 @@ export function warmHintFor(route, artifact = {}, weightSamples = {}) {
 }
 
 /**
- * Prices one surface in both states a browser can be in: `cold` (no storage,
- * the visitor the gate used to price alone) and `returning` (every entry the
- * artifact seeds for it). A surface with no hint is measured once and its
- * returning column is `null`.
+ * Prices one surface in the state the gate is about: its own lazy imports.
+ *
+ * The chrome's `<Link>` prefetch — the bottom bar's destinations and the bell —
+ * fetches the next page's chunks while this one is idle, and a script fetched
+ * that way is indistinguishable from a lazy import at the network layer. The
+ * priced pass therefore aborts `?_rsc=` requests, and a second, prefetch-enabled
+ * cold pass prices what they would have cost as `prefetchedJs` — reported, never
+ * gated (#2174). A surface's ceiling then means what docs/performance.md says it
+ * means: the chunks this surface pulls in for itself.
  */
-export async function measureRuntimeSurface(route, { hint = null, ...options } = {}) {
-  const cold = await measureRuntimeRoute(route, options);
-  if (!hint) return { ...cold, returning: null };
-  const returning = await measureRuntimeRoute(route, { ...options, storage: hint });
-  return { ...cold, returning };
+export async function measureRuntimeSurface(
+  route,
+  { hint = null, measure = measureRuntimeRoute, ...options } = {}
+) {
+  const cold = await measure(route, { ...options, abortPrefetch: true });
+  const returning = hint
+    ? await measure(route, { ...options, abortPrefetch: true, storage: hint })
+    : null;
+  const withPrefetch = await measure(route, { ...options, abortPrefetch: false });
+  const prefetchedJs = Math.max(0, withPrefetch.summary.afterLoadJs - cold.summary.afterLoadJs);
+  return {
+    ...cold,
+    summary: { ...cold.summary, prefetchedJs },
+    returning,
+    prefetchedJs,
+  };
 }
 
 export function formatRuntimeVerdict(results, artifact, weightSamples = {}) {
@@ -182,6 +198,7 @@ export function formatRuntimeVerdict(results, artifact, weightSamples = {}) {
       `  ${result.route.padEnd(28)} docJs ${kb(result.summary.documentJs).padEnd(10)} ` +
         `cold ${kb(result.summary.afterLoadJs).padEnd(10)} ` +
         `returning ${(returningKb === null ? '—' : kb(result.returning.summary.afterLoadJs)).padEnd(10)} ` +
+        `prefetch ${kb(result.prefetchedJs ?? 0)} ` +
         `ceiling ${priced === null ? '—' : `${priced} KB`} ${ok ? 'OK' : 'OVER'}${reporter}`
     );
   }
@@ -229,6 +246,7 @@ export async function measureRuntimeRoute(
     attempts = NETWORK_ATTEMPTS,
     sleepFn = sleep,
     storage = null,
+    abortPrefetch = false,
   } = {}
 ) {
   const normalized = normalizeRoute(route);
@@ -263,6 +281,17 @@ export async function measureRuntimeRoute(
       // to the real reporter. The tunnel is same-origin, so blocking it keeps
       // the probe private without touching the SDK's download path.
       await context.route('**/monitoring', (route) => route.abort());
+      // The chrome's viewport prefetch is an RSC request carrying
+      // `Next-Router-Prefetch`; a router navigation (a redirect the page
+      // issues itself) carries `RSC` without that header and must still
+      // happen. Aborting only the prefetch stops the destination's chunks
+      // without changing what the route does. See `measureRuntimeSurface`.
+      if (abortPrefetch) {
+        await context.route('**/*_rsc=*', (route) => {
+          const headers = route.request().headers();
+          return headers['next-router-prefetch'] === '1' ? route.abort() : route.continue();
+        });
+      }
       const page = await context.newPage();
       const responses = [];
       const navigationResponses = [];
@@ -464,6 +493,7 @@ function measuredRow(result, previous = {}) {
     ...previous,
     documentJsGzipKb: Number((result.summary.documentJs / KB).toFixed(1)),
     afterLoadGzipKb: Number((result.summary.afterLoadJs / KB).toFixed(1)),
+    prefetchedGzipKb: Number(((result.prefetchedJs ?? 0) / KB).toFixed(1)),
     coldAfterLoadGzipKb: Number((result.summary.afterLoadJs / KB).toFixed(1)),
     returningAfterLoadGzipKb: returningKb,
     warmDeltaGzipKb:
@@ -542,13 +572,23 @@ async function run(argv) {
         {
           origin: args.origin,
           routes: results.map(
-            ({ route, surface, finalUrl, budgetRoute, scripts, summary, returning }) => ({
+            ({
               route,
               surface,
               finalUrl,
               budgetRoute,
               scripts,
               summary,
+              returning,
+              prefetchedJs,
+            }) => ({
+              route,
+              surface,
+              finalUrl,
+              budgetRoute,
+              scripts,
+              summary,
+              prefetchedJs: prefetchedJs ?? 0,
               returning: returning
                 ? {
                     finalUrl: returning.finalUrl,

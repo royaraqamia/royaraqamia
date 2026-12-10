@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import NextImage from 'next/image';
@@ -43,12 +44,23 @@ export function TopNav({
     }
   };
 
+  // The logo and the tab bar's Home slot point at the same route, so a viewport
+  // prefetch here was a second request for the page the bar already warms
+  // (#2174). The brand link waits for intent; on a drill-down, where the bar is
+  // not drawn, that is the only link to `/` and the tap still finds it warm.
+  const [logoIntent, setLogoIntent] = useState(false);
+  const markLogoIntent = () => setLogoIntent(true);
+
   return (
     <>
       {/* Brand Identity / Logo */}
       <div className="relative flex items-center shrink-0 select-none">
         <Link
           href="/"
+          prefetch={logoIntent}
+          onPointerEnter={markLogoIntent}
+          onPointerDown={markLogoIntent}
+          onFocus={markLogoIntent}
           className="group relative flex items-center rounded-2xl py-1 px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/80 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 transition-safe duration-300 shrink-0 select-none"
           aria-label="رؤيَة رقَميَّة - الصفحة الرئيسية"
           onClick={scrollToHomeNode}
