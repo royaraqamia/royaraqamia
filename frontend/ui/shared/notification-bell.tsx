@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bell } from 'lucide-react';
@@ -23,10 +23,21 @@ export const NotificationBell = memo(function NotificationBell() {
   const pathname = usePathname();
   const { unreadCount } = useNotifications();
   const isCurrent = pathname === '/notifications';
+  /**
+   * The bell is mounted by the chrome on every screen, so a viewport prefetch
+   * would pull the notification centre's client graph on pages the member is
+   * not reading (#2174). The tap still finds the route in the router cache: the
+   * link asks for it on the same intent the bottom bar's Chats tab uses.
+   */
+  const [intent, setIntent] = useState(false);
 
   return (
     <Link
       href="/notifications"
+      prefetch={intent}
+      onPointerEnter={() => setIntent(true)}
+      onPointerDown={() => setIntent(true)}
+      onFocus={() => setIntent(true)}
       data-visual="chrome-bell"
       aria-label={
         unreadCount > 0
