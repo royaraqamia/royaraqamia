@@ -181,6 +181,7 @@ export function ChatComposer({
     title: VOICE_COPY.notificationTitle,
     stop: stopLabel,
     cancel: cancelLabel,
+    maxDurationMs,
   };
 
   // A pencil loads a body into this field, so the caret belongs there the

@@ -18,6 +18,8 @@ export interface NativeChatRecorderLabels {
   title: string;
   stop: string;
   cancel: string;
+  /** The allowance the service stops at; the page's cap can be lower than the contract's. */
+  maxDurationMs?: number;
 }
 
 export interface NativeChatRecorderState {
@@ -60,5 +62,5 @@ export function nativeChatRecorder(): NativeChatRecorderPlugin | undefined {
 export function recorderLabels(labels: NativeChatRecorderLabels): NativeChatRecorderLabels & {
   maxDurationMs: number;
 } {
-  return { ...labels, maxDurationMs: CHAT_VOICE_NOTE_MAX_MS };
+  return { ...labels, maxDurationMs: labels.maxDurationMs ?? CHAT_VOICE_NOTE_MAX_MS };
 }
