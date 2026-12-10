@@ -1,6 +1,7 @@
 import Image from 'next/image';
 
 import { cn } from '@/frontend/shared/cn';
+import { PresenceDot } from '@/frontend/ui/shared/presence-dot';
 
 /**
  * A specialist's deterministic face (ADR-0232, ADR-0234 decision 5).
@@ -12,7 +13,9 @@ import { cn } from '@/frontend/shared/cn';
  * so the mark itself is decorative.
  *
  * A member's uploaded face wins where one exists; this is the fallback the list
- * and the hub draw for a type with none.
+ * and the hub draw for a type with none. A specialist is always available, so
+ * its mark carries the one presence dot (ADR 0262) with the wording the
+ * member's assistant voice chose.
  */
 const MARK_TONES = [
   'from-rose-500/90 to-orange-500/90',
@@ -35,6 +38,9 @@ export function SpecialistMark({
   className,
   glyphClassName,
   avatarUrl,
+  online = false,
+  onlineLabel,
+  presenceSide,
 }: {
   /** The catalogue's 1-12 mark; out-of-range falls back to the first tint. */
   variant: number;
@@ -44,30 +50,37 @@ export function SpecialistMark({
   glyphClassName?: string;
   /** The member's uploaded face; the deterministic glyph is the fallback. */
   avatarUrl?: string | null;
+  /** Always on for a specialist (ADR 0262); the state in words for a screen reader. */
+  online?: boolean;
+  onlineLabel?: string;
+  /** The editable cards move the dot away from their camera badge. */
+  presenceSide?: 'start' | 'end';
 }) {
   const tone = MARK_TONES[Math.min(Math.max(Math.trunc(variant), 1), 12) - 1] ?? MARK_TONES[0];
   const glyph = name.trim().charAt(0);
 
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-linear-to-br text-sm font-bold text-white shadow-sm',
-        tone,
-        className
-      )}
-    >
-      <span className={glyphClassName}>{glyph}</span>
-      {avatarUrl ? (
-        <Image
-          src={avatarUrl}
-          alt=""
-          width={36}
-          height={36}
-          unoptimized
-          className="absolute inset-0 size-full rounded-full object-cover"
-        />
-      ) : null}
+    <span className={cn('relative inline-flex shrink-0 size-9', className)}>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'relative inline-flex size-full items-center justify-center overflow-hidden rounded-full bg-linear-to-br text-sm font-bold text-white shadow-sm',
+          tone
+        )}
+      >
+        <span className={glyphClassName}>{glyph}</span>
+        {avatarUrl ? (
+          <Image
+            src={avatarUrl}
+            alt=""
+            width={36}
+            height={36}
+            unoptimized
+            className="absolute inset-0 size-full rounded-full object-cover"
+          />
+        ) : null}
+      </span>
+      {online ? <PresenceDot label={onlineLabel} side={presenceSide} /> : null}
     </span>
   );
 }

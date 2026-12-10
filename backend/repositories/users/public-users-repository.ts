@@ -76,6 +76,12 @@ export interface PublicUsersRepository {
    * not who is behind it, and hidden or unconfirmed rows must answer no.
    */
   getManyByUsernames(usernames: string[]): Promise<string[]>;
+  /**
+   * The listed members among `ids` whose stamp is younger than `since` (ADR
+   * 0262). Only the presence read takes this shape: it is a narrow window, not
+   * the member's history, and hidden or unconfirmed rows answer nothing.
+   */
+  onlineAmong(ids: string[], since: Date): Promise<Array<{ id: string; lastSeenAt: string }>>;
 }
 
 export function createPublicUsersRepository(
@@ -208,6 +214,26 @@ export function createPublicUsersRepository(
 
       if (error) throw error;
       return (data ?? []).map((row) => row.username);
+    },
+
+    async onlineAmong(ids, since) {
+      const unique = [...new Set(ids)];
+      if (unique.length === 0) return [];
+
+      // The same listing gates as `list`: an internal or unconfirmed row is
+      // never named by a roster, so it never answers a presence question either.
+      const { data, error } = await supabase
+        .from('users')
+        .select('id, last_seen_at')
+        .in('id', unique)
+        .eq('verified', true)
+        .eq('is_hidden', false)
+        .gt('last_seen_at', since.toISOString());
+
+      if (error) throw error;
+      return (data ?? [])
+        .filter((row): row is { id: string; last_seen_at: string } => Boolean(row.last_seen_at))
+        .map((row) => ({ id: row.id, lastSeenAt: row.last_seen_at }));
     },
   });
 }

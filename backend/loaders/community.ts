@@ -12,8 +12,9 @@ import { createPublicUsersRepositoryServer } from '@/backend/config/users';
 import { decodeMemberCursor, encodeMemberCursor } from '@/backend/repositories/users/member-cursor';
 import type { Post, PostAuthor, PostTag, PostSummary } from '@/shared/contracts/blogpress';
 import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
-import type { CommunitySearchResult } from '@/shared/contracts/community';
+import type { CommunitySearchResult, MemberPresence } from '@/shared/contracts/community';
 import { COMMUNITY_TAGS } from '@/backend/shared/community-cache-tags';
+import { ONLINE_WINDOW_MS } from '@/shared/presence';
 
 const COMMUNITY_CACHE_SECONDS = 300;
 
@@ -222,6 +223,20 @@ export interface CommunityMemberPage {
   member: MemberProfile;
   posts: PostSummary[];
   nextCursor: string | null;
+}
+
+/**
+ * The online members of one visible roster page (ADR 0262).
+ *
+ * Deliberately uncached and session-gated in the controller: it answers one
+ * visitor's question about the rows they are looking at, and the window —
+ * `ONLINE_WINDOW_MS`, the one `isOnline` predicate every surface uses — means a
+ * dot can only ever be lit from a stamp that reads as "here now".
+ */
+export async function loadCommunityPresence(ids: string[]): Promise<MemberPresence> {
+  const since = new Date(Date.now() - ONLINE_WINDOW_MS);
+  const rows = await createPublicUsersRepositoryServer().onlineAmong(ids, since);
+  return Object.fromEntries(rows.map((row) => [row.id, row.lastSeenAt]));
 }
 
 /**

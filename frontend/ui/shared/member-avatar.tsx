@@ -1,6 +1,7 @@
 import { User } from 'lucide-react';
 import { cn } from '@/frontend/shared/cn';
 import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
+import { PresenceDot } from '@/frontend/ui/shared/presence-dot';
 
 export type MemberAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
@@ -76,15 +77,7 @@ export function MemberAvatar({
     </span>
   );
 
-  const dot = online ? (
-    <>
-      <span
-        aria-hidden="true"
-        className="absolute bottom-0 end-0 size-2.5 rounded-full bg-emerald-500 ring-2 ring-background"
-      />
-      {onlineLabel ? <span className="sr-only">{onlineLabel}</span> : null}
-    </>
-  ) : null;
+  const dot = online ? <PresenceDot label={onlineLabel} /> : null;
 
   if (!ring) {
     return (

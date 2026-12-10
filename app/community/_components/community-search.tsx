@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Loader2, Search, X } from 'lucide-react';
-import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
 import { SearchField } from '@/frontend/ui/shared/search-field';
 import {
   ReadFailureNotice,
@@ -13,6 +13,7 @@ import {
 import { request } from '@/frontend/transport/http';
 import { postExcerpt } from '@/shared/reading-time';
 import type { CommunitySearchResult } from '@/shared/contracts/community';
+import { useRosterPresence } from './community-presence';
 
 type Row = { kind: 'person'; index: number } | { kind: 'post'; index: number } | { kind: 'all' };
 
@@ -109,6 +110,7 @@ export function CommunitySearch() {
 
   const people = useMemo(() => results?.people ?? [], [results]);
   const posts = useMemo(() => results?.posts ?? [], [results]);
+  const online = useRosterPresence(people);
   const hasResults = people.length > 0 || posts.length > 0;
 
   const allIndex = people.length + posts.length;
@@ -272,11 +274,12 @@ export function CommunitySearch() {
                         onClick={() => activate({ kind: 'person', index })}
                         className={optionClass(active === index)}
                       >
-                        <MemberAvatar
+                        <PresenceAvatar
                           name={person.name}
                           avatarUrl={person.avatar_url}
                           size="sm"
                           sizes="36px"
+                          lastSeenAt={online[person.id] ?? null}
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-bold text-foreground">

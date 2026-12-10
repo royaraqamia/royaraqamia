@@ -9,6 +9,7 @@ const mockLoadCommunityIndex = vi.fn();
 const mockGetCommunityPost = vi.fn();
 const mockGetCommunityMember = vi.fn();
 const mockListMemberFollowStates = vi.fn();
+const mockListMemberPresence = vi.fn();
 const mockCheckRateLimitApi = vi.fn();
 const mockGetClientIp = vi.fn((_request: NextRequest) => IP);
 const mockPolicy = vi.fn((ip: string) => ({
@@ -38,6 +39,7 @@ vi.mock('@/backend/controllers/community', () => ({
   getCommunityPost: (...args: unknown[]) => mockGetCommunityPost(...args),
   getCommunityMember: (...args: unknown[]) => mockGetCommunityMember(...args),
   listMemberFollowStates: (...args: unknown[]) => mockListMemberFollowStates(...args),
+  listMemberPresence: (...args: unknown[]) => mockListMemberPresence(...args),
 }));
 
 vi.mock('@/backend/middleware/http', () => ({
@@ -64,6 +66,7 @@ import { GET as indexGET } from '@/app/api/community/index/route';
 import { GET as postGET } from '@/app/api/community/[slug]/route';
 import { GET as profileGET } from '@/app/api/u/[username]/route';
 import { POST as memberStatesPOST } from '@/app/api/community/members/states/route';
+import { POST as memberPresencePOST } from '@/app/api/community/presence/route';
 
 type RouteResponse = { status: number; data: unknown };
 
@@ -88,6 +91,10 @@ beforeEach(() => {
   mockListMemberFollowStates.mockResolvedValue({
     status: 200,
     body: { success: true, states: {} },
+  });
+  mockListMemberPresence.mockResolvedValue({
+    status: 200,
+    body: { success: true, online: {} },
   });
 });
 
@@ -273,5 +280,27 @@ describe('POST /api/community/members/states', () => {
     await memberStatesPOST(req);
 
     expect(mockListMemberFollowStates).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe('POST /api/community/presence', () => {
+  it('passes the visible roster ids to the controller as a body', async () => {
+    const ids = ['u1', 'u2'];
+    const req = {
+      json: async () => ({ memberIds: ids }),
+    } as unknown as NextRequest;
+
+    const res = (await memberPresencePOST(req)) as unknown as RouteResponse;
+
+    expect(res.status).toBe(200);
+    expect(mockListMemberPresence).toHaveBeenCalledWith(ids);
+  });
+
+  it('hands a malformed body to the controller to refuse', async () => {
+    const req = { json: async () => null } as unknown as NextRequest;
+
+    await memberPresencePOST(req);
+
+    expect(mockListMemberPresence).toHaveBeenCalledWith(undefined);
   });
 });

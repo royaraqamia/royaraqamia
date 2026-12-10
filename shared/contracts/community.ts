@@ -176,6 +176,24 @@ export const MemberFollowStatesRequestSchema = z.object({
 
 export type MemberFollowStatesRequest = z.infer<typeof MemberFollowStatesRequestSchema>;
 
+/**
+ * `POST /api/community/presence`: the cached roster's live half (ADR 0262).
+ *
+ * The public document cannot carry a stamp — a page revalidated every five
+ * minutes would light a dot for members who left long ago — so a signed-in
+ * visitor asks for the visible page's online members when the list opens. The
+ * answer is only the set inside the shared presence window, never a member's
+ * older stamp, and the cap is the roster page the hub draws.
+ */
+export const MemberPresenceRequestSchema = z.object({
+  memberIds: z.array(z.string().uuid('معرِّف عضو غير صالح')).min(1).max(50),
+});
+
+export type MemberPresenceRequest = z.infer<typeof MemberPresenceRequestSchema>;
+
+/** Member id → the stamp that lit its dot, for the rows inside the window. */
+export type MemberPresence = Record<string, string>;
+
 /** The longest comment the composer accepts, and the column's own check. */
 export const POST_COMMENT_MAX_LENGTH = 2000;
 

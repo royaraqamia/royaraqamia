@@ -24,6 +24,7 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { AssistantMark } from './assistant-mark';
+import { assistantOnlineLabels } from './last-seen-labels';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
@@ -96,7 +97,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
   // The store is partitioned by identity, resolved before the session answers
   // (#493), so the tab paints the rows this device already holds (#1033).
   const { identity } = useLocalIdentity();
-  const { assistantName, assistantAvatarUrl } = useSession();
+  const { assistantName, assistantAvatarUrl, assistantVoice } = useSession();
   const identities = useAssistantIdentities();
   const { threads, isLoading, painted, error, refresh, respond, nextCursor, loadMore } = chats;
   // The dot comes from the row's own Realtime channel; the list is read once on
@@ -206,6 +207,8 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
           <AssistantMark
             className="size-9"
             avatarUrl={identities.default?.avatarUrl ?? assistantAvatarUrl}
+            online
+            onlineLabel={assistantOnlineLabels(assistantVoice).assistantOnline}
           />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold text-foreground">
@@ -241,6 +244,8 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                       <AssistantMark
                         className="size-8"
                         avatarUrl={identities.default?.avatarUrl ?? assistantAvatarUrl}
+                        online
+                        onlineLabel={assistantOnlineLabels(assistantVoice).assistantOnline}
                       />
                     ) : (
                       <SpecialistMark
@@ -248,6 +253,8 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                         name={group.label}
                         avatarUrl={group.key ? identities[group.key]?.avatarUrl : null}
                         className="size-8"
+                        online
+                        onlineLabel={assistantOnlineLabels(assistantVoice).assistantOnline}
                       />
                     )}
                     <span className="truncate text-xs font-bold tracking-wide text-muted-foreground">
@@ -453,7 +460,7 @@ function ThreadIdentity({
   thread: ChatConversationSummary;
   presence: ChatPresenceState | null;
 }) {
-  const { assistantName, assistantAvatarUrl } = useSession();
+  const { assistantName, assistantAvatarUrl, assistantVoice } = useSession();
   const specialistIdentity = useAssistantIdentity(thread.specialistKey);
   const isAgent = thread.kind === 'agent';
   /**
@@ -489,6 +496,8 @@ function ThreadIdentity({
       ((thread.openActions ?? 0) > 0 ? ASSISTANT_PANEL_COPY.needsYou : null))
     : presenceText(presence);
 
+  const onlineLabel = assistantOnlineLabels(assistantVoice).assistantOnline;
+
   return (
     <div className="flex min-w-0 flex-1 items-start gap-3">
       {isAgent ? (
@@ -497,9 +506,16 @@ function ThreadIdentity({
             variant={markVariant}
             name={markName}
             avatarUrl={specialistIdentity?.avatarUrl}
+            online
+            onlineLabel={onlineLabel}
           />
         ) : (
-          <AssistantMark className="size-9" avatarUrl={assistantAvatarUrl} />
+          <AssistantMark
+            className="size-9"
+            avatarUrl={assistantAvatarUrl}
+            online
+            onlineLabel={onlineLabel}
+          />
         )
       ) : (
         <PresenceAvatar

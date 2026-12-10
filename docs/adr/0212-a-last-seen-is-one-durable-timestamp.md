@@ -4,7 +4,10 @@
 
 Accepted (2026-11-22). Supersedes the refusal of an online dot and a presence table in
 [ADR 0116](0116-presence-is-a-channel-a-receipt-is-the-watermark.md), without changing that ADR's
-decision about typing or read receipts.
+decision about typing or read receipts. Amended by
+[ADR 0262](0262-presence-is-one-dot-on-every-surface.md): the dot is also drawn in the thread header,
+and the roster reads presence through a session-gated batch — the anonymous projection stays
+unchanged.
 
 ## Context
 
