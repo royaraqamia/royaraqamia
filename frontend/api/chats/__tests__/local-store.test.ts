@@ -208,7 +208,9 @@ describe('ChatsLocalStore queue', () => {
       type: 'message.send',
       payload: { conversationId: 'c-1', body: 'مرحبا', clientId: message.clientId },
     });
-    expect(await store.pendingStates()).toEqual({ [message.clientId!]: 'queued' });
+    expect(await store.pendingStates()).toEqual({
+      [message.clientId!]: { status: 'queued' },
+    });
   });
 
   it('swaps the server row in for the queued copy', async () => {
@@ -240,12 +242,15 @@ describe('ChatsLocalStore queue', () => {
 
     const [entry] = await store.getOutbox();
     await store.patchOutbox(entry!.seq, { status: 'failed', lastError: 'blocked' });
-    expect((await store.pendingStates())[queued.clientId!]).toBe('failed');
+    expect((await store.pendingStates())[queued.clientId!]).toMatchObject({
+      status: 'failed',
+      error: 'blocked',
+    });
 
     await store.retryFailedOutbox();
     const [armed] = await store.getOutbox();
     expect(armed).toMatchObject({ status: 'pending', attempts: 0, lastError: null });
-    expect((await store.pendingStates())[queued.clientId!]).toBe('queued');
+    expect((await store.pendingStates())[queued.clientId!]).toMatchObject({ status: 'queued' });
   });
 
   it("moves the cached thread's preview with the queued line", async () => {

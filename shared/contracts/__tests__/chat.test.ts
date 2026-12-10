@@ -4,6 +4,7 @@ import {
   CHAT_EDIT_WINDOW_MS,
   CHAT_GROUP_MEMBERS_MAX,
   CHAT_VOICE_NOTE_MAX_MS,
+  CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES,
   CHAT_VOICE_NOTE_SAMPLE_RATE,
   ChatAgentTurnSchema,
   ChatAttachmentInputSchema,
@@ -402,6 +403,24 @@ describe('ChatAttachmentInputSchema', () => {
     expect(ChatAttachmentInputSchema.safeParse(audio).success).toBe(true);
   });
 
+  it('refuses a WAV past the recorder’s one-minute ceiling', () => {
+    const wav = {
+      ...audio,
+      storagePath: 'c-1/u-1/file.wav',
+      fileName: 'voice-note.wav',
+      mimeType: 'audio/wav',
+      byteSize: CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES + 1,
+    };
+
+    expect(ChatAttachmentInputSchema.safeParse(wav).success).toBe(false);
+    expect(
+      ChatAttachmentInputSchema.safeParse({
+        ...wav,
+        byteSize: CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES,
+      }).success
+    ).toBe(true);
+  });
+
   it('keeps a stored shape as normalised bars', () => {
     expect(ChatAttachmentInputSchema.safeParse({ ...audio, peaks: [0, 50, 100] }).success).toBe(
       true
@@ -416,7 +435,7 @@ describe('ChatAttachmentInputSchema', () => {
 
 describe('chatVoiceNoteMaxMs', () => {
   it('keeps the contract ceiling when the allowance is generous', () => {
-    // The default per-file allowance, 10 MiB, carries the whole five minutes at 16 kHz.
+    // The default per-file allowance, 10 MiB, carries the whole minute at 16 kHz.
     expect(chatVoiceNoteMaxMs(10 * 1024 * 1024)).toBe(CHAT_VOICE_NOTE_MAX_MS);
   });
 

@@ -786,8 +786,8 @@ describe('ChatThreadView file previews', () => {
     expect(await screen.findByRole('slider', { name: 'رسالة صوتية' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'فتح voice.wav' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'فتح song.mp3' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'تنزيل voice.wav' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'تنزيل song.mp3' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'تنزيل voice.wav' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تنزيل song.mp3' })).toBeInTheDocument();
     expect(screen.getByText('song.mp3')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

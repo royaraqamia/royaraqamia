@@ -17,7 +17,12 @@ import {
   onAudioFocusLost,
   releaseAudioFocus,
 } from '@/frontend/shared/audio-focus';
-import { cachedPeaks, decodeChatAudio, rememberPeaks } from '@/frontend/shared/chat-audio/peaks';
+import {
+  cachedPeaks,
+  decodeChatAudio,
+  fromWirePeaks,
+  rememberPeaks,
+} from '@/frontend/shared/chat-audio/peaks';
 import type {
   ChatAudioPlayer as NativeChatAudioPlayer,
   ChatAudioState as NativeChatAudioState,
@@ -436,9 +441,9 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       setTrack(next);
       writeMeta(next);
       claimAudioFocus('chat');
-      const stored = next.attachment.peaks;
-      const known = cachedPeaks(next.attachment.id) ?? (stored && stored.length > 0 ? stored : []);
-      if (stored && stored.length > 0) rememberPeaks(next.attachment.id, stored);
+      const stored = fromWirePeaks(next.attachment.peaks);
+      const known = cachedPeaks(next.attachment.id) ?? (stored.length > 0 ? stored : []);
+      if (stored.length > 0) rememberPeaks(next.attachment.id, stored);
       commit({
         status: 'loading',
         positionMs: 0,

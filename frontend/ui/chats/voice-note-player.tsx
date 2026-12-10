@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Download, Pause, Play, RotateCcw } from 'lucide-react';
 
-import { cachedPeaks } from '@/frontend/shared/chat-audio/peaks';
+import { cachedPeaks, fromWirePeaks } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
 import {
   CHAT_AUDIO_SPEEDS,
@@ -37,6 +37,8 @@ export function VoiceNotePlayer({
   threadTitle,
   mine,
   resolveUrl,
+  onDownload,
+  downloadLabel,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -48,6 +50,9 @@ export function VoiceNotePlayer({
    * device, so the thread hands its blob URL here instead of asking the server.
    */
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
+  /** The explicit save ADR-0254 keeps beside the player, not a share sheet. */
+  onDownload?: () => void;
+  downloadLabel?: string;
 }) {
   const {
     track,
@@ -69,7 +74,12 @@ export function VoiceNotePlayer({
   const failed = active && status === 'error';
   const shownDuration = active ? durationMs : estimatedAudioDurationMs(attachment);
   const shownPosition = active ? positionMs : 0;
-  const shownPeaks = active ? peaks : (cachedPeaks(attachment.id) ?? attachment.peaks ?? NO_PEAKS);
+  // The row stores 0-100 integers; the scrubber draws 0-1. A restored native
+  // clip has no decoded shape yet, so the row's own bars are the fallback.
+  const storedPeaks = fromWirePeaks(attachment.peaks);
+  const knownPeaks =
+    cachedPeaks(attachment.id) ?? (storedPeaks.length > 0 ? storedPeaks : NO_PEAKS);
+  const shownPeaks = active && peaks.length > 0 ? peaks : knownPeaks;
 
   // The page-level float steps aside only for the bubble that is actually on
   // screen, and only while it is the clip playing.
@@ -156,6 +166,20 @@ export function VoiceNotePlayer({
       >
         {speed}x
       </button>
+
+      {onDownload ? (
+        <button
+          type="button"
+          onClick={onDownload}
+          aria-label={downloadLabel ?? VOICE_COPY.download}
+          className={cn(
+            'grid size-7 shrink-0 place-items-center rounded-full',
+            mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
+          )}
+        >
+          <Download size={13} aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 }

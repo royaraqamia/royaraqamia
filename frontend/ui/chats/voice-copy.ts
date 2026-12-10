@@ -19,9 +19,11 @@ export const VOICE_COPY = {
   record: 'تسجيل رسالة صوتية',
   recording: 'جاري التسجيل',
   notificationTitle: 'جاري تسجيل رسالة صوتية',
-  releaseToSend: 'اترك الزر للإرسال',
-  slideToCancel: 'اسحب يساراً للإلغاء',
   releaseToCancel: 'اترك للإلغاء',
+  /** The phone has no room for two sentences: the gesture, in one line. */
+  gestureHint: 'اسحب يساراً للإلغاء · لأعلى للتثبيت',
+  /** A locked capture has already been released; this is its state, not an instruction. */
+  locked: 'التسجيل مثبّت',
   paused: 'التسجيل متوقف مؤقتاً',
   pauseRecording: 'إيقاف التسجيل مؤقتاً',
   resumeRecording: 'متابعة التسجيل',
@@ -29,9 +31,12 @@ export const VOICE_COPY = {
   lockRecording: 'تثبيت التسجيل',
   unlockRecording: 'إلغاء التثبيت',
   stopAndSend: 'إيقاف وإرسال',
-  limitReached: 'بلغت المدة القصوى (60 ثانية)، يُرسل التسجيل الآن.',
+  limitReached: 'بلغت المدة القصوى ({duration})، يُرسل التسجيل الآن.',
   preparing: 'جاري تجهيز التسجيل...',
+  /** The stream died but the bytes survived; the clip is staged, never sent blind. */
+  interruptedKept: 'انقطع التسجيل. أرسل ما تم تسجيله أو أعد المحاولة.',
   voiceNote: 'رسالة صوتية',
+  download: 'تنزيل الرسالة الصوتية',
   removeRecording: 'إزالة التسجيل',
   /** The player. */
   play: 'تشغيل الرسالة الصوتية',

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const recorder = vi.hoisted(() => ({
   isRecording: false,
@@ -13,14 +13,23 @@ const recorder = vi.hoisted(() => ({
   reset: vi.fn(),
 }));
 
+const recorderOptions = vi.hoisted(() => ({
+  current: null as {
+    onFinished?: (file: File, reason: 'ready' | 'interrupted') => void;
+  } | null,
+}));
+
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/frontend/state/chats/use-voice-recorder', () => ({
-  useVoiceRecorder: () => ({
-    isPreparing: false,
-    levels: [],
-    error: null,
-    ...recorder,
-  }),
+  useVoiceRecorder: (options: (typeof recorderOptions)['current']) => {
+    recorderOptions.current = options;
+    return {
+      isPreparing: false,
+      levels: [],
+      error: null,
+      ...recorder,
+    };
+  },
   VOICE_NOTE_MAX_MS: 60_000,
 }));
 
@@ -37,7 +46,7 @@ function windowPointer(
   window.dispatchEvent(event);
 }
 
-function renderComposer(onRecorded = vi.fn()) {
+function renderComposer(onRecorded = vi.fn(), onRecovered = vi.fn()) {
   render(
     <ChatComposer
       value=""
@@ -47,6 +56,7 @@ function renderComposer(onRecorded = vi.fn()) {
       onAddFiles={() => undefined}
       onRemoveFile={() => undefined}
       onRecorded={onRecorded}
+      onRecovered={onRecovered}
       disabled={false}
       placeholder="اكتب رسالة"
       ariaLabel="نصّ الرسالة"
@@ -64,7 +74,11 @@ function renderComposer(onRecorded = vi.fn()) {
       }}
     />
   );
-  return { mic: screen.getByRole('button', { name: 'تسجيل رسالة صوتية' }), onRecorded };
+  return {
+    mic: screen.getByRole('button', { name: 'تسجيل رسالة صوتية' }),
+    onRecorded,
+    onRecovered,
+  };
 }
 
 function press(mic: HTMLElement) {
@@ -190,14 +204,20 @@ describe('ChatComposer recording gesture', () => {
     expect(recorder.stop).not.toHaveBeenCalled();
   });
 
-  it('throws the clip away when the browser cancels the pointer', () => {
-    const { mic } = renderComposer();
+  it('keeps the clip when the browser cancels the pointer', async () => {
+    recorder.stop.mockResolvedValue(new File(['x'], 'voice-note.wav', { type: 'audio/wav' }));
+    const { mic, onRecorded, onRecovered } = renderComposer();
 
     press(mic);
     windowPointer('pointercancel', 10);
 
-    expect(recorder.cancel).toHaveBeenCalledTimes(1);
-    expect(recorder.stop).not.toHaveBeenCalled();
+    expect(recorder.cancel).not.toHaveBeenCalled();
+    // The permission promise resolves after the pointer is gone, so the stop is
+    // the intent the press left behind.
+    await waitFor(() => expect(recorder.stop).toHaveBeenCalledTimes(1));
+    // The member never released, so the clip is staged, not sent.
+    await waitFor(() => expect(onRecovered).toHaveBeenCalledTimes(1));
+    expect(onRecorded).not.toHaveBeenCalled();
   });
 
   it('stops listening once the gesture has ended', () => {
@@ -219,6 +239,18 @@ describe('ChatComposer recording gesture', () => {
 
     expect(recorder.start).toHaveBeenCalledTimes(1);
     expect(recorder.stop).not.toHaveBeenCalled();
+  });
+
+  it('sends a shell-ready clip and stages an interrupted one', () => {
+    const { onRecorded, onRecovered } = renderComposer();
+    const file = new File(['x'], 'voice-note.wav', { type: 'audio/wav' });
+
+    act(() => recorderOptions.current?.onFinished?.(file, 'ready'));
+    expect(onRecorded).toHaveBeenCalledWith(file);
+
+    act(() => recorderOptions.current?.onFinished?.(file, 'interrupted'));
+    expect(onRecovered).toHaveBeenCalledWith(file);
+    expect(onRecorded).toHaveBeenCalledTimes(1);
   });
 
   it('does not start twice when a pointer press is also followed by a click', () => {

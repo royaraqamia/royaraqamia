@@ -67,3 +67,20 @@ granted it. The Scanner's camera had the same shape of bug, fixed the same way.
   nobody asked to spend on a conversation between two people.
 - **A native Android recorder.** The chats surface is still the document in the app (#937); a native
   recorder now would be a port with no ported screen to live in.
+
+## Amendment (2026-11-30): the ceiling is sixty seconds, at 16 kHz
+
+The five-minute ceiling in decision 2 did not survive the first transcription budget
+(#2077). The transcriber takes one Mimo input of at most a minute, so a longer
+recording could never become words. Both clients now stop at
+`CHAT_VOICE_NOTE_MAX_MS = 60_000` and send what was captured; the schema and the
+stored object carry the same bound. The sample rate is 16 kHz rather than the
+24 kHz of decision 3: the same five minutes at 24 kHz was 14.4 MB and the default
+10 MiB per-file allowance refused it, while 16 kHz is 9.6 MB and still readable
+by the transcriber. A minute at 16 kHz is about 1.9 MB.
+
+An upload that is not the recorder's container — an MP3, M4A or OGG — is an
+**audio message**, not a voice note, and keeps the attachment ceiling; only the
+recorder's WAV is held to the minute. Longer voice notes return when the
+transcriber can read more than one minute (a chunked or longer-input model), not
+by widening this bound.

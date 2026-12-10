@@ -540,7 +540,9 @@ describe('useChatThread queue', () => {
 
     const line = captured!.messages.find((message) => message.body === 'مرحبا');
     expect(line).toBeDefined();
-    await waitFor(() => expect(captured!.pending[line!.clientId!]).toBe('queued'));
+    await waitFor(() =>
+      expect(captured!.pending[line!.clientId!]).toMatchObject({ status: 'queued' })
+    );
   });
 
   it('keeps a file with the line the network cannot take', async () => {
@@ -560,7 +562,9 @@ describe('useChatThread queue', () => {
       byteSize: 3,
     });
     expect(line?.attachments[0]?.id.startsWith('local:')).toBe(true);
-    await waitFor(() => expect(captured!.pending[line!.clientId!]).toBe('queued'));
+    await waitFor(() =>
+      expect(captured!.pending[line!.clientId!]).toMatchObject({ status: 'queued' })
+    );
   });
 
   it('marks a refused line as failed, and retries it on demand', async () => {
@@ -575,7 +579,9 @@ describe('useChatThread queue', () => {
 
     const line = captured!.messages.find((message) => message.body === 'مرحبا');
     expect(line).toBeDefined();
-    await waitFor(() => expect(captured!.pending[line!.clientId!]).toBe('failed'));
+    await waitFor(() =>
+      expect(captured!.pending[line!.clientId!]).toMatchObject({ status: 'failed' })
+    );
 
     // The retry re-arms the intent; this time the server answers with its own row.
     api.sendChatMessage.mockReset().mockResolvedValue({

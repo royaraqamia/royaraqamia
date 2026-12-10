@@ -110,6 +110,14 @@ export {
 /** The server's duration check: a byte ceiling on the same 16 kHz WAV. */
 export const CHAT_VOICE_NOTE_MAX_BYTES =
   44 + (CHAT_VOICE_NOTE_MAX_MS / 1_000) * CHAT_VOICE_NOTE_BYTES_PER_SECOND;
+/**
+ * What an upload may weigh: the same clip plus one second. The recorder stops on
+ * a 100 ms tick and the encoder rounds the frame count up, so a note that was
+ * held for sixty seconds can be a few milliseconds longer than the exact bound.
+ * The extra second is that tolerance; it is not a second minute of speech.
+ */
+export const CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES =
+  CHAT_VOICE_NOTE_MAX_BYTES + CHAT_VOICE_NOTE_BYTES_PER_SECOND;
 
 /**
  * The longest note the member's allowance can carry, never past the contract's
@@ -130,6 +138,18 @@ export const CHAT_VOICE_NOTE_MIME = 'audio/wav';
 /** A recording, whichever container the browser reported. */
 export function chatAttachmentIsAudio(mimeType: string): boolean {
   return mimeType.trim().toLowerCase().startsWith('audio/');
+}
+
+/**
+ * The recorder's own container, in the spellings the browsers and the app use.
+ * A voice note is this shape; an audio message (a music file, a forwarded
+ * recording) is any other `audio/*` and is not held to the transcription window.
+ * The preview and the server's length guard must agree on the list, so it lives
+ * here rather than in either.
+ */
+export function chatAttachmentIsVoiceNote(mimeType: string): boolean {
+  const mime = mimeType.trim().toLowerCase().split(';')[0];
+  return mime === CHAT_VOICE_NOTE_MIME || mime === 'audio/x-wav' || mime === 'audio/wave';
 }
 
 /**
@@ -744,6 +764,20 @@ export const ChatAttachmentInputSchema = z
     peaks: z.array(z.number().int().min(0).max(100)).min(1).max(CHAT_AUDIO_PEAKS_MAX).optional(),
   })
   .superRefine((value, ctx) => {
+    // A client can be bypassed; the recorder's one-minute clip is enforced here
+    // as well as by the recorder, on the container the recorder writes. A
+    // longer WAV is a voice note that outgrew the transcriber's input, not an
+    // audio message; an MP3/M4A/OGG of any length stays an audio message.
+    if (
+      chatAttachmentIsVoiceNote(value.mimeType) &&
+      value.byteSize > CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'الرسالة الصوتية تتجاوز 60 ثانية',
+        path: ['byteSize'],
+      });
+    }
     if ((value.width === undefined) !== (value.height === undefined)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

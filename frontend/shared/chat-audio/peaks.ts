@@ -25,6 +25,28 @@ export function rememberPeaks(id: string, peaks: readonly number[]): void {
 }
 
 /**
+ * The stored shape's unit. `smallint[]`, 0-100, is the contract's wire and
+ * database shape (ADR-0254's stored peaks); the player, the decoder and the
+ * scrubber all speak the normalised 0-1 shape. The two conversions below are
+ * the only place that boundary is crossed, so a fraction never reaches the
+ * server and a 0-100 value never reaches a bar's height.
+ */
+export const WIRE_PEAKS_MAX = 100;
+
+/** Normalised bars (0-1) as the integer shape the row and the schema store. */
+export function toWirePeaks(peaks: readonly number[]): number[] {
+  return peaks.map((peak) =>
+    Math.max(0, Math.min(WIRE_PEAKS_MAX, Math.round(peak * WIRE_PEAKS_MAX)))
+  );
+}
+
+/** A row's stored bars as the normalised shape every renderer reads. */
+export function fromWirePeaks(peaks: readonly number[] | null | undefined): number[] {
+  if (!peaks || peaks.length === 0) return [];
+  return peaks.map((peak) => Math.max(0, Math.min(1, peak / WIRE_PEAKS_MAX)));
+}
+
+/**
  * A clip's loudness per bar, 0-1, from its decoded samples.
  *
  * The loudest bar is the scale, so a quietly recorded note still shows its
@@ -104,7 +126,7 @@ export async function peaksForBlob(blob: Blob, mimeType: string): Promise<number
     const context = new AudioContext();
     try {
       const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-      return peaksOf(decoded.getChannelData(0), CHAT_AUDIO_PEAKS_BARS);
+      return toWirePeaks(peaksOf(decoded.getChannelData(0), CHAT_AUDIO_PEAKS_BARS));
     } finally {
       await context.close();
     }

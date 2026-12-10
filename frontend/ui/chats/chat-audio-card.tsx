@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Download, Pause, Play, RotateCcw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
-import { cachedPeaks } from '@/frontend/shared/chat-audio/peaks';
+import { cachedPeaks, fromWirePeaks } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
 import {
   CHAT_AUDIO_SPEEDS,
@@ -28,8 +28,9 @@ const NO_PEAKS: readonly number[] = [];
  * hidden `<audio>` below only reads metadata, so the length is known before a
  * press.
  *
- * There is no download control: the play press is what fetches the bytes, and
- * the reader keeps the explicit save (ADR-0254).
+ * ADR-0254 keeps the explicit save beside the player: the row downloads its own
+ * bytes rather than opening the full-screen reader, which would hand the clip
+ * to a second player.
  */
 export function ChatAudioCard({
   conversationId,
@@ -38,6 +39,8 @@ export function ChatAudioCard({
   threadTitle,
   mine,
   resolveUrl,
+  onDownload,
+  downloadLabel,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -45,6 +48,8 @@ export function ChatAudioCard({
   threadTitle: string;
   mine: boolean;
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
+  onDownload?: () => void;
+  downloadLabel?: string;
 }) {
   const { track, status, positionMs, durationMs, speed, peaks, play, toggle, seek, setSpeed } =
     useChatAudio();
@@ -58,7 +63,10 @@ export function ChatAudioCard({
   activeRef.current = active;
   const playing = active && status === 'playing';
   const shownDuration = active && durationMs > 0 ? durationMs : metaDurationMs;
-  const shownPeaks = active ? peaks : (cachedPeaks(attachment.id) ?? attachment.peaks ?? NO_PEAKS);
+  const storedPeaks = fromWirePeaks(attachment.peaks);
+  const knownPeaks =
+    cachedPeaks(attachment.id) ?? (storedPeaks.length > 0 ? storedPeaks : NO_PEAKS);
+  const shownPeaks = active && peaks.length > 0 ? peaks : knownPeaks;
 
   useEffect(() => {
     let live = true;
@@ -184,6 +192,20 @@ export function ChatAudioCard({
         >
           {speed}x
         </button>
+
+        {onDownload ? (
+          <button
+            type="button"
+            onClick={onDownload}
+            aria-label={downloadLabel ?? VOICE_COPY.download}
+            className={cn(
+              'grid size-7 shrink-0 place-items-center rounded-full',
+              mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
+            )}
+          >
+            <Download size={13} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       <audio

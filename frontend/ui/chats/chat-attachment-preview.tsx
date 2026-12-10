@@ -1,6 +1,6 @@
 'use client';
 
-import { CHAT_VOICE_NOTE_MIME, type ChatAttachment } from '@/shared/contracts/chat';
+import { chatAttachmentIsVoiceNote, type ChatAttachment } from '@/shared/contracts/chat';
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { ChatAudioCard } from './chat-audio-card';
 import { ChatFormatCard } from './chat-format-card';
@@ -54,7 +54,8 @@ export function ChatAttachmentPreview({
   }
 
   if (kind === 'audio') {
-    return isVoiceNote(attachment.mimeType) ? (
+    const download = () => onDownload(attachment);
+    return chatAttachmentIsVoiceNote(attachment.mimeType) ? (
       <VoiceNotePlayer
         conversationId={conversationId}
         attachment={attachment}
@@ -62,6 +63,8 @@ export function ChatAttachmentPreview({
         threadTitle={threadTitle}
         mine={mine}
         resolveUrl={resolveUrl}
+        onDownload={download}
+        downloadLabel={label}
       />
     ) : (
       <ChatAudioCard
@@ -71,6 +74,8 @@ export function ChatAttachmentPreview({
         threadTitle={threadTitle}
         mine={mine}
         resolveUrl={resolveUrl}
+        onDownload={download}
+        downloadLabel={label}
       />
     );
   }
@@ -97,10 +102,4 @@ export function ChatAttachmentPreview({
       onOpen={onOpen}
     />
   );
-}
-
-/** The recorder's WAV, whatever bucket the browser reported it in. */
-function isVoiceNote(mimeType: string): boolean {
-  const mime = mimeType.trim().toLowerCase().split(';')[0];
-  return mime === CHAT_VOICE_NOTE_MIME || mime === 'audio/x-wav' || mime === 'audio/wave';
 }
