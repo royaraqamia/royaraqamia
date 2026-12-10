@@ -285,6 +285,28 @@ function publicName(token) {
   return parts[0] === 'public' && parts.length === 2 ? `${parts[0]}.${parts[1]}` : null;
 }
 
+/**
+ * Split a SQL list on its top-level commas, so a column list's own commas stay
+ * inside one entry: `select (a, b), update (c)` -> ['select (a, b)', 'update (c)'].
+ */
+export function splitTopLevelCommas(text) {
+  const parts = [];
+  let depth = 0;
+  let current = '';
+  for (const char of text) {
+    if (char === '(') depth += 1;
+    else if (char === ')') depth = Math.max(0, depth - 1);
+    if (char === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
 /** The public objects one `grant` statement covers. */
 function grantedObjects(statement) {
   const covered = {
@@ -293,10 +315,11 @@ function grantedObjects(statement) {
     allTables: false,
     allSequences: false,
   };
-  const match = /^grant\s+.+?\s+on\s+(.+?)\s+to\s+/is.exec(statement);
+  const match = /^grant\s+(.+?)\s+on\s+(.+?)\s+to\s+/is.exec(statement);
   if (!match) return covered;
 
-  let clause = match[1].trim();
+  const privilegeClause = match[1].trim();
+  let clause = match[2].trim();
   const lower = clause.toLowerCase();
 
   if (/^all\s+tables\s+in\s+schema\s+public\b/.test(lower)) covered.allTables = true;
@@ -309,6 +332,12 @@ function grantedObjects(statement) {
 
   const isSequence = /^sequence\s+/.test(lower);
   clause = clause.replace(/^(?:table|sequence)\s+/i, '');
+
+  // A column list covers columns, not the object: the table itself still has no
+  // grant, so `select *` answers 42501. A statement that also names a privilege
+  // without a column list (`select, update (a)`) does cover the object.
+  const tableWide = splitTopLevelCommas(privilegeClause).some((part) => !part.includes('('));
+  if (!tableWide) return covered;
 
   for (const entry of clause.split(',')) {
     const name = publicName(entry.trim().split(/\s+/)[0] ?? '');
