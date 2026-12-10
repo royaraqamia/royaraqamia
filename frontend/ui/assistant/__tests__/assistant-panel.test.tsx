@@ -81,6 +81,8 @@ const conversation = vi.hoisted(() => ({
   grantableTools: new Set<string>(),
   grantedTools: new Set<string>(),
   grantTool: vi.fn().mockResolvedValue(null),
+  quota: null as unknown,
+  loadQuota: vi.fn(),
   refresh: vi.fn().mockResolvedValue(undefined),
 }));
 

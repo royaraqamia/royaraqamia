@@ -120,6 +120,64 @@ describe('AssistantComposer pictures', () => {
 });
 
 /**
+ * The panel opens a thread that stages nothing most of the time, so its meters
+ * arrive with the pick, not with the screen (#2325) — and the pick is still
+ * refused by them, with the limit the server named.
+ */
+describe('AssistantComposer meters on demand', () => {
+  beforeEach(() => {
+    toast.error.mockReset();
+    shrink.shrinkChatImage.mockReset();
+    shrink.shrinkChatImage.mockImplementation(async (file: File) => file);
+  });
+
+  it('asks for the meters only when a file is picked', async () => {
+    const onNeedQuota = vi.fn(async () => QUOTA);
+    const { container } = render(
+      <AssistantComposer
+        assistant={ASSISTANT}
+        quota={null}
+        onNeedQuota={onNeedQuota}
+        draft=""
+        onDraft={() => undefined}
+        onAsk={() => undefined}
+      />
+    );
+
+    expect(onNeedQuota).not.toHaveBeenCalled();
+
+    pick(container, [image(1)]);
+
+    await waitFor(() => expect(onNeedQuota).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'فتح shot-1.png' })).toBeInTheDocument()
+    );
+  });
+
+  it('refuses a file over the limit the meters name', async () => {
+    const tight = { ...QUOTA, fileBytes: 8 };
+    const { container } = render(
+      <AssistantComposer
+        assistant={ASSISTANT}
+        quota={null}
+        onNeedQuota={vi.fn(async () => tight)}
+        draft=""
+        onDraft={() => undefined}
+        onAsk={() => undefined}
+      />
+    );
+
+    pick(container, [new File([new Uint8Array(16)], 'big.pdf', { type: 'application/pdf' })]);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(ATTACHMENT_REFUSALS.tooLarge(8), {
+        id: 'assistant-composer-attachment',
+      })
+    );
+  });
+});
+
+/**
  * While the answer runs the field stays live: an empty row offers stop, and the
  * first keystroke turns that same slot back into send (ChatGPT/Claude/Gemini).
  */

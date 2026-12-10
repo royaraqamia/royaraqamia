@@ -15,7 +15,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       req.nextUrl.searchParams.get('after'),
       // `with=thread` rides the header on the page (#2264), so a cold open is
       // one request instead of two. Every other caller leaves it out.
-      req.nextUrl.searchParams.get('with') === 'thread'
+      req.nextUrl.searchParams.get('with') === 'thread',
+      // The site asks for that header without the composer's meters (#2325);
+      // the quota route answers them on the screen that stages a file.
+      req.nextUrl.searchParams.get('quota') !== '0'
     )
   );
 }

@@ -347,9 +347,30 @@ export class ChatService {
     return this.repo.chatUnreadTotals();
   }
 
-  /** One thread's header, roster and the caller's own rights in it. */
-  async getThread(userId: string, conversationId: string): Promise<ChatThread | null> {
-    return this.readThread(userId, conversationId);
+  /**
+   * One thread's header, roster and the caller's own rights in it.
+   *
+   * `withQuota` is off for the site's open read (#2325): the composer's meters
+   * are a settings read plus the caller's stored bytes, and only the composer
+   * needs them, so the screen asks the quota route when it stages a file. The
+   * default keeps the field on the wire for the app, which still reads it here.
+   */
+  async getThread(
+    userId: string,
+    conversationId: string,
+    { withQuota = true }: { withQuota?: boolean } = {}
+  ): Promise<ChatThread | null> {
+    return this.readThread(userId, conversationId, undefined, withQuota);
+  }
+
+  /**
+   * The composer's meters, asked for by the screen that stages files (#2325).
+   * Membership is checked first, so a conversation the caller cannot see is a
+   * refusal rather than an answer about their own storage.
+   */
+  async getAttachmentQuota(userId: string, conversationId: string): Promise<ChatAttachmentQuota> {
+    await this.assertMember(userId, conversationId);
+    return this.attachmentQuota();
   }
 
   /**
@@ -362,7 +383,8 @@ export class ChatService {
   private async readThread(
     userId: string,
     conversationId: string,
-    known?: ChatParticipantRecord[]
+    known?: ChatParticipantRecord[],
+    withQuota = true
   ): Promise<ChatThread | null> {
     /**
      * One row, by id. The thread's own projection is the list's, so the header
@@ -384,13 +406,13 @@ export class ChatService {
     const counterpartId =
       summary.kind === 'direct' ? (summary.counterpartId ?? undefined) : undefined;
 
-    // The roster, the block list and the attachment allowance do not need each
-    // other: one round trip answers all three, and only the peers wait on the
-    // roster.
+    // The roster, the block list and — when the caller asked — the attachment
+    // allowance do not need each other: one round trip answers all of them, and
+    // only the peers wait on the roster.
     const [participants, blockedIds, attachmentQuota] = await Promise.all([
       known ?? this.repo.findParticipants(conversationId),
       counterpartId ? this.repo.findBlockedIds(userId) : Promise.resolve([] as string[]),
-      this.attachmentQuota(),
+      withQuota ? this.attachmentQuota() : Promise.resolve(null),
     ]);
 
     // The row's counterpart may be hidden from the roster (a peer who left),
@@ -422,7 +444,7 @@ export class ChatService {
       me: roster.find((participant) => participant.userId === userId) ?? null,
       blockedByMe,
       canWrite: Boolean(me?.status === 'active' && presented.status === 'active'),
-      attachmentQuota,
+      ...(attachmentQuota ? { attachmentQuota } : {}),
     };
   }
 
@@ -458,7 +480,13 @@ export class ChatService {
      * request and one membership check: the roster this read already needs is
      * the one the header is built from.
      */
-    withThread = false
+    withThread = false,
+    /**
+     * Ask for the composer's quota with the header (#2325). The site's open read
+     * leaves it out and asks the quota route when a file is staged; the default
+     * keeps the app's answer unchanged.
+     */
+    withQuota = true
   ): Promise<ChatMessagePage> {
     const roster = await this.assertMember(userId, conversationId);
 
@@ -488,7 +516,7 @@ export class ChatService {
 
     // The caller has already been proved a member, so the header is read
     // without the check `getThread` would repeat.
-    return { ...answer, thread: await this.readThread(userId, conversationId, roster) };
+    return { ...answer, thread: await this.readThread(userId, conversationId, roster, withQuota) };
   }
 
   /**

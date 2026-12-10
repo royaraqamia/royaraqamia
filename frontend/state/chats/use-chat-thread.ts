@@ -14,6 +14,7 @@ import {
   confirmChatAgentAction,
   deleteChatMessage,
   editChatMessage,
+  getChatAttachmentQuota,
   getChatAttachmentUrl,
   getChatAttachmentUrls,
   getChatMessages,
@@ -55,11 +56,13 @@ import { useSnapshot, useSnapshotRecorder } from '@/frontend/shared/local-store/
 import type { SyncEngine } from '@/frontend/shared/local-store/sync-engine';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { logger } from '@/frontend/shared/logger';
+import { ApiError } from '@/frontend/transport/http';
 import {
   CHAT_ATTACHMENT_BATCH_LIMIT,
   CHAT_MESSAGE_PAGE_SIZE,
   type ChatAttachment,
   type ChatAttachmentInput,
+  type ChatAttachmentQuota,
   type ChatMessage,
   type ChatThread,
 } from '@/shared/contracts/chat';
@@ -112,6 +115,14 @@ export interface ChatThreadState {
    * writer's own id: a clock while queued, a warning once the server refused.
    */
   pending: Record<string, ChatMessageState>;
+  /**
+   * The composer's meters (#2325). Read when the screen that stages a file asks
+   * for them, not with the header: an open that sends no file pays nothing.
+   * `null` until asked, or when that read failed.
+   */
+  quota: ChatAttachmentQuota | null;
+  /** Ask for the meters; resolves with the server's answer, or `null`. */
+  loadQuota: () => Promise<ChatAttachmentQuota | null>;
   refresh: () => Promise<void>;
   loadOlder: () => Promise<void>;
   send: (body: string, files?: File[]) => Promise<boolean>;
@@ -208,6 +219,14 @@ export function useChatThread(
   const engineRef = useRef<SyncEngine | null>(null);
   const [pending, setPending] = useState<Record<string, ChatMessageState>>({});
   /**
+   * The composer's meters, read on demand (#2325). The header no longer carries
+   * them, so this is the one read a screen that stages a file pays for — and a
+   * screen that only reads pays nothing.
+   */
+  const [quota, setQuota] = useState<ChatAttachmentQuota | null>(null);
+  /** The read already in flight, so two staging paths cannot ask twice. */
+  const quotaRequestRef = useRef<Promise<ChatAttachmentQuota | null> | null>(null);
+  /**
    * The assistant's per-tool trust for this thread (ADR-0180, decision 2). The
    * server answers both sets, so the card never has to guess a tier: a tool the
    * member may grant, and a tool they already did.
@@ -235,6 +254,38 @@ export function useChatThread(
     if (!entry) return null;
     return Date.now() - entry.at < CHAT_ATTACHMENT_URL_FRESH_MS ? entry.url : null;
   }, []);
+
+  /**
+   * A different conversation is a different set of meters, so the previous
+   * thread's numbers are never painted against this one's composer.
+   */
+  useEffect(() => {
+    setQuota(null);
+    quotaRequestRef.current = null;
+  }, [conversationId]);
+
+  /**
+   * The composer's meters (#2325). One request per conversation at a time, and a
+   * failed read leaves the composer on the deployment's ceiling rather than
+   * blocking a pick: the server still refuses a file over the real limit.
+   */
+  const loadQuota = useCallback(async (): Promise<ChatAttachmentQuota | null> => {
+    if (!conversationId) return null;
+    if (quotaRequestRef.current) return quotaRequestRef.current;
+
+    const reading = getChatAttachmentQuota(conversationId)
+      .then((next) => {
+        if (next) setQuota(next);
+        return next;
+      })
+      .catch(() => null)
+      .finally(() => {
+        quotaRequestRef.current = null;
+      });
+
+    quotaRequestRef.current = reading;
+    return reading;
+  }, [conversationId]);
 
   /**
    * Signs the page's files in one request (#2302), so a thread with ten
@@ -549,7 +600,11 @@ export function useChatThread(
 
         engineRef.current = new ChatsSyncEngine({
           store,
-          transport: createChatHttpSyncTransport(store),
+          transport: createChatHttpSyncTransport(store, {
+            // A queued line refused for the allowance is where the composer's
+            // cached meters are refreshed (#2325).
+            onQuotaRefusal: () => void loadQuota(),
+          }),
           // A guest has no server rows to write to; the queue waits.
           isSignedIn: () => identityUserId(identity) !== null,
           onStatus: () => {
@@ -589,7 +644,7 @@ export function useChatThread(
       opened?.close();
       storeRef.current = null;
     };
-  }, [conversationId, identity, refresh, active]);
+  }, [conversationId, identity, loadQuota, refresh, active]);
 
   /**
    * Coming back to the tab is what stamps what arrived while it was in the
@@ -709,14 +764,19 @@ export function useChatThread(
 
         dispatch({ type: 'messageAppended', message: result.message });
         void storeRef.current?.saveMessages(conversationId, [result.message]);
-        // The thread carries the quota, so the composer's reading of it is one
-        // refresh behind without this.
         void refresh();
+        // The files just spent allowance, so the composer's meters move with
+        // them (#2325). A text-only send changes none of them.
+        if (files.length > 0) void loadQuota();
         // Sending is activity too; the shell's heartbeat is at most 30s behind.
         void touchLastSeen().catch(() => undefined);
         return true;
       } catch (error) {
         await removeChatAttachmentObjects(uploaded.map((attachment) => attachment.storagePath));
+        // A refusal for the allowance is where the cached meters are refreshed
+        // (#2325): the limit that was on screen is the one the server just
+        // disowned, so asking again is what makes the next pick honest.
+        if (error instanceof ApiError && error.status === 402) void loadQuota();
         dispatch({ type: 'errorSet', message: failureOf(error, 'تعذّر إرسال الرسالة') });
         return false;
       } finally {
@@ -724,7 +784,7 @@ export function useChatThread(
         sendingRef.current = false;
       }
     },
-    [conversationId, identity, refresh]
+    [conversationId, identity, loadQuota, refresh]
   );
 
   const edit = useCallback(async (messageId: string, body: string) => {
@@ -912,6 +972,8 @@ export function useChatThread(
     readFailed,
     hasOlder: (paintedFromSnapshot ? paintedFromSnapshot.cursor : cursor) !== null,
     pending,
+    quota,
+    loadQuota,
     refresh,
     loadOlder,
     send,

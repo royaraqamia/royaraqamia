@@ -20,6 +20,7 @@ import { ASSISTANT_COPY } from './assistant-copy';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { ChatComposer, type ChatComposerMode } from './chat-composer';
+import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
 import { shrinkChatImage } from './image-downscale';
 
 /**
@@ -93,6 +94,7 @@ const TURNS_WORTH_SAYING = 5;
 export function AssistantComposer({
   assistant,
   quota,
+  onNeedQuota,
   draft,
   onDraft,
   onAsk,
@@ -102,7 +104,14 @@ export function AssistantComposer({
   mode = { kind: 'compose' },
 }: {
   assistant: AssistantComposerState;
-  quota: ChatAttachmentQuota;
+  /**
+   * The composer's meters when the screen already read them (#2325). The
+   * assistant panel opens a thread that stages nothing most of the time, so it
+   * passes `null` and asks through `onNeedQuota` only when a file is picked.
+   */
+  quota: ChatAttachmentQuota | null;
+  /** Ask for the meters now; `null` when the read failed. */
+  onNeedQuota?: () => Promise<ChatAttachmentQuota | null>;
   draft: string;
   onDraft: (value: string) => void;
   onAsk: (body: string, files: File[]) => void;
@@ -127,6 +136,16 @@ export function AssistantComposer({
   function setStaged(next: File[]) {
     stagedRef.current = next;
     setFiles(next);
+  }
+
+  /**
+   * The meters a pick is judged by: the ones this screen already holds, else the
+   * ones it asks for now (#2325), else the deployment's ceiling — a failed read
+   * never blocks a pick, and the server still refuses what the real limit
+   * disallows.
+   */
+  async function meters(): Promise<ChatAttachmentQuota> {
+    return quota ?? (await onNeedQuota?.()) ?? FIRST_SCREEN_QUOTA;
   }
 
   const remaining = allowance
@@ -193,7 +212,7 @@ export function AssistantComposer({
       // The ref, not the render's copy: two picks made while a picture was
       // still being shrunk would otherwise each stage against the list they saw
       // before it, and the second would drop the first.
-      const staged = stageFiles(stagedRef.current, shrunken, quota);
+      const staged = stageFiles(stagedRef.current, shrunken, await meters());
       if ('refusal' in staged) {
         toast.error(staged.refusal, { id: 'assistant-composer-attachment' });
         return;
@@ -251,12 +270,14 @@ export function AssistantComposer({
         onAddFiles={addFiles}
         onRemoveFile={(index) => setStaged(stagedRef.current.filter((_, at) => at !== index))}
         onRecorded={(clip) => {
-          const staged = stageFiles(stagedRef.current, [clip], quota);
-          if ('refusal' in staged) {
-            toast.error(staged.refusal, { id: 'assistant-composer-attachment' });
-            return;
-          }
-          send(staged.files);
+          void (async () => {
+            const staged = stageFiles(stagedRef.current, [clip], await meters());
+            if ('refusal' in staged) {
+              toast.error(staged.refusal, { id: 'assistant-composer-attachment' });
+              return;
+            }
+            send(staged.files);
+          })();
         }}
         disabled={preparing}
         streaming={assistant.isStreaming}
