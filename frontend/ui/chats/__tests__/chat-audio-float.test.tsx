@@ -36,8 +36,6 @@ function surface() {
         messageId="m-v-1"
         threadTitle="نور"
         mine
-        label="تنزيل voice.wav"
-        onDownload={() => {}}
         resolveUrl={async () => 'blob:voice'}
       />
       <ChatAudioFloat />

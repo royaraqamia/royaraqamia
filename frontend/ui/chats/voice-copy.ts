@@ -33,6 +33,7 @@ export const VOICE_COPY = {
   pause: 'إيقاف تشغيل الرسالة الصوتية',
   speed: 'سرعة التشغيل',
   loadFailed: 'تعذّر تشغيل التسجيل',
+  retry: 'إعادة المحاولة',
   /** The floating player. */
   player: 'مشغّل الصوت',
   closePlayer: 'إغلاق المشغّل',

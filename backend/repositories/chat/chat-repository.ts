@@ -109,6 +109,8 @@ export interface ChatAttachmentRecord {
   /** A picture's real box, read from its header at upload (#2326); null when unknown. */
   width?: number | null;
   height?: number | null;
+  /** The clip's stored shape, 0-100 per bar; null when it has none. */
+  peaks?: number[] | null;
 }
 
 export interface CreateConversationInput {
@@ -154,6 +156,7 @@ export interface InsertMessageInput {
     /** The picture's box, so its row can reserve it (#2326). */
     width?: number | null;
     height?: number | null;
+    peaks?: number[] | null;
   }[];
 }
 

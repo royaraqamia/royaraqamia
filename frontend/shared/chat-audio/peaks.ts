@@ -1,5 +1,7 @@
 'use client';
 
+import { CHAT_AUDIO_PEAKS_BARS, CHAT_AUDIO_PEAKS_MAX_MS } from '@/shared/contracts/chat-audio';
+
 /**
  * The shape of a clip, decoded once and kept for the page.
  *
@@ -80,4 +82,70 @@ export async function decodeChatAudio(
 /** Tests only: drop every remembered shape. */
 export function resetPeaks(): void {
   cache.clear();
+}
+
+/**
+ * The shape a sender stores with a file.
+ *
+ * The clip is still local when it is uploaded, so the bars are computed once
+ * and travel with the row; a reader never decodes to draw them. A long file is
+ * skipped rather than decoded: Web Audio decodes to uncompressed PCM, so two
+ * minutes is already a few dozen megabytes. Null means "no eager shape" and
+ * leaves the player on its lazy path.
+ */
+export async function peaksForBlob(blob: Blob, mimeType: string): Promise<number[] | null> {
+  if (!mimeType.trim().toLowerCase().startsWith('audio/')) return null;
+  if (typeof AudioContext === 'undefined' || typeof document === 'undefined') return null;
+
+  const durationMs = await probeAudioDurationMs(blob);
+  if (durationMs === null || durationMs > CHAT_AUDIO_PEAKS_MAX_MS) return null;
+
+  try {
+    const context = new AudioContext();
+    try {
+      const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+      return peaksOf(decoded.getChannelData(0), CHAT_AUDIO_PEAKS_BARS);
+    } finally {
+      await context.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A clip's length from its header, without decoding it. An element pointed at a
+ * blob URL reads metadata only; a browser that will not answer in four seconds
+ * simply gets no eager shape.
+ */
+function probeAudioDurationMs(blob: Blob): Promise<number | null> {
+  if (typeof URL.createObjectURL !== 'function') return Promise.resolve(null);
+
+  const url = URL.createObjectURL(blob);
+  const audio = document.createElement('audio');
+  audio.preload = 'metadata';
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const done = (value: number | null) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      audio.onloadedmetadata = null;
+      audio.onerror = null;
+      audio.removeAttribute('src');
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+
+    timer = setTimeout(() => done(null), 4_000);
+    audio.onloadedmetadata = () => {
+      const seconds = audio.duration;
+      done(Number.isFinite(seconds) && seconds > 0 ? seconds * 1_000 : null);
+    };
+    audio.onerror = () => done(null);
+    audio.src = url;
+  });
 }

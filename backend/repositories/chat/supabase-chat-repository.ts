@@ -150,6 +150,7 @@ function toAttachment(row: AttachmentRow): ChatAttachmentRecord {
     byteSize: Number(row.byte_size),
     width: row.width ?? null,
     height: row.height ?? null,
+    peaks: row.peaks ?? null,
   };
 }
 
@@ -625,6 +626,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
             byte_size: attachment.byteSize,
             width: attachment.width ?? null,
             height: attachment.height ?? null,
+            peaks: attachment.peaks ?? null,
           }))
         );
 

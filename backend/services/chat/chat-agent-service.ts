@@ -88,6 +88,7 @@ import {
   CHAT_AGENT_TURN_TIMEOUT_MS,
   CHAT_APP_CALLS_PER_TURN,
   CHAT_APP_CALLS_SPENT,
+  CHAT_VOICE_NOTE_MAX_BYTES,
   allowanceSpentSentence,
   chatAttachmentIsAudio,
   chatAttachmentIsDocument,
@@ -273,8 +274,6 @@ const SPOKEN_NOTE = [
 
 const UNAVAILABLE = FAILURE_SENTENCES.unavailable;
 const COULD_NOT_ANSWER = FAILURE_SENTENCES.provider;
-/** A recording no model would transcribe. */
-const COULD_NOT_TRANSCRIBE = FAILURE_SENTENCES.transcription;
 /** A file whose bytes could not be read back from the bucket. */
 const COULD_NOT_READ = FAILURE_SENTENCES.attachmentRead;
 /** A format no reader on this deployment can open: archives and the like. */
@@ -1189,11 +1188,20 @@ export class ChatAgentService {
 
     for (const attachment of attachments) {
       if (chatAttachmentIsAudio(attachment.mimeType)) {
-        const transcript = await this.spokenQuestion(attachment);
-        if (!transcript) throw new ChatAgentError(422, COULD_NOT_TRANSCRIBE);
-        words.push(transcript);
-        parts.push({ type: 'text', text: `[${SPOKEN_LABEL}] ${transcript}` });
-        spoken = true;
+        // The transcriber takes a one-minute input. A longer upload is a file
+        // the model cannot hear, not a reason to fail the turn: it is named in
+        // the prompt and the member still sees the clip in the thread.
+        const transcript =
+          attachment.byteSize <= CHAT_VOICE_NOTE_MAX_BYTES
+            ? await this.spokenQuestion(attachment).catch(() => null)
+            : null;
+        if (transcript) {
+          words.push(transcript);
+          parts.push({ type: 'text', text: `[${SPOKEN_LABEL}] ${transcript}` });
+          spoken = true;
+        } else {
+          parts.push({ type: 'text', text: `[ملف صوتي: ${attachment.fileName}]` });
+        }
         continue;
       }
 

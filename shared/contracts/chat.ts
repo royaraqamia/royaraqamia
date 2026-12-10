@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { CHAT_VOICE_NOTE_BYTES_PER_SECOND } from '@/shared/contracts/chat-audio';
+import {
+  CHAT_AUDIO_PEAKS_MAX,
+  CHAT_VOICE_NOTE_BYTES_PER_SECOND,
+} from '@/shared/contracts/chat-audio';
 import type { PlanId } from '@/shared/contracts/plans.constants';
 import { ChatAgentActionSchema, type ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { ChatMessageSourceSchema, type WebSource } from '@/shared/contracts/web-search';
@@ -313,6 +316,13 @@ export interface ChatAttachment {
    */
   width?: number | null;
   height?: number | null;
+  /**
+   * The clip's shape, stored with the row: normalised bars, 0-100, so
+   * a bubble draws its waveform before the file is fetched. Null on a file
+   * stored before this, or one too long to decode at send time — the player
+   * then decodes on the first play.
+   */
+  peaks?: number[] | null;
 }
 
 /**
@@ -727,16 +737,13 @@ export const ChatAttachmentInputSchema = z
      */
     width: z.number().int().positive().max(IMAGE_SIDE_MAX).optional(),
     height: z.number().int().positive().max(IMAGE_SIDE_MAX).optional(),
+    /**
+     * The sender's shape, when it could be decoded cheaply. Optional:
+     * an older client sends none, and a long upload skips the decode.
+     */
+    peaks: z.array(z.number().int().min(0).max(100)).min(1).max(CHAT_AUDIO_PEAKS_MAX).optional(),
   })
   .superRefine((value, ctx) => {
-    // A client can be bypassed; the byte ceiling on a 16 kHz WAV is the server's
-    // sixty-second bound on a Mimo input.
-    if (chatAttachmentIsAudio(value.mimeType) && value.byteSize > CHAT_VOICE_NOTE_MAX_BYTES) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'الرسالة الصوتية تتجاوز 60 ثانية',
-      });
-    }
     if ((value.width === undefined) !== (value.height === undefined)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

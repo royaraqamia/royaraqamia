@@ -61,8 +61,6 @@ export function ChatAttachmentPreview({
         messageId={messageId}
         threadTitle={threadTitle}
         mine={mine}
-        label={label}
-        onDownload={onDownload}
         resolveUrl={resolveUrl}
       />
     ) : (
@@ -72,8 +70,6 @@ export function ChatAttachmentPreview({
         messageId={messageId}
         threadTitle={threadTitle}
         mine={mine}
-        label={label}
-        onDownload={onDownload}
         resolveUrl={resolveUrl}
       />
     );
