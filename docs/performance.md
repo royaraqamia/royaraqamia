@@ -691,6 +691,25 @@ runner, so a surface added to the matrix is priced without touching the script.
 `returningAfterLoadGzipKb` and `warmDeltaGzipKb` record the second column, and
 the ceiling applies to the worse of the two.
 
+**Prefetch is measured, not priced (#2174).** The chrome's `<Link>` viewport
+prefetch fetches the next page's chunks while this one is idle, and at the
+network layer those scripts look exactly like a lazy import. The priced pass
+therefore aborts every `?_rsc=` request, and a third cold pass with prefetch
+enabled reports the difference as `prefetchedJs` — printed beside the columns,
+recorded in the artifact, and never added to `afterLoadJs` or to the ceiling. A
+ceiling now means what the section above says: the chunks this surface pulls in
+for itself.
+
+The chrome's side of that policy is one decision per link, and it is the same
+decision everywhere: a chrome link asks for its destination on pointer or focus
+intent and never in the viewport. The four bottom slots
+(`frontend/ui/navbar/BottomTabBar.tsx`, #2174 and #2260), the brand logo
+(`TopNav.tsx`) and the bell (`notification-bell.tsx`) all wait for the gesture
+that is about to open them, so a guest coming from every profile page no longer
+fetches the member tabs. `e2e/chrome-prefetch.spec.ts` holds that line on
+`/athkar`: no `?_rsc=` request to `/account` or `/notifications`, and at most
+one to `/`.
+
 `PERF_ORIGIN` decides which build is priced. In CI `npm run perf:runtime:ci`
 starts `next start` against the `.next` produced by that pull request and points
 the gate at loopback, so a shared deployment cannot fail unrelated work; the

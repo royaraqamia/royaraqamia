@@ -90,15 +90,26 @@ function PrimaryTabBar() {
   // (#1803).
   const unreadConversations = useChatUnreadConversations(Boolean(user), user?.id ?? null);
   /**
-   * The chats list is a static route now, and its client graph is the largest
-   * of the four slots. A viewport prefetch on every primary screen would load
-   * ~38 KB of it on a page the member is not reading — the runtime weight gate
-   * caught exactly that. The tab asks for the full route on intent instead, so
-   * the tap still finds it in the router cache.
+   * One prefetch policy for the four slots (#2174, #2260).
+   *
+   * A slot asks for its destination on intent — pointer enter, pointer down or
+   * focus — never in the viewport. A viewport prefetch loaded a destination's
+   * client graph on every primary screen, including the pages the member never
+   * opened: the audit measured 23.9 KB of client chunks on `/athkar` for the
+   * `/account` and `/notifications` links alone, and Chats alone was ~38 KB
+   * (#2260). The tap still finds the route in the router cache, because the
+   * gesture that was going to open it starts the fetch.
    */
   const [intent, setIntent] = useState<Record<string, boolean>>({});
   const markIntent = (href: string) =>
     setIntent((current) => (current[href] ? current : { ...current, [href]: true }));
+
+  const prefetchFor = (tab: BottomTab) => ({
+    prefetch: intent[tab.href] ?? false,
+    onPointerEnter: () => markIntent(tab.href),
+    onPointerDown: () => markIntent(tab.href),
+    onFocus: () => markIntent(tab.href),
+  });
 
   return (
     <nav
@@ -116,15 +127,7 @@ function PrimaryTabBar() {
           const isActive = tab.isActive(pathname ?? '');
           const Icon = tab.icon;
           const badge = tab.href === '/chats' ? unreadConversations : 0;
-          const intentLink =
-            tab.href === '/chats'
-              ? {
-                  prefetch: intent[tab.href] ?? false,
-                  onPointerEnter: () => markIntent(tab.href),
-                  onPointerDown: () => markIntent(tab.href),
-                  onFocus: () => markIntent(tab.href),
-                }
-              : {};
+          const intentLink = prefetchFor(tab);
 
           return (
             <li key={tab.href} className="flex-1">
