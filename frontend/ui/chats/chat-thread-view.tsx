@@ -15,6 +15,7 @@ import { useChatPresence } from '@/frontend/state/chats/use-chat-presence';
 import { usePeerLastSeen } from '@/frontend/state/chats/use-peer-last-seen';
 import { useSession } from '@/frontend/state/session-provider';
 import { useAssistantIdentity } from '@/frontend/state/assistant-identity-cache';
+import { ASSISTANT_DEFAULT_VOICE } from '@/shared/contracts/assistant-identity';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import {
   archiveChat,
@@ -71,7 +72,6 @@ import { CHATS_LIST_COPY } from './chats-panel-copy';
 import {
   chatVoiceNoteMaxMs,
   type AssistantOpening,
-  type AssistantSuggestion,
   type ChatAttachment,
   type ChatMessage,
   type ChatPeer,
@@ -289,9 +289,9 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const [opening, setOpening] = useState<AssistantOpening | null>(null);
   const firstScreen = isAssistant && messages.length === 0;
 
-  // The full-page twin of the floating sheet draws the same opening: the same
-  // registry projection and the same member line, read once for an empty thread
-  // (#1859). A thread with messages never asks for it again.
+  // The full-page twin of the floating sheet draws the same opening: the
+  // member's own line, read once for an empty thread (#1859). A thread with
+  // messages never asks for it again.
   useEffect(() => {
     if (!firstScreen) return;
     let alive = true;
@@ -431,16 +431,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onCancel: cancelEdit,
       }
     : { kind: 'compose' };
-
-  /** A first-screen question is a turn, and its tap is recorded with it. */
-  function tapSuggestion(suggestion: AssistantSuggestion) {
-    setDraft('');
-    const eventId =
-      globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    void assistant.ask(suggestion.ask, [], {
-      firstScreen: { toolId: suggestion.toolId, eventId },
-    });
-  }
 
   /** A finished clip joins the staged files, and the message goes at once. */
   function handleRecorded(clip: File) {
@@ -687,12 +677,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         intro={
           messages.length === 0 ? (
             isAssistant && opening ? (
-              <AssistantFirstScreen
-                lead={opening.lead ?? undefined}
-                suggestions={opening.suggestions}
-                onSuggestion={tapSuggestion}
-                title={thread.title}
-              />
+              <AssistantFirstScreen lead={opening.lead ?? undefined} title={thread.title} />
             ) : (
               <ThreadIntro thread={thread} counterpart={counterpart} state={state} />
             )
@@ -860,7 +845,12 @@ function ThreadHeader({
 
   // The header is the site's reference for these words (ADR 0212): one object,
   // read from the thread's own copy source and handed to the line it draws. The
-  // assistant's line follows its voice (ADR-0229).
+  // assistant's line follows the voice of the assistant whose thread this is:
+  // a specialist's own row, or the deployment default when it has none. It never
+  // borrows the general assistant's choice (ADR-0228 decision 5, ADR-0229).
+  const agentVoice = thread.specialistKey
+    ? (specialistIdentity?.voice ?? ASSISTANT_DEFAULT_VOICE)
+    : assistantVoice;
   const lastSeenLabels = {
     onlineNow: CHAT_THREAD_COPY.onlineNow,
     onlineNowMasculine: CHAT_THREAD_COPY.onlineNowMasculine,
@@ -868,7 +858,7 @@ function ThreadHeader({
     // The assistant's line follows the voice the member chose (ADR-0229); the
     // others are about a member and read the same.
     assistantOnline:
-      assistantVoice === 'masculine'
+      agentVoice === 'masculine'
         ? CHAT_THREAD_COPY.assistantOnlineMasculine
         : CHAT_THREAD_COPY.assistantOnline,
     lastSeenToday: CHAT_THREAD_COPY.lastSeenToday,

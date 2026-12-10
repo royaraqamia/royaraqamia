@@ -969,8 +969,7 @@ export async function getChatAssistant(
 export async function startChatAgentTurn(
   id: string,
   body: Record<string, unknown>,
-  headers: Headers,
-  origin?: { toolId: string; eventId: string }
+  headers: Headers
 ): Promise<HttpResult> {
   return withAuthenticatedUser(async ({ userId, supabase }) => {
     if (!isSameOrigin(headers)) {
@@ -984,17 +983,6 @@ export async function startChatAgentTurn(
         { success: false, error: firstIssue(parsed.error) },
         { headers: NO_STORE }
       );
-    }
-
-    // A tap is counted on the turn it actually produced, once per advertised
-    // action (#1859). The POST is still the only request the tap makes.
-    if (origin) {
-      const { toolId, eventId } = origin;
-      await createUsageService().recordEvent({
-        actionKey: ASSISTANT_EVENTS.firstScreenTap,
-        userId,
-        dedupeKey: `${eventId}:${toolId}`,
-      });
     }
 
     try {

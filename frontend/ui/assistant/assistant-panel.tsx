@@ -47,7 +47,6 @@ import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import {
   type AssistantOpening,
-  type AssistantSuggestion,
   type ChatAssistantState,
   type ChatAttachment,
   type ChatMessage,
@@ -388,16 +387,12 @@ export function AssistantPanel({
     return startingRef.current;
   }
 
-  async function ask(
-    body: string,
-    files: File[],
-    firstScreen?: { toolId: string; eventId: string }
-  ) {
+  async function ask(body: string, files: File[]) {
     // The field empties on the press, not on the answer (#1541).
     setDraft('');
     const id = await ensureThread();
     if (!id) return;
-    await assistant.ask(body, files, { conversationId: id, firstScreen });
+    await assistant.ask(body, files, { conversationId: id });
   }
 
   function startEdit(message: ChatMessage) {
@@ -438,13 +433,6 @@ export function AssistantPanel({
         onCancel: cancelEdit,
       }
     : { kind: 'compose' };
-
-  /** A suggestion is a question, not a second composer: the tap sends it. */
-  function tapSuggestion(suggestion: AssistantSuggestion) {
-    const eventId =
-      globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    void ask(suggestion.ask, [], { toolId: suggestion.toolId, eventId });
-  }
 
   const download = useCallback(
     async (attachment: ChatAttachment) => {
@@ -612,26 +600,17 @@ export function AssistantPanel({
             dismissOnNavigate={onDismiss}
             intro={
               messages.length === 0 ? (
-                // The same first screen the full-page thread opens on: the mark,
-                // the member's own line, and the questions the registry allows
-                // (#1859). A member with no line has no sentence, not a generic
-                // introduction — the two surfaces resolve that the same way.
-                <AssistantFirstScreen
-                  lead={opening?.lead ?? undefined}
-                  suggestions={opening?.suggestions ?? []}
-                  onSuggestion={tapSuggestion}
-                  title={thread.title}
-                />
+                // The same first screen the full-page thread opens on: the mark
+                // and the member's own line. A member with no line has no
+                // sentence, not a generic introduction — the two surfaces
+                // resolve that the same way.
+                <AssistantFirstScreen lead={opening?.lead ?? undefined} title={thread.title} />
               ) : null
             }
           />
         ) : state === 'pre' ? (
           <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto dialog-scrollbar px-4 py-4">
-            <AssistantFirstScreen
-              lead={opening?.lead ?? undefined}
-              suggestions={opening?.suggestions ?? []}
-              onSuggestion={tapSuggestion}
-            />
+            <AssistantFirstScreen lead={opening?.lead ?? undefined} />
           </div>
         ) : (
           <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto dialog-scrollbar px-4 py-4">

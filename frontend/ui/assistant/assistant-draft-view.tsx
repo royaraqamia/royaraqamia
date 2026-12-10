@@ -8,6 +8,7 @@ import { ArrowRight } from 'lucide-react';
 import {
   createAssistantChat,
   getChatAssistant,
+  getTeamSpecialists,
   startChatAgentTurn,
   startSpecialistThread,
 } from '@/frontend/api/chats';
@@ -25,6 +26,10 @@ import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import type { ChatAgentAllowance } from '@/shared/contracts/chat';
+import {
+  ASSISTANT_DEFAULT_VOICE,
+  type AssistantIdentity,
+} from '@/shared/contracts/assistant-identity';
 
 import { AssistantFirstScreen } from './assistant-first-screen';
 import { AssistantOrb } from './assistant-orb';
@@ -53,7 +58,8 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const [failure, setFailure] = useState<string | null>(null);
   const [available, setAvailable] = useState(true);
   const [allowance, setAllowance] = useState<ChatAgentAllowance | null>(null);
-  const [name, setName] = useState<string | null>(null);
+  const [specialistIdentity, setSpecialistIdentity] = useState<AssistantIdentity | null>(null);
+  const [catalogueName, setCatalogueName] = useState<string | null>(null);
 
   /** The guest's way back must carry the specialist they picked with it. */
   const draftHref = specialistKey
@@ -77,18 +83,25 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     };
   }, [user]);
 
+  // The draft's name and voice are that specialist's own: its saved row when
+  // there is one, and the catalogue name or the deployment default for its
+  // voice when there is not. It never falls back to the general assistant's
+  // «نور», which the identity read answers for a key with no row (ADR-0229's
+  // 2026-12-10 amendment).
   useEffect(() => {
     if (!user || !specialistKey) return;
     let alive = true;
-    void getAssistantIdentity(specialistKey)
-      .then((result) => {
-        if (alive && result.success && result.identity) {
-          setName(result.identity.customName ?? result.identity.name);
-        }
-      })
-      .catch(() => {
-        // The draft still works; the thread header carries the catalogue name.
-      });
+    void Promise.all([
+      getAssistantIdentity(specialistKey).catch(() => null),
+      getTeamSpecialists().catch(() => null),
+    ]).then(([identityResult, directory]) => {
+      if (!alive) return;
+      if (identityResult?.success && identityResult.identity) {
+        setSpecialistIdentity(identityResult.identity);
+      }
+      const entry = directory?.specialists.find((item) => item.key === specialistKey);
+      if (entry) setCatalogueName(entry.nameAr);
+    });
     return () => {
       alive = false;
     };
@@ -143,8 +156,16 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   }
 
   // A specialist draft is named by that specialist, not by the general
-  // assistant; the failed read falls back to the key rather than to نور.
-  const label = specialistKey ? (name ?? specialistKey) : assistantName;
+  // assistant: its saved name, then the catalogue's, and only a failed read
+  // leaves the key.
+  const label = specialistKey
+    ? (specialistIdentity?.customName ?? catalogueName ?? specialistKey)
+    : assistantName;
+  // The line follows the assistant whose draft this is (ADR-0228 decision 5):
+  // a specialist with no saved row speaks in the deployment default.
+  const voice = specialistKey
+    ? (specialistIdentity?.voice ?? ASSISTANT_DEFAULT_VOICE)
+    : assistantVoice;
   /** The same door the accepted thread's header draws (ADR-0224). */
   const headingHref = specialistKey
     ? `/assistant?specialist=${encodeURIComponent(specialistKey)}`
@@ -181,7 +202,7 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
               {/* One slot, two lines: the avatar fixes the height, as in the
                   accepted thread's header (ADR-0212, ADR-0242). */}
               <LastSeenLine
-                labels={assistantOnlineLabels(assistantVoice)}
+                labels={assistantOnlineLabels(voice)}
                 alwaysOnline
                 className="text-xs"
               />
@@ -226,8 +247,6 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
               <AssistantMark className="size-12" glyphClassName="size-[52%]" />
             )
           }
-          suggestions={[]}
-          note={ASSISTANT_HOME_COPY.draftAttachmentsNote}
         />
         {!available ? (
           <p role="status" className="text-center text-xs text-muted-foreground">

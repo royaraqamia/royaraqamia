@@ -64,14 +64,9 @@ export interface ChatAssistantState {
    * Ask a question. Files are uploaded before the turn starts.
    *
    * `conversationId` is overridden by the floating panel's first message: that
-   * screen has no thread yet, and the thread is created by the same press. The
-   * first-screen action travels with the turn so its tap can be measured.
+   * screen has no thread yet, and the thread is created by the same press.
    */
-  ask: (
-    body: string,
-    files: File[],
-    options?: { conversationId?: string; firstScreen?: { toolId: string; eventId: string } }
-  ) => Promise<boolean>;
+  ask: (body: string, files: File[], options?: { conversationId?: string }) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
 
@@ -224,7 +219,6 @@ export function useChatAssistant(
       files: File[],
       options: {
         conversationId?: string;
-        firstScreen?: { toolId: string; eventId: string };
       } = {}
     ) => {
       const question = body.trim();
@@ -304,8 +298,7 @@ export function useChatAssistant(
           // Read at send time rather than at render time: the page may have
           // settled after the composer was drawn (ADR-0181).
           publishedScreen(),
-          controller.signal,
-          options.firstScreen
+          controller.signal
         );
       } catch (caught) {
         if (controller.signal.aborted) {
