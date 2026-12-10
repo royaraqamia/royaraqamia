@@ -227,13 +227,13 @@ export function createSupabaseChatService(
 }
 
 /**
- * The hub's member half (#2328): which of the catalogue's app ids this member
- * has connected. The catalogue itself is a build artifact, so no catalogue
- * bytes are read or serialised here — the read is the member's state alone.
+ * The hub's member half (#2328): which of the catalogue's registry ids this
+ * member has connected, from the two doors a card can open. The catalogue
+ * itself is a build artifact, so no catalogue bytes are read or serialised
+ * here — the read is the member's state alone.
  */
 export function createSpecialistConnectionsService(): SpecialistConnectionsService {
   return createSpecialistConnections({
-    connectedApps: (userId) => createDefaultMcpConnectedAppService().list(userId),
     connectedRegistries: connectedRegistryNames,
     // The coding plane's connection is the member's own GitHub App installation
     // (ADR-0219), not an MCP grant: a coding entry is drawn with it as a

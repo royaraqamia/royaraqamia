@@ -190,8 +190,13 @@ member and changes only on deploy, so it is now emitted at build time to
 `/catalogue/specialists.<hash>.json` — a content-addressed URL served
 `public, max-age=31536000, immutable`, with a small `/catalogue.json` pointer
 that must be re-read. `GET /api/chats/specialists` answers only the member's
-half: the app ids that member has connected, `no-store` as the decision says,
-which stays the same size however far the roster grows.
+half: the registry ids that member has connected, `no-store` as the decision
+says, which stays the same size however far the roster grows. It reads two
+sources because a card has two doors — the marketplace's connections and the
+coding plane's installation. An OAuth client grant is not one of them: it says
+an external client is using our tools, and its client name is chosen by that
+client, so reading it would answer a different question and could mark an app
+connected by naming itself after one.
 
 The hub reads the document once per tab (`frontend/state/specialist-catalogue-cache.ts`)
 and merges the connections on each open, so a hub → thread → back paints from

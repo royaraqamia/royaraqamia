@@ -119,7 +119,11 @@ export interface TeamSpecialist extends Omit<TeamCatalogueEntry, 'requiredApps'>
  * why the read stays small however far the roster grows.
  */
 export interface TeamConnections {
-  /** Capability ids and registry names this member has connected, plus `github`. */
+  /**
+   * The marketplace registry names this member has connected, plus `github`
+   * when their coding plane has an installation. These are the ids the
+   * catalogue's `requiredApps` entries carry.
+   */
   connectedApps: string[];
 }
 

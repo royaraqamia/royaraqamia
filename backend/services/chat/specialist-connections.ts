@@ -12,13 +12,18 @@ import { TEAM_GITHUB_APP_ID } from '@/shared/contracts/team';
  * (ADR-0219), which is not an MCP capability — it is reported as one more
  * connected id, so the card's requirement line and its connect door stay the
  * same ones every other app uses (#2016).
+ *
+ * There are exactly two sources, because there are exactly two doors a card
+ * can send a member through: the marketplace's connections (`/mcp/apps`) and
+ * the coding plane's installation (`/coding`). An OAuth client grant is the
+ * other direction — an external client using *our* tools — and its client name
+ * is whatever that client registered, so it answers a different question and
+ * could mark an app connected by naming itself after one. It is not read here.
  */
 
 export interface SpecialistConnectionsDeps {
-  /** The member's live MCP grants, by client id and display name. */
-  connectedApps(userId: string): Promise<{ clientId: string; clientName: string | null }[]>;
   /** The registry names of the member's live marketplace connections (#2018). */
-  connectedRegistries?(userId: string): Promise<string[]>;
+  connectedRegistries(userId: string): Promise<string[]>;
   /** Whether the member holds at least one GitHub App installation. */
   githubConnected(userId: string): Promise<boolean>;
 }
@@ -32,21 +37,12 @@ export function createSpecialistConnections(
 ): SpecialistConnectionsService {
   return {
     async list(userId) {
-      const [apps, githubConnected, registries] = await Promise.all([
-        deps.connectedApps(userId),
+      const [registries, githubConnected] = await Promise.all([
+        deps.connectedRegistries(userId).catch(() => []),
         deps.githubConnected(userId).catch(() => false),
-        (deps.connectedRegistries?.(userId) ?? Promise.resolve([])).catch(() => []),
       ]);
 
-      return [
-        ...new Set([
-          ...apps.flatMap((app) =>
-            [app.clientId, app.clientName].filter((id): id is string => !!id)
-          ),
-          ...registries,
-          ...(githubConnected ? [TEAM_GITHUB_APP_ID] : []),
-        ]),
-      ].sort();
+      return [...new Set([...registries, ...(githubConnected ? [TEAM_GITHUB_APP_ID] : [])])].sort();
     },
   };
 }
