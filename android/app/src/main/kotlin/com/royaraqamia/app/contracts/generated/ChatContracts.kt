@@ -387,6 +387,8 @@ data class ChatMessagePageResponseMessagesItem(
     val attachments: List<ChatMessagePageResponseMessagesItemAttachmentsItem>,
     val sources: List<ChatMessagePageResponseMessagesItemSourcesItem>? = null,
     val visual: ChatMessagePageResponseMessagesItemVisual? = null,
+    val hasVisual: Boolean? = null,
+    val visualSize: ChatMessagePageResponseMessagesItemVisualSize? = null,
     val media: ChatMessagePageResponseMessagesItemMedia? = null,
 )
 
@@ -417,6 +419,12 @@ data class ChatMessagePageResponseMessagesItemSourcesItem(
 data class ChatMessagePageResponseMessagesItemVisual(
     val svg: String,
     val caption: String? = null,
+)
+
+@Serializable
+data class ChatMessagePageResponseMessagesItemVisualSize(
+    val width: Double,
+    val height: Double,
 )
 
 @Serializable
@@ -489,6 +497,8 @@ data class ChatMessageResponseMessage(
     val attachments: List<ChatMessageResponseMessageAttachmentsItem>,
     val sources: List<ChatMessageResponseMessageSourcesItem>? = null,
     val visual: ChatMessageResponseMessageVisual? = null,
+    val hasVisual: Boolean? = null,
+    val visualSize: ChatMessageResponseMessageVisualSize? = null,
     val media: ChatMessageResponseMessageMedia? = null,
 )
 
@@ -519,6 +529,12 @@ data class ChatMessageResponseMessageSourcesItem(
 data class ChatMessageResponseMessageVisual(
     val svg: String,
     val caption: String? = null,
+)
+
+@Serializable
+data class ChatMessageResponseMessageVisualSize(
+    val width: Double,
+    val height: Double,
 )
 
 @Serializable

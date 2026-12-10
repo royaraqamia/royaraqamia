@@ -30,8 +30,8 @@ class Builder {
   insert(row: unknown) {
     return this.log(`insert ${JSON.stringify(row)}`);
   }
-  select() {
-    return this.log('select');
+  select(columns?: string) {
+    return this.log(columns ? `select ${columns}` : 'select');
   }
   eq(column: string, value: unknown) {
     return this.log(`eq ${column}=${String(value)}`);
@@ -195,5 +195,107 @@ describe('SupabaseChatRepository.findMessages', () => {
     expect(calls).toContain('chat_messages:gte created_at=2026-11-01T10:05:00.000Z');
     // The window is forward, never a page step backwards.
     expect(calls.some((call) => call.startsWith('chat_messages:lt'))).toBe(false);
+  });
+
+  it('reads only the columns a row draws, never the SVG (#2324)', async () => {
+    const media = {
+      kind: 'image',
+      url: '/api/chats/media?conversationId=c-1&path=c-1%2Fm-1%2Fp.png',
+      mimeType: 'image/png',
+    };
+    const sources = [
+      {
+        url: 'https://example.com/a',
+        title: 'مثال',
+        domain: 'example.com',
+        publishedDate: null,
+      },
+    ];
+    const { client, calls } = makeClient({
+      chat_messages: {
+        data: [
+          {
+            ...messageRow,
+            has_visual: true,
+            visual_width: 320,
+            visual_height: 180,
+            media,
+            sources,
+          },
+        ],
+        error: null,
+      },
+    });
+    const repository = createSupabaseChatRepository(client);
+
+    const rows = await repository.findMessages('c-1', null, 20);
+
+    const select = calls.find((call) => call.startsWith('chat_messages:select'));
+    expect(select).not.toContain('visual_svg');
+    expect(select).toContain('has_visual');
+    // The three fields a row still draws ride the same read, unchanged.
+    expect(rows[0]).toMatchObject({
+      hasVisual: true,
+      visualWidth: 320,
+      visualHeight: 180,
+      visual: null,
+      media,
+      sources,
+    });
+  });
+
+  it('reads a row with no drawing as a row with nothing to fetch (#2324)', async () => {
+    const { client } = makeClient({ chat_messages: { data: [messageRow], error: null } });
+    const repository = createSupabaseChatRepository(client);
+
+    const [row] = await repository.findMessages('c-1', null, 20);
+
+    expect(row).toMatchObject({
+      hasVisual: false,
+      visualWidth: null,
+      visualHeight: null,
+      visual: null,
+    });
+  });
+
+  it('still answers a drawing it was handed, such as a replay row (#2324)', async () => {
+    const spec = { svg: '<svg viewBox="0 0 10 10"></svg>' };
+    const { client } = makeClient({
+      chat_messages: { data: { ...messageRow, visual_svg: spec }, error: null },
+    });
+    const repository = createSupabaseChatRepository(client);
+
+    const result = await repository.insertMessage({
+      conversationId: 'c-1',
+      senderId: 'u-1',
+      senderKind: 'user',
+      body: 'مرحبا',
+      visual: spec,
+    });
+
+    expect(result.record).toMatchObject({ hasVisual: true, visual: spec });
+  });
+});
+
+describe('SupabaseChatRepository.findMessageVisual (#2324)', () => {
+  it('reads one stored drawing by message id, for the row that draws it', async () => {
+    const spec = { svg: '<svg viewBox="0 0 10 10"></svg>' };
+    const { client, calls } = makeClient({
+      chat_messages: { data: { visual_svg: spec }, error: null },
+    });
+    const repository = createSupabaseChatRepository(client);
+
+    await expect(repository.findMessageVisual('m-1')).resolves.toEqual(spec);
+    expect(calls).toContain('chat_messages:select visual_svg');
+    expect(calls).toContain('chat_messages:eq id=m-1');
+  });
+
+  it('answers null for a row with no drawing, or one RLS does not show', async () => {
+    const { client } = makeClient({
+      chat_messages: { data: null, error: null },
+    });
+    const repository = createSupabaseChatRepository(client);
+
+    await expect(repository.findMessageVisual('m-1')).resolves.toBeNull();
   });
 });

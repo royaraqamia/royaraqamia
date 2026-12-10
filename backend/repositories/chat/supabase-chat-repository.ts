@@ -19,14 +19,32 @@ import {
   type InsertMessageInput,
 } from '@/backend/repositories/chat/chat-repository';
 import { isNotFoundError, repositoryFailure } from '@/backend/shared/repository-error';
-import { VisualSpecSchema } from '@/shared/contracts/visual';
+import { visualIntrinsicSize, VisualSpecSchema } from '@/shared/contracts/visual';
 import { ChatMediaSchema } from '@/shared/contracts/chat-media';
 import type { WebSource } from '@/shared/contracts/web-search';
 
 type ConversationRow = Database['public']['Tables']['chat_conversations']['Row'];
 type ParticipantRow = Database['public']['Tables']['chat_participants']['Row'];
 type MessageRow = Database['public']['Tables']['chat_messages']['Row'];
+
+/**
+ * A thread-page read, which draws no `visual_svg` (#2324). `has_visual` says
+ * whether the row has one to ask for, and `visual_width`/`visual_height` reserve
+ * its box. A write or replay still answers the full row, which is why the
+ * column stays optional here and `toMessage` reads it when it is present.
+ */
+type MessagePageRow = Omit<MessageRow, 'visual_svg'> & {
+  visual_svg?: MessageRow['visual_svg'];
+};
+
 type AttachmentRow = Database['public']['Tables']['chat_attachments']['Row'];
+
+/**
+ * The columns a message row draws (#2324). `visual_svg` is deliberately absent:
+ * the largest payload in the table is fetched only by the row about to show it.
+ */
+const MESSAGE_PAGE_COLUMNS =
+  'id,conversation_id,sender_id,sender_kind,body,reply_to_id,edited_at,deleted_at,created_at,client_id,sources,media,has_visual,visual_width,visual_height';
 
 /** Postgres' unique_violation: the second direct thread between two people. */
 const UNIQUE_VIOLATION = '23505';
@@ -98,7 +116,7 @@ function toParticipant(row: ParticipantRow): ChatParticipantRecord {
   };
 }
 
-function toMessage(row: MessageRow): ChatMessageRecord {
+function toMessage(row: MessagePageRow): ChatMessageRecord {
   return {
     id: row.id,
     conversationId: row.conversation_id,
@@ -111,6 +129,11 @@ function toMessage(row: MessageRow): ChatMessageRecord {
     createdAt: row.created_at,
     clientId: row.client_id,
     sources: (row.sources as WebSource[] | null) ?? null,
+    // A page read has the marker, not the drawing (#2324); a write or replay
+    // still carries `visual_svg` and answers it inline.
+    hasVisual: row.has_visual ?? Boolean(row.visual_svg),
+    visualWidth: row.visual_width ?? null,
+    visualHeight: row.visual_height ?? null,
     visual: row.visual_svg ? (VisualSpecSchema.safeParse(row.visual_svg).data ?? null) : null,
     media: row.media ? (ChatMediaSchema.safeParse(row.media).data ?? null) : null,
   };
@@ -439,7 +462,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
     async findMessages(conversationId, before, limit, after) {
       let query = supabase
         .from('chat_messages')
-        .select('*')
+        .select(MESSAGE_PAGE_COLUMNS)
         .eq('conversation_id', conversationId)
         // A tombstone stays in the table for Realtime and replay, but it is not
         // part of a thread: a deleted line vanishes for both parties (ADR-0113).
@@ -454,14 +477,28 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
 
       const { data, error } = await query.limit(limit);
       if (error) throw repositoryFailure('chat.findMessages', error);
-      return (data ?? []).map(toMessage);
+      return (data ?? []).map((row) => toMessage(row as MessagePageRow));
     },
 
     async findMessagesByIds(ids) {
       if (ids.length === 0) return [];
-      const { data, error } = await supabase.from('chat_messages').select('*').in('id', ids);
+      const { data, error } = await supabase
+        .from('chat_messages')
+        .select(MESSAGE_PAGE_COLUMNS)
+        .in('id', ids);
       if (error) throw repositoryFailure('chat.findMessagesByIds', error);
-      return (data ?? []).map(toMessage);
+      return (data ?? []).map((row) => toMessage(row as MessagePageRow));
+    },
+
+    async findMessageVisual(id) {
+      const { data, error } = await supabase
+        .from('chat_messages')
+        .select('visual_svg')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw repositoryFailure('chat.findMessageVisual', error);
+      if (!data?.visual_svg) return null;
+      return VisualSpecSchema.safeParse(data.visual_svg).data ?? null;
     },
 
     async findAttachments(messageIds) {
@@ -537,6 +574,9 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
     },
 
     async insertMessage(input: InsertMessageInput) {
+      // The row reserves the drawing's box before the SVG is fetched (#2324):
+      // the size is read once, here, from the SVG that is being stored.
+      const visualBox = input.visual ? visualIntrinsicSize(input.visual.svg) : null;
       const { data, error } = await supabase
         .from('chat_messages')
         .insert({
@@ -547,7 +587,13 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
           reply_to_id: input.replyToId ?? null,
           client_id: input.clientId ?? null,
           ...(input.sources ? { sources: input.sources } : {}),
-          ...(input.visual ? { visual_svg: input.visual } : {}),
+          ...(input.visual
+            ? {
+                visual_svg: input.visual,
+                visual_width: visualBox?.width ?? null,
+                visual_height: visualBox?.height ?? null,
+              }
+            : {}),
           ...(input.media ? { media: input.media } : {}),
         })
         .select()

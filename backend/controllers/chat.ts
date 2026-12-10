@@ -371,6 +371,24 @@ export async function listChatMessages(
   );
 }
 
+/**
+ * One message's stored drawing (#2324). A thread page sends the marker, not the
+ * SVG; the row that is about to draw it asks here, and RLS answers whether the
+ * caller may see the thread it belongs to.
+ */
+export async function getChatMessageVisual(messageId: string): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ supabase }) => {
+      const visual = await createSupabaseChatService(supabase).messageVisual(messageId);
+      if (!visual) {
+        return jsonResult(404, { success: false, error: 'الرسم غير موجود' }, { headers: NO_STORE });
+      }
+      return jsonResult(200, { success: true, visual }, { headers: NO_STORE });
+    },
+    { mapError: chatFailure('تعذّر تحميل الرسم') }
+  );
+}
+
 export async function sendChatMessage(
   id: string,
   body: Record<string, unknown>,

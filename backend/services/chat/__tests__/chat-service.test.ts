@@ -54,6 +54,7 @@ function makeRepository(
     setLastRead: vi.fn(async () => undefined),
     findMessages: vi.fn(async () => []),
     findMessagesByIds: vi.fn(async () => []),
+    findMessageVisual: vi.fn(async () => null),
     findAttachments: vi.fn(async () => []),
     insertMessage: vi.fn(async () => ({
       record: {

@@ -5,6 +5,7 @@ import {
   VisualRenderSpecSchema,
   VisualSpecSchema,
   visualAnimationFrames,
+  visualIntrinsicSize,
 } from '@/shared/contracts/visual';
 
 const svg = '<svg viewBox="0 0 10 10"><rect id="box" width="10" height="10"></rect></svg>';
@@ -91,5 +92,39 @@ describe('visual motion contract (ADR-0215 amendment)', () => {
       })
     );
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe('visual intrinsic size (#2324)', () => {
+  it('reads the box a drawing declares in pixels', () => {
+    expect(visualIntrinsicSize('<svg width="320" height="180" viewBox="0 0 16 9"></svg>')).toEqual({
+      width: 320,
+      height: 180,
+    });
+    expect(visualIntrinsicSize('<svg width="320px" height="180px"></svg>')).toEqual({
+      width: 320,
+      height: 180,
+    });
+  });
+
+  it('falls back to the viewBox when it declares no width or height', () => {
+    expect(visualIntrinsicSize('<svg viewBox="0 0 200 120"></svg>')).toEqual({
+      width: 200,
+      height: 120,
+    });
+  });
+
+  it('refuses a unit, a zero side or no box at all', () => {
+    expect(visualIntrinsicSize('<svg width="100%" height="50%"></svg>')).toBeNull();
+    expect(visualIntrinsicSize('<svg viewBox="0 0 0 120"></svg>')).toBeNull();
+    expect(visualIntrinsicSize('<svg><rect width="10" height="10"></rect></svg>')).toBeNull();
+    expect(visualIntrinsicSize('not an svg')).toBeNull();
+  });
+
+  it('scales a box larger than the page can reserve without changing its ratio', () => {
+    expect(visualIntrinsicSize('<svg viewBox="0 0 900000 450000"></svg>')).toEqual({
+      width: 100_000,
+      height: 50_000,
+    });
   });
 });

@@ -17,6 +17,7 @@ import type { ChatAttachmentStorage } from '@/backend/repositories/chat/chat-att
 import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
 import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
+import type { VisualSpec } from '@/shared/contracts/visual';
 import {
   chatAttachmentIsDocument,
   chatAttachmentIsInlineImage,
@@ -206,6 +207,11 @@ function toMessage(
     replyTo,
     sources: record.sources ?? null,
     visual: record.visual ?? null,
+    hasVisual: record.hasVisual ?? false,
+    visualSize:
+      record.visualWidth && record.visualHeight
+        ? { width: record.visualWidth, height: record.visualHeight }
+        : null,
     media: record.media ?? null,
   };
 }
@@ -1084,6 +1090,15 @@ export class ChatService {
       }
       throw error;
     }
+  }
+
+  /**
+   * One stored drawing, for the row about to draw it (#2324). The read runs on
+   * the caller's own client, so RLS — not this method — decides who may see it:
+   * a message in a thread the caller is not in finds nothing.
+   */
+  async messageVisual(messageId: string): Promise<VisualSpec | null> {
+    return this.repo.findMessageVisual(messageId);
   }
 
   /**

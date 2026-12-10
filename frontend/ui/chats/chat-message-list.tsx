@@ -565,7 +565,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               : 'rounded-bl-md bg-muted text-foreground dark:bg-muted/70'
           )}
         >
-          {message.body || (message.senderKind === 'agent' && (message.visual || message.media)) ? (
+          {message.body ||
+          (message.senderKind === 'agent' &&
+            (message.visual || message.hasVisual || message.media)) ? (
             <>
               {message.body ? (
                 <p dir="auto" className="whitespace-pre-wrap wrap-anywhere bidi-lines">
@@ -579,7 +581,12 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               ) : null}
               {message.senderKind === 'agent' ? (
                 <>
-                  <AssistantVisual visual={message.visual} />
+                  <AssistantVisual
+                    visual={message.visual}
+                    messageId={message.id}
+                    hasVisual={message.hasVisual}
+                    size={message.visualSize}
+                  />
                   <WebSources
                     sources={message.sources}
                     anchorPrefix={`source-${message.id}`}

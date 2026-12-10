@@ -7,6 +7,7 @@ import type { ChatAgentMeters, ChatAttachmentInput } from '@/shared/contracts/ch
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import type { WebSource } from '@/shared/contracts/web-search';
 import {
+  visualIntrinsicSize,
   VisualSpecSchema,
   type VisualRenderSpec,
   type VisualSpec,
@@ -71,6 +72,9 @@ function toMessage(row: MessageRow): ChatMessageRecord {
     createdAt: row.created_at,
     clientId: row.client_id,
     sources: (row.sources as WebSource[] | null) ?? null,
+    hasVisual: row.has_visual ?? Boolean(row.visual_svg),
+    visualWidth: row.visual_width ?? null,
+    visualHeight: row.visual_height ?? null,
     visual: row.visual_svg ? (VisualSpecSchema.safeParse(row.visual_svg).data ?? null) : null,
     media: row.media ? (ChatMediaSchema.safeParse(row.media).data ?? null) : null,
   };
@@ -203,6 +207,9 @@ export function createSupabaseChatAgentRepository(
     },
 
     async insertAgentMessage(conversationId, body, sources, visual, media, turnId) {
+      // The drawing's box is written with it (#2324): the thread page reads the
+      // marker and the size, and fetches the SVG only when the row draws it.
+      const visualBox = visual ? visualIntrinsicSize(visual.svg) : null;
       const { data, error } = await supabase
         .from('chat_messages')
         .insert({
@@ -211,7 +218,13 @@ export function createSupabaseChatAgentRepository(
           sender_kind: 'agent',
           body,
           ...(sources && sources.length > 0 ? { sources } : {}),
-          ...(visual ? { visual_svg: visual } : {}),
+          ...(visual
+            ? {
+                visual_svg: visual,
+                visual_width: visualBox?.width ?? null,
+                visual_height: visualBox?.height ?? null,
+              }
+            : {}),
           ...(media ? { media } : {}),
           ...(turnId ? { turn_id: turnId } : {}),
         })
