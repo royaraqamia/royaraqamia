@@ -14,7 +14,11 @@ package com.royaraqamia.app.quran
 object QuranSurahCopy {
     const val REVELATION_MECCAN = "مكِّيَّة"
     const val REVELATION_MEDINAN = "مدنيَّة"
-    const val AYAH_COUNT = "آيات"
+    const val AYAH_COUNT_ONE = "{count} آية"
+    const val AYAH_COUNT_TWO = "آيتان"
+    const val AYAH_COUNT_FEW = "{count} آيات"
+    const val AYAH_COUNT_MANY = "{count} آيةً"
+    const val AYAH_COUNT_OTHER = "{count} آية"
     const val BOUNDARY_PAGE = "صفحة"
     const val BOUNDARY_JUZ = "الجزء"
     const val BOUNDARY_HIZB = "الحزب"

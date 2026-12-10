@@ -6,10 +6,12 @@ import { Search, X } from 'lucide-react';
 
 import { loadSearchCorpus } from '@/frontend/api/quran/search';
 import { SearchField } from '@/frontend/ui/shared/search-field';
+import { CountedNoun } from '@/frontend/ui/shared/counted-noun';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { quranScreenScope } from './quran-screen-scope';
 import { QURAN_INDEX_COPY } from './quran-index-copy';
 import { SurahIndexList } from './surah-index-list';
+import { arabicCount, type ArabicCountForms } from '@/shared/text/arabic-count';
 import {
   QURAN_SEARCH_MIN_QUERY,
   QURAN_SEARCH_PAGE_SIZE,
@@ -32,7 +34,10 @@ export interface QuranSearchCopy {
   loading: string;
   failed: string;
   unavailable: string;
+  /** `{surahs}، و{ayahs}`, filled with one form of each counted noun below. */
   count: string;
+  countSurahs: ArabicCountForms;
+  countAyahs: ArabicCountForms;
   noResults: string;
   showMore: string;
   resultsLabel: string;
@@ -42,8 +47,17 @@ export interface QuranSearchCopy {
   emptyList: string;
   revelationMeccan: string;
   revelationMedinan: string;
-  ayahCount: string;
+  ayahCount: ArabicCountForms;
 }
+
+/** «آية»'s five forms, read from the index's copy source. */
+const AYAH_FORMS: ArabicCountForms = {
+  one: QURAN_INDEX_COPY.ayahCountOne,
+  two: QURAN_INDEX_COPY.ayahCountTwo,
+  few: QURAN_INDEX_COPY.ayahCountFew,
+  many: QURAN_INDEX_COPY.ayahCountMany,
+  other: QURAN_INDEX_COPY.ayahCountOther,
+};
 
 const DEFAULT_COPY: QuranSearchCopy = {
   placeholder: QURAN_INDEX_COPY.searchPlaceholder,
@@ -53,6 +67,20 @@ const DEFAULT_COPY: QuranSearchCopy = {
   failed: QURAN_INDEX_COPY.searchFailed,
   unavailable: QURAN_INDEX_COPY.searchUnavailable,
   count: QURAN_INDEX_COPY.searchCount,
+  countSurahs: {
+    one: QURAN_INDEX_COPY.searchSurahsOne,
+    two: QURAN_INDEX_COPY.searchSurahsTwo,
+    few: QURAN_INDEX_COPY.searchSurahsFew,
+    many: QURAN_INDEX_COPY.searchSurahsMany,
+    other: QURAN_INDEX_COPY.searchSurahsOther,
+  },
+  countAyahs: {
+    one: QURAN_INDEX_COPY.searchAyahsOne,
+    two: QURAN_INDEX_COPY.searchAyahsTwo,
+    few: QURAN_INDEX_COPY.searchAyahsFew,
+    many: QURAN_INDEX_COPY.searchAyahsMany,
+    other: QURAN_INDEX_COPY.searchAyahsOther,
+  },
   noResults: QURAN_INDEX_COPY.searchNoResults,
   showMore: QURAN_INDEX_COPY.searchShowMore,
   resultsLabel: QURAN_INDEX_COPY.searchResultsLabel,
@@ -62,7 +90,7 @@ const DEFAULT_COPY: QuranSearchCopy = {
   emptyList: QURAN_INDEX_COPY.emptyList,
   revelationMeccan: QURAN_INDEX_COPY.revelationMeccan,
   revelationMedinan: QURAN_INDEX_COPY.revelationMedinan,
-  ayahCount: QURAN_INDEX_COPY.ayahCount,
+  ayahCount: AYAH_FORMS,
 };
 
 interface QuranSearchProps {
@@ -180,8 +208,8 @@ export function QuranSearch({ surahs, search, copy = DEFAULT_COPY }: QuranSearch
     if (corpusState === 'failed') return copy.failed;
     if (corpusState === 'ready') {
       return copy.count
-        .replace('{surahs}', String(matchedSurahs.length))
-        .replace('{ayahs}', String(total));
+        .replace('{surahs}', arabicCount(matchedSurahs.length, copy.countSurahs))
+        .replace('{ayahs}', arabicCount(total, copy.countAyahs));
     }
     return '';
   })();
@@ -258,7 +286,7 @@ export function QuranSearch({ surahs, search, copy = DEFAULT_COPY }: QuranSearch
             <div key={group.surah} className="flex flex-col gap-2">
               <p className="text-xs font-bold text-muted-foreground">
                 {copy.surahLabel} {nameOf(group.surah)} ·{' '}
-                <span className="font-heading">{group.hits.length}</span> {copy.ayahCount}
+                <CountedNoun count={group.hits.length} forms={copy.ayahCount} />
               </p>
               <ul className="flex flex-col gap-2">
                 {group.hits.map((hit) => (

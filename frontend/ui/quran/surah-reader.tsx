@@ -9,9 +9,20 @@ import { AyahMarkButton } from './ayah-mark-button';
 import { AyahTafsir, QuranTafsirProvider } from './ayah-tafsir';
 import { ReaderContentMark } from './reader-content-mark';
 import { QURAN_SURAH_COPY } from './quran-surah-copy';
+import { CountedNoun } from '@/frontend/ui/shared/counted-noun';
 import type { Surah, SurahSummary } from '@/shared/contracts/quran';
 import type { QuranAyahMarks } from '@/shared/contracts/quran-pages';
 import type { SurahTafsirRef } from '@/shared/contracts/quran-tafsir';
+import type { ArabicCountForms } from '@/shared/text/arabic-count';
+
+/** «آية»'s five forms, one line per form the copy source declares (#2331). */
+const AYAH_FORMS: ArabicCountForms = {
+  one: QURAN_SURAH_COPY.ayahCountOne,
+  two: QURAN_SURAH_COPY.ayahCountTwo,
+  few: QURAN_SURAH_COPY.ayahCountFew,
+  many: QURAN_SURAH_COPY.ayahCountMany,
+  other: QURAN_SURAH_COPY.ayahCountOther,
+};
 
 interface SurahReaderProps {
   surah: Surah;
@@ -86,8 +97,7 @@ export function SurahReader({ surah, summary, audio, tafsir, marks }: SurahReade
           </SectionTitle>
         </div>
         <p data-visual="quran-surah-meta" className="text-xs text-muted-foreground">
-          {revelation} · <span className="font-heading">{summary.ayahCount}</span>{' '}
-          {QURAN_SURAH_COPY.ayahCount}
+          {revelation} · <CountedNoun count={summary.ayahCount} forms={AYAH_FORMS} />
         </p>
       </header>
 

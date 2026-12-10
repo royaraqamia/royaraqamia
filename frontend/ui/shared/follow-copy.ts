@@ -1,3 +1,5 @@
+import { arabicCountForm, type ArabicCountForm } from '@/shared/text/arabic-count';
+
 /**
  * The follow surface's own words, outside the button.
  *
@@ -30,26 +32,6 @@ export const FOLLOW_COPY = {
 } as const;
 
 export type CountKind = 'follower' | 'following';
-
-/** Which Arabic plural form a number takes, as a form rather than a sentence. */
-export type ArabicCountForm = 'one' | 'two' | 'few' | 'many' | 'other';
-
-/**
- * The form a count takes in Arabic: 1, 2, 3-10, 11-99, and the round hundreds.
- *
- * A unit, not a string, because the words belong to the copy module and the
- * formatter must not decide them (ADR-0104). Shared by both counts so the
- * follower and following lists cannot disagree about "3".
- */
-export function arabicCountForm(count: number): ArabicCountForm {
-  if (count === 1) return 'one';
-  if (count === 2) return 'two';
-
-  const remainder = count % 100;
-  if (remainder >= 3 && remainder <= 10) return 'few';
-  if (remainder >= 11 && remainder <= 99) return 'many';
-  return 'other';
-}
 
 const COUNT_WORDS: Record<CountKind, Record<ArabicCountForm, string>> = {
   follower: {

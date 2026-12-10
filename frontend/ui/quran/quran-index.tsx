@@ -5,6 +5,38 @@ import { ReadingPanel } from './reading-panel';
 import { QuranSearch } from './search';
 import type { QuranIndex } from '@/shared/contracts/quran';
 import type { QuranSearchRef } from '@/shared/contracts/quran-search';
+import type { ArabicCountForms } from '@/shared/text/arabic-count';
+
+/**
+ * «آية»'s five forms, one line per form: the parity gate holds this file to every
+ * key in `shared/copy/quran-index.json`, and the count picks one at render time
+ * (`arabicCountForm`).
+ */
+const AYAH_FORMS: ArabicCountForms = {
+  one: QURAN_INDEX_COPY.ayahCountOne,
+  two: QURAN_INDEX_COPY.ayahCountTwo,
+  few: QURAN_INDEX_COPY.ayahCountFew,
+  many: QURAN_INDEX_COPY.ayahCountMany,
+  other: QURAN_INDEX_COPY.ayahCountOther,
+};
+
+/** «سورة»'s forms, for the search summary's first noun. */
+const SEARCH_SURAH_FORMS: ArabicCountForms = {
+  one: QURAN_INDEX_COPY.searchSurahsOne,
+  two: QURAN_INDEX_COPY.searchSurahsTwo,
+  few: QURAN_INDEX_COPY.searchSurahsFew,
+  many: QURAN_INDEX_COPY.searchSurahsMany,
+  other: QURAN_INDEX_COPY.searchSurahsOther,
+};
+
+/** «آية مطابقة»'s forms, for the search summary's second noun. */
+const SEARCH_AYAH_FORMS: ArabicCountForms = {
+  one: QURAN_INDEX_COPY.searchAyahsOne,
+  two: QURAN_INDEX_COPY.searchAyahsTwo,
+  few: QURAN_INDEX_COPY.searchAyahsFew,
+  many: QURAN_INDEX_COPY.searchAyahsMany,
+  other: QURAN_INDEX_COPY.searchAyahsOther,
+};
 
 /**
  * The sura index: all 114, in the order of the text.
@@ -59,6 +91,8 @@ export function QuranIndexPage({
           failed: QURAN_INDEX_COPY.searchFailed,
           unavailable: QURAN_INDEX_COPY.searchUnavailable,
           count: QURAN_INDEX_COPY.searchCount,
+          countSurahs: SEARCH_SURAH_FORMS,
+          countAyahs: SEARCH_AYAH_FORMS,
           noResults: QURAN_INDEX_COPY.searchNoResults,
           showMore: QURAN_INDEX_COPY.searchShowMore,
           retry: QURAN_INDEX_COPY.searchRetry,
@@ -68,7 +102,7 @@ export function QuranIndexPage({
           emptyList: QURAN_INDEX_COPY.emptyList,
           revelationMeccan: QURAN_INDEX_COPY.revelationMeccan,
           revelationMedinan: QURAN_INDEX_COPY.revelationMedinan,
-          ayahCount: QURAN_INDEX_COPY.ayahCount,
+          ayahCount: AYAH_FORMS,
         }}
       />
 
