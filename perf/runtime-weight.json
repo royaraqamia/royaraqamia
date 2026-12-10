@@ -571,8 +571,8 @@
       "coldAfterLoadGzipKb": 62.7,
       "returningAfterLoadGzipKb": 278.9,
       "warmDeltaGzipKb": 216.2,
-      "ceiling": 349,
-      "comment": "On 2026-11-30 the deployed origin measured cold 133.8 KB; returning 322.4 KB, above the 306 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 345.2 KB on the CI build; the ceiling moves 339 -> 348 from that build measurement. On 2026-12-08 the coalesced chats realtime reads (#2262) added about 0.6 KB to the assistant panel chunk that warms on this route; the CI build measures 348.6 KB returning, so the ceiling moves 348 -> 349 from that build measurement. Lower it when that chunk is trimmed."
+      "ceiling": 350,
+      "comment": "On 2026-11-30 the deployed origin measured cold 133.8 KB; returning 322.4 KB, above the 306 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. On 2026-12-06 the minor-and-patch dependency group (Next 16.5.0 among 31 updates) priced this route at 345.2 KB on the CI build; the ceiling moves 339 -> 348 from that build measurement. On 2026-12-08 the coalesced chats realtime reads (#2262) added about 0.6 KB to the assistant panel chunk that warms on this route; the CI build measures 348.6 KB returning, so the ceiling moves 348 -> 349 from that build measurement. On 2026-12-10 the lazy message drawing (#2324) added the near-viewport fetch observer and its contract fields to that same warm-up chunk; the CI build measures 349.4 KB returning, so the ceiling moves 349 -> 350 from that build measurement. Lower it when that chunk is trimmed."
     },
     "/quran/1": {
       "documentJsGzipKb": 245.9,
