@@ -12,7 +12,11 @@
 export const QURAN_SURAH_COPY = {
   revelationMeccan: 'مكِّيَّة',
   revelationMedinan: 'مدنيَّة',
-  ayahCount: 'آيات',
+  ayahCountOne: '{count} آية',
+  ayahCountTwo: 'آيتان',
+  ayahCountFew: '{count} آيات',
+  ayahCountMany: '{count} آيةً',
+  ayahCountOther: '{count} آية',
   boundaryPage: 'صفحة',
   boundaryJuz: 'الجزء',
   boundaryHizb: 'الحزب',

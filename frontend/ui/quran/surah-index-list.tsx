@@ -1,14 +1,16 @@
 import Link from 'next/link';
 
 import { QURAN_INDEX_COPY } from './quran-index-copy';
+import { CountedNoun } from '@/frontend/ui/shared/counted-noun';
 import type { SurahSummary } from '@/shared/contracts/quran';
+import type { ArabicCountForms } from '@/shared/text/arabic-count';
 
 /** The list's words, from `shared/copy/quran-index.json`. */
 export interface SurahIndexListCopy {
   emptyList: string;
   revelationMeccan: string;
   revelationMedinan: string;
-  ayahCount: string;
+  ayahCount: ArabicCountForms;
 }
 
 /**
@@ -25,7 +27,13 @@ const DEFAULT_COPY: SurahIndexListCopy = {
   emptyList: QURAN_INDEX_COPY.emptyList,
   revelationMeccan: QURAN_INDEX_COPY.revelationMeccan,
   revelationMedinan: QURAN_INDEX_COPY.revelationMedinan,
-  ayahCount: QURAN_INDEX_COPY.ayahCount,
+  ayahCount: {
+    one: QURAN_INDEX_COPY.ayahCountOne,
+    two: QURAN_INDEX_COPY.ayahCountTwo,
+    few: QURAN_INDEX_COPY.ayahCountFew,
+    many: QURAN_INDEX_COPY.ayahCountMany,
+    other: QURAN_INDEX_COPY.ayahCountOther,
+  },
 };
 
 export function SurahIndexList({
@@ -69,7 +77,7 @@ export function SurahIndexList({
                   className="text-[11px] text-muted-foreground"
                 >
                   {surah.revelation === 'Meccan' ? copy.revelationMeccan : copy.revelationMedinan} ·{' '}
-                  <span className="font-heading">{surah.ayahCount}</span> {copy.ayahCount}
+                  <CountedNoun count={surah.ayahCount} forms={copy.ayahCount} />
                 </span>
               </span>
             </Link>

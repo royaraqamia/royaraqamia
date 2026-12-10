@@ -55,10 +55,45 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.royaraqamia.app.text.ArabicCountForms
+import com.royaraqamia.app.text.arabicCount
+import com.royaraqamia.app.text.arabicCountText
 import com.royaraqamia.app.theme.RoyColors
 import com.royaraqamia.app.theme.RoyFonts
 import com.royaraqamia.app.ui.vectors.LucideVectors
 import kotlinx.coroutines.launch
+
+/**
+ * «آية»'s five forms, one line per form the copy source declares (#2331), and
+ * «سورة»'s for the search summary. The count picks one at draw time
+ * (`arabicCountForm`), because one word cannot agree with every numeral.
+ */
+private val AYAH_FORMS =
+    ArabicCountForms(
+        one = QuranIndexCopy.AYAH_COUNT_ONE,
+        two = QuranIndexCopy.AYAH_COUNT_TWO,
+        few = QuranIndexCopy.AYAH_COUNT_FEW,
+        many = QuranIndexCopy.AYAH_COUNT_MANY,
+        other = QuranIndexCopy.AYAH_COUNT_OTHER,
+    )
+
+private val SEARCH_SURAH_FORMS =
+    ArabicCountForms(
+        one = QuranIndexCopy.SEARCH_SURAHS_ONE,
+        two = QuranIndexCopy.SEARCH_SURAHS_TWO,
+        few = QuranIndexCopy.SEARCH_SURAHS_FEW,
+        many = QuranIndexCopy.SEARCH_SURAHS_MANY,
+        other = QuranIndexCopy.SEARCH_SURAHS_OTHER,
+    )
+
+private val SEARCH_AYAH_FORMS =
+    ArabicCountForms(
+        one = QuranIndexCopy.SEARCH_AYAHS_ONE,
+        two = QuranIndexCopy.SEARCH_AYAHS_TWO,
+        few = QuranIndexCopy.SEARCH_AYAHS_FEW,
+        many = QuranIndexCopy.SEARCH_AYAHS_MANY,
+        other = QuranIndexCopy.SEARCH_AYAHS_OTHER,
+    )
 
 /**
  * The sura index, as the site's `/quran` draws it (#955).
@@ -134,8 +169,8 @@ fun QuranIndexScreen(
             corpusState == CorpusState.Failed -> QuranIndexCopy.SEARCH_FAILED
             corpusState == CorpusState.Ready ->
                 QuranIndexCopy.SEARCH_COUNT
-                    .replace("{surahs}", matchedSurahs.size.toString())
-                    .replace("{ayahs}", (answer?.total ?: 0).toString())
+                    .replace("{surahs}", arabicCount(matchedSurahs.size, SEARCH_SURAH_FORMS))
+                    .replace("{ayahs}", arabicCount(answer?.total ?: 0, SEARCH_AYAH_FORMS))
             else -> ""
         }
 
@@ -432,10 +467,14 @@ private fun surahMeta(surah: QuranSurahSummary): AnnotatedString =
             (if (surah.revelation == "Meccan") QuranIndexCopy.REVELATION_MECCAN
             else QuranIndexCopy.REVELATION_MEDINAN) + " · "
         )
-        withStyle(SpanStyle(fontFamily = RoyFonts.digits, fontWeight = FontWeight.Bold)) {
-            append(surah.ayahCount.toString())
+        val meta = arabicCountText(surah.ayahCount, AYAH_FORMS)
+        append(meta.before)
+        meta.numeral?.let { number ->
+            withStyle(SpanStyle(fontFamily = RoyFonts.digits, fontWeight = FontWeight.Bold)) {
+                append(number)
+            }
         }
-        append(" " + QuranIndexCopy.AYAH_COUNT)
+        append(meta.after)
     }
 
 @Composable
@@ -470,10 +509,25 @@ private fun SearchResults(
     ) {
         for ((surah, hits) in groups) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chip = arabicCountText(hits.size, AYAH_FORMS)
                 Text(
                     text =
-                        "${QuranIndexCopy.SURAH_LABEL} ${names.getOrNull(surah - 1)?.name.orEmpty()} · " +
-                            "${hits.size} ${QuranIndexCopy.AYAH_COUNT}",
+                        buildAnnotatedString {
+                            append(
+                                "${QuranIndexCopy.SURAH_LABEL} " +
+                                    "${names.getOrNull(surah - 1)?.name.orEmpty()} · "
+                            )
+                            append(chip.before)
+                            chip.numeral?.let { number ->
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = RoyFonts.digits,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                ) { append(number) }
+                            }
+                            append(chip.after)
+                        },
                     color = RoyColors.mutedForeground,
                     fontSize = QuranIndexMetrics.statusSize,
                     fontWeight = FontWeight.Bold,

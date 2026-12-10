@@ -61,7 +61,7 @@ describe('QuranSearch', () => {
     );
 
     const status = screen.getByRole('status');
-    await waitFor(() => expect(status).toHaveTextContent('57 آية مطابقة'));
+    await waitFor(() => expect(status).toHaveTextContent('57 آيةً مطابقة'));
 
     // The page is still a page: what «عرض المزيد» offers is the rest of the 57.
     const results = screen.getByRole('region', { name: 'نتائج البحث في الآيات' });
@@ -76,7 +76,7 @@ describe('QuranSearch', () => {
     );
 
     const status = screen.getByRole('status');
-    await waitFor(() => expect(status).toHaveTextContent('57 آية مطابقة'));
+    await waitFor(() => expect(status).toHaveTextContent('57 آيةً مطابقة'));
 
     const results = screen.getByRole('region', { name: 'نتائج البحث في الآيات' });
     fireEvent.click(screen.getByRole('button', { name: 'عرض المزيد' }));
@@ -84,13 +84,13 @@ describe('QuranSearch', () => {
     await waitFor(() =>
       expect(within(results).getAllByRole('link')).toHaveLength(QURAN_SEARCH_PAGE_SIZE * 2)
     );
-    expect(status).toHaveTextContent('57 آية مطابقة');
+    expect(status).toHaveTextContent('57 آيةً مطابقة');
   });
 
   it('reports the hits and offers no more when the answer fits on one page', async () => {
     search('الرحمن', [RAHMAN, RAHMAN, RAHMAN]);
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3 آية مطابقة'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('3 آيات مطابقة'));
     expect(screen.queryByRole('button', { name: 'عرض المزيد' })).toBeNull();
   });
 });

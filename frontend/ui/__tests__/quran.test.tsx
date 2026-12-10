@@ -49,9 +49,12 @@ describe('the sura index', () => {
     expect(screen.getByRole('link', { name: /الثانية/ })).toHaveAttribute('href', '/quran/2');
   });
 
-  it('numbers the suras with Latin digits', () => {
+  it('numbers the suras with Latin digits, in the noun the count takes', () => {
     render(<QuranIndexPage index={index} />);
-    expect(screen.getByRole('link', { name: /الثانية/ })).toHaveTextContent('مدنيَّة · 2 آيات');
+
+    // A count of one carries the numeral; the dual is a word with no figure.
+    expect(screen.getByRole('link', { name: /الأولى/ })).toHaveTextContent('مكِّيَّة · 1 آية');
+    expect(screen.getByRole('link', { name: /الثانية/ })).toHaveTextContent('مدنيَّة · آيتان');
   });
 });
 
@@ -159,6 +162,6 @@ describe('the sura reader', () => {
   it('names the sura and states where it was revealed', () => {
     render(<SurahReader surah={surah()} summary={summary()} audio={null} tafsir={null} />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('سورة الاختبار');
-    expect(document.querySelector('header')).toHaveTextContent('مدنيَّة · 2 آيات');
+    expect(document.querySelector('header')).toHaveTextContent('مدنيَّة · آيتان');
   });
 });

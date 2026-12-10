@@ -50,9 +50,21 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.royaraqamia.app.text.ArabicCountForms
+import com.royaraqamia.app.text.arabicCountText
 import com.royaraqamia.app.theme.RoyColors
 import com.royaraqamia.app.theme.RoyFonts
 import kotlinx.coroutines.delay
+
+/** «آية»'s five forms, from this surface's copy source (#2331). */
+private val AYAH_FORMS =
+    ArabicCountForms(
+        one = QuranSurahCopy.AYAH_COUNT_ONE,
+        two = QuranSurahCopy.AYAH_COUNT_TWO,
+        few = QuranSurahCopy.AYAH_COUNT_FEW,
+        many = QuranSurahCopy.AYAH_COUNT_MANY,
+        other = QuranSurahCopy.AYAH_COUNT_OTHER,
+    )
 
 /**
  * One sura, as the site's `/quran/[surah]` draws it (#955).
@@ -220,10 +232,14 @@ private fun SurahHeader(summary: QuranSurahSummary) {
                         (if (summary.revelation == "Meccan") QuranSurahCopy.REVELATION_MECCAN
                         else QuranSurahCopy.REVELATION_MEDINAN) + " · "
                     )
-                    withStyle(SpanStyle(fontFamily = RoyFonts.digits, fontWeight = FontWeight.Bold)) {
-                        append(summary.ayahCount.toString())
+                    val meta = arabicCountText(summary.ayahCount, AYAH_FORMS)
+                    append(meta.before)
+                    meta.numeral?.let { number ->
+                        withStyle(SpanStyle(fontFamily = RoyFonts.digits, fontWeight = FontWeight.Bold)) {
+                            append(number)
+                        }
                     }
-                    append(" " + QuranSurahCopy.AYAH_COUNT)
+                    append(meta.after)
                 },
             modifier = Modifier.height(QuranSurahMetrics.metaHeight).testTag(QuranSurahMetrics.META),
             color = RoyColors.mutedForeground,
