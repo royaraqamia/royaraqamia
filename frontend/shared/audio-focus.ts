@@ -13,7 +13,7 @@
  * same behaviour as closing one audio app and finding the other still paused.
  */
 
-export type AudioFocusOwner = 'recitation' | 'chat';
+export type AudioFocusOwner = 'recitation' | 'chat' | 'recording';
 
 type Pause = () => void;
 
@@ -21,6 +21,9 @@ let owner: AudioFocusOwner | null = null;
 const paused: Record<AudioFocusOwner, Set<Pause>> = {
   recitation: new Set(),
   chat: new Set(),
+  // The recorder is a microphone, not a speaker, but it still needs the room:
+  // a recitation or a note must not play into the clip.
+  recording: new Set(),
 };
 const listeners = new Set<() => void>();
 
@@ -76,5 +79,6 @@ export function resetAudioFocus(): void {
   owner = null;
   paused.recitation.clear();
   paused.chat.clear();
+  paused.recording.clear();
   listeners.clear();
 }

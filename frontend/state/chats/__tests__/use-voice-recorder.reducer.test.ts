@@ -15,6 +15,7 @@ describe('voiceRecorderInitialState', () => {
   it('starts idle, with no clock and no bars', () => {
     expect(voiceRecorderInitialState()).toEqual({
       isRecording: false,
+      isPaused: false,
       isPreparing: false,
       elapsedMs: 0,
       levels: [],
@@ -37,11 +38,30 @@ describe('starting a capture', () => {
 
     expect(state).toEqual({
       isRecording: true,
+      isPaused: false,
       isPreparing: false,
       elapsedMs: 0,
       levels: [],
       error: 'سابق',
     });
+  });
+});
+
+describe('pausing a capture', () => {
+  it('keeps the capture open and marks it paused', () => {
+    const state = voiceRecorderReducer(stateOf({ isRecording: true }), { type: 'paused' });
+
+    expect(state).toEqual({ ...stateOf({ isRecording: true }), isPaused: true });
+  });
+
+  it('resumes without losing the clock', () => {
+    const state = voiceRecorderReducer(
+      stateOf({ isRecording: true, isPaused: true, elapsedMs: 2_000 }),
+      { type: 'resumed' }
+    );
+
+    expect(state.isPaused).toBe(false);
+    expect(state.elapsedMs).toBe(2_000);
   });
 });
 
@@ -110,14 +130,17 @@ describe('finishing a capture', () => {
     expect(state.isPreparing).toBe(false);
   });
 
-  it('keeps the capture open when the stop could not be read', () => {
+  it('closes the capture when the stop could not be read', () => {
     const state = voiceRecorderReducer(
       stateOf({ isRecording: true, isPreparing: true, elapsedMs: 1200 }),
       { type: 'failed', message: 'تعذّر التسجيل.' }
     );
 
+    // Closing it is the fix: a failed stop used to leave a bar nothing could
+    // stop, and the next press returned the dead recorder instead of a new one.
     expect(state).toEqual({
-      isRecording: true,
+      isRecording: false,
+      isPaused: false,
       isPreparing: true,
       elapsedMs: 1200,
       levels: [],
