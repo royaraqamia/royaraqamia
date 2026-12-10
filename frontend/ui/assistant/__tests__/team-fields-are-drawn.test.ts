@@ -37,7 +37,9 @@ function drawnSource(dir: string): string {
 }
 
 function contractFields(source: string, name: string): string[] {
-  const block = new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`).exec(source);
+  const block = new RegExp(
+    `export interface ${name}(?: extends [^{]+)? \\{([\\s\\S]*?)\\n\\}`
+  ).exec(source);
   const body = block?.[1];
   if (body === undefined) throw new Error(`${name} is not declared in shared/contracts/team.ts`);
   return [...body.matchAll(/^ {2}([A-Za-z][A-Za-z0-9]*)\??:/gm)].map((match) => match[1] ?? '');
@@ -45,7 +47,14 @@ function contractFields(source: string, name: string): string[] {
 
 describe('the roster contract', () => {
   const contract = readFileSync(contractPath, 'utf8');
-  const fields = contractFields(contract, 'TeamSpecialist');
+  // The drawn entry is the catalogue entry plus the member's app state, so a
+  // field added to either one is a field the hub pays for.
+  const fields = [
+    ...new Set([
+      ...contractFields(contract, 'TeamCatalogueEntry'),
+      ...contractFields(contract, 'TeamSpecialist'),
+    ]),
+  ];
   const drawn = drawnSource(assistantDir);
 
   it('declares fields at all, so the scan cannot pass on an empty list', () => {

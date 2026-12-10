@@ -118,7 +118,7 @@ function AssistantHomeContent() {
     setLoadFailed(false);
     setIsLoading(true);
     try {
-      const [identityResult, team] = await Promise.all([
+      const [identityResult, specialists] = await Promise.all([
         getAssistantIdentity(),
         getTeamSpecialists(),
       ]);
@@ -127,7 +127,7 @@ function AssistantHomeContent() {
         return;
       }
       setIdentity(identityResult.identity);
-      setDirectory(team.specialists);
+      setDirectory(specialists);
     } catch {
       setLoadFailed(true);
     } finally {

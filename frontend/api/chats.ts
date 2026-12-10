@@ -20,7 +20,8 @@ import {
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import type { VisualSpec } from '@/shared/contracts/visual';
-import type { TeamDirectory, TeamThreadStart } from '@/shared/contracts/team';
+import type { TeamSpecialist, TeamThreadStart } from '@/shared/contracts/team';
+import { loadTeamCatalogue } from '@/frontend/state/specialist-catalogue-cache';
 import { ApiError, request } from '@/frontend/transport/http';
 import {
   joinBroadcastChannel,
@@ -110,15 +111,26 @@ export async function getArchivedChatThreads(): Promise<ChatConversationSummary[
   return result.threads ?? [];
 }
 
-/** The roster a member hires from: public catalogue fields plus app state (#2012). */
-export async function getTeamSpecialists(): Promise<TeamDirectory> {
-  const result = await request<{
-    success: boolean;
-    specialists?: TeamDirectory['specialists'];
-    liveLimit?: number;
-  }>('/api/chats/specialists', { cache: 'no-store' });
-  // A missing hint must not block a start the server would allow.
-  return { specialists: result.specialists ?? [], liveLimit: result.liveLimit ?? 200 };
+/**
+ * The roster a member hires from (#2012): the build's catalogue document plus
+ * this member's connected app ids, merged once per call.
+ *
+ * The catalogue half is static and cached for the document's lifetime, so a
+ * hub → thread → back does not download it twice; the merge itself is cheap
+ * and stays per-read, because the connections are the member's own state.
+ */
+export async function getTeamSpecialists(): Promise<TeamSpecialist[]> {
+  const [catalogue, connections] = await Promise.all([
+    loadTeamCatalogue(),
+    request<{ success: boolean; connectedApps?: string[] }>('/api/chats/specialists', {
+      cache: 'no-store',
+    }),
+  ]);
+  const connected = new Set(connections.connectedApps ?? []);
+  return catalogue.specialists.map((entry) => ({
+    ...entry,
+    requiredApps: entry.requiredApps.map((app) => ({ ...app, connected: connected.has(app.id) })),
+  }));
 }
 
 /** One thread under a catalogue key; the hub navigates to the id (#2012). */

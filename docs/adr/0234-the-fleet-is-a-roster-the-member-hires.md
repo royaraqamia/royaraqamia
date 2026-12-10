@@ -183,6 +183,17 @@ one path — the general assistant's — instead of the only one.
 - No public URL, nothing enters the sitemap or the feed, and the member's copy
   remains owner-only.
 
-## Amendments
+## Amendment (2026-12-10) — the catalogue is a build artifact
 
-None yet.
+Decision 9's read is split (#2328). The catalogue is the same bytes for every
+member and changes only on deploy, so it is now emitted at build time to
+`/catalogue/specialists.<hash>.json` — a content-addressed URL served
+`public, max-age=31536000, immutable`, with a small `/catalogue.json` pointer
+that must be re-read. `GET /api/chats/specialists` answers only the member's
+half: the app ids that member has connected, `no-store` as the decision says,
+which stays the same size however far the roster grows.
+
+The hub reads the document once per tab (`frontend/state/specialist-catalogue-cache.ts`)
+and merges the connections on each open, so a hub → thread → back paints from
+memory. The client never builds the projection: the server does not serialise
+103 KB per visit for a roster a member has already downloaded.

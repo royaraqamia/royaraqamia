@@ -379,6 +379,18 @@ const nextConfig = {
         source: '/manifest.json',
         headers: [{ key: 'Cache-Control', value: 'no-cache, must-revalidate' }],
       },
+      // The roster's static half (#2328): a catalogue document's URL carries
+      // its content hash, so a deploy is the only thing that can change its
+      // bytes and the browser may keep it forever. The pointer beside it is the
+      // one file that must be re-read — it names the current hash.
+      {
+        source: '/catalogue/:file(.*\\.json)',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/catalogue.json',
+        headers: [{ key: 'Cache-Control', value: 'no-cache, must-revalidate' }],
+      },
       // The vendored Tafsir (#320): every URL the reader asks for carries
       // `?v=<sha256 first 8>` of the file it names, so a re-vendor is a new key in
       // every cache rather than a stale body, and the bytes never change under a
