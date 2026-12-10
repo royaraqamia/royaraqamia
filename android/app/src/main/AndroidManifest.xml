@@ -155,6 +155,19 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!--
+          The voice note's capture. A foreground microphone service is the only
+          shape Android lets keep reading the mic with the screen off, and its
+          ongoing notification is the visible sign the microphone is live. The
+          page draws the bar; the service keeps the clock and the file while the
+          WebView is paused, and the page collects the WAV when it returns.
+        -->
+        <service
+            android:name=".ChatRecorderService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="false" />
     </application>
 
     <!-- Permissions -->
@@ -168,6 +181,12 @@
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!--
+      The same foreground service, for the microphone: Android 14 refuses a
+      `microphone` service without this typed permission, and the type is what
+      puts the recording in the system's mic-use list.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!--

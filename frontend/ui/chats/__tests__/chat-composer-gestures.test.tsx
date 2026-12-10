@@ -3,10 +3,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 const recorder = vi.hoisted(() => ({
   isRecording: false,
+  isPaused: false,
   elapsedMs: 0,
   start: vi.fn(),
   stop: vi.fn(),
   cancel: vi.fn(),
+  pause: vi.fn(),
+  resume: vi.fn(),
   reset: vi.fn(),
 }));
 
@@ -18,15 +21,19 @@ vi.mock('@/frontend/state/chats/use-voice-recorder', () => ({
     error: null,
     ...recorder,
   }),
-  VOICE_NOTE_MAX_MS: 300_000,
+  VOICE_NOTE_MAX_MS: 60_000,
 }));
 
 import { ChatComposer } from '@/frontend/ui/chats/chat-composer';
 
 /** A pointer event as the press tracker sees it: dispatched on `window`. */
-function windowPointer(type: 'pointermove' | 'pointerup' | 'pointercancel', clientX: number) {
+function windowPointer(
+  type: 'pointermove' | 'pointerup' | 'pointercancel',
+  clientX: number,
+  clientY = 10
+) {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.assign(event, { clientX, clientY: 10, pointerId: 7 });
+  Object.assign(event, { clientX, clientY, pointerId: 7 });
   window.dispatchEvent(event);
 }
 
@@ -140,14 +147,36 @@ describe('ChatComposer recording gesture', () => {
     expect(onRecorded).not.toHaveBeenCalled();
   });
 
-  it('throws the clip away when the release comes after a slide', () => {
+  it('throws the clip away when the release comes after a slide left', () => {
+    const { mic } = renderComposer();
+
+    press(mic);
+    windowPointer('pointermove', -200);
+    windowPointer('pointerup', -200);
+
+    expect(recorder.cancel).toHaveBeenCalledTimes(1);
+    expect(recorder.stop).not.toHaveBeenCalled();
+  });
+
+  it('sends when the slide is to the right, not to the left', () => {
     const { mic } = renderComposer();
 
     press(mic);
     windowPointer('pointermove', 200);
     windowPointer('pointerup', 200);
 
-    expect(recorder.cancel).toHaveBeenCalledTimes(1);
+    expect(recorder.cancel).not.toHaveBeenCalled();
+    expect(recorder.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('locks hands-free on an upward slide and does not send on release', () => {
+    const { mic } = renderComposer();
+
+    press(mic);
+    windowPointer('pointermove', 10, -120);
+    windowPointer('pointerup', 10, -120);
+
+    expect(recorder.cancel).not.toHaveBeenCalled();
     expect(recorder.stop).not.toHaveBeenCalled();
   });
 
@@ -155,7 +184,7 @@ describe('ChatComposer recording gesture', () => {
     const { mic } = renderComposer();
 
     press(mic);
-    windowPointer('pointerup', 200);
+    windowPointer('pointerup', -200);
 
     expect(recorder.cancel).toHaveBeenCalledTimes(1);
     expect(recorder.stop).not.toHaveBeenCalled();
@@ -179,5 +208,25 @@ describe('ChatComposer recording gesture', () => {
     windowPointer('pointerup', 12);
 
     expect(recorder.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a locked capture from a keyboard or screen-reader press', () => {
+    const { mic } = renderComposer();
+
+    // A button activated by Enter or an accessibility action fires `click`
+    // with no pointer detail; that press cannot hold, so it starts locked.
+    fireEvent.click(mic, { detail: 0 });
+
+    expect(recorder.start).toHaveBeenCalledTimes(1);
+    expect(recorder.stop).not.toHaveBeenCalled();
+  });
+
+  it('does not start twice when a pointer press is also followed by a click', () => {
+    const { mic } = renderComposer();
+
+    press(mic);
+    fireEvent.click(mic, { detail: 1 });
+
+    expect(recorder.start).toHaveBeenCalledTimes(1);
   });
 });

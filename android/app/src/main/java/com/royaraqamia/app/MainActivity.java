@@ -118,6 +118,9 @@ public class MainActivity extends BridgeActivity {
         // Chat audio's bridge (issue #2231) is this module's own plugin too: it
         // is the page's handle on the background media service.
         registerPlugin(ChatAudioPlayerPlugin.class);
+        // The voice note's background microphone is the same shape: the page
+        // owns the UI, the shell owns the capture while the WebView is paused.
+        registerPlugin(ChatRecorderPlugin.class);
         // The splash is the launcher's now (#647): `ShellActivity` installs it,
         // because the app's first drawn frame is the shell's rather than this
         // document's. A second splash here would be a frame of the platform between
