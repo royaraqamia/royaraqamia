@@ -1,9 +1,9 @@
 # Builds the origin image on a GitHub runner, publishes it to GHCR, pulls it on
 # the VPS and purges the edge — one dispatch, no shell on the box.
 #
-# The self-managed VPS has 2 GB of RAM, which cannot hold this repo's
-# `next build` (page-data collection needs several GB of heap). Building here
-# keeps the VPS a pure runtime: it only pulls the image and runs Compose.
+# The self-managed VPS is a runtime, and this repo's `next build` can need
+# several GB of heap for page-data collection. Building here keeps the VPS pure:
+# it only pulls the image and runs Compose.
 # The image contains no secrets — every runtime secret is a VPS env var, and
 # the one build-time secret is a BuildKit secret, not a build arg.
 #

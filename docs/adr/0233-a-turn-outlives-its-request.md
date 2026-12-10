@@ -11,6 +11,11 @@ needs rather than restating its fix. Applies [ADR-0221](./0221-the-origin-runs-o
 (the origin is a real machine with ordinary long-lived connections) and keeps
 ADR-0113's message model: the answer is still one `chat_messages` row.
 
+> **Amended 2026-12-10 — the box has 8 GB.** The origin was upgraded from 2 GB to 8 GB (7.8 GiB), and
+> the app's ceiling is now 5 GB. The refusal of a Redis stream below still stands on its stronger
+> reason — a second source of truth for an event that belongs beside its turn — rather than on the
+> host's size alone.
+
 ## Context
 
 The turn is bound to the request that asks for it. `POST /api/chats/[id]/assistant`

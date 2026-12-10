@@ -135,11 +135,12 @@ sudoers drop-in allows that one command and no shell; `ORIGIN_KNOWN_HOSTS` pins 
 `VPS_HOST`, `VPS_PORT` and `VPS_USER` are variables. Installing the pair, and rolling the key, is in
 [agents/vps-deploy.md](agents/vps-deploy.md).
 
-**The origin is a self-managed VPS** (ADR-0221), serving since 2026-11-27: a 2 vCPU / 2 GB / 30 GB
-Ubuntu VPS from Illevante — the only recurring bill, $6.70 a month against a $10 cap
-([docs/agents/cost.md](agents/cost.md)) — runs the app in Docker behind Caddy, with Cloudflare in
-front at **Full (strict)**. The image is built by `.github/workflows/publish-image.yml` on manual
-dispatch and published to GHCR; the box only pulls and runs it, so no build happens on 2 GB of RAM.
+**The origin is a self-managed VPS** (ADR-0221), serving since 2026-11-27: a 2 vCPU / 8 GB / 30 GB
+Ubuntu VPS from Illevante, upgraded from 2 GB on 2026-12-10 — the only recurring bill against a $10
+cap, bought at $6.70 a month ([docs/agents/cost.md](agents/cost.md)) — runs the app in Docker behind
+Caddy, with Cloudflare in front at **Full (strict)**. The image is built by
+`.github/workflows/publish-image.yml` on manual dispatch and published to GHCR; the box only pulls
+and runs it, so no build happens on the origin.
 The workflow's `deploy` job runs `sudo bash deploy.sh` through the forced-command key, so a deploy
 does not need a shell: `/api/version` is the proof of which commit is serving. When the box itself
 needs work, `ssh -p 2222 deploy@91.98.55.148` and the owner's own key still open it. The box's
@@ -205,7 +206,7 @@ public API reads are `HIT` and the member surfaces are not
 
 **The 512 MB budget is history.** It priced the free Render instance the VPS replaced; the
 upload and document caps it derived still hold because they are the app's own, and the box has
-2 GB. The reasoning and the measurements are in [memory-budget.md](memory-budget.md). Every boot
+8 GB (7.8 GiB). The reasoning and the measurements are in [memory-budget.md](memory-budget.md). Every boot
 still writes a `[boot]` line and every five minutes a `[memory]` line to the container log
 ([ADR-0199](adr/0199-the-heap-cap-belongs-to-the-build-and-a-restart-leaves-a-line.md)).
 

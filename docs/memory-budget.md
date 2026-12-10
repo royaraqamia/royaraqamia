@@ -9,16 +9,17 @@ The Next server and Sentry are the floor. Everything here is what a request may 
 that floor; the numbers are ceilings, not reservations.
 
 > **The origin moved to a self-managed VPS on 2026-11-27** ([ADR-0221](adr/0221-the-origin-runs-on-a-self-managed-vps.md)):
-> the site is served from a 2 GB box with no spin-down, and the app container is capped at 1.5 GB
-> (`deploy/vps/compose.yaml`). The 512 MB budget and the warning below are kept as the record of why
-> the move happened; Render remains the documented rollback. The operator steps are in
-> [docs/agents/vps-deploy.md](agents/vps-deploy.md).
+> the site is served from an 8 GB box (7.8 GiB, upgraded from 2 GB on 2026-12-10) with no spin-down,
+> and the app container is capped at 5 GB (`deploy/vps/compose.yaml`). The 512 MB budget and the
+> warning below are kept as the record of why the move happened; Render remains the documented
+> rollback. The operator steps are in [docs/agents/vps-deploy.md](agents/vps-deploy.md).
 >
 > The assistant's durable turn runner is a **second container from the same image**
-> ([ADR-0233](adr/0233-a-turn-outlives-its-request.md)), capped at **384 MB** in Compose. The two
-> ceilings add to 1,920 MB on a 2 GB box, so the runner's RSS is measured before the cutover rather
-> than assumed: it holds one turn's context window and a 1.5-second text buffer, not a request's
-> body. The app's 1.5 GB line stays as it is.
+> ([ADR-0233](adr/0233-a-turn-outlives-its-request.md)), capped at **384 MB** in Compose, and Caddy is
+> capped at **192 MB**. The three ceilings add to 5,696 MiB of the 7.8 GiB host, leaving about 2.2 GiB
+> for the OS and page cache. The runner's RSS is still measured rather than assumed: it holds one
+> turn's context window and a 1.5-second text buffer, not a request's body. The app's 5 GB line is the
+> ceiling; the runtime heap stays at 1 GB (`NODE_OPTIONS` in the `Dockerfile`).
 
 ## What a request may hold
 
@@ -127,14 +128,14 @@ request rate and latency, not its memory.
 The per-sample judgement still holds: a single 257 MB reading preceded an OOM kill by 39 seconds,
 so an average over a window would have missed it.
 
-## When to buy the 2 GB plan
+## When the 8 GB box is not enough
 
-The `1c-2g` compute plan ($25) is the memory wall, not the CPU one. The trigger is evidence, not a
-feeling: an OOM restart visible in the container log, or a reading that sits above roughly 350
-through an ordinary day. In the seven days to 2026-11-21 there were three OOM kills (11-15, 11-16
-and 11-20) and the app's own RSS samples reached 425 MB, so that trigger is met. The caps above are
-the attempt to stay on Free; if a warning comes back after they land, buy the plan rather than
-lowering the caps further. The $7 `0.5c-512mb` plan does not change this table — it only doubles CPU.
+The Render `1c-2g` plan this section used to name is history: the origin is the 8 GB VPS, and its
+5 GB app ceiling replaces the old 1.5 GB one. The trigger for a larger box is still evidence, not a
+feeling: an OOM restart visible in the container log, or `monitor.sh` reporting memory above
+`MEM_SOFT_PCT` (85%) through an ordinary day. The ceilings above leave about 2.2 GiB of the host for
+the OS and page cache; if a warning comes back after they land, resize the box rather than lowering
+the caps further.
 
 Watch the container in `docker stats`, the `[memory]` lines in the log, and Sentry for the
 restart-shaped gaps. The edge verifier (`npm run check:edge`) does not cover this budget; it covers

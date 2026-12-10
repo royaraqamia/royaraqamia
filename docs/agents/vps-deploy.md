@@ -1,10 +1,10 @@
 # The self-managed VPS origin
 
-The site has been served from this box since **2026-11-27**: a 2 vCPU / 2 GB / 30 GB Ubuntu 24.04
-VPS from Illevante at **$6.70 a month**, the only recurring bill, against a **$10 a month** cap
-([docs/agents/cost.md](cost.md)). Cloudflare is in front; the app runs in Docker behind Caddy; the
-image is built in GitHub Actions and published to GHCR. Render is retired as the origin and kept as
-the rollback (ADR-0221).
+The site has been served from this box since **2026-11-27**: a 2 vCPU / 8 GB / 30 GB Ubuntu 24.04
+VPS from Illevante, upgraded from 2 GB on **2026-12-10**. It is the only recurring bill, against a
+**$10 a month** cap ([docs/agents/cost.md](cost.md)); the plan was bought at $6.70. Cloudflare is in
+front; the app runs in Docker behind Caddy; the image is built in GitHub Actions and published to
+GHCR. Render is retired as the origin and kept as the rollback (ADR-0221).
 
 Every command below has been run on this machine. Several differ from the first version of this page
 because the box disagreed with it: the network drops port 22, `.env` shipped a `localhost` origin,
@@ -36,7 +36,7 @@ and the app port is never published on the host.
   stdout, which Docker keeps as 10 MB × 3 (`json-file`). `metrics.sh` reads that window and now includes
   the host's used memory; the hourly workflow writes the line into `public.origin_samples` with the
   service role, so the read has a 90-day history instead of a rolling window (#2036, ADR-0226).
-- The app's own stdout is the same shape (`compose.yaml` pins both containers to `json-file`, 10 MB × 3
+- The app's own stdout is the same shape (`compose.yaml` pins all three containers to `json-file`, 10 MB × 3
   each) and is therefore not a sink either. The one signal that quits the box is the perf beacon:
   `/api/app-perf` writes one row per launch, tap and vitals report into `public.perf_samples`, kept 60
   days by a nightly `perf-samples-sweep` (`docs/performance.md`, ADR-0228). Read it with
@@ -296,7 +296,7 @@ loop surfaced as a customer's `500`. `monitor.sh` runs hourly from root's cronta
 Telegram message per problem to the bot the repository already uses. Silence means healthy, apart from
 one line a day at `HEARTBEAT_HOUR` — a cron that died is otherwise as quiet as a box that is fine.
 
-It checks disk, memory, both containers running, the app's own Compose healthcheck and recent restarts,
+It checks disk, memory, all three containers running, the app's own Compose healthcheck and recent restarts,
 then evicts the image cache **by a gauge, never by an image's age**: a build date says nothing about
 whether the box still needs the image. Over `DISK_SOFT_PCT` (70) the dangling layers go, over
 `DISK_HARD_PCT` (85) every unused image goes. The rollback is a GHCR tag, so an evicted image costs a
@@ -457,7 +457,7 @@ rollback any more, which is why the image tag is the one that has to be right.
 
 ## Rebuilding the box
 
-If the machine is lost, nothing here needs to be invented: provision the same 2 vCPU / 2 GB / 30 GB
+If the machine is lost, nothing here needs to be invented: provision the same 2 vCPU / 8 GB / 30 GB
 Ubuntu 24.04 image, then
 
 1. install Docker (`curl -fsSL https://get.docker.com | sh`) and enable it;

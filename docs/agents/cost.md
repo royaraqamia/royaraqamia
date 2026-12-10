@@ -11,9 +11,10 @@ Decision and reasoning: [ADR-0133](../adr/0133-agent-spend-is-measured-per-run.m
 ## The only recurring bill
 
 Everything the product itself runs on is a free tier; the one recurring charge is the origin. Since
-2026-11-26 it is a **2 vCPU / 2 GB / 30 GB VPS from Illevante at $6.70 a month** (ADR-0221), and
-**$10 a month is the hard cap**: a month that would exceed it is a decision for the owner, not a
-charge that lands by itself. Nothing else is authorized. A second box, a managed registry, a
+2026-11-26 it is a **2 vCPU / 8 GB / 30 GB VPS from Illevante** (ADR-0221), bought at $6.70 a month
+and upgraded from 2 GB on 2026-12-10; read the panel for what the upgrade bills. **$10 a month is the
+hard cap**: a month that would exceed it is a decision for the owner, not a charge that lands by
+itself. Nothing else is authorized. A second box, a managed registry, a
 provider snapshot plan, a paid monitor or a CDN plan is each a new decision with its own record,
 because the first exception to the no-cost rule is what makes the second one easy.
 
