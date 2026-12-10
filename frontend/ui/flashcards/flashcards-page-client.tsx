@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Layers, Play, Plus, Trash2, Pencil, Upload } from 'lucide-react';
+import { ArrowLeft, Download, Layers, Play, Plus, Trash2, Pencil, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -12,6 +12,7 @@ import {
   type FlashcardImportReport,
   type FlashcardKind,
 } from '@/shared/contracts/flashcards';
+import { apkgFileName, buildApkg } from '@/shared/flashcards/apkg-writer';
 import { importFlashcards } from '@/frontend/api/flashcards';
 import { FlashcardStoreRejected } from '@/frontend/api/flashcards/local-store';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
@@ -111,6 +112,7 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
   } | null>(null);
   const [confirmPending, setConfirmPending] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [importReport, setImportReport] = useState<FlashcardImportReport | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const initialised = useRef(false);
@@ -314,6 +316,31 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
     fileInput.current?.click();
   }, [isSignedIn]);
 
+  // The export runs on the device, for a guest and a member alike (ADR-0259):
+  // the deck never leaves it, so there is no upload and no sign-in gate. The
+  // writer is the one in `apkg-writer.ts`; this only hands it the rows and saves
+  // the file the browser gets back.
+  const handleExport = useCallback(async () => {
+    if (!store || !selectedDeck) return;
+    setExporting(true);
+    try {
+      const rows = await store.getCards(selectedDeck.id);
+      if (rows.length === 0) {
+        toast.error(C.exportEmpty);
+        return;
+      }
+
+      saveFile(buildApkg({ deck: selectedDeck, cards: rows }), apkgFileName(selectedDeck.title));
+      toast.success(C.exportDoneTitle.replace('{title}', selectedDeck.title), {
+        description: C.exportDoneBody,
+      });
+    } catch (error) {
+      showActionError(error, C.exportFailed);
+    } finally {
+      setExporting(false);
+    }
+  }, [selectedDeck, store]);
+
   const deckCounts = selectedDeck ? (counts[selectedDeck.id] ?? { due: 0, new: 0 }) : null;
   const reviewable = deckCounts ? deckCounts.due + deckCounts.new : 0;
   return (
@@ -418,6 +445,16 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
               </span>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExport()}
+                aria-label={C.exportDeck}
+                title={C.exportDeck}
+                className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted hover:text-foreground disabled:cursor-progress disabled:opacity-60"
+              >
+                <Download className="size-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 onClick={() => setDeckDialog({ open: true, deck: selectedDeck })}
@@ -568,4 +605,23 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
       />
     </div>
   );
+}
+
+/**
+ * Hands the browser a file to save.
+ *
+ * The bytes are copied into a fresh buffer first: a `Uint8Array` can be a view
+ * on a larger allocation, and a Blob built from the view would save whatever
+ * that allocation held.
+ */
+function saveFile(bytes: Uint8Array, name: string) {
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/zip' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // The download starts after this handler returns; revoking now can cancel it.
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
