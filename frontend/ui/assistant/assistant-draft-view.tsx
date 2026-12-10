@@ -94,12 +94,12 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     void Promise.all([
       getAssistantIdentity(specialistKey).catch(() => null),
       getTeamSpecialists().catch(() => null),
-    ]).then(([identityResult, directory]) => {
+    ]).then(([identityResult, catalogue]) => {
       if (!alive) return;
       if (identityResult?.success && identityResult.identity) {
         setSpecialistIdentity(identityResult.identity);
       }
-      const entry = directory?.specialists.find((item) => item.key === specialistKey);
+      const entry = catalogue?.find((item) => item.key === specialistKey);
       if (entry) setCatalogueName(entry.nameAr);
     });
     return () => {

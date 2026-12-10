@@ -7,7 +7,7 @@ import {
   createChatTurnStartService,
   createSupabaseChatAgentService,
   createSupabaseChatService,
-  createSpecialistDirectoryService,
+  createSpecialistConnectionsService,
   createVisualRenderService,
 } from '@/backend/config/chat';
 import * as Sentry from '@sentry/nextjs';
@@ -50,7 +50,11 @@ import {
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
 import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
-import { StartSpecialistThreadSchema, type TeamThreadStart } from '@/shared/contracts/team';
+import {
+  StartSpecialistThreadSchema,
+  type TeamConnections,
+  type TeamThreadStart,
+} from '@/shared/contracts/team';
 import {
   isKnownAssistantKey,
   UNKNOWN_ASSISTANT_KEY,
@@ -888,17 +892,18 @@ export async function createAssistantChat(headers: Headers): Promise<HttpResult>
 }
 
 /**
- * The hub's roster (#2012): the code catalogue's public fields and, per entry,
- * whether the apps its tools need are connected for this member. `no-store`
- * because the connection state is the member's own, never a shared page.
+ * The hub's member half (#2328): the app ids this member has connected, which
+ * the client merges into the static catalogue it already holds. `no-store`
+ * because the answer is the member's own, and small enough that it does not
+ * grow with the roster.
  */
 export async function listTeamSpecialists(): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId }) => {
-      const directory = await createSpecialistDirectoryService().list(userId);
+      const connectedApps = await createSpecialistConnectionsService().list(userId);
       return jsonResult(
         200,
-        { success: true, ...directory } satisfies { success: true } & typeof directory,
+        { success: true, connectedApps } satisfies { success: true } & TeamConnections,
         { headers: NO_STORE }
       );
     },

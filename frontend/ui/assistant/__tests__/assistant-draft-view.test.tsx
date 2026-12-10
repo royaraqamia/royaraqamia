@@ -83,10 +83,7 @@ beforeEach(() => {
   session.assistantVoice = 'feminine';
   api.getChatAssistant.mockResolvedValue({ available: true, allowance: ALLOWANCE });
   api.createAssistantChat.mockResolvedValue({ success: true, conversationId: 'c-new' });
-  api.getTeamSpecialists.mockResolvedValue({
-    specialists: [DENTIST],
-    liveLimit: 200,
-  });
+  api.getTeamSpecialists.mockResolvedValue([DENTIST]);
   api.startChatAgentTurn.mockResolvedValue({ turnId: 't-1' });
   identity.getAssistantIdentity.mockResolvedValue({
     success: true,

@@ -48,9 +48,9 @@ import { ChatService, type ChatServiceDeps } from '@/backend/services/chat/chat-
 import { specialistAppName } from '@/backend/services/chat/specialist-app-registry';
 import { specialistByKey } from '@/backend/services/chat/specialist-catalogue';
 import {
-  createSpecialistDirectory,
-  type SpecialistDirectoryService,
-} from '@/backend/services/chat/specialist-directory';
+  createSpecialistConnections,
+  type SpecialistConnectionsService,
+} from '@/backend/services/chat/specialist-connections';
 import {
   ChatAgentService,
   type ChatAgentServiceDeps,
@@ -227,14 +227,12 @@ export function createSupabaseChatService(
 }
 
 /**
- * The hub's roster read (#2012): the code catalogue plus this member's app
- * connections and plan cap. The cap read is the service role's, because
- * `chat_agent_allowance` is executable by `service_role` alone; a failed hint
- * falls back to the Pro ceiling so the hub never blocks a start the trigger
- * would allow.
+ * The hub's member half (#2328): which of the catalogue's app ids this member
+ * has connected. The catalogue itself is a build artifact, so no catalogue
+ * bytes are read or serialised here — the read is the member's state alone.
  */
-export function createSpecialistDirectoryService(): SpecialistDirectoryService {
-  return createSpecialistDirectory({
+export function createSpecialistConnectionsService(): SpecialistConnectionsService {
+  return createSpecialistConnections({
     connectedApps: (userId) => createDefaultMcpConnectedAppService().list(userId),
     connectedRegistries: connectedRegistryNames,
     // The coding plane's connection is the member's own GitHub App installation
@@ -242,17 +240,6 @@ export function createSpecialistDirectoryService(): SpecialistDirectoryService {
     // required app, so the card's door is the one that repairs it (#2016).
     githubConnected: (userId) =>
       createCodingAdminRepository(getAdminSupabase()).hasInstallationForUser(userId),
-    liveLimit: async (userId) => {
-      try {
-        const usage = createUsageService();
-        const state = await usage.state(userId);
-        return (await usage.capForPlan('chat_assistant_threads', state.plan)) ?? 20;
-      } catch {
-        // The roster must still draw; the trigger is the authority and answers
-        // its own cap in `detail`, so a failed hint is not a failed page.
-        return 200;
-      }
-    },
   });
 }
 

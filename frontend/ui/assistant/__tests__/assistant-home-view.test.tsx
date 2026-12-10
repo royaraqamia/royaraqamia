@@ -98,10 +98,7 @@ beforeEach(() => {
   document.title = '';
   mocks.searchParams = new URLSearchParams();
   mocks.getAssistantIdentity.mockResolvedValue({ success: true, identity: IDENTITY });
-  mocks.getTeamSpecialists.mockResolvedValue({
-    specialists: [DENTIST, ACCOUNTANT],
-    liveLimit: 20,
-  });
+  mocks.getTeamSpecialists.mockResolvedValue([DENTIST, ACCOUNTANT]);
 });
 
 describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {

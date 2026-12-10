@@ -59,17 +59,15 @@ export function teamRequiresAppSentence(names: string): string {
 }
 
 /** One app a catalogue entry's tools need before it can act. */
-export interface TeamRequiredApp {
+export interface TeamCatalogueApp {
   /** The registry capability id the entry names; never a display label. */
   id: string;
   /** The app's public name, for the card's sentence. */
   name: string;
-  /** Whether this member has connected it. */
-  connected: boolean;
 }
 
-/** One hireable catalogue entry, as the hub draws it. */
-export interface TeamSpecialist {
+/** One hireable catalogue entry, as the build emits it. */
+export interface TeamCatalogueEntry {
   key: string;
   division: TeamDivision;
   nameAr: string;
@@ -78,15 +76,55 @@ export interface TeamSpecialist {
   aliasLatin?: string;
   markVariant: number;
   scope: TeamScope;
+  requiredApps: TeamCatalogueApp[];
+}
+
+/**
+ * `/catalogue.<hash>.json` — the roster's immutable half (#2328).
+ *
+ * The catalogue is code: identical for every member and changed only by a
+ * deploy. It is emitted at build time to a content-hashed file, so the bytes
+ * are cached forever and a deploy is the only invalidation. Nothing per-member
+ * may enter this document — that is what makes it cacheable at all.
+ */
+export interface TeamCatalogueDocument {
+  /** The first twelve hex characters of the document's own SHA-256. */
+  version: string;
+  specialists: TeamCatalogueEntry[];
+}
+
+/** `/catalogue.json` — the tiny pointer the browser must re-read. */
+export interface TeamCatalogueManifest {
+  version: string;
+  /** The immutable path this version's document lives at. */
+  path: string;
+}
+
+/** One app a catalogue entry needs, with this member's answer attached. */
+export interface TeamRequiredApp extends TeamCatalogueApp {
+  /** Whether this member has connected it. */
+  connected: boolean;
+}
+
+/** One hireable catalogue entry, as the hub draws it. */
+export interface TeamSpecialist extends Omit<TeamCatalogueEntry, 'requiredApps'> {
   requiredApps: TeamRequiredApp[];
 }
 
-/** `GET /api/chats/specialists`: the roster and the live-thread cap. */
-export interface TeamDirectory {
-  specialists: TeamSpecialist[];
-  /** The plan's live assistant-thread cap (20 Free / 200 Pro). */
-  liveLimit: number;
+/**
+ * `GET /api/chats/specialists` — the member's half of the roster (#2328).
+ *
+ * The catalogue travels as a static document; this answer says which of its
+ * apps are connected for this member. It carries no catalogue bytes, which is
+ * why the read stays small however far the roster grows.
+ */
+export interface TeamConnections {
+  /** Capability ids and registry names this member has connected, plus `github`. */
+  connectedApps: string[];
 }
+
+/** The live-thread cap the start route enforces, read where the button needs it. */
+export type TeamLiveLimit = number;
 
 /** `POST /api/chats/specialist-threads`: one thread under a catalogue key. */
 export const StartSpecialistThreadSchema = z.object({

@@ -22,7 +22,8 @@ import {
   SPECIALIST_REGISTRY_NAMES,
   specialistAppName,
 } from '@/backend/services/chat/specialist-app-registry';
-import { createSpecialistDirectory } from '@/backend/services/chat/specialist-directory';
+import { catalogueSpecialists } from '@/backend/services/chat/specialist-catalogue-document';
+import { createSpecialistConnections } from '@/backend/services/chat/specialist-connections';
 import { agentCapabilities } from '@/backend/services/tools/registry';
 import { TEAM_DIVISIONS, teamRequiresAppSentence } from '@/shared/contracts/team';
 
@@ -463,34 +464,35 @@ describe('the wave 3 catalogue', () => {
   });
 
   it('draws the required app on the card, before and after connecting', async () => {
-    const directory = createSpecialistDirectory({
-      specialists: wave3,
-      connectedApps: async () => [],
-      githubConnected: async () => false,
-      liveLimit: async () => 20,
-    });
-    const missing = await directory.list('member-1');
-    expect(missing.specialists).toHaveLength(wave3.length);
-    for (const [index, card] of missing.specialists.entries()) {
+    const keys = new Set(wave3.map((item) => item.key));
+    const cards = catalogueSpecialists().filter((card) => keys.has(card.key));
+    expect(cards).toHaveLength(wave3.length);
+
+    for (const [index, card] of cards.entries()) {
       const app = wave3[index]?.requires?.app ?? '';
       expect(card.requiredApps).toHaveLength(1);
       expect(card.requiredApps[0]?.id).toBe(app);
-      expect(card.requiredApps[0]?.connected).toBe(false);
       expect(card.requiredApps[0]?.name).toBe(specialistAppName(app));
       expect(teamRequiresAppSentence(card.requiredApps[0]?.name ?? '')).toContain(
         specialistAppName(app)
       );
     }
 
-    const connected = createSpecialistDirectory({
-      specialists: wave3,
+    const nothing = createSpecialistConnections({
+      connectedApps: async () => [],
+      githubConnected: async () => false,
+    });
+    expect(await nothing.list('member-1')).toEqual([]);
+
+    const connected = createSpecialistConnections({
       connectedApps: async () => [],
       connectedRegistries: async () => wave3.map((item) => item.requires?.app ?? ''),
       githubConnected: async () => false,
-      liveLimit: async () => 20,
     });
-    const after = await connected.list('member-1');
-    expect(after.specialists.every((card) => card.requiredApps[0]?.connected)).toBe(true);
+    const ids = await connected.list('member-1');
+    expect(cards.every((card) => card.requiredApps.every((app) => ids.includes(app.id)))).toBe(
+      true
+    );
   });
 
   it('records a reason for every platform-bound skill that is not offered', () => {

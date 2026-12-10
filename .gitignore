@@ -73,6 +73,9 @@ $RECYCLE.BIN/
 .news/
 
 # auto-generated
+# The roster's static half (#2328): emitted by scripts/build-specialist-catalogue.mjs.
+/public/catalogue/
+/public/catalogue.json
 public/sw-version.js
 public/sw-precache.js
 public/sw-push-config.js
