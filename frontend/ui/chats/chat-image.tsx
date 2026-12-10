@@ -27,6 +27,24 @@ import { revokePreviewUrl } from './video-first-frame';
  */
 const CHAT_IMAGE_ROOT_MARGIN = '200px 0px';
 
+/**
+ * The space a picture will fill, painted as a transparent picture of the same
+ * box (#2326).
+ *
+ * An `<img>` with no `src` lays nothing out, and a one-pixel placeholder claims
+ * a square — both would reserve the wrong shape. An SVG that declares the real
+ * box is transparent, a few dozen bytes, and sizes itself exactly like the
+ * picture that replaces it, so the swap moves nothing.
+ */
+function reservedBox(width: number, height: number): string {
+  return (
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"></svg>`
+    )
+  );
+}
+
 export function ChatImage({
   conversationId,
   attachment,
@@ -115,6 +133,33 @@ export function ChatImage({
   }, [attachment, conversationId, resolveUrl, near]);
 
   if (!url) {
+    // A picture whose size is known holds its box before a byte arrives (#2326):
+    // the row is the height the picture will be, and the chip sits inside it.
+    // Without a recorded size there is nothing to reserve, so the chip is the
+    // row — which is where every picture started.
+    if (attachment.width && attachment.height) {
+      return (
+        <span ref={anchor} className="relative block overflow-hidden rounded-lg bg-background/20">
+          <img
+            src={reservedBox(attachment.width, attachment.height)}
+            width={attachment.width}
+            height={attachment.height}
+            alt=""
+            aria-hidden="true"
+            data-chat-image={attachment.id}
+            className="max-h-64 h-auto w-auto max-w-full object-contain"
+          />
+          <span className="absolute inset-0 flex items-center justify-center p-1">
+            <AttachmentChip
+              attachment={attachment}
+              label={label}
+              onDownload={onDownload}
+              onOpen={onOpen}
+            />
+          </span>
+        </span>
+      );
+    }
     return (
       <span ref={anchor} className="block">
         <AttachmentChip
@@ -136,13 +181,21 @@ export function ChatImage({
     >
       {/* A plain `<img>`: the URL is a short-lived signed one, or a blob the
           device already holds, so there is nothing for an optimiser to fetch
-          ahead of time and a second copy would mean a second expiry. */}
+          ahead of time and a second copy would mean a second expiry.
+          The real box rides as `width`/`height` (#2326), so the browser reserves
+          the picture's own ratio before any byte arrives — the tall screenshot,
+          the panorama and the square each keep their shape — while the CSS
+          below still caps the frame's height. A row stored before dimensions
+          were recorded carries none, and draws as it always did. */}
       <img
         src={url}
         alt={attachment.fileName}
+        width={attachment.width ?? undefined}
+        height={attachment.height ?? undefined}
         loading="lazy"
         decoding="async"
-        className="max-h-64 w-auto max-w-full object-contain"
+        data-chat-image={attachment.id}
+        className="max-h-64 h-auto w-auto max-w-full object-contain"
       />
     </button>
   );

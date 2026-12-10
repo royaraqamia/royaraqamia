@@ -123,4 +123,67 @@ describe('ChatImage', () => {
 
     expect(resolveUrl).toHaveBeenCalledTimes(1);
   });
+
+  /**
+   * #2326: the row reserves the picture's own box. The size rides as the
+   * attributes the browser turns into an aspect ratio, so nothing moves when the
+   * bytes land — and a row stored before sizes were recorded keeps drawing as it
+   * did.
+   */
+  it('reserves the picture box the attachment carries', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    const resolved = vi.fn(async () => 'blob:photo');
+    render(
+      <ChatImage
+        conversationId="c-1"
+        attachment={{ ...ATTACHMENT, width: 480, height: 1400 }}
+        label="تنزيل photo.png"
+        onDownload={() => {}}
+        resolveUrl={resolved}
+      />
+    );
+
+    await act(async () => {
+      intersect?.();
+    });
+
+    const image = await screen.findByRole('img', { name: 'photo.png' });
+    expect(image).toHaveAttribute('width', '480');
+    expect(image).toHaveAttribute('height', '1400');
+  });
+
+  it('draws a row with no recorded size unchanged', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    draw();
+
+    await act(async () => {
+      intersect?.();
+    });
+
+    const image = await screen.findByRole('img', { name: 'photo.png' });
+    expect(image).not.toHaveAttribute('width');
+    expect(image).not.toHaveAttribute('height');
+  });
+
+  it('holds the picture box while its bytes are still on their way', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    render(
+      <ChatImage
+        conversationId="c-1"
+        attachment={{ ...ATTACHMENT, width: 480, height: 1400 }}
+        label="تنزيل photo.png"
+        onDownload={() => {}}
+        resolveUrl={vi.fn(async () => null)}
+      />
+    );
+
+    await act(async () => {
+      intersect?.();
+    });
+
+    // The chip still names the file, and the box it sits in is the picture's.
+    expect(screen.getByText('photo.png')).toBeInTheDocument();
+    const reserved = document.querySelector('img[width="480"]');
+    expect(reserved).toHaveAttribute('height', '1400');
+  });
 });

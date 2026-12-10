@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { randomUUID } from 'node:crypto';
+import zlib from 'node:zlib';
 import { createClient } from '@supabase/supabase-js';
 
 dotenv.config({ path: ['.env.local', '.env'] });
@@ -48,11 +49,71 @@ const PICTURES = 10;
 
 const BUCKET = 'chat-attachments';
 
-/** A 1 x 1 PNG: enough for the decoder, small enough to seed two hundred times. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64'
-);
+/**
+ * The three shapes #2326 is about: a tall screenshot, a wide panorama and a
+ * square. A 1 x 1 pixel draws nothing and moves nothing, so a thread of them
+ * could never show whether a row reserved its space — the fixture has to carry
+ * pictures whose boxes differ from one another.
+ */
+const PICTURE_SHAPES = [
+  { name: 'tall', width: 480, height: 1400, rgb: [45, 106, 79] as const },
+  { name: 'wide', width: 1400, height: 480, rgb: [29, 53, 87] as const },
+  { name: 'square', width: 900, height: 900, rgb: [109, 89, 122] as const },
+];
+
+/**
+ * A solid-colour PNG of exactly this size, encoded here rather than fetched:
+ * `IHDR` is the header the site reads a picture's box from (#2326), so the
+ * fixture's declared size and its real size have to be the same bytes, and a
+ * seed that carried a base64 blob would need one blob per shape.
+ */
+function solidPng(width: number, height: number, rgb: readonly [number, number, number]): Buffer {
+  const row = Buffer.alloc(1 + width * 3);
+  for (let x = 0; x < width; x += 1) {
+    row[1 + x * 3] = rgb[0];
+    row[2 + x * 3] = rgb[1];
+    row[3 + x * 3] = rgb[2];
+  }
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // colour type: truecolour
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', zlib.deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body), 0);
+  return Buffer.concat([length, body, crc]);
+}
+
+let crcTable: Uint32Array | null = null;
+
+function crc32(bytes: Buffer): number {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let index = 0; index < 256; index += 1) {
+      let value = index;
+      for (let bit = 0; bit < 8; bit += 1) {
+        value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+      }
+      crcTable[index] = value >>> 0;
+    }
+  }
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
 
 function fail(message: string): never {
   console.error(message);
@@ -207,14 +268,19 @@ async function main() {
   }
 
   // One picture per picture-bearing line, uploaded before the row that names it.
+  // The three shapes cycle, so a page of ten holds every case #2326 names.
   const paths: string[] = [];
+  const sizes: { width: number; height: number; byteSize: number }[] = [];
   for (let index = 0; index < PICTURES; index += 1) {
+    const shape = PICTURE_SHAPES[index % PICTURE_SHAPES.length]!;
+    const bytes = solidPng(shape.width, shape.height, shape.rgb);
     const path = `${conversationId}/${peerId}/perf-${index + 1}.png`;
     const uploaded = await supabase.storage
       .from(BUCKET)
-      .upload(path, PNG, { contentType: 'image/png', upsert: true });
+      .upload(path, bytes, { contentType: 'image/png', upsert: true });
     if (uploaded.error) fail(`Could not upload ${path}: ${uploaded.error.message}`);
     paths.push(path);
+    sizes.push({ width: shape.width, height: shape.height, byteSize: bytes.byteLength });
   }
 
   // Ascending, a minute apart, ending now: the thread reads newest-first, and the
@@ -244,7 +310,9 @@ async function main() {
     storage_path: paths[index]!,
     file_name: `perf-${index + 1}.png`,
     mime_type: 'image/png',
-    byte_size: PNG.byteLength,
+    byte_size: sizes[index]!.byteSize,
+    width: sizes[index]!.width,
+    height: sizes[index]!.height,
   }));
   const attached = await supabase.from('chat_attachments').insert(attachmentRows);
   if (attached.error) fail(`Failed to attach the pictures: ${attached.error.message}`);

@@ -365,6 +365,26 @@ describe('ChatMessageSendSchema attachments', () => {
       expect(parsed.error.issues[0]?.message).toContain('25');
     }
   });
+  it('carries a picture box only when both sides are given', () => {
+    const picture = {
+      storagePath: 'c-1/u-1/shot.png',
+      fileName: 'shot.png',
+      mimeType: 'image/png',
+      byteSize: 2048,
+    };
+
+    expect(
+      ChatMessageSendSchema.safeParse({ attachments: [{ ...picture, width: 480, height: 1400 }] })
+        .success
+    ).toBe(true);
+    // A row that reserved half a ratio would be a frame that lies (#2326).
+    expect(
+      ChatMessageSendSchema.safeParse({ attachments: [{ ...picture, width: 480 }] }).success
+    ).toBe(false);
+    expect(
+      ChatMessageSendSchema.safeParse({ attachments: [{ ...picture, height: 1400 }] }).success
+    ).toBe(false);
+  });
 });
 
 describe('chatVoiceNoteMaxMs', () => {
