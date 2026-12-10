@@ -13,7 +13,8 @@
     "/community/following": "/community",
     "/verify/[code]": "/verify/invalid",
     "/mcp/apps/[id]": "/mcp/apps/invalid",
-    "/linksnap/unlock/[code]": "/linksnap/unlock/invalid"
+    "/linksnap/unlock/[code]": "/linksnap/unlock/invalid",
+    "/cards/shared/[token]": "/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
   "surfaces": [
     {
@@ -110,6 +111,15 @@
       "write": "outbox",
       "shell": "none",
       "specs": ["e2e/home-apps.spec.ts"]
+    },
+    {
+      "id": "flashcards-shared",
+      "routes": ["/cards/shared/[token]"],
+      "owner": "server",
+      "read": "needs-connection",
+      "write": "none",
+      "shell": "none",
+      "specs": []
     },
     {
       "id": "quran-surah",

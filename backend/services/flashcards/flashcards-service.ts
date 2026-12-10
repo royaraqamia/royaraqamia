@@ -5,6 +5,7 @@ import type {
   FlashcardWriteMeta,
   ImportedCard,
 } from '@/backend/repositories/flashcards/flashcards-repository';
+import type { CopiedDeck, DeckShare, DeckSharePreview } from '@/shared/contracts/flashcards';
 import { scheduleReview } from '@/shared/flashcards/fsrs';
 
 /**
@@ -92,5 +93,38 @@ export class FlashcardsService {
       lastReviewedAt: next.lastReviewedAt,
       reviewedAt: log.reviewedAt,
     });
+  }
+
+  /** The owner's live link for one deck, or null when the deck has none. */
+  getDeckShare(userId: string, deckId: string): Promise<DeckShare | null> {
+    return this.repository.getDeckShare(userId, deckId);
+  }
+
+  /**
+   * Snapshots one of the caller's decks under a fresh token (ADR-0259).
+   *
+   * Answers null when the deck is missing, deleted or not the caller's; the
+   * repository's transaction re-reads it, so the snapshot is the server's own
+   * copy at this moment and never a payload the device supplied.
+   */
+  async createDeckShare(userId: string, deckId: string): Promise<DeckShare | null> {
+    const deck = await this.repository.getDeck(userId, deckId);
+    if (!deck || deck.deletedAt) return null;
+    return this.repository.saveDeckShare(userId, deckId);
+  }
+
+  /** Revokes one link; false when it is unknown, not the caller's, or already revoked. */
+  revokeDeckShare(userId: string, token: string): Promise<boolean> {
+    return this.repository.revokeDeckShare(userId, token);
+  }
+
+  /** The public projection behind a live token — no owner, snapshot only. */
+  getSharePreview(token: string): Promise<DeckSharePreview | null> {
+    return this.repository.getDeckSharePreview(token);
+  }
+
+  /** Copies a live link into the caller's account in one transaction. */
+  copyShare(userId: string, token: string): Promise<CopiedDeck | null> {
+    return this.repository.copyDeckShare(userId, token);
   }
 }

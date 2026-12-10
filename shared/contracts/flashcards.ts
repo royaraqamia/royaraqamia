@@ -219,3 +219,63 @@ export const FlashcardImportReportSchema = z.object({
 });
 
 export type FlashcardImportReport = z.infer<typeof FlashcardImportReportSchema>;
+
+/**
+ * A share token is 24 random bytes as base64url: 32 URL-safe characters the
+ * server minted, never a value the client chooses (ADR-0259). The pattern is
+ * shared so the route refuses a malformed token before it reaches the database.
+ */
+export const DECK_SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
+
+/** How many cards a preview draws before "and N more". */
+export const DECK_SHARE_SAMPLE_CARDS = 3;
+
+/** One card as a snapshot holds it: content only, because a receiver starts their own schedule. */
+export const SharedDeckCardSchema = z.object({
+  kind: z.enum(['basic', 'cloze']),
+  front: z.string(),
+  back: z.string(),
+});
+
+export type SharedDeckCard = z.infer<typeof SharedDeckCardSchema>;
+
+/**
+ * What a share token answers with (ADR-0259, phase 6).
+ *
+ * It is the snapshot the link was made with, not the source deck: the public
+ * preview draws the title, description and a sample, and the copy hands every
+ * card to the receiver's store. It never carries the owner.
+ */
+export const DeckSharePreviewSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  cardCount: z.number().int().nonnegative(),
+  cards: z.array(SharedDeckCardSchema),
+  createdAt: z.string(),
+});
+
+export type DeckSharePreview = z.infer<typeof DeckSharePreviewSchema>;
+
+/** One active share of one deck, as the owner's dialog reads it. */
+export const DeckShareSchema = z.object({
+  token: z.string().regex(DECK_SHARE_TOKEN_PATTERN),
+  createdAt: z.string(),
+});
+
+export type DeckShare = z.infer<typeof DeckShareSchema>;
+
+/** Asking for (or rotating) a deck's link. */
+export const DeckShareCreateSchema = z.object({
+  deckId: z.string().uuid(),
+});
+
+export type DeckShareCreateInput = z.infer<typeof DeckShareCreateSchema>;
+
+/** What one copy of a shared deck wrote into the receiver's account. */
+export const CopiedDeckSchema = z.object({
+  deckId: z.string(),
+  title: z.string(),
+  cards: z.number().int().nonnegative(),
+});
+
+export type CopiedDeck = z.infer<typeof CopiedDeckSchema>;

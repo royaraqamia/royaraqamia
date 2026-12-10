@@ -2,7 +2,17 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Download, Layers, Play, Plus, Trash2, Pencil, Upload } from 'lucide-react';
+import {
+  ArrowLeft,
+  Download,
+  Layers,
+  Play,
+  Plus,
+  Share2,
+  Trash2,
+  Pencil,
+  Upload,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -26,6 +36,7 @@ import { CardEditorDialog } from './card-editor-dialog';
 import { DeckDialog } from './deck-dialog';
 import { DeckList, type DeckCounts } from './deck-list';
 import { ImportReport } from './import-report';
+import { ShareDeckDialog } from './share-deck-dialog';
 import { ReviewSession } from './review-session';
 import { clozePrompt } from './cloze';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
@@ -113,6 +124,7 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
   const [confirmPending, setConfirmPending] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [importReport, setImportReport] = useState<FlashcardImportReport | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const initialised = useRef(false);
@@ -316,6 +328,22 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
     fileInput.current?.click();
   }, [isSignedIn]);
 
+  // Sharing is a server-side snapshot, so it needs an account: a guest's deck
+  // lives on the device and there is nothing under a token to hand out.
+  const startShare = useCallback(() => {
+    if (!isSignedIn) {
+      toast.error(C.shareSignIn, {
+        duration: 8000,
+        action: {
+          label: C.signIn,
+          onClick: () => window.location.assign('/login'),
+        },
+      });
+      return;
+    }
+    setShareOpen(true);
+  }, [isSignedIn]);
+
   // The export runs on the device, for a guest and a member alike (ADR-0259):
   // the deck never leaves it, so there is no upload and no sign-in gate. The
   // writer is the one in `apkg-writer.ts`; this only hands it the rows and saves
@@ -445,6 +473,15 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
               </span>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={startShare}
+                aria-label={C.shareDeck}
+                title={C.shareDeck}
+                className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted hover:text-foreground"
+              >
+                <Share2 className="size-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 disabled={exporting}
@@ -592,6 +629,15 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
           cardDialog.card ? handleUpdateCard(cardDialog.card, input) : handleCreateCard(input)
         }
       />
+
+      {selectedDeck && (
+        <ShareDeckDialog
+          open={shareOpen}
+          deck={selectedDeck}
+          cardCount={cardsFor === selectedDeck.id ? cards.length : 0}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmDelete !== null}

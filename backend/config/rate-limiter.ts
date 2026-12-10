@@ -251,6 +251,23 @@ export function adminEmailBroadcastRateLimitPolicy(adminEmail: string): RateLimi
   };
 }
 
+/**
+ * The public deck preview (`/cards/shared/[token]`): one snapshot behind an
+ * unguessable token, read without a session. Adding it hands the whole deck to
+ * the page either way, so the cap is on requests per address rather than on the
+ * content — a person opening a link a few times stays well inside it, a loop
+ * that walks tokens does not.
+ */
+export function deckSharePreviewRateLimitPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `deck-share-preview:${ip}`,
+    failClosed: true,
+    limit: 60,
+    windowMs: 60 * 1000,
+    message: 'تم تجاوز حد الطلب: فتح رابط مشاركة مجموعة محدود بـ 60 طلبًا في الدقيقة.',
+  };
+}
+
 export function mcpDataPlaneRateLimitPolicy(ip: string): RateLimitPolicy {
   return {
     key: `mcp-data:${ip}`,

@@ -18,7 +18,9 @@ import {
   normalizeCardText,
   normalizeDeckDescription,
   normalizeDeckTitle,
+  DECK_SHARE_TOKEN_PATTERN,
   type DeckDeleteInput,
+  type DeckShareCreateInput,
   type DeckUpdateInput,
   type DeckWriteInput,
   type FlashcardDeleteInput,
@@ -344,5 +346,94 @@ export async function importDeck(input: {
       return jsonResult(200, { success: true, report });
     },
     { mapError: errorResultAt(400, 'فشل استيراد الملف') }
+  );
+}
+
+/**
+ * The owner's link for one deck: create it, read it, or revoke it (ADR-0259,
+ * phase 6).
+ *
+ * Sharing is a signed-in action — the snapshot lives in `deck_shares`, not on
+ * the device — and every call here is the session's own (RLS plus the explicit
+ * owner in the query). A deck created offline but not yet flushed is not on the
+ * server, so the answer is the same 404 as a deck that never existed.
+ */
+export async function createDeckShare(input: DeckShareCreateInput): Promise<HttpResult> {
+  if (!IdSchema.safeParse(input.deckId).success) return invalidId();
+
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const share = await createFlashcardsService(supabase).createDeckShare(userId, input.deckId);
+      if (!share) {
+        return jsonResult(404, {
+          success: false,
+          error: 'المجموعة غير موجودة أو لم تُزامَن بعد.',
+        });
+      }
+      return jsonResult(200, { success: true, share });
+    },
+    { mapError: errorResultAt(400, 'تعذّر إنشاء رابط المشاركة') }
+  );
+}
+
+export async function getDeckShare(deckId: string): Promise<HttpResult> {
+  if (!IdSchema.safeParse(deckId).success) return invalidId();
+
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const share = await createFlashcardsService(supabase).getDeckShare(userId, deckId);
+      return jsonResult(200, { success: true, share });
+    },
+    { mapError: errorResultAt(400, 'تعذّر قراءة رابط المشاركة') }
+  );
+}
+
+export async function revokeDeckShare(token: string): Promise<HttpResult> {
+  if (!DECK_SHARE_TOKEN_PATTERN.test(token)) {
+    return jsonResult(404, { success: false, error: 'الرابط غير موجود.' });
+  }
+
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const revoked = await createFlashcardsService(supabase).revokeDeckShare(userId, token);
+      if (!revoked) return jsonResult(404, { success: false, error: 'الرابط غير موجود.' });
+      return jsonResult(200, { success: true });
+    },
+    { mapError: errorResultAt(400, 'تعذّر إلغاء الرابط') }
+  );
+}
+
+/**
+ * Adding a shared deck to the caller's account.
+ *
+ * The snapshot is read from the link (the same public projection a visitor
+ * sees), which answers 404 after a revoke, and the copy runs in one transaction
+ * under the caller's identity — so the ceiling is priced against the receiver,
+ * not the sender, and a refusal leaves no partial deck behind.
+ */
+export async function copySharedDeck(token: string): Promise<HttpResult> {
+  if (!DECK_SHARE_TOKEN_PATTERN.test(token)) {
+    return jsonResult(404, { success: false, error: 'الرابط غير موجود أو أُلغي.' });
+  }
+
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const service = createFlashcardsService(supabase);
+      const preview = await service.getSharePreview(token);
+      if (!preview) {
+        return jsonResult(404, { success: false, error: 'الرابط غير موجود أو أُلغي.' });
+      }
+
+      const gate = createPlanGate();
+      await gate.cap(userId, OWNED_ITEMS.flashcardDecks, 1);
+      await gate.cap(userId, OWNED_ITEMS.flashcards, preview.cardCount);
+
+      const copied = await service.copyShare(userId, token);
+      if (!copied) {
+        return jsonResult(404, { success: false, error: 'الرابط غير موجود أو أُلغي.' });
+      }
+      return jsonResult(200, { success: true, deck: copied });
+    },
+    { mapError: errorResultAt(400, 'تعذّر إضافة المجموعة') }
   );
 }

@@ -42,6 +42,12 @@ export const SCREEN_ROUTES: readonly ScreenRouteRow[] = [
   { pattern: '/quran', surface: 'quran', product: 'quran', tab: null },
   { pattern: '/notes', surface: 'notes', product: 'notes', tab: null },
   { pattern: '/cards', surface: 'flashcards', product: 'flashcards', tab: null },
+  {
+    pattern: '/cards/shared/[token]',
+    surface: 'flashcards-shared',
+    product: 'flashcards',
+    tab: null,
+  },
   { pattern: '/quran/[surah]', surface: 'quran-surah', product: 'quran', tab: null },
   { pattern: '/athkar', surface: 'athkar', product: 'athkar', tab: null },
   { pattern: '/athkar/evening', surface: 'athkar', product: 'athkar', tab: null },

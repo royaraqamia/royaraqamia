@@ -115,6 +115,10 @@
       "anon": ["SELECT"],
       "authenticated": ["SELECT"]
     },
+    "deck_shares": {
+      "anon": [],
+      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+    },
     "device_push_tokens": {
       "anon": ["SELECT"],
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
@@ -220,6 +224,7 @@
       "authenticated": ["SELECT"]
     },
     "plan_turn_topups": {
+      "anon": [],
       "authenticated": ["SELECT"]
     },
     "post_categories": {

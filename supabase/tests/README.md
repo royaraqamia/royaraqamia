@@ -461,6 +461,13 @@ unique index, the `on conflict` target and the sweep's day predicates were check
 migration corpus and the drift/safety gates, but the new assertions in each file need
 `supabase test db` to confirm their `plan()` counts and SQL state.
 
+`deck_shares_test.sql` (#2317) covers the share link's access model: `anon` cannot read the table
+or call the copy, the preview returns the snapshot without the owner, a second share rotates the
+deck's single token, a revoked or rotated token answers nothing, a copy brings the live cards and
+refuses a receiver already at the card ceiling, and the owner's revoke wipes the snapshot. It is
+unrun too (no Docker daemon on the writing machine); its `plan()` count and the `PL001` refusal
+need `supabase test db` to confirm.
+
 ## Worth adding next
 
 - Positive paths: an allowlisted Admin can insert, update and delete a certificate
