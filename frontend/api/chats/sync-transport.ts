@@ -1,5 +1,6 @@
 import { sendChatMessage } from '@/frontend/api/chats';
 import type { ChatsLocalStore, ChatSendIntent } from '@/frontend/api/chats/local-store';
+import { toWirePeaks } from '@/frontend/shared/chat-audio/peaks';
 import { uploadChatAttachmentBlob } from '@/frontend/transport/supabase/chat-attachments';
 import { ApiError } from '@/frontend/transport/http';
 import type { ChatAttachmentInput } from '@/shared/contracts/chat';
@@ -37,7 +38,7 @@ export function createChatHttpSyncTransport(
         const attachments: ChatAttachmentInput[] = [];
         for (const file of payload.attachments ?? []) {
           if (file.uploaded) {
-            attachments.push(file.uploaded);
+            attachments.push(replayPeaks(file.uploaded));
             continue;
           }
 
@@ -76,4 +77,16 @@ export function createChatHttpSyncTransport(
       }
     },
   };
+}
+
+/**
+ * A queued voice note from before the 0-100 boundary stored the decoder's
+ * fractions in `uploaded.peaks`. The row already exists on the device, so a
+ * fresh upload would not fix it: the replay repairs the shape here, and the
+ * retry the member presses can finally send. A payload already in the stored
+ * shape is left alone (its bars are integers).
+ */
+function replayPeaks(uploaded: ChatAttachmentInput): ChatAttachmentInput {
+  if (!uploaded.peaks || uploaded.peaks.every(Number.isInteger)) return uploaded;
+  return { ...uploaded, peaks: toWirePeaks(uploaded.peaks) };
 }

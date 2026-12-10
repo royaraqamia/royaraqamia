@@ -111,6 +111,28 @@ describe('createChatHttpSyncTransport', () => {
     );
   });
 
+  it('repairs a queued clip from before the 0-100 boundary on replay', async () => {
+    api.sendChatMessage.mockReset().mockResolvedValue({ success: true, message });
+    uploads.uploadChatAttachmentBlob.mockReset();
+    const old = {
+      ...uploaded,
+      storagePath: 'c-1/u-1/file.wav',
+      fileName: 'voice-note.wav',
+      mimeType: 'audio/wav',
+      byteSize: 1_000,
+      peaks: [0, 1, 0.5],
+    };
+
+    await createChatHttpSyncTransport(store()).send(entry([{ ...file, uploaded: old }]));
+
+    expect(api.sendChatMessage).toHaveBeenCalledWith(
+      'c-1',
+      expect.objectContaining({
+        attachments: [{ ...old, peaks: [0, 100, 50] }],
+      })
+    );
+  });
+
   it('gives up on a line whose bytes the device no longer holds', async () => {
     api.sendChatMessage.mockReset();
     uploads.uploadChatAttachmentBlob.mockReset();
