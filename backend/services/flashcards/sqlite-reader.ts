@@ -344,7 +344,10 @@ export class SqliteReader {
    * A payload that fits stays whole. A larger one keeps `M + ((P - M) %
    * (U - 4))` bytes — not simply the maximum that fits, which is why the last
    * leaf cell of an overflowed record still sits exactly where the page's cell
-   * pointer array says.
+   * pointer array says. That value can exceed the page's maximum local payload,
+   * and the format steps down to `M` when it does; a record with two long fields
+   * is where the two disagree by enough to read the overflow pointer from the
+   * wrong byte.
    */
   private localPayload(size: number): number {
     const usable = this.usableSize;
@@ -352,7 +355,8 @@ export class SqliteReader {
     if (size <= max) return size;
 
     const minimum = Math.max(0, Math.floor(((usable - 12) * 32) / 255) - 23);
-    return minimum + ((size - minimum) % (usable - 4));
+    const local = minimum + ((size - minimum) % (usable - 4));
+    return local > max ? minimum : local;
   }
 
   /**

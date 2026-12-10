@@ -20,8 +20,10 @@ rules, the gates and the phases.
 
 Accepted (2026-12-09). Phases 1-4 landed in #2301, #2308, #2310 and #2313. Phase
 5's import half has landed: the `.apkg` reader, the one-transaction write, and the
-import action on `/cards`. Export, sharing and the Android port follow; the Android
-surface stays the document until a port passes `check:visual` (ADR-0117, ADR-0118).
+import action on `/cards`. Its export half is the `.apkg` writer and the export
+action on the deck view, built on the device so a guest's deck never leaves it.
+Sharing and the Android port follow; the Android surface stays the document until a
+port passes `check:visual` (ADR-0117, ADR-0118).
 
 ## Vocabulary
 
@@ -235,6 +237,10 @@ Export rules:
 - Review history is exported on the full-collection path, not the deck path;
   the deck path carries the current state, which is what a returning user needs.
 - The export is offered on every tier; it is the member's own data.
+- The file is built on the device, from the Local Store, for a guest and a member
+  alike: nothing is uploaded, so the way out needs no account and no server read.
+- Text only. The product holds no media, and the package carries an empty media
+  map rather than a promise it cannot keep.
 
 ### Sync and merge
 
