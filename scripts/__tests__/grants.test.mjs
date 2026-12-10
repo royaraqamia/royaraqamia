@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -37,6 +37,25 @@ const rows = [
     privileges: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   },
   { relation: 'users', grantee: 'authenticated', privileges: ['SELECT'] },
+];
+
+/**
+ * The shape #2330 found live on `public.certificates`: the table has no `anon`
+ * relation grant, while `anon` reads one column. The two catalogs are
+ * independent, and the baseline has to say so.
+ */
+const certificateRows = [
+  {
+    relation: 'certificates',
+    grantee: 'authenticated',
+    privileges: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
+  },
+  {
+    relation: 'certificates',
+    column: 'certificate_code',
+    grantee: 'anon',
+    privileges: ['SELECT'],
+  },
 ];
 const jsonResponse = (payload) => ({
   ok: true,
@@ -77,6 +96,23 @@ describe('buildBaseline', () => {
       '"authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]'
     );
   });
+
+  it('records a column grant next to its relation grants', () => {
+    const baseline = buildBaseline(certificateRows);
+    expect(baseline.relations.certificates.anon).toEqual([]);
+    expect(baseline.relations.certificates.columns).toEqual({
+      certificate_code: { anon: ['SELECT'], authenticated: [] },
+    });
+    expect(baseline.source).toContain('attacl');
+  });
+
+  it('round-trips the columns block through the serializer', () => {
+    const text = serializeBaseline(buildBaseline(certificateRows));
+    expect(text).toContain('"columns": {');
+    expect(JSON.parse(text).relations.certificates.columns).toEqual({
+      certificate_code: { anon: ['SELECT'], authenticated: [] },
+    });
+  });
 });
 
 describe('pendingChanges', () => {
@@ -116,6 +152,30 @@ describe('pendingChanges', () => {
       roles: ['anon'],
     });
   });
+
+  it('reads a column list as a column-level change instead of dropping it', () => {
+    const changes = pendingChangesFrom(
+      `grant select (id, certificate_code) on public.certificates to anon;`
+    );
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
+      kind: 'grant',
+      privileges: ['SELECT'],
+      relations: ['certificates'],
+      roles: ['anon'],
+      columns: ['id', 'certificate_code'],
+    });
+  });
+
+  it('splits a statement that widens both namespaces', () => {
+    const changes = pendingChangesFrom(
+      `grant select, update (name) on public.profiles to authenticated;`
+    );
+    expect(changes).toHaveLength(2);
+    expect(changes[0]).toMatchObject({ privileges: ['SELECT'], relations: ['profiles'] });
+    expect(changes[0].columns).toBeUndefined();
+    expect(changes[1]).toMatchObject({ privileges: ['UPDATE'], columns: ['name'] });
+  });
 });
 
 describe('applyPendingChanges', () => {
@@ -130,6 +190,28 @@ describe('applyPendingChanges', () => {
       },
       { relation: 'users', grantee: 'authenticated', privileges: ['SELECT'] },
     ]);
+  });
+
+  it('keeps relation and column grants independent, as Postgres does', () => {
+    const relationRevoke = pendingChangesFrom(`revoke select on public.certificates from anon;`);
+    expect(applyPendingChanges(certificateRows, relationRevoke)).toEqual(certificateRows);
+
+    const columnRevoke = pendingChangesFrom(
+      `revoke select (certificate_code) on public.certificates from anon;`
+    );
+    expect(applyPendingChanges(certificateRows, columnRevoke)).toEqual([certificateRows[0]]);
+  });
+
+  it('simulates a pending column grant', () => {
+    const widened = pendingChangesFrom(
+      `grant select (student_name) on public.certificates to anon;`
+    );
+    expect(applyPendingChanges(certificateRows, widened)).toContainEqual({
+      relation: 'certificates',
+      column: 'student_name',
+      grantee: 'anon',
+      privileges: ['SELECT'],
+    });
   });
 });
 
@@ -171,6 +253,36 @@ describe('compare', () => {
     ];
     expect(compare(buildBaseline(staleRows), staleRows).join('\n')).toContain('docs/security.md');
   });
+
+  it('fails on a column grant outside the baseline', () => {
+    const baseline = buildBaseline(certificateRows.slice(0, 1));
+    expect(compare(baseline, certificateRows).join('\n')).toContain(
+      'certificates.certificate_code: holds grants but has no baseline row'
+    );
+
+    const stale = buildBaseline(certificateRows);
+    stale.relations.certificates.columns.certificate_code.anon = [];
+    expect(compare(stale, certificateRows).join('\n')).toContain(
+      'certificates.certificate_code: unbaselined anon column grant SELECT'
+    );
+  });
+
+  it('fails when a baseline column row is missing from the database', () => {
+    const live = certificateRows.slice(0, 1);
+    expect(compare(buildBaseline(certificateRows), live).join('\n')).toContain(
+      'certificates.certificate_code: baseline row is missing from the database'
+    );
+  });
+
+  it('fails when anon holds a column-level write privilege', () => {
+    const live = [
+      { relation: 'widgets', grantee: 'authenticated', privileges: ['SELECT'] },
+      { relation: 'widgets', column: 'label', grantee: 'anon', privileges: ['UPDATE'] },
+    ];
+    expect(compare(buildBaseline(live), live).join('\n')).toContain(
+      'widgets.label: anon holds UPDATE on the column'
+    );
+  });
 });
 
 describe('fetchGrants', () => {
@@ -192,6 +304,8 @@ describe('fetchGrants', () => {
     expect(calls[0].init.method).toBe('POST');
     expect(calls[0].init.headers.Authorization).toBe('Bearer sbp_test');
     expect(JSON.parse(calls[0].init.body).query).toContain('pg_catalog.aclexplode');
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[1].init.body).query).toContain('pg_catalog.pg_attribute');
   });
 });
 
@@ -238,6 +352,35 @@ describe('main', () => {
     expect(second.lines.join('\n')).toContain('1 pending migration(s) simulated');
   });
 
+  it('writes the column block and then passes a check', async () => {
+    const dir = tempDir('grants-columns-main-');
+    const baselinePath = join(dir, 'grant-baseline.json');
+    const snapshot = join(dir, 'snapshot.json');
+    const migrations = join(dir, 'migrations');
+    mkdirSync(migrations);
+    writeFileSync(snapshot, JSON.stringify({ versions: [], grants: certificateRows }));
+
+    const generated = collect();
+    expect(
+      await main(['--from', snapshot, '--generate'], {
+        dir: migrations,
+        baselinePath,
+        log: generated.log,
+      })
+    ).toBe(0);
+    expect(generated.lines.join('\n')).toContain('1 column grant rows');
+
+    const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+    expect(baseline.relations.certificates.anon).toEqual([]);
+    expect(baseline.relations.certificates.columns).toEqual({
+      certificate_code: { anon: ['SELECT'], authenticated: [] },
+    });
+
+    expect(await main(['--from', snapshot], { dir: migrations, baselinePath, log: () => {} })).toBe(
+      0
+    );
+  });
+
   it('fails when a grant is outside the baseline', async () => {
     const dir = tempDir('grants-fail-');
     const baselinePath = join(dir, 'grant-baseline.json');
@@ -276,6 +419,30 @@ describe('main', () => {
       await main(['--from', snapshot], { dir: migrations, baselinePath, log: output.log })
     ).toBe(1);
     expect(output.lines.join('\n')).toContain('unbaselined anon grant INSERT');
+  });
+
+  it('fails on a column grant a pending migration has not applied yet', async () => {
+    const dir = tempDir('grants-pending-column-');
+    const baselinePath = join(dir, 'grant-baseline.json');
+    const snapshot = join(dir, 'snapshot.json');
+    const migrations = join(dir, 'migrations');
+    mkdirSync(migrations);
+    writeFileSync(
+      join(migrations, '20270104000000_widen.sql'),
+      'grant select (student_name) on public.certificates to anon;'
+    );
+    writeFileSync(baselinePath, JSON.stringify(buildBaseline(certificateRows)));
+    writeFileSync(
+      snapshot,
+      JSON.stringify({ versions: ['20270104000000'], grants: certificateRows })
+    );
+    const output = collect();
+    expect(
+      await main(['--from', snapshot], { dir: migrations, baselinePath, log: output.log })
+    ).toBe(1);
+    expect(output.lines.join('\n')).toContain(
+      'certificates.student_name: holds grants but has no baseline row'
+    );
   });
 
   it('skips without credentials instead of pretending to have checked', async () => {

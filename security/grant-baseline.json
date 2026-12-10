@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "information_schema.role_table_grants",
+  "source": "pg_catalog.pg_class.relacl + pg_catalog.pg_attribute.attacl",
   "schema": "public",
   "relations": {
     "agent_memories": {
@@ -57,7 +57,41 @@
     },
     "certificates": {
       "anon": [],
-      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"],
+      "columns": {
+        "certificate_code": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        },
+        "course_name": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        },
+        "created_at": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        },
+        "expiration_date": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        },
+        "grade_or_status": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        },
+        "id": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        },
+        "issue_date": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        },
+        "student_name": {
+          "anon": ["SELECT"],
+          "authenticated": []
+        }
+      }
     },
     "chat_agent_actions": {
       "anon": ["SELECT"],
@@ -289,7 +323,41 @@
     },
     "users": {
       "anon": [],
-      "authenticated": ["SELECT"]
+      "authenticated": ["SELECT"],
+      "columns": {
+        "agent_tasks_paused": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "avatar_url": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "bio": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "gender": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "last_seen_at": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "name": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "timezone": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "username": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        }
+      }
     }
   }
 }

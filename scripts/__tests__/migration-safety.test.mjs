@@ -249,6 +249,24 @@ describe('findMissingGrants', () => {
     ).toEqual([]);
   });
 
+  it('refuses a new object whose only grant names columns', () => {
+    expect(
+      names(`
+        create table public.widgets (id uuid primary key, label text);
+        grant select (id, label) on public.widgets to anon;
+      `)
+    ).toEqual(['table public.widgets']);
+  });
+
+  it('accepts a grant that also covers the whole object', () => {
+    expect(
+      names(`
+        create table public.widgets (id uuid primary key, label text);
+        grant select, update (label) on public.widgets to authenticated;
+      `)
+    ).toEqual([]);
+  });
+
   it('ignores the private schema, which the Data API does not expose', () => {
     expect(names('create table private.widgets (id uuid primary key);')).toEqual([]);
   });
