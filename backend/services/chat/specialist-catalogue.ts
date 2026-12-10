@@ -61,8 +61,6 @@ export interface Specialist {
    * and the turn declares that app's tools only after the member connects it.
    */
   requires?: { app: string };
-  /** Up to four opening questions, Arabic, drawn on the thread's first screen. */
-  suggestedAsks: readonly string[];
   /** The eval cases that gate this body and its persona. */
   evalSlice: readonly string[];
   /**
@@ -83,9 +81,6 @@ export interface Specialist {
 
 /** The ceiling a pinned body may spend, in characters (ADR-0232). */
 export const SPECIALIST_BODY_CHARS_MAX = 4_000;
-
-/** The most opening questions the first screen draws (spec/team.md). */
-export const SPECIALIST_SUGGESTED_ASKS_MAX = 4;
 
 /** The mark variants the roster's deterministic faces cover (ADR-0228). */
 export const SPECIALIST_MARK_VARIANTS_MIN = 1;
@@ -307,11 +302,6 @@ export function validateSpecialists(entries: readonly Specialist[]): SpecialistP
     if (entry.body.length > SPECIALIST_BODY_CHARS_MAX) {
       fail(`the body is ${entry.body.length} characters, over ${SPECIALIST_BODY_CHARS_MAX}`);
     }
-
-    if (entry.suggestedAsks.length > SPECIALIST_SUGGESTED_ASKS_MAX) {
-      fail(`there are more than ${SPECIALIST_SUGGESTED_ASKS_MAX} suggested asks`);
-    }
-    if (entry.suggestedAsks.some((ask) => !ask.trim())) fail('a suggested ask is empty');
 
     if (entry.evalSlice.length === 0) fail('the entry names no eval slice');
     if (entry.evalSlice.some((name) => !name.trim())) fail('an eval slice name is empty');

@@ -15,7 +15,6 @@ function entry(overrides: Partial<Specialist> = {}): Specialist {
     tools: ['spendtrack.create_expense'],
     products: ['spendtrack'],
     requiredApps: ['spendtrack.create_expense'],
-    suggestedAsks: ['راجع مصاريفي'],
     evalSlice: ['accountant'],
     retired: false,
     ...overrides,
@@ -77,7 +76,6 @@ describe('the hub’s roster projection (#2012)', () => {
           connected: false,
         },
       ],
-      suggestedAsks: ['راجع مصاريفي'],
     });
     expect(result.specialists[0]).not.toHaveProperty('body');
     expect(result.specialists[0]).not.toHaveProperty('tools');

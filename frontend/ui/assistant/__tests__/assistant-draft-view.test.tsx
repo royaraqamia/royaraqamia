@@ -59,7 +59,6 @@ const DENTIST = {
   markVariant: 3,
   scope: 'advises',
   requiredApps: [],
-  suggestedAsks: [],
 } as const;
 
 const UPLOADED = {

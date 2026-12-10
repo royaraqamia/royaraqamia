@@ -2614,7 +2614,6 @@ describe('a specialist thread', () => {
     tools: ['notes.list_notes', 'notes.create_note'],
     products: ['healthcare'],
     requiredApps: [],
-    suggestedAsks: ['كيف أعتني بأسناني؟'],
     evalSlice: ['dentist-advice'],
     retired: false,
   };
@@ -2629,7 +2628,6 @@ describe('a specialist thread', () => {
     tools: [],
     coding: true,
     requiredApps: [],
-    suggestedAsks: ['أصلح لي خطأ في المشروع'],
     evalSlice: ['web-developer'],
   };
 

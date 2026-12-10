@@ -79,7 +79,6 @@ export interface TeamSpecialist {
   markVariant: number;
   scope: TeamScope;
   requiredApps: TeamRequiredApp[];
-  suggestedAsks: string[];
 }
 
 /** `GET /api/chats/specialists`: the roster and the live-thread cap. */
