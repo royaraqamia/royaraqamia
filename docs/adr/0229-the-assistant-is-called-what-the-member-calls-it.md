@@ -152,3 +152,28 @@ to the catalogue name, and it is written on the client because the identity is a
 client read; the layout declares no static title to overwrite it. `openPage` keeps
 «افتح صفحة الفريق»: the destination is still the hub, and the label names a place
 rather than the page's title.
+
+## Amendment (2026-12-10) — the specialist's own row, and no draft note
+
+The 2026-11-29 amendment said a specialist's row is read for the type that owns
+the thread, but the labels did not follow it: the thread header and the specialist
+draft built the «متصلة الآن» / «متصل الآن» line from the session's
+`assistantVoice`, which is the general assistant's row. A member who chose a
+masculine voice for a specialist still read «متصلة الآن» there, while the prompt
+was already addressed in the chosen voice. The line now reads the specialist's own
+row — the same row the header already reads for the face — and falls back to the
+deployment default (`ASSISTANT_DEFAULT_VOICE`) when that key has no row, never to
+the general assistant's choice. The floating panel keeps the session voice, which
+is its own row.
+
+The specialist draft's name had the mirror-image problem. `AssistantIdentityService.read`
+answers `DEFAULT_ASSISTANT_IDENTITY` — name «نور» — for any key without a row, so
+the draft drew «نور» for a specialist the hub and the accepted thread call by its
+catalogue name. The draft now resolves `customName ?? catalogue name` from the
+same roster the hub reads, leaving the key only when both reads fail.
+
+The draft's attachment note («يمكنك إرفاق صورة أو ملف أو تسجيل صوتي من أول رسالة.»)
+is removed at the owner's request. The 2026-12-03 amendment already gave an empty
+chat no generic sentence; the draft's teaching line was the last exception, and it
+is gone rather than reworded, so the draft now draws the specialist's mark, the
+title and the composer.

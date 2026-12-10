@@ -526,16 +526,11 @@ export async function startChatAgentTurn(
   body: string,
   attachments?: ChatAttachmentInput[] | null,
   screen?: ScreenContextInput | null,
-  signal?: AbortSignal,
-  firstScreen?: { toolId: string; eventId: string }
+  signal?: AbortSignal
 ): Promise<{ turnId: string; message?: ChatMessage }> {
-  const action = firstScreen
-    ? `?action=${encodeURIComponent(firstScreen.toolId)}&event=${encodeURIComponent(firstScreen.eventId)}`
-    : '';
-
   let response: Response;
   try {
-    response = await fetch(`/api/chats/${id}/assistant${action}`, {
+    response = await fetch(`/api/chats/${id}/assistant`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       ...(signal ? { signal } : {}),
@@ -577,17 +572,9 @@ export async function streamChatAgentTurn(
   onEvent: (event: ChatAgentEvent) => void,
   attachments?: ChatAttachmentInput[] | null,
   screen?: ScreenContextInput | null,
-  signal?: AbortSignal,
-  firstScreen?: { toolId: string; eventId: string }
+  signal?: AbortSignal
 ): Promise<void> {
-  const { turnId, message } = await startChatAgentTurn(
-    id,
-    body,
-    attachments,
-    screen,
-    signal,
-    firstScreen
-  );
+  const { turnId, message } = await startChatAgentTurn(id, body, attachments, screen, signal);
   if (message) onEvent({ type: 'question', message });
   await subscribeChatAgentTurn(id, turnId, onEvent, { signal });
 }

@@ -51,8 +51,7 @@ page, the identity and the tone reached this point.
 | The panel header     | `frontend/ui/assistant/assistant-panel.tsx`                                                                | Loses two elements; the mark and name become the door           |
 | The phase slot       | ADR-0172, `ASSISTANT_PANEL_COPY`                                                                           | Unchanged: one reserved line, the turn's own words when it runs |
 | The orb and the mark | `assistant-orb.tsx`, `frontend/ui/chats/assistant-mark.tsx`                                                | Draw the member's uploaded face; the orb is the fallback        |
-| The tool registry    | `backend/services/chat/chat-agent-tools.ts`                                                                | One `suggestedAskWhen` condition for coding discovery           |
-| The first screen     | `backend/services/chat/assistant-opening.ts`                                                               | Projects suggestions from the registry; no new read             |
+| The first screen     | `backend/services/chat/assistant-opening.ts`                                                               | The member's own line; no new read                              |
 | Coding tools         | `start_coding_task`, `coding_task_status`, `coding_task_diff`, `approve_coding_step`, `reject_coding_step` | Already the unified entry ADR-0219 designed; unchanged          |
 | Grants               | `public.agent_tool_grants`, `agent-tool-grant-service.ts`, `assistant-grants-view.tsx`                     | The service and the API stay; only the host view moves          |
 | Memory               | `/account/memory`, ADR-0182                                                                                | Linked as a section; the route does not move                    |

@@ -166,3 +166,22 @@ whose id reached both doors — or disappeared — also fails, so the record can
 describes. `check:capabilities` chains `check:tools`, so the assertion runs wherever the
 capability report already ran, and `check:tools` runs the fixture test that proves each refusal
 rather than only the merge assertion it started with.
+
+## Amendment (2026-12-10) — the first-screen questions are withdrawn
+
+The owner withdrew the suggested questions on 2026-12-10, and this amendment records what left
+with them. The 2026-11-26 fields above are gone from `ChatAgentTool`; so are
+`AssistantSuggestionCondition`, `projectAssistantSuggestions`, the state probes that made a
+question honest, and the `suggestions` field of the opening contract. The opening is now the
+member's own line alone: `assistantOpening.ts` reads only the products the lead already read
+(HabitFlow and SpendTrack), and the registry carries no advertisement at all.
+
+The client side goes with it. `AssistantFirstScreen` draws the mark, the title and that line, and
+nothing else; the panel, the full thread and the draft no longer render question chips. The tap
+event (`assistant.first_screen.tap`) and the `?action=&event=` query that carried it to the turn
+are retired with the surface that produced them — the first screen still records
+`assistant.first_screen.shown`, so the screen stays measured.
+
+The 2026-11-26 review trigger is therefore closed rather than met: it watched a tap-through rate
+on a surface that no longer exists. Reintroducing questions is a new decision, not a restoration
+of this one.

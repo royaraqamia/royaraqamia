@@ -147,7 +147,7 @@ import { AssistantPanel } from '@/frontend/ui/assistant/assistant-panel';
  * The assistant's short conversation (ADR-0143). The states are the server's
  * answers, so each one is pinned here: a guest sees the invitation, a plan with
  * no turn sees the upgrade, a deployment without a key says so, and a ready
- * thread opens with the suggested questions and the composer.
+ * thread opens on the first screen and the composer.
  */
 describe('AssistantPanel', () => {
   beforeEach(() => {
@@ -170,10 +170,6 @@ describe('AssistantPanel', () => {
       allowance: assistant.allowance,
       opening: {
         lead: null,
-        suggestions: [
-          { toolId: 'habitflow.get_habits_summary', ask: 'ماذا عندي اليوم؟' },
-          { toolId: 'spendtrack.get_expenses_summary', ask: 'كم صرفت هذا الشهر؟' },
-        ],
       },
     }));
     api.getChatThread.mockReset().mockResolvedValue(THREAD);
@@ -222,25 +218,21 @@ describe('AssistantPanel', () => {
   it('opens on the same first screen as the full thread', async () => {
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
-    expect(await screen.findByText('ماذا عندي اليوم؟')).toBeInTheDocument();
-    // The generic introduction is gone from both clients, not replaced by a
-    // placeholder that the panel alone knows how to interpolate.
+    expect(await screen.findByRole('textbox', { name: 'اكتب سؤالك...' })).toBeInTheDocument();
+    // The first screen is the mark and the member's own line; it carries no
+    // stock sentence and no projected questions (#1859 was withdrawn).
+    expect(document.querySelector('[data-assistant-first-screen]')).not.toBeNull();
+    expect(document.querySelector('[data-assistant-suggestion]')).toBeNull();
     expect(screen.queryByText(/أهلاً، أنا/)).toBeNull();
-    // The questions are the projected registry entries, carried by `data-tool-id`
-    // so a test can resolve what each one advertises (#1859).
-    expect(screen.getByText('ماذا عندي اليوم؟').closest('button')).toHaveAttribute(
-      'data-tool-id',
-      'habitflow.get_habits_summary'
-    );
-    expect(screen.getByText('كم صرفت هذا الشهر؟')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeInTheDocument();
   });
 
   it('holds the pre-conversation state until the first message is sent', async () => {
     conversation.thread = null;
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
-    expect(await screen.findByText('ماذا عندي اليوم؟')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.querySelector('[data-assistant-first-screen]')).not.toBeNull()
+    );
     expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeInTheDocument();
     // An abandoned open leaves no row: the thread is minted by the first send.
     expect(api.startAssistantChat).not.toHaveBeenCalled();

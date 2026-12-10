@@ -314,16 +314,14 @@ Every other key in the file is unchanged.
 
 `/chats/[id]` is the same thread component, with four differences from today's
 assistant thread: the header carries the type's projected name, mark and a pen;
-a scope line sits under the name; the first screen shows the type's
-`suggestedAsks`; and the action card repeats the `acts`/`advises` mark.
+a scope line sits under the name; the first screen is the thread's own (the mark
+and the member's line, with no suggested questions since ADR-0183's 2026-12-10
+amendment); and the action card repeats the `acts`/`advises` mark.
 
 ```
 [←] [mark] [طبيب أسنان]                   [⋯]
            [النطاق: تنفيذ الأدوات الممنوحة]
 [الأسنان ...]  (roleAr, first screen)
-[اقتراحات]
-  [كيف أعتني بأسناني؟]
-  [ما أعراض تسوس الأسنان؟]
 [composer]
 ```
 
@@ -331,7 +329,7 @@ a scope line sits under the name; the first screen shows the type's
 
 | State                     | What is drawn                                                                 | Copy keys                                                     |
 | ------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Empty (first screen)      | The role, the scope badge and up to four suggested asks from the catalogue    | `scopeActs` / `scopeAdvises`, `actsBadge` / `advisesBadge`    |
+| Empty (first screen)      | The role, the scope badge and the member's own line, with no questions        | `scopeActs` / `scopeAdvises`, `actsBadge` / `advisesBadge`    |
 | Running                   | The phase slot says so while the runner writes; deltas arrive from the buffer | `runningNow` (from the list's copy)                           |
 | Waiting                   | The phase slot says the turn is queued                                        | `waitingNow` (from the list's copy)                           |
 | Answered                  | The one stored `chat_messages` row, exactly as today                          | —                                                             |

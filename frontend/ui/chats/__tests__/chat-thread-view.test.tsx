@@ -27,6 +27,16 @@ vi.mock('@/frontend/state/session-provider', () => ({
   }),
 }));
 
+/** A specialist's own row, when the test needs one; null is the cache's miss. */
+const ident = vi.hoisted(() => ({
+  current: null as { voice: 'feminine' | 'masculine'; avatarUrl: string | null } | null,
+}));
+
+vi.mock('@/frontend/state/assistant-identity-cache', () => ({
+  useAssistantIdentity: () => ident.current,
+  useAssistantIdentities: () => ({}),
+}));
+
 vi.mock('@/frontend/api/assistant-identity', () => ({
   getAssistantIdentity: vi.fn(async () => ({ success: false })),
   listAssistantIdentities: vi.fn(async () => ({})),
@@ -375,6 +385,25 @@ describe('ChatThreadView header profile link', () => {
       'href',
       '/assistant?specialist=dentist'
     );
+  });
+
+  it('follows the specialist’s own voice in its thread header', () => {
+    ident.current = { voice: 'masculine', avatarUrl: null };
+    thread.current = {
+      ...makeThread('agent'),
+      counterpart: null,
+      title: 'طبيب أسنان',
+      specialistKey: 'dentist',
+      specialistName: 'طبيب أسنان',
+      specialistMarkVariant: 3,
+    };
+    render(<ChatThreadView conversationId="c-1" />);
+
+    // The session's general assistant is feminine; the line is about the
+    // specialist whose row holds the masculine voice (ADR-0228 decision 5).
+    expect(screen.getByText('متَّصل الآن')).toBeInTheDocument();
+    expect(screen.queryByText('متَّصلة الآن')).toBeNull();
+    ident.current = null;
   });
 
   it('treats a group thread as not found, because the group UI is hidden', () => {
@@ -976,8 +1005,7 @@ describe('ChatThreadView assistant', () => {
         expect.any(Function),
         [],
         null,
-        expect.any(AbortSignal),
-        undefined
+        expect.any(AbortSignal)
       )
     );
     await waitFor(() => expect(box).toHaveValue(''));

@@ -562,19 +562,14 @@ export function allowanceSpentSentence(resetsAt: string): string {
 }
 
 /**
- * One opening action: the question drawn from a registry entry, and the entry's
- * capability id (ADR-0183) so a test can resolve what the action advertises.
+ * The assistant's first screen: the member's own line, when there is one.
+ *
+ * The opening is a lead and nothing else since 2026-12-10: the questions the
+ * registry used to project were withdrawn with it (ADR-0183's amendment).
  */
-export interface AssistantSuggestion {
-  toolId: string;
-  ask: string;
-}
-
-/** The assistant's first screen: the member's own line, and what they can do. */
 export interface AssistantOpening {
-  /** Null when the member has no data to lead with; the generic intro is used. */
+  /** Null when the member has no data to lead with; the mark and title remain. */
   lead: string | null;
-  suggestions: AssistantSuggestion[];
 }
 
 /**
@@ -583,8 +578,8 @@ export interface AssistantOpening {
  * without a key renders the assistant as unavailable, never as a broken send.
  *
  * `opening` is present only on the read a first screen makes; the meter's own
- * refresh after a turn asks for the state alone, so it never re-projects the
- * registry or re-reads the member's products.
+ * refresh after a turn asks for the state alone, so it never re-reads the
+ * member's products.
  */
 export interface ChatAssistantState {
   available: boolean;
