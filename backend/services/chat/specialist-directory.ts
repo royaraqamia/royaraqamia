@@ -95,7 +95,6 @@ export function createSpecialistDirectory(
             ...(entry.aliasLatin ? { aliasLatin: entry.aliasLatin } : {}),
             markVariant: entry.markVariant,
             scope: entry.scope,
-            suggestedAsks: [...entry.suggestedAsks],
             requiredApps,
           };
         }

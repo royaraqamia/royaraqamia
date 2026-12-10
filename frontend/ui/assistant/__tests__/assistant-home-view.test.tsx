@@ -71,7 +71,6 @@ const DENTIST = {
   markVariant: 3,
   scope: 'advises' as const,
   requiredApps: [],
-  suggestedAsks: ['كيف أعتني بأسناني؟'],
 };
 
 const ACCOUNTANT = {
@@ -82,7 +81,6 @@ const ACCOUNTANT = {
   markVariant: 7,
   scope: 'acts' as const,
   requiredApps: [{ id: 'spendtrack.create_expense', name: 'SpendTrack', connected: false }],
-  suggestedAsks: ['راجع مصاريفي'],
 };
 
 beforeAll(() => {

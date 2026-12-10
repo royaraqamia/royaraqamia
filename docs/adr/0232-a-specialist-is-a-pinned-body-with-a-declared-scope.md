@@ -188,6 +188,17 @@ every turn with the tools that entry declares.**
 - ADR-0137's reader stays for the terminal and the Telegram bot; the product's
   two paths are "the general thread routes" and "a specialist thread pins".
 
-## Amendments
+## Amendment (2026-12-10) — `suggestedAsks` leaves the catalogue
 
-None yet.
+The `suggestedAsks` row in decision 1 and its validation in decision 8 are
+withdrawn (#2328). The field fed a specialist thread's first screen, and
+ADR-0183's own 2026-12-10 amendment withdrew those questions at the owner's
+request, so the asks only ever reached the hub: 215 entries, 645 sentences, 38%
+of the roster's raw payload, drawn by no card.
+
+The field, the authored questions and their validation are gone from
+`Specialist`, the three content waves and `TeamSpecialist`. The hub's answer
+carries only the fields a card reads, and a contract test now fails any
+`TeamSpecialist` field with no drawn reader in `frontend/ui/assistant`. A first
+screen that wants opening questions again is a new decision, and it lands with
+its reader in the same change.

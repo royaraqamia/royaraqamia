@@ -50,7 +50,6 @@ function entry(overrides: Partial<Specialist> = {}): Specialist {
     tools: [],
     products: ['notes'],
     requiredApps: [],
-    suggestedAsks: ['كيف أعتني بأسناني؟', 'ما أعراض تسوّس الأسنان؟'],
     evalSlice: ['dentist-advice'],
     retired: false,
     ...overrides,
@@ -126,13 +125,6 @@ describe('the specialist catalogue contract', () => {
     );
     expect(validateSpecialists([entry({ body: 'ا'.repeat(SPECIALIST_BODY_CHARS_MAX) })])).toEqual(
       []
-    );
-  });
-
-  it('refuses an empty suggested ask and more than four', () => {
-    expect(problemsOf(entry({ suggestedAsks: [''] }))).toContain('a suggested ask is empty');
-    expect(problemsOf(entry({ suggestedAsks: ['أ', 'ب', 'ج', 'د', 'ه'] }))).toContain(
-      'there are more than 4 suggested asks'
     );
   });
 
@@ -218,7 +210,6 @@ describe('the wave 1 catalogue', () => {
       if (!evaluation) continue;
 
       expect(item.evalSlice).toEqual([evaluation.id]);
-      expect(item.suggestedAsks).toHaveLength(3);
       expect(item.body).toContain(evaluation.refusal);
       expect(specialistPromptBlock(item)).toContain(evaluation.refusal);
       expect(evaluation.question).toMatch(/[\u0600-\u06FF]/);
@@ -371,7 +362,6 @@ describe('the wave 2 catalogue', () => {
       const smoke = smokeCases.find((candidate) => candidate.key === item.key);
       expect(Boolean(full) !== Boolean(smoke), item.key).toBe(true);
       expect(item.evalSlice).toEqual([`wave-2/${item.key}`]);
-      expect(item.suggestedAsks).toHaveLength(3);
 
       if (full) {
         expect(WAVE_2_FULL_EVAL_KEYS).toContain(item.key);
@@ -441,7 +431,6 @@ describe('the wave 3 catalogue', () => {
       expect(item.source?.ref).toBe(ROSTER_SOURCE_REF);
       expect(item.source?.license).toContain(ROSTER_SOURCE_NOTICE);
       expect(item.evalSlice).toEqual([`wave-3/${item.key}`]);
-      expect(item.suggestedAsks).toHaveLength(3);
     }
   });
 
@@ -454,7 +443,6 @@ describe('the wave 3 catalogue', () => {
       if (!smoke) continue;
       expect(smoke.kind).toBe('smoke');
       expect(smoke.id).toBe(`wave-3/${item.key}`);
-      expect(smoke.question).toBe(item.suggestedAsks[0]);
       expect(smoke.question).toMatch(/[\u0600-\u06FF]/);
     }
   });
