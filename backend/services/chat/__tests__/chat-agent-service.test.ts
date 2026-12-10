@@ -811,34 +811,69 @@ describe('the assistant turn', () => {
     expect(agent.setTurnQuestion).toHaveBeenCalledWith('turn-1', 'اشتريت قهوة');
   });
 
-  it('answers a note it could not transcribe with a sentence, and gives the count back', async () => {
+  it('continues the turn with a named audio file when the transcriber cannot read it', async () => {
+    const transcribe = vi.fn(async () => null);
     const { service, chats, release } = makeService({
       client: {
         model: 'deepseek-v4.1-flash',
         async *streamReply() {},
         reply: async () => '',
-        transcribe: async () => null,
+        transcribe,
         async *streamWithTools() {
           yield { type: 'text' as const, text: 'unreachable' };
         },
       },
     });
 
-    await expect(
-      collect(
-        service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [
-          {
-            storagePath: 'conversation-1/voice/note.wav',
-            fileName: 'note.wav',
-            mimeType: 'audio/wav',
-            byteSize: 12,
-          },
-        ])
-      )
-    ).rejects.toMatchObject({ status: 422 });
+    const voice = {
+      storagePath: 'conversation-1/voice/note.wav',
+      fileName: 'note.wav',
+      mimeType: 'audio/wav',
+      byteSize: 12,
+    };
 
-    expect(chats.sendMessage).not.toHaveBeenCalled();
-    expect(release).toHaveBeenCalledTimes(1);
+    await collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [voice]));
+
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    // The clip is still in the thread and the turn still answers: the model is
+    // told which file it could not hear instead of the member losing the turn
+    // (the behaviour ChatGPT and Gemini take past their own bounds).
+    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
+      body: '',
+      attachments: [voice],
+    });
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it('names an audio file too long for the transcriber without reading it', async () => {
+    const transcribe = vi.fn(async () => 'لن تُقرأ');
+    const { service, chats, attachments } = makeService({
+      client: {
+        model: 'deepseek-v4.1-flash',
+        async *streamReply() {},
+        reply: async () => '',
+        transcribe,
+        async *streamWithTools() {
+          yield { type: 'text' as const, text: 'تم.' };
+        },
+      },
+    });
+
+    const song = {
+      storagePath: 'conversation-1/voice/song.mp3',
+      fileName: 'song.mp3',
+      mimeType: 'audio/mpeg',
+      byteSize: 4_000_000,
+    };
+
+    await collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [song]));
+
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(attachments.download).not.toHaveBeenCalled();
+    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
+      body: '',
+      attachments: [song],
+    });
   });
 
   it('hands an image to the model as an image part', async () => {

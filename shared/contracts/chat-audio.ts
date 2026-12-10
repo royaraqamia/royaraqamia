@@ -17,3 +17,23 @@ export const CHAT_VOICE_NOTE_SAMPLE_RATE = 16_000;
 
 /** What a recorded second costs in the WAV: mono, 16-bit PCM. */
 export const CHAT_VOICE_NOTE_BYTES_PER_SECOND = CHAT_VOICE_NOTE_SAMPLE_RATE * 2;
+
+/**
+ * The shape a clip carries with it. Peaks are computed once, when the
+ * file is sent, so every bubble draws the waveform before its bytes are read —
+ * the same way a voice note's shape is known before it is played.
+ *
+ * 40 bars is what both the bubble and the floating bar draw. The ceiling is
+ * wider than that so a future player can ask for a finer shape without a
+ * migration; the schema still refuses a payload that is not a normalised bar.
+ */
+export const CHAT_AUDIO_PEAKS_BARS = 40;
+export const CHAT_AUDIO_PEAKS_MAX = 64;
+
+/**
+ * The longest clip whose peaks are computed at send time. Decoding is
+ * uncompressed PCM — about 20 MB per minute of 44.1 kHz stereo — so a long
+ * upload starts without a shape rather than risking the phone's memory. Beyond
+ * this the player decodes lazily on the first play, as it always has.
+ */
+export const CHAT_AUDIO_PEAKS_MAX_MS = 2 * 60 * 1_000;

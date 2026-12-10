@@ -436,12 +436,15 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       setTrack(next);
       writeMeta(next);
       claimAudioFocus('chat');
+      const stored = next.attachment.peaks;
+      const known = cachedPeaks(next.attachment.id) ?? (stored && stored.length > 0 ? stored : []);
+      if (stored && stored.length > 0) rememberPeaks(next.attachment.id, stored);
       commit({
         status: 'loading',
         positionMs: 0,
         durationMs: estimatedAudioDurationMs(next.attachment),
         speed: playbackRef.current.speed > 0 ? playbackRef.current.speed : 1,
-        peaks: cachedPeaks(next.attachment.id) ?? [],
+        peaks: known,
       });
 
       let controller: NativeChatAudioPlayer | null = null;

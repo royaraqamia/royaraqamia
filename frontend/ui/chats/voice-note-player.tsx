@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Download, Pause, Play } from 'lucide-react';
+import { Pause, Play, RotateCcw } from 'lucide-react';
 
 import { cachedPeaks } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
@@ -24,8 +24,11 @@ const NO_PEAKS: readonly number[] = [];
  * That is what lets the sound survive a route change: the `<audio>` element (or
  * the Android service) lives beside the layout, while this row comes and goes
  * with the thread. The signed URL is still asked for on the first press rather
- * than on render, and the peaks are decoded once into a cache both the bubble
- * and the floating bar draw from.
+ * than on render, and the peaks are read from the row or decoded once
+ * into a cache both the bubble and the floating bar draw from.
+ *
+ * There is no download control: play fetches the bytes, which is the only
+ * action a member needs, and the reader keeps the explicit save (ADR-0254).
  */
 export function VoiceNotePlayer({
   conversationId,
@@ -33,8 +36,6 @@ export function VoiceNotePlayer({
   messageId,
   threadTitle,
   mine,
-  label,
-  onDownload,
   resolveUrl,
 }: {
   conversationId: string;
@@ -42,9 +43,6 @@ export function VoiceNotePlayer({
   messageId: string;
   threadTitle: string;
   mine: boolean;
-  /** The download control's name, because a button has to say the file. */
-  label: string;
-  onDownload: (attachment: ChatAttachment) => void;
   /**
    * Where this note's bytes come from (#1033): a queued note is still on the
    * device, so the thread hands its blob URL here instead of asking the server.
@@ -71,7 +69,7 @@ export function VoiceNotePlayer({
   const failed = active && status === 'error';
   const shownDuration = active ? durationMs : estimatedAudioDurationMs(attachment);
   const shownPosition = active ? positionMs : 0;
-  const shownPeaks = active ? peaks : (cachedPeaks(attachment.id) ?? NO_PEAKS);
+  const shownPeaks = active ? peaks : (cachedPeaks(attachment.id) ?? attachment.peaks ?? NO_PEAKS);
 
   // The page-level float steps aside only for the bubble that is actually on
   // screen, and only while it is the clip playing.
@@ -105,11 +103,13 @@ export function VoiceNotePlayer({
     return (
       <button
         type="button"
-        onClick={() => onDownload(attachment)}
+        onClick={press}
         className="flex w-full items-center gap-1.5 rounded-lg bg-background/20 px-2 py-1 text-right text-[11px] hover:bg-background/30"
       >
-        <Download size={12} className="shrink-0" />
-        <span className="truncate">{VOICE_COPY.loadFailed}</span>
+        <RotateCcw size={12} className="shrink-0" />
+        <span className="truncate">
+          {VOICE_COPY.loadFailed} · {VOICE_COPY.retry}
+        </span>
       </button>
     );
   }
@@ -155,18 +155,6 @@ export function VoiceNotePlayer({
         )}
       >
         {speed}x
-      </button>
-
-      <button
-        type="button"
-        onClick={() => onDownload(attachment)}
-        aria-label={label}
-        className={cn(
-          'grid h-8 w-8 shrink-0 place-items-center rounded-full',
-          mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
-        )}
-      >
-        <Download size={14} />
       </button>
     </div>
   );

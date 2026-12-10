@@ -1387,6 +1387,7 @@ export class ChatService {
         byteSize: attachment.byteSize,
         width: attachment.width,
         height: attachment.height,
+        peaks: attachment.peaks,
       });
       attachmentsByMessage.set(attachment.messageId, list);
     }

@@ -6,6 +6,7 @@ import {
 } from '@/shared/contracts/chat';
 import { IMAGE_HEADER_BYTES, readImageSize } from '@/shared/image-size';
 import { createClient } from '@/frontend/transport/supabase/client';
+import { peaksForBlob } from '@/frontend/shared/chat-audio/peaks';
 import { logger } from '@/frontend/shared/logger';
 
 /**
@@ -128,12 +129,18 @@ export async function uploadChatAttachmentBlob(
     throw new ChatAttachmentUploadError('تعذّر رفع الملف');
   }
 
+  // The shape is computed before the message lands, so the bubble never has to
+  // fetch the bytes to draw it. A failure here is not an upload failure:
+  // the player falls back to decoding on the first play.
+  const peaks = await peaksForBlob(blob, mimeType);
+
   return {
     storagePath,
     fileName,
     mimeType,
     byteSize: blob.size,
     ...(size ? { width: size.width, height: size.height } : {}),
+    ...(peaks ? { peaks } : {}),
   };
 }
 

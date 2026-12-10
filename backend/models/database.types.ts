@@ -701,6 +701,7 @@ export type Database = {
           id: string;
           message_id: string;
           mime_type: string;
+          peaks: number[] | null;
           storage_path: string;
           uploader_id: string;
           width: number | null;
@@ -713,6 +714,7 @@ export type Database = {
           id?: string;
           message_id: string;
           mime_type: string;
+          peaks?: number[] | null;
           storage_path: string;
           uploader_id: string;
           width?: number | null;
@@ -725,6 +727,7 @@ export type Database = {
           id?: string;
           message_id?: string;
           mime_type?: string;
+          peaks?: number[] | null;
           storage_path?: string;
           uploader_id?: string;
           width?: number | null;

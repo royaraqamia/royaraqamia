@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Download, Pause, Play } from 'lucide-react';
+import { Pause, Play, RotateCcw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import { cachedPeaks } from '@/frontend/shared/chat-audio/peaks';
@@ -12,21 +12,24 @@ import {
   type ChatAudioTrack,
 } from '@/frontend/state/chats/chat-audio-context';
 import type { ChatAttachment } from '@/shared/contracts/chat';
-import { AttachmentChip } from './attachment-chip';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
 import { CHAT_FILE_PREVIEWS_COPY } from './chat-file-previews-copy';
-import { previewTypeLabel } from './chat-preview-type';
-import { revokePreviewUrl } from './video-first-frame';
 import { VOICE_COPY } from './voice-copy';
+import { revokePreviewUrl } from './video-first-frame';
 
 const NO_SEEK = () => {};
 const NO_PEAKS: readonly number[] = [];
 
 /**
- * A piece of audio that is not a voice note (#2233): it plays where it sits and
- * carries the name and length a member needs before deciding to listen. It is
- * the same page-level player as the voice note, drawn as a card; the hidden
- * `<audio>` below only reads metadata, so the length is known before a press.
+ * A piece of audio that is not a voice note (#2233): it plays where it
+ * sits, in the voice note's shape — play, waveform, speed — with the file's own
+ * name on a line above it, because an uploaded clip is named and a recording is
+ * not. It is the same page-level player as the voice note, drawn as a row; the
+ * hidden `<audio>` below only reads metadata, so the length is known before a
+ * press.
+ *
+ * There is no download control: the play press is what fetches the bytes, and
+ * the reader keeps the explicit save (ADR-0254).
  */
 export function ChatAudioCard({
   conversationId,
@@ -34,8 +37,6 @@ export function ChatAudioCard({
   messageId,
   threadTitle,
   mine,
-  label,
-  onDownload,
   resolveUrl,
 }: {
   conversationId: string;
@@ -43,8 +44,6 @@ export function ChatAudioCard({
   messageId: string;
   threadTitle: string;
   mine: boolean;
-  label: string;
-  onDownload: (attachment: ChatAttachment) => void;
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
 }) {
   const { track, status, positionMs, durationMs, speed, peaks, play, toggle, seek, setSpeed } =
@@ -59,7 +58,7 @@ export function ChatAudioCard({
   activeRef.current = active;
   const playing = active && status === 'playing';
   const shownDuration = active && durationMs > 0 ? durationMs : metaDurationMs;
-  const shownPeaks = active ? peaks : (cachedPeaks(attachment.id) ?? NO_PEAKS);
+  const shownPeaks = active ? peaks : (cachedPeaks(attachment.id) ?? attachment.peaks ?? NO_PEAKS);
 
   useEffect(() => {
     let live = true;
@@ -113,7 +112,29 @@ export function ChatAudioCard({
   }
 
   if (failed) {
-    return <AttachmentChip attachment={attachment} label={label} onDownload={onDownload} />;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setFailed(false);
+          void play({
+            attachment,
+            conversationId,
+            messageId,
+            threadTitle,
+            kind: 'audio',
+            mine,
+            resolveUrl,
+          });
+        }}
+        className="flex w-full min-w-52 items-center gap-1.5 rounded-lg bg-background/20 px-2 py-1 text-right text-[11px] hover:bg-background/30"
+      >
+        <RotateCcw size={12} className="shrink-0" />
+        <span className="truncate">
+          {VOICE_COPY.loadFailed} · {VOICE_COPY.retry}
+        </span>
+      </button>
+    );
   }
 
   const control = cn(
@@ -122,7 +143,11 @@ export function ChatAudioCard({
   );
 
   return (
-    <div className="flex w-full min-w-56 flex-col gap-1.5 rounded-lg bg-background/20 p-2">
+    <div className="flex w-full min-w-52 flex-col gap-0.5">
+      <span className="truncate text-[11px] leading-4" dir="auto">
+        {attachment.fileName}
+      </span>
+
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -136,12 +161,17 @@ export function ChatAudioCard({
           {playing ? <Pause size={14} /> : <Play size={14} className="translate-x-0.5" />}
         </button>
 
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="font-digits text-[10px] font-bold opacity-70" dir="ltr">
-            {previewTypeLabel(attachment.fileName, 'audio')}
-          </span>
-          <span className="truncate text-[11px]">{attachment.fileName}</span>
-        </span>
+        <AudioScrubber
+          peaks={shownPeaks}
+          positionMs={active ? positionMs : 0}
+          durationMs={shownDuration}
+          onSeek={active ? seek : NO_SEEK}
+          disabled={!active}
+          label={attachment.fileName}
+          bars={32}
+          tone={mine ? 'onPrimary' : 'default'}
+          className="flex-1"
+        />
 
         <button
           type="button"
@@ -154,26 +184,7 @@ export function ChatAudioCard({
         >
           {speed}x
         </button>
-
-        <button
-          type="button"
-          onClick={() => onDownload(attachment)}
-          aria-label={label}
-          className={control}
-        >
-          <Download size={14} />
-        </button>
       </div>
-
-      <AudioScrubber
-        peaks={shownPeaks}
-        positionMs={active ? positionMs : 0}
-        durationMs={shownDuration}
-        onSeek={active ? seek : NO_SEEK}
-        disabled={!active}
-        label={attachment.fileName}
-        height="h-5"
-      />
 
       <audio
         src={url ?? undefined}

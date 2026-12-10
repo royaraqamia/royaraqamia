@@ -6,6 +6,7 @@ import {
   CHAT_VOICE_NOTE_MAX_MS,
   CHAT_VOICE_NOTE_SAMPLE_RATE,
   ChatAgentTurnSchema,
+  ChatAttachmentInputSchema,
   ChatMessageSendSchema,
   ChatReportSchema,
   CreateGroupChatSchema,
@@ -383,6 +384,32 @@ describe('ChatMessageSendSchema attachments', () => {
     ).toBe(false);
     expect(
       ChatMessageSendSchema.safeParse({ attachments: [{ ...picture, height: 1400 }] }).success
+    ).toBe(false);
+  });
+});
+
+describe('ChatAttachmentInputSchema', () => {
+  const audio = {
+    storagePath: 'c-1/u-1/file.mp3',
+    fileName: 'song.mp3',
+    mimeType: 'audio/mpeg',
+    byteSize: 4_000_000,
+  };
+
+  it('accepts an audio file past the one-minute recorder ceiling', () => {
+    // A normal upload is a file, not a voice note: the 60 s bound belongs to
+    // the transcriber, not to the attachment.
+    expect(ChatAttachmentInputSchema.safeParse(audio).success).toBe(true);
+  });
+
+  it('keeps a stored shape as normalised bars', () => {
+    expect(ChatAttachmentInputSchema.safeParse({ ...audio, peaks: [0, 50, 100] }).success).toBe(
+      true
+    );
+    expect(ChatAttachmentInputSchema.safeParse({ ...audio, peaks: [101] }).success).toBe(false);
+    expect(ChatAttachmentInputSchema.safeParse({ ...audio, peaks: [1.5] }).success).toBe(false);
+    expect(
+      ChatAttachmentInputSchema.safeParse({ ...audio, peaks: new Array(65).fill(0) }).success
     ).toBe(false);
   });
 });
