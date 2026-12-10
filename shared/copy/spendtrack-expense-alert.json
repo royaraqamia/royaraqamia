@@ -1,0 +1,19 @@
+{
+  "surface": "spendtrack",
+  "component": "spendtrack-expense-alert",
+  "server": {
+    "file": "backend/services/spendtrack/expense-alert-copy.ts",
+    "export": "SPENDTRACK_EXPENSE_ALERT_COPY"
+  },
+  "notes": {
+    "source": "The two sentences the budget alert puts in the notification the member reads (#2332): the month total over its budget, and the category total over its budget. Neither client draws them as furniture - the notification row prints the server's `title`/`body` as data - so this source has no web or native module, only the server's. Before it lived here the composition root spelled both sentences inline and counted deleted expenses and budgets; one source is what lets `check:copy` hold the words.",
+    "placeholders": "`{spent}` and `{budget}` are substituted by the evaluator with the repository's own totals, so the sentence and the number cannot disagree about which month or which tombstone.",
+    "gate": "`npm run check:copy` fails a stale generated server module. There is no parity row to hold it: the copy is delivered as data, not drawn by either client, so `check:parity` treats a source with no web or native client as a delivery copy rather than a pair."
+  },
+  "strings": {
+    "monthExceededTitle": "تجاوزت ميزانيتك الشهرية",
+    "monthExceededBody": "أنفقت {spent} من ميزانية {budget} لهذا الشهر.",
+    "categoryExceededTitle": "تجاوزت ميزانية التصنيف",
+    "categoryExceededBody": "أنفقت {spent} من ميزانية {budget} لذا التصنيف هذا الشهر."
+  }
+}

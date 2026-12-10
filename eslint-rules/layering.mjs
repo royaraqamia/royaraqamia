@@ -19,6 +19,9 @@
  * - `frontend/**` may not import a route's `_components/` folder: that folder is private to
  *   the route that owns it, and a component another layer wants belongs in `frontend/ui/`
  *   (ADR-0196 — `PostList` used to be reachable only through the account posts page).
+ * - `backend/config/**` and `backend/loaders/**` may not call `.from('table')` or
+ *   `.rpc('name')`: SQL lives in `backend/repositories`, and the composition root and the
+ *   loaders read through a repository or a service (#2332).
  *
  * Every path boundary is declared once in `BOUNDARIES` below. `importForms` compiles the
  * `@/` alias and the relative walk from that single declaration, so a boundary cannot be
@@ -134,6 +137,29 @@ const ZONES = [
 
 const ENABLED_ZONES = ZONES.filter((zone) => zone.enabled !== false);
 
+/**
+ * Where SQL may be written. `docs/architecture.md:19` makes the repository the
+ * only code that knows the DB, and the composition root and the loaders are the
+ * two places that kept re-implementing it (#2332).
+ */
+const QUERY_ZONES = [
+  {
+    importer: /^backend\/config\//,
+    why: 'the composition root wires a repository; SQL belongs in `backend/repositories`',
+  },
+  {
+    importer: /^backend\/loaders\//,
+    why: 'a loader calls a service; SQL belongs in `backend/repositories`',
+  },
+];
+
+/** Follow-ups, named so a new raw read cannot join them quietly. */
+const QUERY_ALLOW = [
+  // The installation lookup is a read the coding admin repository does not have
+  // yet; #2332's zone caught it and this entry is the follow-up that moves it.
+  /^backend\/config\/coding\.ts$/,
+];
+
 const plugin = {
   meta: { name: 'layering' },
   rules: {
@@ -187,6 +213,69 @@ const plugin = {
           ImportDeclaration: check,
           ExportNamedDeclaration: check,
           ExportAllDeclaration: check,
+        };
+      },
+    },
+
+    /**
+     * The repository owns the DB, and this rule is what makes the sentence
+     * mechanical for the two folders that kept ignoring it. `backend/config`
+     * and `backend/loaders` may construct a repository or call a service; a
+     * `.from('expenses')` or `.rpc('get_total_expenses')` there is the drift
+     * #2332 found (the budget alert re-summed the month itself).
+     */
+    'no-raw-table-access': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description: 'Refuses a raw table read or RPC outside the repository layer',
+        },
+        schema: [],
+        messages: {
+          query: '`{{importer}}` may not call `{{call}}`: {{why}}',
+        },
+      },
+      create(context) {
+        const relative = path
+          .relative(process.cwd(), String(context.filename || ''))
+          .replace(/\\/g, '/');
+        const zones = QUERY_ZONES.filter((zone) => zone.importer.test(relative));
+        if (zones.length === 0) return {};
+        if (QUERY_ALLOW.some((pattern) => pattern.test(relative))) return {};
+
+        /** `.from('table')` / `.rpc('name')` with a literal first argument. */
+        const call = (node) => {
+          const callee = node.callee;
+          if (!callee || callee.type !== 'MemberExpression') return null;
+          const property = callee.computed ? callee.property?.value : callee.property?.name;
+          if (property !== 'from' && property !== 'rpc') return null;
+          const [first] = node.arguments;
+          if (!first || (first.type !== 'Literal' && first.type !== 'StringLiteral')) return null;
+          if (typeof first.value !== 'string') return null;
+          // `Array.from('x')` and `Buffer.from('x')` are not table reads.
+          const object = callee.object;
+          if (
+            object?.type === 'Identifier' &&
+            /^(?:Array|Buffer|String|Object|Set|Map|Date|Uint8Array)$/.test(object.name)
+          ) {
+            return null;
+          }
+          return property;
+        };
+
+        return {
+          CallExpression(node) {
+            const property = call(node);
+            if (!property) return;
+            for (const zone of zones) {
+              context.report({
+                node,
+                messageId: 'query',
+                data: { importer: relative, call: `.${property}(...)`, why: zone.why },
+              });
+              return;
+            }
+          },
         };
       },
     },

@@ -16,7 +16,7 @@ Flow: `controller → service → repository/client`
 
 - **Controllers** are thin: parse → call ONE service → shape response. No business logic. The controller boundary is enforced by `layers/no-cross-layer-import` (`eslint-rules/layering.mjs`).
 - **Services** depend on interfaces, never HTTP/SQL directly.
-- **Repositories** are the only code that knows the DB.
+- **Repositories** are the only code that knows the DB; `layers/no-raw-table-access` refuses a `.from('table')` or `.rpc('name')` in `backend/config/` and `backend/loaders/`, the two places that had re-implemented an aggregate (#2332).
 - All DI wiring centralized in `backend/config/` factory functions.
 - Server-side data loaders for RSC in `backend/loaders`.
 

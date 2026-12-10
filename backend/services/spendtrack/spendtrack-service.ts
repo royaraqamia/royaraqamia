@@ -1,5 +1,12 @@
 import type { SpendtrackRepository } from '@/backend/repositories/spendtrack/spendtrack-repository';
-import { DEFAULT_CURRENCY, isExpenseCurrency, type CurrencyCode } from '@/shared/currency';
+import { logger } from '@/backend/shared/logger';
+import {
+  DEFAULT_CURRENCY,
+  formatMoney,
+  isExpenseCurrency,
+  type CurrencyCode,
+} from '@/shared/currency';
+import { SPENDTRACK_EXPENSE_ALERT_COPY } from '@/backend/services/spendtrack/expense-alert-copy';
 import type {
   Category,
   CategoryBudget,
@@ -63,10 +70,24 @@ export interface SpendtrackBudgetMeta {
   updatedAt?: string;
 }
 
-export interface ExpenseAlertInfo {
+/**
+ * One budget alert the service decided to raise. Delivery — the rate limit and
+ * the notification row — belongs to the composition root, so this carries the
+ * words and the facts it reports, nothing about how they are sent (#2332).
+ */
+export interface ExpenseAlert {
   userId: string;
-  month: string;
-  categoryId: string;
+  title: string;
+  body: string;
+  metadata: Record<string, unknown>;
+  /** The rate-limit key: one overall alert and one per category, per month. */
+  key: string;
+}
+
+/** The last day of a `YYYY-MM` month, as `daysInMonth` needs no timezone. */
+function daysInMonth(month: string): number {
+  const [year, mon] = month.split('-').map(Number);
+  return new Date(year!, mon!, 0).getDate();
 }
 
 /**
@@ -91,7 +112,7 @@ function isCalendarDate(value: string): boolean {
 export class SpendtrackService {
   constructor(
     private readonly repository: SpendtrackRepository,
-    private readonly onExpenseAlert?: (info: ExpenseAlertInfo) => void
+    private readonly onExpenseAlert?: (alerts: ExpenseAlert[]) => void
   ) {}
 
   async getUserCategories(userId: string): Promise<Category[]> {
@@ -345,10 +366,80 @@ export class SpendtrackService {
 
     const id = await this.repository.createExpense({ user_id: userId, ...input });
 
-    const month = input.date.slice(0, 7);
-    this.onExpenseAlert?.({ userId, month, categoryId: input.category_id });
+    // Fire-and-forget: an alert is a side effect of the write, and four
+    // aggregate reads must never delay or fail the expense itself.
+    if (this.onExpenseAlert) {
+      const month = input.date.slice(0, 7);
+      void this.evaluateBudgetAlerts(userId, month, input.category_id)
+        .then((alerts) => this.onExpenseAlert?.(alerts))
+        .catch((err: unknown) => {
+          logger.error('Failed to evaluate spendtrack budget alerts', {
+            userId,
+            month,
+            error: String(err),
+          });
+        });
+    }
 
     return id;
+  }
+
+  /**
+   * What this member has spent this month and whether either budget is over.
+   *
+   * Every figure comes from the repository's aggregate reads, so the tombstone
+   * predicate and the split allocation are the ones the dashboard already uses.
+   * The composition root used to re-sum the rows itself, which counted deleted
+   * expenses and deleted budgets (#2332).
+   */
+  async evaluateBudgetAlerts(
+    userId: string,
+    month: string,
+    categoryId: string
+  ): Promise<ExpenseAlert[]> {
+    const start = `${month}-01`;
+    const end = `${month}-${daysInMonth(month)}`;
+
+    const [currency, total, breakdown, overallBudget, categoryBudget] = await Promise.all([
+      // A currency read that fails must not cost the member the alert: the same
+      // fail-open the notifier kept before the seam existed.
+      this.repository.getUserCurrency(userId).catch(() => null),
+      this.repository.getTotalExpenses(userId, start, end, null),
+      this.repository.getCategoryBreakdown(userId, start, end, null),
+      this.repository.getBudget(userId, month, null),
+      categoryId ? this.repository.getBudget(userId, month, categoryId) : Promise.resolve(null),
+    ]);
+
+    const alerts: ExpenseAlert[] = [];
+    const spent = total ?? 0;
+
+    if (overallBudget !== null && spent > overallBudget) {
+      alerts.push({
+        userId,
+        title: SPENDTRACK_EXPENSE_ALERT_COPY.monthExceededTitle,
+        body: SPENDTRACK_EXPENSE_ALERT_COPY.monthExceededBody
+          .replace('{spent}', formatMoney(spent, currency))
+          .replace('{budget}', formatMoney(overallBudget, currency)),
+        metadata: { month, total: spent, budget: overallBudget },
+        key: `spendtrack:alert:${userId}:${month}`,
+      });
+    }
+
+    const categorySpent =
+      (breakdown ?? []).find((row) => row.categoryId === categoryId)?.total ?? 0;
+    if (categoryBudget !== null && categorySpent > categoryBudget) {
+      alerts.push({
+        userId,
+        title: SPENDTRACK_EXPENSE_ALERT_COPY.categoryExceededTitle,
+        body: SPENDTRACK_EXPENSE_ALERT_COPY.categoryExceededBody
+          .replace('{spent}', formatMoney(categorySpent, currency))
+          .replace('{budget}', formatMoney(categoryBudget, currency)),
+        metadata: { month, category_id: categoryId, total: categorySpent, budget: categoryBudget },
+        key: `spendtrack:alert:${userId}:${month}-${categoryId}`,
+      });
+    }
+
+    return alerts;
   }
 
   async getBudget(

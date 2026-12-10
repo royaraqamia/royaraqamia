@@ -18,7 +18,10 @@ const config = [
       },
     },
     plugins: { layers: layering },
-    rules: { 'layers/no-cross-layer-import': 'error' },
+    rules: {
+      'layers/no-cross-layer-import': 'error',
+      'layers/no-raw-table-access': 'error',
+    },
   },
 ];
 
@@ -101,5 +104,54 @@ describe('layers/no-cross-layer-import', () => {
     );
 
     expect(messages).toHaveLength(1);
+  });
+});
+
+describe('layers/no-raw-table-access', () => {
+  it('fails a table read in the composition root', () => {
+    const messages = violations(
+      "const admin = getAdminSupabase();\nawait admin.from('expenses').select('id');",
+      'backend/config/spendtrack.ts'
+    );
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0].ruleId).toBe('layers/no-raw-table-access');
+  });
+
+  it('fails an RPC in a loader', () => {
+    const messages = violations(
+      "await supabase.rpc('get_total_expenses', { p_user_id: userId });",
+      'backend/loaders/spendtrack.ts'
+    );
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0].ruleId).toBe('layers/no-raw-table-access');
+  });
+
+  it('allows the repository, which is the layer that owns the DB', () => {
+    const messages = violations(
+      "await supabase.from('expenses').select('id');",
+      'backend/repositories/spendtrack/index.ts'
+    );
+
+    expect(messages).toHaveLength(0);
+  });
+
+  it('does not mistake Array.from or a computed argument for a table read', () => {
+    const messages = violations(
+      "const rows = Array.from('abc');\nconst table = 'expenses';\nawait admin.from(table).select();",
+      'backend/config/spendtrack.ts'
+    );
+
+    expect(messages).toHaveLength(0);
+  });
+
+  it('keeps the named follow-up allowed with its reason', () => {
+    const messages = violations(
+      "await getAdminSupabase().from('coding_installations').select('installation_id');",
+      'backend/config/coding.ts'
+    );
+
+    expect(messages).toHaveLength(0);
   });
 });
