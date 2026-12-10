@@ -247,6 +247,19 @@ describe('a pair that drifted', () => {
     expect(errors.join('\n')).toContain('shared/copy/orphan.json is not claimed');
   });
 
+  it('allows a delivery copy that only the server reads', () => {
+    const errors = run({
+      extraCopies: new Map([
+        ...copies,
+        [
+          'shared/copy/alert.json',
+          { server: { file: 'backend/alert-copy.ts', export: 'ALERT_COPY' }, strings: { a: 'b' } },
+        ],
+      ]),
+    });
+    expect(errors.join('\n')).not.toContain('shared/copy/alert.json');
+  });
+
   it('fails a surface the app is not allowed to draw', () => {
     const errors = run({ row: { surface: 'nowhere' } });
     expect(errors.join('\n')).toContain('perf/surfaces.json does not have');

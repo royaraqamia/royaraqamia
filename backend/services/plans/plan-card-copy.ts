@@ -4,9 +4,8 @@
 
 /**
  * The plan-card in the server's words (#647, ADR-0098, #1805).
- * The trigger raises a refusal and the site pre-checks the same cap; both
- * answer with these strings, so the member never reads two sentences for
- * one refusal.
+ * A refusal a trigger raises and a sentence the server delivers both read
+ * their words here, so the member never reads two versions of one statement.
  *
  * A `{name}` is a placeholder the caller substitutes, not a format string.
  */

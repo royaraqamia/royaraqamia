@@ -8,8 +8,10 @@
  * comment ("copied from the site, byte for byte"); this script makes it a fact
  * instead.
  *
- * Each `shared/copy/<surface>.json` names the two files it is generated into and
- * the words themselves. It emits
+ * Each `shared/copy/<surface>.json` names the files it is generated into and the
+ * words themselves. Most sources feed the site and the app; one may also — or
+ * instead — feed the server when the words are delivered rather than drawn. It
+ * emits
  *
  *   - the site's module, a frozen object the component imports;
  *   - the app's object, one `const val` per string.
@@ -56,15 +58,24 @@ export function validate(source, file = SOURCE_DIR) {
       errors.push(`${where}: no "${field}"`);
     }
   }
+  // A source is written for at least one client. Most name both screens; a
+  // refusal a database trigger raises also names the server (#1805), and a
+  // sentence delivered as data — the budget alert (#2332) — names only the
+  // server, because neither screen draws it as furniture.
+  const clients = ['web', 'native', 'server'].filter((client) => source[client] !== undefined);
+  if (clients.length === 0) {
+    errors.push(`${where}: needs a "web", "native" or "server" client`);
+  }
   for (const client of ['web', 'native']) {
+    if (source[client] === undefined) continue;
     const entry = source[client];
     if (!entry || typeof entry.file !== 'string' || entry.file.length === 0) {
       errors.push(`${where}: "${client}.file" is required`);
     }
   }
   if (
-    typeof source.web?.export !== 'string' ||
-    !/^[A-Z][A-Z0-9_]*$/.test(source.web?.export ?? '')
+    source.web !== undefined &&
+    (typeof source.web?.export !== 'string' || !/^[A-Z][A-Z0-9_]*$/.test(source.web?.export ?? ''))
   ) {
     errors.push(`${where}: "web.export" must be an UPPER_SNAKE identifier`);
   }
@@ -86,8 +97,9 @@ export function validate(source, file = SOURCE_DIR) {
     }
   }
   if (
-    typeof source.native?.object !== 'string' ||
-    !/^[A-Z][A-Za-z0-9]*$/.test(source.native?.object ?? '')
+    source.native !== undefined &&
+    (typeof source.native?.object !== 'string' ||
+      !/^[A-Z][A-Za-z0-9]*$/.test(source.native?.object ?? ''))
   ) {
     errors.push(`${where}: "native.object" must be a Kotlin object name`);
   }
@@ -228,9 +240,8 @@ export function renderServer(source, where = `${SOURCE_DIR}/${source.component}.
     '',
     '/**',
     ` * The ${source.component} in the server's words (#647, ADR-0098, #1805).`,
-    ' * The trigger raises a refusal and the site pre-checks the same cap; both',
-    ' * answer with these strings, so the member never reads two sentences for',
-    ' * one refusal.',
+    ' * A refusal a trigger raises and a sentence the server delivers both read',
+    ' * their words here, so the member never reads two versions of one statement.',
     ' *',
     ' * A `{name}` is a placeholder the caller substitutes, not a format string.',
     ' */',
@@ -350,7 +361,9 @@ export async function generate(root = ROOT) {
   const errors = [];
   for (const { file, source } of await sources(root)) {
     errors.push(...validate(source, file));
-    const outputs = [renderWeb(source, file), renderNative(source, file)];
+    const outputs = [];
+    if (source.web) outputs.push(renderWeb(source, file));
+    if (source.native) outputs.push(renderNative(source, file));
     if (source.server) outputs.push(renderServer(source, file));
     for (const rendered of outputs) {
       // Every TypeScript module is Prettier's to lay out: `check:copy`

@@ -393,7 +393,11 @@ export function validate({
     }
   }
 
-  for (const [source] of copies) {
+  for (const [source, copy] of copies) {
+    // A source with only a server client is delivery copy, not a pair: the
+    // server words it and a notification row prints it as data, so no component
+    // owes a parity row for it (#2332).
+    if (!copy.web && !copy.native && copy.server) continue;
     if (!claimedSources.has(source)) {
       errors.push(`${source} is not claimed by a row in docs/mobile/parity.json`);
     }

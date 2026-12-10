@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   SpendtrackService,
+  type ExpenseAlert,
   type SpendtrackExpenseInput,
 } from '@/backend/services/spendtrack/spendtrack-service';
 import type { SpendtrackRepository } from '@/backend/repositories/spendtrack/spendtrack-repository';
@@ -41,7 +42,7 @@ function makeRepo(overrides: Partial<SpendtrackRepository> = {}) {
 
 function makeService(
   repository: SpendtrackRepository,
-  onExpenseAlert?: (info: { userId: string; month: string; categoryId: string }) => void
+  onExpenseAlert?: (alerts: ExpenseAlert[]) => void
 ) {
   return new SpendtrackService(repository, onExpenseAlert);
 }
@@ -182,9 +183,15 @@ describe('SpendtrackService recurring expenses', () => {
 });
 
 describe('SpendtrackService expense alert', () => {
-  it('fires the alert with the expense month after creating an expense', async () => {
+  it('evaluates the month and hands the alerts to the sink after creating an expense', async () => {
     const { repository } = makeRepo();
     (repository.createExpense as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    (repository.getUserCurrency as ReturnType<typeof vi.fn>).mockResolvedValue('USD');
+    (repository.getTotalExpenses as ReturnType<typeof vi.fn>).mockResolvedValue(150);
+    (repository.getCategoryBreakdown as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { categoryId: 'c-1', colorHex: '#fff', name: 'طعام', total: 150 },
+    ]);
+    (repository.getBudget as ReturnType<typeof vi.fn>).mockResolvedValue(100);
     const onExpenseAlert = vi.fn();
     const service = makeService(repository, onExpenseAlert);
 
@@ -194,11 +201,18 @@ describe('SpendtrackService expense alert', () => {
       user_id: 'u-1',
       ...expenseInput,
     });
-    expect(onExpenseAlert).toHaveBeenCalledWith({
-      userId: 'u-1',
-      month: '2026-08',
-      categoryId: 'c-1',
-    });
+    await vi.waitFor(() => expect(onExpenseAlert).toHaveBeenCalledTimes(1));
+    const [alerts] = onExpenseAlert.mock.calls[0] as [ExpenseAlert[]];
+    expect(alerts.map((alert) => alert.key)).toEqual([
+      'spendtrack:alert:u-1:2026-08',
+      'spendtrack:alert:u-1:2026-08-c-1',
+    ]);
+    expect(repository.getTotalExpenses).toHaveBeenCalledWith(
+      'u-1',
+      '2026-08-01',
+      '2026-08-31',
+      null
+    );
   });
 
   it('does not fire the alert when no callback is provided', async () => {
@@ -209,6 +223,7 @@ describe('SpendtrackService expense alert', () => {
     await service.createExpense('u-1', expenseInput);
 
     expect(repository.createExpense).toHaveBeenCalled();
+    expect(repository.getTotalExpenses).not.toHaveBeenCalled();
   });
 });
 

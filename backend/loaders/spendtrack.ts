@@ -36,17 +36,12 @@ export const loadUserCategories = cache(async (userId: string): Promise<Category
   return service.getUserCategories(userId);
 });
 
+// Default rows carry no `user_id`, so the user-scoped RLS policy hides them from a
+// guest seeding the offered dashboard; the service reads them on the admin client
+// exactly as the controller does (#449).
 export const loadDefaultCategories = cache(async (): Promise<Category[]> => {
-  const { data } = await getAdminSupabase()
-    .from('categories')
-    .select('*')
-    .eq('is_default', true)
-    .is('deleted_at', null)
-    .order('name');
-  return (data ?? []).map((row) => {
-    const { color_hex, ...rest } = row as { color_hex: string; [key: string]: unknown };
-    return { ...rest, colorHex: color_hex } as Category;
-  });
+  const service = createSpendtrackService(getAdminSupabase());
+  return service.getDefaultCategories();
 });
 
 export const loadTotalExpenses = cache(

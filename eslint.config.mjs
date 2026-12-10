@@ -81,6 +81,7 @@ export default [
       'no-undef': 'off',
       'local/no-heavy-effects': 'error',
       'layers/no-cross-layer-import': 'error',
+      'layers/no-raw-table-access': 'error',
       'unicode/no-non-nfc': 'error',
 
       // Ported from the retired .eslintrc.json (rules that are real and
