@@ -127,8 +127,8 @@
       "warmDeltaGzipKb": 200.4
     },
     "/cards": {
-      "comment": "2026-12-09: the route became an app root (#2314), so it draws the door's chrome and warms the assistant panel like the other products; the CI build that added it measured cold 122.2 KB and returning 323.0 KB, so the row is priced at 324 instead of the 310 default. Ratchet down if that chrome or the warm-up is trimmed.",
-      "ceiling": 324
+      "comment": "2026-12-09: the route became an app root (#2314), so it draws the door's chrome and warms the assistant panel like the other products; the CI build that added it measured cold 122.2 KB and returning 323.0 KB, so the row is priced at 324 instead of the 310 default. 2026-12-10: #2326 prices the picture's box in the same warm panel chunk — a chat picture holds its row before its bytes land — and the CI build that added it measured returning 324.1 KB, so the ceiling moves to 325. Ratchet down if that chrome or the warm-up is trimmed.",
+      "ceiling": 325
     },
     "/cards/shared/[token]": {
       "comment": "2026-12-10: a public snapshot behind a token, opened signed-out. The returning column is the shell plus the assistant panel's idle warm-up, which dominates the page; the CI build measured 349.5 KB on the not-found document the token sample resolves to before the migration is applied, so the row is priced at 355. Re-measure once a live snapshot is priced and ratchet down if the warm-up is trimmed.",

@@ -1,8 +1,10 @@
 import {
   CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENTS_BUCKET,
+  chatAttachmentIsInlineImage,
   type ChatAttachmentInput,
 } from '@/shared/contracts/chat';
+import { IMAGE_HEADER_BYTES, readImageSize } from '@/shared/image-size';
 import { createClient } from '@/frontend/transport/supabase/client';
 import { logger } from '@/frontend/shared/logger';
 
@@ -73,6 +75,32 @@ export interface ChatAttachmentBlobMeta {
 }
 
 /**
+ * The picture's real box, read from the header of the bytes about to be stored
+ * (#2326).
+ *
+ * This is the one place that holds them: the row that follows carries metadata
+ * rather than the file, so the size has to be read here or not at all. The
+ * read is a header slice, not a decode — no canvas, no bitmap — and a file
+ * whose header claims nothing answers `null`, which leaves its row exactly as
+ * it was before this existed.
+ */
+export async function chatAttachmentImageSize(
+  blob: Blob,
+  mimeType: string
+): Promise<{ width: number; height: number } | null> {
+  if (!chatAttachmentIsInlineImage(mimeType)) return null;
+  try {
+    const header = new Uint8Array(
+      await blob.slice(0, Math.min(blob.size, IMAGE_HEADER_BYTES)).arrayBuffer()
+    );
+    return readImageSize(header);
+  } catch {
+    // A blob the page cannot read is still a file the member can send.
+    return null;
+  }
+}
+
+/**
  * The upload itself, over bytes rather than a `File`: a queued line keeps a
  * `Blob` in the device's media store and hands it here on replay (#1033). A
  * `File` is a `Blob`, so the direct online path goes through the same function.
@@ -88,6 +116,7 @@ export async function uploadChatAttachmentBlob(
   const fileName = chatAttachmentFileName(meta.fileName);
   const storagePath = chatAttachmentObjectPath(conversationId, fileName);
   const mimeType = meta.mimeType || 'application/octet-stream';
+  const size = await chatAttachmentImageSize(blob, mimeType);
 
   const supabase = await createClient();
   const { error } = await supabase.storage
@@ -99,7 +128,13 @@ export async function uploadChatAttachmentBlob(
     throw new ChatAttachmentUploadError('تعذّر رفع الملف');
   }
 
-  return { storagePath, fileName, mimeType, byteSize: blob.size };
+  return {
+    storagePath,
+    fileName,
+    mimeType,
+    byteSize: blob.size,
+    ...(size ? { width: size.width, height: size.height } : {}),
+  };
 }
 
 export async function uploadChatAttachment(

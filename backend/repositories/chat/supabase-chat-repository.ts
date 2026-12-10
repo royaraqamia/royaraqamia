@@ -148,6 +148,8 @@ function toAttachment(row: AttachmentRow): ChatAttachmentRecord {
     fileName: row.file_name,
     mimeType: row.mime_type,
     byteSize: Number(row.byte_size),
+    width: row.width ?? null,
+    height: row.height ?? null,
   };
 }
 
@@ -621,6 +623,8 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
             file_name: attachment.fileName,
             mime_type: attachment.mimeType,
             byte_size: attachment.byteSize,
+            width: attachment.width ?? null,
+            height: attachment.height ?? null,
           }))
         );
 

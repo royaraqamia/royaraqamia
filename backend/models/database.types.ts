@@ -697,31 +697,37 @@ export type Database = {
           byte_size: number;
           created_at: string;
           file_name: string;
+          height: number | null;
           id: string;
           message_id: string;
           mime_type: string;
           storage_path: string;
           uploader_id: string;
+          width: number | null;
         };
         Insert: {
           byte_size: number;
           created_at?: string;
           file_name: string;
+          height?: number | null;
           id?: string;
           message_id: string;
           mime_type: string;
           storage_path: string;
           uploader_id: string;
+          width?: number | null;
         };
         Update: {
           byte_size?: number;
           created_at?: string;
           file_name?: string;
+          height?: number | null;
           id?: string;
           message_id?: string;
           mime_type?: string;
           storage_path?: string;
           uploader_id?: string;
+          width?: number | null;
         };
         Relationships: [];
       };

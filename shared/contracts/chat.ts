@@ -7,6 +7,7 @@ import { ChatMessageSourceSchema, type WebSource } from '@/shared/contracts/web-
 import { VisualSpecSchema, type VisualSpec } from '@/shared/contracts/visual';
 import { ChatMediaSchema, type ChatMedia } from '@/shared/contracts/chat-media';
 import { ScreenContextInputSchema } from '@/shared/contracts/screen-context-schema';
+import { IMAGE_SIDE_MAX } from '@/shared/image-limits';
 import type { CodingTaskMeter } from '@/shared/contracts/coding-agent';
 import type { MemberGender } from '@/shared/contracts/users';
 import { toLatinDigits } from '@/shared/contracts/text';
@@ -304,6 +305,14 @@ export interface ChatAttachment {
   fileName: string;
   mimeType: string;
   byteSize: number;
+  /**
+   * A picture's real box, read from its header at upload (#2326), so the row can
+   * reserve the true ratio before a byte arrives. Null — or absent, on an older
+   * client's optimistic row — is a file with no known shape: the row grows when
+   * the bytes land, which is what every row did before.
+   */
+  width?: number | null;
+  height?: number | null;
 }
 
 /**
@@ -712,6 +721,12 @@ export const ChatAttachmentInputSchema = z
       .int()
       .positive()
       .max(CHAT_ATTACHMENT_MAX_BYTES, 'حجم الملف يتجاوز 25 ميغابايت'),
+    /**
+     * The picture's box, read from its header where the bytes are (#2326). Two
+     * sides or none: a row that reserved half a ratio would be a frame that lies.
+     */
+    width: z.number().int().positive().max(IMAGE_SIDE_MAX).optional(),
+    height: z.number().int().positive().max(IMAGE_SIDE_MAX).optional(),
   })
   .superRefine((value, ctx) => {
     // A client can be bypassed; the byte ceiling on a 16 kHz WAV is the server's
@@ -720,6 +735,13 @@ export const ChatAttachmentInputSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'الرسالة الصوتية تتجاوز 60 ثانية',
+      });
+    }
+    if ((value.width === undefined) !== (value.height === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'أبعاد الصورة غير مكتملة',
+        path: ['width'],
       });
     }
   });
