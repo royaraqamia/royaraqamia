@@ -30,10 +30,11 @@
 # every round re-cuts its branch from the live `main` before the agent runs (one merge into
 # `docs/mobile/parity-plan.md` between two rounds is enough to conflict otherwise).
 #
-# Triggers (see ADR 0032, ADR 0208). The five specialised audits publish issues but
-# never wake the implementer: only a human applies `ready-for-agent` to a finding they
-# want implemented. The 12:45 UTC schedule is the primary trigger and the
-# `issue-automation-health` workflow re-dispatches a missed or failed day directly. The
+# Triggers (see ADR 0032, ADR 0208, ADR 0261). The five specialised audits publish issues
+# but never wake the implementer: only a human applies `ready-for-agent` to a finding they
+# want implemented. The punctual trigger is Supabase pg_cron calling the Actions dispatch
+# API at 12:45 UTC; the `schedule` below is the no-config backstop and
+# `issue-automation-health` re-dispatches a missed or failed day directly. The
 # `Daily guard` step makes those redundant triggers idempotent — only the first
 # successful run on a given UTC day does any work, and a late backstop can never
 # suppress the next day's run.
@@ -64,8 +65,9 @@ on:
   schedule:
     # 12:45 UTC = 15:45 Damascus (UTC+3, no DST) — daily. The five audits run between
     # 10:10 and 14:10 UTC and never dispatch this workflow; a human applies
-    # `ready-for-agent` to a finding they want implemented. The health monitor can
-    # re-dispatch this workflow directly when a day is missed.
+    # `ready-for-agent` to a finding they want implemented. pg_cron dispatches this
+    # workflow at the same minute (ADR 0261), so this `schedule` is the backstop, and the
+    # health monitor can re-dispatch a missed day directly.
     #
     # Off-peak because DeepSeek V4.1 Flash is priced double inside its peak windows
     # (01:00-04:00 and 06:00-10:00 UTC, Monday to Friday), and the Go plan's monthly
