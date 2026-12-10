@@ -77,6 +77,7 @@ export const LAYOUT_ONLY_PATHS: readonly (readonly string[])[] = [
   ['admin', 'mcp'],
   ['admin', 'training'],
   ['auth'],
+  ['cards', 'shared'],
   ['consultation'],
   ['linksnap'],
   ['linksnap', 'unlock'],

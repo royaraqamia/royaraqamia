@@ -5,6 +5,7 @@ import { cache } from 'react';
 
 import { createPublicFlashcardsService } from '@/backend/config/flashcards';
 import { checkRateLimit, deckSharePreviewRateLimitPolicy } from '@/backend/config/rate-limiter';
+import { logger } from '@/backend/shared/logger';
 import { clientAddress } from '@/backend/transport/http';
 import { DECK_SHARE_TOKEN_PATTERN, type DeckSharePreview } from '@/shared/contracts/flashcards';
 import { FLASHCARDS_COPY as C } from '@/frontend/ui/flashcards/flashcards-copy';
@@ -35,8 +36,15 @@ const loadSharedDeck = cache(async (token: string): Promise<SharedDeckState> => 
   });
   if (!allowed) return { kind: 'limited' };
 
-  const preview = await createPublicFlashcardsService().getSharePreview(token);
-  return preview ? { kind: 'found', preview } : { kind: 'missing' };
+  try {
+    const preview = await createPublicFlashcardsService().getSharePreview(token);
+    return preview ? { kind: 'found', preview } : { kind: 'missing' };
+  } catch (error) {
+    // A link's only honest failure is "not found": there is nothing else the
+    // page can draw, and the log keeps the cause for the operator.
+    logger.error('Failed to read the shared deck preview', { error: String(error) });
+    return { kind: 'missing' };
+  }
 });
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
