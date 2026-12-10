@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
@@ -11,14 +13,20 @@ import type {
   ReviewRecord,
 } from '@/backend/repositories/flashcards/flashcards-repository';
 import { guardRepositoryMethods } from '@/backend/shared/repository-error';
-import type {
-  Flashcard,
-  FlashcardDeck,
-  FlashcardsSyncSnapshot,
+import {
+  CopiedDeckSchema,
+  DeckSharePreviewSchema,
+  type CopiedDeck,
+  type DeckShare,
+  type DeckSharePreview,
+  type Flashcard,
+  type FlashcardDeck,
+  type FlashcardsSyncSnapshot,
 } from '@/shared/contracts/flashcards';
 
 type DeckRow = Database['public']['Tables']['flashcard_decks']['Row'];
 type CardRow = Database['public']['Tables']['flashcards']['Row'];
+type ShareRow = Database['public']['Tables']['deck_shares']['Row'];
 
 const nowIso = () => new Date().toISOString();
 
@@ -87,6 +95,30 @@ function importedDeck(value: unknown): ImportedDeck {
     throw new Error('the import answered without a card count');
   }
   return { deckId, title, cards, replayed: row.replayed === true };
+}
+
+/** A link as the owner's dialog reads it; the row's stamp is the snapshot time. */
+function toShare(row: Pick<ShareRow, 'token' | 'created_at'>): DeckShare {
+  return { token: row.token, createdAt: instant(row.created_at) };
+}
+
+/**
+ * The preview RPC answers `jsonb`; the public page renders it, so the shape is
+ * asserted once here rather than trusted through the page.
+ */
+function previewResult(value: unknown): DeckSharePreview | null {
+  if (value === null || value === undefined) return null;
+  const parsed = DeckSharePreviewSchema.safeParse(value);
+  if (!parsed.success) throw new Error('the share preview answered in an unknown shape');
+  return { ...parsed.data, createdAt: instant(parsed.data.createdAt) };
+}
+
+/** The copy RPC answers `jsonb`; a null body is a revoked or unknown token. */
+function copyResult(value: unknown): CopiedDeck | null {
+  if (value === null || value === undefined) return null;
+  const parsed = CopiedDeckSchema.safeParse(value);
+  if (!parsed.success) throw new Error('the share copy answered in an unknown shape');
+  return parsed.data;
 }
 
 /** The pull's cursor: the newest stamp across both tables, or the one it started from. */
@@ -328,6 +360,72 @@ export function createFlashcardsRepository(
       });
       if (error) throw new Error(error.message);
       return data === true;
+    },
+
+    async getDeckShare(userId: string, deckId: string): Promise<DeckShare | null> {
+      const { data, error } = await supabase
+        .from('deck_shares')
+        .select('token, created_at')
+        .eq('user_id', userId)
+        .eq('deck_id', deckId)
+        .is('revoked_at', null)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ? toShare(data) : null;
+    },
+
+    async saveDeckShare(userId: string, deckId: string): Promise<DeckShare | null> {
+      // 24 random bytes as base64url: 32 URL-safe characters, unguessable.
+      const token = randomBytes(24).toString('base64url');
+      const { data, error } = await supabase.rpc('save_deck_share', {
+        p_user_id: userId,
+        p_deck_id: deckId,
+        p_token: token,
+      });
+      if (error) throw new Error(error.message);
+      if (!data || typeof data !== 'object') return null;
+      const row = data as { token?: unknown; createdAt?: unknown };
+      if (typeof row.token !== 'string' || typeof row.createdAt !== 'string') {
+        throw new Error('the share answered without a token');
+      }
+      return { token: row.token, createdAt: instant(row.createdAt) };
+    },
+
+    async revokeDeckShare(userId: string, token: string): Promise<boolean> {
+      // The snapshot is wiped in the same write: a revoked token must hold
+      // nothing, not merely refuse to serve it.
+      const { data, error } = await supabase
+        .from('deck_shares')
+        .update({
+          revoked_at: nowIso(),
+          cards: [],
+          title: '',
+          description: '',
+          card_count: 0,
+        })
+        .eq('user_id', userId)
+        .eq('token', token)
+        .is('revoked_at', null)
+        .select('id');
+      if (error) throw new Error(error.message);
+      return (data ?? []).length > 0;
+    },
+
+    async getDeckSharePreview(token: string): Promise<DeckSharePreview | null> {
+      const { data, error } = await supabase.rpc('deck_share_preview', { p_token: token });
+      if (error) throw new Error(error.message);
+      return previewResult(data);
+    },
+
+    async copyDeckShare(userId: string, token: string): Promise<CopiedDeck | null> {
+      // The transaction is the function's; the caller is the session, so the
+      // ceiling trigger prices the copy against the receiver's own plan.
+      const { data, error } = await supabase.rpc('copy_deck_share', {
+        p_user_id: userId,
+        p_token: token,
+      });
+      if (error) throw new Error(error.message);
+      return copyResult(data);
     },
   });
 }

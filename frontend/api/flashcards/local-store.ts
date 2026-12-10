@@ -4,6 +4,7 @@ import {
   normalizeCardText,
   normalizeDeckDescription,
   normalizeDeckTitle,
+  type DeckSharePreview,
   type Flashcard,
   type FlashcardDeck,
   type FlashcardGrade,
@@ -352,6 +353,105 @@ export class FlashcardsLocalStore {
       payload: { clientId: existing.clientId, updatedAt: now },
     });
     return true;
+  }
+
+  // --- Shared deck ----------------------------------------------------------
+
+  /**
+   * Adds a share link's snapshot to this store as a new deck (ADR-0259).
+   *
+   * This is the visitor's path: a member's copy happens in one server
+   * transaction, because a ten-thousand-card deck replayed from the Outbox
+   * would be ten thousand requests. So the whole batch is checked against the
+   * identity's ceilings before anything is written — a visitor who is one deck
+   * in, or whose deck does not fit the five-card ceiling, gets the refusal and
+   * no half deck. Each card is a `card.create` intent, which a later sign-in
+   * claims along with the rest of the guest store.
+   */
+  async importSharedDeck(
+    snapshot: Pick<DeckSharePreview, 'title' | 'description' | 'cards'>
+  ): Promise<FlashcardDeck> {
+    const [allDecks, allCards] = await Promise.all([
+      this.records.readAll<FlashcardDeck>(DECKS_STORE),
+      this.records.readAll<Flashcard>(CARDS_STORE),
+    ]);
+    const liveDecks = allDecks.filter((deck) => !deck.deletedAt).length;
+    const liveCards = allCards.filter((card) => !card.deletedAt).length;
+    const incoming = snapshot.cards.length;
+
+    assertOwnedItemSlot(this.identity, 'flashcard_decks', liveDecks);
+    // The slot check is "count before the write", so a batch that lands exactly
+    // on the ceiling passes: the last card is the one that takes the final slot.
+    if (incoming > 0) {
+      assertOwnedItemSlot(this.identity, 'flashcards', liveCards + incoming - 1);
+    }
+
+    const now = new Date().toISOString();
+    const stamp = Date.parse(now);
+    const deckId = uuidv7();
+
+    // Validate every card before the first write, so a refusal cannot leave a
+    // deck with a prefix of its cards.
+    const cards = snapshot.cards.map((input, index): Flashcard => {
+      const front = normalizeCardText(input.front);
+      if (input.kind === 'cloze' && !hasClozeMarker(front)) {
+        throw new FlashcardStoreRejected('cloze-marker');
+      }
+      const id = uuidv7();
+      return {
+        id,
+        clientId: id,
+        deckId,
+        kind: input.kind,
+        front,
+        back: normalizeCardText(input.back),
+        ...newFlashcardSchedule(),
+        // The millisecond offset keeps the authoring order the snapshot had.
+        createdAt: new Date(stamp + index).toISOString(),
+        updatedAt: now,
+        deletedAt: null,
+      };
+    });
+
+    const deck: FlashcardDeck = {
+      id: deckId,
+      clientId: deckId,
+      title: normalizeDeckTitle(snapshot.title),
+      description: normalizeDeckDescription(snapshot.description),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+
+    await this.records.commit([[DECKS_STORE, deck]], {
+      entity: 'deck',
+      type: 'deck.create',
+      payload: {
+        clientId: deck.clientId,
+        title: deck.title,
+        description: deck.description,
+        createdAt: deck.createdAt,
+        updatedAt: deck.updatedAt,
+      },
+    });
+
+    for (const card of cards) {
+      await this.records.commit([[CARDS_STORE, card]], {
+        entity: 'card',
+        type: 'card.create',
+        payload: {
+          clientId: card.clientId,
+          deckId: card.deckId,
+          kind: card.kind,
+          front: card.front,
+          back: card.back,
+          createdAt: card.createdAt,
+          updatedAt: card.updatedAt,
+        },
+      });
+    }
+
+    return deck;
   }
 
   // --- Review ---------------------------------------------------------------

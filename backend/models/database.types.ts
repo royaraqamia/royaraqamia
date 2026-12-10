@@ -1620,6 +1620,53 @@ export type Database = {
         };
         Relationships: [];
       };
+      deck_shares: {
+        Row: {
+          card_count: number;
+          cards: Json;
+          created_at: string;
+          deck_id: string;
+          description: string;
+          id: string;
+          revoked_at: string | null;
+          title: string;
+          token: string;
+          user_id: string;
+        };
+        Insert: {
+          card_count?: number;
+          cards?: Json;
+          created_at?: string;
+          deck_id: string;
+          description?: string;
+          id?: string;
+          revoked_at?: string | null;
+          title: string;
+          token: string;
+          user_id: string;
+        };
+        Update: {
+          card_count?: number;
+          cards?: Json;
+          created_at?: string;
+          deck_id?: string;
+          description?: string;
+          id?: string;
+          revoked_at?: string | null;
+          title?: string;
+          token?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'deck_shares_deck_id_fkey';
+            columns: ['deck_id'];
+            isOneToOne: false;
+            referencedRelation: 'flashcard_decks';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       device_push_tokens: {
         Row: {
           created_at: string;
@@ -4561,6 +4608,27 @@ export type Database = {
           p_cards: Json;
           p_deck_id: string;
           p_title: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
+      save_deck_share: {
+        Args: {
+          p_deck_id: string;
+          p_token: string;
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
+      deck_share_preview: {
+        Args: {
+          p_token: string;
+        };
+        Returns: Json;
+      };
+      copy_deck_share: {
+        Args: {
+          p_token: string;
           p_user_id: string;
         };
         Returns: Json;

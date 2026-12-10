@@ -1,4 +1,7 @@
 import type {
+  CopiedDeck,
+  DeckShare,
+  DeckSharePreview,
   FlashcardDeck,
   Flashcard,
   FlashcardGrade,
@@ -107,4 +110,26 @@ export interface FlashcardsRepository {
    * first write.
    */
   recordReview(userId: string, cardId: string, review: ReviewRecord): Promise<boolean>;
+
+  /** The owner's live link for one deck, or null when it has none. */
+  getDeckShare(userId: string, deckId: string): Promise<DeckShare | null>;
+
+  /**
+   * Writes the deck's content under a fresh token, replacing the deck's previous
+   * link (one row per deck). Null when the deck is not the caller's.
+   */
+  saveDeckShare(userId: string, deckId: string): Promise<DeckShare | null>;
+
+  /**
+   * Revokes one link and wipes its snapshot, so the token answers 404 and holds
+   * nothing. Answers false when the token is unknown, not the caller's, or
+   * already revoked.
+   */
+  revokeDeckShare(userId: string, token: string): Promise<boolean>;
+
+  /** The snapshot behind a live token, or null when it is unknown or revoked. */
+  getDeckSharePreview(token: string): Promise<DeckSharePreview | null>;
+
+  /** Copies a live link into the caller's account in one transaction. */
+  copyDeckShare(userId: string, token: string): Promise<CopiedDeck | null>;
 }

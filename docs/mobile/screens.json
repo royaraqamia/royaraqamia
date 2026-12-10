@@ -60,6 +60,11 @@
       "reason": "New local-store product: the page is the deliverable until a port passes check:visual, and the app opens it in the document."
     },
     {
+      "surface": "flashcards-shared",
+      "native": null,
+      "reason": "A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259)."
+    },
+    {
       "surface": "quran-surah",
       "native": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahScreen.kt",
       "enabled": true

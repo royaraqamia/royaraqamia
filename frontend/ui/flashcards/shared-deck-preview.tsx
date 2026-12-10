@@ -1,0 +1,73 @@
+import { Layers } from 'lucide-react';
+
+import { DECK_SHARE_SAMPLE_CARDS, type DeckSharePreview } from '@/shared/contracts/flashcards';
+import { clozePrompt } from './cloze';
+import { FLASHCARDS_COPY as C } from './flashcards-copy';
+import { SharedDeckAdd } from './shared-deck-add';
+
+interface SharedDeckPreviewProps {
+  token: string;
+  preview: DeckSharePreview;
+}
+
+/**
+ * The public face of a share link (ADR-0259, phase 6): the snapshot's title,
+ * description, count and a sample, then "add to my decks". A server component —
+ * the page has the snapshot already, and nothing here is stateful.
+ */
+export function SharedDeckPreview({ token, preview }: SharedDeckPreviewProps) {
+  const sample = preview.cards.slice(0, DECK_SHARE_SAMPLE_CARDS);
+  const remaining = preview.cards.length - sample.length;
+
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
+      <section className="rounded-3xl border border-border/60 bg-card/70 p-6 sm:p-8">
+        <div className="flex items-center gap-2 text-xs font-bold text-primary">
+          <Layers className="size-4" aria-hidden="true" />
+          {C.sharedEyebrow}
+        </div>
+        <h1 className="mt-2 text-2xl font-black tracking-tight text-foreground">
+          {preview.title || C.title}
+        </h1>
+        {preview.description !== '' ? (
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {preview.description}
+          </p>
+        ) : null}
+        <span className="mt-3 inline-block rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
+          {C.sharedCards.replace('{count}', String(preview.cardCount))}
+        </span>
+
+        {sample.length > 0 ? (
+          <ul role="list" className="mt-6 space-y-2">
+            {sample.map((card, index) => (
+              <li key={index} className="rounded-2xl border border-border/60 bg-background/60 p-4">
+                <p className="line-clamp-2 whitespace-pre-wrap text-sm font-bold text-foreground">
+                  {card.kind === 'cloze' ? clozePrompt(card.front) : card.front}
+                </p>
+                {card.back !== '' ? (
+                  <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted-foreground">
+                    {card.back}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {remaining > 0 ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {C.sharedSampleMore.replace('{count}', String(remaining))}
+          </p>
+        ) : null}
+
+        <div className="mt-6 border-t border-border/50 pt-5">
+          <SharedDeckAdd token={token} preview={preview} />
+          <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
+            {C.sharedSnapshotNote}
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}

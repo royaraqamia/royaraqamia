@@ -245,6 +245,13 @@
       "state": "todo"
     },
     {
+      "surface": "flashcards-shared",
+      "phase": "products",
+      "state": "document",
+      "why": "A share link is a web address: it is opened in the document and handed to other people, so a native screen has nothing to add until the app routes links itself. The page is the deliverable (ADR-0259).",
+      "issue": "#2317"
+    },
+    {
       "surface": "coding",
       "phase": "products",
       "state": "document",

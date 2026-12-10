@@ -19,11 +19,11 @@ rules, the gates and the phases.
 ## Status
 
 Accepted (2026-12-09). Phases 1-4 landed in #2301, #2308, #2310 and #2313. Phase
-5's import half has landed: the `.apkg` reader, the one-transaction write, and the
-import action on `/cards`. Its export half is the `.apkg` writer and the export
-action on the deck view, built on the device so a guest's deck never leaves it.
-Sharing and the Android port follow; the Android surface stays the document until a
-port passes `check:visual` (ADR-0117, ADR-0118).
+5 landed in #2321 and #2334: the `.apkg` reader and the one-transaction import,
+then the writer and the export action on the deck view, built on the device so a
+guest's deck never leaves it. Phase 6 landed in #2317: `deck_shares`, the public
+preview and the copy. The Android port follows; its surface stays the document
+until a port passes `check:visual` (ADR-0117, ADR-0118).
 
 ## Vocabulary
 
@@ -268,6 +268,20 @@ preview is public, and adding it copies the deck into the receiver's account or
 guest bucket, spending the receiver's ceilings. Editing the source afterwards
 does not change what the link holds. Revoking the link removes the preview and
 leaves already-copied decks alone.
+
+The row is one per deck (`unique (user_id, deck_id)`), so pressing share again
+rotates the token of the same row instead of accumulating snapshots; the count
+is therefore bounded by the deck ceiling, not by how often a member taps share.
+The token is 24 random bytes as base64url (32 characters). The table is
+owner-only with no grant to `anon`; the public read is `deck_share_preview`, a
+security-definer function that takes the token and returns the title,
+description, count and cards — never the owner. A revoke keeps the row as a
+tombstone with its content wiped. `copy_deck_share` writes the deck and its
+cards in one transaction under the receiver's identity, so the create-time cap
+trigger prices the copy against the receiver and a refusal leaves no partial
+deck. The preview route is registered as the separate `flashcards-shared`
+surface in `document` state: a share link is a web address opened in the
+document.
 
 ## Gates
 

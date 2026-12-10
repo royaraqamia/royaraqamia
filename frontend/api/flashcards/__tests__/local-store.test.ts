@@ -230,4 +230,66 @@ describe('FlashcardsLocalStore', () => {
     );
     store.close();
   });
+
+  it('imports a shared deck and its cards into a visitor store', async () => {
+    const store = await open();
+    const deck = await store.importSharedDeck({
+      title: 'مشتركة',
+      description: 'وصف',
+      cards: [
+        { kind: 'basic', front: 'سؤال أوّل', back: 'جواب' },
+        { kind: 'cloze', front: '{{c1::دمشق}} عاصمة', back: '' },
+      ],
+    });
+
+    const cards = await store.getCards(deck.id);
+    expect(cards).toHaveLength(2);
+    expect(cards[0]?.front).toBe('سؤال أوّل');
+    expect(cards[0]?.state).toBe('new');
+    expect((await store.getOutbox()).map((entry) => entry.type)).toEqual([
+      'deck.create',
+      'card.create',
+      'card.create',
+    ]);
+    store.close();
+  });
+
+  it('lets a shared deck land exactly on the visitor ceiling', async () => {
+    const store = await open();
+    const deck = await store.importSharedDeck({
+      title: 'خمس',
+      description: '',
+      cards: Array.from({ length: 5 }, (_, index) => ({
+        kind: 'basic' as const,
+        front: `سؤال ${index}`,
+        back: 'جواب',
+      })),
+    });
+
+    expect(await store.getCards(deck.id)).toHaveLength(5);
+    store.close();
+  });
+
+  it('refuses a shared deck past the visitor ceiling and writes nothing', async () => {
+    const store = await open();
+    const deck = await store.createDeck({ title: 'لدي' });
+    await store.createCard(deck.id, { front: 'موجودة', back: 'جواب' });
+
+    await expect(
+      store.importSharedDeck({
+        title: 'كبيرة',
+        description: '',
+        cards: Array.from({ length: 5 }, (_, index) => ({
+          kind: 'basic' as const,
+          front: `سؤال ${index}`,
+          back: 'جواب',
+        })),
+      })
+    ).rejects.toBeInstanceOf(PlanCapReachedError);
+
+    expect(await store.getDecks()).toHaveLength(1);
+    expect(await store.getCards(deck.id)).toHaveLength(1);
+    expect(await store.getOutbox()).toHaveLength(2);
+    store.close();
+  });
 });
