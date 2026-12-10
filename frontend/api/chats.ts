@@ -6,6 +6,7 @@ import {
   type ChatPresenceState,
   type ChatAgentEvent,
   type ChatAssistantState,
+  type ChatAttachmentQuota,
   type ChatConversationSummary,
   type ChatThreadPage,
   type ChatMessage,
@@ -45,6 +46,12 @@ interface ChatThreadsResponse {
 interface ChatThreadResponse {
   success: boolean;
   thread?: ChatThread;
+  error?: string;
+}
+
+interface ChatAttachmentQuotaResponse {
+  success: boolean;
+  quota?: ChatAttachmentQuota;
   error?: string;
 }
 
@@ -124,8 +131,24 @@ export async function startSpecialistThread(specialistKey: string): Promise<Team
 }
 
 export async function getChatThread(id: string): Promise<ChatThread | null> {
-  const result = await request<ChatThreadResponse>(`/api/chats/${id}`, { cache: 'no-store' });
+  // The header, without the composer's meters (#2325): this read belongs to
+  // anyone who opens a thread, including the floating panel that rarely sends a
+  // file. The quota route answers them where a file is staged.
+  const result = await request<ChatThreadResponse>(`/api/chats/${id}?quota=0`, {
+    cache: 'no-store',
+  });
   return result.thread ?? null;
+}
+
+/**
+ * The composer's meters, asked for by the screen that stages a file (#2325).
+ * One read on that screen, none on the ones that only read.
+ */
+export async function getChatAttachmentQuota(id: string): Promise<ChatAttachmentQuota | null> {
+  const result = await request<ChatAttachmentQuotaResponse>(`/api/chats/${id}/attachment-quota`, {
+    cache: 'no-store',
+  });
+  return result.success ? (result.quota ?? null) : null;
 }
 
 /**
@@ -153,7 +176,12 @@ export async function getChatMessages(
   const search = new URLSearchParams();
   if (query.before) search.set('before', query.before);
   if (query.after) search.set('after', query.after);
-  if (query.withThread) search.set('with', 'thread');
+  if (query.withThread) {
+    search.set('with', 'thread');
+    // The header rides the page, but the composer's meters do not (#2325): the
+    // quota route answers those when the screen stages a file.
+    search.set('quota', '0');
+  }
   const suffix = search.toString();
   const result = await request<ChatMessagesResponse>(
     `/api/chats/${id}/messages${suffix ? `?${suffix}` : ''}`,

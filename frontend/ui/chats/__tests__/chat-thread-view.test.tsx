@@ -174,11 +174,18 @@ vi.mock('@/frontend/state/chats/use-chat-thread', () => ({
     withdraw: vi.fn(),
     request: vi.fn(),
     unblock: vi.fn(),
-    invite: hook.invite,
+    invoke: hook.invite,
     resolveAction: hook.resolveAction,
     grantableTools: new Set<string>(),
     grantedTools: new Set<string>(),
     grantTool: vi.fn(),
+    quota: {
+      fileBytes: 10 * 1024 * 1024,
+      today: { usedBytes: 0, limitBytes: 50 * 1024 * 1024 },
+      total: { usedBytes: 0, limitBytes: 100 * 1024 * 1024 },
+      project: { usedBytes: 0, limitBytes: 500 * 1024 * 1024 },
+    },
+    loadQuota: vi.fn(),
   }),
 }));
 

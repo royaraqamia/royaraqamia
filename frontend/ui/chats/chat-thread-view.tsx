@@ -67,12 +67,14 @@ import { ChatFrame } from './chat-frame';
 import { ChatMessageList } from './chat-message-list';
 import { CHAT_FIELD_LABELS } from './chat-field-labels';
 import { stageFiles } from './attachment-quota';
+import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
 import {
   chatVoiceNoteMaxMs,
   type AssistantOpening,
   type ChatAttachment,
+  type ChatAttachmentQuota,
   type ChatMessage,
   type ChatPeer,
   type ChatPresenceState,
@@ -183,6 +185,8 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     grantableTools,
     grantedTools,
     grantTool,
+    quota,
+    loadQuota,
     refresh,
   } = useChatThread(conversationId, { pinned: atBottomRef });
   const router = useRouter();
@@ -211,6 +215,17 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const [forwardItem, setForwardItem] = useState<FileViewerItem | null>(null);
 
   const isAssistant = thread?.kind === 'agent';
+  const threadId = thread?.id ?? null;
+
+  /**
+   * The composer's meters, asked for when this screen opens a thread (#2325):
+   * this is the screen that stages files and records a note, so it is the one
+   * that pays the read. Until it lands, the field checks against the
+   * deployment's ceiling and the server still refuses a file over the member's.
+   */
+  useEffect(() => {
+    if (threadId && !quota) void loadQuota();
+  }, [threadId, quota, loadQuota]);
 
   /** Every attachment in the thread, in reading order, is one swipe gallery. */
   const threadAttachments = useMemo(
@@ -364,7 +379,8 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const counterpart = counterpartOf(thread);
   // The longest note this member's allowance can carry: the ceiling alone can
   // produce a WAV the composer refuses (the per-file limit is configurable).
-  const recordLimitMs = chatVoiceNoteMaxMs(thread.attachmentQuota.fileBytes);
+  const meters = quota ?? FIRST_SCREEN_QUOTA;
+  const recordLimitMs = chatVoiceNoteMaxMs(meters.fileBytes);
   /**
    * The live line under the name. نور's turn is the member's own request, so its
    * sentence comes from the assistant's words; a peer's comes from the thread's
@@ -435,7 +451,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   /** A finished clip joins the staged files, and the message goes at once. */
   function handleRecorded(clip: File) {
     if (!thread) return;
-    const staged = stageFiles(files, [clip], thread.attachmentQuota);
+    const staged = stageFiles(files, [clip], meters);
     if ('refusal' in staged) {
       setNotice(staged.refusal);
       return;
@@ -453,7 +469,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   function addFiles(picked: File[]) {
     if (picked.length === 0 || !thread) return;
 
-    const staged = stageFiles(files, picked, thread.attachmentQuota);
+    const staged = stageFiles(files, picked, meters);
     if ('refusal' in staged) {
       setNotice(staged.refusal);
       return;
@@ -597,6 +613,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           thread={thread}
           state={state}
           counterpart={counterpart}
+          quota={quota}
           draft={draft}
           files={files}
           isSending={isSending}
@@ -1117,6 +1134,7 @@ function ThreadFooter({
   thread,
   state,
   counterpart,
+  quota,
   draft,
   files,
   isSending,
@@ -1141,6 +1159,8 @@ function ThreadFooter({
   thread: ChatThread;
   state: ThreadState;
   counterpart: ReturnType<typeof counterpartOf>;
+  /** The composer's meters, read on this screen when it opens (#2325). */
+  quota: ChatAttachmentQuota | null;
   draft: string;
   files: File[];
   isSending: boolean;
@@ -1173,7 +1193,7 @@ function ThreadFooter({
     return (
       <AssistantComposer
         assistant={assistant}
-        quota={thread.attachmentQuota}
+        quota={quota}
         draft={draft}
         onDraft={onDraft}
         onAsk={onAsk}

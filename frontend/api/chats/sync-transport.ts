@@ -25,7 +25,10 @@ import type { OutboxEntry } from '@/frontend/shared/local-store/outbox';
  * A line whose bytes the device no longer holds cannot be delivered at all, so
  * that is a permanent refusal rather than a retry that could never succeed.
  */
-export function createChatHttpSyncTransport(store: ChatsLocalStore): SyncTransport {
+export function createChatHttpSyncTransport(
+  store: ChatsLocalStore,
+  { onQuotaRefusal }: { onQuotaRefusal?: () => void } = {}
+): SyncTransport {
   return {
     async send(entry: OutboxEntry) {
       const payload = entry.payload as ChatSendIntent;
@@ -65,6 +68,10 @@ export function createChatHttpSyncTransport(store: ChatsLocalStore): SyncTranspo
         if (error instanceof ApiError && error.status === 409) {
           throw new PermanentSyncError(error.message);
         }
+        // The allowance the composer checked against moved, so the meters it
+        // drew are the ones the server just disowned (#2325). The queued line
+        // says its own refusal; this is the screen's cue to ask again.
+        if (error instanceof ApiError && error.status === 402) onQuotaRefusal?.();
         throw error;
       }
     },

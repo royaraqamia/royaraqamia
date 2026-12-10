@@ -1515,46 +1515,105 @@ describe('ChatService.attachmentUrls', () => {
 });
 
 describe('ChatService.getThread attachments', () => {
-  it('reads the allowances from the server and shapes them for the composer', async () => {
+  const summary = {
+    id: 'c-1',
+    kind: 'direct' as const,
+    title: null,
+    status: 'active' as const,
+    createdAt: '2026-11-01T10:00:00.000Z',
+    lastMessageAt: null,
+    unreadCount: 0,
+    openActions: 0,
+    lastMessageBody: null,
+    lastMessageSenderKind: null,
+    lastMessageCreatedAt: null,
+    lastMessageHasAttachments: false,
+    counterpartId: peerId,
+    myStatus: 'active' as const,
+    myRole: 'owner' as const,
+    myLastReadAt: null,
+  };
+
+  const allowance = {
+    fileBytes: 10 * 1024 * 1024,
+    todayUsedBytes: 1024,
+    todayLimitBytes: 50 * 1024 * 1024,
+    totalUsedBytes: 2048,
+    totalLimitBytes: 100 * 1024 * 1024,
+    projectUsedBytes: 4096,
+    projectLimitBytes: 500 * 1024 * 1024,
+  };
+
+  const shaped = {
+    fileBytes: 10 * 1024 * 1024,
+    today: { usedBytes: 1024, limitBytes: 50 * 1024 * 1024 },
+    total: { usedBytes: 2048, limitBytes: 100 * 1024 * 1024 },
+    project: { usedBytes: 4096, limitBytes: 500 * 1024 * 1024 },
+  };
+
+  it('still carries the allowances on the default answer, which the app reads', async () => {
     const { service } = makeRepository({
-      findThreadSummary: vi.fn(async () => ({
-        id: 'c-1',
-        kind: 'direct',
-        title: null,
-        status: 'active',
-        createdAt: '2026-11-01T10:00:00.000Z',
-        lastMessageAt: null,
-        unreadCount: 0,
-        openActions: 0,
-        lastMessageBody: null,
-        lastMessageSenderKind: null,
-        lastMessageCreatedAt: null,
-        lastMessageHasAttachments: false,
-        counterpartId: peerId,
-        myStatus: 'active',
-        myRole: 'owner',
-        myLastReadAt: null,
-      })),
+      findThreadSummary: vi.fn(async () => summary),
       findParticipants: vi.fn(async () => myMembership),
-      attachmentAllowance: vi.fn(async () => ({
-        fileBytes: 10 * 1024 * 1024,
-        todayUsedBytes: 1024,
-        todayLimitBytes: 50 * 1024 * 1024,
-        totalUsedBytes: 2048,
-        totalLimitBytes: 100 * 1024 * 1024,
-        projectUsedBytes: 4096,
-        projectLimitBytes: 500 * 1024 * 1024,
-      })),
+      attachmentAllowance: vi.fn(async () => allowance),
     });
 
     const thread = await service.getThread(me, 'c-1');
 
-    expect(thread?.attachmentQuota).toEqual({
-      fileBytes: 10 * 1024 * 1024,
-      today: { usedBytes: 1024, limitBytes: 50 * 1024 * 1024 },
-      total: { usedBytes: 2048, limitBytes: 100 * 1024 * 1024 },
-      project: { usedBytes: 4096, limitBytes: 500 * 1024 * 1024 },
+    expect(thread?.attachmentQuota).toEqual(shaped);
+  });
+
+  /**
+   * The whole point of #2325: the site's open reads the header without the
+   * composer's meters, so a thread that stages no file pays no allowance read.
+   */
+  it('reads no allowance when the caller asks for the header without it', async () => {
+    const attachmentAllowance = vi.fn(async () => allowance);
+    const { service } = makeRepository({
+      findThreadSummary: vi.fn(async () => summary),
+      findParticipants: vi.fn(async () => myMembership),
+      attachmentAllowance,
     });
+
+    const thread = await service.getThread(me, 'c-1', { withQuota: false });
+
+    expect(thread).not.toBeNull();
+    expect(thread && 'attachmentQuota' in thread).toBe(false);
+    expect(attachmentAllowance).not.toHaveBeenCalled();
+  });
+
+  it('reads no allowance when the page carries the header without it', async () => {
+    const attachmentAllowance = vi.fn(async () => allowance);
+    const { service } = makeRepository({
+      findThreadSummary: vi.fn(async () => summary),
+      findParticipants: vi.fn(async () => myMembership),
+      attachmentAllowance,
+    });
+
+    const page = await service.listMessages(me, 'c-1', null, null, true, false);
+
+    expect(page.thread && 'attachmentQuota' in page.thread).toBe(false);
+    expect(attachmentAllowance).not.toHaveBeenCalled();
+  });
+
+  it('answers the composer’s meters on their own read', async () => {
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => myMembership),
+      attachmentAllowance: vi.fn(async () => allowance),
+    });
+
+    await expect(service.getAttachmentQuota(me, 'c-1')).resolves.toEqual(shaped);
+  });
+
+  it('refuses the quota read to a caller who is not a member', async () => {
+    const attachmentAllowance = vi.fn(async () => allowance);
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => []),
+      attachmentAllowance,
+    });
+
+    await expect(service.getAttachmentQuota(me, 'c-1')).rejects.toMatchObject({ status: 403 });
+    expect(attachmentAllowance).not.toHaveBeenCalled();
   });
 });
 

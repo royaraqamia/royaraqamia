@@ -7,6 +7,7 @@ import { IDBFactory } from 'fake-indexeddb';
 const api = vi.hoisted(() => ({
   deleteChatMessage: vi.fn(),
   editChatMessage: vi.fn(),
+  getChatAttachmentQuota: vi.fn(),
   getChatAttachmentUrl: vi.fn(),
   getChatAttachmentUrls: vi.fn(),
   getChatMessages: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock('@/frontend/api/agent-tool-grants', () => ({
 vi.mock('@/frontend/api/chats', () => ({
   deleteChatMessage: api.deleteChatMessage,
   editChatMessage: api.editChatMessage,
+  getChatAttachmentQuota: api.getChatAttachmentQuota,
   getChatAttachmentUrl: api.getChatAttachmentUrl,
   getChatAttachmentUrls: api.getChatAttachmentUrls,
   getChatMessages: api.getChatMessages,
@@ -603,6 +605,66 @@ describe('useChatThread queue', () => {
       expect(captured!.messages.filter((message) => message.body === 'مرحبا')).toHaveLength(1)
     );
     expect(captured!.messages.find((message) => message.body === 'مرحبا')?.id).toBe('m-server');
+  });
+});
+
+/**
+ * The composer's meters are their own read (#2325): the header no longer
+ * carries them, so opening a thread pays nothing and only the screen that
+ * stages a file asks — once, and again when the server refuses for allowance.
+ */
+describe('useChatThread quota', () => {
+  const quota = {
+    fileBytes: 10 * 1024 * 1024,
+    today: { usedBytes: 1_024, limitBytes: 50 * 1024 * 1024 },
+    total: { usedBytes: 2_048, limitBytes: 100 * 1024 * 1024 },
+    project: { usedBytes: 4_096, limitBytes: 500 * 1024 * 1024 },
+  };
+
+  beforeEach(() => {
+    captured = null;
+    api.getChatMessages.mockReset().mockResolvedValue({ messages: [], nextCursor: null });
+    api.getChatThread.mockReset().mockResolvedValue(null);
+    api.markChatRead.mockReset().mockResolvedValue(undefined);
+    api.subscribeToChatRoster.mockReset().mockReturnValue(() => {});
+    api.subscribeToChatThread.mockReset().mockReturnValue(() => {});
+    api.getChatAttachmentQuota.mockReset().mockResolvedValue(quota);
+    api.sendChatMessage.mockReset();
+  });
+
+  it("opens a thread without asking for the composer's meters", async () => {
+    const state = await renderThread();
+
+    expect(state.quota).toBeNull();
+    expect(api.getChatAttachmentQuota).not.toHaveBeenCalled();
+  });
+
+  it('reads the meters when the screen that stages a file asks', async () => {
+    const state = await renderThread();
+
+    let read: typeof quota | null = null;
+    await act(async () => {
+      read = await state.loadQuota();
+    });
+
+    expect(api.getChatAttachmentQuota).toHaveBeenCalledWith('c-1');
+    expect(read).toEqual(quota);
+    await waitFor(() => expect(captured!.quota).toEqual(quota));
+  });
+
+  it('refreshes the meters when a queued send is refused for the allowance', async () => {
+    api.sendChatMessage
+      .mockReset()
+      .mockRejectedValue(new ApiError('ضاقت مساحة المرفقات اليوم', 402));
+    const state = await renderThread();
+    const before = api.getChatAttachmentQuota.mock.calls.length;
+
+    await act(async () => {
+      await state.send('مرحبا');
+    });
+
+    await waitFor(() => expect(api.getChatAttachmentQuota.mock.calls.length).toBe(before + 1));
+    await waitFor(() => expect(captured!.quota).toEqual(quota));
   });
 });
 

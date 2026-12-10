@@ -39,6 +39,7 @@ import {
   StartDirectChatSchema,
   CHAT_ATTACHMENT_BATCH_LIMIT,
   type ChatAssistantState,
+  type ChatAttachmentQuota,
   type ChatConversationSummary,
   type ChatMessage,
   type ChatMessagePage,
@@ -174,10 +175,12 @@ export async function getChatUnreadCount(): Promise<HttpResult> {
   );
 }
 
-export async function getChatThread(id: string): Promise<HttpResult> {
+export async function getChatThread(id: string, withQuota = true): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
-      const thread = await createSupabaseChatService(supabase).getThread(userId, id);
+      const thread = await createSupabaseChatService(supabase).getThread(userId, id, {
+        withQuota,
+      });
       if (!thread)
         return jsonResult(
           404,
@@ -198,6 +201,28 @@ export async function getChatThread(id: string): Promise<HttpResult> {
 }
 
 /**
+ * The composer's meters on their own (#2325). A thread open no longer carries
+ * them, so the screen that stages a file asks here — one read on the screen that
+ * needs it, and none on the screens that only read.
+ */
+export async function getChatAttachmentQuota(id: string): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const quota = await createSupabaseChatService(supabase).getAttachmentQuota(userId, id);
+      return jsonResult(
+        200,
+        { success: true, quota } satisfies {
+          success: true;
+          quota: ChatAttachmentQuota;
+        },
+        { headers: NO_STORE }
+      );
+    },
+    { mapError: chatFailure('تعذّر تحميل مساحة المرفقات') }
+  );
+}
+
+/**
  * Just the peer's last seen, for the header's 30-second poll (ADR 0212).
  *
  * A full thread refresh would stamp *our own* read watermark, so it cannot be
@@ -207,7 +232,10 @@ export async function getChatThread(id: string): Promise<HttpResult> {
 export async function getChatPresence(id: string): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
-      const thread = await createSupabaseChatService(supabase).getThread(userId, id);
+      // The poll reads a peer's watermark, not the composer's meters (#2325).
+      const thread = await createSupabaseChatService(supabase).getThread(userId, id, {
+        withQuota: false,
+      });
       if (!thread)
         return jsonResult(
           404,
@@ -344,7 +372,9 @@ export async function listChatMessages(
    * Ask for the thread's header in the same answer (#2264). A cold open then
    * costs one request: the messages route is the only read it makes.
    */
-  withThread = false
+  withThread = false,
+  /** Ask for the composer's quota with that header; the site leaves it out (#2325). */
+  withQuota = true
 ): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
@@ -357,7 +387,8 @@ export async function listChatMessages(
         id,
         cursor,
         since,
-        withThread
+        withThread,
+        withQuota
       );
       return jsonResult(
         200,

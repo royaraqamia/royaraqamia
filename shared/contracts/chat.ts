@@ -474,8 +474,17 @@ export interface ChatThread extends ChatConversationSummary {
   blockedByMe: boolean;
   /** True when the caller may post: an active member of an active thread. */
   canWrite: boolean;
-  /** What the caller has already stored, against the 1 GB the database enforces. */
-  attachmentQuota: ChatAttachmentQuota;
+  /**
+   * What the caller has already stored, against the 1 GB the database enforces.
+   *
+   * Optional on the wire since #2325: the site's header read asks without it
+   * (`quota=0`) and reads the composer's meters on their own endpoint, because
+   * only the composer needs them. The default answer still carries the field,
+   * so the app — and any build already open in a browser — keeps decoding the
+   * thread it always read; the default is what ships until the app switches to
+   * the same lazy read.
+   */
+  attachmentQuota?: ChatAttachmentQuota;
 }
 
 /**
@@ -938,6 +947,9 @@ export const ChatThreadSchema = ChatConversationSummarySchema.extend({
   me: ChatParticipantSchema.nullable(),
   blockedByMe: z.boolean(),
   canWrite: z.boolean(),
+  // The default header answer, which is what the app decodes (#2325). A site
+  // read appends `quota=0` and drops the field, so the reader must not assume
+  // it is there; the composer asks the quota route instead.
   attachmentQuota: ChatAttachmentQuotaSchema,
 });
 

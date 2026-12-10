@@ -171,6 +171,9 @@ export function AssistantPanel({
     grantableTools,
     grantedTools,
     grantTool,
+    /** Asked for only when a file is staged (#2325): an open pays nothing. */
+    quota,
+    loadQuota,
     refresh,
   } = useChatThread(threadId ?? '', { active: open && Boolean(threadId) });
 
@@ -640,7 +643,8 @@ export function AssistantPanel({
         {state === 'ready' && thread ? (
           <AssistantComposer
             assistant={assistant}
-            quota={thread.attachmentQuota}
+            quota={quota}
+            onNeedQuota={loadQuota}
             draft={draft}
             onDraft={setDraft}
             onAsk={(body, files) => void ask(body, files)}
