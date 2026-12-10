@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Users } from 'lucide-react';
-import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
 import { FollowButton } from '@/frontend/ui/shared/follow-button';
 import { FOLLOW_BUTTON_COPY } from '@/frontend/ui/shared/follow-button-copy';
 import { useSession } from '@/frontend/state/session-provider';
@@ -12,6 +12,7 @@ import type { PublicUser } from '@/shared/contracts/users';
 import type { FollowState } from '@/shared/contracts/follows';
 import { withPinnedSelf, type PinnedRoster, type ViewerMember } from './member-pin';
 import { COMMUNITY_MEMBERS_COPY } from './community-members-copy';
+import { useRosterPresence } from './community-presence';
 
 export interface CommunityMembersProps {
   members: PublicUser[];
@@ -251,6 +252,7 @@ export function CommunityMembersPanel({
   const viewerStates = useRosterViewerStates(members, states);
   const paged = useMemberPaging(members, viewerStates.states ?? undefined, nextCursor ?? null);
   const { roster, guest } = useRoster(paged.members);
+  const online = useRosterPresence(roster.members);
   if (roster.members.length === 0) return null;
 
   return (
@@ -270,11 +272,12 @@ export function CommunityMembersPanel({
                 href={`/u/${encodeURIComponent(member.username)}`}
                 className="group flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2.5 transition-safe duration-200 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
               >
-                <MemberAvatar
+                <PresenceAvatar
                   name={member.name}
                   avatarUrl={member.avatar_url}
                   size="sm"
                   sizes="36px"
+                  lastSeenAt={online[member.id] ?? null}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-foreground">
@@ -323,6 +326,7 @@ export function CommunityMembersStrip({
   const viewerStates = useRosterViewerStates(members, states);
   const paged = useMemberPaging(members, viewerStates.states ?? undefined, nextCursor ?? null);
   const { roster, guest } = useRoster(paged.members);
+  const online = useRosterPresence(roster.members);
   const listRef = useRef<HTMLUListElement>(null);
 
   // The pin lands after paint, on a scroller that was already laid out without
@@ -355,11 +359,12 @@ export function CommunityMembersStrip({
                   href={`/u/${encodeURIComponent(member.username)}`}
                   className="group flex w-full flex-col items-center gap-2 rounded-2xl border border-transparent p-2.5 text-center transition-safe duration-200 hover:border-border/60 hover:bg-muted/30 focus-visible:border-border/60 focus-visible:outline-none"
                 >
-                  <MemberAvatar
+                  <PresenceAvatar
                     name={member.name}
                     avatarUrl={member.avatar_url}
                     size="lg"
                     sizes="56px"
+                    lastSeenAt={online[member.id] ?? null}
                   />
                   <span className="block w-full truncate text-xs font-bold text-foreground">
                     {displayName(member)}

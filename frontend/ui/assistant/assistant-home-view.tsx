@@ -27,6 +27,7 @@ import {
   useAssistantIdentities,
 } from '@/frontend/state/assistant-identity-cache';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
+import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import { MessageCta } from '@/frontend/ui/shared/message-cta';
 import { PROFILE_CHAT_COPY } from '@/frontend/ui/shared/profile-chat-copy';
 import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
@@ -98,7 +99,12 @@ function AssistantHomeContent() {
   const searchParams = useSearchParams();
   /** A specialist's thread header opens their own card in the hero slot. */
   const pinnedKey = searchParams.get('specialist');
-  const { user, isLoading: isSessionLoading, refreshAssistantIdentity } = useSession();
+  const {
+    user,
+    isLoading: isSessionLoading,
+    assistantVoice,
+    refreshAssistantIdentity,
+  } = useSession();
   const identities = useAssistantIdentities();
   const { identity: localIdentity } = useLocalIdentity();
 
@@ -277,6 +283,7 @@ function AssistantHomeContent() {
   if (!identity) return null;
 
   const showAvatar = Boolean(identity.avatarUrl) && !imageFailed;
+  const onlineLabel = assistantOnlineLabels(assistantVoice).assistantOnline;
 
   return (
     <div className="space-y-8">
@@ -285,6 +292,7 @@ function AssistantHomeContent() {
           entry={pinned}
           identity={identities[pinned.key] ?? null}
           memberId={user.id}
+          onlineLabel={onlineLabel}
           onStart={(target, trigger) => openDraft(target.key, trigger)}
           onEditIdentity={() => editIdentity(pinned.key)}
           onEditAvatar={() => editAvatar(pinned.key)}
@@ -296,6 +304,7 @@ function AssistantHomeContent() {
           identity={identity}
           memberId={user.id}
           showAvatar={showAvatar}
+          onlineLabel={onlineLabel}
           onEditIdentity={() => editIdentity(ASSISTANT_KEY_DEFAULT)}
           onEditAvatar={() => editAvatar(ASSISTANT_KEY_DEFAULT)}
           onOpen={() => openDraft(ASSISTANT_KEY_DEFAULT)}
@@ -354,6 +363,7 @@ function AssistantHomeContent() {
                       entry={entry}
                       identity={identities[entry.key] ?? null}
                       memberId={user.id}
+                      onlineLabel={onlineLabel}
                       onStart={(target, trigger) => openDraft(target.key, trigger)}
                       onEditIdentity={() => editIdentity(entry.key)}
                       onEditAvatar={() => editAvatar(entry.key)}
@@ -410,6 +420,7 @@ function GeneralCard({
   identity,
   memberId,
   showAvatar,
+  onlineLabel,
   onEditIdentity,
   onEditAvatar,
   onOpen,
@@ -418,6 +429,7 @@ function GeneralCard({
   identity: AssistantIdentity;
   memberId: string;
   showAvatar: boolean;
+  onlineLabel: string;
   onEditIdentity: () => void;
   onEditAvatar: () => void;
   onOpen: () => void;
@@ -432,7 +444,7 @@ function GeneralCard({
       className="group relative size-20 shrink-0 rounded-full transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       <span className="relative flex size-full items-center justify-center overflow-hidden rounded-full border border-primary/20 bg-primary/10 p-[2px]">
-        <AssistantOrb className="size-full" />
+        <AssistantOrb className="size-full" online onlineLabel={onlineLabel} presenceSide="start" />
         {showAvatar && (
           <Image
             src={identity.avatarUrl!}

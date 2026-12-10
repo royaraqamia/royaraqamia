@@ -30,6 +30,7 @@ export function SpecialistCard({
   entry,
   identity,
   memberId,
+  onlineLabel,
   onStart,
   onEditIdentity,
   onEditAvatar,
@@ -40,6 +41,8 @@ export function SpecialistCard({
   identity: AssistantIdentity | null;
   /** The member's id: the hero's cover is the one their public profile draws. */
   memberId: string;
+  /** «متَّصلة الآن» in the voice the member chose: a specialist is always available. */
+  onlineLabel: string;
   onStart: (entry: TeamSpecialist, trigger: HTMLButtonElement) => void;
   onEditIdentity: () => void;
   onEditAvatar: () => void;
@@ -102,6 +105,9 @@ export function SpecialistCard({
           name={entry.nameAr}
           avatarUrl={identity?.avatarUrl}
           className="size-full"
+          online
+          onlineLabel={onlineLabel}
+          presenceSide="start"
         />
         <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
           <Camera className="size-3" aria-hidden="true" />
@@ -178,6 +184,9 @@ export function SpecialistCard({
           name={entry.nameAr}
           avatarUrl={identity?.avatarUrl}
           className="size-full"
+          online
+          onlineLabel={onlineLabel}
+          presenceSide="start"
         />
         <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
           <Camera className="size-3" aria-hidden="true" />

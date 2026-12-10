@@ -42,6 +42,7 @@ function createClient(options: {
       return builder;
     }),
     order: vi.fn(() => builder),
+    gt: vi.fn(() => builder),
     limit: vi.fn(async () => ({
       data: options.error ? null : (options.list ?? []),
       error: options.error ?? null,
@@ -175,6 +176,23 @@ describe('createPublicUsersRepository', () => {
     expect(roster.builder.select).toHaveBeenCalledWith(expect.stringContaining('last_seen_at'));
   });
 
+  it('reads only the online window of listed members for presence (ADR 0262)', async () => {
+    const { supabase, builder, eqFilters, inFilters } = createClient({
+      list: [{ id: 'u-1', last_seen_at: '2026-12-10T09:00:00.000Z' } as PublicUser],
+    });
+    const repo = createPublicUsersRepository(supabase as unknown as SupabaseClient<Database>);
+    const since = new Date('2026-12-10T08:56:00.000Z');
+
+    const rows = await repo.onlineAmong(['u-1', 'u-1'], since);
+
+    expect(builder.select).toHaveBeenCalledWith('id, last_seen_at');
+    expect(inFilters).toContainEqual(['id', ['u-1']]);
+    expect(eqFilters).toContainEqual(['verified', true]);
+    expect(eqFilters).toContainEqual(['is_hidden', false]);
+    expect(builder.gt).toHaveBeenCalledWith('last_seen_at', since.toISOString());
+    expect(rows).toEqual([{ id: 'u-1', lastSeenAt: '2026-12-10T09:00:00.000Z' }]);
+  });
+
   it('falls back to the neutral wording until the gender column lands on the remote (ADR 0041)', async () => {
     const { supabase, builder } = createClient({ single: member });
     builder.maybeSingle
@@ -205,6 +223,11 @@ describe('createPublicUsersRepository', () => {
         (repo: ReturnType<typeof createPublicUsersRepository>) => repo.getByUsername('ahmad'),
       ],
       ['getById', (repo: ReturnType<typeof createPublicUsersRepository>) => repo.getById('u-1')],
+      [
+        'onlineAmong',
+        (repo: ReturnType<typeof createPublicUsersRepository>) =>
+          repo.onlineAmong(['u-1'], new Date('2026-12-10T08:56:00.000Z')),
+      ],
     ] as const)('rejects %s on a database error', async (operation, call) => {
       const { supabase } = createClient({ error: DB_ERROR });
       const repo = createPublicUsersRepository(supabase as unknown as SupabaseClient<Database>);

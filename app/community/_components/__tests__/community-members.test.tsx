@@ -22,6 +22,7 @@ const session = vi.hoisted(() => ({
 
 const api = vi.hoisted(() => ({
   fetchMemberFollowStates: vi.fn(),
+  fetchMemberPresence: vi.fn(),
 }));
 
 vi.mock('@/frontend/state/session-provider', () => ({
@@ -30,6 +31,7 @@ vi.mock('@/frontend/state/session-provider', () => ({
 
 vi.mock('@/frontend/api/community-members', () => ({
   fetchMemberFollowStates: (...args: unknown[]) => api.fetchMemberFollowStates(...args),
+  fetchMemberPresence: (...args: unknown[]) => api.fetchMemberPresence(...args),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -58,12 +60,15 @@ beforeEach(() => {
   // replace it with a resolved value before rendering.
   api.fetchMemberFollowStates.mockReset();
   api.fetchMemberFollowStates.mockImplementation(() => new Promise(() => {}));
+  api.fetchMemberPresence.mockReset();
+  api.fetchMemberPresence.mockResolvedValue({});
 });
 
 describe('CommunityMembersPanel', () => {
   it('keeps the roster order and adds no marker for a guest', () => {
     render(<CommunityMembersPanel members={roster} />);
 
+    expect(api.fetchMemberPresence).not.toHaveBeenCalled();
     const rows = within(screen.getByRole('list')).getAllByRole('link');
     expect(rows.map((row) => row.getAttribute('href'))).toEqual([
       '/u/salah-talb',
@@ -128,6 +133,25 @@ describe('CommunityMembersPanel', () => {
     expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
     expect(screen.getAllByText('أنت')).toHaveLength(1);
     expect(document.querySelectorAll('[data-visual="member-follow-pending"]')).toHaveLength(0);
+  });
+
+  it('lights the dot only for the members the presence read puts inside the window', async () => {
+    session.current = {
+      user: { id: 'u3' },
+      isLoading: false,
+      profileUsername: 'royaraqamia',
+      profileName: 'رؤية رقميّة',
+      profileAvatarUrl: null,
+    };
+    api.fetchMemberPresence.mockResolvedValue({ u1: new Date().toISOString() });
+
+    render(<CommunityMembersPanel members={roster} />);
+
+    const salah = screen.getByRole('link', { name: /صالح طالب/ });
+    const mahmoud = screen.getByRole('link', { name: /Mahmoud Hamada/ });
+    expect(await within(salah).findByText('متصل الآن')).toBeInTheDocument();
+    expect(within(mahmoud).queryByText('متصل الآن')).not.toBeInTheDocument();
+    expect(api.fetchMemberPresence).toHaveBeenCalledWith(['u3', 'u1', 'u2']);
   });
 
   it('leaves rows undrawn rather than guessing when the read fails', async () => {
@@ -208,7 +232,7 @@ describe('CommunityMembersPanel', () => {
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 
-  it('pins a member the roster does not list', () => {
+  it('pins a member the roster does not list', async () => {
     session.current = {
       user: { id: 'u9' },
       isLoading: false,
@@ -223,6 +247,10 @@ describe('CommunityMembersPanel', () => {
     expect(rows).toHaveLength(roster.length + 1);
     expect(rows[0]).toHaveAttribute('href', '/u/new-member');
     expect(within(rows[0]!).getByText('عضو جديد')).toBeInTheDocument();
+    // The pinned row is a member too, so its presence rides the same read.
+    await waitFor(() =>
+      expect(api.fetchMemberPresence).toHaveBeenCalledWith(['u9', 'u1', 'u2', 'u3'])
+    );
   });
 
   it('waits for the session before pinning anything', () => {

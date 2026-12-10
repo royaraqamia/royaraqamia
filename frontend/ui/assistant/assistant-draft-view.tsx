@@ -193,9 +193,9 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
             className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 transition-safe hover:bg-muted/40 focus-ring"
           >
             {specialistKey ? (
-              <SpecialistMark variant={1} name={label} className="size-9" />
+              <SpecialistMark variant={1} name={label} className="size-9" online />
             ) : (
-              <AssistantOrb className="size-9" />
+              <AssistantOrb className="size-9" online />
             )}
             <div className="min-w-0 flex-1 text-start">
               <p className="truncate text-sm font-bold text-foreground">{label}</p>

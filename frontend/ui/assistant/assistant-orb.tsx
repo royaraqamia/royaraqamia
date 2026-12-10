@@ -1,4 +1,5 @@
 import { cn } from '@/frontend/shared/cn';
+import { PresenceDot } from '@/frontend/ui/shared/presence-dot';
 
 /**
  * نور's mark, at the size the floating door and its panel draw it (ADR-0143).
@@ -9,9 +10,10 @@ import { cn } from '@/frontend/shared/cn';
  * slow halo. It is deliberately the same crescent, so the assistant a member
  * meets in the corner is recognisably the one in their chat list.
  *
- * There is no presence dot (ADR-0224): the assistant is not a member with a
- * last-seen, and the line under its name is the phase slot, not a claim about
- * being online.
+ * The assistant is always available, so its header mark carries the one
+ * presence dot (ADR 0262); the door in the corner and the large illustrations
+ * stay dotless, because neither is a status row. The line under the name is
+ * still the phase slot when a turn runs.
  *
  * The gradient lives in `app/global.css` (`.assistant-orb`) because a conic
  * gradient, the inner shadow that makes it a sphere, and the halo's orbit are
@@ -20,10 +22,19 @@ import { cn } from '@/frontend/shared/cn';
 export function AssistantOrb({
   className,
   glyphClassName,
+  online = false,
+  onlineLabel,
+  presenceSide,
 }: {
   className?: string;
   /** Sizing for the crescent inside the sphere; defaults to a little under half. */
   glyphClassName?: string;
+  /** Always on for the assistant in a header (ADR 0262). */
+  online?: boolean;
+  /** The state in words for a screen reader. */
+  onlineLabel?: string;
+  /** The editable cards move the dot away from their camera badge. */
+  presenceSide?: 'start' | 'end';
 }) {
   return (
     <span className={cn('relative inline-flex shrink-0 size-11', className)}>
@@ -38,6 +49,7 @@ export function AssistantOrb({
           <path d="M12 4a8 8 0 1 0 0 16 10 10 0 0 1 0-16Z" fill="currentColor" />
         </svg>
       </span>
+      {online ? <PresenceDot label={onlineLabel} side={presenceSide} /> : null}
     </span>
   );
 }

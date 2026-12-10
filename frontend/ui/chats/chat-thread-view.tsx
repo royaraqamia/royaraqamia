@@ -27,6 +27,7 @@ import {
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
@@ -931,17 +932,20 @@ function ThreadHeader({
             name={thread.specialistName ?? agentLabel}
             avatarUrl={specialistIdentity?.avatarUrl}
             className="size-9"
+            online
           />
         ) : (
-          <AssistantMark className="size-9" avatarUrl={assistantAvatarUrl} />
+          <AssistantMark className="size-9" avatarUrl={assistantAvatarUrl} online />
         )
       ) : (
         counterpart && (
-          <MemberAvatar
+          <PresenceAvatar
             name={counterpart.name ?? counterpart.username}
             avatarUrl={counterpart.avatarUrl}
             size="sm"
             ring={false}
+            lastSeenAt={lastSeenAt}
+            gender={counterpart.gender ?? null}
           />
         )
       )}

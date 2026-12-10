@@ -1,6 +1,7 @@
 import Image from 'next/image';
 
 import { cn } from '@/frontend/shared/cn';
+import { PresenceDot } from '@/frontend/ui/shared/presence-dot';
 
 /**
  * The assistant's own mark: a lit orb.
@@ -19,12 +20,17 @@ export function AssistantMark({
   className,
   glyphClassName,
   avatarUrl,
+  online = false,
+  onlineLabel,
 }: {
   className?: string;
   /** Sizing for the glyph inside the tile; defaults to a little over half. */
   glyphClassName?: string;
   /** The member's uploaded face; the lit orb is the fallback. */
   avatarUrl?: string | null;
+  /** Always on for the assistant (ADR 0262); the state in words for a screen reader. */
+  online?: boolean;
+  onlineLabel?: string;
 }) {
   return (
     <span className={cn('relative inline-flex shrink-0 size-9', className)}>
@@ -53,6 +59,7 @@ export function AssistantMark({
           />
         ) : null}
       </span>
+      {online ? <PresenceDot label={onlineLabel} /> : null}
     </span>
   );
 }

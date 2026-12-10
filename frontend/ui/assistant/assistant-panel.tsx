@@ -541,7 +541,7 @@ export function AssistantPanel({
               onClick={(event) => navigate(event, '/assistant')}
               className="flex max-w-full items-center gap-3 rounded-xl text-start transition-safe hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <AssistantOrb className="size-10" />
+              <AssistantOrb className="size-10" online />
               {/* The name and its line are one column, so the line starts where
                   the name does instead of under the orb (ADR-0224). */}
               <span className="min-w-0 flex-1">

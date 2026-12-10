@@ -11,6 +11,7 @@ import {
   CreateCommentInputSchema,
   LikePostInputSchema,
   MemberFollowStatesRequestSchema,
+  MemberPresenceRequestSchema,
   POST_COMMENTS_PAGE_SIZE,
   PostCommentsResponseSchema,
   PostEngagementRequestSchema,
@@ -22,6 +23,7 @@ import {
   loadCommunityMember,
   loadCommunityMemberPage,
   loadCommunityPost,
+  loadCommunityPresence,
 } from '@/backend/loaders/community';
 import { createFollowsService } from '@/backend/config/follows';
 import { CommunityPostViewRateLimitError } from '@/backend/services/blogpress/community-view-recorder';
@@ -396,6 +398,32 @@ export async function listMemberFollowStates(memberIds: unknown): Promise<HttpRe
   } catch (error) {
     if (!isRepositoryError(error)) Sentry.captureException(error);
     return unexpectedEngagementFailure('تعذَّر تحميل حالات المتابعة.');
+  }
+}
+
+/**
+ * The cached roster's missing live half (ADR 0262). Same shape as the states
+ * read: one batched question about the visible page, a `no-store` answer, and a
+ * guest answered without a service call. The window is `ONLINE_WINDOW_MS`, the
+ * same predicate the profile, the chat list and the thread header use.
+ */
+export async function listMemberPresence(memberIds: unknown): Promise<HttpResult> {
+  const parsed = MemberPresenceRequestSchema.safeParse({ memberIds });
+  if (!parsed.success) {
+    return jsonResult(
+      400,
+      { success: false, error: 'معرِّف الأعضاء غير صالح.' },
+      { headers: NO_STORE }
+    );
+  }
+
+  try {
+    const { user } = await getOptionalUser();
+    const online = user ? await loadCommunityPresence(parsed.data.memberIds) : {};
+    return jsonResult(200, { success: true, online }, { headers: NO_STORE });
+  } catch (error) {
+    if (!isRepositoryError(error)) Sentry.captureException(error);
+    return unexpectedEngagementFailure('تعذَّر تحميل حالة الأعضاء.');
   }
 }
 
