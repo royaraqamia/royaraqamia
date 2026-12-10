@@ -104,8 +104,15 @@ export function AssistantLauncher() {
   // the same idle period is the download that delays it. The door marks
   // `doorIdleBudget` when its own chunks are in; the timeout in `whenSettled`
   // covers a door that never marks.
+  //
+  // Where the door is not drawn, neither is the warm-up (#2079): `/chats` is
+  // already the conversation and `/auth` is a flow to leave, so the panel's
+  // chunk there is downloaded for a control that can never open. The visible
+  // guard below cannot cover this, because effects run after a `null` render.
   useEffect(() => {
-    if (Panel || !assistantWasOpened() || !warmUpIsAffordable()) return;
+    if (Panel || !assistantWasOpened() || !warmUpIsAffordable() || isHidden(pathname ?? '')) {
+      return;
+    }
 
     let cancelled = false;
     let cancelIdle: (() => void) | null = null;

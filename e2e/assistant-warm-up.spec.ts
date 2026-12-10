@@ -65,6 +65,25 @@ test('a returning reader on a fast connection warms the panel chunk while idle',
   await expect.poll(panelLoaded, { timeout: 30_000 }).toBe(true);
 });
 
+test('a returning reader on a screen with no door never warms the panel (#2079)', async ({
+  page,
+  baseURL,
+}) => {
+  await seedReturningReader(page);
+  const panelLoaded = watchPanelChunk(page, baseURL!);
+
+  // `/chats` is already the conversation and `/auth` is a flow to leave, so the
+  // launcher draws no door there. The warm-up reads the same predicate: a
+  // returning browser must not download the panel for a control it cannot see.
+  for (const path of ['/chats', '/auth/login']) {
+    await page.goto(path);
+
+    // Past the warm-up's own 3000 ms deadline with room for the request.
+    await page.waitForTimeout(6_000);
+    expect(await panelLoaded(), `${path} warmed the panel chunk`).toBe(false);
+  }
+});
+
 test('a returning reader who asked to save data keeps the chunk until the tap', async ({
   page,
   baseURL,

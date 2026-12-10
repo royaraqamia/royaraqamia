@@ -132,6 +132,27 @@ describe('AssistantLauncher', () => {
     expect(budget.whenSettled).not.toHaveBeenCalled();
   });
 
+  it('pays nothing for the warm-up where the door is not drawn (#2079)', () => {
+    navigation.pathname = '/chats';
+    window.localStorage.setItem('royaraqamia:assistant:opened', '1');
+    const idle = stubIdleCallback();
+
+    render(<AssistantLauncher />);
+
+    expect(idle).not.toHaveBeenCalled();
+    expect(budget.whenSettled).not.toHaveBeenCalled();
+  });
+
+  it('pays nothing for the warm-up inside the sign-in flow (#2079)', () => {
+    navigation.pathname = '/auth/verify-otp';
+    window.localStorage.setItem('royaraqamia:assistant:opened', '1');
+    const idle = stubIdleCallback();
+
+    render(<AssistantLauncher />);
+
+    expect(idle).not.toHaveBeenCalled();
+  });
+
   it('pays nothing for the warm-up on a first visit', () => {
     const idle = stubIdleCallback();
 
