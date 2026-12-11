@@ -529,16 +529,21 @@ export class FlashcardsLocalStore {
   // --- Server merge & guest claim -------------------------------------------
 
   async applySyncSnapshot(snapshot: FlashcardsSyncSnapshot): Promise<void> {
-    const skipped = await this.mergeServerPage(snapshot.decks, snapshot.cards);
-    if (skipped > 0 || !snapshot.cursor) return;
-    await this.setSyncCursor(snapshot.cursor);
+    await this.mergeServerPage(snapshot.decks, snapshot.cards);
+    // The cursor is the server's watermark for the page it sent, not a verdict
+    // on the merge (#2359). A row held back by a queued intent is a local write
+    // that is authoritative until it flushes; the flush moves the row's
+    // `server_updated_at` past this position, so the next pull delivers it
+    // again. Withholding the cursor here pinned every later pull to the whole
+    // snapshot instead.
+    if (snapshot.cursor) await this.setSyncCursor(snapshot.cursor);
   }
 
-  /** Merges a server page; returns how many rows a pending intent held back. */
+  /** Merges a page into the store, leaving a row a queued intent owns alone. */
   private async mergeServerPage(
     serverDecks: readonly FlashcardDeck[],
     serverCards: readonly Flashcard[]
-  ): Promise<number> {
+  ): Promise<void> {
     const [localDecks, localCards, outbox] = await Promise.all([
       this.records.readAll<FlashcardDeck>(DECKS_STORE),
       this.records.readAll<Flashcard>(CARDS_STORE),
@@ -549,14 +554,10 @@ export class FlashcardsLocalStore {
     const cardByKey = new Map(localCards.map((card) => [card.clientId, card]));
 
     const writes: Array<[string, unknown]> = [];
-    let skipped = 0;
 
     for (const deck of serverDecks) {
       // A queued local write is authoritative until it flushes (#313).
-      if (pending.has(deck.clientId)) {
-        skipped += 1;
-        continue;
-      }
+      if (pending.has(deck.clientId)) continue;
       const current = deckByKey.get(deck.clientId);
       if (!current || deck.updatedAt > current.updatedAt) {
         writes.push([DECKS_STORE, deck]);
@@ -564,10 +565,7 @@ export class FlashcardsLocalStore {
     }
 
     for (const card of serverCards) {
-      if (pending.has(card.clientId)) {
-        skipped += 1;
-        continue;
-      }
+      if (pending.has(card.clientId)) continue;
       const current = cardByKey.get(card.clientId);
       if (!current || card.updatedAt > current.updatedAt) {
         writes.push([CARDS_STORE, card]);
@@ -575,7 +573,6 @@ export class FlashcardsLocalStore {
     }
 
     if (writes.length > 0) await this.records.commit(writes);
-    return skipped;
   }
 
   /**

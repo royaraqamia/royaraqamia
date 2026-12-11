@@ -7,14 +7,15 @@ import type {
 import { request } from '@/frontend/transport/http';
 
 /**
- * The flashcards sync read. Its caller is `pull.ts`, which owns the merge and
- * the cursor; this function only knows the endpoint and the query string.
+ * One page of the flashcards pull. Its caller is `pull.ts`, which owns the
+ * merge, the cursor and the loop over pages; this function only knows the
+ * endpoint and the query string.
  */
 export async function getFlashcardsSyncSnapshot(
-  since?: string | null
+  cursor?: string | null
 ): Promise<FlashcardsSyncSnapshot> {
   const params = new URLSearchParams();
-  if (since) params.set('since', since);
+  if (cursor) params.set('since', cursor);
   const qs = params.toString();
   return request<FlashcardsSyncSnapshot>(`/cards/api/sync${qs ? `?${qs}` : ''}`);
 }

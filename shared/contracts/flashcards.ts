@@ -102,8 +102,14 @@ export type FlashcardReview = z.infer<typeof FlashcardReviewSchema>;
 export const FlashcardsSyncResponseSchema = z.object({
   decks: z.array(FlashcardDeckSchema),
   cards: z.array(FlashcardSchema),
-  /** Opaque `server_updated_at` cursor for the next pull, or null before the first. */
+  /**
+   * Opaque position to resume from, or null before the first pull. The client
+   * never reads it, only sends it back and persists it — see
+   * `shared/contracts/sync-page.ts` (#2359).
+   */
   cursor: z.string().nullable(),
+  /** Another page follows: pull again with `cursor` before this one is complete. */
+  hasMore: z.boolean(),
 });
 
 export type FlashcardsSyncSnapshot = z.infer<typeof FlashcardsSyncResponseSchema>;

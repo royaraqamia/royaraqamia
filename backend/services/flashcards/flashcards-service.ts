@@ -1,3 +1,4 @@
+import type { SyncCursor } from '@/backend/shared/sync-page';
 import type {
   CardWrite,
   DeckWrite,
@@ -21,8 +22,8 @@ import { scheduleReview } from '@/shared/flashcards/fsrs';
 export class FlashcardsService {
   constructor(private readonly repository: FlashcardsRepository) {}
 
-  getSyncSnapshot(userId: string, since?: string | null) {
-    return this.repository.getSyncSnapshot(userId, since);
+  getSyncSnapshot(userId: string, cursor?: SyncCursor | null) {
+    return this.repository.getSyncSnapshot(userId, cursor);
   }
 
   getDeck(userId: string, id: string) {

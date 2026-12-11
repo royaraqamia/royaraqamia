@@ -1,3 +1,4 @@
+import type { SyncCursor } from '@/backend/shared/sync-page';
 import type {
   CopiedDeck,
   DeckShare,
@@ -75,8 +76,12 @@ export interface ReviewRecord {
  * what makes a replayed grade a no-op.
  */
 export interface FlashcardsRepository {
-  /** Every owned deck and card, tombstones included, from `since` onward. */
-  getSyncSnapshot(userId: string, since?: string | null): Promise<FlashcardsSyncSnapshot>;
+  /**
+   * One bounded page of owned decks and cards, tombstones included, after the
+   * device's cursor — ordered by `(server_updated_at, id)` so the next page
+   * resumes exactly where this one stopped (#2359).
+   */
+  getSyncSnapshot(userId: string, cursor?: SyncCursor | null): Promise<FlashcardsSyncSnapshot>;
 
   /** One deck, tombstone included — the fact the cap check needs (ADR-0075). */
   getDeck(userId: string, id: string): Promise<FlashcardDeck | null>;
