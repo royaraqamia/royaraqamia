@@ -586,6 +586,14 @@ export function PostComposerDialog({
             >
               {publishLabel(publishState)}
             </p>
+          ) : deviceDraft.ready && deviceDraft.value.trim() !== '' ? (
+            <p
+              data-slot="composer-status"
+              aria-live="polite"
+              className="text-end text-[11px] text-muted-foreground"
+            >
+              مسودّة محفوظة على هذا الجهاز.
+            </p>
           ) : undefined
         }
         primary={{
@@ -606,14 +614,18 @@ export function PostComposerDialog({
             {COMMUNITY_EDITOR_COPY.bodyLabel}
           </Label>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-input/80 bg-background/80">
-            <RichTextEditor
-              initialMarkdown={initialBody}
-              onChange={handleBody}
-              id="composer-body"
-              ariaLabel={COMMUNITY_EDITOR_COPY.bodyAria}
-              placeholder={COMMUNITY_EDITOR_COPY.bodyPlaceholder}
-              surfaceClassName="min-h-40 max-sm:min-h-0"
-            />
+            {isEdit || deviceDraft.ready ? (
+              <RichTextEditor
+                initialMarkdown={body}
+                onChange={handleBody}
+                id="composer-body"
+                ariaLabel={COMMUNITY_EDITOR_COPY.bodyAria}
+                placeholder={COMMUNITY_EDITOR_COPY.bodyPlaceholder}
+                surfaceClassName="min-h-40 max-sm:min-h-0"
+              />
+            ) : (
+              <div className="min-h-40 animate-pulse rounded-xl bg-muted/20" aria-hidden="true" />
+            )}
           </div>
           {/* `dir="ltr"`: two numbers around a slash, and RTL puts the logical
             first run rightmost — the counter painted `20,000 / 15`. */}
