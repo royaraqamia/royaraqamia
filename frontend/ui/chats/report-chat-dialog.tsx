@@ -106,7 +106,7 @@ export function ReportChatDialog({
           maxLength={500}
           placeholder="ملاحظة إضافية (اختياري)"
           aria-label="ملاحظة إضافية"
-          className="mt-3 max-h-32 w-full resize-none rounded-xl border border-border/70 bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="mt-3 max-h-32 w-full resize-none rounded-xl border border-border/70 bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-placeholder focus-visible:ring-2 focus-visible:ring-primary/40"
         />
 
         <DialogActions onCancel={onCancel} cancelLabel="إلغاء" className="mt-6 sm:mt-8 pt-0">
