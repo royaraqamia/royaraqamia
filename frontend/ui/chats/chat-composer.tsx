@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Check, Loader2, Lock, Mic, Pause, Play, Square, X } from 'lucide-react';
+import { Check, Loader2, Lock, Mic, Pause, Play, Square, Trash2, X } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import { CHAT_BODY_MAX } from '@/shared/contracts/chat';
@@ -13,7 +13,9 @@ import {
   VOICE_NOTE_MAX_MS,
   type VoiceCaptureEnd,
 } from '@/frontend/state/chats/use-voice-recorder';
-import { formatVoiceDuration, VOICE_COPY } from './voice-copy';
+import { formatRecordingDuration, formatVoiceDuration, VOICE_COPY } from './voice-copy';
+import { VoiceRecordingPreview } from './voice-recording-preview';
+import { WAVE_BARS, waveformBars } from './voice-waveform';
 import { ChatAttachButton, ChatStagedFiles } from './chat-attach-control';
 import { ChatField, type ChatFieldHandle, type ChatFieldLabels } from './chat-field';
 import { EmojiTray } from './emoji-tray';
@@ -21,10 +23,12 @@ import { ToolsTray } from './tools-tray';
 
 /** How far a pressed pointer travels left before the release counts as a cancel. */
 const CANCEL_DISTANCE_PX = 64;
+/** How far the bar follows the finger before it stops moving, so the row stays put. */
+const MAX_DRAG_PX = 72;
 /** How far up a held press must travel to lock the recording hands-free. */
 const LOCK_DISTANCE_PX = 56;
 /** The bars the recording meter draws before the first reading arrives. */
-const IDLE_LEVELS = 16;
+const IDLE_LEVEL = 0.12;
 /** The last stretch of the allowance, when the timer turns urgent. */
 const COUNTDOWN_MS = 10_000;
 
@@ -49,11 +53,14 @@ function buzz(pattern: number | number[]): void {
  * The parent supplies the words and the staged files; this file owns the
  * recording gesture, so the two threads cannot behave differently.
  *
- * Press and hold the microphone: a bar replaces the input, the timer and the
- * live waveform run, and the release sends. Slide left (or press the X) to
- * throw it away; slide up (or press the lock) to keep recording hands-free,
- * and a locked clip can pause and resume. A minute is the ceiling and a hold
- * under a second is a tap rather than a note — both from `shared/contracts/chat`.
+ * Press and hold the microphone: a bar replaces the input, the timer with
+ * tenths and the live waveform run, and the release sends at once. Slide left
+ * (or press «إلغاء») to throw it away; slide up (or press the lock above the
+ * send button) to keep recording hands-free. A locked clip can pause and
+ * resume, and its stop opens the preview the member hears before sending —
+ * as does the allowance. That is Telegram's split: a held press is a message,
+ * a stopped one is a draft. A minute is the ceiling and a hold under a second
+ * is a tap rather than a note — both from `shared/contracts/chat`.
  */
 /**
  * The row has two jobs: write a new line, or change one that already settled.
@@ -154,6 +161,13 @@ export function ChatComposer({
   lockedRef.current = locked;
   /** The slide has gone far enough left that the release will throw it away. */
   const [willCancel, setWillCancel] = useState(false);
+  /** How far the bar follows the finger while the press slides. */
+  const [dragX, setDragX] = useState(0);
+  /**
+   * A clip that stopped and is waiting for the member: the preview is between
+   * the microphone and the message, and nothing is sent until its send button.
+   */
+  const [pending, setPending] = useState<{ file: File; durationMs: number } | null>(null);
 
   /**
    * The hook can end a capture without this row's stop press: the shell finishes
@@ -169,6 +183,7 @@ export function ChatComposer({
     lockedRef.current = false;
     setLocked(false);
     setWillCancel(false);
+    setDragX(0);
     if (reason === 'ready') {
       onRecordedRef.current(file);
       return;
@@ -241,7 +256,11 @@ export function ChatComposer({
    * release-and-re-take: a gap between the two is a gap a swap could land in.
    */
   const holdsReload =
-    value.trim().length > 0 || files.length > 0 || recorder.isRecording || recorder.isPreparing;
+    value.trim().length > 0 ||
+    files.length > 0 ||
+    pending !== null ||
+    recorder.isRecording ||
+    recorder.isPreparing;
   useEffect(() => {
     if (!holdsReload) return;
     return holdUnrequestedReload();
@@ -292,17 +311,17 @@ export function ChatComposer({
     setEmojiOpen(false);
   }, [disabled, recorder.isRecording]);
 
-  // The cap ends the capture by itself, and the note is still sent: someone who
-  // kept talking past the allowance gets their words, not a discarded clip. A
-  // paused capture is not running, and a stop already in flight is not asked
-  // for a second time.
+  // The cap ends the capture by itself, and Telegram's teaching is the same one
+  // the stop button follows: the clip stops into the preview rather than leaving
+  // without being heard. A paused capture is not running, and a stop already in
+  // flight is not asked for a second time.
   useEffect(() => {
     if (!recorder.isRecording || recorder.isPaused || recorder.isPreparing) return;
     if (recorder.elapsedMs < maxDurationMs) return;
     toast.info(VOICE_COPY.limitReached.replace('{duration}', formatVoiceDuration(maxDurationMs)), {
       id: 'chat-composer-limit',
     });
-    void finish();
+    void finish('preview');
     // `finish` reads the recorder's current capture; the guards above are what
     // keep this from re-running on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -315,23 +334,38 @@ export function ChatComposer({
   ]);
 
   /**
-   * Ends the capture. A normal stop sends; `recover` keeps the bytes and stages
-   * them instead, for the paths where the browser took the pointer away from a
-   * member who never released it.
+   * Ends the capture. `send` is the release of a hold: Telegram sends it at
+   * once. `preview` is a locked stop or the allowance: the clip waits in the
+   * bar to be heard first. `recover` keeps the bytes and stages them instead,
+   * for the paths where the browser took the pointer away from a member who
+   * never released it.
    */
-  async function finish(recover = false) {
+  async function finish(mode: 'send' | 'preview' | 'recover' = 'send') {
+    const durationMs = recorder.elapsedMs;
     const clip = await recorder.stop();
     lockedRef.current = false;
     setLocked(false);
     setWillCancel(false);
+    setDragX(0);
     if (!clip) return;
-    if (!recover) {
-      onRecorded(clip);
+    if (mode === 'recover') {
+      toast.info(VOICE_COPY.interruptedKept, { id: 'chat-composer-recovered' });
+      if (onRecovered) onRecovered(clip);
+      else onRecorded(clip);
       return;
     }
-    toast.info(VOICE_COPY.interruptedKept, { id: 'chat-composer-recovered' });
-    if (onRecovered) onRecovered(clip);
-    else onRecorded(clip);
+    if (mode === 'preview') {
+      setPending({ file: clip, durationMs });
+      return;
+    }
+    onRecorded(clip);
+  }
+
+  /** The preview's send: the clip leaves the bar and becomes the message. */
+  function sendPending() {
+    if (!pending) return;
+    setPending(null);
+    onRecorded(pending.file);
   }
 
   function cancel() {
@@ -339,18 +373,20 @@ export function ChatComposer({
     lockedRef.current = false;
     setLocked(false);
     setWillCancel(false);
+    setDragX(0);
   }
 
   function toggleLock() {
     const next = !lockedRef.current;
     lockedRef.current = next;
     setLocked(next);
+    setDragX(0);
   }
 
   /**
    * A keyboard or assistive press cannot hold, so it opens the capture locked
-   * and leaves the stop button (or the same key again) to finish it. That is
-   * the path a pointer-only control never had.
+   * and leaves the stop button to finish it — which opens the preview like any
+   * other locked stop. That is the path a pointer-only control never had.
    */
   async function startHandsFree() {
     if (disabled || recorder.isPreparing || recorder.isRecording) return;
@@ -372,7 +408,7 @@ export function ChatComposer({
    * button that received the press is unmounted mid-gesture — and an unmounted
    * element loses its pointer capture and stops receiving the slide and the
    * release. Window listeners outlive the element; the geometry is the press
-   * origin's, so the gesture is the one the hint describes.
+   * origin's, so the slide is measured from where the microphone was.
    */
   function onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
     if (disabled || recorder.isPreparing) return;
@@ -401,13 +437,17 @@ export function ChatComposer({
         lockedRef.current = true;
         cancelling.current = false;
         setWillCancel(false);
+        setDragX(0);
         setLocked(true);
         buzz([8, 24, 8]);
         return;
       }
 
       // Cancel is horizontal and leftward. A small upward drift used to throw
-      // the note away; now it is either nothing or a lock.
+      // the note away; now it is either nothing or a lock. The bar follows the
+      // finger so the throw-away is something the member can see coming, not a
+      // sentence under the row.
+      setDragX(Math.max(-MAX_DRAG_PX, Math.min(0, dx)));
       const left = dx < -CANCEL_DISTANCE_PX && Math.abs(dx) > Math.abs(dy);
       if (left !== cancelling.current) {
         cancelling.current = left;
@@ -423,6 +463,7 @@ export function ChatComposer({
       upEvent.preventDefault();
       end();
       origin.current = null;
+      setDragX(0);
       if (lockedRef.current) return;
       if (cancelling.current) {
         pendingRelease.current = 'cancel';
@@ -431,7 +472,7 @@ export function ChatComposer({
         return;
       }
       pendingRelease.current = 'send';
-      void finish();
+      void finish('send');
     }
 
     /**
@@ -443,8 +484,9 @@ export function ChatComposer({
       if (!origin.current) return;
       end();
       origin.current = null;
+      setDragX(0);
       if (lockedRef.current) return;
-      if (micOpen.current) void finish(true);
+      if (micOpen.current) void finish('recover');
       else pendingRelease.current = 'recover';
       buzz(12);
     }
@@ -464,8 +506,8 @@ export function ChatComposer({
       const intent = pendingRelease.current;
       pendingRelease.current = null;
       if (intent === 'cancel') cancel();
-      else if (intent === 'send') void finish();
-      else if (intent === 'recover') void finish(true);
+      else if (intent === 'send') void finish('send');
+      else if (intent === 'recover') void finish('recover');
     });
   }
 
@@ -475,7 +517,11 @@ export function ChatComposer({
       ? VOICE_COPY.paused
       : locked
         ? VOICE_COPY.locked
-        : VOICE_COPY.gestureHint;
+        : VOICE_COPY.recording;
+  // The bar reads like the clip it is building: the whole history rescaled,
+  // not the last three seconds scrolling away.
+  const live = waveformBars(recorder.levels);
+  const shownBars = live.length > 0 ? live : new Array(WAVE_BARS).fill(IDLE_LEVEL);
 
   return (
     <>
@@ -483,7 +529,27 @@ export function ChatComposer({
 
       <div className="relative">
         <div className="flex items-end gap-2">
-          {recorder.isPreparing ? (
+          {pending ? (
+            <>
+              <div className="min-w-0 flex-1">
+                <VoiceRecordingPreview
+                  file={pending.file}
+                  durationMs={pending.durationMs}
+                  onDiscard={() => setPending(null)}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="hero"
+                size="icon-sm"
+                aria-label={sendLabel}
+                className="size-11"
+                onClick={sendPending}
+              >
+                {sendIcon}
+              </Button>
+            </>
+          ) : recorder.isPreparing ? (
             <div
               role="status"
               className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 text-xs text-muted-foreground"
@@ -505,6 +571,9 @@ export function ChatComposer({
                       ? 'border-border/70 bg-muted/50'
                       : 'border-destructive/40 bg-destructive/10'
                   )}
+                  // The bar follows the finger, so a drag left is a thing the
+                  // member sees rather than a sentence under the row.
+                  style={dragX !== 0 ? { transform: `translateX(${dragX}px)` } : undefined}
                 >
                   <span
                     className={cn(
@@ -519,24 +588,25 @@ export function ChatComposer({
                     )}
                     dir="ltr"
                   >
-                    {formatVoiceDuration(recorder.elapsedMs)}
+                    {formatRecordingDuration(recorder.elapsedMs)}
                   </span>
                   <span aria-hidden className="flex h-5 flex-1 items-end gap-0.5 overflow-hidden">
-                    {(recorder.levels.length > 0
-                      ? recorder.levels
-                      : new Array(IDLE_LEVELS).fill(0)
-                    ).map((level, index) => (
+                    {shownBars.map((level, index) => (
                       <span
                         key={index}
                         className={cn(
                           'w-1 shrink-0 rounded-full',
-                          recorder.isPaused ? 'bg-muted-foreground/40' : 'bg-destructive/70',
-                          level > 0.66 ? 'h-5' : level > 0.4 ? 'h-4' : level > 0.15 ? 'h-3' : 'h-1'
+                          recorder.isPaused ? 'bg-muted-foreground/40' : 'bg-destructive/70'
                         )}
+                        style={{ height: `${Math.max(20, Math.round(level * 100))}%` }}
                       />
                     ))}
                   </span>
-                  <span className="hidden shrink-0 text-muted-foreground sm:inline">{hint}</span>
+                  {/* The gesture hints are the motion itself now; a screen reader
+                      still hears the state, and a phone shows no sentence. */}
+                  <span className="sr-only" role="status" aria-live="polite">
+                    {hint}
+                  </span>
                   {(locked || recorder.isPaused) && (
                     <button
                       type="button"
@@ -550,47 +620,67 @@ export function ChatComposer({
                       {recorder.isPaused ? <Play size={14} /> : <Pause size={14} />}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={cancel}
-                    aria-label={cancelLabel}
-                    className="grid size-8 shrink-0 place-items-center rounded hover:text-destructive"
-                  >
-                    <X size={14} />
-                  </button>
+                  {locked ? (
+                    <button
+                      type="button"
+                      onClick={cancel}
+                      aria-label={cancelLabel}
+                      className="grid size-8 shrink-0 place-items-center rounded hover:text-destructive"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={cancel}
+                      aria-label={cancelLabel}
+                      className="shrink-0 rounded px-1.5 py-1 text-[11px] font-medium hover:text-destructive"
+                    >
+                      {VOICE_COPY.cancel}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="relative flex shrink-0 items-center">
+                {/* The lock floats above the send button, the way Telegram puts
+                    it beside the circle it locks: it is a gesture made visible,
+                    not a third control competing with the bar. */}
+                {!locked && (
                   <button
                     type="button"
                     onClick={toggleLock}
-                    aria-label={locked ? VOICE_COPY.unlockRecording : VOICE_COPY.lockRecording}
-                    aria-pressed={locked}
-                    className={cn(
-                      'grid size-8 shrink-0 place-items-center rounded',
-                      locked ? 'text-primary' : 'hover:text-foreground'
-                    )}
+                    aria-label={VOICE_COPY.lockRecording}
+                    aria-pressed={false}
+                    className="absolute bottom-full left-1/2 mb-1 grid size-6 -translate-x-1/2 place-items-center rounded-full bg-card text-muted-foreground shadow-sm ring-1 ring-border/60 hover:text-foreground"
                   >
-                    <Lock size={14} />
+                    <Lock size={12} />
                   </button>
-                </div>
-                {/* The hint phones otherwise never saw: the inline copy is `sm` and
-                    up, and a phone is the only place the gesture matters. */}
-                <p
-                  className="mt-1 px-1 text-[10px] leading-4 text-muted-foreground sm:hidden"
-                  aria-live="polite"
-                >
-                  {hint}
-                </p>
+                )}
+                {locked ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={VOICE_COPY.stopRecording}
+                    onClick={() => void finish('preview')}
+                    className="size-11 text-destructive"
+                  >
+                    <Square size={14} />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="hero"
+                    size="icon-sm"
+                    aria-label={sendLabel}
+                    onClick={() => void finish('send')}
+                    className="size-11"
+                  >
+                    {sendIcon}
+                  </Button>
+                )}
               </div>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={stopLabel}
-                onClick={() => void finish()}
-                className="size-11 text-destructive"
-              >
-                <Square size={14} />
-              </Button>
             </>
           ) : (
             <>

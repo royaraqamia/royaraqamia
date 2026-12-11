@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  VOICE_LEVEL_BARS,
+  VOICE_LEVEL_HISTORY_MAX,
   voiceRecorderInitialState,
   voiceRecorderReducer,
   type VoiceRecorderData,
@@ -88,16 +88,17 @@ describe('the meter', () => {
     expect(state.levels).toEqual([0.2]);
   });
 
-  it('keeps the last screenful of bars', () => {
-    const full = Array.from({ length: VOICE_LEVEL_BARS }, (_, index) => index / 100);
+  it('keeps the whole shape until the history cap', () => {
+    const full = Array.from({ length: VOICE_LEVEL_HISTORY_MAX }, (_, index) => index / 100);
     const state = voiceRecorderReducer(stateOf({ levels: full }), {
       type: 'ticked',
       elapsedMs: 100,
       level: 1,
     });
 
-    expect(state.levels).toHaveLength(VOICE_LEVEL_BARS);
-    expect(state.levels[0]).toBe(0.01);
+    expect(state.levels).toHaveLength(VOICE_LEVEL_HISTORY_MAX);
+    // The oldest reading left with the cap, and the new one is last.
+    expect(state.levels[0]).toBe(full[1]);
     expect(state.levels.at(-1)).toBe(1);
   });
 });

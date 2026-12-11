@@ -2,6 +2,14 @@
 export const VOICE_LEVEL_BARS = 32;
 
 /**
+ * How many 100 ms readings the bar keeps. The bar draws `VOICE_LEVEL_BARS` of
+ * them at a time, rescaled, so the shape it shows is the whole capture rather
+ * than the last three seconds — a minute is 600 readings, and the ceiling is
+ * 60 s (`shared/contracts/chat`), so this is the cap with room to spare.
+ */
+export const VOICE_LEVEL_HISTORY_MAX = 1_200;
+
+/**
  * One capture, from the permission prompt to the WAV: the microphone running,
  * the timer and meter the bar draws while it does, the pause a locked
  * recording can take, the re-render that follows, and the one sentence a
@@ -63,7 +71,7 @@ export function voiceRecorderReducer(
         levels:
           action.level === null
             ? state.levels
-            : [...state.levels, action.level].slice(-VOICE_LEVEL_BARS),
+            : [...state.levels, action.level].slice(-VOICE_LEVEL_HISTORY_MAX),
       };
 
     case 'paused':
