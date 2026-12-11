@@ -142,6 +142,7 @@ describe('FlashcardsLocalStore', () => {
       decks: [deck],
       cards: [card],
       cursor: '2026-12-09T10:00:00.000Z',
+      hasMore: false,
     });
 
     expect((await store.getDecks())[0]?.title).toBe('من الخادم');
@@ -154,12 +155,18 @@ describe('FlashcardsLocalStore', () => {
       decks: [],
       cards: [{ ...card, clientId: local.id, id: local.id, front: 'قديمة' }],
       cursor: '2026-12-09T11:00:00.000Z',
+      hasMore: false,
     });
     expect((await store.getCard(local.id))?.front).toBe('محلّية');
     store.close();
   });
 
-  it('holds a pending row back and does not advance the cursor past it', async () => {
+  it('holds a pending row back and still advances the cursor to the page it sent', async () => {
+    // The queued write wins locally, but the cursor tracks the server's page,
+    // not the merge's outcome (#2359): the flush stamps the row past this
+    // position, so the next pull delivers the server's copy and the merge
+    // settles it. Withholding the cursor pinned every later pull to the whole
+    // snapshot instead.
     const store = await open();
     const deck = await store.createDeck({ title: 'الحفظ' });
     const card = await store.createCard(deck.id, { front: 'بانتظار', back: 'جواب' });
@@ -168,10 +175,11 @@ describe('FlashcardsLocalStore', () => {
       decks: [],
       cards: [serverCard({ id: card.id, deckId: deck.id, front: 'نسخة الخادم' })],
       cursor: '2026-12-09T10:00:00.000Z',
+      hasMore: false,
     });
 
     expect((await store.getCard(card.id))?.front).toBe('بانتظار');
-    expect(await store.getSyncCursor()).toBeNull();
+    expect(await store.getSyncCursor()).toBe('2026-12-09T10:00:00.000Z');
     store.close();
   });
 

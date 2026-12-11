@@ -9,6 +9,7 @@ import {
   type ApkgImport,
   type ApkgRejection,
 } from '@/backend/services/flashcards/apkg';
+import { decodeSyncCursor, type SyncCursor } from '@/backend/shared/sync-page';
 import { messageError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
@@ -55,17 +56,21 @@ function invalidId(): HttpResult {
   return jsonResult(400, { success: false, error: 'المعرّف غير صالح.' });
 }
 
-/** The pull: every owned deck and card from the cursor the device holds. */
+/** The pull: one bounded page of owned decks and cards after the device's cursor (#2359). */
 export async function syncFlashcards(query: URLSearchParams): Promise<HttpResult> {
   const since = query.get('since');
-  if (since && Number.isNaN(Date.parse(since))) {
+  let cursor: SyncCursor;
+  try {
+    cursor = decodeSyncCursor(since);
+  } catch {
+    // Same answer a malformed date got before paging: refuse it, touch nothing.
     return jsonResult(400, { success: false, error: 'تاريخ المزامنة غير صالح.' });
   }
 
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
-      const snapshot = await createFlashcardsService(supabase).getSyncSnapshot(userId, since);
-      return jsonResult(200, snapshot);
+      const page = await createFlashcardsService(supabase).getSyncSnapshot(userId, cursor);
+      return jsonResult(200, page);
     },
     { mapError: messageError(500, 'فشل مزامنة البطاقات') }
   );

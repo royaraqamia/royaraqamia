@@ -14,6 +14,13 @@ import type {
 } from '@/backend/repositories/flashcards/flashcards-repository';
 import { guardRepositoryMethods } from '@/backend/shared/repository-error';
 import {
+  afterSyncPosition,
+  encodeSyncCursor,
+  positionFor,
+  type SyncCursor,
+} from '@/backend/shared/sync-page';
+import { SYNC_PAGE_SIZE } from '@/shared/contracts/sync-page';
+import {
   CopiedDeckSchema,
   DeckSharePreviewSchema,
   type CopiedDeck,
@@ -121,18 +128,6 @@ function copyResult(value: unknown): CopiedDeck | null {
   return parsed.data;
 }
 
-/** The pull's cursor: the newest stamp across both tables, or the one it started from. */
-function newestCursor(
-  stamps: Array<string | null | undefined>,
-  since?: string | null
-): string | null {
-  let cursor = since ?? null;
-  for (const stamp of stamps) {
-    if (typeof stamp === 'string' && (cursor === null || stamp > cursor)) cursor = stamp;
-  }
-  return cursor;
-}
-
 export function createFlashcardsRepository(
   supabase: SupabaseClient<Database>
 ): FlashcardsRepository {
@@ -161,32 +156,53 @@ export function createFlashcardsRepository(
   }
 
   return guardRepositoryMethods<FlashcardsRepository>({
-    async getSyncSnapshot(userId: string, since?: string | null): Promise<FlashcardsSyncSnapshot> {
+    async getSyncSnapshot(
+      userId: string,
+      cursor?: SyncCursor | null
+    ): Promise<FlashcardsSyncSnapshot> {
+      const deckAt = cursor ? positionFor(cursor, 'flashcard_decks') : null;
+      const cardAt = cursor ? positionFor(cursor, 'flashcards') : null;
+
       let deckQuery = supabase.from('flashcard_decks').select('*').eq('user_id', userId);
       let cardQuery = supabase.from('flashcards').select('*').eq('user_id', userId);
-      if (since) {
-        deckQuery = deckQuery.gt('server_updated_at', since);
-        cardQuery = cardQuery.gt('server_updated_at', since);
-      }
+      if (deckAt) deckQuery = deckQuery.or(afterSyncPosition(deckAt));
+      if (cardAt) cardQuery = cardQuery.or(afterSyncPosition(cardAt));
 
       // Deliberately unfiltered by `deleted_at`: a tombstone is the only way
-      // another device learns the row is gone.
-      const [decks, cards] = await Promise.all([deckQuery, cardQuery]);
+      // another device learns the row is gone. One row past the page is asked
+      // for so the extra row answers "there is another page" without a count.
+      const [decks, cards] = await Promise.all([
+        deckQuery
+          .order('server_updated_at', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(SYNC_PAGE_SIZE + 1),
+        cardQuery
+          .order('server_updated_at', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(SYNC_PAGE_SIZE + 1),
+      ]);
       if (decks.error) throw new Error(decks.error.message);
       if (cards.error) throw new Error(cards.error.message);
 
       const deckRows = (decks.data ?? []) as DeckRow[];
       const cardRows = (cards.data ?? []) as CardRow[];
+      const deckPage = deckRows.slice(0, SYNC_PAGE_SIZE);
+      const cardPage = cardRows.slice(0, SYNC_PAGE_SIZE);
+      const lastDeck = deckPage.at(-1);
+      const lastCard = cardPage.at(-1);
+
       return {
-        decks: deckRows.map(toDeck),
-        cards: cardRows.map(toCard),
-        cursor: newestCursor(
-          [
-            ...deckRows.map((row) => row.server_updated_at),
-            ...cardRows.map((row) => row.server_updated_at),
-          ],
-          since
-        ),
+        decks: deckPage.map(toDeck),
+        cards: cardPage.map(toCard),
+        hasMore: deckRows.length > SYNC_PAGE_SIZE || cardRows.length > SYNC_PAGE_SIZE,
+        // A table whose page held no row keeps the position it resumed from, so
+        // the next page asks after the same place rather than starting over.
+        cursor: encodeSyncCursor({
+          flashcard_decks: lastDeck
+            ? { stamp: lastDeck.server_updated_at, id: lastDeck.id }
+            : deckAt,
+          flashcards: lastCard ? { stamp: lastCard.server_updated_at, id: lastCard.id } : cardAt,
+        }),
       };
     },
 

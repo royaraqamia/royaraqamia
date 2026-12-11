@@ -162,6 +162,12 @@ jobs:
       - name: CSS Sources
         run: npm run check:css-sources
 
+      # A `GET <app>/api/sync` sends one bounded, keyset-ordered page and a cursor
+      # to resume from — never every row a member owns (#2359). A new pull that
+      # answers the whole set fails here rather than shipping an unbounded body.
+      - name: Sync Pulls Are Bounded
+        run: npm run check:sync-page-size
+
       - name: Screen Inventory
         run: npm run check:screens
 

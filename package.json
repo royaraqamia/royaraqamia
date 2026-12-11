@@ -67,6 +67,7 @@
     "fix:digits": "node scripts/check-digits.mjs --fix",
     "check:surfaces": "node scripts/check-surfaces.mjs",
     "check:layers": "node scripts/check-layers.mjs",
+    "check:sync-page-size": "node scripts/check-sync-page-size.mjs",
     "check:css-sources": "node scripts/check-css-sources.mjs",
     "check:screens": "node scripts/check-screens.mjs",
     "check:visual": "node scripts/check-visual.mjs",
