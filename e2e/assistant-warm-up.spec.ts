@@ -75,7 +75,9 @@ test('a returning reader on a screen with no door never warms the panel (#2079)'
   // `/chats` is already the conversation and `/auth` is a flow to leave, so the
   // launcher draws no door there. The warm-up reads the same predicate: a
   // returning browser must not download the panel for a control it cannot see.
-  for (const path of ['/chats', '/auth/login']) {
+  // `/chats/new` is the same hidden surface with the draft drawn (the sample
+  // `perf/runtime-weight.json` prices), so it is checked beside the list shell.
+  for (const path of ['/chats', '/chats/new', '/auth/login']) {
     await page.goto(path);
 
     // Past the warm-up's own 3000 ms deadline with room for the request.
