@@ -39,10 +39,11 @@ import { ChatComposer } from '@/frontend/ui/chats/chat-composer';
 function windowPointer(
   type: 'pointermove' | 'pointerup' | 'pointercancel',
   clientX: number,
-  clientY = 10
+  clientY = 10,
+  pointerId = 7
 ) {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  Object.assign(event, { clientX, clientY, pointerId: 7 });
+  Object.assign(event, { clientX, clientY, pointerId });
   window.dispatchEvent(event);
 }
 
@@ -85,8 +86,8 @@ function renderComposer(onRecorded = vi.fn(), onRecovered = vi.fn()) {
   };
 }
 
-function press(mic: HTMLElement) {
-  fireEvent.pointerDown(mic, { pointerId: 7, clientX: 10, clientY: 10 });
+function press(mic: HTMLElement, clientX = 10) {
+  fireEvent.pointerDown(mic, { pointerId: 7, clientX, clientY: 10 });
 }
 
 describe('ChatComposer recording allowance', () => {
@@ -147,6 +148,7 @@ describe('ChatComposer recording allowance', () => {
 
 describe('ChatComposer recording gesture', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     recorder.start.mockReset().mockResolvedValue(true);
     recorder.stop.mockReset().mockResolvedValue(null);
     recorder.cancel.mockReset();
@@ -165,25 +167,66 @@ describe('ChatComposer recording gesture', () => {
     expect(onRecorded).not.toHaveBeenCalled();
   });
 
-  it('throws the clip away when the release comes after a slide left', () => {
+  it('throws the clip away when the release comes after an inward slide', () => {
     const { mic } = renderComposer();
 
     press(mic);
-    windowPointer('pointermove', -200);
-    windowPointer('pointerup', -200);
+    // jsdom gives the microphone no box, so it reads as the row's left end —
+    // the phone in RTL. The open side there is rightward.
+    windowPointer('pointermove', 90);
+    windowPointer('pointerup', 90);
 
     expect(recorder.cancel).toHaveBeenCalledTimes(1);
     expect(recorder.stop).not.toHaveBeenCalled();
   });
 
-  it('sends when the slide is to the right, not to the left', () => {
+  it('cancels toward the open side when the microphone is on the right', () => {
+    const { mic } = renderComposer();
+    vi.spyOn(mic, 'getBoundingClientRect').mockReturnValue({
+      left: 900,
+      top: 0,
+      right: 944,
+      bottom: 44,
+      width: 44,
+      height: 44,
+      x: 900,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    press(mic, 950);
+    windowPointer('pointermove', 870);
+    windowPointer('pointerup', 870);
+
+    expect(recorder.cancel).toHaveBeenCalledTimes(1);
+    expect(recorder.stop).not.toHaveBeenCalled();
+  });
+
+  it('sends when the slide points out of the row', () => {
     const { mic } = renderComposer();
 
     press(mic);
-    windowPointer('pointermove', 200);
-    windowPointer('pointerup', 200);
+    // The microphone is at the left edge here, so outward is left, and a thumb
+    // has only a few pixels before the screen ends.
+    windowPointer('pointermove', 2);
+    windowPointer('pointerup', 2);
 
     expect(recorder.cancel).not.toHaveBeenCalled();
+    expect(recorder.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a second finger on the same press', () => {
+    const { mic } = renderComposer();
+
+    press(mic);
+    // Inward would cancel, so a leaked second pointer would show up here.
+    windowPointer('pointermove', 200, 10, 9);
+    windowPointer('pointerup', 200, 10, 9);
+
+    expect(recorder.cancel).not.toHaveBeenCalled();
+    expect(recorder.stop).not.toHaveBeenCalled();
+
+    windowPointer('pointerup', 12);
     expect(recorder.stop).toHaveBeenCalledTimes(1);
   });
 
@@ -234,7 +277,7 @@ describe('ChatComposer recording gesture', () => {
     const { mic } = renderComposer();
 
     press(mic);
-    windowPointer('pointerup', -200);
+    windowPointer('pointerup', 90);
 
     expect(recorder.cancel).toHaveBeenCalledTimes(1);
     expect(recorder.stop).not.toHaveBeenCalled();

@@ -14,6 +14,7 @@ import {
   type VoiceCaptureEnd,
 } from '@/frontend/state/chats/use-voice-recorder';
 import { formatRecordingDuration, formatVoiceDuration, VOICE_COPY } from './voice-copy';
+import { voiceDrag, type InwardSign } from './voice-drag';
 import { VoiceRecordingPreview } from './voice-recording-preview';
 import { WAVE_BARS, waveformBars } from './voice-waveform';
 import { ChatAttachButton, ChatStagedFiles } from './chat-attach-control';
@@ -21,12 +22,6 @@ import { ChatField, type ChatFieldHandle, type ChatFieldLabels } from './chat-fi
 import { EmojiTray } from './emoji-tray';
 import { ToolsTray } from './tools-tray';
 
-/** How far a pressed pointer travels left before the release counts as a cancel. */
-const CANCEL_DISTANCE_PX = 64;
-/** How far the bar follows the finger before it stops moving, so the row stays put. */
-const MAX_DRAG_PX = 72;
-/** How far up a held press must travel to lock the recording hands-free. */
-const LOCK_DISTANCE_PX = 56;
 /** The bars the recording meter draws before the first reading arrives. */
 const IDLE_LEVEL = 0.12;
 /** The last stretch of the allowance, when the timer turns urgent. */
@@ -54,13 +49,14 @@ function buzz(pattern: number | number[]): void {
  * recording gesture, so the two threads cannot behave differently.
  *
  * Press and hold the microphone: a bar replaces the input, the timer with
- * tenths and the live waveform run, and the release sends at once. Slide left
- * (or press «إلغاء») to throw it away; slide up (or press the lock above the
- * send button) to keep recording hands-free. A locked clip can pause and
- * resume, and its stop opens the preview the member hears before sending —
- * as does the allowance. That is Telegram's split: a held press is a message,
- * a stopped one is a draft. A minute is the ceiling and a hold under a second
- * is a tap rather than a note — both from `shared/contracts/chat`.
+ * tenths and the live waveform run, and the release sends at once. Slide
+ * toward the open side of the row (or press «إلغاء») to throw it away; slide up
+ * (or press the lock above the send button) to keep recording hands-free. A
+ * locked clip can pause and resume, and its stop opens the preview the member
+ * hears before sending — as does the allowance. That is Telegram's split: a
+ * held press is a message, a stopped one is a draft. A minute is the ceiling
+ * and a hold under a second is a tap rather than a note — both from
+ * `shared/contracts/chat`.
  */
 /**
  * The row has two jobs: write a new line, or change one that already settled.
@@ -217,6 +213,14 @@ export function ChatComposer({
   }, []);
   const origin = useRef<{ x: number; y: number } | null>(null);
   const cancelling = useRef(false);
+  /**
+   * Which way the open side of the row lies for the press: +1 right, -1 left.
+   * Read at the press from where the microphone actually sits, so the mirrored
+   * shell and the desktop column share one rule.
+   */
+  const inward = useRef<InwardSign>(1);
+  /** The pointer the press owns; a second finger is not this gesture. */
+  const pressPointer = useRef<number | null>(null);
   /** What a release asked for while the microphone was still opening. */
   const pendingRelease = useRef<'send' | 'cancel' | 'recover' | null>(null);
   /** The listeners a running press owns, so an unmount or a second press ends them. */
@@ -413,27 +417,42 @@ export function ChatComposer({
   function onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
     if (disabled || recorder.isPreparing) return;
     event.preventDefault();
+    // A second press owns the gesture: the previous press's listeners go first,
+    // before this one stores its own pointer.
+    endTracking.current?.();
     cancelling.current = false;
     micOpen.current = false;
     setWillCancel(false);
     pendingRelease.current = null;
     origin.current = { x: event.clientX, y: event.clientY };
+    pressPointer.current = typeof event.pointerId === 'number' ? event.pointerId : null;
+
+    // The microphone sits at one end of the row, so the open side is the half of
+    // the viewport it is *not* in. Deriving the direction here rather than from
+    // `dir` keeps the mirrored phone, the desktop column and the assistant panel
+    // on one rule — and the half it points into gives at least half a viewport
+    // of travel, so the cancel distance is always reachable by a thumb.
+    const rect = event.currentTarget.getBoundingClientRect();
+    inward.current = rect.left + rect.width / 2 < window.innerWidth / 2 ? 1 : -1;
+
+    const owns = (pointerId: number) =>
+      pressPointer.current === null || pointerId === pressPointer.current;
 
     const end = () => {
       window.removeEventListener('pointermove', track, true);
       window.removeEventListener('pointerup', release, true);
       window.removeEventListener('pointercancel', abort, true);
       endTracking.current = null;
+      pressPointer.current = null;
     };
 
     const track = (moveEvent: PointerEvent) => {
-      if (!origin.current || lockedRef.current) return;
+      if (!origin.current || lockedRef.current || !owns(moveEvent.pointerId)) return;
       const dx = moveEvent.clientX - origin.current.x;
       const dy = moveEvent.clientY - origin.current.y;
+      const drag = voiceDrag(dx, dy, inward.current);
 
-      // Up locks first: a diagonal drag that is mostly upward is a lock, not a
-      // cancel, which is the gesture WhatsApp and Telegram teach.
-      if (dy < -LOCK_DISTANCE_PX && Math.abs(dy) > Math.abs(dx)) {
+      if (drag.intent === 'lock') {
         lockedRef.current = true;
         cancelling.current = false;
         setWillCancel(false);
@@ -443,21 +462,20 @@ export function ChatComposer({
         return;
       }
 
-      // Cancel is horizontal and leftward. A small upward drift used to throw
-      // the note away; now it is either nothing or a lock. The bar follows the
-      // finger so the throw-away is something the member can see coming, not a
-      // sentence under the row.
-      setDragX(Math.max(-MAX_DRAG_PX, Math.min(0, dx)));
-      const left = dx < -CANCEL_DISTANCE_PX && Math.abs(dx) > Math.abs(dy);
-      if (left !== cancelling.current) {
-        cancelling.current = left;
-        setWillCancel(left);
-        if (left) buzz(10);
+      // The bar follows the finger inward, so the throw-away is something the
+      // member can see coming, not a sentence under the row. An outward drag is
+      // no movement at all: there is no room there, and the release still sends.
+      setDragX(drag.offset);
+      const cancel = drag.intent === 'cancel';
+      if (cancel !== cancelling.current) {
+        cancelling.current = cancel;
+        setWillCancel(cancel);
+        if (cancel) buzz(10);
       }
     };
 
     function release(upEvent: PointerEvent) {
-      if (!origin.current) return;
+      if (!origin.current || !owns(upEvent.pointerId)) return;
       // The release point counts too: a jump with no move event still cancels.
       track(upEvent);
       upEvent.preventDefault();
@@ -480,8 +498,8 @@ export function ChatComposer({
      * not the member cancelling: finish what was captured and stage it unsent,
      * so an interruption never throws their words away.
      */
-    function abort() {
-      if (!origin.current) return;
+    function abort(cancelEvent: PointerEvent) {
+      if (!origin.current || !owns(cancelEvent.pointerId)) return;
       end();
       origin.current = null;
       setDragX(0);
@@ -491,7 +509,6 @@ export function ChatComposer({
       buzz(12);
     }
 
-    endTracking.current?.();
     endTracking.current = end;
     window.addEventListener('pointermove', track, true);
     window.addEventListener('pointerup', release, true);
@@ -571,8 +588,8 @@ export function ChatComposer({
                       ? 'border-border/70 bg-muted/50'
                       : 'border-destructive/40 bg-destructive/10'
                   )}
-                  // The bar follows the finger, so a drag left is a thing the
-                  // member sees rather than a sentence under the row.
+                  // The bar follows the finger inward, so the throw-away is a
+                  // thing the member sees rather than a sentence under the row.
                   style={dragX !== 0 ? { transform: `translateX(${dragX}px)` } : undefined}
                 >
                   <span
