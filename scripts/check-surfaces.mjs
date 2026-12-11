@@ -200,6 +200,42 @@ function hasWeightSample(value) {
   );
 }
 
+function samplePaths(value) {
+  if (typeof value === 'string') return [value];
+  return Array.isArray(value) ? value.filter((sample) => typeof sample === 'string') : [];
+}
+
+/**
+ * A sample page that says which pattern it stands for (#1875).
+ *
+ * A static page at the sample path wins over the dynamic segment in Next's
+ * route table, so it can stand in for a different document: `/chats/new` was
+ * priced as `/chats/[id]`. A deliberate sample page (#2356) is allowed, but it
+ * has to declare the pattern in its source so the claim is reviewable.
+ */
+const SAMPLE_MARKER = /weight-sample:\s*(\S+)/;
+
+/**
+ * The mechanical half of #1875: a `weightSamples` path that is also a static
+ * `page.tsx` must either not exist (the pattern renders it) or declare
+ * `weight-sample: <pattern>` (a sample page the pattern owns).
+ */
+function checkSamplePages(matrix, repoRoot, errors) {
+  const appDir = join(repoRoot, 'app');
+  for (const [pattern, value] of Object.entries(matrix.weightSamples ?? {})) {
+    if (!/\[[^\]]+\]/.test(pattern)) continue;
+    for (const sample of samplePaths(value)) {
+      const file = join(appDir, sample.replace(/^\//, ''), 'page.tsx');
+      if (!existsSync(file)) continue;
+      const declared = readFileSync(file, 'utf8').match(SAMPLE_MARKER)?.[1];
+      if (declared === pattern) continue;
+      errors.push(
+        `weightSamples ${pattern} -> ${sample}: a static page at ${relative(repoRoot, file)} wins over the segment and draws a different document — sample a path the pattern renders, or mark that page "weight-sample: ${pattern}" if it is the pattern's own sample (#1875)`
+      );
+    }
+  }
+}
+
 export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes() }) {
   const errors = [];
   const surfaces = matrix.surfaces ?? [];
@@ -269,6 +305,8 @@ export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes() }) {
   if (ambiguous.length > 0) {
     errors.push(`routes claimed by more than one surface: ${ambiguous.join('; ')}`);
   }
+
+  checkSamplePages(matrix, repoRoot, errors);
 
   return errors;
 }

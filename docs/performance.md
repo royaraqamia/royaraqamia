@@ -676,6 +676,18 @@ That is the thread's own first screen — frame, message list and composer — n
 the new-chat page, so the key is its own too. The sample's own lazy chunks are
 priced by `perf/runtime-weight.json`'s `/chats/[id]` row as well.
 
+Every sample is a claim that a URL renders the pattern's document, and
+`check:surfaces` now checks the claim (#1875): a `weightSamples` path that is
+also a static page under the segment wins over the dynamic one in Next's route
+table, so the check refuses it unless that page declares
+`weight-sample: <pattern>` — the marker the `/cards/shared/<token>` sample page
+carries (#2356). `resolveWeightRoutes` reports the other half: a surface whose
+patterns produced no priced route, which is what a sample already claimed by a
+neighbour looked like. The two samples that had been standing in for their
+neighbours now price real documents: `/community/[slug]` a published post
+(`/community/post-3`, 441.3 KB gzip JS / 667.5 KB total) and `/coding/[taskId]`
+a concrete task id (255.7 / 467.7), each against its own key.
+
 ## Post-paint script weight
 
 Both gates above price the document's own script list. A chunk pulled in by a

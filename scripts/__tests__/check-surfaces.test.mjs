@@ -184,6 +184,31 @@ describe('matrix validation', () => {
     expect(empty.some((error) => error.includes('weightSamples'))).toBe(true);
   });
 
+  it('fails a sample that is a static sibling page, and takes a marked sample page (#1875)', () => {
+    const root = makeRepo({
+      'app/post/[slug]/page.tsx': '',
+      'app/post/new/page.tsx': 'export default function NewPage() { return null; }',
+    });
+    const matrix = {
+      weightSamples: { '/post/[slug]': '/post/new' },
+      // The sample page is a route of the same surface, as the cards sample is.
+      surfaces: [surface({ routes: ['/post/[slug]', '/post/new'] })],
+    };
+    const routes = ['/post/[slug]', '/post/new'];
+
+    // The static page wins over the segment in Next's route table, so the
+    // sample would price a different document — the `/chats/new` regression.
+    const shadowed = validate({ matrix, repoRoot: root, routes });
+    expect(shadowed.some((error) => error.includes('static page'))).toBe(true);
+
+    // A deliberate sample page (#2356) declares the pattern it stands for.
+    writeFileSync(
+      join(root, 'app/post/new/page.tsx'),
+      '// weight-sample: /post/[slug]\nexport default function NewPage() { return null; }'
+    );
+    expect(validate({ matrix, repoRoot: root, routes })).toEqual([]);
+  });
+
   it('ties a paint key to a budget the gate actually runs', () => {
     const root = makeRepo({
       'app/one/page.tsx': '',

@@ -154,6 +154,15 @@
       "comment": "The thread, a per-request shell (ADR-0244's 2026-12-08 amendment), so the build artifact has no HTML and `perf:check` cannot price it (#1875). The daily live audit prices `perf/surfaces.json`'s sample `/chats/00000000-0000-0000-0000-000000000000`; on 2026-12-11 this build's origin measured 488.7 KB gzip JS / 708.2 KB total, against the 266/560 default the thread had been silently over. It is heavier than `/chats/new` (261.5 KB) because the thread draws the frame, the message list and the composer its first screen needs, so this ceiling is its own and not the new-chat page's. Its own lazy chunks are priced by `perf/runtime-weight.json`'s `/chats/[id]` row. Lower it as the thread's client graph is trimmed.",
       "jsGzipKb": 496,
       "totalGzipKb": 718
+    },
+    "/community/[slug]": {
+      "comment": "Live weight gate (#1662, #1875): the post renders per request, so it has no build HTML and `perf:check` cannot price it. The daily audit prices `perf/surfaces.json`'s sample `/community/post-3`, a published post; on 2026-12-11 this build's origin measured 441.3 KB gzip JS / 667.5 KB total, against the 266/560 default it had been over since the sample was the hub. Its client graph is the post card, the reader and the comment composer, so the reduction is a composer that loads on the tap. Lower this ceiling when that lands.",
+      "jsGzipKb": 449,
+      "totalGzipKb": 680
+    },
+    "/coding/[taskId]": {
+      "comment": "Live weight gate (#1662, #1875): the task detail is a per-request shell, so the build gate cannot price it either. The sample is a concrete task id (`/coding/00000000-0000-0000-0000-000000000000`); the 2026-12-11 build measured 255.7 KB gzip JS / 467.7 KB total, and the index `/coding` keeps its own row. The ceiling sits just above that measurement instead of the 266 KB default.",
+      "jsGzipKb": 261
     }
   }
 }
