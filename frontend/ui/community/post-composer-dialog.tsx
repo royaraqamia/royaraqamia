@@ -12,10 +12,12 @@ import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
 import { RichTextEditor } from '@/frontend/ui/notes/rich-editor';
 import { createPost, updatePost } from '@/frontend/api/blogpress';
+import { postDraftKey } from '@/frontend/api/drafts/local-store';
 import { showActionError } from '@/frontend/ui/plans/show-plan-error';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { useComposerDrafts } from '@/frontend/state/blogpress/use-composer-drafts';
+import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { stripMarkdown } from '@/shared/reading-time';
 import type { PostStatus } from '@/shared/contracts/blogpress';
@@ -172,7 +174,11 @@ export function PostComposerDialog({
   const { identity } = useLocalIdentity();
   const drafts = useComposerDrafts(identity, open);
 
-  const [body, setBody] = useState(initialBody);
+  // A brand-new post's unsent body is a device draft (ADR-0264), so closing the
+  // composer does not lose it. An edit's body is the post itself.
+  const deviceDraft = useComposerDraft(postDraftKey(), { enabled: !isEdit });
+  const [editBody, setEditBody] = useState(initialBody);
+  const body = isEdit ? editBody : deviceDraft.value;
   const [saveState, setSaveState] = useState<SaveState>('atRest');
   const [publishState, setPublishState] = useState<PublishState>('atRest');
   const [pending, startTransition] = useTransition();
@@ -193,7 +199,7 @@ export function PostComposerDialog({
 
   useEffect(() => {
     if (!open) return;
-    setBody(initialBody);
+    setEditBody(initialBody);
     setSaveState('atRest');
     setPublishState('atRest');
     setDraftId(postId ?? null);
@@ -250,7 +256,8 @@ export function PostComposerDialog({
   ]);
 
   const handleBody = (value: string) => {
-    setBody(value);
+    if (isEdit) setEditBody(value);
+    else deviceDraft.setValue(value);
     edited.current = true;
     if (isDraft) {
       setSaveState(value === initialBody ? 'atRest' : 'draft');
@@ -327,6 +334,7 @@ export function PostComposerDialog({
       startTransition(async () => {
         try {
           const saved = await persistDraft();
+          void deviceDraft.clear();
           setSaveState('atRest');
           if (!onDraftSaved) toast.success('تمَّ حفظ المسودَّة');
           onOpenChange(false);
@@ -362,6 +370,7 @@ export function PostComposerDialog({
           status: 'published',
         });
         setPublishState('published');
+        void deviceDraft.clear();
         toast.success(COMMUNITY_COMPOSER_COPY.published);
         onOpenChange(false);
         onSaved(newSlug);
@@ -415,6 +424,7 @@ export function PostComposerDialog({
       try {
         const saved = await persistDraft();
         await drafts.publishDraft(saved.id);
+        void deviceDraft.clear();
         setDraftStatus('published');
         toast.success(COMMUNITY_COMPOSER_COPY.published);
         onOpenChange(false);
@@ -463,6 +473,7 @@ export function PostComposerDialog({
           status: 'scheduled',
           publishAt: at.toISOString(),
         });
+        void deviceDraft.clear();
         setDraftStatus('scheduled');
         setPublishAt(at.toISOString());
         setSaveState('atRest');

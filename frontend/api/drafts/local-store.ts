@@ -35,7 +35,8 @@ export const draftsStoreMigrations: readonly LocalStoreMigration[] = [
 ];
 
 /** What kind of composer wrote a draft; the key's prefix carries the same answer. */
-export type ComposerDraftScope = 'chat' | 'comment' | 'assistant' | 'note' | 'deck' | 'card';
+export type ComposerDraftScope =
+  'chat' | 'comment' | 'assistant' | 'post' | 'note' | 'deck' | 'card';
 
 /** One unsent composer draft as the device holds it. */
 export interface ComposerDraft {
@@ -71,6 +72,11 @@ export function noteDraftKey(): string {
   return 'note:new';
 }
 
+/** The key of a brand-new community post; an edit is the post's own record. */
+export function postDraftKey(): string {
+  return 'post:new';
+}
+
 /** The key of a deck composer; a new deck is one scope per tab. */
 export function deckDraftKey(deckId: string | null): string {
   return deckId ? `deck:${deckId}` : 'deck:new';
@@ -88,6 +94,7 @@ const SCOPES: readonly ComposerDraftScope[] = [
   'chat',
   'comment',
   'assistant',
+  'post',
   'note',
   'deck',
   'card',
