@@ -8,6 +8,8 @@ import { SharedDeckAdd } from './shared-deck-add';
 interface SharedDeckPreviewProps {
   token: string;
   preview: DeckSharePreview;
+  /** The repository's public sample (#2356): the copy adds it to this device. */
+  sample?: boolean;
 }
 
 /**
@@ -15,9 +17,9 @@ interface SharedDeckPreviewProps {
  * description, count and a sample, then "add to my decks". A server component —
  * the page has the snapshot already, and nothing here is stateful.
  */
-export function SharedDeckPreview({ token, preview }: SharedDeckPreviewProps) {
-  const sample = preview.cards.slice(0, DECK_SHARE_SAMPLE_CARDS);
-  const remaining = preview.cards.length - sample.length;
+export function SharedDeckPreview({ token, preview, sample = false }: SharedDeckPreviewProps) {
+  const shownCards = preview.cards.slice(0, DECK_SHARE_SAMPLE_CARDS);
+  const remaining = preview.cards.length - shownCards.length;
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
@@ -38,9 +40,9 @@ export function SharedDeckPreview({ token, preview }: SharedDeckPreviewProps) {
           {C.sharedCards.replace('{count}', String(preview.cardCount))}
         </span>
 
-        {sample.length > 0 ? (
+        {shownCards.length > 0 ? (
           <ul role="list" className="mt-6 space-y-2">
-            {sample.map((card, index) => (
+            {shownCards.map((card, index) => (
               <li key={index} className="rounded-2xl border border-border/60 bg-background/60 p-4">
                 <p className="line-clamp-2 whitespace-pre-wrap text-sm font-bold text-foreground">
                   {card.kind === 'cloze' ? clozePrompt(card.front) : card.front}
@@ -62,9 +64,9 @@ export function SharedDeckPreview({ token, preview }: SharedDeckPreviewProps) {
         ) : null}
 
         <div className="mt-6 border-t border-border/50 pt-5">
-          <SharedDeckAdd token={token} preview={preview} />
+          <SharedDeckAdd token={token} preview={preview} sample={sample} />
           <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
-            {C.sharedSnapshotNote}
+            {sample ? C.sharedSampleNote : C.sharedSnapshotNote}
           </p>
         </div>
       </section>

@@ -12,6 +12,10 @@ import { fileURLToPath } from 'node:url';
  * The deployed origin is still measured, once a day, by
  * `.github/workflows/perf-weight-audit.yml`; that measurement files an alert
  * issue instead of gating a pull request.
+ *
+ * Before pricing the scripts it also proves every `weightSamples` path answers
+ * 200 on this server (#2356), so a sample that is not a document cannot reach
+ * the daily audit unpriced.
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,13 +63,24 @@ async function main() {
   );
   try {
     await waitForServer(server);
+    // The matrix's samples are a promise about this build before they are a
+    // measurement: a pattern whose sample 404s can never be priced (#2356).
+    // It runs here, against the branch's own server, so a new sample is proved
+    // before it is deployed; the daily audit runs the same check on the origin.
+    const samples = spawnSync(
+      process.execPath,
+      [join(ROOT, 'scripts', 'check-weight-samples.mjs'), '--origin', ORIGIN],
+      { cwd: ROOT, stdio: 'inherit' }
+    );
+    if (samples.error) throw samples.error;
     const gate = spawnSync(
       process.execPath,
       [join(ROOT, 'scripts', 'perf-runtime-weight.mjs'), '--check', '--origin', ORIGIN],
       { cwd: ROOT, stdio: 'inherit' }
     );
     if (gate.error) throw gate.error;
-    process.exitCode = gate.status ?? 1;
+    const failed = (samples.status ?? 1) !== 0 || (gate.status ?? 1) !== 0;
+    process.exitCode = failed ? 1 : 0;
   } catch (error) {
     console.error(`perf-runtime-ci: ${error.message}`);
     process.exitCode = 1;

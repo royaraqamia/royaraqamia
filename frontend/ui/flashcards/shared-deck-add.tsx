@@ -13,6 +13,8 @@ import { FLASHCARDS_COPY as C } from './flashcards-copy';
 interface SharedDeckAddProps {
   token: string;
   preview: DeckSharePreview;
+  /** The public sample has no server row: it is added to this device instead. */
+  sample?: boolean;
 }
 
 /**
@@ -22,8 +24,10 @@ interface SharedDeckAddProps {
  * together and the ceiling is priced against the receiver. A visitor has no
  * account to write to, so the snapshot goes into the guest store — at most one
  * deck and five cards — and a later sign-in claims it like any other guest deck.
+ * The public sample (`sample`) has no server row at all, so it always takes the
+ * local path, signed in or not (#2356).
  */
-export function SharedDeckAdd({ token, preview }: SharedDeckAddProps) {
+export function SharedDeckAdd({ token, preview, sample = false }: SharedDeckAddProps) {
   const router = useRouter();
   const { ready, isSignedIn, store, pull } = useFlashcards();
   const [pending, setPending] = useState(false);
@@ -32,7 +36,7 @@ export function SharedDeckAdd({ token, preview }: SharedDeckAddProps) {
     if (!store) return;
     setPending(true);
     try {
-      if (isSignedIn) {
+      if (isSignedIn && !sample) {
         const copied = await copySharedDeck(token);
         await pull();
         router.push(`/cards?deck=${encodeURIComponent(copied.deckId)}`);
@@ -59,7 +63,7 @@ export function SharedDeckAdd({ token, preview }: SharedDeckAddProps) {
       >
         {pending ? C.addingSharedDeck : C.addSharedDeck}
       </HeroCtaButton>
-      {!isSignedIn && ready ? (
+      {!isSignedIn && !sample && ready ? (
         <p className="text-center text-xs leading-relaxed text-muted-foreground">
           {C.addSharedDeckGuest}
         </p>

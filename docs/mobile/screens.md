@@ -20,7 +20,7 @@ Every surface the site serves, and which client draws it. A screen that exists i
 | `quran` | `/?tab=/quran`<br>`/quran` | `QuranIndexScreen.kt` |  |
 | `notes` | `/?tab=/notes`<br>`/notes` | `NotesScreen.kt` |  |
 | `flashcards` | `/?tab=/cards`<br>`/cards` | _web only_ | New local-store product: the page is the deliverable until a port passes check:visual, and the app opens it in the document. |
-| `flashcards-shared` | `/cards/shared/[token]` | _web only_ | A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259). |
+| `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | _web only_ | A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259). |
 | `quran-surah` | `/quran/[surah]` | `QuranSurahScreen.kt` |  |
 | `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | `AthkarScreen.kt` |  |
 | `account` | `/account` | `AccountScreen.kt` (off) | The rows and sign-out are drawn (#948), the profile card with its two dialogs is drawn (#946) and the allowance card is drawn (#947); the public handle editor is still the page's, so the surface stays off until it is the whole page. |

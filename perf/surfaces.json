@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "The surface matrix. Every app/**/page.tsx route must be covered by exactly one surface (an exact `routes` entry wins over a `prefix`). This file is authoritative: docs/specs/surfaces.md is generated from it, and scripts/check-surfaces.mjs fails the build when a route is uncovered, a claimed spec does not exist, or a surface marked `shell: precached` reads `searchParams`/cookies (which would mean it can never be precached). `shell` describes the REMOTE document. The app has no bundle: a surface it does not draw natively is the document, so there is no second column. See #561, #557, #558 and #486. `weightSamples` maps each dynamic route pattern to a concrete public path the live weight gate prices; a new dynamic pattern without a sample fails `check:surfaces` (#1662). A sample may be a single path or a list of paths; every path in a list is priced, so a pattern whose weight tracks its segment (the surah reader) is held to one ceiling at both its lightest and heaviest member (#1774).",
+  "notes": "The surface matrix. Every app/**/page.tsx route must be covered by exactly one surface (an exact `routes` entry wins over a `prefix`). This file is authoritative: docs/specs/surfaces.md is generated from it, and scripts/check-surfaces.mjs fails the build when a route is uncovered, a claimed spec does not exist, or a surface marked `shell: precached` reads `searchParams`/cookies (which would mean it can never be precached). `shell` describes the REMOTE document. The app has no bundle: a surface it does not draw natively is the document, so there is no second column. See #561, #557, #558 and #486. `weightSamples` maps each dynamic route pattern to a concrete public path the live weight gate prices; a new dynamic pattern without a sample fails `check:surfaces` (#1662). A sample may be a single path or a list of paths; every path in a list is priced, so a pattern whose weight tracks its segment (the surah reader) is held to one ceiling at both its lightest and heaviest member (#1774). A sample must be a document the origin serves: a token surface with no stable live row publishes a static, noindex sample page of its own rather than a literal the route can never mint (#2356).",
   "defaultUngated": "No paint budget or behaviour spec asserts this row yet — #558 tracks the paint budgets and the owners' issues add the specs.",
   "weightSamples": {
     "/chats/[id]": "/chats/new",
@@ -114,7 +114,7 @@
     },
     {
       "id": "flashcards-shared",
-      "routes": ["/cards/shared/[token]"],
+      "routes": ["/cards/shared/[token]", "/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
       "owner": "server",
       "read": "needs-connection",
       "write": "none",

@@ -611,6 +611,19 @@ bytes are real, but the ceiling has to describe what was served. The audit reads
 the deployed origin, so a reduction in a pull request is reflected only after
 that branch is deployed; use `perf:check` to prove a build-local win.
 
+A sample is a promise that the gate can price the surface, so
+`scripts/check-weight-samples.mjs` requests every `weightSamples` path and fails
+on anything but a 200. `perf-runtime-ci.mjs` runs it against the branch's own
+server in Code Quality, before the deployed origin is involved, so a new sample
+is proved as a document before it ships; the daily audit runs it against the
+origin after reconciling its alert, and the job goes red when a sample stopped
+answering. A token surface has to name a document the repository owns: a member's
+token is minted at request time, so `/cards/shared/[token]` publishes a static,
+`noindex` sample page at its sample token and `perf:check` prices that page from
+the build artifact (the dynamic route's ceiling covers the document the sample
+draws). The next sample that needs a fixture follows the same shape rather than
+pointing at a literal the route can never mint.
+
 The origin is shared by every branch, so this measurement is a scheduled audit
 and not a merge gate (#2071, ADR 0240). `.github/workflows/perf-weight-audit.yml`
 runs `npm run perf:weight:report -- --json` at 04:41 UTC daily, prices each
