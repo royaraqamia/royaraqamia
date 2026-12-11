@@ -65,10 +65,16 @@ export function ChatLocationCard({
             {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
           </span>
         )}
-        <span className="mt-0.5 flex items-end justify-between gap-2 text-[11px] opacity-70">
-          <span>{CHAT_THREAD_COPY.locationOpenMaps} ↗</span>
+        {/*
+          One line for the door, one for the credit. Side by side they had no
+          room in a narrow bubble: "فتح في الخرائط" broke after three words and
+          the arrow fell onto a line of its own. The credit is never shortened —
+          the free map plan requires it in full — so the two stack instead.
+        */}
+        <span className="mt-1 block space-y-0.5 text-[11px] opacity-70">
+          <span className="block font-medium">{CHAT_THREAD_COPY.locationOpenMaps} ↗</span>
           {/* The free plan's own credit, beside the map it draws (ADR-0267). */}
-          <span dir="ltr" className="text-[9px]">
+          <span dir="ltr" className="block text-[9px]">
             © OpenStreetMap · Powered by Geoapify
           </span>
         </span>
