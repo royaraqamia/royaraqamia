@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -54,10 +54,31 @@ describe('GeneratedFileViewer', () => {
     render(<GeneratedFileViewer file={qr} onClose={vi.fn()} />);
 
     const viewer = await screen.findByRole('dialog', { name: 'linksnap-abc.png' });
-    expect(within(viewer).getByRole('img', { name: 'linksnap-abc.png' })).toHaveAttribute(
-      'src',
-      qr.url
-    );
+    const picture = within(viewer).getByRole('img', { name: 'linksnap-abc.png' });
+    expect(picture).toHaveAttribute('src', qr.url);
+    // The stage owns the fingers: the browser's own pinch must not zoom the
+    // page instead of the picture.
+    expect(picture.parentElement).toHaveClass('touch-none');
     expect(within(viewer).getByRole('button', { name: 'تكبير' })).toBeInTheDocument();
+  });
+
+  it('puts a picture away when it is dragged down', async () => {
+    const onClose = vi.fn();
+    render(<GeneratedFileViewer file={qr} onClose={onClose} />);
+
+    const viewer = await screen.findByRole('dialog', { name: 'linksnap-abc.png' });
+    const stage = within(viewer).getByRole('img', { name: 'linksnap-abc.png' }).parentElement!;
+
+    fireEvent.touchStart(stage, {
+      touches: [{ clientX: 120, clientY: 120 }],
+      changedTouches: [{ clientX: 120, clientY: 120 }],
+    });
+    fireEvent.touchMove(stage, {
+      touches: [{ clientX: 120, clientY: 340 }],
+      changedTouches: [{ clientX: 120, clientY: 340 }],
+    });
+    fireEvent.touchEnd(stage, { touches: [], changedTouches: [{ clientX: 120, clientY: 340 }] });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });
