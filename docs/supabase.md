@@ -224,7 +224,7 @@ so the caps are on files (ADR-0113, #852).
 
 ## Storage allowances
 
-Every bucket that admits `authenticated` writes has two storage meters: 100 MB per member and
+Each bucket the product writes has two storage meters: 100 MB per member and
 500 MB project-wide (issue #1691 for `post-images`, #2028 for the other two). The numbers are
 columns on `app_settings` (`avatar_*`, `post_image_*`, `chat_attachment_*_member_bytes` and
 `*_project_bytes`); the bucket's `file_size_limit` still bounds one file, these bound the count.
@@ -235,9 +235,15 @@ One trigger, `private.enforce_storage_quota`, fires on `storage.objects` when St
 object's size, so the bytes it sums are the ones Storage kept rather than the upload's declared
 size. An over-ceiling write raises errcode `53400`, and the service's own check is the preflight
 that turns that refusal into the member's sentence: `public.post_image_allowance()` for images,
-and the chat allowance for attachments. The browser uploads a chat attachment straight into the
-bucket, so the trigger — not the route — is the boundary for all three paths. `post-images`
-objects are still removed when the post that referenced them is tombstoned or its cover changes.
+and the chat allowance for attachments.
+
+`chat-attachments` is the one bucket the browser uploads into directly, so for it the trigger —
+not the route — is the boundary. `avatars` and `post-images` have no permissive INSERT policy
+since #2357: their services bound the pixels and write with the service role, because a 12 MP
+ceiling that lives only in a route is skipped by the same client that can reach the bucket. A
+restrictive INSERT policy refuses those two bucket ids to `authenticated` even if a permissive
+policy is added back. The byte trigger still fires for the server's writes. `post-images` objects
+are removed when the post that referenced them is tombstoned or its cover changes.
 
 ## Operations
 

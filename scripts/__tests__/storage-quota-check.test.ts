@@ -49,13 +49,29 @@ function latestFunction(name: string): { file: string; sql: string; body: string
 }
 
 describe('check:storage-quotas', () => {
-  it('the tree has a ceiling row for every authenticated-writable bucket', () => {
+  it('the tree has a ceiling row for every bucket the product writes', () => {
     const result = audit(migrations);
 
-    expect(result.writable.sort()).toEqual(['avatars', 'chat-attachments', 'post-images']);
+    // Since #2357 avatars and post images are written only by a service-role
+    // repository; chat attachments keep the member INSERT policy.
+    expect(result.writable.sort()).toEqual(['chat-attachments']);
+    expect(result.serverWritten.sort()).toEqual(['avatars', 'post-images']);
     expect(result.uncapped).toEqual([]);
+    expect(result.leaked).toEqual([]);
     expect(result.undefinedSettings).toEqual([]);
     expect(result.orphanRows).toEqual([]);
+  });
+
+  it('fails a server-written bucket that regains a member INSERT policy', () => {
+    const extra = [
+      {
+        file: '20990101000000_reopen_avatars.sql',
+        sql: `create policy "Members upload avatars again" on storage.objects for insert
+              to authenticated with check (bucket_id = 'avatars'
+                  and (storage.foldername(name))[1] = auth.uid()::text);`,
+      },
+    ];
+    expect(audit([...migrations, ...extra]).leaked).toEqual(['avatars']);
   });
 
   it('finds a newly writable bucket that ships without a ceiling', () => {
@@ -81,11 +97,31 @@ describe('check:storage-quotas', () => {
         sql: 'drop policy if exists "Members upload files" on storage.objects;',
       },
     ];
-    expect(memberWritableBuckets([...migrations, ...extra])).toEqual([
-      'avatars',
-      'chat-attachments',
-      'post-images',
-    ]);
+    expect(memberWritableBuckets([...migrations, ...extra])).toEqual(['chat-attachments']);
+  });
+
+  it('keeps a ceiling row for a bucket that is now written only by the server', () => {
+    const extra = [
+      {
+        file: '20990102000000_narrow_view.sql',
+        sql: `create or replace view private.storage_bucket_quotas as
+              select 'chat-attachments'::text as bucket_id,
+                     s.chat_attachment_member_bytes as member_bytes,
+                     s.chat_attachment_project_bytes as project_bytes
+                from public.app_settings s where s.id;`,
+      },
+    ];
+    expect(audit([...migrations, ...extra]).uncapped).toEqual(['avatars', 'post-images']);
+  });
+
+  it('reports a ceiling row left behind when its bucket stops being written', () => {
+    const extra = [
+      {
+        file: '20990103000000_close_chat.sql',
+        sql: 'drop policy if exists "Members upload chat attachments" on storage.objects;',
+      },
+    ];
+    expect(audit([...migrations, ...extra]).orphanRows).toEqual(['chat-attachments']);
   });
 
   it('finds a ceiling row that reads a setting nobody defines', () => {

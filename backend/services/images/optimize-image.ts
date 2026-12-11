@@ -22,7 +22,7 @@ import { withImageDecodeSlot } from '@/backend/services/images/decode-slot';
  */
 
 export type OptimizedImage =
-  | { ok: true; bytes: Uint8Array; contentType: string; etag: string; passthrough: boolean }
+  | { ok: true; bytes: Uint8Array; contentType: string; etag: string }
   | { ok: false; status: 400 | 502 };
 
 export interface OptimizeRequest {
@@ -111,16 +111,13 @@ export async function optimizeImage({
 
   if (!pixelWidth || !pixelHeight) return { ok: false, status: 502 };
 
-  // Images stored before this cap landed may be larger. Serving the original
-  // keeps them visible without asking libvips to allocate their pixels.
+  // An over-cap source is refused, never re-served (#2357): handing the
+  // original to the browser moves the decode this ceiling exists to prevent
+  // into every viewer's device, and the public bucket URL would serve it
+  // anyway. The storage write boundary now refuses these objects; the
+  // recompress job is what retires the ones stored before it.
   if (pixelWidth * pixelHeight > IMAGE_MAX_PIXELS) {
-    return {
-      ok: true,
-      bytes,
-      contentType,
-      etag: etagOf(bytes),
-      passthrough: true,
-    };
+    return { ok: false, status: 502 };
   }
 
   const target = boundedWidth(width);
@@ -149,7 +146,6 @@ export async function optimizeImage({
       bytes: encoded,
       contentType: outputType,
       etag: etagOf(encoded),
-      passthrough: false,
     };
   } catch {
     return { ok: false, status: 502 };

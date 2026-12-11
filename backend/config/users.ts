@@ -53,7 +53,10 @@ export function createProfileService(supabase?: SupabaseClient<Database>): Profi
   return new ProfileService({
     profiles: createUserProfileRepository(client),
     publicUsers: createPublicUsersRepository(client),
-    avatars: createAvatarStorageRepository(client),
+    // The profile row stays on the caller's client, but the bytes do not: the
+    // bucket refuses a member INSERT since #2357, so the service role stores
+    // the avatar `prepareAvatarFile` already bounded.
+    avatars: createAvatarStorageRepository(getAdminSupabase()),
   });
 }
 

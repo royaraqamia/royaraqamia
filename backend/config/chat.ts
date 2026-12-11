@@ -635,9 +635,10 @@ export function createSupabaseAgentToolGrantService(
 /**
  * The member's own assistant identity (ADR-0224).
  *
- * One row, read and written on the member's own session: RLS is the boundary, so
- * this factory never reaches for the admin client. A member with no row reads the
- * deployment's default, which is why the page needs no special case for them.
+ * The row is read and written on the member's own session: RLS is the
+ * boundary. The avatar bytes are the one exception — the bucket refuses a
+ * member INSERT since #2357, so the face is stored by the service role after
+ * `prepareAvatarFile` has bounded it, exactly like the member's own avatar.
  */
 export function createSupabaseAssistantIdentityService(
   supabase: SupabaseClient<Database>,
@@ -647,7 +648,7 @@ export function createSupabaseAssistantIdentityService(
     identities: createSupabaseAssistantIdentityRepository(supabase),
     // The same bucket and the same folder rule as the member's own avatar; the
     // object is a second file under `<uid>/`, not a second bucket (ADR-0228).
-    avatars: createAvatarStorageRepository(supabase),
+    avatars: createAvatarStorageRepository(getAdminSupabase()),
     ...deps,
   });
 }
