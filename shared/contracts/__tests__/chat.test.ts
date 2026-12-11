@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ChatLocationMapQuerySchema } from '@/shared/contracts/chat-location';
 import {
   CHAT_EDIT_WINDOW_MS,
   CHAT_GROUP_MEMBERS_MAX,
@@ -8,7 +9,6 @@ import {
   CHAT_VOICE_NOTE_SAMPLE_RATE,
   ChatAgentTurnSchema,
   ChatAttachmentInputSchema,
-  ChatLocationMapQuerySchema,
   ChatMessageSendSchema,
   ChatReportSchema,
   CreateGroupChatSchema,

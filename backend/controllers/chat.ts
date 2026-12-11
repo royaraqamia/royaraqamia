@@ -34,7 +34,6 @@ import { ASSISTANT_EVENTS } from '@/shared/contracts/plans.constants';
 import {
   ChatAddParticipantsSchema,
   ChatAgentTurnSchema,
-  ChatLocationMapQuerySchema,
   ChatMessageEditSchema,
   ChatMessageSendSchema,
   ChatReadSchema,
@@ -52,6 +51,7 @@ import {
   type ChatThreadPage,
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
+import { ChatLocationMapQuerySchema } from '@/shared/contracts/chat-location';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
 import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity';
 import {

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { chatLocationMapUrl, chatLocationMapsUrl } from '@/frontend/api/chats';
+import { chatLocationMapUrl, chatLocationMapsUrl } from './chat-location-links';
 import type { ChatLocation } from '@/shared/contracts/chat';
 import { cn } from '@/frontend/shared/cn';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';

@@ -130,7 +130,7 @@ describe('ChatMessageList', () => {
     vi.clearAllMocks();
   });
 
-  it('draws a shared point as a map card, never as a bare attachment', () => {
+  it('draws a shared point as a map card, never as a bare attachment', async () => {
     render(
       list(
         [
@@ -144,7 +144,7 @@ describe('ChatMessageList', () => {
       )
     );
 
-    expect(screen.getByText('دمشق')).toBeInTheDocument();
+    expect(await screen.findByText('دمشق')).toBeInTheDocument();
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',
       expect.stringContaining('google.com/maps')

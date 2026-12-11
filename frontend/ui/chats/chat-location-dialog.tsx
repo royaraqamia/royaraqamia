@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, MapPin } from 'lucide-react';
 
-import { chatLocationMapUrl } from '@/frontend/api/chats';
+import { chatLocationMapUrl } from './chat-location-links';
 import { Button } from '@/frontend/ui/primitives/button';
 import {
   Dialog,

@@ -355,31 +355,6 @@ export const ChatLocationInputSchema = z.strictObject({
 
 export type ChatLocationInput = z.infer<typeof ChatLocationInputSchema>;
 
-/**
- * One map image: a stored location's point, or the point a member is about to
- * send. `messageId` reads the point from the row, so a browser never spells a
- * coordinate for a line it is only drawing; the preview names the point it is
- * asking about, and the answer is never cached beyond the member's browser.
- */
-export const ChatLocationMapQuerySchema = z
-  .object({
-    conversationId: z.string().uuid('معرِّف المحادثة غير صالح'),
-    messageId: z.string().uuid('معرِّف الرسالة غير صالح').optional(),
-    latitude: z.coerce.number().min(-90).max(90).optional(),
-    longitude: z.coerce.number().min(-180).max(180).optional(),
-    zoom: z.coerce.number().int().min(1).max(19).optional(),
-  })
-  .refine(
-    (value) =>
-      Boolean(value.messageId) || (value.latitude !== undefined && value.longitude !== undefined),
-    {
-      message: 'النقطة غير محددة',
-      path: ['latitude'],
-    }
-  );
-
-export type ChatLocationMapQuery = z.infer<typeof ChatLocationMapQuerySchema>;
-
 export interface ChatAttachment {
   id: string;
   fileName: string;

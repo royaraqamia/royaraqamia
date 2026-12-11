@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import {
   memo,
   useCallback,
@@ -21,8 +22,17 @@ import { cn } from '@/frontend/shared/cn';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { ActionCard, type ActionCardLabels } from './chat-agent-action-card';
 import { ChatAttachmentPreview } from './chat-attachment-preview';
-import { ChatLocationCard } from './chat-location-card';
 import { ChatBody } from './chat-body';
+
+/**
+ * A shared point is rare in a thread, and the card, its URL building and the
+ * alert that names a failed map are bytes every chat screen would otherwise pay
+ * for on its first paint. The chunk is fetched when a line actually carries one.
+ */
+const ChatLocationCard = dynamic(
+  () => import('./chat-location-card').then((module) => ({ default: module.ChatLocationCard })),
+  { ssr: false }
+);
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';

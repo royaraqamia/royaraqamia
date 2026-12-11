@@ -28,7 +28,6 @@ import {
   type ChatAttachmentQuota,
   type ChatConversationSummary,
   type ChatLocation,
-  type ChatLocationMapQuery,
   type ChatMessage,
   type ChatMessagePage,
   type ChatMessageSendInput,
@@ -39,6 +38,7 @@ import {
   type ChatThread,
   type ChatThreadPage,
 } from '@/shared/contracts/chat';
+import type { ChatLocationMapQuery } from '@/shared/contracts/chat-location';
 import {
   CHAT_ATTACHMENTS_SERVER_COPY,
   type ChatAttachmentsServerCopyStrings,
