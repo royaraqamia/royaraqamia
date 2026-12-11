@@ -2067,6 +2067,7 @@
         "component": "frontend/ui/chats/chat-thread-view.tsx",
         "also": [
           "frontend/ui/chats/chat-message-list.tsx",
+          "frontend/ui/chats/chat-location-card.tsx",
           "frontend/ui/chats/chat-field-labels.ts",
           "frontend/ui/chats/specialist-identity-dialog.tsx",
           "frontend/ui/chats/assistant-avatar-dialog.tsx"

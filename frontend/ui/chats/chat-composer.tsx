@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Check, Loader2, Lock, Mic, Pause, Play, Square, Trash2, X } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import { CHAT_BODY_MAX } from '@/shared/contracts/chat';
+import { CHAT_BODY_MAX, type ChatLocationInput } from '@/shared/contracts/chat';
 import { Button } from '@/frontend/ui/primitives/button';
 import { holdUnrequestedReload } from '@/frontend/shared/sw-update';
 import {
@@ -84,6 +84,8 @@ export function ChatComposer({
   files,
   onAddFiles,
   onRemoveFile,
+  onSendLocation,
+  conversationId,
   onRecorded,
   onRecovered,
   onRecordingChange,
@@ -113,6 +115,10 @@ export function ChatComposer({
   files: File[];
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
+  /** Shares the member's point; absent on a surface with no thread (the assistant). */
+  onSendLocation?: (location: ChatLocationInput) => Promise<boolean> | boolean;
+  /** The conversation the location preview's map is asked for. */
+  conversationId?: string;
   /** A finished clip, already a WAV; the parent stages and sends it. */
   onRecorded: (file: File) => void;
   /**
@@ -731,6 +737,8 @@ export function ChatComposer({
                 {!editing && (
                   <ChatAttachButton
                     onAddFiles={onAddFiles}
+                    onSendLocation={onSendLocation}
+                    conversationId={conversationId}
                     disabled={disabled}
                     className="absolute bottom-1.5 left-1 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
                   />

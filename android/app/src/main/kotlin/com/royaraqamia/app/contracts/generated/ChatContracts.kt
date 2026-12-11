@@ -390,6 +390,7 @@ data class ChatMessagePageResponseMessagesItem(
     val hasVisual: Boolean? = null,
     val visualSize: ChatMessagePageResponseMessagesItemVisualSize? = null,
     val media: ChatMessagePageResponseMessagesItemMedia? = null,
+    val location: ChatMessagePageResponseMessagesItemLocation? = null,
 )
 
 @Serializable
@@ -439,6 +440,14 @@ enum class ChatMessagePageResponseMessagesItemMediaKind {
     @SerialName("image") IMAGE,
     @SerialName("video") VIDEO,
 }
+
+@Serializable
+data class ChatMessagePageResponseMessagesItemLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracy: Double? = null,
+    val label: String? = null,
+)
 
 @Serializable
 data class ChatMessagePageResponseActionsItem(
@@ -500,6 +509,7 @@ data class ChatMessageResponseMessage(
     val hasVisual: Boolean? = null,
     val visualSize: ChatMessageResponseMessageVisualSize? = null,
     val media: ChatMessageResponseMessageMedia? = null,
+    val location: ChatMessageResponseMessageLocation? = null,
 )
 
 @Serializable
@@ -549,6 +559,14 @@ enum class ChatMessageResponseMessageMediaKind {
     @SerialName("image") IMAGE,
     @SerialName("video") VIDEO,
 }
+
+@Serializable
+data class ChatMessageResponseMessageLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracy: Double? = null,
+    val label: String? = null,
+)
 
 @Serializable
 data class ChatOkResponse(

@@ -135,6 +135,9 @@ export const CHAT_THREAD_COPY = {
   avatarSaved: 'تمَّ تحديث الصورة',
   avatarRemoveFailed: 'تعذَّر حذف الصورة',
   avatarRemoved: 'تمَّ حذف الصورة',
+  locationShared: 'موقع مُشارَك',
+  locationOpenMaps: 'فتح في الخرائط',
+  locationMapFailed: 'تعذّر عرض الخريطة',
 } as const;
 
 export type ChatThreadCopyStrings = typeof CHAT_THREAD_COPY;

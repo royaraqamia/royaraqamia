@@ -10,12 +10,38 @@
     "object": "ChatComposeAttachmentsCopy"
   },
   "notes": {
-    "source": "The composer's attachment control, in both clients (#933): the paperclip that opens the picker, and the removal label a staged chip's close button reads. The site renders them in `frontend/ui/chats/chat-composer.tsx`, which draws the same row for the member's thread and the assistant's; the app draws the control in `ChatComposer.kt` and mounts it from `ChatThread.kt`.",
-    "placeholders": "`removeFile` carries `{name}`.",
-    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `chat-composer.tsx` does not render, or a state the app's `ChatComposerUiState` declares that the row does not list."
+    "source": "The composer's attachment control, in both clients (#933, ADR-0267): the paperclip that opens the sheet (camera, picker, location), the camera's own viewfinder words, the location preview and its refusals, and the removal label a staged chip's close button reads. The site renders them in `frontend/ui/chats/chat-attach-control.tsx`, which threads the labels into the sheet, the camera and the location dialog; the app draws the control in `ChatComposer.kt` and mounts it from `ChatThread.kt`.",
+    "placeholders": "`removeFile` carries `{name}`, and `locationAccuracy` carries `{meters}`.",
+    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `chat-attach-control.tsx` does not render, or a state the app's `ChatComposerUiState` declares that the row does not list."
   },
   "strings": {
     "attach": "إرفاق ملف",
-    "removeFile": "إزالة {name}"
+    "removeFile": "إزالة {name}",
+    "attachMenu": "إرفاق",
+    "camera": "الكاميرا",
+    "photosAndFiles": "الصور والملفات",
+    "location": "الموقع",
+    "cameraTitle": "الكاميرا",
+    "cameraCapture": "التقاط صورة",
+    "cameraClose": "إغلاق الكاميرا",
+    "cameraFlip": "تبديل الكاميرا",
+    "cameraFlashOn": "تشغيل الضوء",
+    "cameraFlashOff": "إطفاء الضوء",
+    "cameraStarting": "جاري تشغيل الكاميرا...",
+    "cameraDenied": "لم تسمح بالوصول إلى الكاميرا. اسمح به من إعدادات المتصفح ثم أعد المحاولة.",
+    "cameraUnavailable": "لا توجد كاميرا متاحة على هذا الجهاز.",
+    "cameraFailed": "تعذّر تشغيل الكاميرا.",
+    "cameraRetry": "إعادة المحاولة",
+    "locationTitle": "إرسال الموقع",
+    "locationLocating": "جاري تحديد موقعك...",
+    "locationSend": "إرسال الموقع",
+    "locationSending": "جاري إرسال الموقع...",
+    "locationAccuracy": "الدقة ±{meters} م",
+    "locationDenied": "لم تسمح بالوصول إلى موقعك. اسمح به من إعدادات المتصفح ثم أعد المحاولة.",
+    "locationUnavailable": "تعذّر تحديد موقعك الآن.",
+    "locationTimeout": "استغرق تحديد الموقع وقتاً طويلاً. أعد المحاولة.",
+    "locationRetry": "إعادة المحاولة",
+    "locationCancel": "إلغاء",
+    "locationPreview": "معاينة الموقع على الخريطة"
   }
 }

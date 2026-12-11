@@ -1,10 +1,55 @@
 'use client';
 
-import { lazy, Suspense, useRef } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Mic, Paperclip, Play, X } from 'lucide-react';
 
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
+import type { ChatLocationInput } from '@/shared/contracts/chat';
 import { CHAT_COMPOSE_ATTACHMENTS_COPY } from './chat-compose-attachments-copy';
+import { ChatAttachSheet } from './chat-attach-sheet';
+import { ChatCameraCapture } from './chat-camera-capture';
+import { ChatLocationDialog } from './chat-location-dialog';
+
+/**
+ * The words the composer's attachment doors draw (ADR-0267). They live here,
+ * in the reference component of the copy source, and travel to the sheet, the
+ * camera and the location dialog as props: neither of those files words a
+ * label, so the two clients cannot name a door differently.
+ */
+const ATTACHMENT_LABELS = {
+  sheet: {
+    title: CHAT_COMPOSE_ATTACHMENTS_COPY.attachMenu,
+    camera: CHAT_COMPOSE_ATTACHMENTS_COPY.camera,
+    files: CHAT_COMPOSE_ATTACHMENTS_COPY.photosAndFiles,
+    location: CHAT_COMPOSE_ATTACHMENTS_COPY.location,
+  },
+  camera: {
+    title: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraTitle,
+    capture: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraCapture,
+    close: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraClose,
+    flip: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraFlip,
+    flashOn: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraFlashOn,
+    flashOff: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraFlashOff,
+    starting: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraStarting,
+    denied: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraDenied,
+    unavailable: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraUnavailable,
+    failed: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraFailed,
+    retry: CHAT_COMPOSE_ATTACHMENTS_COPY.cameraRetry,
+  },
+  location: {
+    title: CHAT_COMPOSE_ATTACHMENTS_COPY.locationTitle,
+    locating: CHAT_COMPOSE_ATTACHMENTS_COPY.locationLocating,
+    send: CHAT_COMPOSE_ATTACHMENTS_COPY.locationSend,
+    sending: CHAT_COMPOSE_ATTACHMENTS_COPY.locationSending,
+    accuracy: CHAT_COMPOSE_ATTACHMENTS_COPY.locationAccuracy,
+    denied: CHAT_COMPOSE_ATTACHMENTS_COPY.locationDenied,
+    unavailable: CHAT_COMPOSE_ATTACHMENTS_COPY.locationUnavailable,
+    timeout: CHAT_COMPOSE_ATTACHMENTS_COPY.locationTimeout,
+    retry: CHAT_COMPOSE_ATTACHMENTS_COPY.locationRetry,
+    cancel: CHAT_COMPOSE_ATTACHMENTS_COPY.locationCancel,
+    preview: CHAT_COMPOSE_ATTACHMENTS_COPY.locationPreview,
+  },
+} as const;
 
 /**
  * Previews and the viewer are a second boundary: the assistant panel warms
@@ -53,20 +98,38 @@ export function ChatStagedFiles({
 }
 
 /**
- * The paperclip and the picker it opens. It is placed inside the field by its
+ * The paperclip and the doors it opens (ADR-0267): the camera, the phone's
+ * picker and the member's location. It is placed inside the field by its
  * caller, which is why the position is a class rather than this component's
  * layout.
  */
 export function ChatAttachButton({
   onAddFiles,
+  onSendLocation,
+  conversationId,
   disabled,
   className,
 }: {
   onAddFiles: (files: File[]) => void;
+  /** A shared point, when the surface has a thread to send it to. */
+  onSendLocation?: (location: ChatLocationInput) => Promise<boolean> | boolean;
+  /** The map preview's conversation; absent on a surface with no location. */
+  conversationId?: string;
   disabled: boolean;
   className?: string;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const canShareLocation = Boolean(onSendLocation && conversationId);
+
+  function pickFiles() {
+    // The click has to stay inside the member's gesture: a sheet that closes
+    // first and asks later is a picker the browser may refuse to open.
+    fileInputRef.current?.click();
+    setSheetOpen(false);
+  }
 
   return (
     <>
@@ -84,12 +147,49 @@ export function ChatAttachButton({
       <button
         type="button"
         aria-label={CHAT_COMPOSE_ATTACHMENTS_COPY.attach}
+        aria-haspopup="dialog"
         disabled={disabled}
-        onClick={() => fileInputRef.current?.click()}
+        onClick={() => setSheetOpen(true)}
         className={className}
       >
         <Paperclip size={16} />
       </button>
+
+      <ChatAttachSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        labels={ATTACHMENT_LABELS.sheet}
+        onCamera={() => {
+          setSheetOpen(false);
+          setCameraOpen(true);
+        }}
+        onFiles={pickFiles}
+        onLocation={
+          canShareLocation
+            ? () => {
+                setSheetOpen(false);
+                setLocationOpen(true);
+              }
+            : undefined
+        }
+      />
+
+      <ChatCameraCapture
+        open={cameraOpen}
+        onOpenChange={setCameraOpen}
+        labels={ATTACHMENT_LABELS.camera}
+        onCapture={(file) => onAddFiles([file])}
+      />
+
+      {canShareLocation && conversationId && onSendLocation ? (
+        <ChatLocationDialog
+          open={locationOpen}
+          onOpenChange={setLocationOpen}
+          conversationId={conversationId}
+          labels={ATTACHMENT_LABELS.location}
+          onSend={onSendLocation}
+        />
+      ) : null}
     </>
   );
 }

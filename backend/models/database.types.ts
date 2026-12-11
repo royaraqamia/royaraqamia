@@ -865,6 +865,7 @@ export type Database = {
           edited_at: string | null;
           has_visual: boolean;
           id: string;
+          location: Json | null;
           media: Json | null;
           reply_to_id: string | null;
           sender_id: string | null;
@@ -883,6 +884,7 @@ export type Database = {
           deleted_at?: string | null;
           edited_at?: string | null;
           id?: string;
+          location?: Json | null;
           media?: Json | null;
           reply_to_id?: string | null;
           sender_id?: string | null;
@@ -901,6 +903,7 @@ export type Database = {
           deleted_at?: string | null;
           edited_at?: string | null;
           id?: string;
+          location?: Json | null;
           media?: Json | null;
           reply_to_id?: string | null;
           sender_id?: string | null;

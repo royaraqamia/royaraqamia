@@ -315,14 +315,17 @@ const nextConfig = {
           { key: 'X-DNS-Prefetch-Control', value: 'on' },
           {
             key: 'Permissions-Policy',
-            // `camera=(self)` is what the Scanner needs (ADR-0035) and
-            // `microphone=(self)` is what a chat voice note needs (ADR-0127):
-            // the composer calls `getUserMedia({ audio: true })`, and the empty
-            // allowlist (`microphone=()`) refused it in every browser and in the
-            // shell's own WebView, which reads the same header. `self`, never
-            // `*`: a wildcard would let any third-party frame we ever embed
-            // borrow a visitor's camera or microphone. Nothing else is granted.
-            value: 'camera=(self), microphone=(self), geolocation=(), payment=()',
+            // `camera=(self)` is what the Scanner (ADR-0035) and the chat
+            // composer's viewfinder need (ADR-0267), and `microphone=(self)` is
+            // what a chat voice note needs (ADR-0127): an empty allowlist
+            // (`microphone=()`) refused the recorder in every browser and in the
+            // shell's own WebView, which reads the same header. `geolocation`
+            // is the same story for a shared point: the browser reads this
+            // header before it draws a permission prompt, and
+            // `geolocation=()` refused it without asking. `self`, never `*`: a
+            // wildcard would let any third-party frame we ever embed borrow a
+            // visitor's camera, microphone or position. Nothing else is granted.
+            value: 'camera=(self), microphone=(self), geolocation=(self), payment=()',
           },
         ],
       },

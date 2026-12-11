@@ -27,6 +27,8 @@ import {
   type ChatAttachment,
   type ChatAttachmentQuota,
   type ChatConversationSummary,
+  type ChatLocation,
+  type ChatLocationMapQuery,
   type ChatMessage,
   type ChatMessagePage,
   type ChatMessageSendInput,
@@ -52,6 +54,11 @@ import {
   readDocumentText,
   withDocumentSlot,
 } from '@/backend/services/chat/document-text';
+import {
+  normalizeChatLocation,
+  type ChatLocationMap,
+  type ChatLocationProvider,
+} from '@/backend/services/chat/chat-location';
 
 /**
  * A refusal the surface can act on. `status` is the HTTP status the controller
@@ -79,6 +86,11 @@ export interface ChatServiceDeps {
   checkRateLimit(key: string, limit: number, windowMs: number): Promise<boolean>;
   /** The bucket the attachments live in: signing and removal only. */
   attachments: ChatAttachmentStorage;
+  /**
+   * The location card's map and place name (ADR-0267). Absent without a key:
+   * the point is still stored, and the card names its coordinates instead.
+   */
+  location?: ChatLocationProvider | null;
   /** Chosen names and faces, read once per list so each row names its own specialist. */
   identities?: {
     list(userId: string): Promise<Record<string, AssistantIdentity>>;
@@ -944,7 +956,7 @@ export class ChatService {
     }
 
     const body = input.body ? normalizeChatBody(input.body) : null;
-    if (!body && (input.attachments?.length ?? 0) === 0) {
+    if (!body && (input.attachments?.length ?? 0) === 0 && !input.location) {
       throw new ChatError(400, 'اكتب رسالة أو أرفق ملفاً');
     }
 
@@ -955,6 +967,7 @@ export class ChatService {
       body,
       replyToId: input.replyToId ?? null,
       clientId: input.clientId ?? null,
+      location: input.location ? await this.describeLocation(input.location) : null,
       attachments: input.attachments,
     });
 
@@ -998,6 +1011,61 @@ export class ChatService {
     const [message] = await this.hydrate([result.record]);
     if (!message) throw new ChatError(500, 'تعذّر إرسال الرسالة');
     return message;
+  }
+
+  /**
+   * The point a message carries, as the card draws it: its coordinates, the
+   * radius the device claimed, and the name this deployment's provider gives it.
+   * A missing key or a failed lookup leaves the label null; the point is the
+   * message, and a map service never gets to refuse it.
+   */
+  private async describeLocation(input: {
+    latitude: number;
+    longitude: number;
+    accuracy?: number | null;
+  }): Promise<ChatLocation> {
+    const point = normalizeChatLocation(input);
+    if (!this.deps.location) return point;
+    const label = await this.deps.location
+      .describe(point.latitude, point.longitude)
+      .catch(() => null);
+    return { ...point, label };
+  }
+
+  /**
+   * One map image for a stored point or for the one a member is about to send
+   * (ADR-0267). Membership is the boundary for both: the route is authenticated
+   * and the caller must be an active member of the conversation, so it can never
+   * be used as an open map proxy. A stored point is read from its message row,
+   * never from the query, and a deleted line therefore has no map.
+   */
+  async locationMap(userId: string, query: ChatLocationMapQuery): Promise<ChatLocationMap> {
+    await this.assertMember(userId, query.conversationId);
+    if (!this.deps.location) {
+      throw new ChatError(503, 'خرائط الموقع غير متاحة في هذه النسخة');
+    }
+
+    if (!(await this.deps.checkRateLimit(`chat-map:${userId}`, 120, 60_000))) {
+      throw new ChatError(429, 'تم تجاوز الحد: الخرائط محدودة بـ 120 طلباً في الدقيقة');
+    }
+
+    let point: { latitude: number; longitude: number } | null = null;
+    if (query.messageId) {
+      const [record] = await this.repo.findMessagesByIds([query.messageId]);
+      if (!record || record.conversationId !== query.conversationId || !record.location) {
+        throw new ChatError(404, 'الموقع غير موجود');
+      }
+      point = record.location;
+    } else if (query.latitude !== undefined && query.longitude !== undefined) {
+      point = { latitude: query.latitude, longitude: query.longitude };
+    }
+    if (!point) throw new ChatError(400, 'النقطة غير محددة');
+
+    try {
+      return await this.deps.location.staticMap(point.latitude, point.longitude, query.zoom);
+    } catch {
+      throw new ChatError(502, 'تعذّر تحميل الخريطة');
+    }
   }
 
   async editMessage(userId: string, messageId: string, body: string): Promise<ChatMessage> {

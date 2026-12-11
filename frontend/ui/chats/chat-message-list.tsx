@@ -21,6 +21,7 @@ import { cn } from '@/frontend/shared/cn';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
 import { ActionCard, type ActionCardLabels } from './chat-agent-action-card';
 import { ChatAttachmentPreview } from './chat-attachment-preview';
+import { ChatLocationCard } from './chat-location-card';
 import { ChatBody } from './chat-body';
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
@@ -598,6 +599,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           )}
         >
           {message.body ||
+          message.location ||
           (message.senderKind === 'agent' &&
             (message.visual || message.hasVisual || message.media)) ? (
             <>
@@ -629,6 +631,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             </>
           ) : attachmentOnlyLabel ? (
             <p className="text-xs italic opacity-70">{attachmentOnlyLabel}</p>
+          ) : null}
+          {/* A shared point draws its own card inside the bubble: the map is
+              the message, and the caption is a place name or the coordinates
+              (ADR-0267). A line can carry words beside it, as WhatsApp's can. */}
+          {message.location ? (
+            <ChatLocationCard
+              conversationId={message.conversationId}
+              messageId={message.id}
+              location={message.location}
+              mine={mine}
+            />
           ) : null}
           {/* A confirmed card keeps its own body, so the file it produced rides
               outside the bubble: the card says what ran, the picture says what it

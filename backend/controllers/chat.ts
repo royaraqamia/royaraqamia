@@ -1,3 +1,5 @@
+import type { NextRequest } from 'next/server';
+
 import {
   createChatAgentResumeService,
   createChatAgentToolsDeps,
@@ -32,6 +34,7 @@ import { ASSISTANT_EVENTS } from '@/shared/contracts/plans.constants';
 import {
   ChatAddParticipantsSchema,
   ChatAgentTurnSchema,
+  ChatLocationMapQuerySchema,
   ChatMessageEditSchema,
   ChatMessageSendSchema,
   ChatReadSchema,
@@ -461,6 +464,51 @@ export async function sendChatMessage(
     },
     { mapError: chatFailure('تعذّر إرسال الرسالة') }
   );
+}
+
+/**
+ * The location card's map image (ADR-0267).
+ *
+ * A binary body cannot be an `HttpResult`, so this uses the streaming seam: the
+ * identity is resolved once, membership is the service's check, and a refusal
+ * is the same JSON envelope every other route answers. The image is never
+ * shared-cached: a point belongs to one conversation, so only the member's own
+ * browser keeps it.
+ */
+export async function getChatLocationMap(req: NextRequest): Promise<Response> {
+  const parsed = ChatLocationMapQuerySchema.safeParse({
+    conversationId: req.nextUrl.searchParams.get('conversationId') ?? undefined,
+    messageId: req.nextUrl.searchParams.get('messageId') ?? undefined,
+    latitude: req.nextUrl.searchParams.get('latitude') ?? undefined,
+    longitude: req.nextUrl.searchParams.get('longitude') ?? undefined,
+    zoom: req.nextUrl.searchParams.get('zoom') ?? undefined,
+  });
+  if (!parsed.success) {
+    return toNextResponse(
+      jsonResult(400, { success: false, error: firstIssue(parsed.error) }, { headers: NO_STORE })
+    );
+  }
+
+  return withAuthenticatedStream(async ({ userId, supabase }) => {
+    try {
+      const map = await createSupabaseChatService(supabase).locationMap(userId, parsed.data);
+      return new Response(map.bytes as unknown as BodyInit, {
+        status: 200,
+        headers: {
+          'Content-Type': map.contentType,
+          'Content-Length': String(map.bytes.byteLength),
+          'Cache-Control': 'private, max-age=86400, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    } catch (error) {
+      const status = error instanceof ChatError ? error.status : 500;
+      const message = error instanceof ChatError ? error.message : 'تعذّر تحميل الخريطة';
+      return toNextResponse(
+        jsonResult(status, { success: false, error: message }, { headers: NO_STORE })
+      );
+    }
+  });
 }
 
 export async function editChatMessage(

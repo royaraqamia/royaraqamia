@@ -139,6 +139,9 @@
     "avatarFailed": "تعذَّر رفع الصورة",
     "avatarSaved": "تمَّ تحديث الصورة",
     "avatarRemoveFailed": "تعذَّر حذف الصورة",
-    "avatarRemoved": "تمَّ حذف الصورة"
+    "avatarRemoved": "تمَّ حذف الصورة",
+    "locationShared": "موقع مُشارَك",
+    "locationOpenMaps": "فتح في الخرائط",
+    "locationMapFailed": "تعذّر عرض الخريطة"
   }
 }

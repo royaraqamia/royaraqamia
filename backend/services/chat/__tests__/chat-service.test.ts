@@ -1079,6 +1079,139 @@ describe('ChatService.sendMessage', () => {
   });
 });
 
+describe('ChatService.sendMessage — a shared point (ADR-0267)', () => {
+  const point = { latitude: 33.513807, longitude: 36.276528, accuracy: 12.4 };
+
+  it('stores the point rounded, with the label the provider resolved', async () => {
+    const describe = vi.fn(async () => 'شارع بغداد، دمشق');
+    const { repository, service } = makeRepository(
+      {},
+      { location: { describe, staticMap: vi.fn() } }
+    );
+
+    await service.sendMessage(me, 'c-1', { location: point });
+
+    expect(describe).toHaveBeenCalledWith(33.51381, 36.27653);
+    expect(repository.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        location: {
+          latitude: 33.51381,
+          longitude: 36.27653,
+          accuracy: 12,
+          label: 'شارع بغداد، دمشق',
+        },
+      })
+    );
+  });
+
+  it('keeps the point when the label lookup fails', async () => {
+    const { repository, service } = makeRepository(
+      {},
+      {
+        location: {
+          describe: vi.fn(async () => {
+            throw new Error('provider down');
+          }),
+          staticMap: vi.fn(),
+        },
+      }
+    );
+
+    await service.sendMessage(me, 'c-1', { location: point });
+
+    expect(repository.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        location: { latitude: 33.51381, longitude: 36.27653, accuracy: 12, label: null },
+      })
+    );
+  });
+
+  it('stores the point with no provider configured', async () => {
+    const { repository, service } = makeRepository();
+
+    await service.sendMessage(me, 'c-1', { location: point });
+
+    expect(repository.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        location: { latitude: 33.51381, longitude: 36.27653, accuracy: 12, label: null },
+      })
+    );
+  });
+});
+
+describe('ChatService.locationMap (ADR-0267)', () => {
+  const stored = { latitude: 33.51381, longitude: 36.27653, accuracy: 8, label: 'دمشق' };
+  const record = {
+    id: 'm-1',
+    conversationId: 'c-1',
+    senderId: me,
+    senderKind: 'user' as const,
+    body: null,
+    replyToId: null,
+    editedAt: null,
+    deletedAt: null,
+    createdAt: '2026-11-01T10:05:00.000Z',
+    clientId: null,
+    location: stored,
+  };
+
+  it('draws the stored point of the message, never the query', async () => {
+    const staticMap = vi.fn(async () => ({
+      bytes: new Uint8Array([1, 2]),
+      contentType: 'image/png',
+    }));
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+        findMessagesByIds: vi.fn(async () => [record]),
+      },
+      { location: { describe: vi.fn(), staticMap } }
+    );
+
+    const map = await service.locationMap(me, {
+      conversationId: 'c-1',
+      messageId: 'm-1',
+      latitude: 1,
+      longitude: 2,
+    });
+
+    expect(staticMap).toHaveBeenCalledWith(33.51381, 36.27653, undefined);
+    expect(map.contentType).toBe('image/png');
+  });
+
+  it('answers 404 for a message of another conversation', async () => {
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+        findMessagesByIds: vi.fn(async () => [{ ...record, conversationId: 'c-2' }]),
+      },
+      { location: { describe: vi.fn(), staticMap: vi.fn() } }
+    );
+
+    await expect(
+      service.locationMap(me, { conversationId: 'c-1', messageId: 'm-1' })
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('answers 403 for a caller who is not a member', async () => {
+    const { service } = makeRepository({}, { location: { describe: vi.fn(), staticMap: vi.fn() } });
+
+    await expect(
+      service.locationMap(me, { conversationId: 'c-1', latitude: 33.5, longitude: 36.2 })
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('answers 503 when the deployment has no map key', async () => {
+    const { service } = makeRepository({
+      findParticipants: vi.fn(async () => myMembership),
+    });
+
+    await expect(
+      service.locationMap(me, { conversationId: 'c-1', latitude: 33.5, longitude: 36.2 })
+    ).rejects.toMatchObject({ status: 503 });
+  });
+});
+
 describe('ChatService.deleteMessage', () => {
   it('tombstones a message of any age', async () => {
     const { repository, service } = makeRepository();

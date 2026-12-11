@@ -130,6 +130,28 @@ describe('ChatMessageList', () => {
     vi.clearAllMocks();
   });
 
+  it('draws a shared point as a map card, never as a bare attachment', () => {
+    render(
+      list(
+        [
+          message({
+            id: 'm-1',
+            body: null,
+            location: { latitude: 33.51381, longitude: 36.27653, label: 'دمشق' },
+          }),
+        ],
+        { attachmentOnlyLabel: 'ملف' }
+      )
+    );
+
+    expect(screen.getByText('دمشق')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining('google.com/maps')
+    );
+    expect(screen.queryByText('ملف')).not.toBeInTheDocument();
+  });
+
   it('draws a direct peer’s live state in the log above the composer', () => {
     render(
       list([message({ id: 'm-1', senderKind: 'user', body: 'مرحباً' })], {

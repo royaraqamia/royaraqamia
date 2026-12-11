@@ -137,4 +137,7 @@ object ChatThreadCopy {
     const val AVATAR_SAVED = "تمَّ تحديث الصورة"
     const val AVATAR_REMOVE_FAILED = "تعذَّر حذف الصورة"
     const val AVATAR_REMOVED = "تمَّ حذف الصورة"
+    const val LOCATION_SHARED = "موقع مُشارَك"
+    const val LOCATION_OPEN_MAPS = "فتح في الخرائط"
+    const val LOCATION_MAP_FAILED = "تعذّر عرض الخريطة"
 }

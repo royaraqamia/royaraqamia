@@ -1,0 +1,78 @@
+'use client';
+
+import { useState } from 'react';
+
+import { chatLocationMapUrl, chatLocationMapsUrl } from '@/frontend/api/chats';
+import type { ChatLocation } from '@/shared/contracts/chat';
+import { cn } from '@/frontend/shared/cn';
+import { CHAT_THREAD_COPY } from './chat-thread-copy';
+
+/**
+ * A shared point in the thread (ADR-0267): the map, the place it names, and one
+ * tap that hands the point to the phone's own map app.
+ *
+ * The image is our own route, not the provider's URL, so the key stays on the
+ * server and the map stops existing when the line does. When the image cannot
+ * load — no key, an outage, an offline tab — the card still names the
+ * coordinates and keeps the same door, because the point is the message.
+ */
+export function ChatLocationCard({
+  conversationId,
+  messageId,
+  location,
+  mine,
+}: {
+  conversationId: string;
+  messageId: string;
+  location: ChatLocation;
+  /** Draws the label in the bubble's own ink; the card is not a second bubble. */
+  mine: boolean;
+}) {
+  const [mapFailed, setMapFailed] = useState(false);
+  const label = location.label?.trim() || null;
+
+  return (
+    <a
+      href={chatLocationMapsUrl(location)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        'mt-1 block w-full min-w-[220px] overflow-hidden rounded-xl ring-1 transition-safe',
+        'focus-visible:ring-2 focus-visible:ring-primary/50',
+        mine ? 'bg-black/10 ring-black/10' : 'bg-background/50 ring-border/60'
+      )}
+    >
+      {mapFailed ? (
+        <span className="flex aspect-[2/1] w-full items-center justify-center bg-muted/50 px-3 text-center text-[11px] opacity-70">
+          {CHAT_THREAD_COPY.locationMapFailed}
+        </span>
+      ) : (
+        <img
+          src={chatLocationMapUrl({ conversationId, messageId })}
+          alt={CHAT_THREAD_COPY.locationShared}
+          loading="lazy"
+          className="aspect-[2/1] w-full object-cover"
+          onError={() => setMapFailed(true)}
+        />
+      )}
+      <span className="block px-2.5 pb-1.5 pt-1.5">
+        {label ? (
+          <span dir="auto" className="block text-xs font-medium leading-snug">
+            {label}
+          </span>
+        ) : (
+          <span dir="ltr" className="font-digits block text-xs font-medium opacity-90">
+            {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
+          </span>
+        )}
+        <span className="mt-0.5 flex items-end justify-between gap-2 text-[11px] opacity-70">
+          <span>{CHAT_THREAD_COPY.locationOpenMaps} ↗</span>
+          {/* The free plan's own credit, beside the map it draws (ADR-0267). */}
+          <span dir="ltr" className="text-[9px]">
+            © OpenStreetMap · Powered by Geoapify
+          </span>
+        </span>
+      </span>
+    </a>
+  );
+}

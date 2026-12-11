@@ -42,6 +42,7 @@ import {
 import { createVisualRender } from '@/backend/services/chat/visual-render';
 import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import { createChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
+import { createChatLocationProvider } from '@/backend/services/chat/chat-location';
 import { createChatAttachmentSweepRepository } from '@/backend/repositories/chat/chat-attachment-sweep-repository';
 import { createChatThreadSweepRepository } from '@/backend/repositories/chat/chat-thread-sweep-repository';
 import { ChatService, type ChatServiceDeps } from '@/backend/services/chat/chat-service';
@@ -165,6 +166,9 @@ export function createSupabaseChatService(
       ...attachments,
       remove: (paths) => createChatAttachmentStorage(getAdminSupabase()).remove(paths),
     },
+    // A shared point's map and place name (ADR-0267). Null without a key, and
+    // the card then names the coordinates rather than offering a broken image.
+    location: createChatLocationProvider(),
     // A specialist's chosen name and face are read with the list so the Chats
     // tab and every thread header name the same person as the hub (ADR-0234).
     identities: createSupabaseAssistantIdentityRepository(supabase),
