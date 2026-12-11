@@ -7,10 +7,11 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from 'react';
-import { CircleAlert, Pencil, Trash } from 'lucide-react';
+import { Check, CircleAlert, Copy, Pencil, Trash } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import { pendingIsStored } from '@/frontend/state/chats/pending-turn';
@@ -531,6 +532,34 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const editable = mine && !deleted && settled && !action && canEditChatMessage(message.createdAt);
   /** A one-to-one thread lets either side remove any settled line (ADR-0113). */
   const deletable = !deleted && settled && !action && (mine || canDeleteOthers);
+  /**
+   * Any settled line with words can be taken out of the thread, whichever side
+   * wrote it: a member's own line or نور's answer. A card draws its own sentence
+   * instead of the bubble, so it is not copied from here.
+   */
+  const copyable = !deleted && settled && !action && (message.body?.trim().length ?? 0) > 0;
+
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    []
+  );
+
+  async function copyBody() {
+    const body = message.body;
+    if (!body) return;
+    try {
+      await navigator.clipboard.writeText(body);
+    } catch {
+      return;
+    }
+    setCopied(true);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 2_000);
+  }
 
   // The server keeps a tombstone for Realtime and replay; the thread draws
   // nothing for it, so a deleted line vanishes for both parties (ADR-0113).
@@ -674,6 +703,23 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           (message.body?.trim().length ?? 0) > 0 && (
             <PublishArtifactAction kind="answer" artifactId={message.id} variant="quiet" />
           )}
+        {copyable && (
+          <button
+            type="button"
+            onClick={() => void copyBody()}
+            aria-label={copied ? CHAT_THREAD_COPY.copied : CHAT_THREAD_COPY.copyLabel}
+            className={cn(
+              'rounded p-0.5 transition-safe hover:text-foreground',
+              copied && 'text-success'
+            )}
+          >
+            {copied ? (
+              <Check size={12} aria-hidden="true" />
+            ) : (
+              <Copy size={12} aria-hidden="true" />
+            )}
+          </button>
+        )}
         {editable && (
           <button
             type="button"

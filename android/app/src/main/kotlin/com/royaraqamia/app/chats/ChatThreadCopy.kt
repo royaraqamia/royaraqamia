@@ -50,6 +50,8 @@ object ChatThreadCopy {
     const val EDITED = "عُدّلت"
     const val EDIT_LABEL = "تعديل الرسالة"
     const val DELETE_LABEL = "حذف الرسالة"
+    const val COPY_LABEL = "نسخ الرسالة"
+    const val COPIED = "تمَّ النَّسخ"
     const val SAVE = "حفظ"
     const val DOWNLOAD_FILE = "تنزيل {name}"
     const val REQUEST_FAILED = "تعذّر تنفيذ الطلب"

@@ -113,6 +113,8 @@ fun ChatThread(
     /** The member's presence stream; absent in a test or an unwired tree. */
     presence: ChatPresenceSource? = null,
     onOpenAttachment: (String) -> Unit = {},
+    /** The platform's clipboard, the shell's to reach, so the screen draws without one. */
+    onCopy: (String) -> Unit = {},
     onOpenAssistantThread: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -502,6 +504,7 @@ fun ChatThread(
                         attached = emptyList()
                         failure = null
                     },
+                    onCopy = onCopy,
                     onEditCancel = {
                         editStash?.let { stash ->
                             draft = stash.draft
@@ -667,6 +670,7 @@ private fun ThreadBody(
     onEditCancel: () -> Unit,
     onEditSave: () -> Unit,
     onDownload: (String) -> Unit,
+    onCopy: (String) -> Unit,
     onRespond: (Boolean) -> Unit,
     onWithdraw: () -> Unit,
     onRequest: () -> Unit,
@@ -709,6 +713,7 @@ private fun ThreadBody(
             messages = messages,
             mine = { message -> message.senderId != null && message.senderId == thread.me?.userId },
             onDownload = onDownload,
+            onCopy = onCopy,
             pending = { message ->
                 when (pendingLines[message.clientId]) {
                     ChatPending.Queued -> MessagePending.Queued

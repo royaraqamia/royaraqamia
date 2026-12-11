@@ -718,6 +718,9 @@ class ShellActivity : ComponentActivity() {
                                             hints = graph.chatHints,
                                             presence = graph.chatPresence,
                                             onOpenAttachment = ::openExternal,
+                                            onCopy = { text ->
+                                                copyToClipboard(text, CHAT_CLIPBOARD_LABEL)
+                                            },
                                             // The assistant's thread is the
                                             // document: it streams rather than
                                             // reads, and its own stage ports it.
@@ -863,6 +866,7 @@ class ShellActivity : ComponentActivity() {
                             showSignIn()
                         },
                         onOpenAttachment = ::openExternal,
+                        onCopy = { text -> copyToClipboard(text, CHAT_CLIPBOARD_LABEL) },
                     )
                 }
             }
@@ -1224,11 +1228,12 @@ class ShellActivity : ComponentActivity() {
     /**
      * The certificate card's copy action (#658): the platform's clipboard, which is
      * the shell's to reach. The screen takes it as a callback so the card can be
-     * drawn in a test without one.
+     * drawn in a test without one. A chat line's copy comes through the same door,
+     * with its own label so the system's clipboard UI names what was taken.
      */
-    private fun copyToClipboard(text: String) {
+    private fun copyToClipboard(text: String, label: String = CLIPBOARD_LABEL) {
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText(CLIPBOARD_LABEL, text))
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
     }
 
     /**
@@ -1462,6 +1467,9 @@ class ShellActivity : ComponentActivity() {
 
         /** What the clipboard entry is labelled on the device. */
         const val CLIPBOARD_LABEL = "certificate-code"
+
+        /** The same, for a line taken out of a chat. */
+        const val CHAT_CLIPBOARD_LABEL = "chat-message"
 
         /**
          * How long a launch waits for the escape hatch before it answers "native"
