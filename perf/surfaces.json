@@ -265,13 +265,13 @@
     },
     {
       "id": "chats",
-      "routes": ["/chats", "/chats/[id]", "/chats/new"],
+      "routes": ["/chats", "/chats/[id]", "/chats/new", "/chats/start"],
       "owner": "server",
       "read": "needs-connection",
       "write": "none",
       "shell": "swr",
       "specs": [],
-      "ungated": "A conversation is per-identity and read on the client (`/api/chats/…`), so with the radio off the thread reports the missing connection. The client keeps the last painted thread as a first-frame snapshot, identity-scoped and purged on sign-out; the live page is still a network read. `/chats` and `/chats/new` are prerendered data-free shells, but deliberately kept out of the precache list (the slot belongs to `/verify`); `/chats/[id]` stays a per-request shell, and the worker stores all three documents at runtime."
+      "ungated": "A conversation is per-identity and read on the client (`/api/chats/…`), so with the radio off the thread reports the missing connection. The client keeps the last painted thread as a first-frame snapshot, identity-scoped and purged on sign-out; the live page is still a network read. `/chats`, `/chats/new` and `/chats/start` are prerendered shells, but deliberately kept out of the precache list (the slot belongs to `/verify`); `/chats/start` is the one whose document carries data — the public visible-directory window the community already publishes, read through the same cached loader, so it needs no account write and no network read to draw. `/chats/[id]` stays a per-request shell, and the worker stores every document at runtime."
     },
     {
       "id": "community",

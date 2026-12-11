@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
  * Gate for #2328: the roster's static half is downloaded once per tab.
  *
  * The catalogue is a build artifact — the same bytes for every member — so the
- * hub must not fetch it again when the member starts a specialist thread and
+ * picker must not fetch it again when the member opens a specialist's draft and
  * comes back. The member's half (`GET /api/chats/specialists`) stays a small
  * `no-store` answer carrying only the connected app ids; the catalogue half
  * carries no per-member field at all.
@@ -24,7 +24,7 @@ test.use({
   locale: 'ar',
 });
 
-test('the hub downloads the catalogue once and the member answer carries no roster', async ({
+test('the picker downloads the catalogue once and the member answer carries no roster', async ({
   page,
   baseURL,
 }) => {
@@ -65,7 +65,7 @@ test('the hub downloads the catalogue once and the member answer carries no rost
       .poll(async () => (await page.request.get(`${baseURL}/auth/api/session`)).ok())
       .toBe(true);
 
-    await page.goto('/assistant');
+    await page.goto('/chats/start?tab=team');
     const cards = page.locator('[data-specialist-key]');
     await expect(cards.first()).toBeVisible();
     expect(catalogueRequests).toHaveLength(1);
@@ -79,10 +79,11 @@ test('the hub downloads the catalogue once and the member answer carries no rost
     expect(payload).toHaveProperty('connectedApps');
     expect(payload).not.toHaveProperty('specialists');
 
-    // Hub → thread → back, through the client's own navigation so the module
-    // cache is the same tab's, not a full reload.
-    await page.locator('button[data-specialist-key]').first().click();
-    await page.waitForURL(/\/chats\//);
+    // Picker → the specialist's draft → back, through the client's own
+    // navigation so the module cache is the same tab's, not a full reload. The
+    // draft writes nothing until its first message (ADR-0113's amendment).
+    await page.locator('[data-specialist-key]').first().click();
+    await page.waitForURL(/\/chats\/new\?specialist=/);
     await page.goBack();
     await expect(page.locator('[data-specialist-key]').first()).toBeVisible();
 

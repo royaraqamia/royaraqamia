@@ -49,11 +49,11 @@ _The account area, notifications and chats: the screens a member opens daily._
 - [x] **account-connected-apps** `/account/connected-apps` — native · #900
 - [x] **account-blocked** `/account/blocked` — native · #1346
 - [ ] **account-memory** `/account/memory` — todo · #1428
-- [-] **assistant** `/assistant` — document, by design · The team hub ships as the document (ADR-0234, #2012): it searches and draws the code catalogue's roster, the member's live threads and its archived section, with the identity, the grants and the two existing links below them. Starting a thread opens /chats/[id] and restoring one is the archive route; the list and thread it opens are the chats surface the app ports (#2013). A native copy would be a second roster to keep in step with words no ported component draws. The sheet's header stays the app's door.
+- [-] **assistant** `/assistant` — document, by design · The assistant hub ships as the document (ADR-0234, #2012; its 2026-12-11 amendment): it draws the member's own assistant — name, face, voice and note — the pinned specialist's settings hero a chat header opens, the fleet row and the memory link. The roster and its search moved to the Chats picker at /chats/start, which the same document draws. A native copy would be a second assistant home and a second picker to keep in step with words no ported component draws. The sheet's header stays the app's door.
 - [x] **account-faq** `/account/faq` — native
 - [x] **account-news** `/account/news` — native · #1347
 - [x] **notifications** `/notifications` — native · #1391
-- [ ] **chats** `/chats` `/chats/[id]` `/chats/new` — todo · #937
+- [ ] **chats** `/chats` `/chats/[id]` `/chats/new` `/chats/start` — todo · #937
 
 ## Products
 

@@ -24,16 +24,11 @@ export const ASSISTANT_HOME_COPY = {
   loadFailed: 'تعذّر تحميل البيانات.',
   retry: 'إعادة المحاولة',
 
-  /** The search, which filters the roster in place and never asks the server. */
-  searchLabel: 'ابحث في الفريق',
-  searchPlaceholder: 'ابحث باسم أو تخصص...',
-  searchNoResults: 'لا يوجد مختص يطابق «{query}».',
-  searchClear: 'مسح البحث',
+  /** The roster's door: the fleet is hired from the Chats picker now. */
+  teamTitle: 'الوكلاء',
+  teamBody: 'تصفّح الوكلاء وابدأ محادثة جديدة.',
 
   /** The roster and its cards. */
-  rosterTitle: 'المختصون',
-  rosterAria: 'قائمة المختصين',
-  rosterEmpty: 'لا مختصين في الفريق بعد.',
   actsBadge: 'تنفيذ',
   advisesBadge: 'مشورة',
   newThread: 'محادثة جديدة',
