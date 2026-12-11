@@ -875,6 +875,45 @@ describe('ChatThreadView refused writes', () => {
     expect(screen.getByRole('button', { name: 'حفظ' })).toBeInTheDocument();
   });
 
+  /**
+   * A save ends the edit the way Cancel does, minus the discard (ADR-0248,
+   * decision 3): the row takes the new body, and the field is the composer's
+   * again rather than a copy of the line that was just saved.
+   */
+  it('empties the composer once a saved edit has nothing to give back', async () => {
+    hook.messages.current = [mineMessage()];
+    hook.edit.mockResolvedValue(true);
+    render(<ChatThreadView conversationId="c-1" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الرسالة' }));
+    const composer = screen.getByRole('textbox', { name: 'نص الرسالة' });
+    fireEvent.change(composer, { target: { value: 'نص معدّل' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+
+    await waitFor(() => expect(hook.edit).toHaveBeenCalledWith('m-1', 'نص معدّل'));
+    expect(composer).toHaveValue('');
+    // The row is no longer being edited: the row's pencil is back and the
+    // Save button is gone.
+    expect(screen.getByRole('button', { name: 'تعديل الرسالة' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'حفظ' })).toBeNull();
+  });
+
+  it('gives back the unsent draft once an edit is saved', async () => {
+    hook.messages.current = [mineMessage()];
+    hook.edit.mockResolvedValue(true);
+    render(<ChatThreadView conversationId="c-1" />);
+
+    const composer = screen.getByRole('textbox', { name: 'نص الرسالة' });
+    fireEvent.change(composer, { target: { value: 'مسودة لم تُرسل' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الرسالة' }));
+    expect(composer).toHaveValue('الرسالة الأصلية');
+    fireEvent.change(composer, { target: { value: 'نص معدّل' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+
+    await waitFor(() => expect(hook.edit).toHaveBeenCalledWith('m-1', 'نص معدّل'));
+    expect(composer).toHaveValue('مسودة لم تُرسل');
+  });
+
   it('gives back the unsent draft when an edit is cancelled', () => {
     hook.messages.current = [mineMessage()];
     render(<ChatThreadView conversationId="c-1" />);
