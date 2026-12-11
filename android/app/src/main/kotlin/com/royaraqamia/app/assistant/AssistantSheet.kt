@@ -105,6 +105,8 @@ fun AssistantSheet(
     onDismiss: () -> Unit,
     onSignIn: () -> Unit,
     onOpenAttachment: (String) -> Unit,
+    /** The platform's clipboard, the shell's to reach, so the sheet draws without one. */
+    onCopy: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -520,6 +522,7 @@ fun AssistantSheet(
                             onLoadOlder = { scope.launch { loadOlder() } },
                             type = type,
                             onOpenAttachment = ::openAttachment,
+                            onCopy = onCopy,
                         )
                 }
             }
@@ -745,6 +748,7 @@ private fun AssistantConversation(
     onLoadOlder: () -> Unit,
     type: RoyTypeScale,
     onOpenAttachment: (String) -> Unit,
+    onCopy: (String) -> Unit,
 ) {
     ChatMessageList(
         thread = header,

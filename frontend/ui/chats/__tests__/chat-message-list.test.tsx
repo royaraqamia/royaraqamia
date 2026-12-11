@@ -299,6 +299,45 @@ describe('ChatMessageList', () => {
     expect(screen.queryByRole('button', { name: 'حذف الرسالة' })).toBeNull();
   });
 
+  /**
+   * Copy is the row action that is not about authorship: a member's own line
+   * and نور's answer both leave the thread the same way, and what leaves is the
+   * stored body, marks and all, not the rendered text.
+   */
+  it('copies a settled line’s stored words from either side and marks it copied', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    render(
+      list([
+        message({ id: 'm-1', senderKind: 'agent', senderId: null, body: '**جواب** مباشر' }),
+        message({ id: 'm-2', body: 'سؤال العضو' }),
+      ])
+    );
+
+    const buttons = screen.getAllByRole('button', { name: 'نسخ الرسالة' });
+    expect(buttons).toHaveLength(2);
+
+    fireEvent.click(buttons[1]!);
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('سؤال العضو'));
+    expect(await screen.findByRole('button', { name: 'تمَّ النَّسخ' })).toBeInTheDocument();
+  });
+
+  it('offers no copy on a line the server has not taken or one with no words', () => {
+    render(
+      list(
+        [
+          message({ id: 'm-1', body: 'في الطريق', clientId: 'client-1' }),
+          message({ id: 'm-2', body: '   ' }),
+        ],
+        { pending: { 'client-1': { status: 'queued' } } }
+      )
+    );
+
+    expect(screen.queryByRole('button', { name: 'نسخ الرسالة' })).toBeNull();
+  });
+
   it('says nothing about a queued line but keeps the failure and its retry', () => {
     const queued = message({ id: 'm-1', body: 'مرحباً', clientId: 'client-1' });
     const { rerender } = render(list([queued], { pending: { 'client-1': { status: 'queued' } } }));

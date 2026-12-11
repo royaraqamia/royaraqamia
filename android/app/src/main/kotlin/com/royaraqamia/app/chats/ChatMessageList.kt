@@ -47,6 +47,7 @@ import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.RoyColors
 import com.royaraqamia.app.theme.RoyTypeScale
 import com.royaraqamia.app.ui.vectors.LucideVectors
+import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 
@@ -89,6 +90,8 @@ fun ChatMessageList(
     /** The pencil hands the message to the surface's own composer. */
     onEditStart: (ChatMessagePageResponseMessagesItem) -> Unit = {},
     onDelete: (ChatMessagePageResponseMessagesItem) -> Unit = {},
+    /** The platform's clipboard, the shell's to reach, so a test draws the row without one. */
+    onCopy: (String) -> Unit = {},
     onRetry: (ChatMessagePageResponseMessagesItem) -> Unit = {},
     hasOlder: Boolean = false,
     onLoadOlder: () -> Unit = {},
@@ -188,6 +191,7 @@ fun ChatMessageList(
                     onEditStart = { onEditStart(message) },
                     onDownload = onDownload,
                     onDelete = { onDelete(message) },
+                    onCopy = onCopy,
                     pending = pending(message),
                     onRetry = { onRetry(message) },
                     emptyBody = emptyBody,
@@ -218,6 +222,7 @@ private fun MessageRow(
     onEditStart: () -> Unit,
     onDownload: (String) -> Unit,
     onDelete: () -> Unit,
+    onCopy: (String) -> Unit = {},
     pending: MessagePending = MessagePending.Sent,
     onRetry: () -> Unit = {},
     emptyBody: String? = null,
@@ -234,6 +239,19 @@ private fun MessageRow(
             thread?.kind == ChatThreadResponseThreadKind.AGENT
     val deletable = !deleted && settled && (mine || canDeleteOthers)
     val receipt = thread?.let { ChatText.receiptOf(it, message.createdAt, mine, deleted) }
+
+    /**
+     * Copy is the one row action that is not about authorship: any settled line
+     * with words can be taken out of the thread, a member's own or نور's. The
+     * site draws the same control beside the pencil and the bin.
+     */
+    val copyable = !deleted && settled && !message.body.isNullOrBlank()
+    var copied by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (!copied) return@LaunchedEffect
+        delay(COPIED_MARK_MS)
+        copied = false
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -358,6 +376,25 @@ private fun MessageRow(
                     color = RoyColors.mutedForeground.copy(alpha = 0.6f),
                 )
             }
+            if (copyable) {
+                IconButton(
+                    onClick = {
+                        onCopy(message.body.orEmpty())
+                        copied = true
+                    },
+                    modifier = Modifier.size(20.dp),
+                ) {
+                    Icon(
+                        imageVector = if (copied) LucideVectors.Check else LucideVectors.Copy,
+                        // The label says what the tap does, or that it is done;
+                        // it is the site's own sentence from one copy source.
+                        contentDescription =
+                            if (copied) ChatThreadCopy.COPIED else ChatThreadCopy.COPY_LABEL,
+                        tint = if (copied) RoyColors.success else RoyColors.mutedForeground,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
             if (deletable) {
                 if (editable) {
                     IconButton(
@@ -398,6 +435,9 @@ private fun DaySeparator(at: String) {
 
 /** The site's edit window, mirrored by the RLS policy. */
 private val EDIT_WINDOW: Duration = Duration.ofMinutes(15)
+
+/** How long the copy tick stays up, the site's two seconds. */
+private const val COPIED_MARK_MS = 2_000L
 
 /** Whether the line is still inside the window a member may edit it in. */
 private fun withinEditWindow(createdAtIso: String): Boolean {

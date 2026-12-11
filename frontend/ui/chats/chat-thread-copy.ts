@@ -48,6 +48,8 @@ export const CHAT_THREAD_COPY = {
   edited: 'عُدّلت',
   editLabel: 'تعديل الرسالة',
   deleteLabel: 'حذف الرسالة',
+  copyLabel: 'نسخ الرسالة',
+  copied: 'تمَّ النَّسخ',
   save: 'حفظ',
   downloadFile: 'تنزيل {name}',
   requestFailed: 'تعذّر تنفيذ الطلب',
