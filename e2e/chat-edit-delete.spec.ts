@@ -58,6 +58,9 @@ test('an own message can be edited inside the window and the mark survives a rel
   await expect(composer).toHaveValue(original);
   await composer.fill(edited);
   await page.getByRole('button', { name: 'حفظ' }).click();
+  // The field is the composer's again: the saved body is the row's, not a
+  // draft waiting to be sent a second time (ADR-0248, decision 3).
+  await expect(composer).toHaveValue('');
 
   const changed = page.locator('[data-chat-message]').filter({ hasText: edited });
   await expect(changed).toContainText('عُدّلت');

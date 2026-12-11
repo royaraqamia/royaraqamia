@@ -96,6 +96,29 @@ vi.mock('@/frontend/api/usernames', () => ({
   resolveMentionHandles: vi.fn(async (handles: string[]) => handles),
 }));
 
+// The composer's field is TipTap (ADR-0193): a contenteditable whose editing is
+// exercised in `chat-field.test.tsx`. The panel's own tests are about what the
+// surface does around the field, so here it arrives as a plain textarea with
+// the same contract — the same seam the thread's test draws.
+vi.mock('@/frontend/ui/chats/chat-field', () => ({
+  CHAT_FIELD_MAX: 4000,
+  ChatField: ({
+    value,
+    onChange,
+    ariaLabel,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    ariaLabel: string;
+  }) => (
+    <textarea
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+
 const QUOTA = {
   fileBytes: 10 * 1024 * 1024,
   today: { usedBytes: 0, limitBytes: 50 * 1024 * 1024 },
@@ -311,5 +334,41 @@ describe('AssistantPanel', () => {
 
     expect(onDismiss).toHaveBeenCalled();
     await waitFor(() => expect(router.push).toHaveBeenCalledWith('/u/sara'));
+  });
+
+  /**
+   * A save ends the edit the way Cancel does, minus the discard (ADR-0248,
+   * decision 3): the row takes the new body and the field is the composer's
+   * again, not a copy of the line that was just saved.
+   */
+  it('puts the composer back to the unsent draft after saving an edit', async () => {
+    conversation.messages = [
+      {
+        id: 'm-1',
+        conversationId: 'a-1',
+        senderId: 'u-1',
+        senderKind: 'user',
+        body: 'سؤالي الأول',
+        replyToId: null,
+        editedAt: null,
+        deletedAt: null,
+        // Inside the 24-hour edit window (ADR-0248), so the pencil is drawn.
+        createdAt: new Date().toISOString(),
+        clientId: null,
+        attachments: [],
+        replyTo: null,
+      } as unknown as ChatMessage,
+    ];
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    const composer = await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+    fireEvent.change(composer, { target: { value: 'مسودة لم تُرسل' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الرسالة' }));
+    expect(composer).toHaveValue('سؤالي الأول');
+    fireEvent.change(composer, { target: { value: 'سؤال معدّل' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
+
+    await waitFor(() => expect(conversation.edit).toHaveBeenCalledWith('m-1', 'سؤال معدّل'));
+    expect(composer).toHaveValue('مسودة لم تُرسل');
   });
 });

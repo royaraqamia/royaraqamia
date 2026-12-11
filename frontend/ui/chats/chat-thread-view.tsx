@@ -427,11 +427,17 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     if (!editing || savingEdit) return;
     const body = draft.trim();
     if (!body) return;
+    // The save ends the edit the way Cancel does, minus the discard: the row
+    // takes the new body and the field goes back to the unsent words the pencil
+    // displaced (ADR-0248, decision 3). Leaving the edited body in the field
+    // turned one saved line into a draft waiting to be sent again.
+    const restore = stashedDraft.current ?? '';
     setSavingEdit(true);
     try {
       if (await edit(editing.id, body)) {
-        stashedDraft.current = null;
         setEditing(null);
+        setDraft(restore);
+        stashedDraft.current = null;
       }
     } finally {
       setSavingEdit(false);
