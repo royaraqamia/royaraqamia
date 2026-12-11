@@ -78,5 +78,7 @@ export function createBlogpressAdminPostsModule(): BlogpressPostsModule {
 export function createBlogpressMediaService(
   supabase: SupabaseClient<Database>
 ): BlogpressMediaService {
-  return new BlogpressMediaService(createMediaRepository(supabase));
+  // The upload writer is the service role: `post-images` stopped accepting a
+  // member INSERT in #2357. Reads and deletes keep the caller's session.
+  return new BlogpressMediaService(createMediaRepository(supabase, getAdminSupabase()));
 }

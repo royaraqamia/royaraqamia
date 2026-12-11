@@ -29,7 +29,15 @@ import sharp from 'sharp';
 const IMAGE_ENCODE_QUALITY = 80;
 const AVATAR_MAX_EDGE_PX = 512;
 const POST_IMAGE_MAX_EDGE_PX = 2400;
-const IMAGE_MAX_PIXELS = 12_000_000;
+/**
+ * The cleanup is the one decode allowed above the delivery ceiling of 12 MP
+ * (`IMAGE_MAX_PIXELS`): it exists for the objects stored before the upload
+ * bounded them, so decoding them at 12 MP would make the job keep exactly the
+ * images it was written for (#2357). It runs on the Actions runner, never in
+ * the origin's 512 MiB container, and this ceiling still bounds a pathological
+ * file (800 MiB of RGBA).
+ */
+const DECODE_MAX_PIXELS = 200_000_000;
 /** A WebP under this size at the right edge is already what we would write. */
 const ALREADY_SMALL_BYTES = 60 * 1024;
 /** Same-day refresh, so a browser that cached the old bytes lets go of them. */
@@ -93,7 +101,7 @@ async function recompress(bucket, file) {
   if (!download.ok) throw new Error(`download ${file.path} failed: ${download.status}`);
   const bytes = Buffer.from(await download.arrayBuffer());
 
-  const metadata = await sharp(bytes, { limitInputPixels: IMAGE_MAX_PIXELS }).metadata();
+  const metadata = await sharp(bytes, { limitInputPixels: false }).metadata();
   if (!metadata.width || !metadata.height) return null;
   if (metadata.format === 'gif') return null;
 
@@ -107,7 +115,7 @@ async function recompress(bucket, file) {
   }
 
   const encoded = await sharp(bytes, {
-    limitInputPixels: IMAGE_MAX_PIXELS,
+    limitInputPixels: DECODE_MAX_PIXELS,
     animated: false,
   })
     .rotate()

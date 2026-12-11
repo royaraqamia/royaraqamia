@@ -8,10 +8,17 @@ import type {
 import { postImageQuotaReason } from '@/backend/shared/post-image-quota';
 import { repositoryFailure } from '@/backend/shared/repository-error';
 
-export function createMediaRepository(supabase: SupabaseClient<Database>): MediaRepository {
+export function createMediaRepository(
+  supabase: SupabaseClient<Database>,
+  writer: SupabaseClient<Database> = supabase
+): MediaRepository {
   return {
     async uploadImage(bucketName, fileName, file): Promise<MediaUploadResult> {
-      const { error } = await supabase.storage.from(bucketName).upload(fileName, file, {
+      // The bucket refuses a member INSERT since #2357, so the bytes are
+      // stored by the service role after `prepareBoundedImage` bounded them.
+      // The reads stay on the member's own client: `post_image_allowance` and
+      // the delete policy both resolve `auth.uid()`.
+      const { error } = await writer.storage.from(bucketName).upload(fileName, file, {
         cacheControl: '3600',
         upsert: false,
       });
@@ -23,7 +30,7 @@ export function createMediaRepository(supabase: SupabaseClient<Database>): Media
         return { error: 'فشل رفع الصورة', ...(reason ? { reason } : {}) };
       }
 
-      const { data: urlData } = supabase.storage.from(bucketName).getPublicUrl(fileName);
+      const { data: urlData } = writer.storage.from(bucketName).getPublicUrl(fileName);
 
       return { url: urlData.publicUrl };
     },

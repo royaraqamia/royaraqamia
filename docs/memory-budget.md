@@ -71,8 +71,9 @@ A refused archive answers the existing "the document could not be read" sentence
   longest edge is 2400 px, so a stored cover cannot ask libvips for more than 48 MiB of RGBA
   (#1787). The community cards and avatars draw that copy through `/api/media/optimize`, where
   `withImageDecodeSlot` lets one decode run at a time; other images keep Next's optimizer, bounded by
-  the same number through `experimental.imgOptMaxInputPixels`. An image stored before the cap is
-  passed through unchanged rather than decoded.
+  the same number through `experimental.imgOptMaxInputPixels`. An object above the cap is refused,
+  never passed through (#2357); the recompress job is what bounds the objects stored before the
+  boundary moved.
 - **Concurrent paths.** A multipart upload and a document read can overlap; both are capped
   independently. The sum is what the memory graph watches.
 

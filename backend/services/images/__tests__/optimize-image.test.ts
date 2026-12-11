@@ -64,7 +64,6 @@ describe('optimizeImage', () => {
 
     if (first.ok) {
       expect(first.contentType).toBe('image/webp');
-      expect(first.passthrough).toBe(false);
       const metadata = await sharp(new Uint8Array(first.bytes)).metadata();
       expect(Math.max(metadata.width ?? 0, metadata.height ?? 0)).toBeLessThanOrEqual(
         IMAGE_MAX_EDGE_PX
@@ -72,7 +71,7 @@ describe('optimizeImage', () => {
     }
   });
 
-  it('answers with the source it did not decode when the pixels exceed the ceiling', async () => {
+  it('refuses a source above the pixel ceiling instead of serving its original', async () => {
     const bytes = await sharp({
       create: { width: 4000, height: 3001, channels: 3, background: '#0f172a' },
     })
@@ -87,11 +86,6 @@ describe('optimizeImage', () => {
       accept: 'image/webp',
     });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.passthrough).toBe(true);
-      expect(result.contentType).toBe('image/png');
-      expect(result.bytes.byteLength).toBe(bytes.byteLength);
-    }
+    expect(result).toEqual({ ok: false, status: 502 });
   });
 });

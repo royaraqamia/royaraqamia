@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * A bucket that lets `authenticated` INSERT into `storage.objects` is a public
- * write surface, so its bytes need a ceiling at the object (#2028). The ceiling
- * lives on `app_settings`; `private.storage_bucket_quotas` is the one row per
- * bucket that names the pair the trigger reads.
+ * Every bucket the product can write — through a member INSERT policy or a
+ * service-role repository — needs a ceiling at the object (#2028, #2357). The
+ * ceiling lives on `app_settings`; `private.storage_bucket_quotas` is the one
+ * row per bucket that names the pair the trigger reads.
  *
  * This is the CI half of the boundary. The pgTAP test
  * `supabase/tests/storage_bucket_quota_test.sql` proves the refusal against a
  * live database, but that suite is local-only; this reads the migrations and
- * fails a pull request that adds a writable bucket without a ceiling row, or a
- * ceiling row that points at a setting nobody defines. It reads, never writes.
+ * fails a pull request that adds a writable bucket without a ceiling row, gives
+ * a server-written bucket a member INSERT policy again, or leaves a ceiling row
+ * that points at a setting nobody defines. It reads, never writes.
  *
  * Usage: npm run check:storage-quotas
  */
@@ -29,6 +30,14 @@ export function readMigrations(dir = MIGRATIONS_DIR) {
     .sort()
     .map((file) => ({ file, sql: readFileSync(join(dir, file), 'utf8') }));
 }
+
+/**
+ * A bucket the product writes through a service-role repository instead of a
+ * member INSERT policy. It still needs a ceiling row: the quota trigger fires
+ * for every writer, and since #2357 these two are reachable only that way — the
+ * avatar and post-image routes bound the pixels before the bytes are stored.
+ */
+export const SERVER_WRITTEN_BUCKETS = ['avatars', 'post-images'];
 
 const POLICY_NAME = /(?:"([^"]+)"|([a-z_][\w]*))/i;
 const INSERT_POLICY = new RegExp(
@@ -117,27 +126,38 @@ export function audit(migrations) {
   const rows = ceilingRows(migrations);
   const defined = settingsColumns(migrations);
   const covered = new Set(rows.buckets);
+  const writeSurfaces = [...new Set([...writable, ...SERVER_WRITTEN_BUCKETS])].sort();
 
   return {
     writable,
+    serverWritten: [...SERVER_WRITTEN_BUCKETS],
     covered: rows.buckets,
     view: rows.file,
-    uncapped: writable.filter((bucket) => !covered.has(bucket)),
-    orphanRows: rows.buckets.filter((bucket) => !writable.includes(bucket)),
+    // A bucket that is supposed to be server-written must not regain a member
+    // INSERT policy: that would reopen the unvalidated write #2357 closed.
+    leaked: SERVER_WRITTEN_BUCKETS.filter((bucket) => writable.includes(bucket)),
+    uncapped: writeSurfaces.filter((bucket) => !covered.has(bucket)),
+    orphanRows: rows.buckets.filter((bucket) => !writeSurfaces.includes(bucket)),
     undefinedSettings: rows.settings.filter((column) => !defined.includes(column)),
   };
 }
 
 export function main({ dir = MIGRATIONS_DIR, log = console.log } = {}) {
   const result = audit(readMigrations(dir));
-  log(`writable buckets: ${result.writable.join(', ') || '(none)'}`);
+  log(`member-writable buckets: ${result.writable.join(', ') || '(none)'}`);
+  log(`server-written buckets:  ${result.serverWritten.join(', ') || '(none)'}`);
   log(
-    `ceiling rows:     ${result.covered.join(', ') || '(none)'} (${result.view ?? 'no view defined'})`
+    `ceiling rows:            ${result.covered.join(', ') || '(none)'} (${result.view ?? 'no view defined'})`
   );
 
   const problems = [];
   if (result.uncapped.length) {
     problems.push(`writable buckets without a ceiling row: ${result.uncapped.join(', ')}`);
+  }
+  if (result.leaked.length) {
+    problems.push(
+      `server-written buckets with a member INSERT policy: ${result.leaked.join(', ')}`
+    );
   }
   if (result.undefinedSettings.length) {
     problems.push(`ceiling rows read undefined settings: ${result.undefinedSettings.join(', ')}`);
