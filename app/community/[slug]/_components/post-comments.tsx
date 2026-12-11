@@ -14,6 +14,8 @@ import {
   updatePostComment,
 } from '@/frontend/api/community-engagement';
 import { useSession } from '@/frontend/state/session-provider';
+import { useComposerDraft } from '@/frontend/state/use-composer-draft';
+import { commentDraftKey } from '@/frontend/api/drafts/local-store';
 import { useCommentCountSetter } from '@/frontend/state/community/post-engagement-provider';
 import { useCommentPresence } from '@/frontend/state/community/use-comment-presence';
 import { reportComment } from '@/frontend/api/comment-reports';
@@ -59,9 +61,14 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
   const [total, setTotal] = useState<number | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [loadingMore, setLoadingMore] = useState(false);
-  const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The reader's unsent comment survives a reload; an edit is paused instead. */
+  const composerDraft = useComposerDraft(commentDraftKey(postId), {
+    enabled: editingId === null,
+  });
+  const draft = composerDraft.value;
+  const setDraft = composerDraft.setValue;
   const [savingEdit, setSavingEdit] = useState(false);
   const [reportingId, setReportingId] = useState<string | null>(null);
   // The unsent draft waits here while the docked field holds the comment being
@@ -124,7 +131,7 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
     try {
       const result = await createPostComment(slug, body);
       setComments((current) => [result.comment, ...current]);
-      setDraft('');
+      await composerDraft.clear();
       stopTyping();
       publishTotal(result.commentCount);
       toast.success(COMMUNITY_POST_COPY.commentPublished);
@@ -138,6 +145,9 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
   const startEdit = (comment: PostComment) => {
     if (editingId !== null) return;
     stashedDraft.current = draft;
+    // The field is about to take the comment body: store the reader's own
+    // unsent words first, then pause the draft hook for the edit.
+    void composerDraft.flush();
     setDraft(comment.body);
     setEditingId(comment.id);
   };

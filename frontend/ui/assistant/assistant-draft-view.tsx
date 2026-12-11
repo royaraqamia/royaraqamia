@@ -15,6 +15,8 @@ import {
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { uploadChatAttachment } from '@/frontend/transport/supabase/chat-attachments';
 import { useSession } from '@/frontend/state/session-provider';
+import { useComposerDraft } from '@/frontend/state/use-composer-draft';
+import { assistantDraftKey } from '@/frontend/api/drafts/local-store';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { ChatFrame } from '@/frontend/ui/chats/chat-frame';
@@ -53,7 +55,10 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const router = useRouter();
   const { user, isLoading: sessionLoading, assistantName, assistantVoice } = useSession();
   const goBack = useBackAction('/chats');
-  const [draft, setDraft] = useState('');
+  /** The first message survives a reload; the first send clears it. */
+  const composerDraft = useComposerDraft(assistantDraftKey(specialistKey));
+  const draft = composerDraft.value;
+  const setDraft = composerDraft.setValue;
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [available, setAvailable] = useState(true);
@@ -113,7 +118,7 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     if (!question && files.length === 0) return;
     setSending(true);
     setFailure(null);
-    setDraft('');
+    void composerDraft.clear();
     try {
       const started = specialistKey
         ? await startSpecialistThread(specialistKey)

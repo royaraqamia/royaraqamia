@@ -28,6 +28,7 @@ export const LOCAL_STORE_PRODUCTS: readonly LocalStoreProduct[] = [
   { product: 'quran', label: 'القرآن الكريم' },
   { product: 'leads', label: 'طَلبات التَّواصل' },
   { product: 'chats', label: 'المحادثات' },
+  { product: 'drafts', label: 'مسودات الكتابة' },
   { product: 'notes', label: 'الملاحظات' },
   { product: 'flashcards', label: 'بطاقات الاستذكار' },
 ];
@@ -100,6 +101,13 @@ export const LOCAL_STORE_ROOTS: readonly LocalStoreRoot[] = [
     product: 'chats',
     root: 'frontend/ui/chats/chats-panel.tsx',
     snapshot: 'frontend/state/chats/use-chat-threads.ts',
+  },
+  {
+    product: 'drafts',
+    root: null,
+    snapshot: null,
+    exemption:
+      'Composer drafts are read back by the composer that owns the field, not painted as a product list: there is no surface whose first frame could be recorded, and the hook rehydrates the field on its own mount.',
   },
   {
     // The hook plays both roles: it resolves the partition and records the
