@@ -82,6 +82,7 @@ export const LAYOUT_ONLY_PATHS: readonly (readonly string[])[] = [
   ['linksnap'],
   ['linksnap', 'unlock'],
   ['mcp'],
+  ['quran', 'page'],
   ['training'],
   ['u'],
 ];
