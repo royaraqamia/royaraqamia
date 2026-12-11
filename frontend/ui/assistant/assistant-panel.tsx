@@ -19,6 +19,8 @@ import { focusChatMessage } from '@/frontend/state/chats/chat-audio-focus';
 import type { ChatAudioTrack } from '@/frontend/state/chats/chat-audio-context';
 import { useChatAssistant } from '@/frontend/state/chats/use-chat-assistant';
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
+import { useComposerDraft } from '@/frontend/state/use-composer-draft';
+import { assistantDraftKey, chatDraftKey } from '@/frontend/api/drafts/local-store';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { cn } from '@/frontend/shared/cn';
@@ -127,11 +129,20 @@ export function AssistantPanel({
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  const [draft, setDraft] = useState('');
   /** The pencil loads a settled answer into this composer, not a field in the bubble (ADR-0248). */
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const stashedDraft = useRef<string | null>(null);
+  /**
+   * The panel's unsent words: the open thread's draft once there is one, and the
+   * first message's before this panel has minted a thread. A reload restores it.
+   */
+  const composerDraft = useComposerDraft(
+    threadId ? chatDraftKey(threadId) : assistantDraftKey(null),
+    { enabled: editing === null }
+  );
+  const draft = composerDraft.value;
+  const setDraft = composerDraft.setValue;
   const [remembered, setRemembered] = useState<AssistantSnapshot | null>(null);
   /** The first screen's member line and questions, read once per open. */
   const [opening, setOpening] = useState<AssistantOpening | null>(null);
@@ -266,10 +277,11 @@ export function AssistantPanel({
 
   // A different member is a different conversation. The panel is mounted at the
   // root and outlives a sign-out, so nothing of the previous identity may stay
-  // in the component — not the thread, its messages, the draft or the face.
+  // in the component — not the thread, its messages, the draft or the face. The
+  // draft hook resets itself on the identity change; clearing it here would
+  // write an empty draft into the new namespace.
   useEffect(() => {
     rememberThread(null);
-    setDraft('');
     setFailure(null);
     setNotice(null);
     setRemembered(null);
@@ -392,7 +404,7 @@ export function AssistantPanel({
 
   async function ask(body: string, files: File[]) {
     // The field empties on the press, not on the answer (#1541).
-    setDraft('');
+    void composerDraft.clear();
     const id = await ensureThread();
     if (!id) return;
     await assistant.ask(body, files, { conversationId: id });
@@ -401,6 +413,8 @@ export function AssistantPanel({
   function startEdit(message: ChatMessage) {
     if (editing) return;
     stashedDraft.current = draft;
+    // Store the sentence the pencil displaces before the draft hook pauses.
+    void composerDraft.flush();
     setEditing({ id: message.id, body: message.body ?? '' });
     setDraft(message.body ?? '');
   }

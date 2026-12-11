@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
 
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
+import { useComposerDraft } from '@/frontend/state/use-composer-draft';
+import { chatDraftKey } from '@/frontend/api/drafts/local-store';
 import {
   useChatAssistant,
   type ChatAssistantState,
@@ -197,8 +199,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const { user } = useSession();
   /** A specialist's member-chosen name, shared by every thread of its type. */
   const [specialistName, setSpecialistName] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
   /**
    * A pencil hands the settled line to the composer instead of opening a second
    * field in the bubble (ADR-0248). The words that were in the field stay in a
@@ -208,6 +208,13 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const stashedDraft = useRef<string | null>(null);
+  /** The member's unsent words survive a reload; an edit is paused instead. */
+  const composerDraft = useComposerDraft(chatDraftKey(conversationId), {
+    enabled: editing === null,
+  });
+  const draft = composerDraft.value;
+  const setDraft = composerDraft.setValue;
+  const [files, setFiles] = useState<File[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -400,7 +407,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   async function sendWith(staged: File[]) {
     if (isSending) return;
     if (await send(draft, staged)) {
-      setDraft('');
+      await composerDraft.clear();
       setFiles([]);
       stopTyping();
     }
@@ -413,6 +420,9 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   function startEdit(message: ChatMessage) {
     if (editing) return;
     stashedDraft.current = draft;
+    // The pencil is about to take the field: persist the sentence it displaces
+    // before the draft hook is paused for the edit.
+    void composerDraft.flush();
     setEditing({ id: message.id, body: message.body ?? '' });
     setDraft(message.body ?? '');
   }
@@ -656,7 +666,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
             // The field empties on the press, not on the answer (#1541): the line
             // is already in the thread, and a question that fails keeps its own
             // bubble with a retry rather than the words coming back here.
-            setDraft('');
+            void composerDraft.clear();
             void assistant.ask(body, staged);
           }}
           onAccept={() => setConfirm({ kind: 'accept' })}

@@ -56,11 +56,13 @@ on:
       - 'frontend/api/leads/**'
       - 'frontend/api/quran/**'
       - 'frontend/api/chats/**'
+      - 'frontend/api/drafts/**'
       - 'frontend/ui/chats/**'
       - 'frontend/ui/primitives/dialog.tsx'
       - 'frontend/ui/assistant/**'
       - 'frontend/ui/notes/**'
       - 'e2e/dialog-focus-return.spec.ts'
+      - 'e2e/composer-drafts.spec.ts'
       - 'app/chats/**'
       - 'app/notifications/**'
       - 'frontend/api/sync-products.ts'
@@ -186,6 +188,7 @@ jobs:
           e2e/habitflow-sync-resume.spec.ts
           e2e/linksnap-offline.spec.ts
           e2e/chats-offline.spec.ts
+          e2e/composer-drafts.spec.ts
           e2e/product-offline-render.spec.ts
           e2e/quran-sync.spec.ts
           e2e/notes-offline.spec.ts

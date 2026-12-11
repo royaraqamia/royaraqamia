@@ -1,0 +1,323 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { DraftsLocalStore } from '@/frontend/api/drafts/local-store';
+import { logger } from '@/frontend/shared/logger';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+
+/**
+ * How long a keystroke waits before it reaches the device. Short enough that a
+ * refresh a moment after typing keeps the words, long enough that a sentence
+ * does not become one IndexedDB transaction per letter.
+ */
+export const COMPOSER_DRAFT_DEBOUNCE_MS = 400;
+
+/**
+ * The channel one tab uses to tell the others a draft was sent. Only the clear
+ * travels: echoing every keystroke would let two open tabs fight over one field.
+ */
+const COMPOSER_DRAFT_CHANNEL = 'royaraqamia:composer-drafts';
+
+export interface ComposerDraftOptions {
+  /**
+   * False while the field holds something that is not the member's unsent
+   * words — an edited message, for one. The words waiting behind the edit are
+   * flushed before this turns false; nothing typed after it is stored.
+   */
+  enabled?: boolean;
+}
+
+export interface ComposerDraftHandle {
+  /** What the field draws: the stored draft once it has been read. */
+  value: string;
+  setValue: (value: string) => void;
+  /** True once the stored draft has been read, or the store could not open. */
+  ready: boolean;
+  /** Write the latest value now — the pencil is about to take the field. */
+  flush: () => Promise<void>;
+  /** The words were sent: forget them here, on the device, and in other tabs. */
+  clear: () => Promise<void>;
+}
+
+interface PendingDraft {
+  key: string;
+  value: string;
+}
+
+function broadcastCleared(key: string): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  let channel: BroadcastChannel | null = null;
+  try {
+    channel = new BroadcastChannel(COMPOSER_DRAFT_CHANNEL);
+    channel.postMessage({ type: 'cleared', key });
+  } catch {
+    // A tab that cannot open the channel still has its own correct field.
+  } finally {
+    channel?.close();
+  }
+}
+
+/**
+ * One composer's unsent words, kept on the device as a first-class draft.
+ *
+ * The state is the field's, exactly as it was before this hook existed; the
+ * hook adds two things around it: the value is written to the identity's
+ * `drafts__…` Local Store after a short pause (and at once on hide), and a
+ * draft left there is read back on the next open. Sending calls {@link
+ * clear}, so a refresh after the send cannot resurrect the sentence.
+ *
+ * A draft has no Outbox intent and no server row: it is the member's own words,
+ * not a write waiting for the network. `enabled: false` pauses the hook while
+ * the field is being used for something else (an edit), so a message body can
+ * never overwrite the sentence the edit displaced.
+ */
+export function useComposerDraft(
+  key: string,
+  { enabled = true }: ComposerDraftOptions = {}
+): ComposerDraftHandle {
+  const { identity } = useLocalIdentity();
+  const [value, setValueState] = useState('');
+  const [ready, setReady] = useState(false);
+
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+
+  const storeRef = useRef<DraftsLocalStore | null>(null);
+  /** The newest value the member typed, tagged with the scope it belongs to. */
+  const pendingRef = useRef<PendingDraft>({ key, value: '' });
+  /** What the store already holds for the current scope. */
+  const savedRef = useRef<PendingDraft | null>(null);
+  const touchedRef = useRef(false);
+  /** A send that landed before the store finished opening must not be undone. */
+  const clearedRef = useRef(false);
+  /** The previous effect's scope, so a sign-in can carry the words typed as a guest. */
+  const previousIdentityRef = useRef(identity);
+  const previousKeyRef = useRef(key);
+
+  const write = useCallback(
+    async (store: DraftsLocalStore, scopeKey: string, body: string): Promise<void> => {
+      try {
+        await store.saveDraft(scopeKey, body);
+        // A newer keystroke may have arrived while this write was in flight;
+        // its value is the one the store now owes, so do not mark the older one.
+        if (pendingRef.current.key === scopeKey && pendingRef.current.value === body) {
+          savedRef.current = { key: scopeKey, value: body };
+        }
+      } catch (error) {
+        logger.warn('Composer draft write failed', { error: String(error) });
+      }
+    },
+    []
+  );
+
+  const setValue = useCallback((next: string) => {
+    pendingRef.current = { key: keyRef.current, value: next };
+    touchedRef.current = true;
+    setValueState(next);
+  }, []);
+
+  const flush = useCallback(async (): Promise<void> => {
+    if (!enabledRef.current) return;
+
+    const store = storeRef.current;
+    const pending = pendingRef.current;
+    if (!store || pending.key !== keyRef.current) return;
+
+    const saved = savedRef.current;
+    if (saved?.key === pending.key && saved.value === pending.value) return;
+    await write(store, pending.key, pending.value);
+  }, [write]);
+
+  const clear = useCallback(async (): Promise<void> => {
+    const scopeKey = keyRef.current;
+    clearedRef.current = true;
+    pendingRef.current = { key: scopeKey, value: '' };
+    savedRef.current = { key: scopeKey, value: '' };
+    touchedRef.current = false;
+    setValueState('');
+
+    const store = storeRef.current;
+    if (store) {
+      await store.deleteDraft(scopeKey);
+    } else {
+      // The send can beat the store's open. Delete through a short-lived holder
+      // so the row a previous mount left cannot come back on the next open.
+      try {
+        const late = await DraftsLocalStore.open(identityRef.current);
+        await late.deleteDraft(scopeKey);
+        late.close();
+      } catch {
+        // No IndexedDB: there is no row to remove.
+      }
+    }
+    broadcastCleared(scopeKey);
+  }, []);
+
+  // The scope's store: read what was left here, and flush what this mount wrote
+  // before its lease closes. A scope change (another thread, another post) is a
+  // new read; the previous scope's last keystroke is written by its own cleanup.
+  useEffect(() => {
+    let cancelled = false;
+    let opened: DraftsLocalStore | null = null;
+
+    /**
+     * A first visit can resolve its session after the field is already on
+     * screen: the guest types, the account lands, and the identity changes under
+     * the same composer. Those words are the same person's, so they move into
+     * the account's namespace instead of vanishing. The reverse (an account
+     * becoming a guest, or two accounts swapping) still resets: a shared device
+     * must not carry one member's sentence into another's.
+     */
+    const previousIdentity = previousIdentityRef.current;
+    const previousKey = previousKeyRef.current;
+    const carryGuestTyping =
+      previousIdentity === GUEST_IDENTITY &&
+      identity !== GUEST_IDENTITY &&
+      previousKey === key &&
+      touchedRef.current &&
+      pendingRef.current.key === key &&
+      pendingRef.current.value.trim().length > 0;
+
+    previousIdentityRef.current = identity;
+    previousKeyRef.current = key;
+    clearedRef.current = false;
+    savedRef.current = null;
+
+    if (!carryGuestTyping) {
+      touchedRef.current = false;
+      pendingRef.current = { key, value: '' };
+      setReady(false);
+      setValueState('');
+    }
+
+    DraftsLocalStore.open(identity)
+      .then(async (store) => {
+        opened = store;
+        if (cancelled) return store.close();
+        storeRef.current = store;
+
+        if (clearedRef.current) {
+          // clear() landed first — the row it was meant to remove may still be
+          // there from the previous mount, and must not be drawn again.
+          await store.deleteDraft(key);
+        } else if (carryGuestTyping) {
+          // Keep the field's words and write them into the account's namespace.
+          const body = pendingRef.current.value;
+          await store.saveDraft(key, body);
+          if (cancelled) return;
+          if (clearedRef.current) {
+            // The send landed while the carry was in flight; it wins.
+            await store.deleteDraft(key);
+            setValueState('');
+          } else {
+            savedRef.current = { key, value: body };
+            setValueState(body);
+          }
+        } else {
+          const record = await store.getDraft(key);
+          if (cancelled) return;
+
+          if (!touchedRef.current) {
+            const body = record?.body ?? '';
+            pendingRef.current = { key, value: body };
+            savedRef.current = { key, value: body };
+            setValueState(body);
+          }
+        }
+        setReady(true);
+
+        void store
+          .prune()
+          .catch((error) => logger.warn('Composer draft prune failed', { error: String(error) }));
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        // A browser with no IndexedDB keeps the field usable, just not durable.
+        logger.warn('Composer draft store could not open', { error: String(error) });
+        setReady(true);
+      });
+
+    return () => {
+      cancelled = true;
+
+      const store = storeRef.current;
+      const pending = pendingRef.current;
+      const saved = savedRef.current;
+      const unsaved =
+        pending.key === key && (!saved || saved.key !== key || saved.value !== pending.value);
+      const writable = store ?? opened;
+      if (enabledRef.current && unsaved && writable) {
+        void write(writable, key, pending.value);
+      }
+
+      if (opened) opened.close();
+      if (storeRef.current === opened) storeRef.current = null;
+    };
+  }, [identity, key, write]);
+
+  // The debounce: what the member typed, once the typing rests.
+  useEffect(() => {
+    if (!ready || !enabled) return undefined;
+
+    const pending = pendingRef.current;
+    if (pending.key !== key) return undefined;
+    const saved = savedRef.current;
+    if (saved?.key === key && saved.value === pending.value) return undefined;
+
+    const timer = setTimeout(() => {
+      const store = storeRef.current;
+      if (store) void write(store, key, pendingRef.current.value);
+    }, COMPOSER_DRAFT_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [value, ready, enabled, key, write]);
+
+  // Closing the tab or putting the phone away must not wait for the debounce.
+  useEffect(() => {
+    const onHide = () => void flush();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') void flush();
+    };
+
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      void flush();
+    };
+  }, [flush]);
+
+  // A send in another tab clears this one's field too, so a refresh here does
+  // not bring back a sentence the member already sent somewhere else.
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined;
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel(COMPOSER_DRAFT_CHANNEL);
+    } catch {
+      return undefined;
+    }
+
+    channel.onmessage = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; key?: unknown } | null;
+      if (data?.type !== 'cleared' || data.key !== keyRef.current) return;
+
+      pendingRef.current = { key: keyRef.current, value: '' };
+      savedRef.current = { key: keyRef.current, value: '' };
+      touchedRef.current = false;
+      setValueState('');
+    };
+
+    return () => channel?.close();
+  }, [key]);
+
+  return { value, setValue, ready, flush, clear };
+}
