@@ -6,13 +6,7 @@ import { toast } from 'sonner';
 
 import type { DeckShare, FlashcardDeck } from '@/shared/contracts/flashcards';
 import { fetchDeckShare, shareDeck, unshareDeck } from '@/frontend/api/flashcards';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/frontend/ui/primitives/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import { Button } from '@/frontend/ui/primitives/button';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
@@ -105,12 +99,11 @@ export function ShareDeckDialog({ open, deck, cardCount, onClose }: ShareDeckDia
 
   return (
     <Dialog open={open} onOpenChange={(next) => (pending || revoking ? undefined : next)}>
-      <DialogContent phone="sheet">
+      <DialogContent phone="sheet" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="text-center">
             {C.shareTitle.replace('{title}', deck.title || C.title)}
           </DialogTitle>
-          <DialogDescription className="text-center">{C.shareBody}</DialogDescription>
         </DialogHeader>
 
         {cardCount === 0 ? (

@@ -4,13 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { hasClozeMarker, type Flashcard, type FlashcardKind } from '@/shared/contracts/flashcards';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/frontend/ui/primitives/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { Label } from '@/frontend/ui/primitives/label';
@@ -69,13 +63,15 @@ export function CardEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (pending ? undefined : next)}>
-      <DialogContent phone="sheet">
+      <DialogContent phone="sheet" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="text-center">{card ? C.editCard : C.addCard}</DialogTitle>
-          <DialogDescription className="text-center">{deckTitle}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
+          {deckTitle !== '' && (
+            <p className="text-center text-sm text-muted-foreground">{deckTitle}</p>
+          )}
           <div
             role="group"
             aria-label={C.cardKindBasic}

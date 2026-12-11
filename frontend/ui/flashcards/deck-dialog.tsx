@@ -4,13 +4,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import { toast } from 'sonner';
 
 import type { FlashcardDeck } from '@/shared/contracts/flashcards';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/frontend/ui/primitives/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { Input } from '@/frontend/ui/primitives/input';
@@ -58,10 +52,9 @@ export function DeckDialog({ open, deck, onClose, onSubmit, returnFocusTo }: Dec
 
   return (
     <Dialog open={open} onOpenChange={(next) => (pending ? undefined : next)}>
-      <DialogContent phone="sheet" returnFocusTo={returnFocusTo}>
+      <DialogContent phone="sheet" returnFocusTo={returnFocusTo} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="text-center">{deck ? C.editDeck : C.newDeck}</DialogTitle>
-          <DialogDescription className="text-center">{C.subtitle}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">

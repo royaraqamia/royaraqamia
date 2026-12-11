@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Download,
   Layers,
+  MoreHorizontal,
   Play,
   Plus,
   Share2,
@@ -29,6 +30,14 @@ import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { useFlashcards } from '@/frontend/state/flashcards/use-flashcards';
 import { showActionError } from '@/frontend/ui/plans/show-plan-error';
 import { Button } from '@/frontend/ui/primitives/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/frontend/ui/primitives/dropdown-menu';
+import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { FabButton } from '@/frontend/ui/shared/fab-button';
 import { SyncStatusPill } from '@/frontend/ui/shared/sync-status-pill';
@@ -373,59 +382,170 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
   const reviewable = deckCounts ? deckCounts.due + deckCounts.new : 0;
   return (
     <div
-      className="mx-auto w-full max-w-3xl space-y-4"
+      className="mx-auto w-full max-w-3xl space-y-6"
       data-flashcards-ready={ready ? 'true' : 'false'}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-2">
-          {selectedDeck && !reviewing && (
-            <button
-              type="button"
-              onClick={() => select(null)}
-              aria-label={C.backToDecks}
-              className="mt-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <ArrowLeft className="size-5" aria-hidden="true" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-black tracking-tight text-foreground">
-              {selectedDeck ? selectedDeck.title : C.title}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {selectedDeck ? selectedDeck.description || C.subtitle : C.subtitle}
-            </p>
+      <header className="space-y-4">
+        {reviewing && selectedDeck ? (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-black tracking-tight text-foreground">
+                {selectedDeck.title}
+              </h1>
+              {selectedDeck.description !== '' && (
+                <p className="text-sm text-muted-foreground">{selectedDeck.description}</p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <SyncStatusPill
+                status={{
+                  syncing,
+                  pending,
+                  failed,
+                  online,
+                  retry,
+                  lastError,
+                  lastFailedType,
+                  refreshError,
+                  retryRefresh,
+                }}
+              />
+            </div>
           </div>
-        </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {selectedDeck && (
+                  <button
+                    type="button"
+                    onClick={() => select(null)}
+                    aria-label={C.backToDecks}
+                    className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <ArrowLeft className="size-5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                {!selectedDeck && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    isLoading={importing}
+                    onClick={startImport}
+                  >
+                    {!importing && <Upload className="size-4" aria-hidden="true" />}
+                    {importing ? C.importRunning : C.importDeck}
+                  </Button>
+                )}
+                <SyncStatusPill
+                  status={{
+                    syncing,
+                    pending,
+                    failed,
+                    online,
+                    retry,
+                    lastError,
+                    lastFailedType,
+                    refreshError,
+                    retryRefresh,
+                  }}
+                />
+                {selectedDeck && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={C.deckActions}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <MoreHorizontal className="size-5" aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={startShare}>
+                        <Share2 className="size-4" aria-hidden="true" />
+                        {C.shareDeck}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem disabled={exporting} onSelect={() => void handleExport()}>
+                        <Download className="size-4" aria-hidden="true" />
+                        {C.exportDeck}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => setDeckDialog({ open: true, deck: selectedDeck })}
+                      >
+                        <Pencil className="size-4" aria-hidden="true" />
+                        {C.editDeck}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() =>
+                          setConfirmDelete({
+                            kind: 'deck',
+                            id: selectedDeck.id,
+                            title: selectedDeck.title,
+                          })
+                        }
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                        {C.deleteDeckAction}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {!reviewing && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              isLoading={importing}
-              onClick={startImport}
-            >
-              {!importing && <Upload className="size-4" aria-hidden="true" />}
-              {importing ? C.importRunning : C.importDeck}
-            </Button>
-          )}
-          <SyncStatusPill
-            status={{
-              syncing,
-              pending,
-              failed,
-              online,
-              retry,
-              lastError,
-              lastFailedType,
-              refreshError,
-              retryRefresh,
-            }}
-          />
-        </div>
-      </div>
+            <div className="flex flex-col items-center gap-3">
+              {selectedDeck ? (
+                <>
+                  <SectionTitle
+                    as="h1"
+                    size="card"
+                    dataVisual="flashcards-deck-title"
+                    className="max-w-full text-balance break-words"
+                  >
+                    <SectionTitleHighlight>{selectedDeck.title}</SectionTitleHighlight>
+                  </SectionTitle>
+                  {selectedDeck.description !== '' && (
+                    <p className="line-clamp-2 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
+                      {selectedDeck.description}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
+                      {deckCounts?.due ?? 0} {C.dueBadge}
+                    </span>
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground">
+                      {deckCounts?.new ?? 0} {C.newBadge}
+                    </span>
+                    <span className="text-xs">
+                      {C.cardsCount.replace('{count}', String(cards.length))}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    disabled={reviewable === 0}
+                    onClick={() => select(selectedDeck.id, true)}
+                  >
+                    <Play className="size-4" aria-hidden="true" />
+                    {C.startReview}
+                  </Button>
+                </>
+              ) : (
+                <SectionTitle as="h1" dataVisual="flashcards-title" className="text-balance">
+                  <SectionTitleHighlight>{C.title}</SectionTitleHighlight>
+                </SectionTitle>
+              )}
+            </div>
+          </>
+        )}
+      </header>
 
       <input
         ref={fileInput}
@@ -460,72 +580,6 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
         )
       ) : selectedDeck ? (
         <section className="space-y-4" data-visual="flashcards-deck">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
-                {deckCounts?.due ?? 0} {C.dueBadge}
-              </span>
-              <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground">
-                {deckCounts?.new ?? 0} {C.newBadge}
-              </span>
-              <span className="text-xs">
-                {C.cardsCount.replace('{count}', String(cards.length))}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={startShare}
-                aria-label={C.shareDeck}
-                title={C.shareDeck}
-                className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted hover:text-foreground"
-              >
-                <Share2 className="size-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => void handleExport()}
-                aria-label={C.exportDeck}
-                title={C.exportDeck}
-                className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted hover:text-foreground disabled:cursor-progress disabled:opacity-60"
-              >
-                <Download className="size-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeckDialog({ open: true, deck: selectedDeck })}
-                aria-label={C.editDeck}
-                className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted hover:text-foreground"
-              >
-                <Pencil className="size-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setConfirmDelete({
-                    kind: 'deck',
-                    id: selectedDeck.id,
-                    title: selectedDeck.title,
-                  })
-                }
-                aria-label={C.deleteDeckTitle}
-                className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-              </button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={reviewable === 0}
-                onClick={() => select(selectedDeck.id, true)}
-              >
-                <Play className="size-4" aria-hidden="true" />
-                {C.startReview}
-              </Button>
-            </div>
-          </div>
-
           {cards.length === 0 ? (
             <div className="flex min-h-[35vh] flex-col items-center justify-center gap-3 rounded-3xl border border-border/60 bg-card/60 p-8 text-center">
               <p className="text-base font-bold text-foreground">{C.deckEmptyTitle}</p>
