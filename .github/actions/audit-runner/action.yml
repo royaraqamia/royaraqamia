@@ -385,8 +385,13 @@ runs:
                 core.warning('Private advisory could not be opened: ' + error.message);
               }
             }
-            const extra = Array.isArray(candidate.labels) ? candidate.labels : [];
-            const labels = Array.from(new Set(['opencode:audit', sourceLabel, ...extra]));
+            const { labels, dropped } = helpers.publishLabels(candidate, sourceLabel);
+            if (dropped.length > 0) {
+              core.warning(
+                'Dropped label(s) outside the publish allowlist (' +
+                  helpers.PUBLISHABLE_LABELS.join(', ') + '): ' + dropped.join(', ')
+              );
+            }
             const issue = await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,

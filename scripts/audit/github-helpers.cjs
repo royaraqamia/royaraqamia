@@ -41,6 +41,28 @@ function utcDate(nowMs = Date.now()) {
   return new Date(nowMs).toISOString().slice(0, 10);
 }
 
+// The publish contract is mechanical, not a request to the model. `/tmp/issues.json`
+// is untrusted input, and `ready-for-agent` is the human's gate into the implementer's
+// merge queue (ADR-0120), so the runner owns the label set: `opencode:audit` and the
+// domain label always, plus only what `_base.md` and docs/commands.md allow. Anything
+// else is dropped and named in the run log instead of reaching the tracker.
+const PUBLISHABLE_LABELS = Object.freeze(['bug', 'enhancement', 'documentation']);
+
+function publishLabels(candidate, sourceLabel) {
+  const offered = Array.isArray(candidate && candidate.labels) ? candidate.labels : [];
+  const kept = [];
+  const dropped = [];
+  for (const label of offered) {
+    if (!PUBLISHABLE_LABELS.includes(label)) {
+      if (!dropped.includes(label)) dropped.push(label);
+    } else if (!kept.includes(label)) {
+      kept.push(label);
+    }
+  }
+  const labels = Array.from(new Set(['opencode:audit', sourceLabel, ...kept]));
+  return { labels, dropped };
+}
+
 // The rolling report issues written before ADR-0247 are still labelled with the
 // domain. Rotation filters them out by this stable title; nothing writes them now.
 function legacyReportTitle(domain) {
@@ -67,6 +89,8 @@ function isLapsed(beatAt, target, nowMs, staleMs, introducedAtMs) {
 module.exports = {
   redact,
   utcDate,
+  publishLabels,
+  PUBLISHABLE_LABELS,
   legacyReportTitle,
   firstExpectedAt,
   isLapsed,

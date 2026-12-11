@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const helpers = require('../audit/github-helpers.cjs');
 
 /**
  * Five unattended auditors publish to a public tracker every day. What a quiet edit
@@ -117,13 +121,43 @@ describe('the specialised audits file only what they reproduced', () => {
     expect(scalability).not.toContain('#1885 is the task that adds them');
   });
 
-  it('publishes at most one finding and never labels it ready-for-agent', () => {
+  it('publishes at most one finding and owns its labels rather than trusting the model', () => {
     expect(base).toContain('at most one');
     expect(base).toContain('kind": "finding"');
     expect(base).toContain('"checked"');
     expect(base).toContain('ready-for-agent');
     expect(base).toContain('Never add');
     expect(runner).toContain('candidates.slice(0, 1)');
+    // The publisher derives the label set from the helper, which enforces the
+    // allowlist; dropping the filter turns this into a model-chosen label set.
+    expect(runner).toContain('helpers.publishLabels(candidate, sourceLabel)');
+    expect(runner).not.toContain('...extra');
+  });
+
+  it('drops ready-for-agent and every label outside the publish allowlist', () => {
+    const candidate = { labels: ['bug', 'ready-for-agent', 'opencode:stuck'] };
+    const { labels, dropped } = helpers.publishLabels(candidate, 'audit:maintainability');
+
+    expect(labels).toEqual(['opencode:audit', 'audit:maintainability', 'bug']);
+    expect(labels).not.toContain('ready-for-agent');
+    expect(dropped).toEqual(['ready-for-agent', 'opencode:stuck']);
+  });
+
+  it('publishes only the workflow labels when every offered label is outside the allowlist', () => {
+    const { labels, dropped } = helpers.publishLabels(
+      { labels: ['security', 'opencode:audit', 'audit:security'] },
+      'audit:security'
+    );
+
+    expect(labels).toEqual(['opencode:audit', 'audit:security']);
+    expect(dropped).toEqual(['security', 'opencode:audit', 'audit:security']);
+  });
+
+  it('publishes just the workflow labels for a candidate that offers none', () => {
+    expect(helpers.publishLabels({}, 'audit:ui-ux')).toEqual({
+      labels: ['opencode:audit', 'audit:ui-ux'],
+      dropped: [],
+    });
   });
 
   it('counts findings actually filed and accepts a clean day with a deliverable', () => {
