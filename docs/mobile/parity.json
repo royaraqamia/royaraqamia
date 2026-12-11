@@ -2923,6 +2923,11 @@
     {
       "path": "app/u/[username]/_components/own-unpublished-posts.tsx",
       "reason": "Web-only owner affordance on the public profile: only the signed-in author sees their own drafts and future-dated scheduled posts here. It is not a port and has no app counterpart, so adding states to the `profile` row would make the native screen answer for words and controls it never draws (ADR-0098). Its copy stays out of `shared/copy/profile.json` for that reason; retire this exemption if the app ever gains an owned-posts list."
+    },
+    {
+      "path": "shared/copy/quran-page.json",
+      "surface": "quran-page",
+      "reason": "The printed page's words are the web side's until the quran-page surface is ported (ADR-0266): no Kotlin component draws them, and a parity row would invent the native half. The exemption names the surface, so it fails the moment the port is enabled and the row is owed."
     }
   ]
 }

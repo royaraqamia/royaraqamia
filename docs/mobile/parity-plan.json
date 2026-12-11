@@ -234,6 +234,12 @@
       "issue": "#955"
     },
     {
+      "surface": "quran-page",
+      "phase": "products",
+      "state": "todo",
+      "issue": "#2383"
+    },
+    {
       "surface": "notes",
       "phase": "products",
       "state": "native",

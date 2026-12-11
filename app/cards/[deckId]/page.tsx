@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * One deck is a page of its own (ADR-0265): the URL names it, the floating back
+ * One deck is a page of its own (ADR-0266): the URL names it, the floating back
  * control returns to the deck list, and the document underneath is the same
  * data-free shell a guest and a member receive — the Local Store paints it.
  */

@@ -1,18 +1,18 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * The printed Mushaf's boundaries, in a real browser (P5).
+ * The printed Mushaf's boundaries, in a real browser (P5, ADR-0266).
  *
- * The page-per-screen view waits on the KFGQPC licence answer, but the mapping does
- * not: a page, a juz, a hizb and a sajdah all belong to an Ayah, and the reader
- * marks the Ayah that opens each. What a browser adds here is that the marks land
- * where the printed Mushaf puts them — page 2 on 2:1, page 3 on 2:6 — and that a
- * printed page number, typed on the index, arrives at the Ayah it names.
+ * Two promises are checked: the boundaries land where the printed Mushaf puts
+ * them (page 2 on 2:1, page 3 on 2:6, a juz on 2:142), and a printed page number
+ * opens the page itself — the whole page, with the sura it crosses — rather than
+ * jumping to that page's first Ayah inside the sura.
  *
- * The mark is read by its `data-` attribute rather than its Arabic label, so the
- * spec does not depend on how the words are set.
+ * Marks are read by their `data-` attribute (and Ayat by their qualified id)
+ * rather than by Arabic text, so the spec does not depend on how the words are
+ * set or on digits.
  */
-test('a page number lands on its first Ayah, and the boundaries are marked', async ({ page }) => {
+test('the boundaries are marked, and a page number opens its page', async ({ page }) => {
   await page.goto('/quran/2');
 
   // The Mushaf's pages inside Al-Baqarah: page 2 opens the sura, page 3 opens 2:6.
@@ -25,14 +25,15 @@ test('a page number lands on its first Ayah, and the boundaries are marked', asy
   await page.goto('/quran/7');
   await expect(page.locator('[data-ayah-sajda="recommended"]')).toBeVisible();
 
-  // The printed page number a reader already knows, answered from the index.
+  // The printed page number a reader already knows, answered with the page.
   await page.goto('/quran');
   await page.getByRole('textbox', { name: 'انتقل إلى صفحة' }).fill('604');
   await page.getByRole('button', { name: 'انتقال' }).click();
 
-  await expect(page).toHaveURL(/\/quran\/112#ayah-1$/);
-  // The landing place is visible, not just scrolled to.
-  await expect(page.locator('[data-ayah-target]')).toHaveCount(1);
+  await expect(page).toHaveURL(/\/quran\/page\/604$/);
+  // Page 604 opens at 112:1, and the page draws the Ayah and its number.
+  await expect(page.locator('#ayah-112-1')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'المصحف' })).toHaveAttribute('aria-current', 'page');
 
   // A page the Mushaf does not have is refused rather than guessed at.
   await page.goto('/quran');
@@ -41,4 +42,26 @@ test('a page number lands on its first Ayah, and the boundaries are marked', asy
   // By id rather than role: Next's route announcer is an `alert` too.
   await expect(page.locator('#quran-page-error')).toContainText('الصفحة من 1 إلى 604');
   await expect(page).toHaveURL(/\/quran$/);
+});
+
+test('the sura and the printed page are two links, and each says which is open', async ({
+  page,
+}) => {
+  await page.goto('/quran/108');
+
+  const ayahs = page.getByRole('link', { name: 'آيات' });
+  const mushaf = page.getByRole('link', { name: 'المصحف' });
+  await expect(ayahs).toHaveAttribute('aria-current', 'page');
+
+  await mushaf.click();
+  await expect(page).toHaveURL(/\/quran\/page\/\d+$/);
+  await expect(page.getByRole('link', { name: 'المصحف' })).toHaveAttribute('aria-current', 'page');
+
+  // Page turning stays inside the page view.
+  await page.getByRole('link', { name: 'الصفحة التالية' }).click();
+  await expect(page).toHaveURL(/\/quran\/page\/\d+$/);
+
+  await page.getByRole('link', { name: 'آيات' }).click();
+  await expect(page).toHaveURL(/\/quran\/\d+$/);
+  await expect(page.getByRole('link', { name: 'آيات' })).toHaveAttribute('aria-current', 'page');
 });

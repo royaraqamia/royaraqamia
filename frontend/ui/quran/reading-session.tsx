@@ -13,6 +13,11 @@ interface ReadingSessionProps {
   surah: number;
   /** The Ayah the Recitation is playing, or null when nothing is playing. */
   playingAyah: number | null;
+  /**
+   * Whether to draw the sync line. A printed page holds two sessions (one per
+   * sura it carries), and one status line is enough for the page (#2383).
+   */
+  showSync?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -26,7 +31,13 @@ interface ReadingSessionProps {
  * on this container handles every ayah. A sura of 286 ayat therefore contributes
  * exactly one client component, and reading it needs no JavaScript at all.
  */
-export function ReadingSession({ surah, playingAyah, className, children }: ReadingSessionProps) {
+export function ReadingSession({
+  surah,
+  playingAyah,
+  showSync = true,
+  className,
+  children,
+}: ReadingSessionProps) {
   const reader = useQuranReader();
   const { ready, bookmarks, savePosition, toggleBookmark } = reader;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -160,7 +171,7 @@ export function ReadingSession({ surah, playingAyah, className, children }: Read
 
   return (
     <div ref={containerRef} onClick={onClick} className={className}>
-      <QuranSyncStatus reader={reader} />
+      {showSync ? <QuranSyncStatus reader={reader} /> : null}
       {children}
     </div>
   );

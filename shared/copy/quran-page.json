@@ -1,0 +1,22 @@
+{
+  "surface": "quran",
+  "component": "quran-page",
+  "web": {
+    "file": "frontend/ui/quran/quran-page-copy.ts",
+    "export": "QURAN_PAGE_COPY"
+  },
+  "strings": {
+    "viewLabel": "طريقة العرض",
+    "viewAyahs": "آيات",
+    "viewMushaf": "المصحف",
+    "pageTitle": "المصحف الشريف",
+    "pagePosition": "صفحة {page} من {count}",
+    "pageFooter": "صفحة {page}",
+    "previousPage": "الصفحة السابقة",
+    "nextPage": "الصفحة التالية",
+    "surahInPage": "سورة {surah}",
+    "tafsirHint": "اضغط على رقم الآية لقراءة تفسيرها.",
+    "tafsirAyah": "تفسير الآية {ayah}",
+    "pageNav": "تصفّح صفحات المصحف"
+  }
+}

@@ -6,7 +6,9 @@ import { QuranReadingClient } from './quran-reading-client';
 import { AyahAnchorHighlight } from './ayah-highlight';
 import { AyahBoundary } from './ayah-boundary';
 import { AyahMarkButton } from './ayah-mark-button';
+import { AyahMarkGradient } from './ayah-mark-gradient';
 import { AyahTafsir, QuranTafsirProvider } from './ayah-tafsir';
+import { QuranViewTabs } from './quran-view-tabs';
 import { ReaderContentMark } from './reader-content-mark';
 import { QURAN_SURAH_COPY } from './quran-surah-copy';
 import { CountedNoun } from '@/frontend/ui/shared/counted-noun';
@@ -41,6 +43,11 @@ interface SurahReaderProps {
    * text it has always drawn.
    */
   marks?: Readonly<Record<number, QuranAyahMarks>>;
+  /**
+   * The printed page that holds this sura's first Ayah, or null when this build
+   * has no boundaries. It is the mushaf tab's door (ADR-0266).
+   */
+  pageHref?: string | null;
 }
 
 /**
@@ -56,10 +63,11 @@ interface SurahReaderProps {
  * The card is the seam the Tafsir fills: its body sits in the slot below each
  * Ayah's text, without rearranging the reading surface.
  *
- * Deliberately verse-by-verse rather than a Mushaf page: page and line breaks are
- * a separate view of the same text (P5), not the base rendering.
+ * Deliberately verse-by-verse rather than a Mushaf page: the page view is the
+ * second tab and its own route (ADR-0266), so the verse cards stay the base
+ * rendering and the printed page is a different reading of the same text.
  */
-export function SurahReader({ surah, summary, audio, tafsir, marks }: SurahReaderProps) {
+export function SurahReader({ surah, summary, audio, tafsir, marks, pageHref }: SurahReaderProps) {
   const revelation =
     summary.revelation === 'Meccan'
       ? QURAN_SURAH_COPY.revelationMeccan
@@ -77,15 +85,11 @@ export function SurahReader({ surah, summary, audio, tafsir, marks }: SurahReade
       <ReaderContentMark />
       {/* One hero gradient, defined once: a saved Ayah's mark is filled with it,
           and every mark on the page points at this definition by id. */}
-      <svg aria-hidden="true" focusable="false" className="absolute size-0">
-        <defs>
-          <linearGradient id="ayah-mark-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#9333ea" />
-            <stop offset="50%" stopColor="#7c3aed" />
-            <stop offset="100%" stopColor="#4f46e5" />
-          </linearGradient>
-        </defs>
-      </svg>
+      <AyahMarkGradient />
+
+      {pageHref ? (
+        <QuranViewTabs active="ayah" ayahHref={`/quran/${summary.n}`} mushafHref={pageHref} />
+      ) : null}
 
       <header
         data-visual="quran-surah-header"

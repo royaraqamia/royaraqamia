@@ -247,6 +247,58 @@ describe('a pair that drifted', () => {
     expect(errors.join('\n')).toContain('shared/copy/orphan.json is not claimed');
   });
 
+  it('allows a web-only copy source exempted for a surface with no app screen', () => {
+    const errors = run({
+      manifest: {
+        ...manifest,
+        exempt: [
+          {
+            path: 'shared/copy/printed.json',
+            surface: 'quran-page',
+            reason: 'web first: the app has no screen for this surface yet',
+          },
+        ],
+      },
+      extraFiles: { 'shared/copy/printed.json': '{}' },
+      screens: { screens: [] },
+      extraCopies: new Map([
+        ...copies,
+        [
+          'shared/copy/printed.json',
+          { web: { file: 'web/printed-copy.ts', export: 'PRINTED_COPY' }, strings: { a: 'b' } },
+        ],
+      ]),
+    });
+    expect(errors.join('\n')).not.toContain('shared/copy/printed.json');
+  });
+
+  it('retires a copy exemption once its surface is switched on', () => {
+    const errors = run({
+      manifest: {
+        ...manifest,
+        exempt: [
+          {
+            path: 'shared/copy/printed.json',
+            surface: 'quran-page',
+            reason: 'web first: the app has no screen for this surface yet',
+          },
+        ],
+      },
+      extraFiles: { 'shared/copy/printed.json': '{}' },
+      screens: {
+        screens: [{ surface: 'quran-page', native: 'android/QuranPageScreen.kt', enabled: true }],
+      },
+      extraCopies: new Map([
+        ...copies,
+        [
+          'shared/copy/printed.json',
+          { web: { file: 'web/printed-copy.ts', export: 'PRINTED_COPY' }, strings: { a: 'b' } },
+        ],
+      ]),
+    });
+    expect(errors.join('\n')).toContain('retire the exemption');
+  });
+
   it('allows a delivery copy that only the server reads', () => {
     const errors = run({
       extraCopies: new Map([

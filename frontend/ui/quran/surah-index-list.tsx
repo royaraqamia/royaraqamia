@@ -39,9 +39,12 @@ const DEFAULT_COPY: SurahIndexListCopy = {
 export function SurahIndexList({
   surahs,
   copy = DEFAULT_COPY,
+  href = (surah) => `/quran/${surah.n}`,
 }: {
   surahs: readonly SurahSummary[];
   copy?: SurahIndexListCopy;
+  /** Where a row opens. The index hands the view the reader chose (#2383). */
+  href?: (surah: SurahSummary) => string;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -54,7 +57,7 @@ export function SurahIndexList({
           {surahs.map((surah, index) => (
             <Link
               key={surah.n}
-              href={`/quran/${surah.n}`}
+              href={href(surah)}
               data-visual={`quran-row-${index}`}
               className="group flex items-center gap-3 rounded-xl border border-border/60 bg-card/60 px-3 py-2.5 transition-safe hover:border-border/90 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >

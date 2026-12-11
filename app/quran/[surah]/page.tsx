@@ -5,7 +5,7 @@ import { loadSurahAudio } from '@/backend/loaders/quran-audio';
 import { loadQuranPages } from '@/backend/loaders/quran-pages';
 import { loadSurahTafsirRef } from '@/backend/loaders/quran-tafsir';
 import { SurahReader } from '@/frontend/ui/quran/surah-reader';
-import { marksForSurah } from '@/shared/contracts/quran-pages';
+import { marksForSurah, pageOf } from '@/shared/contracts/quran-pages';
 import type { SurahSummary } from '@/shared/contracts/quran';
 
 // One static page per sura, generated at build time from the vendored text.
@@ -51,6 +51,9 @@ export default async function SurahPage(props: { params: Promise<{ surah: string
   const summary = index.surahs.find((candidate) => candidate.n === number);
   if (!summary) notFound();
 
+  // The printed page that holds this sura's first Ayah: the mushaf tab's door.
+  const printedPage = pages ? pageOf(pages, number, 1) : null;
+
   return (
     <SurahReader
       surah={surah}
@@ -58,6 +61,7 @@ export default async function SurahPage(props: { params: Promise<{ surah: string
       audio={audio}
       tafsir={tafsir}
       marks={pages ? marksForSurah(pages, number) : undefined}
+      pageHref={printedPage ? `/quran/page/${printedPage}` : null}
     />
   );
 }

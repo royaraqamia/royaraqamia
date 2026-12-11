@@ -33,7 +33,6 @@
       "enabled": true,
       "native": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackScreen.kt"
     },
-
     {
       "surface": "linksnap",
       "enabled": true,
@@ -62,12 +61,12 @@
     {
       "surface": "flashcards-deck",
       "native": null,
-      "reason": "One deck is a document surface: its cards live in the identity's Local Store, and a native copy would have to reproduce the local-first read and the composer before it could be the same screen. The shell hands the route to the document (ADR-0265)."
+      "reason": "One deck is a document surface: its cards live in the identity's Local Store, and a native copy would have to reproduce the local-first read and the composer before it could be the same screen. The shell hands the route to the document (ADR-0266)."
     },
     {
       "surface": "flashcards-review",
       "native": null,
-      "reason": "A review sitting reads the same device-local cards and writes the same FSRS grades as the page; the page is the deliverable until a port passes check:visual (ADR-0265)."
+      "reason": "A review sitting reads the same device-local cards and writes the same FSRS grades as the page; the page is the deliverable until a port passes check:visual (ADR-0266)."
     },
     {
       "surface": "flashcards-shared",
@@ -78,6 +77,11 @@
       "surface": "quran-surah",
       "native": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahScreen.kt",
       "enabled": true
+    },
+    {
+      "surface": "quran-page",
+      "native": null,
+      "reason": "Web-first (ADR-0266): the printed page ships before the Android screen, and its port waits on the same 393 x 852 measurement as quran-surah. The shell hands the route to the document meanwhile."
     },
     {
       "surface": "athkar",

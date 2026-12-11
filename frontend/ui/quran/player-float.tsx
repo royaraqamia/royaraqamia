@@ -24,6 +24,12 @@ function savedSizeSentence(bytes: number): string {
 interface PlayerFloatProps {
   surah: number;
   ayahCount: number;
+  /**
+   * The Ayah the page was opened at. A sura page opens at its first Ayah; a
+   * printed page can open mid-sura, and listening should start there rather than
+   * at the top of the sura (#2383).
+   */
+  startAyah?: number;
 }
 
 /**
@@ -34,7 +40,7 @@ interface PlayerFloatProps {
  * sura's page it is only "listen to this one": the sound already playing belongs
  * to the mini player beneath it, and this float must not pretend otherwise.
  */
-export function PlayerFloat({ surah, ayahCount }: PlayerFloatProps) {
+export function PlayerFloat({ surah, ayahCount, startAyah = 1 }: PlayerFloatProps) {
   const { state, saved, savedBytes, keep, actions } = useQuranPlayer();
   const owner = useAudioFocusOwner();
   const { track: chatTrack } = useChatAudio();
@@ -78,7 +84,7 @@ export function PlayerFloat({ surah, ayahCount }: PlayerFloatProps) {
 
   const onPrimary = () => {
     if (!isActive) {
-      void actions.play(surah);
+      void actions.play(surah, startAyah > 1 ? { ayah: startAyah } : undefined);
       return;
     }
     void actions.toggle();

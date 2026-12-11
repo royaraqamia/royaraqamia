@@ -20,10 +20,11 @@ Every surface the site serves, and which client draws it. A screen that exists i
 | `quran` | `/?tab=/quran`<br>`/quran` | `QuranIndexScreen.kt` |  |
 | `notes` | `/?tab=/notes`<br>`/notes` | `NotesScreen.kt` |  |
 | `flashcards` | `/?tab=/cards`<br>`/cards` | _web only_ | New local-store product: the page is the deliverable until a port passes check:visual, and the app opens it in the document. |
-| `flashcards-deck` | `/cards/[deckId]` | _web only_ | One deck is a document surface: its cards live in the identity's Local Store, and a native copy would have to reproduce the local-first read and the composer before it could be the same screen. The shell hands the route to the document (ADR-0265). |
-| `flashcards-review` | `/cards/[deckId]/review` | _web only_ | A review sitting reads the same device-local cards and writes the same FSRS grades as the page; the page is the deliverable until a port passes check:visual (ADR-0265). |
+| `flashcards-deck` | `/cards/[deckId]` | _web only_ | One deck is a document surface: its cards live in the identity's Local Store, and a native copy would have to reproduce the local-first read and the composer before it could be the same screen. The shell hands the route to the document (ADR-0266). |
+| `flashcards-review` | `/cards/[deckId]/review` | _web only_ | A review sitting reads the same device-local cards and writes the same FSRS grades as the page; the page is the deliverable until a port passes check:visual (ADR-0266). |
 | `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | _web only_ | A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259). |
 | `quran-surah` | `/quran/[surah]` | `QuranSurahScreen.kt` |  |
+| `quran-page` | `/quran/page/[page]` | _web only_ | Web-first (ADR-0266): the printed page ships before the Android screen, and its port waits on the same 393 x 852 measurement as quran-surah. The shell hands the route to the document meanwhile. |
 | `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | `AthkarScreen.kt` |  |
 | `account` | `/account` | `AccountScreen.kt` (off) | The rows and sign-out are drawn (#948), the profile card with its two dialogs is drawn (#946) and the allowance card is drawn (#947); the public handle editor is still the page's, so the surface stays off until it is the whole page. |
 | `account-links` | `/account/links` | `LinksnapScreen.kt` |  |

@@ -10,10 +10,10 @@ import type { QuranAyahMarks } from '@/shared/contracts/quran-pages';
 /**
  * The Mushaf's marks on the reader (P5).
  *
- * Two things are asserted, and both are about the reader's decision rather than the
- * data: a boundary is drawn on the Ayah that opens it and nowhere else, and a jump
- * control lands on the page's first Ayah — which is the promise the whole cut makes
- * while the page-per-screen view waits on the KFGQPC licence.
+ * Three things are asserted: a boundary is drawn on the Ayah that opens it and
+ * nowhere else, a printed page number opens that page (ADR-0266, after the jump
+ * landed on the page's first Ayah while the page view was unbuilt), and the sura
+ * reader offers the printed page as its second view.
  */
 
 const push = vi.fn();
@@ -77,8 +77,6 @@ describe('a boundary above its Ayah', () => {
 });
 
 describe('the page jump', () => {
-  const pages = [1, 1, 2, 1, 2, 6];
-
   beforeEach(() => {
     push.mockClear();
   });
@@ -89,35 +87,35 @@ describe('the page jump', () => {
     });
   const press = () => fireEvent.click(screen.getByRole('button', { name: 'انتقال' }));
 
-  it('lands on the Ayah that opens the page', () => {
-    render(<PageJump pages={pages} />);
+  it('opens the page it names', () => {
+    render(<PageJump />);
     type('3');
     press();
-    expect(push).toHaveBeenCalledWith('/quran/2#ayah-6');
+    expect(push).toHaveBeenCalledWith('/quran/page/3');
   });
 
   it('reads the Arabic-Indic digits an Arabic keyboard types', () => {
-    render(<PageJump pages={pages} />);
+    render(<PageJump />);
     type('٣');
     press();
-    expect(push).toHaveBeenCalledWith('/quran/2#ayah-6');
+    expect(push).toHaveBeenCalledWith('/quran/page/3');
   });
 
   it('reads the Persian digits an Arabic keyboard types', () => {
-    render(<PageJump pages={pages} />);
+    render(<PageJump />);
     type('۳');
     press();
-    expect(push).toHaveBeenCalledWith('/quran/2#ayah-6');
+    expect(push).toHaveBeenCalledWith('/quran/page/3');
   });
 
   it('asks a phone for the number pad without discarding what is typed', () => {
-    render(<PageJump pages={pages} />);
+    render(<PageJump />);
     const field = screen.getByRole('textbox', { name: 'انتقل إلى صفحة' });
     expect(field).toHaveAttribute('inputmode', 'numeric');
   });
 
   it('refuses a number the Mushaf does not have', () => {
-    render(<PageJump pages={pages} />);
+    render(<PageJump />);
 
     type('0');
     press();
@@ -130,7 +128,7 @@ describe('the page jump', () => {
   });
 
   it('refuses an empty or fractional answer', () => {
-    render(<PageJump pages={pages} />);
+    render(<PageJump />);
 
     type('');
     press();
@@ -139,5 +137,31 @@ describe('the page jump', () => {
     type('2.5');
     press();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sura reader’s two views', () => {
+  it('offers the printed page as a second view, and says which is open', () => {
+    render(
+      <SurahReader
+        surah={surah}
+        summary={summary}
+        audio={null}
+        tafsir={null}
+        pageHref="/quran/page/2"
+      />
+    );
+
+    const ayahs = screen.getByRole('link', { name: 'آيات' });
+    const mushaf = screen.getByRole('link', { name: 'المصحف' });
+    expect(ayahs).toHaveAttribute('aria-current', 'page');
+    expect(ayahs).toHaveAttribute('href', '/quran/2');
+    expect(mushaf).toHaveAttribute('href', '/quran/page/2');
+    expect(mushaf).not.toHaveAttribute('aria-current');
+  });
+
+  it('draws no view control when the build has no boundaries', () => {
+    render(<SurahReader surah={surah} summary={summary} audio={null} tafsir={null} />);
+    expect(screen.queryByRole('navigation', { name: 'طريقة العرض' })).not.toBeInTheDocument();
   });
 });

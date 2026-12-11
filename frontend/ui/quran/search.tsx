@@ -11,6 +11,9 @@ import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { quranScreenScope } from './quran-screen-scope';
 import { QURAN_INDEX_COPY } from './quran-index-copy';
 import { SurahIndexList } from './surah-index-list';
+import { useQuranPages } from './quran-pages-context';
+import { useQuranView } from './view-preference';
+import { pageOfStarts } from '@/shared/contracts/quran-pages';
 import { arabicCount, type ArabicCountForms } from '@/shared/text/arabic-count';
 import {
   QURAN_SEARCH_MIN_QUERY,
@@ -200,6 +203,23 @@ export function QuranSearch({ surahs, search, copy = DEFAULT_COPY }: QuranSearch
   // owed the true number of matching Ayat.
   const total = result?.total ?? 0;
   const nameOf = (surah: number) => surahs[surah - 1]?.name ?? '';
+  const pages = useQuranPages();
+  const view = useQuranView();
+
+  /**
+   * The address a hit opens. The sura is the default; a reader who chose the
+   * printed page is taken to the page that holds the Ayah, at its id there.
+   */
+  const hrefFor = (surah: number, ayah: number) => {
+    const page = view === 'mushaf' && pages ? pageOfStarts(pages, surah, ayah) : null;
+    return page ? `/quran/page/${page}#ayah-${surah}-${ayah}` : `/quran/${surah}#ayah-${ayah}`;
+  };
+
+  /** A sura row opens the sura, or its first page, and never an Ayah in between. */
+  const surahHref = (surah: number) => {
+    const page = view === 'mushaf' && pages ? pageOfStarts(pages, surah, 1) : null;
+    return page ? `/quran/page/${page}#ayah-${surah}-1` : `/quran/${surah}`;
+  };
 
   const status = (() => {
     if (!longEnough) return '';
@@ -269,6 +289,7 @@ export function QuranSearch({ surahs, search, copy = DEFAULT_COPY }: QuranSearch
 
       <SurahIndexList
         surahs={matchedSurahs}
+        href={(surah) => surahHref(surah.n)}
         copy={{
           emptyList: copy.emptyList,
           revelationMeccan: copy.revelationMeccan,
@@ -292,7 +313,7 @@ export function QuranSearch({ surahs, search, copy = DEFAULT_COPY }: QuranSearch
                 {group.hits.map((hit) => (
                   <li key={`${group.surah}-${hit.ayah}`}>
                     <Link
-                      href={`/quran/${group.surah}#ayah-${hit.ayah}`}
+                      href={hrefFor(group.surah, hit.ayah)}
                       className="flex flex-col gap-1 rounded-xl border border-border/50 bg-background/60 px-3 py-2.5 transition-safe hover:border-border/90 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                     >
                       <span className="text-[11px] text-muted-foreground">
