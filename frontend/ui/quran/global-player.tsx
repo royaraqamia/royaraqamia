@@ -1,16 +1,10 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useSyncExternalStore } from 'react';
 
 import { useAudioFocusOwner } from '@/frontend/state/audio-focus';
 import { useChatAudio } from '@/frontend/state/chats/chat-audio-context';
 import { useQuranPlayer } from '@/frontend/state/quran/player-context';
-import {
-  NO_READER_SURAHS,
-  readerSurahsSnapshot,
-  subscribeReaderSurahs,
-} from '@/frontend/state/quran/reader-surface';
 import { PlayerBar } from './player-bar';
 import { readerSurahFromPath } from './route';
 
@@ -19,10 +13,6 @@ import { readerSurahFromPath } from './route';
  * is not the sura it is playing. On that sura's reader the float already owns
  * the controls (ADR-0083), and two sets of them on one screen would be one too
  * many.
- *
- * A sura page says which sura it draws with its URL. A printed page (ADR-0266)
- * names neither of the suras it can carry, so it registers them; the bar stays
- * away for any of them, and the page's float is the one transport.
  *
  * A chat clip is the same rule one layer out: while a voice note or audio file
  * owns the sound, the recitation has been paused by audio focus and its bar
@@ -35,11 +25,6 @@ export function GlobalPlayer() {
   const { state } = useQuranPlayer();
   const { track, status } = useChatAudio();
   const owner = useAudioFocusOwner();
-  const readerSurahs = useSyncExternalStore(
-    subscribeReaderSurahs,
-    readerSurahsSnapshot,
-    () => NO_READER_SURAHS
-  );
 
   if (owner === 'chat') return null;
   if (status === 'playing' || status === 'loading') return null;
@@ -48,7 +33,6 @@ export function GlobalPlayer() {
   if (owner === null && track !== null) return null;
   if (state.surah === null) return null;
   if (readerSurahFromPath(pathname) === state.surah) return null;
-  if (readerSurahs.includes(state.surah)) return null;
 
   return <PlayerBar />;
 }

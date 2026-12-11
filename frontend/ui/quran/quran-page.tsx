@@ -31,7 +31,7 @@ export function QuranPage({ page }: { page: QuranPageContent }) {
   if (!first || !firstAyah) return null;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col px-4 py-8 sm:py-12">
+    <div className="mx-auto flex w-full max-w-3xl flex-col px-4 py-8 pb-32 sm:py-12 sm:pb-36">
       <AyahMarkGradient />
       <QuranViewTabs
         active="mushaf"
@@ -43,7 +43,6 @@ export function QuranPage({ page }: { page: QuranPageContent }) {
 
       <QuranPageAudio
         page={page.number}
-        surahs={page.segments.map((segment) => segment.surah)}
         surah={first.surah}
         ayahCount={first.ayahCount}
         startAyah={firstAyah.ayah}
