@@ -364,6 +364,28 @@ export class ChatService {
   }
 
   /**
+   * The thread a turn is about to be written into, before its first line.
+   *
+   * A draft mints the conversation so its files have an upload path, and the
+   * surface's read (`getThread`) presents only a chat with a visible message
+   * (ADR-0242). The write that creates that first message is the one asking,
+   * so this check reads the conversation and the caller's active membership
+   * instead of the list projection. Archived threads and non-members are still
+   * refused, and the caller only ever learns the kind.
+   */
+  async getThreadForTurn(userId: string, conversationId: string): Promise<{ kind: string } | null> {
+    const conversation = await this.repo.findConversation(conversationId);
+    if (!conversation || conversation.archivedAt) return null;
+
+    const me = (await this.repo.findParticipants(conversationId)).find(
+      (participant) => participant.userId === userId
+    );
+    if (me?.status !== 'active') return null;
+
+    return { kind: conversation.kind };
+  }
+
+  /**
    * The composer's meters, asked for by the screen that stages files (#2325).
    * Membership is checked first, so a conversation the caller cannot see is a
    * refusal rather than an answer about their own storage.

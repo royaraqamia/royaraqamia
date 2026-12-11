@@ -26,7 +26,7 @@ import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
  * has not begun — and a retry carrying the same client id finds its own row.
  */
 export interface ChatTurnStartDeps {
-  chats: Pick<ChatService, 'getThread' | 'sendMessage' | 'listMessages'>;
+  chats: Pick<ChatService, 'getThreadForTurn' | 'sendMessage' | 'listMessages'>;
   agent: Pick<
     ChatAgentRepository,
     | 'allowance'
@@ -67,7 +67,10 @@ export class ChatTurnStartService {
     }
 
     const threadId = conversationId;
-    const thread = await this.deps.chats.getThread(userId, threadId);
+    // The turn's own read, not the surface's: a draft mints the thread before
+    // its first line exists, and the list's projection refuses a chat with no
+    // message (ADR-0242). This is the write that creates that message.
+    const thread = await this.deps.chats.getThreadForTurn(userId, threadId);
     if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
     if (thread.kind !== 'agent') {
       throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');

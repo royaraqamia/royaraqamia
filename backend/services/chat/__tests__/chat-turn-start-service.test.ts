@@ -49,10 +49,8 @@ function make(
     ),
   };
   const chats = {
-    getThread: vi.fn(async () =>
-      overrides.thread === undefined
-        ? { id: 'conversation-1', kind: overrides.kind ?? 'agent' }
-        : overrides.thread
+    getThreadForTurn: vi.fn(async () =>
+      overrides.thread === undefined ? { kind: overrides.kind ?? 'agent' } : overrides.thread
     ),
     sendMessage: vi.fn(async () => MESSAGE),
     listMessages: vi.fn(async () => ({ messages: [MESSAGE], nextCursor: null })),
@@ -124,6 +122,25 @@ describe('the POST half of a durable turn (ADR-0233)', () => {
     });
     expect(chats.sendMessage).not.toHaveBeenCalled();
     expect(agent.startTurn).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the thread is gone', async () => {
+    const { service, chats } = make({ thread: null });
+
+    await expect(service.start('user-1', 'conversation-1', INPUT)).rejects.toMatchObject({
+      status: 404,
+      message: 'المحادثة غير موجودة',
+    });
+    expect(chats.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('refuses a thread that is not the assistant’s', async () => {
+    const { service, chats } = make({ kind: 'group' });
+
+    await expect(service.start('user-1', 'conversation-1', INPUT)).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(chats.sendMessage).not.toHaveBeenCalled();
   });
 
   it('refuses a spent allowance before writing anything', async () => {
