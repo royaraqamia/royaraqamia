@@ -5,7 +5,7 @@ import { NewChatView } from '@/frontend/ui/chats/new-chat-view';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 
 export const metadata: Metadata = {
-  title: 'محادثة جديدة',
+  title: 'محادثة',
   description: 'ابدأ محادثة مع عضو.',
   robots: { index: false, follow: false },
 };

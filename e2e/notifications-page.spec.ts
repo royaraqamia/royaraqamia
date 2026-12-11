@@ -80,13 +80,13 @@ test.describe('the Chats destination', () => {
 });
 
 /**
- * The signed-in shape after #1860: the Chats list keeps the assistant and the
- * member's threads, and the one way into a conversation with a person is that
- * person's profile. The picker the audit measured - four threads, five messages
- * in 25 days - is gone, so the list no longer offers «محادثة جديدة» and no member
- * search sits behind it. The guest cases above cannot reach this shape: a guest
- * gets the sign-in prompt instead of the list, so both contracts here are gated
- * on the fixture account.
+ * The signed-in shape after #1860 and ADR-0234's 2026-12-11 amendment: the Chats
+ * list keeps the assistant and the member's threads, and the picker is a page
+ * behind one door rather than a search panel above the rows. The FAB opens
+ * `/chats/start`, where both lists live, so the tab itself still carries no
+ * member search and no inline picker. The guest cases above cannot reach this
+ * shape: a guest gets the sign-in prompt instead of the list, so both contracts
+ * here are gated on the fixture account.
  */
 test.describe('the Chats destination, signed in', () => {
   test.use({ viewport: { width: 393, height: 852 }, colorScheme: 'dark', locale: 'ar' });
@@ -99,13 +99,18 @@ test.describe('the Chats destination, signed in', () => {
     await signIn(context, baseURL!);
   });
 
-  test('the list has no member search and no new-chat action', async ({ page }) => {
+  test('the list carries no search, and its create action is a door to the picker', async ({
+    page,
+  }) => {
     await page.goto('/chats');
 
     await expect(page.getByRole('main')).toBeVisible();
-    // The whole page, not just the panel: the FAB used to be a fixed button that
-    // sat outside the rows and named a search behind an aria-controls id.
-    await expect(page.getByRole('button', { name: 'محادثة جديدة' })).toHaveCount(0);
+    // The only create control is the floating door; the search lives with the
+    // lists it filters, on `/chats/start`.
+    await expect(page.getByRole('link', { name: 'محادثة جديدة' })).toHaveAttribute(
+      'href',
+      '/chats/start'
+    );
     await expect(page.locator('input[name="chat-member-search"]')).toHaveCount(0);
     await expect(page.locator('[id="chats-new-conversation-panel"]')).toHaveCount(0);
   });

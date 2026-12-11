@@ -9,6 +9,10 @@
 
 @source './';
 @source '../../frontend/ui/chats';
+/* The new-chat picker's roster row. It lives beside the team's copy, and the
+   assistant surface compiles it too; this entry is what makes its utilities
+   exist on `/chats/start` (#1931). */
+@source '../../frontend/ui/assistant/specialist-picker-row.tsx';
 
 /* `frontend/ui/shared` is the shell's: `app/global.css` compiles it on every
    route. Naming it again here compiled the same utilities into the chats chunk

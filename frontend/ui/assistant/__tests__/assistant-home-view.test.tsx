@@ -101,8 +101,8 @@ beforeEach(() => {
   mocks.getTeamSpecialists.mockResolvedValue([DENTIST, ACCOUNTANT]);
 });
 
-describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
-  it('draws the general card and the roster without a page title', async () => {
+describe('/assistant is the general assistant home (ADR-0234)', () => {
+  it('draws the general card, the fleet door and the memory link without a page title', async () => {
     render(<AssistantHomeView />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'نور' })).toBeInTheDocument();
@@ -110,17 +110,16 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     const name = screen.getByRole('heading', { level: 2, name: 'نور' });
     const badge = screen.getByText('عام');
     expect(name.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const fleet = screen.getByRole('link', { name: /الوكلاء/ });
+    expect(fleet).toHaveAttribute('href', '/chats/start?tab=team');
     const memory = screen.getByRole('link', { name: /الذَّاكرة/ });
-    const specialist = screen.getByRole('button', { name: /طبيب أسنان — مشورة/ });
-    expect(
-      memory.compareDocumentPosition(specialist) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(screen.getByRole('button', { name: /طبيب أسنان — مشورة/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
-    expect(screen.queryByText('محادثاتك')).toBeNull();
-    expect(screen.queryByText('اختر مختصاً، أو تابع محادثة قائمة.')).toBeNull();
-    expect(screen.queryByText('كل الأدوات، وكل ما يخصّك.')).toBeNull();
-    expect(screen.queryByText('مهام البرمجة')).toBeNull();
+    expect(memory).toHaveAttribute('href', '/account/memory');
+
+    // The roster and its search are the Chats picker's now, not this page's.
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /طبيب أسنان — مشورة/ })).toBeNull();
+    expect(mocks.getTeamSpecialists).not.toHaveBeenCalled();
     await waitFor(() => expect(document.title).toBe(siteTitle('نور')));
   });
 
@@ -133,39 +132,21 @@ describe('/assistant is the roster door, not an inbox (ADR-0234)', () => {
     expect(screen.queryByRole('button', { name: 'رفع صورة' })).toBeNull();
   });
 
-  it('opens a draft, not a conversation row, when a card is tapped', async () => {
+  it('opens the general draft from the home card', async () => {
     render(<AssistantHomeView />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /طبيب أسنان — مشورة/ }));
-    expect(mocks.push).toHaveBeenCalledWith('/chats/new?specialist=dentist');
-
-    fireEvent.click(screen.getByRole('button', { name: 'راسلني' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'راسلني' }));
     expect(mocks.push).toHaveBeenCalledWith('/chats/new');
   });
 
-  it('filters the roster in place and echoes a query with no result', async () => {
-    render(<AssistantHomeView />);
-
-    const search = await screen.findByRole('textbox', { name: 'ابحث في الفريق' });
-    fireEvent.change(search, { target: { value: 'أسنان' } });
-    expect(screen.getAllByRole('button', { name: /طبيب أسنان/ })[0]).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /محاسب/ })).toBeNull();
-
-    fireEvent.change(search, { target: { value: 'فلك' } });
-    expect(screen.getByText('لا يوجد مختص يطابق «فلك».')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'مسح البحث' }));
-    expect(screen.getByRole('link', { name: /محاسب/ })).toBeInTheDocument();
-  });
-
-  it('pins a named specialist in the hero slot and omits it from the roster', async () => {
+  it('pins a specialist in the hero slot and reads the roster only for it', async () => {
     mocks.searchParams = new URLSearchParams('?specialist=dentist');
     render(<AssistantHomeView />);
 
     await waitFor(() => expect(screen.queryByText('عام')).toBeNull());
     const message = screen.getByRole('button', { name: 'راسلني' });
     expect(message).toHaveAttribute('data-specialist-key', 'dentist');
-    expect(screen.getByRole('link', { name: /محاسب — تنفيذ/ })).toBeInTheDocument();
+    expect(mocks.getTeamSpecialists).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(document.title).toBe(siteTitle('طبيب أسنان')));
     fireEvent.click(message);
     expect(mocks.push).toHaveBeenCalledWith('/chats/new?specialist=dentist');

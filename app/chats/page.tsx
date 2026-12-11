@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { ChatsPanel } from '@/frontend/ui/chats/chats-panel';
+import { ChatsNewFab } from '@/frontend/ui/chats/chats-new-fab';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 
 export const metadata: Metadata = {
@@ -32,6 +33,7 @@ export default function ChatsPage() {
         </SectionTitle>
       </header>
       <ChatsPanel />
+      <ChatsNewFab />
     </main>
   );
 }

@@ -1,19 +1,11 @@
 'use client';
 
-import {
-  Suspense,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw, Users } from 'lucide-react';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { getTeamSpecialists } from '@/frontend/api/chats';
@@ -31,13 +23,12 @@ import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import { MessageCta } from '@/frontend/ui/shared/message-cta';
 import { PROFILE_CHAT_COPY } from '@/frontend/ui/shared/profile-chat-copy';
 import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
-import { SearchField } from '@/frontend/ui/shared/search-field';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import {
   ASSISTANT_KEY_DEFAULT,
   type AssistantIdentity,
 } from '@/shared/contracts/assistant-identity';
-import type { TeamDivision, TeamSpecialist } from '@/shared/contracts/team';
+import type { TeamSpecialist } from '@/shared/contracts/team';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';
 import { SpecialistCard } from './specialist-card';
@@ -57,13 +48,12 @@ const AssistantAvatarDialog = dynamic(
 );
 
 /**
- * `/assistant` is «الفريق», the roster's door (ADR-0234, #2012).
- *
- * The hub hires a specialist or opens a draft with the general assistant; it
- * does not list conversations. Every conversation lives in the Chats tab, which
- * is the one inbox for direct, group and agent threads. Name, voice, tone and
- * note are edited from a card; the face has its own dialog, drawn from the same
- * component as the account's face.
+ * `/assistant` is the general assistant's home (ADR-0224, ADR-0234's 2026-12-11
+ * amendment). It no longer carries the roster or its search: the fleet is a door
+ * of the Chats list, at `/chats/start`, where a conversation starts. What stays
+ * here is the member's own assistant — its name, face, voice and note — the row
+ * that opens the fleet, the memory link, and the pinned specialist's settings
+ * screen (`?specialist=`), which the chat header still opens.
  */
 
 /** The card that opened a draft, remembered across the navigation. */
@@ -75,23 +65,6 @@ function rememberFocus(key: string): void {
   } catch {
     // Private mode: the page still works, it just does not restore focus.
   }
-}
-
-/** Fold Arabic marks and the alef/ya/ta forms so «طبيب» finds «طبيب أسنان». */
-function normalizeArabic(value: string): string {
-  return value
-    .normalize('NFKD')
-    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/ؤ/g, 'و')
-    .replace(/ئ/g, 'ي')
-    .toLowerCase();
-}
-
-function divisionLabel(division: TeamDivision): string {
-  return COPY.divisionLabels[division] ?? division;
 }
 
 function AssistantHomeContent() {
@@ -113,7 +86,6 @@ function AssistantHomeContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  const [query, setQuery] = useState('');
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [avatarKey, setAvatarKey] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
@@ -126,7 +98,9 @@ function AssistantHomeContent() {
     try {
       const [identityResult, specialists] = await Promise.all([
         getAssistantIdentity(),
-        getTeamSpecialists(),
+        // The roster is read only for the settings hero a thread header opens;
+        // the home itself has no list to fill (ADR-0234's 2026-12-11 amendment).
+        pinnedKey ? getTeamSpecialists() : Promise.resolve([] as TeamSpecialist[]),
       ]);
       if (!identityResult.success || !identityResult.identity) {
         setLoadFailed(true);
@@ -139,7 +113,7 @@ function AssistantHomeContent() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [pinnedKey]);
 
   useEffect(() => {
     if (isSessionLoading || !user) return;
@@ -182,42 +156,9 @@ function AssistantHomeContent() {
     document.querySelector<HTMLElement>(`[data-specialist-key="${key}"]`)?.focus();
   }, [isLoading, identity]);
 
-  // The roster is already in memory: defer the filter so typing never waits on
-  // a card tree re-render (the field stays responsive on a slow phone).
-  const deferredQuery = useDeferredValue(query.trim());
-  const normalizedQuery = normalizeArabic(deferredQuery);
-  const filtered = useMemo(
-    () =>
-      directory.filter(
-        (entry) =>
-          normalizedQuery === '' ||
-          normalizeArabic(
-            `${entry.nameAr} ${entry.roleAr} ${divisionLabel(entry.division)} ${entry.aliasLatin ?? ''} ${entry.key}`
-          ).includes(normalizedQuery)
-      ),
-    [directory, normalizedQuery]
-  );
-
-  const groups = useMemo(() => {
-    const byDivision = new Map<TeamDivision, TeamSpecialist[]>();
-    for (const entry of filtered) {
-      const list = byDivision.get(entry.division) ?? [];
-      list.push(entry);
-      byDivision.set(entry.division, list);
-    }
-    return [...byDivision.entries()];
-  }, [filtered]);
-
-  /** The pinned specialist is shown once, in the hero slot, never twice. */
+  // The pinned specialist is shown in the hero slot when a thread header sent
+  // the member here; the home itself draws no roster.
   const pinned = pinnedKey ? (directory.find((entry) => entry.key === pinnedKey) ?? null) : null;
-  const groupsForList = pinned
-    ? groups
-        .map(
-          ([division, entries]) =>
-            [division, entries.filter((entry) => entry.key !== pinned.key)] as const
-        )
-        .filter(([, entries]) => entries.length > 0)
-    : groups;
 
   const openDraft = (key: string, trigger?: HTMLButtonElement) => {
     lastTrigger.current = trigger ?? null;
@@ -312,70 +253,15 @@ function AssistantHomeContent() {
         />
       )}
 
-      <div className="relative">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-s-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/40"
-        />
-        <SearchField
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label={COPY.searchLabel}
-          placeholder={COPY.searchPlaceholder}
-          dir={query ? 'auto' : 'rtl'}
-        />
-        {query !== '' && (
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            aria-label={COPY.searchClear}
-            className="absolute inset-e-3 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-muted-foreground/20 text-muted-foreground transition-colors hover:bg-muted-foreground/30"
-          >
-            <X className="size-3" aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
       <nav aria-label={COPY.sectionsAria} className="flex flex-col gap-2.5">
+        <HomeRow
+          href="/chats/start?tab=team"
+          icon={Users}
+          title={COPY.teamTitle}
+          body={COPY.teamBody}
+        />
         <HomeRow href="/account/memory" icon={Brain} title={COPY.memoryTitle} />
       </nav>
-
-      <section aria-label={COPY.rosterAria} className="space-y-3">
-        {groupsForList.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border/60 px-4 py-3 text-xs text-muted-foreground">
-            {normalizedQuery === ''
-              ? COPY.rosterEmpty
-              : COPY.searchNoResults.replace('{query}', query.trim())}
-          </p>
-        ) : (
-          groupsForList.map(([division, entries]) => (
-            <div key={division} className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                {divisionLabel(division)}
-              </h3>
-              <ul
-                aria-label={`${COPY.rosterAria} — ${divisionLabel(division)}`}
-                className="space-y-1.5"
-              >
-                {entries.map((entry) => (
-                  <li key={entry.key}>
-                    <SpecialistCard
-                      entry={entry}
-                      identity={identities[entry.key] ?? null}
-                      memberId={user.id}
-                      onlineLabel={onlineLabel}
-                      onStart={(target, trigger) => openDraft(target.key, trigger)}
-                      onEditIdentity={() => editIdentity(entry.key)}
-                      onEditAvatar={() => editAvatar(entry.key)}
-                      editing={identityKey === entry.key || avatarKey === entry.key}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-      </section>
 
       {identityKey && (
         <AssistantIdentityDialog
