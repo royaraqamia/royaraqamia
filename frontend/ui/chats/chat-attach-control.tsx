@@ -6,9 +6,23 @@ import { Mic, Paperclip, Play, X } from 'lucide-react';
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import type { ChatLocationInput } from '@/shared/contracts/chat';
 import { CHAT_COMPOSE_ATTACHMENTS_COPY } from './chat-compose-attachments-copy';
-import { ChatAttachSheet } from './chat-attach-sheet';
-import { ChatCameraCapture } from './chat-camera-capture';
-import { ChatLocationDialog } from './chat-location-dialog';
+
+/**
+ * The three doors are a second boundary, like the staged previews above: the
+ * list that mounts this composer draws a phone full of text, and the viewfinder
+ * (and its camera icon, dialog and canvas code) must not be in that first
+ * paint. Each chunk is fetched on the tap that opens it, and stays mounted
+ * after the first open so its close animation can run.
+ */
+const ChatAttachSheet = lazy(() =>
+  import('./chat-attach-sheet').then((module) => ({ default: module.ChatAttachSheet }))
+);
+const ChatCameraCapture = lazy(() =>
+  import('./chat-camera-capture').then((module) => ({ default: module.ChatCameraCapture }))
+);
+const ChatLocationDialog = lazy(() =>
+  import('./chat-location-dialog').then((module) => ({ default: module.ChatLocationDialog }))
+);
 
 /**
  * The words the composer's attachment doors draw (ADR-0267). They live here,
@@ -120,8 +134,11 @@ export function ChatAttachButton({
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetMounted, setSheetMounted] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraMounted, setCameraMounted] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [locationMounted, setLocationMounted] = useState(false);
   const canShareLocation = Boolean(onSendLocation && conversationId);
 
   function pickFiles() {
@@ -149,46 +166,61 @@ export function ChatAttachButton({
         aria-label={CHAT_COMPOSE_ATTACHMENTS_COPY.attach}
         aria-haspopup="dialog"
         disabled={disabled}
-        onClick={() => setSheetOpen(true)}
+        onClick={() => {
+          setSheetMounted(true);
+          setSheetOpen(true);
+        }}
         className={className}
       >
         <Paperclip size={16} />
       </button>
 
-      <ChatAttachSheet
-        open={sheetOpen}
-        onOpenChange={setSheetOpen}
-        labels={ATTACHMENT_LABELS.sheet}
-        onCamera={() => {
-          setSheetOpen(false);
-          setCameraOpen(true);
-        }}
-        onFiles={pickFiles}
-        onLocation={
-          canShareLocation
-            ? () => {
-                setSheetOpen(false);
-                setLocationOpen(true);
-              }
-            : undefined
-        }
-      />
+      {sheetMounted ? (
+        <Suspense fallback={null}>
+          <ChatAttachSheet
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            labels={ATTACHMENT_LABELS.sheet}
+            onCamera={() => {
+              setSheetOpen(false);
+              setCameraMounted(true);
+              setCameraOpen(true);
+            }}
+            onFiles={pickFiles}
+            onLocation={
+              canShareLocation
+                ? () => {
+                    setSheetOpen(false);
+                    setLocationMounted(true);
+                    setLocationOpen(true);
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
+      ) : null}
 
-      <ChatCameraCapture
-        open={cameraOpen}
-        onOpenChange={setCameraOpen}
-        labels={ATTACHMENT_LABELS.camera}
-        onCapture={(file) => onAddFiles([file])}
-      />
+      {cameraMounted ? (
+        <Suspense fallback={null}>
+          <ChatCameraCapture
+            open={cameraOpen}
+            onOpenChange={setCameraOpen}
+            labels={ATTACHMENT_LABELS.camera}
+            onCapture={(file) => onAddFiles([file])}
+          />
+        </Suspense>
+      ) : null}
 
-      {canShareLocation && conversationId && onSendLocation ? (
-        <ChatLocationDialog
-          open={locationOpen}
-          onOpenChange={setLocationOpen}
-          conversationId={conversationId}
-          labels={ATTACHMENT_LABELS.location}
-          onSend={onSendLocation}
-        />
+      {canShareLocation && conversationId && onSendLocation && locationMounted ? (
+        <Suspense fallback={null}>
+          <ChatLocationDialog
+            open={locationOpen}
+            onOpenChange={setLocationOpen}
+            conversationId={conversationId}
+            labels={ATTACHMENT_LABELS.location}
+            onSend={onSendLocation}
+          />
+        </Suspense>
       ) : null}
     </>
   );
