@@ -9,6 +9,11 @@ import {
   IMAGE_SOURCE_MAX_BYTES,
 } from '@/shared/contracts/images';
 import { withImageDecodeSlot } from '@/backend/services/images/decode-slot';
+import {
+  imageVariantCacheKey,
+  readImageVariant,
+  writeImageVariant,
+} from '@/backend/services/images/image-variant-cache';
 
 /**
  * The decode path for the images the site stores (covers and avatars).
@@ -43,15 +48,14 @@ function boundedQuality(quality: number): number {
   return Math.min(Math.max(Math.floor(quality), 1), 100);
 }
 
-export async function optimizeImage({
-  src,
-  width,
-  quality,
-  accept,
-}: OptimizeRequest): Promise<OptimizedImage> {
-  // Storage is the only source this optimizer may fetch: HTTPS on the one host
-  // this deployment is configured for, not any other tenant on supabase.co.
-  // The check is inline so the tainted URL is visibly bounded before fetch.
+/**
+ * The one host this optimizer may fetch, and the object path on it.
+ *
+ * HTTPS on the configured Supabase host only — not any other tenant on
+ * supabase.co — and the request URL is rebuilt from that configured host and
+ * the object path, so no part of the host can be supplied by the caller.
+ */
+function storageSource(src: string): { host: string; path: string } | null {
   const configured = process.env.NEXT_PUBLIC_SUPABASE_URL;
   let allowedHost = '';
   try {
@@ -59,7 +63,6 @@ export async function optimizeImage({
   } catch {
     // An unparseable configuration must not open the allowlist.
   }
-  let path: string;
   try {
     const parsed = new URL(src);
     if (
@@ -68,14 +71,59 @@ export async function optimizeImage({
       parsed.hostname !== allowedHost ||
       !parsed.hostname.endsWith('.supabase.co')
     ) {
-      return { ok: false, status: 400 };
+      return null;
     }
-    // Build the request URL from the configured host and only the object path:
-    // no part of the host can be supplied by the caller.
-    path = `${parsed.pathname}${parsed.search}`;
+    return { host: allowedHost, path: `${parsed.pathname}${parsed.search}` };
   } catch {
-    return { ok: false, status: 400 };
+    return null;
   }
+}
+
+type VariantFormat = 'avif' | 'webp' | 'jpeg';
+
+function variantFormat(accept: string): VariantFormat {
+  if (accept.includes('image/avif')) return 'avif';
+  if (accept.includes('image/webp')) return 'webp';
+  return 'jpeg';
+}
+
+/**
+ * The cache key the route can compute before any work (#2259): the source
+ * object's path plus the three inputs that change the encoded bytes. Returns
+ * null for a source this optimizer may not fetch, so the route answers it with
+ * no lookup at all.
+ */
+export function imageVariantKey({ src, width, quality, accept }: OptimizeRequest): string | null {
+  const source = storageSource(src);
+  if (!source) return null;
+  return imageVariantCacheKey(
+    source.path,
+    boundedWidth(width),
+    boundedQuality(quality),
+    variantFormat(accept)
+  );
+}
+
+export async function optimizeImage({
+  src,
+  width,
+  quality,
+  accept,
+}: OptimizeRequest): Promise<OptimizedImage> {
+  const source = storageSource(src);
+  if (!source) return { ok: false, status: 400 };
+  const { host: allowedHost, path } = source;
+
+  const target = boundedWidth(width);
+  const q = boundedQuality(quality);
+  const format = variantFormat(accept);
+
+  // A repeat of this variant is answered from memory: no Storage fetch, no
+  // decode. The route makes the same lookup to answer If-None-Match before it
+  // calls this at all (#2259).
+  const cacheKey = imageVariantCacheKey(path, target, q, format);
+  const cached = readImageVariant(cacheKey);
+  if (cached) return { ok: true, ...cached };
 
   const requestUrl = `https://${allowedHost}${path}`;
   let response: Response;
@@ -120,18 +168,16 @@ export async function optimizeImage({
     return { ok: false, status: 502 };
   }
 
-  const target = boundedWidth(width);
-  const q = boundedQuality(quality);
   const pipeline = sharp(bytes, { limitInputPixels: IMAGE_MAX_PIXELS, sequentialRead: true })
     .rotate()
     .resize({ width: target, height: target, fit: 'inside', withoutEnlargement: true });
 
   let output;
-  let outputType;
-  if (accept.includes('image/avif')) {
+  let outputType: string;
+  if (format === 'avif') {
     output = pipeline.avif({ quality: Math.max(Math.round(q * (50 / 80)), 1), effort: 3 });
     outputType = 'image/avif';
-  } else if (accept.includes('image/webp')) {
+  } else if (format === 'webp') {
     output = pipeline.webp({ quality: q });
     outputType = 'image/webp';
   } else {
@@ -141,12 +187,13 @@ export async function optimizeImage({
 
   try {
     const encoded = await withImageDecodeSlot(() => output.toBuffer());
-    return {
-      ok: true,
+    const variant = {
       bytes: encoded,
       contentType: outputType,
       etag: etagOf(encoded),
     };
+    writeImageVariant(cacheKey, variant);
+    return { ok: true, ...variant };
   } catch {
     return { ok: false, status: 502 };
   }

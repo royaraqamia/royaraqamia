@@ -2,6 +2,10 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { imageDecodeStats } from '@/backend/services/images/decode-slot';
+import {
+  clearImageVariantCache,
+  imageVariantCacheStats,
+} from '@/backend/services/images/image-variant-cache';
 import { optimizeImage } from '@/backend/services/images/optimize-image';
 import { IMAGE_MAX_EDGE_PX } from '@/shared/contracts/images';
 
@@ -18,6 +22,7 @@ function stubSource(bytes: Uint8Array) {
 
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+  clearImageVariantCache();
 });
 
 afterEach(() => {
@@ -87,5 +92,45 @@ describe('optimizeImage', () => {
     });
 
     expect(result).toEqual({ ok: false, status: 502 });
+  });
+
+  it('answers a repeat of the same variant from memory (#2259)', async () => {
+    const bytes = await sharp({
+      create: { width: 900, height: 600, channels: 3, background: '#1e293b' },
+    })
+      .png()
+      .toBuffer();
+    const fetchMock = vi.fn(
+      async () => new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/png' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const request = { src: SOURCE, width: 576, quality: 75, accept: 'image/webp' };
+    const first = await optimizeImage(request);
+    const second = await optimizeImage(request);
+
+    expect(first.ok).toBe(true);
+    expect(second).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(imageVariantCacheStats().entries).toBe(1);
+  });
+
+  it('makes width and format their own variants (#2259)', async () => {
+    const bytes = await sharp({
+      create: { width: 900, height: 600, channels: 3, background: '#1e293b' },
+    })
+      .png()
+      .toBuffer();
+    const fetchMock = vi.fn(
+      async () => new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/png' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await optimizeImage({ src: SOURCE, width: 576, quality: 75, accept: 'image/webp' });
+    await optimizeImage({ src: SOURCE, width: 96, quality: 75, accept: 'image/webp' });
+    await optimizeImage({ src: SOURCE, width: 96, quality: 75, accept: 'image/jpeg' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(imageVariantCacheStats().entries).toBe(3);
   });
 });

@@ -73,7 +73,10 @@ A refused archive answers the existing "the document could not be read" sentence
   `withImageDecodeSlot` lets one decode run at a time; other images keep Next's optimizer, bounded by
   the same number through `experimental.imgOptMaxInputPixels`. An object above the cap is refused,
   never passed through (#2357); the recompress job is what bounds the objects stored before the
-  boundary moved.
+  boundary moved. The encoded variants themselves live in a bounded 32 MiB map
+  (`backend/services/images/image-variant-cache.ts`) keyed by source path, width, quality and
+  accepted format, so a repeat view is answered without fetching the source or entering the decode
+  slot, and the route grants `s-maxage` so a shared cache may keep the variant (#2259).
 - **Concurrent paths.** A multipart upload and a document read can overlap; both are capped
   independently. The sum is what the memory graph watches.
 
