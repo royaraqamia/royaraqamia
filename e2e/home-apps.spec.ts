@@ -42,6 +42,8 @@ test('a visitor adds an app and keeps it across a reload', async ({ page }) => {
   await expect(dialog).toBeHidden();
 
   await expect(page.getByRole('tab', { name: 'القرآن الكريم' })).toBeVisible();
+  // One app is not a list to arrange (ADR-0202): the control waits for a second.
+  await expect(page.getByRole('button', { name: 'ترتيب' })).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0);

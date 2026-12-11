@@ -30,7 +30,8 @@ interface HomeTabStripProps {
  * homepage hosts every app under the strip, so choosing one swaps the surface in
  * place and the address bar stays `/` (ADR-0151). An app still has its own route
  * for a shared link and a direct visit; the tab never uses it. The picker is the
- * navbar's door, so the row is the tabs and the arrange toggle and nothing else.
+ * navbar's door, so the row is the tabs, the arrange toggle when there are at
+ * least two of them, and nothing else.
  *
  * «ترتيب» is the only way into the drag, so a normal tap never moves a tab. A
  * swipe still scrolls the strip even inside the mode: a pill has to be held
@@ -85,6 +86,15 @@ export function HomeTabStrip({ selected, onSelect, onReorder }: HomeTabStripProp
   const tabs = drawn
     .map((key) => SERVICES_BY_ROUTE.get(key))
     .filter((item): item is NonNullable<typeof item> => item !== undefined);
+
+  // One app has no order to change, so the mode would promise a move it cannot
+  // make. The control appears at two, and an open mode closes if the list shrinks
+  // under it rather than leaving «تم» as the only way out of a dead mode.
+  const canArrange = tabs.length > 1;
+
+  useEffect(() => {
+    if (arranging && !canArrange) closeArrange();
+  }, [arranging, canArrange, closeArrange]);
 
   return (
     <section
@@ -165,25 +175,27 @@ export function HomeTabStrip({ selected, onSelect, onReorder }: HomeTabStripProp
               })}
             </ul>
 
-            <div className="shrink-0 snap-start">
-              <button
-                type="button"
-                aria-pressed={arranging}
-                data-visual="home-arrange"
-                onClick={toggleArrange}
-                className={cn(
-                  'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:focus-visible:ring-violet-400 dark:focus-visible:ring-offset-neutral-950',
-                  arranging
-                    ? 'border-primary/60 bg-primary/20 text-primary dark:border-violet-500/60 dark:bg-violet-600/20 dark:text-violet-200'
-                    : 'border-border bg-card/70 text-muted-foreground hover:border-primary/60 hover:text-primary dark:border-neutral-800 dark:bg-neutral-900/70 dark:text-neutral-400 dark:hover:text-violet-300'
-                )}
-              >
-                <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">
-                  {arranging ? HOME_STRIP_COPY.done : HOME_STRIP_COPY.arrange}
-                </span>
-              </button>
-            </div>
+            {canArrange && (
+              <div className="shrink-0 snap-start">
+                <button
+                  type="button"
+                  aria-pressed={arranging}
+                  data-visual="home-arrange"
+                  onClick={toggleArrange}
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold transition-safe duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:focus-visible:ring-violet-400 dark:focus-visible:ring-offset-neutral-950',
+                    arranging
+                      ? 'border-primary/60 bg-primary/20 text-primary dark:border-violet-500/60 dark:bg-violet-600/20 dark:text-violet-200'
+                      : 'border-border bg-card/70 text-muted-foreground hover:border-primary/60 hover:text-primary dark:border-neutral-800 dark:bg-neutral-900/70 dark:text-neutral-400 dark:hover:text-violet-300'
+                  )}
+                >
+                  <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="whitespace-nowrap">
+                    {arranging ? HOME_STRIP_COPY.done : HOME_STRIP_COPY.arrange}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

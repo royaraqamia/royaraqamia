@@ -100,9 +100,9 @@
     },
     {
       "surface": "home",
-      "reason": "The strip's markup is unchanged: the local route-to-label map it already used moved into `SERVICES_LINK` so the door's document title reads the same entry (#1932). Every pill keeps the same classes, icon, label and order, so neither the recorded contract boxes nor the capture can move; the title is browser chrome, never part of the page.",
-      "issue": "#1932",
-      "until": "2026-12-28"
+      "reason": "The web change hides the strip's arrange control only when the strip holds a single app (#2361); the two-app state the mode was drawn for keeps the same button, classes, draft and live region. The visual capture seeds the fixture's two apps (`VISUAL_HOME_SERVICES`), so the recorded `strip` state still draws the arrange pill and neither the contract numbers nor the raster can move.",
+      "issue": "#2361",
+      "until": "2026-12-31"
     },
     {
       "surface": "account-plan",
