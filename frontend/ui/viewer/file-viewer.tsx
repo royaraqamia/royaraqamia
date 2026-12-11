@@ -86,10 +86,11 @@ export function FileViewer({
     if (hasNext) onIndexChange(index + 1);
   }, [hasNext, index, onIndexChange]);
 
-  const { zoom, isZoomed, resetZoom, zoomIn, zoomOut, gestureProps } = useViewerGestures({
+  const { stageRef, imageRef, isZoomed, resetZoom, zoomIn, zoomOut } = useViewerGestures({
     itemKey: item?.id ?? null,
     onNext: goNext,
     onPrevious: goPrevious,
+    onDismiss: () => onOpenChange(false),
     gesturesEnabled: open && kind === 'image',
   });
 
@@ -218,9 +219,9 @@ export function FileViewer({
           <ViewerImage
             url={url!}
             name={item.fileName}
-            zoom={zoom}
             isZoomed={isZoomed}
-            gestureProps={gestureProps}
+            stageRef={stageRef}
+            imageRef={imageRef}
           />
         );
       case 'audio':
@@ -368,16 +369,18 @@ export function FileViewer({
               <button
                 type="button"
                 onClick={zoomOut}
+                disabled={!isZoomed}
                 aria-label={FILE_VIEWER_COPY.zoomOut}
-                className="rounded-full p-2 hover:bg-accent"
+                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent"
               >
                 <Minus className="size-4" />
               </button>
               <button
                 type="button"
                 onClick={resetZoom}
+                disabled={!isZoomed}
                 aria-label={FILE_VIEWER_COPY.resetZoom}
-                className="rounded-full p-2 hover:bg-accent"
+                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent"
               >
                 <RotateCcw className="size-4" />
               </button>
