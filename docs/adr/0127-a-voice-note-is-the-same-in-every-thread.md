@@ -84,3 +84,27 @@ An upload that is not the recorder's container — an MP3, M4A or OGG — is an
 recorder's WAV is held to the minute. Longer voice notes return when the
 transcriber can read more than one minute (a chunked or longer-input model), not
 by widening this bound.
+
+## Amendment (2026-12-11): a stopped clip is heard before it is sent
+
+Decision 2's "the stop button ends and sends" was never what Telegram, the control
+our members already know, does. Releasing a hold sends at once, but a capture the
+member locked (or one the allowance stopped) arrives in a preview first: the bar
+becomes a player with a bin, a played/unplayed waveform and a send button, and
+nothing leaves the device until send is pressed. The cap follows the same rule —
+it stops into the preview instead of sending a minute nobody heard.
+
+1. **A held press still sends.** Release after a plain hold is the send, as
+   before; the preview is what a stopped capture gets, not every capture.
+2. **The preview is local.** It plays the WAV the recorder just produced from a
+   blob URL, seeks on the same `AudioScrubber` the sent bubble uses, and decodes
+   its shape once with `peaksOf`. The agent composer does not see the clip; only
+   the preview's send hands it to `onRecorded`, so a discarded preview uploads
+   nothing. Both composers get it, because they already share the row.
+3. **The bar is Telegram's shape.** The clock runs with tenths (`0:04,7`, ASCII
+   digits and the Arabic client's comma), the waveform rescales the whole capture
+   rather than scrolling the last three seconds, and the bar follows a leftward
+   drag. The lock floats above the send button; a locked bar's stop opens the
+   preview and its cancel is the bin, an unlocked one says «إلغاء».
+4. **The sentence under the phone bar is gone.** The motion is the hint; a
+   screen reader still hears the state through a live region.

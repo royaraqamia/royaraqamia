@@ -20,18 +20,21 @@ export const VOICE_COPY = {
   recording: 'جاري التسجيل',
   notificationTitle: 'جاري تسجيل رسالة صوتية',
   releaseToCancel: 'اترك للإلغاء',
-  /** The phone has no room for two sentences: the gesture, in one line. */
-  gestureHint: 'اسحب يساراً للإلغاء · لأعلى للتثبيت',
+  /** The bar's own cancel: one word, as Telegram words it. */
+  cancel: 'إلغاء',
   /** A locked capture has already been released; this is its state, not an instruction. */
   locked: 'التسجيل مثبّت',
   paused: 'التسجيل متوقف مؤقتاً',
   pauseRecording: 'إيقاف التسجيل مؤقتاً',
   resumeRecording: 'متابعة التسجيل',
   cancelRecording: 'إلغاء التسجيل',
+  /** The locked bar's stop: it opens the preview, so it does not promise to send. */
+  stopRecording: 'إيقاف التسجيل',
   lockRecording: 'تثبيت التسجيل',
-  unlockRecording: 'إلغاء التثبيت',
   stopAndSend: 'إيقاف وإرسال',
-  limitReached: 'بلغت المدة القصوى ({duration})، يُرسل التسجيل الآن.',
+  /** The clip stopped but is not sent: the bar plays it back first. */
+  preview: 'معاينة التسجيل',
+  limitReached: 'بلغت المدة القصوى ({duration}).',
   preparing: 'جاري تجهيز التسجيل...',
   /** The stream died but the bytes survived; the clip is staged, never sent blind. */
   interruptedKept: 'انقطع التسجيل. أرسل ما تم تسجيله أو أعد المحاولة.',
@@ -59,4 +62,20 @@ export function formatVoiceDuration(ms: number): string {
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/**
+ * The running clock, with tenths: `0:04,7`, as Telegram's recorder draws it.
+ *
+ * Tenths are the only thing that makes a five-second capture look alive; the
+ * comma is the separator the Arabic client uses, and it is punctuation, not a
+ * numeral, so the ASCII-digits rule still holds. The clock floors rather than
+ * rounds: a bar showing `0:01,0` must never be a clip the encoder measured at
+ * 0.96 s.
+ */
+export function formatRecordingDuration(ms: number): string {
+  const tenths = Math.max(0, Math.floor(ms / 100));
+  const minutes = Math.floor(tenths / 600);
+  const seconds = Math.floor((tenths % 600) / 10);
+  return `${minutes}:${String(seconds).padStart(2, '0')},${tenths % 10}`;
 }

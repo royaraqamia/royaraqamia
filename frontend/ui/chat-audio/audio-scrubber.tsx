@@ -31,6 +31,7 @@ export const AudioScrubber = memo(function AudioScrubber({
   height = 'h-6',
   tone = 'default',
   disabled = false,
+  showTime = true,
   className,
 }: {
   peaks: readonly number[];
@@ -46,6 +47,11 @@ export const AudioScrubber = memo(function AudioScrubber({
   tone?: 'default' | 'onPrimary';
   /** A bubble that is not the one playing shows its shape but does not seek. */
   disabled?: boolean;
+  /**
+   * The `elapsed / total` line under the bars. The composer's preview draws the
+   * length in its own row, so it turns this off; a bubble keeps it.
+   */
+  showTime?: boolean;
   className?: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -175,15 +181,17 @@ export const AudioScrubber = memo(function AudioScrubber({
           );
         })}
       </div>
-      <span
-        className={cn(
-          'font-digits text-[10px] tabular-nums opacity-70',
-          tone === 'onPrimary' ? 'text-primary-foreground' : 'text-foreground'
-        )}
-        dir="ltr"
-      >
-        {elapsed} / {total}
-      </span>
+      {showTime ? (
+        <span
+          className={cn(
+            'font-digits text-[10px] tabular-nums opacity-70',
+            tone === 'onPrimary' ? 'text-primary-foreground' : 'text-foreground'
+          )}
+          dir="ltr"
+        >
+          {elapsed} / {total}
+        </span>
+      ) : null}
     </div>
   );
 });

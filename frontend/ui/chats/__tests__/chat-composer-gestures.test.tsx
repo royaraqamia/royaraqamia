@@ -46,7 +46,7 @@ function windowPointer(
   window.dispatchEvent(event);
 }
 
-function renderComposer(onRecorded = vi.fn(), onRecovered = vi.fn()) {
+function renderRow(onRecorded = vi.fn(), onRecovered = vi.fn()) {
   render(
     <ChatComposer
       value=""
@@ -74,10 +74,14 @@ function renderComposer(onRecorded = vi.fn(), onRecovered = vi.fn()) {
       }}
     />
   );
+  return { onRecorded, onRecovered };
+}
+
+function renderComposer(onRecorded = vi.fn(), onRecovered = vi.fn()) {
+  const spies = renderRow(onRecorded, onRecovered);
   return {
+    ...spies,
     mic: screen.getByRole('button', { name: 'تسجيل رسالة صوتية' }),
-    onRecorded,
-    onRecovered,
   };
 }
 
@@ -122,7 +126,7 @@ describe('ChatComposer recording allowance', () => {
     recorder.stop.mockReset().mockResolvedValue(null);
   });
 
-  it('stops and sends at the allowance the thread passes', () => {
+  it('stops into the preview at the allowance the thread passes', () => {
     recorder.isRecording = true;
     recorder.elapsedMs = 1_200;
 
@@ -192,6 +196,38 @@ describe('ChatComposer recording gesture', () => {
 
     expect(recorder.cancel).not.toHaveBeenCalled();
     expect(recorder.stop).not.toHaveBeenCalled();
+  });
+
+  it('stops a locked clip into the preview, and only the preview sends it', async () => {
+    const file = new File(['x'], 'voice-note.wav', { type: 'audio/wav' });
+    recorder.stop.mockResolvedValue(file);
+    recorder.isRecording = true;
+    const { onRecorded } = renderRow();
+
+    fireEvent.click(screen.getByRole('button', { name: 'تثبيت التسجيل' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إيقاف التسجيل' }));
+
+    await waitFor(() => expect(screen.getByRole('group', { name: 'معاينة التسجيل' })).toBeTruthy());
+    expect(onRecorded).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+
+    expect(onRecorded).toHaveBeenCalledWith(file);
+  });
+
+  it('drops the preview from the bin without sending anything', async () => {
+    recorder.stop.mockResolvedValue(new File(['x'], 'voice-note.wav', { type: 'audio/wav' }));
+    recorder.isRecording = true;
+    const { onRecorded } = renderRow();
+
+    fireEvent.click(screen.getByRole('button', { name: 'تثبيت التسجيل' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إيقاف التسجيل' }));
+    await waitFor(() => expect(screen.getByRole('group', { name: 'معاينة التسجيل' })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'إزالة التسجيل' }));
+
+    expect(screen.queryByRole('group', { name: 'معاينة التسجيل' })).toBeNull();
+    expect(onRecorded).not.toHaveBeenCalled();
   });
 
   it('measures the slide even when the release is the first event to move', () => {
