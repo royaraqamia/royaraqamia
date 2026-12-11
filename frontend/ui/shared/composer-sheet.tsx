@@ -110,7 +110,7 @@ export function ComposerSheet({
             isLoading={primary.isLoading}
             disabled={primary.disabled}
             onClick={primary.onClick}
-            className="w-full sm:w-auto"
+            className="max-sm:w-full sm:w-auto"
           >
             {primary.label}
           </HeroCtaButton>
