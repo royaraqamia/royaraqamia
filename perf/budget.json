@@ -106,9 +106,10 @@
       "jsGzipKb": 264
     },
     "/cards/shared/[token]": {
-      "comment": "A share link's document, priced through its repository-owned sample (#2356). A member's token is minted per deck at request time, so the dynamic route has no `.next` HTML and the live gate was the only place its bytes were ever read; the literal the matrix used to sample could never be a real token, so it answered 404 and the route was never priced. The static sample at /cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa draws the same preview from the repository's own snapshot, which gives `perf:check` a build artifact and the live and runtime gates a document the origin serves (see perf/surfaces.json weightSamples). The 2026-12-11 build that added it measures the sample at 262.1 KB gzip JS / 478.0 KB total, so both ceilings sit just above that artifact. Ratchet them from the build measurement, never from an origin snapshot.",
+      "comment": "A share link's document, priced through its repository-owned sample (#2356). A member's token is minted per deck at request time, so the dynamic route has no `.next` HTML and the live gate was the only place its bytes were ever read; the literal the matrix used to sample could never be a real token, so it answered 404 and the route was never priced. The static sample at /cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa draws the same preview from the repository's own snapshot, which gives `perf:check` a build artifact and the live and runtime gates a document the origin serves (see perf/surfaces.json weightSamples). The 2026-12-11 build that added it measures the sample at 262.1 KB gzip JS / 478.0 KB total, so both ceilings sit just above that artifact. The same day's rich-field redesign renders the stored Markdown — the deck's description and the sample cards — through the cards renderer, which prices the sample at 489.7 KB total and 367.1 KB cssRaw; the typography is what the fields need, so the ceilings move 480/340 -> 492/370 from that artifact. Ratchet them from the build measurement, never from an origin snapshot.",
       "jsGzipKb": 264,
-      "totalGzipKb": 480
+      "totalGzipKb": 492,
+      "cssRawKb": 370
     },
     "/consultation/book": {
       "comment": "Live weight gate (#1662): 292.7 KB gzip JS on 2026-11-22.",
