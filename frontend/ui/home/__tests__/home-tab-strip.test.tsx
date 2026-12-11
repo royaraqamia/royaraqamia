@@ -54,6 +54,31 @@ describe('HomeTabStrip', () => {
     expect(screen.getByRole('button', { name: 'تم' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('draws no arrange control when the strip holds a single app', () => {
+    state.order = ['/quran'];
+    render(<HomeTabStrip selected="/quran" onSelect={() => {}} onReorder={async () => null} />);
+
+    expect(screen.getByRole('tab', { name: 'القرآن الكريم' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ترتيب' })).toBeNull();
+  });
+
+  it('leaves the mode when only one app remains', () => {
+    const view = render(
+      <HomeTabStrip selected="/quran" onSelect={() => {}} onReorder={async () => null} />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'ترتيب' }));
+    expect(screen.getByRole('button', { name: 'تم' })).toBeInTheDocument();
+
+    state.order = ['/quran'];
+    view.rerender(
+      <HomeTabStrip selected="/quran" onSelect={() => {}} onReorder={async () => null} />
+    );
+
+    expect(screen.queryByRole('button', { name: 'تم' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'ترتيب' })).toBeNull();
+  });
+
   it('moves the focused tab with the arrow keys and saves the whole order', () => {
     const onReorder = vi.fn(async () => null);
     render(<HomeTabStrip selected="/quran" onSelect={() => {}} onReorder={onReorder} />);

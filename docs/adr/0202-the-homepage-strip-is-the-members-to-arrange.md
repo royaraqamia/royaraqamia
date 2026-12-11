@@ -107,3 +107,17 @@ gesture inside it:
   in a 64 px zone, so pills past the edge are reachable in one drag.
 - **Lifting and dropping in place changes nothing**: the tap that a lift swallowed does
   not select the tab, and the drop only writes if the pointer moved.
+
+## Amendment (2026-12-11): one app is not a list to arrange
+
+Point 2 made the mode the strip's one conspicuously drawn control. It drew with a
+single app too, where a drag or an arrow move has nothing to swap: the control
+promised an action the list could not perform, and the mode replaced the tab row's
+usual keys with reordering that changes nothing.
+
+The control is drawn only when the strip holds at least two apps. If the list
+shrinks to one while the mode is open — the member removes the other app from the
+picker — the mode closes, so «تم» is never the only way out of a dead mode. The
+rule is the same on both clients: the page and the app read the same count from
+the list they draw. The visual capture seeds two apps, so the recorded strip is
+unchanged.

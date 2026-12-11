@@ -71,6 +71,44 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `a single app draws no arrange control`() {
+        compose.setContent {
+            RoyaraqamiaTheme {
+                HomeScreen(
+                    order = listOf("/quran"),
+                    status = HomeServicesStatus.Ready,
+                    selected = "/quran",
+                    onSelect = {},
+                    onAddApp = {},
+                    onReorder = {},
+                    surface = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("home-arrange").assertDoesNotExist()
+    }
+
+    @Test
+    fun `two apps draw the arrange control`() {
+        compose.setContent {
+            RoyaraqamiaTheme {
+                HomeScreen(
+                    order = listOf("/quran", "/notes"),
+                    status = HomeServicesStatus.Ready,
+                    selected = "/quran",
+                    onSelect = {},
+                    onAddApp = {},
+                    onReorder = {},
+                    surface = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("home-arrange").assertIsDisplayed()
+    }
+
+    @Test
     fun `the first-run card opens the same picker`() {
         var opened = false
         compose.setContent {

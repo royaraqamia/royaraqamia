@@ -87,7 +87,8 @@ private object StripColors {
  *
  * The page's numbers are the contract's (`shared/visual/home.json`): a 10dp gap
  * between pills and 44dp pills with a 16dp inline inset. The picker is the top
- * bar's door, so the row is the tabs and the arrange toggle and nothing else.
+ * bar's door, so the row is the tabs, the arrange toggle when there are at least
+ * two of them, and nothing else.
  *
  * «ترتيب» is the only way into the drag, exactly as on the site: the pills are
  * draggable only in that mode, so a tap still selects and a flick still scrolls.
@@ -121,7 +122,15 @@ fun HomeTabStrip(
     }
 
     val entries = (if (arranging) draft else order).mapNotNull { byRoute[it] }
+    val canArrange = entries.size > 1
     val gapPx = with(LocalDensity.current) { HomeStripMetrics.gap.toPx() }
+
+    // One app has no order to change, so the mode would promise a move it cannot
+    // make. The control appears at two, and an open mode closes if the list
+    // shrinks under it rather than leaving «تم» as the only way out of a dead mode.
+    LaunchedEffect(canArrange) {
+        if (!canArrange && arranging) onToggleArrange()
+    }
 
     Box(
         modifier =
@@ -185,7 +194,9 @@ fun HomeTabStrip(
                     },
                 )
             }
-            ArrangePill(arranging = arranging, onClick = onToggleArrange)
+            if (canArrange) {
+                ArrangePill(arranging = arranging, onClick = onToggleArrange)
+            }
         }
     }
 }
