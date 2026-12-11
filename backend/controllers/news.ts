@@ -13,6 +13,7 @@ import { messageError } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import { PLAN_QUOTAS } from '@/shared/contracts/plans';
 import { newsSourcePreferencesSchema, newsSourceRequestSchema } from '@/shared/contracts/news';
 
@@ -55,7 +56,7 @@ export async function updateMyNewsSources(body: unknown, headers: Headers): Prom
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const parsed = newsSourcePreferencesSchema.safeParse(body);
@@ -111,7 +112,7 @@ export async function deleteMyNewsPrivateSource(id: string, headers: Headers): P
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       if (!id) return jsonResult(404, { success: false, error: 'هذا المصدر غير موجود.' });
@@ -136,7 +137,7 @@ export async function cancelMyNewsSourceRequest(id: string, headers: Headers): P
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       if (!id) return jsonResult(404, { success: false, error: 'الطلب غير موجود.' });
@@ -163,7 +164,7 @@ export async function submitNewsSourceRequest(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const rateLimited = await checkRateLimitApi(newsSourceRequestRateLimitPolicy(userId));

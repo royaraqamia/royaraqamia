@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { env } from '@/backend/config/env';
 import { createAdminAllowlistService } from '@/backend/config/admin-allowlist';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * The scheduled workflow carries its own `ADMIN_SYNC_SECRET`, not the Supabase
@@ -28,7 +29,7 @@ export async function syncAdminAllowlist(input: {
   dryRun: boolean;
 }): Promise<HttpResult> {
   if (!hasValidSyncToken(input.authorization)) {
-    return jsonResult(401, { error: 'unauthorized' });
+    return unauthorized();
   }
 
   const result = await createAdminAllowlistService().sync(env.adminEmails, {

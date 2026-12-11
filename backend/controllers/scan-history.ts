@@ -4,6 +4,7 @@ import { checkRateLimitApi } from '@/backend/middleware/http';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import {
   ScanHistoryRecordSchema,
   type ScanHistoryClearResult,
@@ -21,14 +22,13 @@ import {
  * data, so the seam marks it `no-store`.
  */
 
-const CROSS_ORIGIN_REFUSAL = 'طلب من أصل غير معروف.';
 const INVALID_REQUEST = 'الطلب غير مكتمل.';
 const LIST_FAILED = 'تعذّر تحميل سجل المسح.';
 const RECORD_FAILED = 'تعذّر حفظ سجل المسح.';
 const CLEAR_FAILED = 'تعذّر حذف سجل المسح.';
 
 function refusedSameOrigin(): HttpResult {
-  return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+  return forbidden({ code: 'cross_origin' });
 }
 
 /** The list, newest read first. */

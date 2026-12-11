@@ -100,6 +100,13 @@ jobs:
       - name: Generated Copy Is Current
         run: npm run check:copy
 
+      # A 401 and a 403 answer with one envelope owned by
+      # `backend/transport/refusal.ts` (#2360). A new route that types the body
+      # itself — or retypes a sentence the copy source owns — fails here rather
+      # than shipping a third shape no client knows.
+      - name: Refusals Keep One Envelope
+        run: npm run check:refusals
+
       # The specialist shortlist is served from a committed artifact built from
       # the roster (#1448): an edited description that nobody re-embedded would
       # route from words that no longer exist, so the hash is a gate.

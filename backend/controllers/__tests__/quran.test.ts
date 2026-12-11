@@ -45,6 +45,7 @@ import {
   saveQuranReadingPosition,
   syncQuran,
 } from '@/backend/controllers/quran';
+import { unauthorized } from '@/backend/transport/refusal';
 
 const CLIENT_ID = '11111111-1111-7111-8111-111111111111';
 
@@ -82,7 +83,7 @@ describe('quran controller', () => {
 
     const result = await syncQuran(new URLSearchParams());
 
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: { error: 'غير مصرح' } }));
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(mockService.getSyncSnapshot).not.toHaveBeenCalled();
   });
 

@@ -5,6 +5,7 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import {
   AgentMemoryEditSchema,
   AgentMemorySettingsPatchSchema,
@@ -25,7 +26,6 @@ import {
  * and the export adds its own disposition on top.
  */
 
-const CROSS_ORIGIN_REFUSAL = 'طلب من أصل غير معروف.';
 const INVALID_REQUEST = 'الطلب غير مكتمل.';
 const NOT_FOUND = 'لا يوجد شيء بهذا المعرّف.';
 const FAILED = 'تعذّر إتمام الطلب. الرجاء المحاولة مرة أخرى.';
@@ -41,7 +41,7 @@ function memoryFailure(fallback: string) {
 }
 
 function refusedSameOrigin(): HttpResult {
-  return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+  return forbidden({ code: 'cross_origin' });
 }
 
 /**

@@ -49,6 +49,7 @@ import {
   syncSpendtrack,
 } from '@/backend/controllers/spendtrack';
 import { OwnedItemCapReachedError } from '@/backend/services/plans/usage-service';
+import { unauthorized } from '@/backend/transport/refusal';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
 
 const CLIENT_ID = '11111111-1111-7111-8111-111111111111';
@@ -74,7 +75,7 @@ describe('spendtrack controller', () => {
 
     const result = await getExpenses(new URLSearchParams());
 
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: { error: 'غير مصرح' } }));
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(mockService.getTransactions).not.toHaveBeenCalled();
   });
 

@@ -68,6 +68,7 @@ import {
 } from '@/backend/controllers/linksnap';
 import { ShortLinkRedirectError } from '@/backend/services/linksnap/redirect-url';
 import { OwnedItemCapReachedError } from '@/backend/services/plans/usage-service';
+import { unauthorized } from '@/backend/transport/refusal';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
 
 const CLIENT_ID = '11111111-1111-7111-8111-111111111111';
@@ -118,12 +119,7 @@ describe('linksnap controller', () => {
 
     const result = await listLinks('Bearer nope');
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        status: 401,
-        body: { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول أولاً.' },
-      })
-    );
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(mockListLinks.execute).not.toHaveBeenCalled();
   });
 
@@ -167,12 +163,7 @@ describe('linksnap controller', () => {
 
     const result = await listLinks(null);
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        status: 401,
-        body: { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول أولاً.' },
-      })
-    );
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(mockListLinks.execute).not.toHaveBeenCalled();
   });
 

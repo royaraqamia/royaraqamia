@@ -23,6 +23,7 @@ vi.mock('@/backend/config/blogpress', () => ({
 
 import { RepositoryError } from '@/backend/shared/repository-error';
 import { syncBlogpress } from '@/backend/controllers/blogpress';
+import { unauthorized } from '@/backend/transport/refusal';
 
 describe('blogpress sync controller', () => {
   beforeEach(() => {
@@ -39,7 +40,7 @@ describe('blogpress sync controller', () => {
 
     const result = await syncBlogpress();
 
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: { error: 'غير مصرح' } }));
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(mockRepository.listPostsByAuthorIncludingDeleted).not.toHaveBeenCalled();
   });
 

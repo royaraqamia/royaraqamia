@@ -5,6 +5,7 @@ import type { Database } from '@/backend/models/database.types';
 import { isRepositoryError } from '@/backend/shared/repository-error';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { forbidden as forbiddenResult, unauthorized } from '@/backend/transport/refusal';
 
 /**
  * The authenticated-request seam.
@@ -61,8 +62,6 @@ export interface BearerIdentity {
   userEmail: string;
 }
 
-const UNAUTHORIZED_BODY = { error: 'غير مصرح' };
-const FORBIDDEN_BODY = { error: 'غير مصرح' };
 const FAILED_BODY = { success: false, error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.' };
 
 /**
@@ -89,14 +88,14 @@ export async function handleAuthenticated<Identity>(
   }
 
   if (raw === null || raw === undefined) {
-    return accountScoped(policy.whenUnauthenticated?.() ?? jsonResult(401, UNAUTHORIZED_BODY));
+    return accountScoped(policy.whenUnauthenticated?.() ?? unauthorized());
   }
 
   if (isAuthFailure(raw)) {
     if (raw.kind === 'forbidden') {
-      return accountScoped(policy.whenForbidden?.() ?? jsonResult(403, FORBIDDEN_BODY));
+      return accountScoped(policy.whenForbidden?.() ?? forbiddenResult());
     }
-    return accountScoped(policy.whenUnauthenticated?.() ?? jsonResult(401, UNAUTHORIZED_BODY));
+    return accountScoped(policy.whenUnauthenticated?.() ?? unauthorized());
   }
 
   try {

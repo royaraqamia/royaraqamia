@@ -4,6 +4,7 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import {
   AgentToolGrantRequestSchema,
   type AgentToolGrantListResult,
@@ -19,7 +20,6 @@ import {
  * refuses a cross-origin write, calls once and shapes the answer.
  */
 
-const CROSS_ORIGIN_REFUSAL = 'طلب من أصل غير معروف.';
 const INVALID_REQUEST = 'الطلب غير مكتمل.';
 const FAILED = 'تعذّر إتمام الطلب. الرجاء المحاولة مرة أخرى.';
 
@@ -51,7 +51,7 @@ export async function grantAgentTool(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
 
       const parsed = AgentToolGrantRequestSchema.safeParse(body);
@@ -75,7 +75,7 @@ export async function revokeAgentTool(id: string, headers: Headers): Promise<Htt
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
 
       await createSupabaseAgentToolGrantService(supabase).revoke(userId, id);

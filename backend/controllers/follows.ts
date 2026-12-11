@@ -2,6 +2,7 @@ import { createFollowsService } from '@/backend/config/follows';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import { FollowRefusedError } from '@/backend/services/users/follows-service';
 import { UsernameSchema } from '@/shared/contracts/users';
 import type { FollowToggleResponse } from '@/shared/contracts/follows';
@@ -87,7 +88,7 @@ async function write(
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, state: 'not_following', error: 'طلب غير مسموح' });
+        return forbidden({ extra: { state: 'not_following' } });
       }
 
       const parsed = UsernameSchema.safeParse(username);

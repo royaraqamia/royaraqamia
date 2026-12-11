@@ -5,6 +5,7 @@ import { McpCatalogAgentError } from '@/backend/services/mcp/marketplace/catalog
 import { McpCatalogError } from '@/backend/services/mcp/marketplace/catalog-service';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { unauthorized } from '@/backend/transport/refusal';
 import { McpCatalogAgentRequestSchema } from '@/shared/contracts/mcp-catalog-agent';
 
 /**
@@ -20,8 +21,6 @@ import { McpCatalogAgentRequestSchema } from '@/shared/contracts/mcp-catalog-age
  * loudly instead of reporting success over zero work.
  */
 
-const UNAUTHORIZED = { success: false, error: 'unauthorized' } as const;
-
 function bearerMatches(headers: Headers): boolean {
   const expected = process.env.MCP_CATALOG_AGENT_TOKEN?.trim();
   if (!expected) return false;
@@ -36,7 +35,7 @@ function bearerMatches(headers: Headers): boolean {
 
 export async function runMcpCatalogAgent(headers: Headers, body: string): Promise<HttpResult> {
   if (!bearerMatches(headers)) {
-    return jsonResult(401, UNAUTHORIZED, { headers: NO_STORE });
+    return unauthorized();
   }
 
   let payload: unknown;

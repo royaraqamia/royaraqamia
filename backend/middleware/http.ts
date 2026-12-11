@@ -1,5 +1,6 @@
 import { checkRateLimit } from '@/backend/config/rate-limiter';
-import { jsonResult, type HttpJsonResult, type HttpResult } from '@/backend/transport/http-result';
+import type { HttpJsonResult, HttpResult } from '@/backend/transport/http-result';
+import { forbidden, rateLimited, unauthorized } from '@/backend/transport/refusal';
 import { getErrorMessage, AppError } from '@/backend/shared/errors';
 
 interface RateLimitConfig {
@@ -20,7 +21,7 @@ export async function checkRateLimitApi(config: RateLimitConfig): Promise<HttpRe
     failClosed: config.failClosed,
   });
   if (!allowed) {
-    return jsonResult(429, { success: false, error: config.message });
+    return rateLimited(config.message);
   }
   return null;
 }
@@ -30,13 +31,17 @@ export function errorResult(error: unknown, status?: number): HttpJsonResult {
   if (status === undefined && error instanceof AppError) {
     status = error.statusCode;
   }
+  const code = error instanceof AppError ? error.code : undefined;
+  const resolved = status ?? 500;
+  // A 401 or 403 is a refusal, and a refusal answers in the one envelope the
+  // transport owns (#2360) — same shape, same code, same cache posture as
+  // every door's own refusal. Any other status keeps its message-only body.
+  if (resolved === 401) return unauthorized({ code, error: message });
+  if (resolved === 403) return forbidden({ code, error: message });
   // A plan refusal carries a code so the client can pick the right remedy
   // (sign in, upgrade, delete something) instead of matching Arabic copy.
-  const body =
-    error instanceof AppError && error.code
-      ? { error: message, code: error.code }
-      : { error: message };
-  return { status: status ?? 500, body };
+  const body = code ? { error: message, code } : { error: message };
+  return { status: resolved, body };
 }
 
 /**
@@ -46,11 +51,14 @@ export function errorResult(error: unknown, status?: number): HttpJsonResult {
  */
 export function planRefusalResult(error: unknown): HttpJsonResult | null {
   if (!(error instanceof AppError)) return null;
+  const message = getErrorMessage(error);
+  if (error.statusCode === 401) return unauthorized({ code: error.code, error: message });
+  if (error.statusCode === 403) return forbidden({ code: error.code, error: message });
   return {
     status: error.statusCode,
     body: {
       success: false,
-      error: getErrorMessage(error),
+      error: message,
       ...(error.code ? { code: error.code } : {}),
     },
   };

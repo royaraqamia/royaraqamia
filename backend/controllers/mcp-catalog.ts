@@ -10,6 +10,7 @@ import { withAdminUser } from '@/backend/transport/admin-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { unauthorized } from '@/backend/transport/refusal';
 import {
   McpCatalogAdminUpdateSchema,
   McpCatalogProbeSchema,
@@ -29,7 +30,7 @@ import {
 /** The mirror. `CRON_SECRET` is the only credential, as for every sweep. */
 export async function syncMcpCatalog(headers: Headers): Promise<HttpResult> {
   if (!isCronAuthorized(headers)) {
-    return jsonResult(401, { success: false, error: 'غير مصرّح' }, { headers: NO_STORE });
+    return unauthorized();
   }
 
   try {

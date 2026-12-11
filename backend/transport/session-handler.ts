@@ -5,6 +5,7 @@ import {
   type HandlerPolicy,
   type SessionIdentity,
 } from '@/backend/transport/authenticated-handler';
+import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * Handler adapter for a request-scoped identity. A request that carried
@@ -44,7 +45,7 @@ export async function withAuthenticatedStream(
 ): Promise<Response> {
   try {
     const { user, client } = await identity.resolveSession();
-    if (!user) return toNextResponse(jsonResult(401, { error: 'غير مصرح' }));
+    if (!user) return toNextResponse(unauthorized());
 
     return await run({
       userId: user.id,

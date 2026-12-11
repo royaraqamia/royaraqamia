@@ -6,6 +6,7 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import {
   isKnownAssistantKey,
   UNKNOWN_ASSISTANT_KEY,
@@ -29,7 +30,6 @@ import {
  * a name is the member's, and a shared cache would hand it to the next reader.
  */
 
-const CROSS_ORIGIN_REFUSAL = 'طلب من أصل غير معروف.';
 const FAILED = 'تعذّر إتمام الطلب. الرجاء المحاولة مرة أخرى.';
 
 function identityFailure(fallback: string) {
@@ -86,7 +86,7 @@ export async function saveAssistantIdentity(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
@@ -110,7 +110,7 @@ export async function resetAssistantIdentity(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
@@ -139,7 +139,7 @@ export async function uploadAssistantAvatar(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
@@ -179,7 +179,7 @@ export async function removeAssistantAvatar(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;

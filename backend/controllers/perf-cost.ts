@@ -2,6 +2,7 @@ import { createQueryCostService } from '@/backend/config/observability';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { unauthorized } from '@/backend/transport/refusal';
 import { PerfCostQuerySchema } from '@/shared/contracts/perf-cost';
 
 /**
@@ -15,7 +16,7 @@ export async function getQueryCostReport(
   searchParams: URLSearchParams
 ): Promise<HttpResult> {
   if (!isCronAuthorized(headers)) {
-    return jsonResult(401, { success: false, error: 'غير مصرح' }, { headers: NO_STORE });
+    return unauthorized();
   }
 
   const parsed = PerfCostQuerySchema.safeParse({

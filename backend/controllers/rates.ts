@@ -6,11 +6,12 @@ import { loadRatesBoard } from '@/backend/loaders/rates';
 import { RATES_MUTATION_TAGS } from '@/backend/shared/rates-cache-tags';
 import { NO_STORE, PUBLIC_CACHEABLE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { unauthorized } from '@/backend/transport/refusal';
 import { RateSeriesQuerySchema } from '@/shared/contracts/rates';
 
 export async function refreshRates(headers: Headers): Promise<HttpResult> {
   if (!isCronAuthorized(headers)) {
-    return jsonResult(401, { success: false, error: 'غير مصرح' }, { headers: NO_STORE });
+    return unauthorized();
   }
 
   try {

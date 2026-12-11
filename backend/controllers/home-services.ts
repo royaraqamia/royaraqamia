@@ -5,6 +5,7 @@ import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { messageError } from '@/backend/transport/authenticated-handler';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import {
   UpdateHomeServicesSchema,
   type HomeServicesResult,
@@ -42,7 +43,7 @@ export async function replaceHomeServices(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const rateLimitResult = await checkRateLimitApi(homeServicesRateLimitPolicy(userId));

@@ -19,6 +19,7 @@ import {
 } from '@/shared/contracts/push';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { forbidden, unauthorized } from '@/backend/transport/refusal';
 
 const SUBSCRIBE_RATE_LIMIT = 20;
 const SUBSCRIBE_RATE_WINDOW_MS = 3600_000;
@@ -45,14 +46,10 @@ export async function subscribePush(body: unknown, headers: Headers): Promise<Ht
   try {
     const { user } = await getAuthUser();
     if (!user) {
-      return jsonResult(401, {
-        success: false,
-        code: 'session_expired',
-        error: 'غير مصرح. يرجى تسجيل الدُّخول.',
-      });
+      return unauthorized({ code: 'session_expired' });
     }
     if (!isSameOrigin(headers)) {
-      return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+      return forbidden();
     }
 
     const parsed = PushSubscriptionSchema.safeParse(body);
@@ -93,10 +90,10 @@ export async function unsubscribePush(body: unknown, headers: Headers): Promise<
   try {
     const { user, supabase } = await getAuthUser();
     if (!user) {
-      return jsonResult(401, { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول.' });
+      return unauthorized();
     }
     if (!isSameOrigin(headers)) {
-      return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+      return forbidden();
     }
 
     const parsed = PushUnsubscribeSchema.safeParse(body);
@@ -124,10 +121,10 @@ export async function registerDeviceToken(body: unknown, headers: Headers): Prom
   try {
     const { user } = await getAuthUser();
     if (!user) {
-      return jsonResult(401, { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول.' });
+      return unauthorized();
     }
     if (!isSameOrigin(headers)) {
-      return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+      return forbidden();
     }
 
     const parsed = PushDeviceTokenSchema.safeParse(body);
@@ -165,10 +162,10 @@ export async function unregisterDeviceToken(body: unknown, headers: Headers): Pr
   try {
     const { user, supabase } = await getAuthUser();
     if (!user) {
-      return jsonResult(401, { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول.' });
+      return unauthorized();
     }
     if (!isSameOrigin(headers)) {
-      return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+      return forbidden();
     }
 
     const parsed = PushDeviceUnregisterSchema.safeParse(body);
@@ -197,10 +194,10 @@ export async function wakeDevices(body: unknown, headers: Headers): Promise<Http
   try {
     const { user } = await getAuthUser();
     if (!user) {
-      return jsonResult(401, { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول.' });
+      return unauthorized();
     }
     if (!isSameOrigin(headers)) {
-      return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+      return forbidden();
     }
 
     const parsed = PushWakeSchema.safeParse(body ?? {});
@@ -247,7 +244,7 @@ export async function webhookPush(body: unknown, headers: Headers): Promise<Http
       token.length !== expected.length ||
       !timingSafeEqual(Buffer.from(token), Buffer.from(expected))
     ) {
-      return jsonResult(401, { success: false, error: 'غير مصرح' });
+      return unauthorized();
     }
 
     const parsed = PushWebhookSchema.safeParse(body);

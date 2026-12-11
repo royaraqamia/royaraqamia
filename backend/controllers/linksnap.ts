@@ -34,6 +34,7 @@ import {
   resolveBearerOrSessionUser,
   withSessionOrBearerUser,
 } from '@/backend/transport/session-or-bearer-handler';
+import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * Codes that cannot exist (reserved paths, wrong alphabet) are answered here
@@ -123,8 +124,6 @@ function offlineUpdateMeta(body: {
   };
 }
 
-const UNAUTHORIZED_BODY = { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول أولاً.' };
-
 function errorResponse(err: unknown, log: string): HttpResult {
   // `String(err)` printed `[object Object]` for the plain PostgREST error that
   // broke the shorten route, so the log named nothing at all (#518).
@@ -148,7 +147,7 @@ function requireUser(
   run: Parameters<typeof withSessionOrBearerUser>[1]
 ): Promise<HttpResult> {
   return withSessionOrBearerUser(authorization, run, {
-    whenUnauthenticated: () => jsonResult(401, UNAUTHORIZED_BODY),
+    whenUnauthenticated: () => unauthorized(),
     mapError: (err) => errorResponse(err, log),
   });
 }
