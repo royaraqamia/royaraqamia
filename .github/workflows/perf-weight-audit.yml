@@ -188,3 +188,10 @@ jobs:
               owner, repo, title: TITLE, body, labels: [LABEL],
             });
             core.info('Opened drift alert #' + created.data.number + '.');
+
+      # The samples the pricing above depends on are a promise, not a string
+      # (#2356): every weightSamples path has to answer 200 here, or a pattern
+      # is invisible to the audit. It runs after the drift alert so that issue
+      # is still updated when this fails, and the job itself goes red.
+      - name: Verify every weight sample answers 200
+        run: node scripts/check-weight-samples.mjs --origin https://royaraqamia.com

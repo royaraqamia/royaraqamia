@@ -18,7 +18,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `quran` | `/?tab=/quran`<br>`/quran` | local-store | store | outbox | none | `quran-reader.spec.ts`<br>`quran-marks.spec.ts`<br>`quran-sync.spec.ts` | `paint:quran` | #493 |
 | `notes` | `/?tab=/notes`<br>`/notes` | local-store | store | outbox | none | `product-offline-render.spec.ts`<br>`notes-offline.spec.ts`<br>`notes.spec.ts` | `paint:notes` |  |
 | `flashcards` | `/?tab=/cards`<br>`/cards` | local-store | store | outbox | none | `home-apps.spec.ts` |  |  |
-| `flashcards-shared` | `/cards/shared/[token]` | server | needs-connection | none | none | _ungated_ |  |  |
+| `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | server | needs-connection | none | none | _ungated_ |  |  |
 | `quran-surah` | `/quran/[surah]` | local-store | store | outbox | swr | `quran-reader.spec.ts`<br>`quran-reader-paint.spec.ts` | `paint:quran-surah` | #559, #1738 |
 | `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | static | swr | none | precached | `athkar.spec.ts` |  |  |
 | `account` | `/account` | local-store | store | outbox | precached | _ungated_ |  | #493 |
