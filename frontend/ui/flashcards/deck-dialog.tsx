@@ -51,7 +51,7 @@ export function DeckDialog({ open, deck, onClose, onSubmit, returnFocusTo }: Dec
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (pending ? undefined : next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !pending && onClose()}>
       <DialogContent phone="sheet" returnFocusTo={returnFocusTo} aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="text-center">{deck ? C.editDeck : C.newDeck}</DialogTitle>
