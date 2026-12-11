@@ -6,8 +6,12 @@ import {
   COMPOSER_DRAFT_RETENTION_MS,
   DraftsLocalStore,
   assistantDraftKey,
+  cardDraftKey,
   chatDraftKey,
   commentDraftKey,
+  deckDraftKey,
+  noteDraftKey,
+  postDraftKey,
 } from '@/frontend/api/drafts/local-store';
 import { GUEST_IDENTITY, userIdentity } from '@/frontend/shared/local-store/identity';
 
@@ -119,6 +123,26 @@ describe('DraftsLocalStore', () => {
     await store.clear();
     expect(await store.getDraft(chatDraftKey('c-1'))).toBeNull();
     expect(await store.getDraft(commentDraftKey('p-1'))).toBeNull();
+    store.close();
+  });
+});
+
+describe('the composers with more than one field', () => {
+  it('names one row per note, deck and card composer', async () => {
+    const store = await open();
+    await store.saveDraft(postDraftKey(), 'مسودّة منشور');
+    await store.saveDraft(noteDraftKey(), 'مسودّة ملاحظة');
+    await store.saveDraft(deckDraftKey(null), '{"title":"مسودّة"}');
+    await store.saveDraft(deckDraftKey('deck-1'), '{"title":"تعديل"}');
+    await store.saveDraft(cardDraftKey(null, 'deck-1'), '{"front":"سؤال"}');
+    await store.saveDraft(cardDraftKey('card-1', 'deck-1'), '{"front":"تعديل"}');
+
+    expect((await store.getDraft(postDraftKey()))?.scope).toBe('post');
+    expect((await store.getDraft(noteDraftKey()))?.scope).toBe('note');
+    expect((await store.getDraft(deckDraftKey(null)))?.scope).toBe('deck');
+    expect((await store.getDraft(deckDraftKey('deck-1')))?.scope).toBe('deck');
+    expect((await store.getDraft(cardDraftKey(null, 'deck-1')))?.scope).toBe('card');
+    expect((await store.getDraft(cardDraftKey('card-1', 'deck-1')))?.scope).toBe('card');
     store.close();
   });
 });

@@ -39,10 +39,10 @@ export function SharedDeckAdd({ token, preview, sample = false }: SharedDeckAddP
       if (isSignedIn && !sample) {
         const copied = await copySharedDeck(token);
         await pull();
-        router.push(`/cards?deck=${encodeURIComponent(copied.deckId)}`);
+        router.push(`/cards/${copied.deckId}`);
       } else {
         const deck = await store.importSharedDeck(preview);
-        router.push(`/cards?deck=${encodeURIComponent(deck.id)}`);
+        router.push(`/cards/${deck.id}`);
       }
     } catch (error) {
       showActionError(error, C.sharedCopyFailed);

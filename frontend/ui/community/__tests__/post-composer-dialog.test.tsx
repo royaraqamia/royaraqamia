@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 
@@ -43,10 +45,17 @@ vi.mock('sonner', () => ({
 // The real editor is Tiptap; the dialog's job is what it does with the Markdown
 // the editor hands back, so the surface is a plain field here.
 vi.mock('@/frontend/ui/notes/note-body-editor', () => ({
-  NoteBodyEditor: ({ onChange }: { onChange: (markdown: string) => void }) => (
+  NoteBodyEditor: ({
+    initialMarkdown,
+    onChange,
+  }: {
+    initialMarkdown: string;
+    onChange: (markdown: string) => void;
+  }) => (
     <textarea
       id="composer-body"
       aria-label="نص المنشور"
+      defaultValue={initialMarkdown}
       onChange={(event) => onChange(event.target.value)}
     />
   ),
@@ -56,11 +65,33 @@ import { PostComposerDialog } from '../post-composer-dialog';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The composer's own device draft lives in IndexedDB; a fresh factory per
+  // case keeps one test's unsent body out of the next.
+  Object.defineProperty(globalThis, 'indexedDB', {
+    value: new IDBFactory(),
+    configurable: true,
+    writable: true,
+  });
 });
 
 afterEach(cleanup);
 
 describe('PostComposerDialog', () => {
+  it('keeps an unsent new post on the device when the composer closes', async () => {
+    const first = render(<PostComposerDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText(/النَّص/), {
+      target: { value: 'مسودّة لم تُنشر' },
+    });
+    await waitFor(() =>
+      expect(screen.getByText('مسودّة محفوظة على هذا الجهاز.')).toBeInTheDocument()
+    );
+    first.unmount();
+
+    render(<PostComposerDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />);
+
+    expect(await screen.findByLabelText(/النَّص/)).toHaveValue('مسودّة لم تُنشر');
+  });
+
   it('edits an existing post, keeping its slug and recomputing the description', async () => {
     mocks.updatePost.mockResolvedValue({ message: 'تمَّ حفظ المنشور' });
     const onSaved = vi.fn();

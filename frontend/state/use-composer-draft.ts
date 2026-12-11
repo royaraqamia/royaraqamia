@@ -321,3 +321,108 @@ export function useComposerDraft(
 
   return { value, setValue, ready, flush, clear };
 }
+
+export interface ComposerRecordDraftOptions<T> {
+  /** False while the form is showing something that is not the member's draft. */
+  enabled?: boolean;
+  /** A record with nothing in it is no draft; the row is removed instead. */
+  isEmpty?: (value: T) => boolean;
+}
+
+export interface ComposerRecordDraftHandle<T> {
+  /** What the form draws: the stored draft once it has been read, otherwise `initial`. */
+  value: T;
+  setValue: (next: T) => void;
+  ready: boolean;
+  /** True once the read has been applied, so an uncontrolled editor can mount on it. */
+  hydrated: boolean;
+  /** True while this scope holds a draft, typed now or read from the device. */
+  hasDraft: boolean;
+  flush: () => Promise<void>;
+  /** Return an untouched form to the record it edits, without touching the store. */
+  reseed: () => void;
+  /** The draft was saved (or thrown away): forget it here, on the device, and in other tabs. */
+  clear: () => Promise<void>;
+}
+
+/**
+ * A multi-field composer's draft — a deck's title and description, a card's kind
+ * and two sides — kept in the same device record as the single-field hook above.
+ *
+ * The record is stored as JSON in the row's body, so a card never restores a
+ * back without the front it was written beside, and one write covers the whole
+ * form. The value is the form's own state: the hook reads a draft on open, falls
+ * back to `initial` when there is none, and keeps the store live as the fields
+ * change.
+ *
+ * The scope is the mount's — the caller keys the form by the record it edits —
+ * so a different card is a different mount and a different read. A dialog that
+ * stays mounted across opens calls {@link ComposerRecordDraftHandle.reseed} when
+ * it opens, which refreshes an untouched, draft-less form with the record's
+ * latest values without touching the store.
+ */
+export function useComposerRecordDraft<T>(
+  key: string,
+  initial: T,
+  { enabled = true, isEmpty }: ComposerRecordDraftOptions<T> = {}
+): ComposerRecordDraftHandle<T> {
+  // The scope is the mount's: a dialog's body is keyed by the record it edits,
+  // so a different card is a different mount and a different read.
+  const text = useComposerDraft(key, { enabled });
+  const [value, setValueState] = useState<T>(initial);
+  const [hydrated, setHydrated] = useState(false);
+
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  const isEmptyRef = useRef(isEmpty);
+  isEmptyRef.current = isEmpty;
+  /** The encoding this hook last handed the store, so its echo is not re-adopted. */
+  const lastSentRef = useRef('');
+
+  // A draft on the device wins over the record the form opened with. An empty
+  // row is what the store keeps when the form is wiped, not a value to adopt.
+  useEffect(() => {
+    if (!text.ready) return;
+
+    if (text.value !== '' && text.value !== lastSentRef.current) {
+      try {
+        setValueState(JSON.parse(text.value) as T);
+      } catch {
+        // A row that is not this form's shape is ignored, not thrown away.
+      }
+    }
+    setHydrated(true);
+  }, [text.ready, text.value]);
+
+  const setValue = useCallback(
+    (next: T) => {
+      setValueState(next);
+      const encoded = isEmptyRef.current?.(next) ? '' : JSON.stringify(next);
+      lastSentRef.current = encoded;
+      text.setValue(encoded);
+    },
+    [text]
+  );
+
+  const reseed = useCallback(() => {
+    if (text.value !== '') return;
+    setValueState(initialRef.current);
+  }, [text]);
+
+  const clear = useCallback(async () => {
+    setValueState(initialRef.current);
+    lastSentRef.current = '';
+    await text.clear();
+  }, [text]);
+
+  return {
+    value,
+    setValue,
+    ready: text.ready,
+    hydrated,
+    hasDraft: text.value !== '',
+    flush: text.flush,
+    reseed,
+    clear,
+  };
+}

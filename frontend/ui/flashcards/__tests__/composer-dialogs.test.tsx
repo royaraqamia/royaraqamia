@@ -45,6 +45,7 @@ describe('flashcard composer dialogs', () => {
       <CardEditorDialog
         open
         card={null}
+        deckId={deck.id}
         deckTitle={deck.title}
         onClose={onClose}
         onSubmit={vi.fn()}
@@ -62,6 +63,7 @@ describe('flashcard composer dialogs', () => {
       <CardEditorDialog
         open
         card={null}
+        deckId={deck.id}
         deckTitle={deck.title}
         onClose={onClose}
         onSubmit={vi.fn()}

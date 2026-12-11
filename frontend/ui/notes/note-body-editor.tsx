@@ -18,6 +18,7 @@ import TurndownService from 'turndown';
 import {
   Bold,
   Code,
+  EyeOff,
   Heading1,
   Heading2,
   Italic,
@@ -35,6 +36,7 @@ import { Button } from '@/frontend/ui/primitives/button';
 import { cn } from '@/frontend/shared/cn';
 import { resolveMentionHandles } from '@/frontend/api/usernames';
 import { NOTES_EDITOR_COPY } from './notes-editor-copy';
+import { Cloze, registerClozeRule, toggleCloze, withClozeMarks } from './cloze-mark';
 
 const turndown = new TurndownService({
   headingStyle: 'atx',
@@ -46,8 +48,13 @@ const turndown = new TurndownService({
   linkStyle: 'inlined',
 });
 
-/** Where a divider follows a tool in the toolbar, by tool index. */
+// One rule on this instance: a cloze chip is `{{c1::…}}` in the stored Markdown.
+registerClozeRule(turndown);
+
+/** Where a divider follows a tool in the toolbar. */
 const TOOL_DIVIDERS_AFTER = new Set([3, 5, 10]);
+/** With the cloze tool inserted after the character tools, the row moves by one. */
+const CLOZE_DIVIDERS_AFTER = new Set([4, 6, 11]);
 
 function toggleLink(editor: Editor) {
   const previous = editor.getAttributes('link').href as string | undefined;
@@ -124,6 +131,12 @@ interface NoteBodyEditorProps {
   /** Height of the editable surface. */
   surfaceClassName?: string;
   className?: string;
+  /**
+   * Show the «إخفاء» tool, which turns the selected words into a cloze chip
+   * (`{{cN::…}}` in the stored Markdown). The mark itself is always available,
+   * because a card's kind can change while the editor stays mounted.
+   */
+  cloze?: boolean;
 }
 
 /**
@@ -140,6 +153,7 @@ export function NoteBodyEditor({
   ariaLabel = 'نصّ الملاحظة',
   surfaceClassName = 'min-h-[45vh]',
   className,
+  cloze = false,
 }: NoteBodyEditorProps) {
   const [, forceRender] = useReducer((value: number) => value + 1, 0);
   const generatedId = useId();
@@ -167,6 +181,7 @@ export function NoteBodyEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
       Placeholder.configure({ placeholder }),
+      Cloze,
     ],
     editorProps: {
       attributes: {
@@ -207,7 +222,8 @@ export function NoteBodyEditor({
     let cancelled = false;
     void (async () => {
       try {
-        const html = initialMarkdown ? await marked.parse(initialMarkdown) : '';
+        const parsed = initialMarkdown ? await marked.parse(initialMarkdown) : '';
+        const html = withClozeMarks(parsed);
         if (!cancelled) editor.commands.setContent(html, { emitUpdate: false });
       } catch {
         if (!cancelled)
@@ -318,6 +334,16 @@ export function NoteBodyEditor({
             onClick: () => editor.chain().focus().toggleStrike().run(),
             icon: Strikethrough,
           },
+          ...(cloze
+            ? [
+                {
+                  label: 'إخفاء',
+                  active: editor.isActive('cloze'),
+                  onClick: () => toggleCloze(editor),
+                  icon: EyeOff,
+                },
+              ]
+            : []),
           {
             label: 'عنوان رئيسيّ',
             active: editor.isActive('heading', { level: 1 }),
@@ -380,7 +406,7 @@ export function NoteBodyEditor({
               tabIndex={index === activeTool ? 0 : -1}
               onFocus={() => setActiveTool(index)}
             />
-            {TOOL_DIVIDERS_AFTER.has(index) ? (
+            {(cloze ? CLOZE_DIVIDERS_AFTER : TOOL_DIVIDERS_AFTER).has(index) ? (
               <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border/70" />
             ) : null}
           </Fragment>

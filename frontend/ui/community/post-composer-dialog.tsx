@@ -7,13 +7,17 @@ import { Label } from '@/frontend/ui/primitives/label';
 import { Button } from '@/frontend/ui/primitives/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+import { ComposerSheet } from '@/frontend/ui/shared/composer-sheet';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
+import { RichTextEditor } from '@/frontend/ui/notes/rich-editor';
 import { createPost, updatePost } from '@/frontend/api/blogpress';
+import { postDraftKey } from '@/frontend/api/drafts/local-store';
 import { showActionError } from '@/frontend/ui/plans/show-plan-error';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { useComposerDrafts } from '@/frontend/state/blogpress/use-composer-drafts';
+import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { stripMarkdown } from '@/shared/reading-time';
 import type { PostStatus } from '@/shared/contracts/blogpress';
@@ -88,26 +92,6 @@ function scheduleFrom(publishAt: string | null): { date: string; hour: string; m
     minute: twoDigits(date.getMinutes()),
   };
 }
-
-/**
- * The editor is Tiptap, `marked` and `turndown` — a third of `/community`'s
- * budget, and a reader who only scrolls the feed never needs it. It arrives as
- * its own chunk when a composer opens, and a chunk that cannot be fetched
- * renders the frame rather than taking the page down with it.
- */
-const NoteBodyEditor = dynamic(
-  tolerateChunkFailure('post editor', () =>
-    import('@/frontend/ui/notes/note-body-editor').then((module) => ({
-      default: module.NoteBodyEditor,
-    }))
-  ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="min-h-40 animate-pulse rounded-xl bg-muted/20" aria-hidden="true" />
-    ),
-  }
-);
 
 /**
  * The schedule field is lazy like the editor: most composers never open it, and
@@ -190,7 +174,11 @@ export function PostComposerDialog({
   const { identity } = useLocalIdentity();
   const drafts = useComposerDrafts(identity, open);
 
-  const [body, setBody] = useState(initialBody);
+  // A brand-new post's unsent body is a device draft (ADR-0264), so closing the
+  // composer does not lose it. An edit's body is the post itself.
+  const deviceDraft = useComposerDraft(postDraftKey(), { enabled: !isEdit });
+  const [editBody, setEditBody] = useState(initialBody);
+  const body = isEdit ? editBody : deviceDraft.value;
   const [saveState, setSaveState] = useState<SaveState>('atRest');
   const [publishState, setPublishState] = useState<PublishState>('atRest');
   const [pending, startTransition] = useTransition();
@@ -211,7 +199,7 @@ export function PostComposerDialog({
 
   useEffect(() => {
     if (!open) return;
-    setBody(initialBody);
+    setEditBody(initialBody);
     setSaveState('atRest');
     setPublishState('atRest');
     setDraftId(postId ?? null);
@@ -268,7 +256,8 @@ export function PostComposerDialog({
   ]);
 
   const handleBody = (value: string) => {
-    setBody(value);
+    if (isEdit) setEditBody(value);
+    else deviceDraft.setValue(value);
     edited.current = true;
     if (isDraft) {
       setSaveState(value === initialBody ? 'atRest' : 'draft');
@@ -345,6 +334,7 @@ export function PostComposerDialog({
       startTransition(async () => {
         try {
           const saved = await persistDraft();
+          void deviceDraft.clear();
           setSaveState('atRest');
           if (!onDraftSaved) toast.success('تمَّ حفظ المسودَّة');
           onOpenChange(false);
@@ -380,6 +370,7 @@ export function PostComposerDialog({
           status: 'published',
         });
         setPublishState('published');
+        void deviceDraft.clear();
         toast.success(COMMUNITY_COMPOSER_COPY.published);
         onOpenChange(false);
         onSaved(newSlug);
@@ -433,6 +424,7 @@ export function PostComposerDialog({
       try {
         const saved = await persistDraft();
         await drafts.publishDraft(saved.id);
+        void deviceDraft.clear();
         setDraftStatus('published');
         toast.success(COMMUNITY_COMPOSER_COPY.published);
         onOpenChange(false);
@@ -481,6 +473,7 @@ export function PostComposerDialog({
           status: 'scheduled',
           publishAt: at.toISOString(),
         });
+        void deviceDraft.clear();
         setDraftStatus('scheduled');
         setPublishAt(at.toISOString());
         setSaveState('atRest');
@@ -559,52 +552,17 @@ export function PostComposerDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}>
-        <DialogContent phone="sheet">
-          <DialogHeader>
-            <DialogTitle className="text-center">
-              {isEdit ? COMMUNITY_EDITOR_COPY.title : COMMUNITY_COMPOSER_COPY.title}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="min-w-0 space-y-4 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col">
-            {statusLine ? (
-              <p className="text-xs font-medium text-muted-foreground">{statusLine}</p>
-            ) : null}
-            <div className="space-y-1.5 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col">
-              <Label htmlFor="composer-body" required>
-                {COMMUNITY_EDITOR_COPY.bodyLabel}
-              </Label>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-input/80 bg-background/80">
-                <NoteBodyEditor
-                  initialMarkdown={initialBody}
-                  onChange={handleBody}
-                  id="composer-body"
-                  ariaLabel={COMMUNITY_EDITOR_COPY.bodyAria}
-                  placeholder={COMMUNITY_EDITOR_COPY.bodyPlaceholder}
-                  surfaceClassName="min-h-40 max-sm:min-h-0"
-                />
-              </div>
-              {/* `dir="ltr"`: two numbers around a slash, and RTL puts the logical
-                  first run rightmost — the counter painted `20,000 / 15`. */}
-              <p
-                data-slot="composer-meta"
-                aria-live="polite"
-                dir="ltr"
-                className={
-                  charCount > BODY_MAX
-                    ? 'text-end text-[11px] font-bold text-destructive'
-                    : 'text-end text-[11px] text-muted-foreground'
-                }
-              >
-                {COMMUNITY_EDITOR_COPY.counter
-                  .replace('{count}', String(charCount))
-                  .replace('{max}', BODY_MAX.toLocaleString('en-US'))}
-              </p>
-            </div>
-          </div>
-
-          {isEdit ? (
+      <ComposerSheet
+        open={open}
+        onClose={() => onOpenChange(false)}
+        busy={pending}
+        title={isEdit ? COMMUNITY_EDITOR_COPY.title : COMMUNITY_COMPOSER_COPY.title}
+        dataVisual="community-composer"
+        bodyClassName="space-y-4"
+        cancelLabel={COMMUNITY_EDITOR_COPY.cancel}
+        secondary={secondaryActions}
+        status={
+          isEdit ? (
             <p
               data-slot="composer-status"
               aria-live="polite"
@@ -616,42 +574,77 @@ export function PostComposerDialog({
             >
               {statusLabel(saveState)}
             </p>
-          ) : (
-            publishState !== 'atRest' && (
-              <p
-                data-slot="composer-status"
-                aria-live="polite"
-                className={
-                  publishState === 'failed'
-                    ? 'text-end text-[11px] font-bold text-destructive'
-                    : 'text-end text-[11px] text-muted-foreground'
-                }
-              >
-                {publishLabel(publishState)}
-              </p>
-            )
-          )}
-
-          <DialogActions
-            onCancel={() => onOpenChange(false)}
-            cancelLabel={COMMUNITY_EDITOR_COPY.cancel}
-            secondary={secondaryActions}
-          >
-            <HeroCtaButton
-              type="button"
-              isLoading={pending}
-              onClick={handleSubmit}
-              className="w-full sm:w-auto"
+          ) : publishState !== 'atRest' ? (
+            <p
+              data-slot="composer-status"
+              aria-live="polite"
+              className={
+                publishState === 'failed'
+                  ? 'text-end text-[11px] font-bold text-destructive'
+                  : 'text-end text-[11px] text-muted-foreground'
+              }
             >
-              {isEdit
-                ? COMMUNITY_EDITOR_COPY.save
-                : publishState === 'publishing'
-                  ? COMMUNITY_COMPOSER_COPY.publishing
-                  : COMMUNITY_COMPOSER_COPY.publish}
-            </HeroCtaButton>
-          </DialogActions>
-        </DialogContent>
-      </Dialog>
+              {publishLabel(publishState)}
+            </p>
+          ) : deviceDraft.ready && deviceDraft.value.trim() !== '' ? (
+            <p
+              data-slot="composer-status"
+              aria-live="polite"
+              className="text-end text-[11px] text-muted-foreground"
+            >
+              مسودّة محفوظة على هذا الجهاز.
+            </p>
+          ) : undefined
+        }
+        primary={{
+          label: isEdit
+            ? COMMUNITY_EDITOR_COPY.save
+            : publishState === 'publishing'
+              ? COMMUNITY_COMPOSER_COPY.publishing
+              : COMMUNITY_COMPOSER_COPY.publish,
+          onClick: handleSubmit,
+          isLoading: pending,
+        }}
+      >
+        {statusLine ? (
+          <p className="text-xs font-medium text-muted-foreground">{statusLine}</p>
+        ) : null}
+        <div className="space-y-1.5 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col">
+          <Label htmlFor="composer-body" required>
+            {COMMUNITY_EDITOR_COPY.bodyLabel}
+          </Label>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-input/80 bg-background/80">
+            {isEdit || deviceDraft.ready ? (
+              <RichTextEditor
+                initialMarkdown={body}
+                onChange={handleBody}
+                id="composer-body"
+                ariaLabel={COMMUNITY_EDITOR_COPY.bodyAria}
+                placeholder={COMMUNITY_EDITOR_COPY.bodyPlaceholder}
+                surfaceClassName="min-h-40 max-sm:min-h-0"
+              />
+            ) : (
+              <div className="min-h-40 animate-pulse rounded-xl bg-muted/20" aria-hidden="true" />
+            )}
+          </div>
+          {/* `dir="ltr"`: two numbers around a slash, and RTL puts the logical
+            first run rightmost — the counter painted `20,000 / 15`. */}
+          <p
+            data-slot="composer-meta"
+            aria-live="polite"
+            dir="ltr"
+            className={
+              charCount > BODY_MAX
+                ? 'text-end text-[11px] font-bold text-destructive'
+                : 'text-end text-[11px] text-muted-foreground'
+            }
+          >
+            {COMMUNITY_EDITOR_COPY.counter
+              .replace('{count}', String(charCount))
+              .replace('{max}', BODY_MAX.toLocaleString('en-US'))}
+          </p>
+        </div>
+      </ComposerSheet>
 
       <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
         <DialogContent className="sm:max-w-md">

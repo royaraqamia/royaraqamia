@@ -8,7 +8,6 @@ import type { NotesLocalStore } from '@/frontend/api/notes/local-store';
 import { formatHijriDate, timeAgoParts } from '@/frontend/shared/format';
 import { noteName } from '@/frontend/shared/notes/text';
 import { Button } from '@/frontend/ui/primitives/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,9 +15,8 @@ import {
   DropdownMenuTrigger,
 } from '@/frontend/ui/primitives/dropdown-menu';
 import { Label } from '@/frontend/ui/primitives/label';
-import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
-import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+import { ComposerSheet } from '@/frontend/ui/shared/composer-sheet';
 import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-action';
 import { NoteBodyEditor } from './note-body-editor';
 import { NOTES_EDITOR_COPY } from './notes-editor-copy';
@@ -166,38 +164,55 @@ function NoteEditorDialogBody({
   }, [body]);
 
   return (
-    <Dialog open onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogContent phone="sheet" aria-label={NOTES_EDITOR_COPY.back}>
-        <DialogHeader>
-          <DialogTitle className="text-center">الملاحظة</DialogTitle>
-        </DialogHeader>
-
-        {/* The note's own actions, in the header the way a card carries them:
-            delete is a menu item, not a bar of red across the composer. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="إجراءات الملاحظة"
-              className="absolute top-4 start-4 size-9 rounded-full border border-border bg-muted text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive transition-safe"
-            >
-              <MoreHorizontal className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
-              <Trash2 className="size-4" />
-              <span>حذف</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <div
-          data-visual="notes-editor"
-          className="flex min-w-0 flex-col gap-1.5 max-sm:min-h-0 max-sm:flex-1"
-        >
+    <>
+      <ComposerSheet
+        open
+        onClose={onClose}
+        title="الملاحظة"
+        ariaLabel={NOTES_EDITOR_COPY.back}
+        dataVisual="notes-editor"
+        hideCancel
+        headerAction={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="إجراءات الملاحظة"
+                className="absolute top-4 start-4 size-9 rounded-full border border-border bg-muted text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive transition-safe"
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
+                <Trash2 className="size-4" />
+                <span>حذف</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+        status={
+          <p data-slot="composer-meta" className="text-[11px] text-muted-foreground">
+            {wordCount > 0 ? `${wordCount} ${NOTES_EDITOR_COPY.word} · ` : ''}
+            {NOTES_EDITOR_COPY.lastEdit} {editorTimeAgo(note.updatedAt)} ·{' '}
+            {NOTES_EDITOR_COPY.autosaves}
+          </p>
+        }
+        secondary={
+          <PublishArtifactAction
+            kind="note"
+            artifactId={note.id}
+            beforeRequest={flush}
+            signInReturnTo="/notes"
+            signInTitle="سجِّل الدُّخول للنَّشر في المجتمع"
+          />
+        }
+        primary={{ label: 'تمّ', onClick: onClose }}
+        bodyClassName="max-sm:min-h-0 max-sm:flex-1"
+      >
+        <div className="flex min-w-0 flex-col gap-1.5 max-sm:min-h-0 max-sm:flex-1">
           <Label htmlFor="note-body">{NOTES_EDITOR_COPY.editorLabel}</Label>
           <div
             data-visual="notes-editor-body"
@@ -210,36 +225,8 @@ function NoteEditorDialogBody({
               surfaceClassName="min-h-40 max-sm:min-h-0"
             />
           </div>
-
-          <p data-slot="composer-meta" className="text-[11px] text-muted-foreground">
-            {wordCount > 0 ? `${wordCount} ${NOTES_EDITOR_COPY.word} · ` : ''}
-            {NOTES_EDITOR_COPY.lastEdit} {editorTimeAgo(note.updatedAt)} ·{' '}
-            {NOTES_EDITOR_COPY.autosaves}
-          </p>
         </div>
-
-        {/* The note saves itself, so the only action is the way out: a primary
-            button, the same weight the composers give their save. The artifact
-            door (#1952) sits beside it: the note already exists, and publishing
-            it is one confirmation away. */}
-        <DialogActions
-          onCancel={onClose}
-          hideCancel
-          secondary={
-            <PublishArtifactAction
-              kind="note"
-              artifactId={note.id}
-              beforeRequest={flush}
-              signInReturnTo="/notes"
-              signInTitle="سجِّل الدُّخول للنَّشر في المجتمع"
-            />
-          }
-        >
-          <HeroCtaButton type="button" onClick={onClose} className="w-full sm:w-auto">
-            تمّ
-          </HeroCtaButton>
-        </DialogActions>
-      </DialogContent>
+      </ComposerSheet>
 
       <ConfirmDialog
         open={confirmOpen}
@@ -252,6 +239,6 @@ function NoteEditorDialogBody({
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => setConfirmOpen(false)}
       />
-    </Dialog>
+    </>
   );
 }

@@ -1,14 +1,17 @@
 'use client';
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useState, type RefObject } from 'react';
+import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/frontend/ui/primitives/dialog';
-import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
-import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+import { noteDraftKey } from '@/frontend/api/drafts/local-store';
+import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { Label } from '@/frontend/ui/primitives/label';
-import { NoteBodyEditor } from './note-body-editor';
+import { ComposerSheet } from '@/frontend/ui/shared/composer-sheet';
+import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
+import { DraftActionsMenu } from '@/frontend/ui/shared/draft-actions-menu';
 import { NOTES_EDITOR_COPY } from './notes-editor-copy';
+import { RichTextEditor } from './rich-editor';
 
 interface NoteComposerDialogProps {
   open: boolean;
@@ -24,6 +27,9 @@ interface NoteComposerDialogProps {
  * opens, with the rich-text body as the only field. A note has no title — its
  * body is the whole record and its first line is what the list calls it
  * (ADR-0110), so there is nothing on this surface that is not the text.
+ *
+ * The unsent body is a device draft (ADR-0264): closing the composer keeps it,
+ * reopening restores it, and only «تجاهل المسودّة» throws it away.
  */
 export function NoteComposerDialog({
   open,
@@ -31,24 +37,21 @@ export function NoteComposerDialog({
   onCreate,
   returnFocusTo,
 }: NoteComposerDialogProps) {
-  const [body, setBody] = useState('');
+  const draft = useComposerDraft(noteDraftKey());
   const [pending, setPending] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setBody('');
-    setPending(false);
-  }, [open]);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const hasDraft = draft.ready && draft.value.trim() !== '';
 
   const handleSubmit = () => {
-    if (body.trim() === '') {
+    if (draft.value.trim() === '') {
       toast.error('اكتب نصًّا للملاحظة');
       return;
     }
 
     setPending(true);
-    void onCreate({ body })
-      .then(() => {
+    void onCreate({ body: draft.value })
+      .then(async () => {
+        await draft.clear();
         onOpenChange(false);
       })
       .catch(() => {
@@ -57,37 +60,67 @@ export function NoteComposerDialog({
       .finally(() => setPending(false));
   };
 
-  return (
-    <Dialog open={open} onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}>
-      <DialogContent phone="sheet" returnFocusTo={returnFocusTo}>
-        <DialogHeader>
-          <DialogTitle className="text-center">{NOTES_EDITOR_COPY.newNote}</DialogTitle>
-        </DialogHeader>
+  const discard = async () => {
+    await draft.clear();
+    setConfirmDiscard(false);
+    onOpenChange(false);
+  };
 
+  return (
+    <>
+      <ComposerSheet
+        open={open}
+        onClose={() => onOpenChange(false)}
+        busy={pending}
+        title={NOTES_EDITOR_COPY.newNote}
+        returnFocusTo={returnFocusTo}
+        dataVisual="notes-composer"
+        headerAction={
+          hasDraft ? (
+            <DraftActionsMenu
+              label="خيارات الملاحظة"
+              itemLabel="تجاهل المسودّة"
+              onDiscard={() => setConfirmDiscard(true)}
+            />
+          ) : undefined
+        }
+        status={
+          hasDraft ? (
+            <p data-slot="composer-status" className="text-end text-[11px] text-muted-foreground">
+              مسودّة محفوظة على هذا الجهاز.
+            </p>
+          ) : undefined
+        }
+        primary={{ label: 'إنشاء الملاحظة', onClick: handleSubmit, isLoading: pending }}
+      >
         <div className="flex min-w-0 flex-col gap-1.5 max-sm:min-h-0 max-sm:flex-1">
           <Label htmlFor="composer-note-body">{NOTES_EDITOR_COPY.editorLabel}</Label>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-input/80 bg-background/80">
-            <NoteBodyEditor
-              initialMarkdown=""
-              onChange={setBody}
-              id="composer-note-body"
-              placeholder={NOTES_EDITOR_COPY.newNoteHint}
-              surfaceClassName="min-h-40 max-sm:min-h-0"
-            />
-          </div>
+          {draft.ready ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-input/80 bg-background/80">
+              <RichTextEditor
+                initialMarkdown={draft.value}
+                onChange={draft.setValue}
+                id="composer-note-body"
+                placeholder={NOTES_EDITOR_COPY.newNoteHint}
+                surfaceClassName="min-h-40 max-sm:min-h-0"
+              />
+            </div>
+          ) : (
+            <div className="min-h-40 animate-pulse rounded-xl bg-muted/20" aria-hidden="true" />
+          )}
         </div>
+      </ComposerSheet>
 
-        <DialogActions onCancel={() => onOpenChange(false)}>
-          <HeroCtaButton
-            type="button"
-            isLoading={pending}
-            onClick={handleSubmit}
-            className="w-full sm:w-auto"
-          >
-            إنشاء الملاحظة
-          </HeroCtaButton>
-        </DialogActions>
-      </DialogContent>
-    </Dialog>
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="تجاهل المسودّة؟"
+        message="ستُحذف الكلمات التي كتبتها في هذه المسودّة، ولا يمكن التراجع."
+        confirmLabel="تجاهل المسودّة"
+        cancelLabel="إلغاء"
+        icon={Trash2}
+        onConfirm={() => void discard()}
+        onCancel={() => setConfirmDiscard(false)}
+      />
+    </>
   );
 }
