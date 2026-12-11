@@ -3,7 +3,7 @@
   "notes": "Post-paint script weight, measured by `npm run perf:runtime` in Chromium at 393x852 @ 2.75 against PERF_ORIGIN (default https://royaraqamia.com). Each surface is measured twice: `coldAfterLoadGzipKb` is a first visit in a context with no storage, and `returningAfterLoadGzipKb` is the same document in a context seeded with `warmHint` — the storage a browser that used the product already carries (#1930). `documentJsGzipKb`, `afterLoadGzipKb` and `totalJsGzipKb` describe the cold run; `returningAfterLoadGzipKb` is the returning run and `warmDeltaGzipKb` is their difference. `ceiling` is the committed guard, in the same gzip KB unit as perf/budget.json, and applies to the worse of the two columns. `warmHint` is the top-level row every surface inherits; a route row may override it or set `warmHint: false` for a route the gate does not price a returning reader for, and an exact key wins over a pattern, as in perf/budget.json. `/chats/new` and `/auth/login` draw no assistant door after #2351, so their rows record a returning column instead: a seeded browser must request no panel chunk, and the ceiling fails it when one comes back (#2079). Ceilings were re-recorded from the deployed origin on 2026-11-28 (#1930): the 2026-11-24 reporter rows were ratcheted down now that the error reporter costs a clean visit nothing, and each row was raised to its returning column. Ratchet only after the change is deployed, because this gate reads the deployed origin and not the pull request build. A desktop run of the same origin prices lower than the CI runner, so a ceiling is set from the CI column and a local pass proves nothing. `reporter.matchers` identifies the error-reporting SDK in a script body (every string in one matcher must be present), since its filename is a content hash that changes on every release; several markers are needed because a Next chunk also carries the DSN, `captureException` and `__RoyaSentry`. CI prices `ciOrigin` - a local server serving this commit's `.next` - so a shared deployment cannot fail an unrelated pull request (#2156). The deployed origin is measured by the daily `Live Weight Audit` and its drift is recorded in the same alert issue as the document ceilings. Move a ceiling from a build-artifact measurement, never from an origin snapshot; the measured columns below are the 2026-11-28 origin sample kept for reference. On 2026-12-10 (#2174) the priced passes abort the chrome's `?_rsc=` prefetch (only requests carrying `Next-Router-Prefetch`), so `afterLoadGzipKb` now means this surface's own lazy imports; a third cold pass with prefetch enabled records what that would have cost as `prefetchedGzipKb`, reported and never gated. The six ceilings re-recorded that day cite that build artifact.",
   "ciOrigin": "http://127.0.0.1:3100",
   "origin": "http://127.0.0.1:3100",
-  "measuredAt": "2026-12-10T17:19:10.185Z",
+  "measuredAt": "2026-12-11T14:15:37.849Z",
   "reporter": {
     "matchers": [
       ["event_id", "getCurrentScope"],
@@ -67,9 +67,8 @@
       "warmDeltaGzipKb": 193.5
     },
     "/chats/[id]": {
-      "comment": "2026-11-28: /chats/new measures cold 16.8 KB. The assistant door is not drawn on /chats (ADR-0143), so there is no returning column to price.",
-      "ceiling": 18,
-      "warmHint": false
+      "comment": "2026-11-28: /chats/new measures cold 16.8 KB. The assistant door is not drawn on /chats (ADR-0143), so there is no returning column to price. 2026-12-11 (#1875): the sample is a syntactically valid thread (`/chats/00000000-0000-0000-0000-000000000000`) instead of the new-chat page, so this row prices the thread's own chunks: cold 76.2 KB and, seeded with the assistant hint, returning 76.2 KB (delta 0) because the door is hidden (#2079) — a warm-up that came back would add about 220 KB. The ceiling moves 18 -> 80 from that measurement; the 18 was never the thread's ceiling, it belonged to the sample that shadowed it.",
+      "ceiling": 80
     },
     "/account/links": {
       "comment": "2026-11-28: cold 47.9 KB; returning 248.2 KB.",
@@ -743,6 +742,20 @@
       "reporterOnErrorGzipKb": 0,
       "measuredAt": "2026-11-28T11:14:30.933Z",
       "ceiling": 244
+    },
+    "/chats/00000000-0000-0000-0000-000000000000": {
+      "documentJsGzipKb": 488.7,
+      "afterLoadGzipKb": 76.2,
+      "prefetchedGzipKb": 0,
+      "coldAfterLoadGzipKb": 76.2,
+      "returningAfterLoadGzipKb": 76.2,
+      "warmDeltaGzipKb": 0,
+      "totalJsGzipKb": 565,
+      "reporterGzipKb": 0,
+      "reporterUrls": [],
+      "reporterOnErrorGzipKb": 0,
+      "measuredAt": "2026-12-11T14:15:37.850Z",
+      "ceiling": 80
     }
   }
 }

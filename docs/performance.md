@@ -665,6 +665,17 @@ JS, and the same artifact built without the change prices the same 294.7 KB. The
 ceiling moves to 297 from that artifact, so the route's next growth fails a pull
 request instead of waiting for the daily audit.
 
+`/chats/[id]` is the same surface's third document and the only one with no
+build HTML: the thread renders per request, so `perf:check` cannot price it. Its
+`weightSamples` entry used to be `/chats/new`, a static sibling that shadows the
+pattern in Next's route table, so the heaviest document the audit measured was
+never priced (#1875). The sample is now a syntactically valid thread, and the
+daily audit prices it against its own budget key: **488.7 KB gzip JS / 708.2 KB
+total** on 2026-12-11, against the 266/560 default it had been silently over.
+That is the thread's own first screen — frame, message list and composer — not
+the new-chat page, so the key is its own too. The sample's own lazy chunks are
+priced by `perf/runtime-weight.json`'s `/chats/[id]` row as well.
+
 ## Post-paint script weight
 
 Both gates above price the document's own script list. A chunk pulled in by a
@@ -746,7 +757,8 @@ returns `null` where the door is not drawn, and the idle effect asks the same
 `isHidden(pathname)` before it schedules anything, so `/chats` and `/auth` are
 never warmed for a control that cannot open. The spec's third case seeds a
 returning reader and asserts no script carrying `data-assistant-panel` is
-requested on `/chats`, `/chats/new` or `/auth/login`. `/chats/new` and
+requested on `/chats`, `/chats/00000000-0000-0000-0000-000000000000`, `/chats/new` or
+`/auth/login` — the thread sample the weight gate prices included. `/chats/new` and
 `/auth/login` no longer
 opt out of the returning column: measured on the deployed origin on 2026-12-11
 through the edge with this tool, a seeded reader requests the same 22 scripts on

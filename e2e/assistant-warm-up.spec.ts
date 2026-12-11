@@ -24,6 +24,14 @@ const OPENED_KEY = 'royaraqamia:assistant:opened';
 // A string in the panel's own module (its dialog content), so the marker is the
 // panel chunk rather than any script on the page.
 const PANEL_MARKER = 'data-assistant-panel';
+// The screens whose door is hidden: the list, the thread sample the weight gate
+// prices, the new-chat sample, and one sign-in flow.
+const HIDDEN_DOOR_PATHS = [
+  '/chats',
+  '/chats/00000000-0000-0000-0000-000000000000',
+  '/chats/new',
+  '/auth/login',
+];
 
 /** Watches every same-origin script body; returns a question about them. */
 function watchPanelChunk(page: Page, origin: string) {
@@ -76,8 +84,9 @@ test('a returning reader on a screen with no door never warms the panel (#2079)'
   // launcher draws no door there. The warm-up reads the same predicate: a
   // returning browser must not download the panel for a control it cannot see.
   // `/chats/new` is the same hidden surface with the draft drawn (the sample
-  // `perf/runtime-weight.json` prices), so it is checked beside the list shell.
-  for (const path of ['/chats', '/chats/new', '/auth/login']) {
+  // `perf/budget.json` prices), and `/chats/<id>` is the thread sample
+  // `perf/surfaces.json` prices, so each concrete document is checked.
+  for (const path of HIDDEN_DOOR_PATHS) {
     await page.goto(path);
 
     // Past the warm-up's own 3000 ms deadline with room for the request.

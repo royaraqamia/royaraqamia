@@ -102,7 +102,7 @@
       "jsGzipKb": 297
     },
     "/chats/new": {
-      "comment": "The concrete sample for the chats surface, including /chats/[id], priced by the build gate since #2279. `/chats/new` is one entry with two doors: the assistant draft draws the chats surface's Tiptap composer, and the member request (`?to=<handle>`, every profile's «راسلني») draws no editor. Until #2279 the draft was a static import, so the document every «راسلني» link prefetches listed the 122 KB gzip editor chunk and priced 399.9 KB / 617.8 KB total. The 2026-12-09 build artifact, with the draft behind `next/dynamic`, measures 261.5 KB gzip JS / 479.4 KB total; the ceiling is 264 from that measurement, down from 266. The assistant door's chunk is priced after load in perf/runtime-weight.json, and the `cssRawKb` override is gone with the ratchet: it existed because the live gate could not see the branch's chunk before #1931 removed frontend/ui/shared from this surface's @source, and the artifact now prices the same column.",
+      "comment": "The concrete sample for the chats surface's new-chat page, priced by the build gate since #2279. `/chats/new` is one entry with two doors: the assistant draft draws the chats surface's Tiptap composer, and the member request (`?to=<handle>`, every profile's «راسلني») draws no editor. Until #2279 the draft was a static import, so the document every «راسلني» link prefetches listed the 122 KB gzip editor chunk and priced 399.9 KB / 617.8 KB total. The 2026-12-09 build artifact, with the draft behind `next/dynamic`, measures 261.5 KB gzip JS / 479.4 KB total; the ceiling is 264 from that measurement, down from 266. The assistant door's chunk is priced after load in perf/runtime-weight.json, and the `cssRawKb` override is gone with the ratchet: it existed because the live gate could not see the branch's chunk before #1931 removed frontend/ui/shared from this surface's @source, and the artifact now prices the same column. The thread is a different document and renders per request, so it has no build HTML: `/chats/[id]` is priced from `perf/surfaces.json`'s sample in `perf/runtime-weight.json` (#1875), and this row no longer claims to cover it.",
       "jsGzipKb": 264
     },
     "/cards/shared/[token]": {
@@ -149,6 +149,11 @@
     "/verify": {
       "comment": "Live weight gate (#1662): 295.6 KB gzip JS on 2026-11-22.",
       "jsGzipKb": 297
+    },
+    "/chats/[id]": {
+      "comment": "The thread, a per-request shell (ADR-0244's 2026-12-08 amendment), so the build artifact has no HTML and `perf:check` cannot price it (#1875). The daily live audit prices `perf/surfaces.json`'s sample `/chats/00000000-0000-0000-0000-000000000000`; on 2026-12-11 this build's origin measured 488.7 KB gzip JS / 708.2 KB total, against the 266/560 default the thread had been silently over. It is heavier than `/chats/new` (261.5 KB) because the thread draws the frame, the message list and the composer its first screen needs, so this ceiling is its own and not the new-chat page's. Its own lazy chunks are priced by `perf/runtime-weight.json`'s `/chats/[id]` row. Lower it as the thread's client graph is trimmed.",
+      "jsGzipKb": 496,
+      "totalGzipKb": 718
     }
   }
 }
