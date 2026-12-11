@@ -98,7 +98,7 @@ export function ShareDeckDialog({ open, deck, cardCount, onClose }: ShareDeckDia
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (pending || revoking ? undefined : next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !pending && !revoking && onClose()}>
       <DialogContent phone="sheet" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="text-center">

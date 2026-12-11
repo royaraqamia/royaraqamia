@@ -62,7 +62,7 @@ export function CardEditorDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (pending ? undefined : next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !pending && onClose()}>
       <DialogContent phone="sheet" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="text-center">{card ? C.editCard : C.addCard}</DialogTitle>
