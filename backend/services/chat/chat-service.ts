@@ -225,6 +225,10 @@ function toMessage(
         ? { width: record.visualWidth, height: record.visualHeight }
         : null,
     media: record.media ?? null,
+    // The message's own point (ADR-0267). Without this line the row is stored
+    // and read, and the bubble draws nothing: the record mapper is the only
+    // place every read — the send's answer, a page, a reload — passes through.
+    location: record.location ?? null,
   };
 }
 
