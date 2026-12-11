@@ -22,6 +22,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `flashcards-review` | `/cards/[deckId]/review` | local-store | store | outbox | none | _ungated_ |  |  |
 | `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | server | needs-connection | none | none | _ungated_ |  |  |
 | `quran-surah` | `/quran/[surah]` | local-store | store | outbox | swr | `quran-reader.spec.ts`<br>`quran-reader-paint.spec.ts` | `paint:quran-surah` | #559, #1738 |
+| `quran-page` | `/quran/page/[page]` | local-store | store | outbox | none | `quran-mushaf-markers.spec.ts` |  | #2383 |
 | `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | static | swr | none | precached | `athkar.spec.ts` |  |  |
 | `account` | `/account` | local-store | store | outbox | precached | _ungated_ |  | #493 |
 | `account-links` | `/account/links` | local-store | store | outbox | precached | _ungated_ |  | #493 |

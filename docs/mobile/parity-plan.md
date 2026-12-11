@@ -64,6 +64,7 @@ _The local-store products, where the app has a real reason to be native: offline
 - [x] **linksnap** `/?tab=/linksnap` — native
 - [x] **quran** `/?tab=/quran` `/quran` — native · #955
 - [x] **quran-surah** `/quran/[surah]` — native · #955
+- [ ] **quran-page** `/quran/page/[page]` — todo · #2383
 - [x] **notes** `/?tab=/notes` `/notes` — native · #1628
 - [ ] **flashcards** `/?tab=/cards` `/cards` — todo
 - [ ] **flashcards-deck** `/cards/[deckId]` — todo
@@ -205,4 +206,4 @@ A component is finished when the surface that draws it is native, or when it bel
 
 ## Where this stands
 
-26 native · 6 to do · 7 document · 4 blocked of 43 surfaces. 3 of 11 release items done.
+26 native · 7 to do · 7 document · 4 blocked of 44 surfaces. 3 of 11 release items done.

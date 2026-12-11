@@ -8,29 +8,24 @@ import { QURAN_INDEX_COPY } from './quran-index-copy';
 import { toLatinDigits } from '@/shared/contracts/text';
 
 /**
- * «انتقل إلى صفحة»: a printed page number, answered with the Ayah that opens it (P5).
+ * «انتقل إلى صفحة»: a printed page number, answered with the page itself (P5).
  *
- * The pages are exact even though the page *view* is not built — the KFGQPC layout
- * that would set a page per screen waits on a licence answer, and a jump to a page's
- * first Ayah needs none of it. So the control ships, and it lands where the reader
- * can see they arrived: `#ayah-N`, which the sura route marks.
+ * A page number is a thing a reader already knows, and since ADR-0266 it opens
+ * the printed page it names rather than jumping to that page's first Ayah inside
+ * the sura. The page's own URL is the one that shows the whole page, including
+ * the tail of the previous sura and the head of the next.
  *
  * The field is `type="text"` on purpose: an `<input type="number">` discards the
  * Arabic-Indic digits an Arabic-locale keyboard produces, so the reader would type a
  * page and be told it is out of range. `inputMode="numeric"` still asks a phone for
  * the number pad, and the range is checked here instead of by the browser.
- *
- * `pages` is flat — `[surah, ayah, surah, ayah, …]` — because it crosses the
- * server/client boundary and 1,208 numbers are cheaper than 604 objects.
  */
 export function PageJump({
-  pages,
   label = QURAN_INDEX_COPY.pageJumpLabel,
   placeholder = QURAN_INDEX_COPY.pageJumpPlaceholder,
   submit: submitLabel = QURAN_INDEX_COPY.pageJumpSubmit,
   error = QURAN_INDEX_COPY.pageJumpError,
 }: {
-  pages: readonly number[];
   /** The four strings, from `shared/copy/quran-index.json`. */
   label?: string;
   placeholder?: string;
@@ -49,17 +44,8 @@ export function PageJump({
       return;
     }
 
-    const surah = pages[(page - 1) * 2];
-    const ayah = pages[(page - 1) * 2 + 1];
-    if (surah === undefined || ayah === undefined) {
-      // The control is drawn from the same map it reads; a miss is a build without
-      // boundaries, and saying so is better than navigating nowhere.
-      setInvalid(true);
-      return;
-    }
-
     setInvalid(false);
-    router.push(`/quran/${surah}#ayah-${ayah}`);
+    router.push(`/quran/page/${page}`);
   };
 
   return (

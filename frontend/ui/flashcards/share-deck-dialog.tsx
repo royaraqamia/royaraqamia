@@ -31,7 +31,7 @@ function urlFor(token: string): string {
  * page asks for a session before opening it. Every write here answers with the
  * row the server holds, never with a token minted in the browser. It wears the
  * composers' shell, so its primary, secondary and cancel actions are the ones
- * every other dialogue has (ADR-0265).
+ * every other dialogue has (ADR-0266).
  */
 export function ShareDeckDialog({ open, deck, cardCount, onClose }: ShareDeckDialogProps) {
   const [share, setShare] = useState<DeckShare | null>(null);

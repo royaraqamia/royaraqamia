@@ -2,7 +2,7 @@ import { Mark, mergeAttributes, type Editor } from '@tiptap/core';
 import type TurndownService from 'turndown';
 
 /**
- * The cloze chip, in the rich editor (ADR-0265).
+ * The cloze chip, in the rich editor (ADR-0266).
  *
  * A card stores `{{c1::answer}}`; the writer should never type that. The mark
  * paints the selected words as a chip, the Markdown conversion writes the

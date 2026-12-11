@@ -58,8 +58,8 @@
     },
     {
       "surface": "quran",
-      "reason": "The only change in the gated web file is a null-rendering component that marks the server-rendered sura's content for the paint gate. The tafsir control itself keeps the same class, box and word: a link before hydration and the same-sized button after it. The Mushaf face is still loaded in the visual capture, which waits for document.fonts.ready on an unthrottled link; the optional display only keeps the fallback on a first visit slow enough to miss the block period, a state the capture does not record. No box, pixel, font or word the contract measures can move.",
-      "issue": "#1738",
+      "reason": "The index's web changes are a pages provider that draws nothing, a page jump with the same form and words (it now opens the printed page instead of the Ayah that opens it), and links that take the remembered view's address only after hydration, in a browser that stored one. The at-rest capture is a fresh context with no stored choice, so the server HTML, every measured box and every recorded word are identical, and the tafsir and mark controls are untouched. Supersedes the merged #1738 waiver, whose change is already in main and needs no surface-wide exception.",
+      "issue": "#2383",
       "until": "2026-12-22"
     },
     {
@@ -136,8 +136,8 @@
     },
     {
       "surface": "quran-surah",
-      "reason": "The only change in the gated file is a conditional return: the reader's recitation float is hidden while a chat clip owns audio focus (ADR-0254). The recorded at-rest state has no chat clip playing, so the float's markup, box, classes, icon and copy are identical; no recorded number or raster can move. The chat side's float is covered by its own component tests, and the shared audio-focus claim is asserted in frontend/shared/__tests__/audio-focus.test.ts.",
-      "issue": "#2273",
+      "reason": "The gated web file gains the reader's two view links (آيات / المصحف), drawn above the sura header. They sit above the state's origin (`title`) and outside its capture region (`first-card`, the first Ayah card). A fresh measurement of the page at the gate's viewport (393x852 @2.75, rebased to the origin) matches the committed at-rest evidence on every recorded box, and the card capture differs by 1.35% of pixels at the best alignment (dy -2) — inside the surface's 10% tolerance and below its recorded 6.69% baseline; the 0.7 CSS px height change is the card's own rounding at its new fractional top, and height is not a recorded property. The native screen is unchanged while the new `quran-page` surface is `todo`. Supersedes the merged #2273 waiver, whose change is already in main and needs no surface-wide exception.",
+      "issue": "#2383",
       "until": "2026-12-31"
     }
   ]

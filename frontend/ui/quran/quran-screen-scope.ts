@@ -21,6 +21,15 @@ export function quranSurahScreenScope(surah: number): ScreenScope {
   };
 }
 
+/** The printed page a reader is on (ADR-0266). */
+export function quranPageScreenScope(page: number): ScreenScope {
+  return {
+    id: 'quran-page.page',
+    kind: 'screen',
+    focus: { kind: 'page', id: String(page) },
+  };
+}
+
 /** The tafsir open beside an Ayah, as a panel above the reader. */
 export function quranTafsirScope(ayah: number | null): ScreenScope | null {
   if (ayah === null) return null;

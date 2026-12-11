@@ -43,7 +43,7 @@ interface ComposerSheetProps {
 }
 
 /**
- * The composer shell every create/edit dialogue wears (ADR-0265).
+ * The composer shell every create/edit dialogue wears (ADR-0266).
  *
  * The post composer, the notes composer and editor, the deck and card
  * composers and the share sheet share this one frame: a centered title, the

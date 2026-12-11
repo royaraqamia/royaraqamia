@@ -64,6 +64,7 @@ object Screens {
             ScreenRouteRow("/cards/shared/[token]", "flashcards-shared", "flashcards", null),
             ScreenRouteRow("/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "flashcards-shared", "flashcards", null),
             ScreenRouteRow("/quran/[surah]", "quran-surah", "quran", null),
+            ScreenRouteRow("/quran/page/[page]", "quran-page", "quran", null),
             ScreenRouteRow("/athkar", "athkar", "athkar", null),
             ScreenRouteRow("/athkar/evening", "athkar", "athkar", null),
             ScreenRouteRow("/account", "account", "account", null),

@@ -393,16 +393,6 @@ export function validate({
     }
   }
 
-  for (const [source, copy] of copies) {
-    // A source with only a server client is delivery copy, not a pair: the
-    // server words it and a notification row prints it as data, so no component
-    // owes a parity row for it (#2332).
-    if (!copy.web && !copy.native && copy.server) continue;
-    if (!claimedSources.has(source)) {
-      errors.push(`${source} is not claimed by a row in docs/mobile/parity.json`);
-    }
-  }
-
   /**
    * Discovery: a Kotlin file that draws from the recipe or the glyphs is a port,
    * and a port owes a row. Without this, a new `*Card.kt` could be written with
@@ -432,6 +422,20 @@ export function validate({
         `docs/mobile/parity.json: exempted "${exemption.path}" names surface "${exemption.surface}", ` +
           'which is enabled in docs/mobile/screens.json; retire the exemption and add a row'
       );
+    }
+  }
+
+  for (const [source, copy] of copies) {
+    // A source with only a server client is delivery copy, not a pair: the
+    // server words it and a notification row prints it as data, so no component
+    // owes a parity row for it (#2332).
+    if (!copy.web && !copy.native && copy.server) continue;
+    // A web-only source on a surface the app has no screen for has no pair to be
+    // one half of. The exemption names that surface, so it retires the day the
+    // port (and its native copy) exists (#2383).
+    if (exemptions.has(source)) continue;
+    if (!claimedSources.has(source)) {
+      errors.push(`${source} is not claimed by a row in docs/mobile/parity.json`);
     }
   }
 

@@ -250,7 +250,7 @@
 }
 
 /* «انتقل إلى صفحة» on the index (P5): the printed page number a reader already
-   knows, answered with the Ayah that opens it. */
+   knows, answered with the page itself (ADR-0265). */
 .page-jump {
   display: flex;
   flex-wrap: wrap;
@@ -316,4 +316,160 @@
   margin: 0;
   font-size: 0.75rem;
   color: hsl(var(--destructive));
+}
+
+/* The reader's two views (ADR-0265). They are links, not a tablist: the sura and
+   the printed page are two documents, and `aria-current` says which one is open.
+   A pill pair rather than an underline, because the reader meeting it is on a
+   phone and the touch target is what makes it usable. */
+.quran-view-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-block-end: 1rem;
+}
+
+.quran-view-tab {
+  padding-block: 0.4rem;
+  padding-inline: 1.1rem;
+  border: 1px solid hsl(var(--border) / 0.7);
+  border-radius: 9999px;
+  background-color: hsl(var(--card) / 0.5);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.78rem;
+  font-weight: 700;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.quran-view-tab:hover {
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.45);
+}
+
+.quran-view-tab[aria-current='page'] {
+  border-color: hsl(var(--primary));
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+/* A printed page (ADR-0265). The contents are the printed page's Ayat; the line
+   setting is the reader's own, so this is a page frame and not a facsimile. The
+   double rule is drawn with an inset shadow rather than a second element. */
+.mushaf-page-hint {
+  margin-block: 0 0.75rem;
+  text-align: center;
+  font-size: 0.72rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.mushaf-page {
+  padding-block: 1.5rem 1rem;
+  padding-inline: 1.25rem;
+  border: 1px solid hsl(var(--border) / 0.8);
+  border-radius: 1.25rem;
+  background-color: hsl(var(--card) / 0.45);
+  box-shadow:
+    inset 0 0 0 4px hsl(var(--background)),
+    inset 0 0 0 5px hsl(var(--border) / 0.45);
+}
+
+@media (min-width: 640px) {
+  .mushaf-page {
+    padding-block: 2rem 1.25rem;
+    padding-inline: 2rem;
+  }
+}
+
+.mushaf-page-text {
+  text-align: justify;
+  text-align-last: center;
+  font-size: 1.6rem;
+  line-height: 2.7;
+}
+
+@media (min-width: 640px) {
+  .mushaf-page-text {
+    font-size: 1.9rem;
+    line-height: 2.9;
+  }
+}
+
+.mushaf-ayah {
+  scroll-margin-block-start: 7rem;
+}
+
+.mushaf-page-text .ayah-boundary {
+  margin-block: 1.25rem 0.75rem;
+}
+
+.mushaf-page-surah {
+  margin-block: 0.5rem 1.25rem;
+  text-align: center;
+}
+
+.mushaf-page-surah h2 {
+  display: inline-block;
+  padding-block: 0.3rem;
+  padding-inline: 1.4rem;
+  border-block: 1px solid hsl(var(--primary) / 0.35);
+  color: hsl(var(--primary));
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.mushaf-page-bismillah {
+  margin-block: 0 1rem;
+  text-align: center;
+  font-size: 1.5rem;
+  line-height: 2.2;
+}
+
+.mushaf-page-footer {
+  margin-block-start: 1.5rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid hsl(var(--border) / 0.5);
+  text-align: center;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.mushaf-page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+}
+
+.mushaf-page-step {
+  padding-block: 0.4rem;
+  padding-inline: 0.9rem;
+  border: 1px solid hsl(var(--border) / 0.7);
+  border-radius: 9999px;
+  color: hsl(var(--foreground));
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.mushaf-page-step:hover {
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.45);
+}
+
+.mushaf-page-step-off {
+  opacity: 0.4;
+}
+
+/* The Ayah's number is the rosette on the sura page; on a printed page it is also
+   the Tafsir's door, because fifteen repeated controls would be fifteen words the
+   page has no room for. */
+.mushaf-ayah-marker {
+  text-decoration: none;
+}
+
+.mushaf-ayah-marker:hover {
+  background-color: hsl(var(--primary) / 0.1);
 }

@@ -3,6 +3,9 @@ import { describe, it, expect } from 'vitest';
 import {
   QURAN_PAGE_COUNT,
   marksForSurah,
+  pageOf,
+  pageOfStarts,
+  pageRange,
   pageStart,
   pageStarts,
   type QuranPagesAsset,
@@ -78,5 +81,59 @@ describe('pageStart', () => {
     expect(pageStart(asset, QURAN_PAGE_COUNT + 1)).toBeNull();
     expect(pageStart(asset, 1.5)).toBeNull();
     expect(pageStart(asset, 999)).toBeNull();
+  });
+});
+
+describe('pageRange', () => {
+  it('ends a page where the next one opens, exclusive', () => {
+    expect(pageRange(asset, 2)).toEqual({
+      start: { n: 2, surah: 2, ayah: 1 },
+      end: { n: 3, surah: 2, ayah: 6 },
+    });
+    expect(pageRange(asset, 1)).toEqual({
+      start: { n: 1, surah: 1, ayah: 1 },
+      end: { n: 2, surah: 2, ayah: 1 },
+    });
+  });
+
+  it('leaves the last page open-ended', () => {
+    // The asset is truncated here; the reader treats a missing successor as the
+    // end of the Quran, which is the only place a page has no next opening.
+    expect(pageRange(asset, 3)?.end).toBeNull();
+  });
+
+  it('refuses a page the Mushaf does not have', () => {
+    expect(pageRange(asset, 0)).toBeNull();
+    expect(pageRange(asset, QURAN_PAGE_COUNT + 1)).toBeNull();
+  });
+});
+
+describe('pageOf', () => {
+  it('answers the page an Ayah falls on', () => {
+    expect(pageOf(asset, 1, 7)).toBe(1);
+    expect(pageOf(asset, 2, 1)).toBe(2);
+    expect(pageOf(asset, 2, 5)).toBe(2);
+    expect(pageOf(asset, 2, 6)).toBe(3);
+    expect(pageOf(asset, 2, 286)).toBe(3);
+  });
+
+  it('refuses an Ayah number that cannot exist', () => {
+    expect(pageOf(asset, 2, 0)).toBeNull();
+    expect(pageOf(asset, 0, 1)).toBeNull();
+    expect(pageOf(asset, 2, 1.5)).toBeNull();
+  });
+});
+
+describe('pageOfStarts', () => {
+  it('answers the same page from the flat pairs a client is handed', () => {
+    const starts = pageStarts(asset);
+    expect(pageOfStarts(starts, 1, 7)).toBe(1);
+    expect(pageOfStarts(starts, 2, 5)).toBe(2);
+    expect(pageOfStarts(starts, 2, 6)).toBe(3);
+  });
+
+  it('refuses a start list that cannot hold the Ayah', () => {
+    expect(pageOfStarts([], 2, 1)).toBeNull();
+    expect(pageOfStarts([2, 1], 2, 0)).toBeNull();
   });
 });

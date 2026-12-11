@@ -5,7 +5,7 @@ import { registerClozeRule, withClozeMarks } from '../cloze-mark';
 
 /**
  * The writer never types `{{c1::…}}`; the editor's two conversions are what keep
- * the stored format alive (ADR-0265).
+ * the stored format alive (ADR-0266).
  */
 describe('the cloze mark', () => {
   it('turns a stored marker into the chip the editor parses', () => {

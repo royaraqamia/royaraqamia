@@ -3,9 +3,12 @@
 import Link from 'next/link';
 import { BookMarked, BookOpenCheck, X } from 'lucide-react';
 import { useQuranReader } from '@/frontend/state/quran/use-quran-reader';
+import { pageOfStarts } from '@/shared/contracts/quran-pages';
 import { QURAN_INDEX_COPY } from './quran-index-copy';
+import { useQuranPages } from './quran-pages-context';
 import { QURAN_READING_PANEL_COPY } from './reading-panel-copy';
 import { QuranSyncStatus } from './sync-status';
+import { useQuranView } from './view-preference';
 
 interface ReadingPanelProps {
   /**
@@ -36,16 +39,28 @@ export function ReadingPanel({
 }: ReadingPanelProps) {
   const reader = useQuranReader();
   const { ready, readingPosition, bookmarks, removeBookmark } = reader;
+  const pages = useQuranPages();
+  const view = useQuranView();
   if (!readingPosition && bookmarks.length === 0) return null;
 
   const nameOf = (surah: number) => names[surah - 1] ?? '';
+
+  /**
+   * The Ayah's address in the view the reader chose. The sura is the default
+   * (the URL a link opens wins over the preference); a reader who chose the
+   * printed page is returned to that page, at the Ayah's own id there.
+   */
+  const hrefFor = (surah: number, ayah: number) => {
+    const page = view === 'mushaf' && pages ? pageOfStarts(pages, surah, ayah) : null;
+    return page ? `/quran/page/${page}#ayah-${surah}-${ayah}` : `/quran/${surah}#ayah-${ayah}`;
+  };
 
   return (
     <div className="flex flex-col gap-3">
       <QuranSyncStatus reader={reader} />
       {readingPosition ? (
         <Link
-          href={`/quran/${readingPosition.surah}#ayah-${readingPosition.ayah}`}
+          href={hrefFor(readingPosition.surah, readingPosition.ayah)}
           className="group flex items-center gap-4 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3.5 transition-safe hover:border-primary/50 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <BookOpenCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
@@ -78,7 +93,7 @@ export function ReadingPanel({
                 className="flex items-center gap-0.5 rounded-lg border border-border/60 bg-background/60 pe-1"
               >
                 <Link
-                  href={`/quran/${bookmark.surah}#ayah-${bookmark.ayah}`}
+                  href={hrefFor(bookmark.surah, bookmark.ayah)}
                   className="px-2.5 py-1.5 text-xs font-bold text-foreground transition-safe hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   {nameOf(bookmark.surah)} · <span className="font-heading">{bookmark.ayah}</span>
