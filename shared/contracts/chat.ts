@@ -323,6 +323,38 @@ export interface ChatParticipant {
   peer: ChatPeer | null;
 }
 
+/**
+ * A point a member shared from the composer (ADR-0267): the coordinates their
+ * device reported, how sure it was, and the place name the server resolved.
+ *
+ * The label is written on the server, never by the sender: it is the reverse
+ * geocoder's answer, so a client cannot put words in the thread that look like
+ * a map's own. A missing key or a failed lookup leaves it null and the card
+ * names the coordinates instead — the message is never lost to a map outage.
+ */
+export const ChatLocationSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  /** The device's own radius, in metres; absent when the browser did not say. */
+  accuracy: z.number().nonnegative().max(100_000).nullable().optional(),
+  /** The reverse geocoder's sentence, in the member's language. */
+  label: z.string().trim().min(1).max(200).nullable().optional(),
+});
+
+export type ChatLocation = z.infer<typeof ChatLocationSchema>;
+
+/**
+ * What a sender may claim about a point. The label is deliberately absent: the
+ * server resolves it, and a strict object refuses a client that tries.
+ */
+export const ChatLocationInputSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracy: z.number().nonnegative().max(100_000).nullable().optional(),
+});
+
+export type ChatLocationInput = z.infer<typeof ChatLocationInputSchema>;
+
 export interface ChatAttachment {
   id: string;
   fileName: string;
@@ -427,6 +459,12 @@ export interface ChatMessage {
    * ours, the URL is a same-origin route, and a reload draws the same file.
    */
   media?: ChatMedia | null;
+  /**
+   * A point the sender shared (ADR-0267). The card's map is drawn by our own
+   * route, so the provider's key stays on the server and a deleted line takes
+   * its map with it.
+   */
+  location?: ChatLocation | null;
   /**
    * The quoted line, one level deep: a reply to a reply quotes the message it
    * names, never a chain, so the thread cannot render an unbounded nest.
@@ -866,10 +904,18 @@ export const ChatMessageSendSchema = z
       .array(ChatAttachmentInputSchema)
       .max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX, 'خمسة مرفقات في الرسالة الواحدة')
       .optional(),
+    /** A shared point; the label is the server's to write (ADR-0267). */
+    location: ChatLocationInputSchema.optional(),
   })
-  .refine((value) => Boolean(value.body?.trim()) || (value.attachments?.length ?? 0) > 0, {
-    message: 'اكتب رسالة أو أرفق ملفاً',
-  });
+  .refine(
+    (value) =>
+      Boolean(value.body?.trim()) ||
+      (value.attachments?.length ?? 0) > 0 ||
+      Boolean(value.location),
+    {
+      message: 'اكتب رسالة أو أرفق ملفاً',
+    }
+  );
 
 export const ChatMessageEditSchema = z.object({
   body: z
@@ -976,6 +1022,7 @@ export const ChatMessageSchema = z.object({
     .nullable()
     .optional(),
   media: ChatMediaSchema.nullable().optional(),
+  location: ChatLocationSchema.nullable().optional(),
 });
 
 export const ChatConversationSummarySchema = z.object({

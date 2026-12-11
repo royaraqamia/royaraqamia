@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ChatLocationMapQuerySchema } from '@/shared/contracts/chat-location';
 import {
   CHAT_EDIT_WINDOW_MS,
   CHAT_GROUP_MEMBERS_MAX,
@@ -105,6 +106,30 @@ describe('ChatMessageSendSchema', () => {
 
   it('refuses a message that carries neither', () => {
     expect(ChatMessageSendSchema.safeParse({ body: '   ' }).success).toBe(false);
+  });
+
+  it('accepts a shared point on its own (ADR-0267)', () => {
+    const parsed = ChatMessageSendSchema.safeParse({
+      location: { latitude: 33.513807, longitude: 36.276528, accuracy: 12 },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it('refuses a label from the sender: the server writes it', () => {
+    const parsed = ChatMessageSendSchema.safeParse({
+      location: {
+        latitude: 33.513807,
+        longitude: 36.276528,
+        label: 'my house',
+      },
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it('refuses a point outside the globe', () => {
+    expect(
+      ChatMessageSendSchema.safeParse({ location: { latitude: 91, longitude: 0 } }).success
+    ).toBe(false);
   });
 
   it('refuses a file above the 25 MB cap', () => {
@@ -328,6 +353,34 @@ describe('chatAttachmentIsInlineImage', () => {
     expect(chatAttachmentIsInlineImage('text/html')).toBe(false);
     expect(chatAttachmentIsInlineImage('application/xml')).toBe(false);
     expect(chatAttachmentIsInlineImage('application/pdf')).toBe(false);
+  });
+});
+
+describe('ChatLocationMapQuerySchema', () => {
+  const conversationId = '5f0f3c62-6a37-4a0b-9f0e-2b4c8f7a1d33';
+
+  it('accepts a stored message by id', () => {
+    expect(
+      ChatLocationMapQuerySchema.safeParse({
+        conversationId,
+        messageId: '0d6a1b51-52a1-4c1f-8a4e-9b0b3d8f6a11',
+      }).success
+    ).toBe(true);
+  });
+
+  it('accepts a preview point from query strings', () => {
+    const parsed = ChatLocationMapQuerySchema.safeParse({
+      conversationId,
+      latitude: '33.51381',
+      longitude: '36.27653',
+      zoom: '16',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.latitude).toBe(33.51381);
+  });
+
+  it('refuses a query with neither a message nor a point', () => {
+    expect(ChatLocationMapQuerySchema.safeParse({ conversationId }).success).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import {
   memo,
   useCallback,
@@ -22,6 +23,16 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { ActionCard, type ActionCardLabels } from './chat-agent-action-card';
 import { ChatAttachmentPreview } from './chat-attachment-preview';
 import { ChatBody } from './chat-body';
+
+/**
+ * A shared point is rare in a thread, and the card, its URL building and the
+ * alert that names a failed map are bytes every chat screen would otherwise pay
+ * for on its first paint. The chunk is fetched when a line actually carries one.
+ */
+const ChatLocationCard = dynamic(
+  () => import('./chat-location-card').then((module) => ({ default: module.ChatLocationCard })),
+  { ssr: false }
+);
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
@@ -598,6 +609,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           )}
         >
           {message.body ||
+          message.location ||
           (message.senderKind === 'agent' &&
             (message.visual || message.hasVisual || message.media)) ? (
             <>
@@ -629,6 +641,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             </>
           ) : attachmentOnlyLabel ? (
             <p className="text-xs italic opacity-70">{attachmentOnlyLabel}</p>
+          ) : null}
+          {/* A shared point draws its own card inside the bubble: the map is
+              the message, and the caption is a place name or the coordinates
+              (ADR-0267). A line can carry words beside it, as WhatsApp's can. */}
+          {message.location ? (
+            <ChatLocationCard
+              conversationId={message.conversationId}
+              messageId={message.id}
+              location={message.location}
+              mine={mine}
+            />
           ) : null}
           {/* A confirmed card keeps its own body, so the file it produced rides
               outside the bubble: the card says what ran, the picture says what it

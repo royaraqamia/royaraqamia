@@ -78,6 +78,7 @@ import {
   type AssistantOpening,
   type ChatAttachment,
   type ChatAttachmentQuota,
+  type ChatLocationInput,
   type ChatMessage,
   type ChatPeer,
   type ChatPresenceState,
@@ -176,6 +177,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     pending,
     loadOlder,
     send,
+    sendLocation,
     retrySend,
     attachmentUrl,
     edit,
@@ -657,6 +659,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onAddFiles={addFiles}
           onRemoveFile={(index) => setFiles((current) => current.filter((_, at) => at !== index))}
           onSend={() => void handleSend()}
+          onSendLocation={(location) => sendLocation(location)}
           mode={composerMode}
           onRecorded={handleRecorded}
           onRecovered={handleRecovered}
@@ -1182,6 +1185,7 @@ function ThreadFooter({
   onAddFiles,
   onRemoveFile,
   onSend,
+  onSendLocation,
   mode,
   onRecorded,
   onRecovered,
@@ -1211,6 +1215,8 @@ function ThreadFooter({
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
   onSend: () => void;
+  /** The member's own point, shared from the attachment sheet (ADR-0267). */
+  onSendLocation: (location: ChatLocationInput) => Promise<boolean> | boolean;
   mode: ChatComposerMode;
   onRecorded: (clip: File) => void;
   /** An interrupted clip, staged unsent rather than sent by itself. */
@@ -1261,6 +1267,8 @@ function ThreadFooter({
           files={files}
           onAddFiles={onAddFiles}
           onRemoveFile={onRemoveFile}
+          onSendLocation={onSendLocation}
+          conversationId={thread.id}
           onRecorded={onRecorded}
           onRecovered={onRecovered}
           onRecordingChange={onRecording}

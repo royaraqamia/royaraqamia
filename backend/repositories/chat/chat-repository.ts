@@ -1,4 +1,4 @@
-import type { ChatSenderKind } from '@/shared/contracts/chat';
+import type { ChatLocation, ChatSenderKind } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
 import type { VisualSpec } from '@/shared/contracts/visual';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
@@ -96,6 +96,8 @@ export interface ChatMessageRecord {
   visualHeight?: number | null;
   /** Member-paid media stored in our bucket (ADR-0216). */
   media?: ChatMedia | null;
+  /** The point the sender shared (ADR-0267). */
+  location?: ChatLocation | null;
 }
 
 export interface ChatAttachmentRecord {
@@ -148,6 +150,8 @@ export interface InsertMessageInput {
   visual?: VisualSpec | null;
   /** A connected app's file, written only on the assistant's rows (ADR-0216). */
   media?: ChatMedia | null;
+  /** The point the sender shared, label already resolved (ADR-0267). */
+  location?: ChatLocation | null;
   attachments?: {
     storagePath: string;
     fileName: string;

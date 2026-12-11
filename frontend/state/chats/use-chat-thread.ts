@@ -64,6 +64,7 @@ import {
   type ChatAttachment,
   type ChatAttachmentInput,
   type ChatAttachmentQuota,
+  type ChatLocationInput,
   type ChatMessage,
   type ChatThread,
 } from '@/shared/contracts/chat';
@@ -127,6 +128,8 @@ export interface ChatThreadState {
   refresh: () => Promise<void>;
   loadOlder: () => Promise<void>;
   send: (body: string, files?: File[]) => Promise<boolean>;
+  /** Shares the member's point; online only, because a pin expires (ADR-0267). */
+  sendLocation: (location: ChatLocationInput) => Promise<boolean>;
   /** Re-arms every refused line and flushes again. */
   retrySend: () => void;
   /** Where a chip opens from: the bytes on the device, or a signed URL. */
@@ -793,6 +796,39 @@ export function useChatThread(
     [conversationId, identity, loadQuota, refresh]
   );
 
+  /**
+   * A shared point goes straight to the server, never through the outbox: a
+   * coordinate is true at the moment it is captured, and a replay tomorrow
+   * would pin the member where they no longer are. Offline, the composer shows
+   * the ordinary failed-send sentence instead of a stale pin.
+   */
+  const sendLocation = useCallback(
+    async (location: ChatLocationInput) => {
+      if (sendingRef.current) return false;
+      sendingRef.current = true;
+      dispatch({ type: 'sendStarted' });
+      try {
+        const result = await sendChatMessage(conversationId, { location });
+        if (!result.success || !result.message) {
+          dispatch({ type: 'errorSet', message: result.error ?? 'تعذّر إرسال الموقع' });
+          return false;
+        }
+        dispatch({ type: 'messageAppended', message: result.message });
+        void storeRef.current?.saveMessages(conversationId, [result.message]);
+        void refresh();
+        void touchLastSeen().catch(() => undefined);
+        return true;
+      } catch (error) {
+        dispatch({ type: 'errorSet', message: failureOf(error, 'تعذّر إرسال الموقع') });
+        return false;
+      } finally {
+        dispatch({ type: 'sendFinished' });
+        sendingRef.current = false;
+      }
+    },
+    [conversationId, refresh]
+  );
+
   const edit = useCallback(async (messageId: string, body: string) => {
     dispatch({ type: 'errorSet', message: null });
 
@@ -983,6 +1019,7 @@ export function useChatThread(
     refresh,
     loadOlder,
     send,
+    sendLocation,
     retrySend,
     attachmentUrl,
     edit,

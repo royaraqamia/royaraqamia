@@ -21,6 +21,7 @@ import {
 import { isNotFoundError, repositoryFailure } from '@/backend/shared/repository-error';
 import { visualIntrinsicSize, VisualSpecSchema } from '@/shared/contracts/visual';
 import { ChatMediaSchema } from '@/shared/contracts/chat-media';
+import { ChatLocationSchema } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
 
 type ConversationRow = Database['public']['Tables']['chat_conversations']['Row'];
@@ -44,7 +45,7 @@ type AttachmentRow = Database['public']['Tables']['chat_attachments']['Row'];
  * the largest payload in the table is fetched only by the row about to show it.
  */
 const MESSAGE_PAGE_COLUMNS =
-  'id,conversation_id,sender_id,sender_kind,body,reply_to_id,edited_at,deleted_at,created_at,client_id,sources,media,has_visual,visual_width,visual_height';
+  'id,conversation_id,sender_id,sender_kind,body,reply_to_id,edited_at,deleted_at,created_at,client_id,sources,media,location,has_visual,visual_width,visual_height';
 
 /** Postgres' unique_violation: the second direct thread between two people. */
 const UNIQUE_VIOLATION = '23505';
@@ -136,6 +137,7 @@ function toMessage(row: MessagePageRow): ChatMessageRecord {
     visualHeight: row.visual_height ?? null,
     visual: row.visual_svg ? (VisualSpecSchema.safeParse(row.visual_svg).data ?? null) : null,
     media: row.media ? (ChatMediaSchema.safeParse(row.media).data ?? null) : null,
+    location: row.location ? (ChatLocationSchema.safeParse(row.location).data ?? null) : null,
   };
 }
 
@@ -598,6 +600,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
               }
             : {}),
           ...(input.media ? { media: input.media } : {}),
+          ...(input.location ? { location: input.location } : {}),
         })
         .select()
         .single();

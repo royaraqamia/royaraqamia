@@ -60,6 +60,14 @@ export const env = {
   get tavilyApiKey(): string | undefined {
     return read('TAVILY_API_KEY');
   },
+  /**
+   * The chat location card's map and place name (ADR-0267). No key is no map:
+   * the point is still stored and the card names its coordinates, so a
+   * deployment without one never offers an image it cannot draw.
+   */
+  get geoapifyApiKey(): string | undefined {
+    return read('GEOAPIFY_API_KEY')?.trim() || undefined;
+  },
   get resendFromName(): string | undefined {
     return read('RESEND_FROM_NAME');
   },
