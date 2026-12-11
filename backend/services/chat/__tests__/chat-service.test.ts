@@ -1709,6 +1709,58 @@ describe('ChatService.getThread', () => {
   });
 });
 
+describe('ChatService.getThreadForTurn', () => {
+  const minted = {
+    id: 'c-1',
+    kind: 'agent',
+    title: null,
+    status: 'active',
+    createdBy: me,
+    lastMessageAt: null,
+    archivedAt: null,
+    createdAt: '2026-12-11T13:01:00.000Z',
+  };
+
+  /**
+   * The regression: a draft mints the conversation so its files have an upload
+   * path, and the list's projection (`findThreadSummary`) refuses a chat with
+   * no visible message. The turn that writes the first message must still find
+   * the thread it was started on.
+   */
+  it('answers a just-minted agent thread that has no message yet', async () => {
+    const findThreadSummary = vi.fn(async () => null);
+    const { service } = makeRepository({
+      findConversation: vi.fn(async () => minted),
+      findThreadSummary,
+      findParticipants: vi.fn(async () => myMembership),
+    });
+
+    await expect(service.getThreadForTurn(me, 'c-1')).resolves.toEqual({ kind: 'agent' });
+    expect(findThreadSummary).not.toHaveBeenCalled();
+  });
+
+  it('refuses a thread that has been archived', async () => {
+    const { service } = makeRepository({
+      findConversation: vi.fn(async () => ({
+        ...minted,
+        archivedAt: '2026-12-11T14:00:00.000Z',
+      })),
+      findParticipants: vi.fn(async () => myMembership),
+    });
+
+    await expect(service.getThreadForTurn(me, 'c-1')).resolves.toBeNull();
+  });
+
+  it('refuses a caller whose roster row is not active', async () => {
+    const { service } = makeRepository({
+      findConversation: vi.fn(async () => minted),
+      findParticipants: vi.fn(async () => [{ ...myMembership[0]!, status: 'declined' }]),
+    });
+
+    await expect(service.getThreadForTurn(me, 'c-1')).resolves.toBeNull();
+  });
+});
+
 describe('ChatService.listThreads', () => {
   it('names a direct row after the counterpart and previews the last line', async () => {
     const { service } = makeRepository({

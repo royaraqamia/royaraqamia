@@ -83,3 +83,24 @@ a file, not because a member should not open with a picture or a recording.
 - **One door.** The one-request `POST /api/chats/assistant/draft` is removed
   once the split flow is live: mint, upload and start is the only way to begin
   an assistant chat, so there is no second creation path to keep in step.
+
+## Amendment (2026-12-11) — the first turn reads the thread it is about to write into
+
+The mint-first order above gave the thread an upload path but left the turn
+start reading it through `get_chat_thread`, the surface's projection, which
+presents only a chat with a visible message. A first send therefore answered
+`404 المحادثة غير موجودة`: the conversation existed, the files were uploaded,
+and the write that would have given it its first line was refused before it
+could.
+
+- **The turn start asks its own question.** `ChatService.getThreadForTurn`
+  reads the conversation and the caller's active roster row, so the write that
+  creates the first message can see the thread it was started on. Archived
+  threads and non-members are still refused, and the surface's read is
+  unchanged.
+- **The list rule stands.** A conversation is still not a chat until its first
+  message lands: both list RPCs, the archive read and the cap keep refusing an
+  empty row, and the daily sweep keeps removing one an abandoned send leaves.
+- **The empty row is now only the leftover.** A send that mints and then fails
+  after the start (a network drop, a stopped tab) still leaves a row, as the
+  earlier amendment says; a send that reaches the start writes its message.
