@@ -685,11 +685,11 @@ every screen — measured at 184 KB gzip on an idle page in #1930, and 211 KB
 gzip on `/` on 2026-11-28. A gate that only knew the first visit priced a state
 that member is never in. `warmHint` is a top-level row every surface inherits
 (`{ "localStorage": { "royaraqamia:assistant:opened": "1" } }`); a route row may
-override the entries or set `warmHint: false` when its door is not drawn
-(`/auth`, `/chats`), and seeding is a JSON edit rather than a branch in the
-runner, so a surface added to the matrix is priced without touching the script.
-`returningAfterLoadGzipKb` and `warmDeltaGzipKb` record the second column, and
-the ceiling applies to the worse of the two.
+override the entries or set `warmHint: false` for a route the gate does not
+price a returning reader for, and seeding is a JSON edit rather than a branch in
+the runner, so a surface added to the matrix is priced without touching the
+script. `returningAfterLoadGzipKb` and `warmDeltaGzipKb` record the second
+column, and the ceiling applies to the worse of the two.
 
 **Prefetch is measured, not priced (#2174).** The chrome's `<Link>` viewport
 prefetch fetches the next page's chunks while this one is idle, and at the
@@ -733,9 +733,18 @@ returns `null` where the door is not drawn, and the idle effect asks the same
 `isHidden(pathname)` before it schedules anything, so `/chats` and `/auth` are
 never warmed for a control that cannot open. The spec's third case seeds a
 returning reader and asserts no script carrying `data-assistant-panel` is
-requested on `/chats` or `/auth/login`. Those rows still carry
-`warmHint: false` — the absence is now asserted rather than assumed, and the
-recorded `returning` column for them remains on #2079.
+requested on `/chats`, `/chats/new` or `/auth/login`. `/chats/new` and
+`/auth/login` no longer
+opt out of the returning column: measured on the deployed origin on 2026-12-11
+through the edge with this tool, a seeded reader requests the same 22 scripts on
+`/chats/new` (150.3 KB) and 18 on `/auth/login` (7.3 KB) as a first visit, with
+no panel chunk, while a `/notifications` control on the same run warms 221.0 KB.
+Their rows record that returning column, so a warm-up that came back would add
+about 220 KB and break the 162 KB and 19 KB ceilings — the gate now fails the
+regression instead of assuming it away. The other `/auth` and `/chats` rows
+still carry `warmHint: false`, because the absence spec and these two
+measurements cover the shared predicate; a new hidden prefix is covered as soon
+as the effect reads it.
 
 The gate keeps its three-at-a-time pace because the committed ceilings were
 recorded with it: serial visits load more lazy chunks inside the settle window
