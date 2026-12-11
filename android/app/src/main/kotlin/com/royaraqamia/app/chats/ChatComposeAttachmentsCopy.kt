@@ -14,7 +14,6 @@ package com.royaraqamia.app.chats
 object ChatComposeAttachmentsCopy {
     const val ATTACH = "إرفاق ملف"
     const val REMOVE_FILE = "إزالة {name}"
-    const val ATTACH_MENU = "إرفاق"
     const val CAMERA = "الكاميرا"
     const val PHOTOS_AND_FILES = "الصور والملفات"
     const val LOCATION = "الموقع"

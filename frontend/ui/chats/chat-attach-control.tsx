@@ -1,7 +1,7 @@
 'use client';
 
 import { lazy, Suspense, useRef, useState } from 'react';
-import { Mic, Paperclip, Play, X } from 'lucide-react';
+import { Mic, Paperclip, Play, Plus, X } from 'lucide-react';
 
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import type { ChatLocationInput } from '@/shared/contracts/chat';
@@ -32,7 +32,7 @@ const ChatLocationDialog = lazy(() =>
  */
 const ATTACHMENT_LABELS = {
   sheet: {
-    title: CHAT_COMPOSE_ATTACHMENTS_COPY.attachMenu,
+    title: CHAT_COMPOSE_ATTACHMENTS_COPY.attach,
     camera: CHAT_COMPOSE_ATTACHMENTS_COPY.camera,
     files: CHAT_COMPOSE_ATTACHMENTS_COPY.photosAndFiles,
     location: CHAT_COMPOSE_ATTACHMENTS_COPY.location,
@@ -172,7 +172,7 @@ export function ChatAttachButton({
         }}
         className={className}
       >
-        <Paperclip size={16} />
+        <Plus size={18} />
       </button>
 
       {sheetMounted ? (

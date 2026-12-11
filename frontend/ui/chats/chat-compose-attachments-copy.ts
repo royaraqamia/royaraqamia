@@ -12,7 +12,6 @@
 export const CHAT_COMPOSE_ATTACHMENTS_COPY = {
   attach: 'إرفاق ملف',
   removeFile: 'إزالة {name}',
-  attachMenu: 'إرفاق',
   camera: 'الكاميرا',
   photosAndFiles: 'الصور والملفات',
   location: 'الموقع',

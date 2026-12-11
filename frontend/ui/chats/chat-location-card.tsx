@@ -57,7 +57,7 @@ export function ChatLocationCard({
       )}
       <span className="block px-2.5 pb-1.5 pt-1.5">
         {label ? (
-          <span dir="auto" className="block text-xs font-medium leading-snug">
+          <span dir="auto" className="line-clamp-2 block text-xs font-medium leading-snug">
             {label}
           </span>
         ) : (
