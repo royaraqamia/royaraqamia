@@ -97,7 +97,7 @@ export const AddHabitModal = memo(function AddHabitModal({
               id="input-add-habit-name"
               autoFocus
               aria-describedby={formError ? 'add-habit-error' : undefined}
-              className="w-full h-12 px-4 rounded-xl border border-border/50 bg-muted/20 hover:bg-muted/40 focus:bg-background focus:border-primary focus:ring-4 focus:ring-primary/15 transition-safe duration-300 text-[15px] font-medium placeholder:text-muted-foreground/40 shadow-sm"
+              className="w-full h-12 px-4 rounded-xl border border-border/50 bg-muted/20 hover:bg-muted/40 focus:bg-background focus:border-primary focus:ring-4 focus:ring-primary/15 transition-safe duration-300 text-[15px] font-medium shadow-sm"
             />
           </section>
 
@@ -137,7 +137,10 @@ export const AddHabitModal = memo(function AddHabitModal({
             <legend className="text-[13px] font-medium text-foreground/80 flex items-center gap-1.5">
               <Bell className="w-4 h-4 text-muted-foreground/70" aria-hidden="true" />
               <span>وقت التذكير اليومي</span>
-              <span className="text-[11px] text-muted-foreground/50 font-normal ms-1">
+              <span
+                data-visual="habitflow-reminder-hint"
+                className="text-[11px] text-metadata font-normal ms-1"
+              >
                 (بتوقيت دمشق، اختياري)
               </span>
             </legend>

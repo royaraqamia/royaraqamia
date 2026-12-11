@@ -125,7 +125,7 @@ export function AppsSurface({
         placeholder={TAB_PLACEHOLDERS[tab]}
         aria-label={APPS_SURFACE_COPY.searchLabel}
         data-visual="apps-search"
-        className="w-full rounded-xl border border-border/60 bg-card/70 py-2.5 pe-3 ps-9 text-sm text-foreground placeholder:text-muted-foreground/70 focus-visible:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+        className="w-full rounded-xl border border-border/60 bg-card/70 py-2.5 pe-3 ps-9 text-sm text-foreground placeholder:text-placeholder focus-visible:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
       />
     </div>
   );

@@ -133,7 +133,7 @@ export const NotesDialog = memo(function NotesDialog({
                   rows={5}
                   maxLength={maxLength}
                   autoFocus
-                  className="w-full min-h-35 rounded-2xl border-border/50 bg-background/50 p-4 sm:p-5 text-sm sm:text-base font-medium leading-relaxed text-foreground placeholder:text-muted-foreground/50 transition-safe duration-300 ease-out resize-none shadow-sm hover:border-border/80 focus:bg-background focus:border-primary focus:ring-4 focus:ring-primary/15 focus:shadow-md focus-visible:outline-none"
+                  className="w-full min-h-35 rounded-2xl border-border/50 bg-background/50 p-4 sm:p-5 text-sm sm:text-base font-medium leading-relaxed text-foreground transition-safe duration-300 ease-out resize-none shadow-sm hover:border-border/80 focus:bg-background focus:border-primary focus:ring-4 focus:ring-primary/15 focus:shadow-md focus-visible:outline-none"
                 />
               </div>
             </div>
