@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Download,
-  Layers,
   MoreHorizontal,
   Play,
   Plus,
@@ -657,11 +656,7 @@ function FlashcardsContent({ embedded }: { embedded: boolean }) {
               : setDeckDialog({ open: true, deck: null })
           }
         >
-          {selectedDeck ? (
-            <Plus className="size-6" aria-hidden="true" />
-          ) : (
-            <Layers className="size-6" aria-hidden="true" />
-          )}
+          <Plus className="size-6" aria-hidden="true" />
         </FabButton>
       )}
 
