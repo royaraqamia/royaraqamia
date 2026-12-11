@@ -14,7 +14,9 @@
     "/verify/[code]": "/verify/invalid",
     "/mcp/apps/[id]": "/mcp/apps/invalid",
     "/linksnap/unlock/[code]": "/linksnap/unlock/invalid",
-    "/cards/shared/[token]": "/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "/cards/shared/[token]": "/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "/cards/[deckId]": "/cards/first-deck",
+    "/cards/[deckId]/review": "/cards/first-deck/review"
   },
   "surfaces": [
     {
@@ -111,6 +113,24 @@
       "write": "outbox",
       "shell": "none",
       "specs": ["e2e/home-apps.spec.ts"]
+    },
+    {
+      "id": "flashcards-deck",
+      "routes": ["/cards/[deckId]"],
+      "owner": "local-store",
+      "read": "store",
+      "write": "outbox",
+      "shell": "none",
+      "specs": []
+    },
+    {
+      "id": "flashcards-review",
+      "routes": ["/cards/[deckId]/review"],
+      "owner": "local-store",
+      "read": "store",
+      "write": "outbox",
+      "shell": "none",
+      "specs": []
     },
     {
       "id": "flashcards-shared",

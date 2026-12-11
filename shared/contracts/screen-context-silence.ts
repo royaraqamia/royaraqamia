@@ -24,6 +24,8 @@ export const SCREEN_CONTEXT_SILENT_SURFACES: Readonly<Record<string, string>> = 
   coding: 'Per-member task state and diffs are exposed through نور tools, not screen context.',
   consultation: "A booking form is the member's own words, unsent until they send it.",
   flashcards: 'No screen state yet: the registration lands when a turn can cite a card.',
+  'flashcards-deck': 'The cards are local-first; a turn cites none of them yet.',
+  'flashcards-review': "A sitting grades the member's own cards; no state to cite.",
   'flashcards-shared': 'The token is the only state; no member screen to cite.',
   home: 'The hub is a launcher: it draws links to the ten apps, not state.',
   leads: "A lead form is a message to the owner, and its body is the member's words.",

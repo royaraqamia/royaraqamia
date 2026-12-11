@@ -6,6 +6,39 @@ import type { FlashcardImportReport } from '@/shared/contracts/flashcards';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
 
 /**
+ * The report belongs to the deck the import created, and the import opens that
+ * deck; one tab's session storage is enough to carry it the one navigation.
+ */
+const IMPORT_REPORT_KEY = 'royaraqamia:flashcards:import-report';
+
+export function rememberImportReport(report: FlashcardImportReport): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(
+      IMPORT_REPORT_KEY,
+      JSON.stringify({ deckId: report.deckId, report })
+    );
+  } catch {
+    // A browser that refuses storage still lands on the deck; only the note goes.
+  }
+}
+
+/** The report for this deck, if an import just opened it. */
+export function takeImportReport(deckId: string): FlashcardImportReport | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(IMPORT_REPORT_KEY);
+    if (!raw) return null;
+    const held = JSON.parse(raw) as { deckId?: unknown; report?: FlashcardImportReport };
+    if (held.deckId !== deckId || !held.report) return null;
+    window.sessionStorage.removeItem(IMPORT_REPORT_KEY);
+    return held.report;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * What one import wrote, in the words of the person who dropped the file
  * (ADR-0259).
  *

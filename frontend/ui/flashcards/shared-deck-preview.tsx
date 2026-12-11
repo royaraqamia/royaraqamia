@@ -1,6 +1,7 @@
 import { Layers } from 'lucide-react';
 
 import { DECK_SHARE_SAMPLE_CARDS, type DeckSharePreview } from '@/shared/contracts/flashcards';
+import { CardText } from './card-text';
 import { clozePrompt } from './cloze';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
 import { SharedDeckAdd } from './shared-deck-add';
@@ -32,9 +33,10 @@ export function SharedDeckPreview({ token, preview, sample = false }: SharedDeck
           {preview.title || C.title}
         </h1>
         {preview.description !== '' ? (
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            {preview.description}
-          </p>
+          <CardText
+            markdown={preview.description}
+            className="mt-2 text-sm leading-relaxed text-muted-foreground"
+          />
         ) : null}
         <span className="mt-3 inline-block rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
           {C.sharedCards.replace('{count}', String(preview.cardCount))}
@@ -44,13 +46,12 @@ export function SharedDeckPreview({ token, preview, sample = false }: SharedDeck
           <ul role="list" className="mt-6 space-y-2">
             {shownCards.map((card, index) => (
               <li key={index} className="rounded-2xl border border-border/60 bg-background/60 p-4">
-                <p className="line-clamp-2 whitespace-pre-wrap text-sm font-bold text-foreground">
-                  {card.kind === 'cloze' ? clozePrompt(card.front) : card.front}
-                </p>
+                <CardText
+                  markdown={card.kind === 'cloze' ? clozePrompt(card.front) : card.front}
+                  className="text-sm font-bold text-foreground"
+                />
                 {card.back !== '' ? (
-                  <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted-foreground">
-                    {card.back}
-                  </p>
+                  <CardText markdown={card.back} className="mt-1 text-xs text-muted-foreground" />
                 ) : null}
               </li>
             ))}

@@ -157,7 +157,7 @@ function NotesTab() {
 }
 
 function FlashcardsTab() {
-  return <FlashcardsSurface embedded />;
+  return <FlashcardsSurface />;
 }
 
 const SURFACES: Record<HomeServiceKey, ComponentType> = {

@@ -245,6 +245,16 @@
       "state": "todo"
     },
     {
+      "surface": "flashcards-deck",
+      "phase": "products",
+      "state": "todo"
+    },
+    {
+      "surface": "flashcards-review",
+      "phase": "products",
+      "state": "todo"
+    },
+    {
       "surface": "flashcards-shared",
       "phase": "products",
       "state": "document",

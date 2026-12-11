@@ -3,15 +3,15 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-import type { Flashcard, FlashcardDeck, FlashcardGrade } from '@/shared/contracts/flashcards';
+import type { Flashcard, FlashcardGrade } from '@/shared/contracts/flashcards';
 import type { FlashcardsLocalStore } from '@/frontend/api/flashcards/local-store';
 import { Button } from '@/frontend/ui/primitives/button';
 import { cn } from '@/frontend/shared/cn';
+import { CardText } from './card-text';
 import { clozeAnswer, clozePrompt } from './cloze';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
 
 interface ReviewSessionProps {
-  deck: FlashcardDeck;
   cards: Flashcard[];
   store: FlashcardsLocalStore;
   onExit: () => void;
@@ -58,7 +58,7 @@ function sides(card: Flashcard): { prompt: string; answer: string } {
  * The queue is fixed at mount: a card graded now is not re-queued by the pull
  * that follows the write, so the session cannot grow under the reader.
  */
-export function ReviewSession({ deck, cards, store, onExit }: ReviewSessionProps) {
+export function ReviewSession({ cards, store, onExit }: ReviewSessionProps) {
   const [queue] = useState(() => buildQueue(cards, new Date()));
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -120,10 +120,7 @@ export function ReviewSession({ deck, cards, store, onExit }: ReviewSessionProps
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4" data-reviewing="true">
-      <div className="flex items-center justify-between gap-3">
-        <Button type="button" variant="ghost" size="sm" onClick={onExit}>
-          {C.backToDeck}
-        </Button>
+      <div className="flex items-center justify-end gap-3">
         <span className="text-xs font-bold text-muted-foreground">
           {C.reviewProgress
             .replace('{done}', String(index))
@@ -135,17 +132,14 @@ export function ReviewSession({ deck, cards, store, onExit }: ReviewSessionProps
         className="flex min-h-[40vh] flex-col justify-center gap-6 rounded-3xl border border-border/60 bg-card/70 p-6 text-center sm:p-10"
         data-visual="flashcards-review-card"
       >
-        <p className="text-xs font-bold tracking-wide text-muted-foreground">{deck.title}</p>
-        <p className="whitespace-pre-wrap text-lg font-bold leading-relaxed text-foreground sm:text-xl">
-          {prompt}
-        </p>
+        <CardText
+          markdown={prompt}
+          className="text-center text-lg font-bold leading-relaxed text-foreground sm:text-xl"
+        />
         {revealed && answer !== '' && (
-          <p
-            className="whitespace-pre-wrap border-t border-border/50 pt-4 text-base leading-relaxed text-foreground/90"
-            data-visual="flashcards-review-answer"
-          >
-            {answer}
-          </p>
+          <div className="border-t border-border/50 pt-4" data-visual="flashcards-review-answer">
+            <CardText markdown={answer} className="text-foreground/90" />
+          </div>
         )}
       </div>
 

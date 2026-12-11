@@ -5,15 +5,13 @@ import { FlashcardsPageClient } from '@/frontend/ui/flashcards/flashcards-page-c
 
 /**
  * The flashcards surface, without the route frame: the route draws it inside
- * its layout, and the homepage will draw it under the strip.
- *
- * `embedded` keeps the open deck in state and out of the address bar, because
- * the tab's address is `/`.
+ * its layout, and the homepage draws it under the strip. The deck list is the
+ * same screen in both places; a deck itself is a page of its own (`/cards/[id]`).
  */
-export function FlashcardsSurface({ embedded = false }: { embedded?: boolean }) {
+export function FlashcardsSurface() {
   return (
     <div className="space-y-6 pb-8">
-      <FlashcardsPageClient embedded={embedded} />
+      <FlashcardsPageClient />
     </div>
   );
 }

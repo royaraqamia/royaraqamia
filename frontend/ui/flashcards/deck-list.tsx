@@ -1,8 +1,9 @@
 'use client';
 
-import { Layers, Plus } from 'lucide-react';
+import { Layers, Plus, Upload } from 'lucide-react';
 
 import type { FlashcardDeck } from '@/shared/contracts/flashcards';
+import { stripMarkdown } from '@/shared/reading-time';
 import { Button } from '@/frontend/ui/primitives/button';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
 
@@ -13,10 +14,20 @@ interface DeckListProps {
   counts: DeckCounts;
   onOpen: (id: string) => void;
   onCreate: () => void;
+  /** The other way to make a deck: an Anki package. */
+  onImport?: () => void;
+  importing?: boolean;
 }
 
 /** The product's first screen: one row per deck, with what is waiting in it. */
-export function DeckList({ decks, counts, onOpen, onCreate }: DeckListProps) {
+export function DeckList({
+  decks,
+  counts,
+  onOpen,
+  onCreate,
+  onImport,
+  importing = false,
+}: DeckListProps) {
   if (decks.length === 0) {
     return (
       <div
@@ -32,10 +43,18 @@ export function DeckList({ decks, counts, onOpen, onCreate }: DeckListProps) {
             {C.decksEmptyBody}
           </p>
         </div>
-        <Button type="button" onClick={onCreate}>
-          <Plus className="size-4" aria-hidden="true" />
-          {C.newDeck}
-        </Button>
+        <div className="flex flex-col items-center gap-2 sm:flex-row">
+          <Button type="button" onClick={onCreate}>
+            <Plus className="size-4" aria-hidden="true" />
+            {C.newDeck}
+          </Button>
+          {onImport ? (
+            <Button type="button" variant="outline" isLoading={importing} onClick={onImport}>
+              {!importing && <Upload className="size-4" aria-hidden="true" />}
+              {importing ? C.importRunning : C.importDeck}
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -46,10 +65,12 @@ export function DeckList({ decks, counts, onOpen, onCreate }: DeckListProps) {
       <ul role="list" className="grid gap-3 sm:grid-cols-2">
         {decks.map((deck) => {
           const count = counts[deck.id] ?? { due: 0, new: 0 };
+          const description = stripMarkdown(deck.description).trim();
           return (
             <li key={deck.id}>
               <button
                 type="button"
+                data-deck-id={deck.id}
                 onClick={() => onOpen(deck.id)}
                 className="flex h-full w-full flex-col gap-2 rounded-3xl border border-border/60 bg-card/70 p-5 text-start transition-safe hover:border-primary/30 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
@@ -67,9 +88,9 @@ export function DeckList({ decks, counts, onOpen, onCreate }: DeckListProps) {
                     </span>
                   ) : null}
                 </span>
-                {deck.description !== '' && (
+                {description !== '' && (
                   <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                    {deck.description}
+                    {description}
                   </span>
                 )}
                 <span className="mt-auto text-[11px] text-muted-foreground/80">

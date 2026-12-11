@@ -66,6 +66,8 @@ _The local-store products, where the app has a real reason to be native: offline
 - [x] **quran-surah** `/quran/[surah]` — native · #955
 - [x] **notes** `/?tab=/notes` `/notes` — native · #1628
 - [ ] **flashcards** `/?tab=/cards` `/cards` — todo
+- [ ] **flashcards-deck** `/cards/[deckId]` — todo
+- [ ] **flashcards-review** `/cards/[deckId]/review` — todo
 - [-] **flashcards-shared** `/cards/shared/[token]` `/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` — document, by design · #2317 · A share link is a web address: it is opened in the document and handed to other people, so a native screen has nothing to add until the app routes links itself. The page is the deliverable (ADR-0259).
 - [-] **coding** `/coding` `/coding/[taskId]` — document, by design · Phase 1 of ADR-0219 is a per-member workspace with RLS-scoped task state and a diff viewer; a native copy would have to reproduce both before it could be the same screen, so the document is the deliverable.
 
@@ -203,4 +205,4 @@ A component is finished when the surface that draws it is native, or when it bel
 
 ## Where this stands
 
-26 native · 4 to do · 7 document · 4 blocked of 41 surfaces. 3 of 11 release items done.
+26 native · 6 to do · 7 document · 4 blocked of 43 surfaces. 3 of 11 release items done.

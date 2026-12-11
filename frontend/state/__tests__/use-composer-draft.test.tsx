@@ -7,8 +7,8 @@ vi.mock('@/frontend/state/session-provider', () => ({
   useSession: () => ({ user: session.user, isLoading: false }),
 }));
 
-import { DraftsLocalStore, chatDraftKey } from '@/frontend/api/drafts/local-store';
-import { useComposerDraft } from '@/frontend/state/use-composer-draft';
+import { DraftsLocalStore, chatDraftKey, deckDraftKey } from '@/frontend/api/drafts/local-store';
+import { useComposerDraft, useComposerRecordDraft } from '@/frontend/state/use-composer-draft';
 import {
   GUEST_IDENTITY,
   userIdentity,
@@ -152,5 +152,80 @@ describe('useComposerDraft', () => {
     expect(hook.result.current.value).toBe('كتبتُ قبل أن تصل الجلسة');
     // The guest row may remain as its own copy; the account's is the live one.
     expect(await storedIn(GUEST_IDENTITY)).toBe('كتبتُ قبل أن تصل الجلسة');
+  });
+});
+
+/**
+ * A composer with more than one field — a deck, a card — keeps one record, so a
+ * half-written card restores its kind and both sides together (#2376, ADR-0264).
+ */
+describe('useComposerRecordDraft', () => {
+  const KEY = deckDraftKey('deck-1');
+  const INITIAL = { title: 'المجموعة', description: '' };
+  const EMPTY = (value: { title: string; description: string }) =>
+    value.title.trim() === '' && value.description.trim() === '';
+
+  it('hands the whole record back to a fresh mount', async () => {
+    const first = renderHook(() => useComposerRecordDraft(KEY, INITIAL, { isEmpty: EMPTY }));
+    await ready(first.result);
+
+    act(() => first.result.current.setValue({ title: 'أحاديث', description: 'ما حفظت' }));
+    await act(async () => first.result.current.flush());
+    first.unmount();
+
+    const second = renderHook(() =>
+      useComposerRecordDraft(KEY, { title: '', description: '' }, { isEmpty: EMPTY })
+    );
+    await ready(second.result);
+    await waitFor(() =>
+      expect(second.result.current.value).toEqual({ title: 'أحاديث', description: 'ما حفظت' })
+    );
+    expect(second.result.current.hasDraft).toBe(true);
+  });
+
+  it('opens on the record it was given when the device holds no draft', async () => {
+    const hook = renderHook(() => useComposerRecordDraft(KEY, INITIAL, { isEmpty: EMPTY }));
+    await ready(hook.result);
+
+    expect(hook.result.current.value).toEqual(INITIAL);
+    expect(hook.result.current.hasDraft).toBe(false);
+  });
+
+  it('treats a record with nothing in it as no draft at all', async () => {
+    const hook = renderHook(() => useComposerRecordDraft(KEY, INITIAL, { isEmpty: EMPTY }));
+    await ready(hook.result);
+
+    act(() => hook.result.current.setValue({ title: '  ', description: '\n' }));
+    await act(async () => hook.result.current.flush());
+
+    expect(await stored(KEY)).toBeNull();
+    expect(hook.result.current.hasDraft).toBe(false);
+  });
+
+  it('throws the draft away and returns the form to the record it edits', async () => {
+    const hook = renderHook(() => useComposerRecordDraft(KEY, INITIAL, { isEmpty: EMPTY }));
+    await ready(hook.result);
+    act(() => hook.result.current.setValue({ title: 'معدَّل', description: 'مؤقّت' }));
+    await act(async () => hook.result.current.flush());
+
+    await act(async () => hook.result.current.clear());
+
+    expect(hook.result.current.value).toEqual(INITIAL);
+    expect(await stored(KEY)).toBeNull();
+  });
+
+  it('keeps each deck’s half-written composer in its own row', async () => {
+    const other = deckDraftKey('deck-2');
+    const hook = renderHook(() => useComposerRecordDraft(KEY, INITIAL, { isEmpty: EMPTY }));
+    await ready(hook.result);
+    act(() => hook.result.current.setValue({ title: 'أولى', description: '' }));
+    await act(async () => hook.result.current.flush());
+
+    const second = renderHook(() => useComposerRecordDraft(other, INITIAL, { isEmpty: EMPTY }));
+    await ready(second.result);
+    expect(second.result.current.value).toEqual(INITIAL);
+
+    expect(JSON.parse((await stored(KEY)) ?? '{}')).toEqual({ title: 'أولى', description: '' });
+    expect(await stored(other)).toBeNull();
   });
 });

@@ -35,7 +35,7 @@ export const draftsStoreMigrations: readonly LocalStoreMigration[] = [
 ];
 
 /** What kind of composer wrote a draft; the key's prefix carries the same answer. */
-export type ComposerDraftScope = 'chat' | 'comment' | 'assistant';
+export type ComposerDraftScope = 'chat' | 'comment' | 'assistant' | 'note' | 'deck' | 'card';
 
 /** One unsent composer draft as the device holds it. */
 export interface ComposerDraft {
@@ -66,9 +66,36 @@ export function assistantDraftKey(specialistKey: string | null): string {
   return specialistKey ? `assistant:${specialistKey}` : 'assistant:new';
 }
 
+/** The key of the note composer: a note has no id until it is created. */
+export function noteDraftKey(): string {
+  return 'note:new';
+}
+
+/** The key of a deck composer; a new deck is one scope per tab. */
+export function deckDraftKey(deckId: string | null): string {
+  return deckId ? `deck:${deckId}` : 'deck:new';
+}
+
+/**
+ * The key of a card composer. A new card belongs to the deck it will join, so
+ * two decks' half-written cards never trade places.
+ */
+export function cardDraftKey(cardId: string | null, deckId: string): string {
+  return cardId ? `card:${cardId}` : `card:new:${deckId}`;
+}
+
+const SCOPES: readonly ComposerDraftScope[] = [
+  'chat',
+  'comment',
+  'assistant',
+  'note',
+  'deck',
+  'card',
+];
+
 function scopeOf(key: string): ComposerDraftScope {
-  const scope = key.slice(0, key.indexOf(':'));
-  if (scope === 'chat' || scope === 'comment' || scope === 'assistant') return scope;
+  const scope = key.slice(0, key.indexOf(':')) as ComposerDraftScope;
+  if (SCOPES.includes(scope)) return scope;
   throw new Error(`unknown composer draft key: ${key}`);
 }
 

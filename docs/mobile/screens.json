@@ -60,6 +60,16 @@
       "reason": "New local-store product: the page is the deliverable until a port passes check:visual, and the app opens it in the document."
     },
     {
+      "surface": "flashcards-deck",
+      "native": null,
+      "reason": "One deck is a document surface: its cards live in the identity's Local Store, and a native copy would have to reproduce the local-first read and the composer before it could be the same screen. The shell hands the route to the document (ADR-0265)."
+    },
+    {
+      "surface": "flashcards-review",
+      "native": null,
+      "reason": "A review sitting reads the same device-local cards and writes the same FSRS grades as the page; the page is the deliverable until a port passes check:visual (ADR-0265)."
+    },
+    {
       "surface": "flashcards-shared",
       "native": null,
       "reason": "A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259)."
