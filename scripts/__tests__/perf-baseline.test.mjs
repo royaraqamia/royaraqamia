@@ -906,6 +906,22 @@ describe('weight route coverage', () => {
     expect(errors.join(' ')).toMatch(/weightSamples/);
   });
 
+  it('fails a surface whose every sample is already priced by another surface (#1875)', () => {
+    // `/community` is declared by the hub first, so the post surface's pattern
+    // resolves to a path the hub already claims: the post is never priced.
+    const { routes, errors } = resolveWeightRoutes({
+      surfaces: [
+        { id: 'community', routes: ['/community'] },
+        { id: 'community-post', routes: ['/community/[slug]'] },
+      ],
+      weightSamples: { '/community/[slug]': '/community' },
+    });
+    expect(routes.map((route) => route.route)).toEqual(['/community']);
+    expect(errors.join(' ')).toMatch(
+      /community-post.*none of its patterns produced a priced route/
+    );
+  });
+
   it('lists the matrix routes that were not priced', () => {
     expect(checkWeightCoverage([{ route: '/' }], ['/', '/account'])).toEqual(['/account']);
   });

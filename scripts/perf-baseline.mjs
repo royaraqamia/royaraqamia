@@ -690,6 +690,8 @@ export function resolveWeightRoutes(matrix) {
   const routes = [];
   const errors = [];
   const seen = new Set();
+  const priced = new Map();
+  const hadSample = new Set();
 
   for (const surface of matrix?.surfaces ?? []) {
     const declared = [
@@ -706,11 +708,24 @@ export function resolveWeightRoutes(matrix) {
         );
         continue;
       }
+      if (/\[[^\]]+\]/.test(route)) hadSample.add(surface.id);
       for (const path of paths) {
         if (seen.has(path)) continue;
         seen.add(path);
         routes.push({ route: path, surface: surface.id, pattern });
+        priced.set(surface.id, (priced.get(surface.id) ?? 0) + 1);
       }
+    }
+  }
+
+  // A pattern's ceiling can be satisfied by a document its neighbour claims: a
+  // surface whose every sample path is already priced under another id has no
+  // route of its own, so its patterns are silently unpriced (#1875).
+  for (const id of hadSample) {
+    if (!priced.has(id)) {
+      errors.push(
+        `surface "${id}": none of its patterns produced a priced route — every sample path is already claimed by another surface`
+      );
     }
   }
 

@@ -10,6 +10,8 @@ import { SharedDeckPreview } from '@/frontend/ui/flashcards/shared-deck-preview'
 /**
  * The public sample the weight gates price for `/cards/shared/[token]` (#2356).
  *
+ * weight-sample: /cards/shared/[token]
+ *
  * A member's link carries a token minted at request time, so the dynamic route
  * has no `.next` document and its sample used to be a literal that could never
  * resolve. This static sibling route answers at exactly that sample token and
