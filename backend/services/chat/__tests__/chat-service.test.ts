@@ -6,7 +6,10 @@ import {
   AgentThreadExistsError,
   ChatThreadFullError,
 } from '@/backend/shared/domain/chat';
-import type { ChatRepository } from '@/backend/repositories/chat/chat-repository';
+import type {
+  ChatRepository,
+  InsertMessageInput,
+} from '@/backend/repositories/chat/chat-repository';
 import copy from '@/shared/copy/chat-attachments.json';
 import type { MemberProfile } from '@/shared/contracts/users';
 
@@ -1136,6 +1139,42 @@ describe('ChatService.sendMessage — a shared point (ADR-0267)', () => {
         location: { latitude: 33.51381, longitude: 36.27653, accuracy: 12, label: null },
       })
     );
+  });
+
+  it('answers with the point on the stored message, so the sender draws its card', async () => {
+    const { service } = makeRepository(
+      {
+        // The real repository hands back the row it wrote; the mapper under
+        // test is the service's, so this fake has to carry the point the way
+        // the row does.
+        insertMessage: vi.fn(async (input: InsertMessageInput) => ({
+          record: {
+            id: 'm-1',
+            conversationId: 'c-1',
+            senderId: me,
+            senderKind: 'user' as const,
+            body: input.body,
+            replyToId: null,
+            editedAt: null,
+            deletedAt: null,
+            createdAt: '2026-11-01T10:05:00.000Z',
+            clientId: input.clientId ?? null,
+            location: input.location ?? null,
+          },
+          attachmentFailure: null,
+        })),
+      },
+      { location: { describe: vi.fn(async () => 'شارع بغداد، دمشق'), staticMap: vi.fn() } }
+    );
+
+    const message = await service.sendMessage(me, 'c-1', { location: point });
+
+    expect(message.location).toEqual({
+      latitude: 33.51381,
+      longitude: 36.27653,
+      accuracy: 12,
+      label: 'شارع بغداد، دمشق',
+    });
   });
 });
 
