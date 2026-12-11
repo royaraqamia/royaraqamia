@@ -4,6 +4,7 @@ import { createChatAttachmentSweepService } from '@/backend/config/chat';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * The daily attachment sweep: objects the bucket holds that no message claims.
@@ -14,7 +15,7 @@ import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
  */
 export async function sweepChatAttachments(headers: Headers): Promise<HttpResult> {
   if (!isCronAuthorized(headers)) {
-    return jsonResult(401, { success: false, error: 'غير مصرح' }, { headers: NO_STORE });
+    return unauthorized();
   }
 
   try {

@@ -3,6 +3,7 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import { DateCalendarPatchSchema } from '@/shared/contracts/date-calendar';
 
 /**
@@ -13,7 +14,6 @@ import { DateCalendarPatchSchema } from '@/shared/contracts/date-calendar';
  * fall out of step with the profile. A write is account data and answers
  * `no-store` like every other route under `/api/account`.
  */
-const CROSS_ORIGIN_REFUSAL = 'طلب من أصل غير معروف.';
 const INVALID_REQUEST = 'الطلب غير مكتمل.';
 const FAILED = 'تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى.';
 
@@ -24,7 +24,7 @@ export async function saveDateCalendar(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
 
       const parsed = DateCalendarPatchSchema.safeParse(body);

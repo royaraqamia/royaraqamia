@@ -9,6 +9,7 @@ import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { withKeyboardCredential } from '@/backend/transport/keyboard-token-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import {
   KEYBOARD_REWRITE_SCOPE,
   KeyboardConsentSchema,
@@ -29,7 +30,6 @@ import {
  * spends the member's daily allowance through the plan gate, and releases the
  * spend if the single provider call fails or times out.
  */
-const CROSS_ORIGIN_REFUSAL = 'طلب من أصل غير معروف.';
 
 /** Mint the credential after an explicit consent tap on the signed-in site. */
 export async function grantKeyboardRewrite(
@@ -39,7 +39,7 @@ export async function grantKeyboardRewrite(
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: CROSS_ORIGIN_REFUSAL });
+        return forbidden({ code: 'cross_origin' });
       }
       const parsed = KeyboardConsentSchema.safeParse(body);
       if (!parsed.success) {

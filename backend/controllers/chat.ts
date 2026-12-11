@@ -23,6 +23,7 @@ import {
 } from '@/backend/transport/session-handler';
 import { isSameOrigin, clientAddress } from '@/backend/transport/http';
 import { jsonResult, toNextResponse, type HttpResult } from '@/backend/transport/http-result';
+import { forbidden, unauthorized } from '@/backend/transport/refusal';
 import { assistantOpening } from '@/backend/services/chat/assistant-opening';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { ChatError } from '@/backend/services/chat/chat-service';
@@ -265,7 +266,7 @@ export async function startChat(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = StartDirectChatSchema.safeParse(body);
@@ -315,7 +316,7 @@ export async function createChatGroup(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = CreateGroupChatSchema.safeParse(body);
@@ -345,7 +346,7 @@ export async function addChatMembers(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = ChatAddParticipantsSchema.safeParse(body);
@@ -432,7 +433,7 @@ export async function sendChatMessage(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = ChatMessageSendSchema.safeParse(body);
@@ -470,7 +471,7 @@ export async function editChatMessage(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = ChatMessageEditSchema.safeParse(body);
@@ -497,7 +498,7 @@ export async function deleteChatMessage(messageId: string, headers: Headers): Pr
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       await createSupabaseChatService(supabase).deleteMessage(userId, messageId);
@@ -615,7 +616,7 @@ export async function respondToChat(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const answer = body.answer === 'accept' || body.answer === 'decline' ? body.answer : null;
@@ -639,7 +640,7 @@ export async function withdrawChat(id: string, headers: Headers): Promise<HttpRe
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       await createSupabaseChatService(supabase).withdraw(userId, id);
@@ -654,7 +655,7 @@ export async function requestChat(id: string, headers: Headers): Promise<HttpRes
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       await createSupabaseChatService(supabase).reopen(userId, id);
@@ -668,7 +669,7 @@ export async function leaveChat(id: string, headers: Headers): Promise<HttpResul
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       await createSupabaseChatService(supabase).leave(userId, id);
@@ -699,7 +700,7 @@ async function setChatArchived(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       await createSupabaseChatService(supabase).setArchived(userId, id, archived);
@@ -717,7 +718,7 @@ export async function markChatRead(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = ChatReadSchema.safeParse(body);
@@ -744,7 +745,7 @@ export async function reportChat(
   return withAuthenticatedUser(
     async ({ supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = ChatReportSchema.safeParse(body);
@@ -774,7 +775,7 @@ export async function blockChatUser(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const blockedId = typeof body.userId === 'string' ? body.userId : null;
@@ -796,7 +797,7 @@ export async function unblockChatUser(id: string, headers: Headers): Promise<Htt
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       await createSupabaseChatService(supabase).unblock(userId, id);
@@ -856,7 +857,7 @@ export async function startChatAssistant(headers: Headers): Promise<HttpResult> 
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       // A POST opens the member's general thread; a specialist thread is
@@ -881,7 +882,7 @@ export async function createAssistantChat(headers: Headers): Promise<HttpResult>
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const result = await createSupabaseChatService(supabase).createAssistantThread(userId, null);
@@ -924,7 +925,7 @@ export async function startSpecialistChat(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const parsed = StartSpecialistThreadSchema.safeParse(body);
@@ -1009,7 +1010,7 @@ export async function startChatAgentTurn(
 ): Promise<HttpResult> {
   return withAuthenticatedUser(async ({ userId, supabase }) => {
     if (!isSameOrigin(headers)) {
-      return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+      return forbidden();
     }
 
     const parsed = ChatAgentTurnSchema.safeParse(body);
@@ -1150,7 +1151,7 @@ export async function streamChatTurnEvents(
  */
 export async function runChatAgentTurns(headers: Headers): Promise<HttpResult> {
   if (!isCronAuthorized(headers)) {
-    return jsonResult(401, { success: false, error: 'غير مصرح' }, { headers: NO_STORE });
+    return unauthorized();
   }
 
   try {
@@ -1186,7 +1187,7 @@ export async function runChatAgentTurns(headers: Headers): Promise<HttpResult> {
  */
 export async function runVisualRenders(headers: Headers): Promise<HttpResult> {
   if (!isCronAuthorized(headers)) {
-    return jsonResult(401, { success: false, error: 'غير مصرح' }, { headers: NO_STORE });
+    return unauthorized();
   }
 
   try {
@@ -1223,7 +1224,7 @@ export async function confirmChatAgentAction(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const action = await createSupabaseChatAgentActionService(supabase).confirm(
@@ -1269,7 +1270,7 @@ export async function rejectChatAgentAction(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+        return forbidden();
       }
 
       const action = await createSupabaseChatAgentActionService(supabase).reject(
@@ -1315,7 +1316,7 @@ export async function stopChatAgentTurn(
 ): Promise<HttpResult> {
   return withAuthenticatedUser(async ({ userId, supabase }) => {
     if (!isSameOrigin(headers)) {
-      return jsonResult(403, { success: false, error: 'طلب غير مسموح' }, { headers: NO_STORE });
+      return forbidden();
     }
     const thread = await createSupabaseChatService(supabase).getThread(userId, id);
     if (!thread) {

@@ -9,6 +9,7 @@ import { env } from '@/backend/config/env';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { isSameOrigin } from '@/backend/transport/http';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import { McpConnectError } from '@/backend/services/mcp/marketplace/connect-service';
 import { McpRemoteError } from '@/backend/shared/domain/mcp-remote';
 import { logger } from '@/backend/shared/logger';
@@ -53,7 +54,7 @@ export async function startMcpConnection(headers: Headers, body: string): Promis
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       let parsed: z.infer<typeof StartBodySchema>;
@@ -215,7 +216,7 @@ export async function updateMcpConnection(
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const parsed = parseBody(McpConnectionUpdateSchema, body);
@@ -279,7 +280,7 @@ export async function disconnectMcpConnection(
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const removed = await createDefaultMcpConnectionService().disconnect(userId, connectionId);
@@ -304,7 +305,7 @@ export async function updateMcpConnectionTool(
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const parsed = parseBody(McpConnectionToolUpdateSchema, body);

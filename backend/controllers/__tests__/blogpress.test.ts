@@ -71,6 +71,7 @@ import {
 } from '@/backend/controllers/blogpress';
 import { AppError } from '@/backend/shared/errors';
 import { OwnedItemCapReachedError } from '@/backend/services/plans/usage-service';
+import { unauthorized, forbidden } from '@/backend/transport/refusal';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
 
 const CLIENT_ID = '11111111-1111-7111-8111-111111111111';
@@ -111,7 +112,7 @@ describe('blogpress controller', () => {
 
     const result = await createPost();
 
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: { error: 'غير مصرح' } }));
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(mockRepository.createPost).not.toHaveBeenCalled();
   });
 
@@ -357,12 +358,7 @@ describe('blogpress controller', () => {
       get: (name: string) => (name === 'origin' ? 'https://evil.example' : null),
     } as Headers);
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        status: 403,
-        body: { success: false, error: 'طلب غير مسموح' },
-      })
-    );
+    expect(result).toEqual(expect.objectContaining({ status: 403, body: forbidden().body }));
     expect(mockMedia.uploadImage).not.toHaveBeenCalled();
   });
 

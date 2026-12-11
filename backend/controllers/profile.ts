@@ -18,6 +18,7 @@ import {
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { messageError } from '@/backend/transport/authenticated-handler';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import { COMMUNITY_TAGS } from '@/backend/shared/community-cache-tags';
 
 /**
@@ -106,7 +107,7 @@ export async function updateName(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const parsed = UpdateNameSchema.safeParse(body);
@@ -136,7 +137,7 @@ export async function updateBio(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const parsed = UpdateBioSchema.safeParse(body);
@@ -166,7 +167,7 @@ export async function updateGender(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const parsed = UpdateGenderSchema.safeParse(body);
@@ -199,7 +200,7 @@ export async function touchLastSeen(headers: Headers): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       await createProfileService(supabase).touchLastSeen(userId);
       return jsonResult(200, { success: true }, { headers: NO_STORE });
@@ -213,7 +214,7 @@ export async function uploadAvatar(formData: FormData, headers: Headers): Promis
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const rateLimitResult = await checkRateLimitApi(avatarUploadRateLimitPolicy(userId));
@@ -247,7 +248,7 @@ export async function removeAvatar(headers: Headers): Promise<HttpResult> {
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       await createProfileService(supabase).removeAvatar(userId);

@@ -17,6 +17,7 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { clientAddress, isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden, unauthorized } from '@/backend/transport/refusal';
 import type {
   ClaimCodingLocalPairInput,
   CodingRunnerLlmRequest,
@@ -37,7 +38,7 @@ import type {
 
 const Id = z.string().uuid();
 const mapCodingError = errorResultAt(400, 'تعذّر إكمال الطلب.');
-const UNAUTHORIZED = jsonResult(401, { error: 'غير مصرح' }, { headers: NO_STORE });
+const UNAUTHORIZED = unauthorized();
 
 function codingUrl(search: Record<string, string>): string {
   const url = new URL('/coding', env.origin);
@@ -99,7 +100,7 @@ export async function addCodingWorkspace(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       return jsonResult(
         200,
@@ -143,7 +144,7 @@ export async function createCodingTask(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       return jsonResult(201, await createCodingServiceForUser(supabase).createTask(userId, input));
     },
@@ -171,7 +172,7 @@ export async function cancelCodingTask(headers: Headers, id: string): Promise<Ht
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       return jsonResult(200, await createCodingServiceForUser(supabase).cancelTask(userId, id));
     },
@@ -191,7 +192,7 @@ export async function decideCodingStep(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       return jsonResult(
         200,
@@ -238,7 +239,7 @@ export async function createCodingLocalPair(
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       return jsonResult(
         200,
@@ -267,7 +268,7 @@ export async function revokeCodingLocalGrant(headers: Headers, id: string): Prom
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       await createCodingServiceForUser(supabase).revokeLocalGrant(userId, id);
       return jsonResult(200, { success: true });
@@ -326,7 +327,7 @@ export async function startCodingConnectHandler(headers: Headers): Promise<HttpR
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
       return jsonResult(200, await startCodingConnect(userId), { headers: NO_STORE });
     },

@@ -22,6 +22,7 @@ import {
 import { messageError } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import { COMMUNITY_MUTATION_TAGS } from '@/backend/shared/community-cache-tags';
 
 function postRevalidation(slug: string): RevalidationHint[] {
@@ -428,7 +429,7 @@ export async function uploadMedia(formData: FormData, headers: Headers): Promise
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, { success: false, error: 'طلب غير مسموح' });
+        return forbidden();
       }
 
       const result = await createBlogpressMediaService(supabase).uploadImage(formData, userId);

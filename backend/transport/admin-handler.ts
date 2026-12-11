@@ -7,7 +7,8 @@ import {
   type HandlerPolicy,
   type SessionIdentity,
 } from '@/backend/transport/authenticated-handler';
-import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import type { HttpResult } from '@/backend/transport/http-result';
+import { forbidden as forbiddenRefusal, unauthorized } from '@/backend/transport/refusal';
 
 /**
  * Handler adapter for the Admin Console: asks the identity module for the Admin
@@ -21,8 +22,6 @@ import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
  */
 export type AdminIdentity = SessionIdentity;
 
-const UNAUTHENTICATED_BODY = { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول.' };
-const FORBIDDEN_BODY = { success: false, error: 'غير مصرح' };
 const FAILED_BODY = { success: false, error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.' };
 
 async function resolveAdminIdentity(): Promise<AdminIdentity | AuthFailure> {
@@ -43,9 +42,8 @@ export function withAdminUser(
   policy: HandlerPolicy = {}
 ): Promise<HttpResult> {
   return handleAuthenticated(resolveAdminIdentity, run, {
-    whenUnauthenticated:
-      policy.whenUnauthenticated ?? (() => jsonResult(401, UNAUTHENTICATED_BODY)),
-    whenForbidden: policy.whenForbidden ?? (() => jsonResult(403, FORBIDDEN_BODY)),
+    whenUnauthenticated: policy.whenUnauthenticated ?? (() => unauthorized()),
+    whenForbidden: policy.whenForbidden ?? (() => forbiddenRefusal()),
     whenFailed: policy.whenFailed ?? FAILED_BODY,
     mapError: policy.mapError,
   });

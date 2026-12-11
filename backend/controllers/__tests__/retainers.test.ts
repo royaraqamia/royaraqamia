@@ -57,6 +57,7 @@ import {
   RetainerNotFoundError,
   RetainerRateLimitError,
 } from '@/backend/services/retainers/retainers-service';
+import { forbidden } from '@/backend/transport/refusal';
 
 const VALID_BODY = {
   full_name: 'أحمد العلي',
@@ -158,7 +159,7 @@ describe('retainers controller: listRetainers', () => {
 
     const result = await listRetainers(1, 20);
 
-    expect(result).toMatchObject({ status: 403, body: { success: false, error: 'غير مصرح' } });
+    expect(result).toMatchObject({ status: 403, body: forbidden().body });
     expect(mockList).not.toHaveBeenCalled();
   });
 

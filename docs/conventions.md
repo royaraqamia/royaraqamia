@@ -97,6 +97,12 @@ Digits are always ASCII (`123`), never Arabic-Indic (`١٢٣`, U+0660–U+0669) 
   the source, `npm run copy:generate` writes the site's module and the app's Kotlin
   object, `npm run check:copy` fails a stale output and `npm run check:parity` fails a
   copy key the reference component does not render ([ADR-0098](adr/0098-a-ported-component-is-a-pair.md))
+- A refusal has one envelope: a 401 answers with `unauthorized()` and a 403 with
+  `forbidden()` from `backend/transport/refusal.ts` — one shape
+  (`{ success: false, code, error }`), one sentence per condition from
+  `shared/copy/http-refusal.json`, and `no-store`. A route never types the body itself:
+  `npm run check:refusals` fails an inline 401/403 or a retyped sentence
+  ([ADR-0263](adr/0263-the-refusal-has-one-envelope.md))
 - Stylesheets are cut by surface, not by component: `app/global.css` is the
   shell every route loads, and each surface brings its own `app/<surface>/app.css`
   ([performance.md](performance.md#stylesheets-by-surface))

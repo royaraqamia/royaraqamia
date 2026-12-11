@@ -2,6 +2,7 @@ import { createDefaultMcpConnectedAppService } from '@/backend/config/mcp';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { isSameOrigin } from '@/backend/transport/http';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { forbidden } from '@/backend/transport/refusal';
 import type {
   McpConnectedAppActionResult,
   McpConnectedAppListResult,
@@ -40,10 +41,7 @@ export async function disconnectMcpConnectedApp(
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, {
-          success: false,
-          error: 'طلب غير مسموح',
-        } satisfies McpConnectedAppActionResult);
+        return forbidden();
       }
 
       await createDefaultMcpConnectedAppService().disconnect(userId, clientId);
@@ -58,10 +56,7 @@ export async function disconnectAllMcpConnectedApps(headers: Headers): Promise<H
   return withAuthenticatedUser(
     async ({ userId }) => {
       if (!isSameOrigin(headers)) {
-        return jsonResult(403, {
-          success: false,
-          error: 'طلب غير مسموح',
-        } satisfies McpConnectedAppActionResult);
+        return forbidden();
       }
 
       await createDefaultMcpConnectedAppService().disconnectAll(userId);

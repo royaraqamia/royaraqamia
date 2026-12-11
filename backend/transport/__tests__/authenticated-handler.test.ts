@@ -28,6 +28,7 @@ import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { withBearerUser } from '@/backend/transport/bearer-handler';
 import { withAdminUser } from '@/backend/transport/admin-handler';
 import { jsonResult } from '@/backend/transport/http-result';
+import { forbidden as forbiddenRefusal, unauthorized } from '@/backend/transport/refusal';
 import { RepositoryError } from '@/backend/shared/repository-error';
 
 describe('handleAuthenticated', () => {
@@ -48,7 +49,7 @@ describe('handleAuthenticated', () => {
     const run = vi.fn();
     const result = await handleAuthenticated(async () => null, run);
 
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: { error: 'غير مصرح' } }));
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -68,7 +69,7 @@ describe('handleAuthenticated', () => {
     const run = vi.fn();
     const result = await handleAuthenticated(async () => unauthenticated(), run);
 
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: { error: 'غير مصرح' } }));
+    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -76,7 +77,7 @@ describe('handleAuthenticated', () => {
     const run = vi.fn();
     const result = await handleAuthenticated(async () => forbidden(), run);
 
-    expect(result).toEqual(expect.objectContaining({ status: 403, body: { error: 'غير مصرح' } }));
+    expect(result).toEqual(expect.objectContaining({ status: 403, body: forbiddenRefusal().body }));
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -297,11 +298,11 @@ describe('withBearerUser', () => {
     const run = vi.fn();
 
     const result = await withBearerUser(null, run, {
-      whenUnauthenticated: () => jsonResult(401, { success: false, error: 'غير مصرح.' }),
+      whenUnauthenticated: () => unauthorized({ error: 'الجلسة منتهية.' }),
     });
 
     expect(result).toEqual(
-      expect.objectContaining({ status: 401, body: { success: false, error: 'غير مصرح.' } })
+      expect.objectContaining({ status: 401, body: unauthorized({ error: 'الجلسة منتهية.' }).body })
     );
     expect(run).not.toHaveBeenCalled();
   });
@@ -338,7 +339,7 @@ describe('withAdminUser', () => {
     expect(result).toEqual(
       expect.objectContaining({
         status: 401,
-        body: { success: false, error: 'غير مصرح. يرجى تسجيل الدُّخول.' },
+        body: unauthorized().body,
       })
     );
     expect(run).not.toHaveBeenCalled();
@@ -350,9 +351,7 @@ describe('withAdminUser', () => {
 
     const result = await withAdminUser(run);
 
-    expect(result).toEqual(
-      expect.objectContaining({ status: 403, body: { success: false, error: 'غير مصرح' } })
-    );
+    expect(result).toEqual(expect.objectContaining({ status: 403, body: forbiddenRefusal().body }));
     expect(run).not.toHaveBeenCalled();
   });
 

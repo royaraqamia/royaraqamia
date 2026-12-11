@@ -70,6 +70,7 @@ import {
   TrainingApplicationNotFoundError,
   TrainingApplicationRateLimitError,
 } from '@/backend/services/training/training-application-service';
+import { forbidden } from '@/backend/transport/refusal';
 
 const VALID_BODY = {
   course_slug: 'build-digital-products',
@@ -191,7 +192,7 @@ describe('training controller: listTrainingApplications', () => {
 
     const result = await listTrainingApplications(1, 20);
 
-    expect(result).toMatchObject({ status: 403, body: { success: false, error: 'غير مصرح' } });
+    expect(result).toMatchObject({ status: 403, body: forbidden().body });
     expect(mockList).not.toHaveBeenCalled();
   });
 

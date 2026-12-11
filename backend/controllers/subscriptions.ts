@@ -8,6 +8,7 @@ import {
   SubscriptionRequestRateLimitError,
 } from '@/backend/services/subscriptions/subscriptions-service';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { forbidden } from '@/backend/transport/refusal';
 import { zodFieldErrors } from '@/backend/shared/zod-field-errors';
 import {
   SUBSCRIPTION_REQUEST_STATUSES,
@@ -55,10 +56,9 @@ export async function submitSubscriptionRequest(body: unknown): Promise<HttpResu
       // failure the reader can see, instead of retrying under whoever is signed
       // in now (#1084).
       if (parsed.data.user_id && parsed.data.user_id !== userId) {
-        return jsonResult(403, {
-          success: false,
+        return forbidden({
           error: 'هذا الطلب مُسجَّل لحساب آخر. سجِّل الدُّخول بالحساب الذي أرسله.',
-        } satisfies SubscriptionRequestActionResult);
+        });
       }
 
       try {
