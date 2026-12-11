@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createChatLocationProvider,
+  geoapifyLabel,
   geoapifyReverseUrl,
   geoapifyStaticMapUrl,
   normalizeChatLocation,
@@ -43,7 +44,33 @@ describe('createChatLocationProvider', () => {
     expect(createChatLocationProvider({ apiKey: '' })).toBeNull();
   });
 
-  it('reads the formatted place name', async () => {
+  it('builds a clean Arabic line from the address fields', async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            features: [
+              {
+                properties: {
+                  address_line1: 'حاجان للتسوق، شارع الشيخ طه',
+                  city: 'حلب',
+                  // The Latin district and the provider's own formatted order
+                  // are what the card used to show.
+                  district: 'Boustan al-Pasha district',
+                  formatted: 'حاجان للتسوق, شارع الشيخ طه, Boustan al- Pasha district ,حلب, سوريا',
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+    );
+    const provider = createChatLocationProvider({ apiKey: 'key-1', fetchImpl });
+
+    await expect(provider?.describe(33.5, 36.2)).resolves.toBe('حاجان للتسوق، شارع الشيخ طه، حلب');
+  });
+
+  it('falls back to the formatted sentence when no address field exists', async () => {
     const fetchImpl = vi.fn(
       async () =>
         new Response(
@@ -54,6 +81,12 @@ describe('createChatLocationProvider', () => {
     const provider = createChatLocationProvider({ apiKey: 'key-1', fetchImpl });
 
     await expect(provider?.describe(33.5, 36.2)).resolves.toBe('دمشق، سوريا');
+  });
+
+  it('prefers the street then the place when there is no address line', () => {
+    expect(geoapifyLabel({ street: 'شارع بغداد', city: 'دمشق' })).toBe('شارع بغداد، دمشق');
+    expect(geoapifyLabel({ name: 'الجامع الأموي', city: 'دمشق' })).toBe('الجامع الأموي، دمشق');
+    expect(geoapifyLabel({})).toBeNull();
   });
 
   it('answers null for a failed lookup instead of failing the send', async () => {

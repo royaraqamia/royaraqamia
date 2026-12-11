@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MessageSquarePlus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { useSession } from '@/frontend/state/session-provider';
 
@@ -42,7 +42,7 @@ export function ChatsNewFab() {
       aria-label={NEW_CHAT_PICKER_COPY.title}
       className="compose-fab-btn visible group"
     >
-      <MessageSquarePlus
+      <Plus
         aria-hidden="true"
         className="size-6 transition-transform duration-200 ease-out group-hover:scale-110"
       />

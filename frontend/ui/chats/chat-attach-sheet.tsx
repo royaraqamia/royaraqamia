@@ -57,9 +57,10 @@ export function ChatAttachSheet({
         className="pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       >
         <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-border" aria-hidden />
-        <div className="px-5 pb-1 pt-3">
-          <SheetTitle className="text-sm font-bold text-foreground">{labels.title}</SheetTitle>
-        </div>
+        {/* The grabber is the sheet's visible header: a "إرفاق" title above three
+            rows that say the same thing was one line of chrome too many. The
+            title stays for the screen reader, which has no grabber to read. */}
+        <SheetTitle className="sr-only">{labels.title}</SheetTitle>
         <div className="flex flex-col gap-1 px-2 pb-2">
           <button type="button" onClick={onCamera} className={cn(ROW)}>
             <RowIcon>

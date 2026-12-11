@@ -200,9 +200,13 @@ export function useVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRecor
   /**
    * The shell's recorder lives behind a dynamic import: only an installed app
    * loads the controller, so a browser route never pays for it.
+   *
+   * `missing` is not a refusal: it is a shell older than the recorder bridge,
+   * whose WebView can still open the microphone itself. The caller falls back
+   * to that rather than telling a member their permission is wrong (#2388).
    */
   const startShell = useCallback(
-    async (labels?: NativeChatRecorderLabels) => {
+    async (labels?: NativeChatRecorderLabels): Promise<'started' | 'missing' | 'failed'> => {
       starting.current = true;
       try {
         const { startNativeRecording } =
@@ -228,21 +232,18 @@ export function useVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRecor
             },
           }
         );
-        if (!controller) {
-          dispatch({ type: 'failed', message: VOICE_PERMISSION_ERROR });
-          return false;
-        }
+        if (!controller) return 'missing';
         if (!mounted.current) {
           controller.cancel();
-          return false;
+          return 'failed';
         }
         native.current = controller;
         dispatch({ type: 'captureStarted' });
         claimAudioFocus('recording');
-        return true;
+        return 'started';
       } catch {
         dispatch({ type: 'failed', message: VOICE_PERMISSION_ERROR });
-        return false;
+        return 'failed';
       } finally {
         starting.current = false;
       }
@@ -255,7 +256,15 @@ export function useVoiceRecorder(options: VoiceRecorderOptions = {}): VoiceRecor
       dispatch({ type: 'attempted' });
       if (recorder.current || native.current || starting.current || finishing.current) return false;
 
-      if (isNativeShell()) return startShell(labels);
+      if (isNativeShell()) {
+        const shell = await startShell(labels);
+        if (shell !== 'missing') return shell === 'started';
+        // A shell older than the recorder bridge — the released 1.8.0 — has no
+        // `ChatRecorder` plugin, but its WebView still opens the microphone:
+        // `getUserMedia` asks Android for the same RECORD_AUDIO permission, and
+        // Capacitor's chrome client grants it. The page must not be newer than
+        // the app in a way that breaks recording, so fall through to it.
+      }
 
       starting.current = true;
       try {

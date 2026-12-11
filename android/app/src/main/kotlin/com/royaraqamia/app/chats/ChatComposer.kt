@@ -108,7 +108,7 @@ fun ChatComposerAttach(
                 modifier = Modifier.size(Recipes.Glyph.md),
             ) {
                 Icon(
-                    imageVector = LucideVectors.Paperclip,
+                    imageVector = LucideVectors.Plus,
                     contentDescription = ChatComposeAttachmentsCopy.ATTACH,
                     tint =
                         if (enabled) RoyColors.mutedForeground

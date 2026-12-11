@@ -72,6 +72,45 @@ export function geoapifyStaticMapUrl(
   );
 }
 
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * The place name a card shows, built from the address fields rather than the
+ * provider's `formatted` sentence (ADR-0267).
+ *
+ * `formatted` is one string in whatever scripts the centre happened to have —
+ * the first real send read "حاجان للتسوق, شارع الشيخ طه, Boustan al- Pasha
+ * district ,حلب, سوريا", where a Latin district name sat between the Arabic
+ * street and city and bidi moved the commas around it. The fields are the same
+ * data, already localized by `lang=ar`: a street (or the place on it) and the
+ * city are what a chat card needs, and the English-only fragment is left out.
+ * `formatted` remains the fallback for a point with no address.
+ */
+export function geoapifyLabel(properties: {
+  address_line1?: unknown;
+  street?: unknown;
+  name?: unknown;
+  city?: unknown;
+  town?: unknown;
+  village?: unknown;
+  state?: unknown;
+  formatted?: unknown;
+}): string | null {
+  const line = text(properties.address_line1) ?? text(properties.street) ?? text(properties.name);
+  const city =
+    text(properties.city) ??
+    text(properties.town) ??
+    text(properties.village) ??
+    text(properties.state);
+  const parts = [line, city].filter(
+    (part, index, all): part is string => Boolean(part) && all.indexOf(part) === index
+  );
+  const label = parts.length > 0 ? parts.join('، ') : text(properties.formatted);
+  return label ? label.slice(0, 200) : null;
+}
+
 export function geoapifyReverseUrl(apiKey: string, latitude: number, longitude: number): string {
   return (
     `${GEOAPIFY_BASE}/v1/geocode/reverse?lat=${latitude}&lon=${longitude}` +
@@ -98,12 +137,10 @@ export function createChatLocationProvider(
         });
         if (!response.ok) return null;
         const body = (await response.json()) as {
-          features?: { properties?: { formatted?: unknown } }[];
+          features?: { properties?: Parameters<typeof geoapifyLabel>[0] }[];
         };
-        const formatted = body.features?.[0]?.properties?.formatted;
-        if (typeof formatted !== 'string') return null;
-        const label = formatted.trim();
-        return label ? label.slice(0, 200) : null;
+        const properties = body.features?.[0]?.properties;
+        return properties ? geoapifyLabel(properties) : null;
       } catch {
         // A name is a courtesy, never a condition: the point is the message.
         return null;
