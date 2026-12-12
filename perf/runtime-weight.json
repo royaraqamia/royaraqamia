@@ -447,7 +447,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "ceiling": 220
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
+      "ceiling": 221
     },
     "/hire": {
       "documentJsGzipKb": 332,
@@ -460,7 +461,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "ceiling": 220
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
+      "ceiling": 221
     },
     "/linksnap/unlock/invalid": {
       "documentJsGzipKb": 205.4,
@@ -634,7 +636,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "ceiling": 220
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
+      "ceiling": 221
     },
     "/scan": {
       "documentJsGzipKb": 255.4,
@@ -675,7 +678,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "ceiling": 220
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
+      "ceiling": 221
     },
     "/u/royaraqamia": {
       "documentJsGzipKb": 270.6,
