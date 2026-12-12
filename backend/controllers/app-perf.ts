@@ -52,6 +52,7 @@ export async function recordAppPerf(body: unknown, ip: string): Promise<HttpResu
       cold: report.cold,
       shellMs: report.shellMs,
       contentMs: report.contentMs,
+      phases: report.phases ?? null,
     });
   } else if (report.kind === 'vitals') {
     logger.info('[app-perf]', {

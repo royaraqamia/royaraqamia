@@ -3,6 +3,7 @@ import {
   createAppPerfMarks,
   detectAppPerfPlatform,
   detectColdLaunch,
+  readShellPhases,
   APP_PERF_MARK,
   APP_PERF_MEASURE,
 } from '@/frontend/shared/perf-marks';
@@ -306,6 +307,77 @@ describe('app perf marks', () => {
       marks.markContent();
       marks.beginTap()();
     }).not.toThrow();
+  });
+});
+
+/**
+ * The shell's own phases (#1639): the bridge answers elapsed times from the
+ * process fork, and the page turns them into offsets from its own start.
+ */
+describe('readShellPhases', () => {
+  const bridge = (answer: unknown) => ({
+    phases: () => (typeof answer === 'string' ? answer : JSON.stringify(answer)),
+  });
+
+  it('turns the fork-relative callbacks into the document’s own clock', () => {
+    expect(readShellPhases(bridge({ boot: 210, committed: 1150, loaded: 2000 }))).toEqual({
+      bootMs: 210,
+      commitMs: 940,
+      loadMs: 1790,
+    });
+  });
+
+  it('reports no load phase when the rows painted before load', () => {
+    expect(readShellPhases(bridge({ boot: 210, committed: 1150 }))).toEqual({
+      bootMs: 210,
+      commitMs: 940,
+    });
+  });
+
+  it('answers nothing for a web launch, a malformed answer or an impossible one', () => {
+    expect(readShellPhases(undefined)).toBeNull();
+    expect(readShellPhases({})).toBeNull();
+    expect(readShellPhases(bridge('{not json'))).toBeNull();
+    expect(readShellPhases(bridge({ committed: 1150 }))).toBeNull();
+    expect(readShellPhases(bridge({ boot: 900, committed: 400 }))).toBeNull();
+    expect(readShellPhases(bridge({ boot: 210, committed: 1150, loaded: 300 }))).toEqual({
+      bootMs: 210,
+      commitMs: 940,
+    });
+  });
+
+  it('sends the phases on a shell launch and not on a web one', () => {
+    const shellTiming = userTiming();
+    const shellSent: AppPerfReport[] = [];
+    (globalThis as { RoyShellPerf?: unknown }).RoyShellPerf = {
+      mark: () => undefined,
+      phases: () => JSON.stringify({ boot: 210, committed: 1150, loaded: 2000 }),
+    };
+    try {
+      const shellMarks = createAppPerfMarks({
+        perf: shellTiming.perf,
+        platform: 'shell',
+        cold: true,
+        send: (report) => shellSent.push(report),
+        afterPaint: (run) => run(),
+      });
+      shellMarks.markBoot();
+      shellTiming.advance(400);
+      shellMarks.markContent();
+
+      expect(shellSent[0]).toMatchObject({
+        platform: 'shell',
+        phases: { bootMs: 210, commitMs: 940, loadMs: 1790 },
+      });
+    } finally {
+      delete (globalThis as { RoyShellPerf?: unknown }).RoyShellPerf;
+    }
+
+    const web = harness();
+    web.marks.markBoot();
+    web.timing.advance(50);
+    web.marks.markContent();
+    expect(web.sent[0]).not.toHaveProperty('phases');
   });
 });
 

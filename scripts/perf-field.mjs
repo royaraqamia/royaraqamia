@@ -87,7 +87,14 @@ export function parseRecord(line) {
     const shellMs = duration(payload.shellMs);
     const contentMs = duration(payload.contentMs);
     if (typeof payload.cold !== 'boolean' || shellMs === null || contentMs === null) return null;
-    return { kind: 'launch', platform: payload.platform, cold: payload.cold, shellMs, contentMs };
+    return {
+      kind: 'launch',
+      platform: payload.platform,
+      cold: payload.cold,
+      shellMs,
+      contentMs,
+      ...phasesOf(payload.phases),
+    };
   }
 
   if (payload.kind === 'tap') {
@@ -106,6 +113,20 @@ export function parseRecord(line) {
   }
 
   return null;
+}
+
+/**
+ * The shell's own phases, from the record that carried them (#1639). All three
+ * are optional: the web and the PWA report none, and a shell launch that painted
+ * its rows before `load` has no load phase.
+ */
+function phasesOf(phases) {
+  if (!phases || typeof phases !== 'object') return {};
+  const bootMs = duration(phases.bootMs);
+  const commitMs = duration(phases.commitMs);
+  const loadMs = duration(phases.loadMs);
+  if (bootMs === null || commitMs === null) return {};
+  return loadMs === null ? { bootMs, commitMs } : { bootMs, commitMs, loadMs };
 }
 
 /** Nearest-rank percentile: the value at or above which p of the samples sit. */
@@ -133,9 +154,16 @@ export function summarize(records) {
         cold: record.cold,
         shell: [],
         content: [],
+        boot: [],
+        commit: [],
+        load: [],
       };
       group.shell.push(record.shellMs);
       group.content.push(record.contentMs);
+      if (record.bootMs !== null && record.bootMs !== undefined) group.boot.push(record.bootMs);
+      if (record.commitMs !== null && record.commitMs !== undefined)
+        group.commit.push(record.commitMs);
+      if (record.loadMs !== null && record.loadMs !== undefined) group.load.push(record.loadMs);
       launches.set(key, group);
     } else if (record.kind === 'tap') {
       const group = taps.get(record.platform) ?? { platform: record.platform, paint: [] };
@@ -170,6 +198,9 @@ export function summarize(records) {
       samples: group.content.length,
       shellMs: percentile(group.shell),
       contentMs: percentile(group.content),
+      bootMs: percentile(group.boot),
+      commitMs: percentile(group.commit),
+      loadMs: percentile(group.load),
       paintMs: null,
     });
   }
@@ -220,8 +251,11 @@ export function formatTable(rows) {
     'platform',
     'open',
     'n',
+    'boot p75',
     'shell p75',
+    'commit p75',
     'content p75',
+    'load p75',
     'paint p75',
     'lcp p75',
     'cls p75',
@@ -233,8 +267,11 @@ export function formatTable(rows) {
     row.platform,
     row.cold === null ? '—' : row.cold ? 'cold' : 'warm',
     String(row.samples),
+    cell(row.bootMs),
     cell(row.shellMs),
+    cell(row.commitMs),
     cell(row.contentMs),
+    cell(row.loadMs),
     cell(row.paintMs),
     cell(row.lcpMs),
     row.cls === null || row.cls === undefined ? '—' : row.cls.toFixed(3),
@@ -287,7 +324,16 @@ export function rowToRecord(row) {
     const shellMs = duration(row.shell_ms);
     const contentMs = duration(row.content_ms);
     if (typeof row.cold !== 'boolean' || shellMs === null || contentMs === null) return null;
-    return { kind: 'launch', platform: row.platform, cold: row.cold, shellMs, contentMs };
+    return {
+      kind: 'launch',
+      platform: row.platform,
+      cold: row.cold,
+      shellMs,
+      contentMs,
+      bootMs: duration(row.phase_boot_ms),
+      commitMs: duration(row.phase_commit_ms),
+      loadMs: duration(row.phase_load_ms),
+    };
   }
 
   if (row.kind === 'tap') {
@@ -357,7 +403,7 @@ function supabaseConfig(argv) {
  */
 async function fetchWindow(base, key, sinceIso) {
   const columns =
-    'kind,platform,cold,shell_ms,content_ms,paint_ms,lcp_ms,cls,inp_ms,ttfb_ms,recorded_at';
+    'kind,platform,cold,shell_ms,content_ms,paint_ms,lcp_ms,cls,inp_ms,ttfb_ms,recorded_at,phase_boot_ms,phase_commit_ms,phase_load_ms';
   const rows = [];
 
   for (let offset = 0; ; offset += PAGE_SIZE) {

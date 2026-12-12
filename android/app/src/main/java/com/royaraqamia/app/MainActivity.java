@@ -233,11 +233,15 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageStarted(WebView view) {
                     logLaunch("page started");
+                    // The launch's own half (#1639): the document started, and
+                    // any committed/loaded left from the previous one is gone.
+                    if (perfBridge != null) perfBridge.phase("started");
                 }
 
                 @Override
                 public void onPageLoaded(WebView view) {
                     logLaunch("page loaded");
+                    if (perfBridge != null) perfBridge.phase("loaded");
                 }
 
                 @Override
@@ -249,6 +253,10 @@ public class MainActivity extends BridgeActivity {
                     // #499's number: the document's first committed frame, end to
                     // end from the process fork.
                     logLaunch("page committed");
+                    // The field's, too (#1639): the page reads this back and
+                    // sends it with the launch record, so the seconds between
+                    // the shell and the rows can be divided without a device.
+                    if (perfBridge != null) perfBridge.phase("committed");
                     releaseSkeleton();
                     // Deferred, because this callback runs inside the bridge's own
                     // iteration over its listener list — removing the listener here

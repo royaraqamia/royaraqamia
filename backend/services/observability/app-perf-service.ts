@@ -31,6 +31,9 @@ export function toSample(report: AppPerfReport): PerfSample {
     cls: null,
     inpMs: null,
     ttfbMs: null,
+    bootMs: null,
+    commitMs: null,
+    loadMs: null,
   };
 
   if (report.kind === 'launch') {
@@ -40,6 +43,9 @@ export function toSample(report: AppPerfReport): PerfSample {
       cold: report.cold,
       shellMs: report.shellMs,
       contentMs: report.contentMs,
+      bootMs: report.phases?.bootMs ?? null,
+      commitMs: report.phases?.commitMs ?? null,
+      loadMs: report.phases?.loadMs ?? null,
     };
   }
 

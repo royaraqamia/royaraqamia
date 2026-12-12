@@ -4520,6 +4520,9 @@ export type Database = {
           kind: string;
           lcp_ms: number | null;
           paint_ms: number | null;
+          phase_boot_ms: number | null;
+          phase_commit_ms: number | null;
+          phase_load_ms: number | null;
           platform: string | null;
           recorded_at: string;
           shell_ms: number | null;
@@ -4534,6 +4537,9 @@ export type Database = {
           kind: string;
           lcp_ms?: number | null;
           paint_ms?: number | null;
+          phase_boot_ms?: number | null;
+          phase_commit_ms?: number | null;
+          phase_load_ms?: number | null;
           platform?: string | null;
           recorded_at?: string;
           shell_ms?: number | null;
@@ -4548,6 +4554,9 @@ export type Database = {
           kind?: string;
           lcp_ms?: number | null;
           paint_ms?: number | null;
+          phase_boot_ms?: number | null;
+          phase_commit_ms?: number | null;
+          phase_load_ms?: number | null;
           platform?: string | null;
           recorded_at?: string;
           shell_ms?: number | null;

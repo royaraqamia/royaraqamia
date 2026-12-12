@@ -4,15 +4,24 @@ import android.util.Log;
 
 import android.webkit.JavascriptInterface;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Map;
+
 /**
- * The object the document reports the app's own launch marks to (#1639).
+ * The object the document reports the app's own launch marks to, and reads the
+ * shell's own back from (#1639).
  *
  * The page's `[app-perf]` beacon reaches the Render logs, but the shell cannot
  * read those logs to attribute a slow launch: what it needs is the time the
  * owned rows reached a frame, timed from the process fork like the shell's other
- * launch lines. This interface carries two numbers and nothing else — the mark
- * name and the mark's wall clock — and can do nothing but write a log line. It
- * is the same shape as `RoyShellSync` and `RoyShellUpdate`: a plain WebView
+ * launch lines. This interface carries the marks the page sends and answers the
+ * document callbacks — started, committed, loaded — on the same clock, so the
+ * launch is divided into process, document and rows without a device run (#1639).
+ *
+ * It is the same shape as `RoyShellSync` and `RoyShellUpdate`: a plain WebView
  * interface, because the Capacitor bridge is not what the launch path can
  * assume.
  */
@@ -21,14 +30,30 @@ final class ShellPerfBridge {
     /** The name the page calls this interface by. */
     static final String NAME = "RoyShellPerf";
 
+    /** How long a launch may plausibly take before its marks are nonsense. */
+    private static final long LAUNCH_CEILING_MS = 600_000;
+
     private final long forkWallClockMs;
+
+    /**
+     * The document callbacks, keyed by the name the shell gives them, on the
+     * wall clock. `page started` clears them: a new document is a new launch,
+     * and a leftover commit from the previous one would divide the wrong launch.
+     */
+    private final Map<String, Long> callbacks = new HashMap<>();
+
+    /**
+     * `performance.timeOrigin` minus the fork, in milliseconds: the shell's own
+     * cost before any page code runs. Null until the page reports `boot`.
+     */
+    private Long bootElapsedMs;
 
     ShellPerfBridge(long forkWallClockMs) {
         this.forkWallClockMs = forkWallClockMs;
     }
 
     /**
-     * Records one of the two launch marks on the shell's timeline.
+     * Records one of the three launch marks on the shell's timeline.
      *
      * The page sends `performance.timeOrigin + duration`, so the number is a wall
      * clock and can be compared with the fork and with the document callbacks
@@ -41,7 +66,50 @@ final class ShellPerfBridge {
         if (!"boot".equals(name) && !"shell".equals(name) && !"content".equals(name)) return;
         if (!Double.isFinite(markWallClockMs) || markWallClockMs <= 0) return;
         long elapsed = Math.round(markWallClockMs) - forkWallClockMs;
-        if (elapsed < 0 || elapsed > 600_000) return;
+        if (elapsed < 0 || elapsed > LAUNCH_CEILING_MS) return;
+        if ("boot".equals(name)) {
+            synchronized (callbacks) {
+                bootElapsedMs = elapsed;
+            }
+        }
         Log.d(MainActivity.LAUNCH_TAG, name + " mark at " + elapsed + "ms");
+    }
+
+    /**
+     * Records one document callback — `started`, `committed` or `loaded` — on the
+     * wall clock. The first write wins: a callback that fires twice for the same
+     * document is one event, and the later one would report a slower launch than
+     * the member saw.
+     */
+    void phase(String name) {
+        synchronized (callbacks) {
+            if ("started".equals(name)) {
+                callbacks.clear();
+                bootElapsedMs = null;
+            }
+            if (!callbacks.containsKey(name)) callbacks.put(name, System.currentTimeMillis());
+        }
+    }
+
+    /**
+     * The phases this launch has so far, as elapsed milliseconds from the fork,
+     * as JSON: `{"boot":…,"committed":…,"loaded":…}`. A field the launch has not
+     * reached is left out, so the page sends what it knows and nothing invented.
+     */
+    @JavascriptInterface
+    public String phases() {
+        JSONObject out = new JSONObject();
+        synchronized (callbacks) {
+            try {
+                if (bootElapsedMs != null) out.put("boot", bootElapsedMs);
+                Long committed = callbacks.get("committed");
+                if (committed != null) out.put("committed", committed - forkWallClockMs);
+                Long loaded = callbacks.get("loaded");
+                if (loaded != null) out.put("loaded", loaded - forkWallClockMs);
+            } catch (JSONException e) {
+                return "null";
+            }
+        }
+        return out.toString();
     }
 }

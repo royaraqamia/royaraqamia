@@ -5,7 +5,7 @@ import {
   APP_PERF_TAP_MAX_MS,
   type AppPerfPlatform,
 } from '@/shared/contracts/app-perf-limits';
-import type { AppPerfReport } from '@/shared/contracts/app-perf';
+import type { AppPerfLaunchPhases, AppPerfReport } from '@/shared/contracts/app-perf';
 import { SHELL_USER_AGENT_TOKEN } from '@/frontend/shared/shell-update';
 
 /**
@@ -32,6 +32,8 @@ export interface PerformanceLike {
 /** The bridge the installed shell injects; absent on the web and in tests. */
 interface ShellPerfBridge {
   mark(name: 'boot' | 'shell' | 'content', wallClockMs: number): void;
+  /** The shell's page callbacks, as elapsed times from the process fork (#1639). */
+  phases?(): string;
 }
 
 /**
@@ -53,6 +55,50 @@ function reportShellMark(
   } catch {
     // A mark is never worth breaking a paint over.
   }
+}
+
+/**
+ * The shell's own phases, turned into the page's clock (#1639).
+ *
+ * The bridge answers elapsed times from the process fork: `boot` is the
+ * document's `timeOrigin`, `committed` its first committed frame and `loaded` its
+ * `load`. Subtracting `boot` gives what the launch budget is divided by — the
+ * process before the document, the document before its first frame, and the
+ * document's own load — so a slow launch can be attributed by construction
+ * rather than by a device run.
+ *
+ * Absent everywhere but the installed shell, so the web and the PWA send exactly
+ * the record they always did.
+ */
+export function readShellPhases(
+  bridge: { phases?: () => string } | undefined = (
+    globalThis as { RoyShellPerf?: { phases?: () => string } }
+  ).RoyShellPerf
+): AppPerfLaunchPhases | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(bridge?.phases?.() ?? 'null');
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object') return null;
+
+  const raw = parsed as { boot?: unknown; committed?: unknown; loaded?: unknown };
+  const phase = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+
+  const boot = phase(raw.boot);
+  const committed = phase(raw.committed);
+  const loaded = phase(raw.loaded);
+  if (boot === null || committed === null) return null;
+
+  const commitMs = committed - boot;
+  if (commitMs < 0) return null;
+
+  const loadMs = loaded === null ? null : loaded - boot;
+  if (loadMs !== null && loadMs < commitMs) return { bootMs: boot, commitMs };
+
+  return loadMs === null ? { bootMs: boot, commitMs } : { bootMs: boot, commitMs, loadMs };
 }
 
 export interface AppPerfMarksDeps {
@@ -171,6 +217,9 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
       if (shellMs > APP_PERF_LAUNCH_MAX_MS || contentMs > APP_PERF_LAUNCH_MAX_MS) return;
       reportShellMark(perf, 'shell', shellMs);
       reportShellMark(perf, 'content', contentMs);
+      // The shell's own clock, when this is the shell: the field record is the
+      // only place a launch can be divided without a device (#1639).
+      const phases = readShellPhases();
       remember({
         version: 1,
         kind: 'launch',
@@ -178,6 +227,7 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
         cold: cold(),
         shellMs,
         contentMs,
+        ...(phases === null ? {} : { phases }),
       });
     });
   }
