@@ -264,21 +264,21 @@ until `check:visual` passes; its bar slot opens the document in the meantime.
 
 ### States
 
-| State           | What is drawn                                                                | Copy keys                                                        |
-| --------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| At rest         | Mark, name, last line, unread badge, relative time where the list draws it   | `threadCount`, `unreadOverflow` (existing)                       |
-| Draft           | The member's own unsent words replace the last line, behind «مسودَّة:»         | `draftLabel`                                                     |
-| General pinned  | The member's `default` name, the assistant body when there is no last line   | `assistantTitle`, `assistantBody` (existing)                     |
-| Specialist      | The projected catalogue name and mark; the last line reads as a member's own | —                                                                |
-| Running         | The phase line replaces the last line; announced once                        | `runningNow`, `runningAnnounce`                                  |
-| Waiting         | The phase line replaces the last line; announced once                        | `waitingNow`, `waitingAnnounce`                                  |
-| Unread          | The existing count badge, `99+` above the cap                                | `unreadOverflow` (existing)                                      |
-| Archived        | No row at all; the thread lives under «الفريق» → المؤرشفة                    | —                                                                |
-| Retired key     | The stored `nameAr` and `markVariant`; the picker hides it but the row stays | — (the entry stays with `retired: true`)                         |
-| Unknown key     | The generic mark and `specialistFallbackName`, never an empty row            | `specialistFallbackName`                                         |
-| Empty           | The existing empty state, unchanged                                          | `noThreads`, `emptyTitle`, `emptyBody` (existing)                |
-| Loading / error | The existing states, unchanged                                               | `loading`, `listError` (existing)                                |
-| Pending request | A person's request keeps its existing accept/decline row                     | `requestsLabel`, `requestDirect`, `accept`, `decline` (existing) |
+| State           | What is drawn                                                                                                       | Copy keys                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| At rest         | Mark, name, last line, unread badge, relative time where the list draws it                                          | `threadCount`, `unreadOverflow` (existing)                       |
+| Draft           | The member's own unsent draft replaces the last line, behind «مسودَّة:»; a files-only draft draws its kinds and count | `draftLabel`, the counted preview words                          |
+| General pinned  | The member's `default` name, the assistant body when there is no last line                                          | `assistantTitle`, `assistantBody` (existing)                     |
+| Specialist      | The projected catalogue name and mark; the last line reads as a member's own                                        | —                                                                |
+| Running         | The phase line replaces the last line; announced once                                                               | `runningNow`, `runningAnnounce`                                  |
+| Waiting         | The phase line replaces the last line; announced once                                                               | `waitingNow`, `waitingAnnounce`                                  |
+| Unread          | The existing count badge, `99+` above the cap                                                                       | `unreadOverflow` (existing)                                      |
+| Archived        | No row at all; the thread lives under «الفريق» → المؤرشفة                                                           | —                                                                |
+| Retired key     | The stored `nameAr` and `markVariant`; the picker hides it but the row stays                                        | — (the entry stays with `retired: true`)                         |
+| Unknown key     | The generic mark and `specialistFallbackName`, never an empty row                                                   | `specialistFallbackName`                                         |
+| Empty           | The existing empty state, unchanged                                                                                 | `noThreads`, `emptyTitle`, `emptyBody` (existing)                |
+| Loading / error | The existing states, unchanged                                                                                      | `loading`, `listError` (existing)                                |
+| Pending request | A person's request keeps its existing accept/decline row                                                            | `requestsLabel`, `requestDirect`, `accept`, `decline` (existing) |
 
 ### Rules
 

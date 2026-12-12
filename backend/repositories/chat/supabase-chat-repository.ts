@@ -205,6 +205,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
       lastMessageHasLocation: Boolean(row.last_message_has_location),
       lastMessageHasVisual: Boolean(row.last_message_has_visual),
       myDraftBody: (row.my_draft_body as string | null) ?? null,
+      myDraftAttachmentMimeTypes: (row.my_draft_attachment_mime_types as string[] | null) ?? null,
       counterpartId: (row.counterpart_id as string | null) ?? null,
       myStatus: String(row.my_status),
       myRole: String(row.my_role),

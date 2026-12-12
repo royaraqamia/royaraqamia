@@ -92,6 +92,28 @@ export function createChatAttachmentSweepRepository(
         if (rows.length < REFERENCED_PAGE_SIZE) break;
       }
 
+      // A file staged into a draft is uploaded before the message exists, so
+      // it has no `chat_attachments` row yet. The draft row is what keeps it
+      // from being an orphan until the thirty-day draft sweep removes it
+      // (#2419).
+      for (let from = 0; ; from += REFERENCED_PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from('composer_drafts')
+          .select('attachments')
+          .range(from, from + REFERENCED_PAGE_SIZE - 1);
+
+        if (error) throw repositoryFailure('chat.sweep.listReferencedPaths', error);
+
+        const rows = data ?? [];
+        for (const row of rows) {
+          const attachments = (row.attachments as { storagePath?: string }[] | null) ?? [];
+          for (const attachment of attachments) {
+            if (attachment.storagePath) paths.add(attachment.storagePath);
+          }
+        }
+        if (rows.length < REFERENCED_PAGE_SIZE) break;
+      }
+
       return paths;
     },
 

@@ -1,6 +1,6 @@
 import type { ComposerDraftRemote } from '@/frontend/state/use-composer-draft';
 import { request } from '@/frontend/transport/http';
-import type { ChatDraft } from '@/shared/contracts/chat';
+import type { ChatAttachmentInput, ChatDraft } from '@/shared/contracts/chat';
 
 interface ChatDraftResponse {
   success: boolean;
@@ -17,16 +17,23 @@ export async function getChatDraft(scope: string): Promise<ChatDraft | null> {
   return result.draft ?? null;
 }
 
-/** The words as they stand; an empty body removes the row on the server. */
-export async function saveChatDraft(scope: string, body: string): Promise<ChatDraft | null> {
+/**
+ * One half of the draft as it stands. An omitted half keeps what the server
+ * holds, so the words' debounce and a file's upload cannot erase each other;
+ * `body: ''` clears the words while the files stay.
+ */
+export async function saveChatDraft(
+  scope: string,
+  input: { body?: string; attachments?: ChatAttachmentInput[] }
+): Promise<ChatDraft | null> {
   const result = await request<ChatDraftResponse>('/api/chats/drafts', {
     method: 'PUT',
-    body: JSON.stringify({ scope, body }),
+    body: JSON.stringify({ scope, ...input }),
   });
   return result.draft ?? null;
 }
 
-/** The words were sent (or wiped): forget them on the server too. */
+/** The draft was sent (or wiped): forget it on the server too. */
 export async function deleteChatDraft(scope: string): Promise<void> {
   await request<{ success: boolean }>(`/api/chats/drafts?scope=${encodeURIComponent(scope)}`, {
     method: 'DELETE',
@@ -37,8 +44,18 @@ export async function deleteChatDraft(scope: string): Promise<void> {
  * The seam the composer injects. One object, so every chat composer syncs the
  * same way; the scope key is the argument, never the instance.
  */
-export const CHAT_DRAFT_REMOTE: ComposerDraftRemote = {
-  read: getChatDraft,
-  save: saveChatDraft,
+export const CHAT_DRAFT_REMOTE: ComposerDraftRemote<ChatAttachmentInput[]> = {
+  read: async (key) => {
+    const draft = await getChatDraft(key);
+    return draft
+      ? { body: draft.body, updatedAt: draft.updatedAt, attachments: draft.attachments ?? [] }
+      : null;
+  },
+  save: async (key, body, attachments) => {
+    const draft = await saveChatDraft(key, { body, attachments });
+    return draft
+      ? { body: draft.body, updatedAt: draft.updatedAt, attachments: draft.attachments ?? [] }
+      : null;
+  },
   clear: deleteChatDraft,
 };

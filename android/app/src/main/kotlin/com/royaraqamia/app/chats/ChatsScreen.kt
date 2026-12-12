@@ -655,8 +655,13 @@ private fun ThreadRow(
             }
         }
 
-    /** The member's own unsent words; a live typing line still wins. */
+    /**
+     * The member's own unsent draft; a live typing line still wins. A draft can
+     * stage files without words, and the row then names the kinds the way a
+     * sent line does (#2419).
+     */
     val draftBody = thread.myDraft?.body?.takeIf { it.isNotBlank() }
+    val draftMimeTypes = thread.myDraft?.attachmentMimeTypes.orEmpty()
 
     Row(
         modifier =
@@ -731,9 +736,11 @@ private fun ThreadRow(
                     color = RoyColors.primary,
                     modifier = Modifier.padding(top = spacing.elementGapSm / 2),
                 )
-            } else if (draftBody != null) {
+            } else if (draftBody != null || draftMimeTypes.isNotEmpty()) {
                 DraftLine(
                     text = draftBody,
+                    preview =
+                        if (draftBody == null) attachmentsPreview(draftMimeTypes) else null,
                     modifier = Modifier.padding(top = spacing.elementGapSm / 2),
                 )
             } else {
@@ -932,9 +939,9 @@ private fun previewIcon(kind: ChatPreviewKind): ImageVector =
         ChatPreviewKind.Drawing -> LucideVectors.Camera
     }
 
-/** The member's own unsent words, behind the list's «مسودَّة:» label. */
+/** The member's own unsent draft, behind the list's «مسودَّة:» label. */
 @Composable
-private fun DraftLine(text: String, modifier: Modifier = Modifier) {
+private fun DraftLine(text: String?, preview: ChatPreview? = null, modifier: Modifier = Modifier) {
     val type = LocalRoyTypeScale.current
     val spacing = LocalRoySpacing.current
     Row(
@@ -948,14 +955,33 @@ private fun DraftLine(text: String, modifier: Modifier = Modifier) {
             color = RoyColors.primary,
             maxLines = 1,
         )
-        Text(
-            text = text,
-            style = type.xs,
-            color = RoyColors.mutedForeground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (text != null) {
+            Text(
+                text = text,
+                style = type.xs,
+                color = RoyColors.mutedForeground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        } else if (preview != null) {
+            preview.kind?.let { kind ->
+                Icon(
+                    imageVector = previewIcon(kind),
+                    contentDescription = null,
+                    tint = RoyColors.mutedForeground,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = preview.text,
+                style = type.xs,
+                color = RoyColors.mutedForeground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

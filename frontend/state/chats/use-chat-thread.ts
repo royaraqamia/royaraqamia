@@ -127,7 +127,11 @@ export interface ChatThreadState {
   loadQuota: () => Promise<ChatAttachmentQuota | null>;
   refresh: () => Promise<void>;
   loadOlder: () => Promise<void>;
-  send: (body: string, files?: File[]) => Promise<boolean>;
+  /**
+   * `files` are bytes still on this device; `attachments` are objects the draft
+   * already uploaded (#2419), sent without a second upload.
+   */
+  send: (body: string, files?: File[], attachments?: ChatAttachmentInput[]) => Promise<boolean>;
   /** Shares the member's point; online only, because a pin expires (ADR-0267). */
   sendLocation: (location: ChatLocationInput) => Promise<boolean>;
   /** Re-arms every refused line and flushes again. */
@@ -707,9 +711,11 @@ export function useChatThread(
    * sweep is the backstop for the cases a browser cannot clean up.
    */
   const send = useCallback(
-    async (body: string, files: File[] = []) => {
+    async (body: string, files: File[] = [], attachments: ChatAttachmentInput[] = []) => {
       const trimmed = body.trim();
-      if ((!trimmed && files.length === 0) || sendingRef.current) return false;
+      if ((!trimmed && files.length === 0 && attachments.length === 0) || sendingRef.current) {
+        return false;
+      }
       sendingRef.current = true;
 
       const store = storeRef.current;
@@ -722,7 +728,11 @@ export function useChatThread(
        * the connection allows. The composer clears because the write is
        * durable, not because it was delivered — the clock says which.
        */
-      if (store && senderId) {
+      // The queue carries bytes, not objects already in the bucket. A draft's
+      // uploaded files are online by definition, so they go on the direct path
+      // (#2419); a retry keeps the draft row, and the same objects, until it
+      // lands.
+      if (store && senderId && attachments.length === 0) {
         dispatch({ type: 'sendStarted' });
         try {
           const message = await store.enqueueMessage({
@@ -754,11 +764,14 @@ export function useChatThread(
 
       dispatch({ type: 'sendStarted' });
 
-      const uploaded: ChatAttachmentInput[] = [];
+      // Only the bytes this call uploaded are removed on failure: the draft's
+      // objects still belong to the draft, and the member can retry them.
+      const fresh: ChatAttachmentInput[] = [];
       try {
         for (const file of files) {
-          uploaded.push(await uploadChatAttachment(conversationId, file));
+          fresh.push(await uploadChatAttachment(conversationId, file));
         }
+        const uploaded = [...attachments, ...fresh];
 
         const result = await sendChatMessage(conversationId, {
           ...(trimmed ? { body: trimmed } : {}),
@@ -766,7 +779,7 @@ export function useChatThread(
         });
 
         if (!result.success || !result.message) {
-          await removeChatAttachmentObjects(uploaded.map((attachment) => attachment.storagePath));
+          await removeChatAttachmentObjects(fresh.map((attachment) => attachment.storagePath));
           dispatch({ type: 'errorSet', message: result.error ?? 'تعذّر إرسال الرسالة' });
           return false;
         }
@@ -776,12 +789,12 @@ export function useChatThread(
         void refresh();
         // The files just spent allowance, so the composer's meters move with
         // them (#2325). A text-only send changes none of them.
-        if (files.length > 0) void loadQuota();
+        if (files.length > 0 || attachments.length > 0) void loadQuota();
         // Sending is activity too; the shell's heartbeat is at most 30s behind.
         void touchLastSeen().catch(() => undefined);
         return true;
       } catch (error) {
-        await removeChatAttachmentObjects(uploaded.map((attachment) => attachment.storagePath));
+        await removeChatAttachmentObjects(fresh.map((attachment) => attachment.storagePath));
         // A refusal for the allowance is where the cached meters are refreshed
         // (#2325): the limit that was on screen is the one the server just
         // disowned, so asking again is what makes the next pick honest.

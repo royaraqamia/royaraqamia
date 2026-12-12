@@ -361,7 +361,15 @@ export class ChatService {
       archivedAt: row.archivedAt ?? null,
       counterpart,
       myStatus: row.myStatus as ChatParticipantStatus,
-      myDraft: row.myDraftBody ? { body: row.myDraftBody } : null,
+      // A files-only draft has no words to show; the kinds are what name it, so
+      // the list draws «مسودَّة:» with the type icon and the count (#2419).
+      myDraft:
+        row.myDraftBody || (row.myDraftAttachmentMimeTypes?.length ?? 0) > 0
+          ? {
+              body: row.myDraftBody ?? '',
+              attachmentMimeTypes: row.myDraftAttachmentMimeTypes ?? [],
+            }
+          : null,
       lastMessage: row.lastMessageCreatedAt
         ? {
             body: row.lastMessageBody,

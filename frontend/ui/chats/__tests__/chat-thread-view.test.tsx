@@ -856,7 +856,7 @@ describe('ChatThreadView refused writes', () => {
     fireEvent.change(composer, { target: { value: 'سلام' } });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
-    await waitFor(() => expect(hook.send).toHaveBeenCalledWith('سلام', []));
+    await waitFor(() => expect(hook.send).toHaveBeenCalledWith('سلام', [], []));
     expect(composer).toHaveValue('سلام');
   });
 

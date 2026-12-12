@@ -67,10 +67,14 @@ import { LastSeenLine } from './last-seen';
 import { assistantNameIn, assistantNameOr } from '@/frontend/ui/assistant/assistant-name';
 import { AssistantComposer } from './chat-assistant-composer';
 import { ChatComposer, type ChatComposerMode } from './chat-composer';
+import {
+  removeChatAttachmentObjects,
+  uploadChatAttachment,
+} from '@/frontend/transport/supabase/chat-attachments';
 import { ChatFrame } from './chat-frame';
 import { ChatMessageList } from './chat-message-list';
 import { CHAT_FIELD_LABELS } from './chat-field-labels';
-import { stageFiles } from './attachment-quota';
+import { ATTACHMENT_REFUSALS, heldFiles, stageFiles } from './attachment-quota';
 import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
@@ -78,6 +82,7 @@ import {
   chatVoiceNoteMaxMs,
   type AssistantOpening,
   type ChatAttachment,
+  type ChatAttachmentInput,
   type ChatAttachmentQuota,
   type ChatLocationInput,
   type ChatMessage,
@@ -107,6 +112,9 @@ const FileViewer = dynamic(
   () => import('@/frontend/ui/viewer/file-viewer').then((module) => module.FileViewer),
   { ssr: false }
 );
+
+/** A stable empty list, so the composer's props do not churn while a draft loads. */
+const NO_UPLOADED: ChatAttachmentInput[] = [];
 
 const NewConversationPanel = dynamic(
   () => import('./new-conversation-panel').then((module) => module.NewConversationPanel),
@@ -218,6 +226,24 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   });
   const draft = composerDraft.value;
   const setDraft = composerDraft.setValue;
+  /** The files the draft already holds on the server, restored on this device. */
+  const uploaded = composerDraft.attachments ?? NO_UPLOADED;
+  const uploadedRef = useRef<ChatAttachmentInput[]>(uploaded);
+  uploadedRef.current = uploaded;
+  /** The device's own pick, still staged as a `File` with its rich preview. */
+  const localUploadsRef = useRef<Map<File, ChatAttachmentInput>>(new Map());
+  /** Re-render when an upload joins the map; the map itself is a ref. */
+  const [, setUploadTick] = useState(0);
+  const mappedLocal = new Set(localUploadsRef.current.values());
+  /** Only the other device's files have no local tile to draw them. */
+  const restoredUploaded = uploaded.filter((attachment) => !mappedLocal.has(attachment));
+  /** This instance's send count, so an upload that lands after it is dropped. */
+  const sentRef = useRef(0);
+  /** A pick removed while its bytes were still uploading is not the draft's. */
+  const removedFilesRef = useRef<Set<File>>(new Set());
+  /** The thread this instance is drawing now, for uploads that land later. */
+  const conversationRef = useRef(conversationId);
+  conversationRef.current = conversationId;
   const [files, setFiles] = useState<File[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -388,6 +414,12 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     );
   }
 
+  /** What the server holds that no local tile already draws, for the caps. */
+  function heldStaged() {
+    const mapped = new Set(localUploadsRef.current.values());
+    return heldFiles(uploadedRef.current.filter((attachment) => !mapped.has(attachment)));
+  }
+
   const counterpart = counterpartOf(thread);
   // The longest note this member's allowance can carry: the ceiling alone can
   // produce a WAV the composer refuses (the per-file limit is configurable).
@@ -410,7 +442,12 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
 
   async function sendWith(staged: File[]) {
     if (isSending) return;
-    if (await send(draft, staged)) {
+    // The objects the draft uploaded travel with the message, and the files
+    // this screen already uploaded are not uploaded twice (#2419).
+    const fresh = staged.filter((file) => !localUploadsRef.current.has(file));
+    if (await send(draft, fresh, uploadedRef.current)) {
+      sentRef.current += 1;
+      localUploadsRef.current.clear();
       await composerDraft.clear();
       setFiles([]);
       stopTyping();
@@ -472,7 +509,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   /** A finished clip joins the staged files, and the message goes at once. */
   function handleRecorded(clip: File) {
     if (!thread) return;
-    const staged = stageFiles(files, [clip], meters);
+    const staged = stageFiles(files, [clip], meters, heldStaged());
     if ('refusal' in staged) {
       setNotice(staged.refusal);
       return;
@@ -488,31 +525,136 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
    */
   function handleRecovered(clip: File) {
     if (!thread) return;
-    const staged = stageFiles(files, [clip], meters);
+    const staged = stageFiles(files, [clip], meters, heldStaged());
     if ('refusal' in staged) {
       setNotice(staged.refusal);
       return;
     }
     setNotice(null);
     setFiles(staged.files);
+    void uploadPicked(thread.id, [clip]);
   }
 
   /**
-   * Files are checked before they are staged, so a refusal is immediate rather
-   * than a wasted upload: the file cap, the five-per-message cap, then the three
-   * allowances — today, the caller's own, and the project's. The same helper
-   * refuses the assistant's pick, so both composers word it identically.
+   * Files are checked before they are uploaded, so a refusal is immediate
+   * rather than a wasted byte: the file cap, the five-per-message cap, then the
+   * three allowances — today, the caller's own, and the project's. The same
+   * helper refuses the assistant's pick, so both composers word it identically.
+   *
+   * A picked file is uploaded at once and written to the draft (#2419), so the
+   * other device restores the chip with the sentence. A pick made offline stays
+   * on this device and uploads on the send, exactly as it always did.
    */
   function addFiles(picked: File[]) {
     if (picked.length === 0 || !thread) return;
 
-    const staged = stageFiles(files, picked, meters);
+    const staged = stageFiles(files, picked, meters, heldStaged());
     if ('refusal' in staged) {
       setNotice(staged.refusal);
       return;
     }
     setNotice(null);
     setFiles(staged.files);
+    void uploadPicked(thread.id, picked);
+  }
+
+  /** Upload one pick, then make it the draft's; a refusal keeps the files here. */
+  async function uploadPicked(target: string, picked: File[]) {
+    const saved: ChatAttachmentInput[] = [];
+    const savedFiles: File[] = [];
+    // The draft this pick belongs to, even if the member opens another thread
+    // before the bytes land: the scope travels with the upload, not the screen.
+    const base = uploadedRef.current;
+    const scopeKey = chatDraftKey(target);
+    const generation = sentRef.current;
+    let failure: string | null = null;
+
+    for (const file of picked) {
+      try {
+        const attachment = await uploadChatAttachment(target, file);
+        // The member removed the tile while its bytes were on the wire.
+        if (removedFilesRef.current.delete(file)) {
+          await removeChatAttachmentObjects([attachment.storagePath]);
+          continue;
+        }
+        saved.push(attachment);
+        savedFiles.push(file);
+      } catch (error) {
+        failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+      }
+    }
+
+    if (saved.length === 0) {
+      if (failure) setNotice(failure);
+      return;
+    }
+
+    // The member sent while these bytes were still on the wire: the draft is
+    // gone, and a late save would bring it back with a file nobody chose.
+    if (generation !== sentRef.current) {
+      await removeChatAttachmentObjects(saved.map((attachment) => attachment.storagePath));
+      return;
+    }
+
+    try {
+      await composerDraft.setAttachments([...base, ...saved], scopeKey);
+      // The tile keeps its local preview until the send; the map is what tells
+      // the send those bytes are already in the bucket.
+      if (conversationRef.current === target) {
+        saved.forEach((attachment, index) => {
+          const file = savedFiles[index];
+          if (file) localUploadsRef.current.set(file, attachment);
+        });
+        setUploadTick((tick) => tick + 1);
+      }
+    } catch (error) {
+      // The draft refused the files (the member's storage is full): forget
+      // the objects, and keep the bytes staged so a send can still try.
+      await removeChatAttachmentObjects(saved.map((attachment) => attachment.storagePath));
+      failure = error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total;
+    }
+
+    if (failure) setNotice(failure);
+  }
+
+  /** Take a staged file off the draft; only its own bytes leave the bucket. */
+  function removeFile(index: number) {
+    const file = files[index];
+    if (!file) return;
+
+    setFiles((current) => current.filter((_, at) => at !== index));
+    const attachment = localUploadsRef.current.get(file);
+    if (!attachment) {
+      // Still uploading: the landing code is what will throw its object away.
+      removedFilesRef.current.add(file);
+      return;
+    }
+
+    localUploadsRef.current.delete(file);
+    setUploadTick((tick) => tick + 1);
+    void composerDraft
+      .setAttachments(uploadedRef.current.filter((candidate) => candidate !== attachment))
+      .then(() => removeChatAttachmentObjects([attachment.storagePath]))
+      .catch((error) =>
+        setNotice(error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total)
+      );
+  }
+
+  /** Take one restored file off the draft and out of the bucket. */
+  async function removeUploaded(index: number) {
+    const current = uploadedRef.current.filter((candidate) => !mappedLocal.has(candidate));
+    const target = current[index];
+    if (!target) return;
+
+    try {
+      await composerDraft.setAttachments(
+        uploadedRef.current.filter((candidate) => candidate !== target)
+      );
+      await removeChatAttachmentObjects([target.storagePath]);
+      setNotice(null);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total);
+    }
   }
 
   /**
@@ -653,13 +795,15 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           quota={quota}
           draft={draft}
           files={files}
+          uploaded={restoredUploaded}
           isSending={isSending}
           assistant={assistant}
           onDraft={setDraft}
           onTyping={noteTyping}
           onDraftEmpty={stopTyping}
           onAddFiles={addFiles}
-          onRemoveFile={(index) => setFiles((current) => current.filter((_, at) => at !== index))}
+          onRemoveFile={removeFile}
+          onRemoveUploaded={(index) => void removeUploaded(index)}
           onSend={() => void handleSend()}
           onSendLocation={(location) => sendLocation(location)}
           mode={composerMode}
@@ -1179,6 +1323,7 @@ function ThreadFooter({
   quota,
   draft,
   files,
+  uploaded,
   isSending,
   assistant,
   onDraft,
@@ -1186,6 +1331,7 @@ function ThreadFooter({
   onDraftEmpty,
   onAddFiles,
   onRemoveFile,
+  onRemoveUploaded,
   onSend,
   onSendLocation,
   mode,
@@ -1207,6 +1353,8 @@ function ThreadFooter({
   quota: ChatAttachmentQuota | null;
   draft: string;
   files: File[];
+  /** The draft's already-uploaded files, drawn beside the local ones (#2419). */
+  uploaded: ChatAttachmentInput[];
   isSending: boolean;
   assistant: ChatAssistantState;
   onDraft: (value: string) => void;
@@ -1216,6 +1364,7 @@ function ThreadFooter({
   onDraftEmpty: () => void;
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
+  onRemoveUploaded: (index: number) => void;
   onSend: () => void;
   /** The member's own point, shared from the attachment sheet (ADR-0267). */
   onSendLocation: (location: ChatLocationInput) => Promise<boolean> | boolean;
@@ -1267,8 +1416,10 @@ function ThreadFooter({
           onDraftEmpty={onDraftEmpty}
           onSend={onSend}
           files={files}
+          uploaded={uploaded}
           onAddFiles={onAddFiles}
           onRemoveFile={onRemoveFile}
+          onRemoveUploaded={onRemoveUploaded}
           onSendLocation={onSendLocation}
           conversationId={thread.id}
           onRecorded={onRecorded}
