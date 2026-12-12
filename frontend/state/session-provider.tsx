@@ -28,11 +28,9 @@ import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
 import {
   clearCachedProfile,
   parseCachedProfile,
-  readCachedProfile,
   readCachedProfileRaw,
   toCachedProfile,
   writeCachedProfile,
-  type CachedProfile,
 } from '@/frontend/shared/session-profile-local';
 import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { sessionInitialState, sessionReducer } from '@/frontend/state/session-provider.reducer';
@@ -40,7 +38,7 @@ import {
   ASSISTANT_DEFAULT_NAME,
   type AssistantVoice,
 } from '@/shared/contracts/assistant-identity-constants';
-import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
+import type { DateCalendar } from '@/shared/date-calendar';
 import type { Session, User } from '@supabase/supabase-js';
 
 // Auth machinery is loaded lazily so the auth wrapper module stays out of the
@@ -55,8 +53,6 @@ interface SessionContextType {
   isAdmin: boolean;
   /** Display name from the user's profile row, or null when unavailable. */
   profileName: string | null;
-  /** Display email from the profile row, so the card paints before the session. */
-  profileEmail: string | null;
   /** Avatar URL from the user's profile row, or null when unavailable. */
   profileAvatarUrl: string | null;
   /** Public handle from the user's profile row, or null when unavailable. */
@@ -91,7 +87,6 @@ const SessionContext = createContext<SessionContextType>({
   isLoading: true,
   isAdmin: false,
   profileName: null,
-  profileEmail: null,
   profileAvatarUrl: null,
   profileUsername: null,
   profileBio: null,
@@ -246,6 +241,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
    * last resolved. It names a namespace, not a credential, and the read below
    * still waits for `userId` before it asks the server anything (#2399).
    */
+  // The identity to paint while the session check runs: the account this device
+  // last resolved. It names a namespace, not a credential, and the read below
+  // still waits for `userId` before it asks the server anything (#2399).
   const persistedIdentity = useSyncExternalStore(
     subscribeToPersistedIdentity,
     readPersistedIdentity,
@@ -266,40 +264,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [paintUserId, cachedProfileRaw]
   );
 
-  const profilePainted = paintUserId !== null && state.profileFor === paintUserId;
-
   // What the shell paints: the server's answer once it belongs to this identity,
   // the device's last copy before that. Derived during render so the first
   // client frame of a reopen already carries it — seeding through an effect
   // would paint one empty frame first, which is the flash being fixed.
-  const paintedProfile: CachedProfile | null = useMemo(
-    () =>
-      paintUserId === null
-        ? null
-        : profilePainted
-          ? {
-              name: state.profileName,
-              email: state.profileEmail,
-              avatarUrl: state.profileAvatarUrl,
-              username: state.profileUsername,
-              bio: state.profileBio,
-              gender: state.profileGender,
-              dateCalendar: state.dateCalendar,
-            }
-          : cachedProfile,
-    [
-      paintUserId,
-      profilePainted,
-      cachedProfile,
-      state.profileName,
-      state.profileEmail,
-      state.profileAvatarUrl,
-      state.profileUsername,
-      state.profileBio,
-      state.profileGender,
-      state.dateCalendar,
-    ]
-  );
+  const paintedProfile = useMemo(() => {
+    if (paintUserId === null) return null;
+    if (state.profileFor !== paintUserId) return cachedProfile;
+    return {
+      name: state.profileName,
+      avatarUrl: state.profileAvatarUrl,
+      bio: state.profileBio,
+    };
+  }, [paintUserId, state, cachedProfile]);
 
   useEffect(() => {
     // A resolved nobody is not a sign-out: the seed stays so an unconfirmed
@@ -403,23 +380,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [userId]);
 
-  const chooseDateCalendar = useCallback(
-    async (calendar: DateCalendar) => {
-      const { setDateCalendar } = await import('@/frontend/api/account-date-calendar');
-      const result = await setDateCalendar(calendar);
-      if (!result.success || result.dateCalendar !== calendar) {
-        throw new Error(result.error ?? 'تعذّر حفظ الإعداد.');
-      }
-      // The device copy carries the choice forward, so a reload does not paint
-      // yesterday's calendar until `/api/me` answers again.
-      if (userId) {
-        const cached = readCachedProfile(userId);
-        if (cached) writeCachedProfile(userId, { ...cached, dateCalendar: calendar });
-      }
-      dispatch({ type: 'dateCalendarChosen', dateCalendar: calendar });
-    },
-    [userId]
-  );
+  const chooseDateCalendar = useCallback(async (calendar: DateCalendar) => {
+    const { setDateCalendar } = await import('@/frontend/api/account-date-calendar');
+    const result = await setDateCalendar(calendar);
+    if (!result.success || result.dateCalendar !== calendar) {
+      throw new Error(result.error ?? 'تعذّر حفظ الإعداد.');
+    }
+    dispatch({ type: 'dateCalendarChosen', dateCalendar: calendar });
+  }, []);
 
   const refreshAssistantIdentity = useCallback(async () => {
     if (!userId) return;
@@ -443,12 +411,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       // The profile group belongs to the identity being painted: a late answer
       // for the account that just left is held in state but never rendered.
       profileName: paintedProfile?.name ?? null,
-      profileEmail: paintedProfile?.email ?? null,
       profileAvatarUrl: paintedProfile?.avatarUrl ?? null,
-      profileUsername: paintedProfile?.username ?? null,
+      profileUsername: state.profileUsername,
       profileBio: paintedProfile?.bio ?? null,
-      profileGender: paintedProfile?.gender ?? null,
-      dateCalendar: paintedProfile?.dateCalendar ?? DEFAULT_DATE_CALENDAR,
+      profileGender: state.profileGender,
+      dateCalendar: state.dateCalendar,
       chooseDateCalendar,
       assistantName: state.assistantName ?? ASSISTANT_DEFAULT_NAME,
       assistantVoice: state.assistantVoice,

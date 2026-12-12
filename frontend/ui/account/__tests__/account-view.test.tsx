@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     isAdmin: false,
     profileName: null as string | null,
-    profileEmail: null as string | null,
     profileAvatarUrl: null as string | null,
     profileUsername: null as string | null,
     profileBio: null as string | null,
@@ -56,7 +55,6 @@ beforeEach(() => {
   mocks.session.isLoading = false;
   mocks.session.isAdmin = false;
   mocks.session.profileName = null;
-  mocks.session.profileEmail = null;
   mocks.session.profileAvatarUrl = null;
   mocks.session.profileBio = null;
   vi.clearAllMocks();
@@ -200,12 +198,10 @@ describe('AccountView', () => {
   it('paints the device profile read-only while the session resolves (#2399)', () => {
     mocks.session.isLoading = true;
     mocks.session.profileName = 'أحمد';
-    mocks.session.profileEmail = 'ahmad@example.com';
     render(<AccountView />);
 
     // The last profile this device painted, before the session check answers.
     expect(screen.getByText('أحمد')).toBeInTheDocument();
-    expect(screen.getByText('ahmad@example.com')).toBeInTheDocument();
     expect(screen.queryByText('سجِّل الدُّخول إلى حسابك')).not.toBeInTheDocument();
 
     // A paint is not a credential: the doors to edit it stay closed.

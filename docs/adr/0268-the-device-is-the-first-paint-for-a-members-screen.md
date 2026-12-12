@@ -179,14 +179,16 @@ the generic read cache is again the wrong shape: its hook and snapshot would
 ride every route for one small object.
 
 - **A dedicated entry, one per account.** `frontend/shared/session-profile-local.ts`
-  keeps the profile fields in `localStorage` under the account id, read through
-  `useSyncExternalStore`. The synchronous read means the first client frame of a
-  reopen already carries the profile; the value is derived during render rather
-  than seeded through an effect, because an effect paints one empty frame first
-  — the flash the change removes.
+  keeps the three strings the card draws — name, avatar URL, bio — in
+  `localStorage` under the account id, read through `useSyncExternalStore`. The
+  synchronous read means the first client frame of a reopen already carries the
+  card; the value is derived during render rather than seeded through an effect,
+  because an effect paints one empty frame first — the flash the change removes.
+  The email, handle, gender wording and calendar stay in the session state and
+  reconcile a moment later; storing them bought no first paint and cost the
+  shell's weight budget.
 - **Authorization truth is never painted.** `isAdmin` is not stored: the server
-  is the only source for the allowlist. The entry also carries the member's
-  calendar choice, so the boot does not paint yesterday's calendar.
+  is the only source for the allowlist.
 - **Reconcile, do not replace blind.** `/api/me` still runs on resolve and
   writes its answer over the entry. A failed read keeps the device copy instead
   of blanking the card, and a late answer for an account the session has already

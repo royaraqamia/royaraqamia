@@ -24,7 +24,6 @@ export interface SessionState {
    */
   profileFor: string | null;
   profileName: string | null;
-  profileEmail: string | null;
   profileAvatarUrl: string | null;
   profileUsername: string | null;
   profileBio: string | null;
@@ -57,7 +56,6 @@ export function sessionInitialState(): SessionState {
     isAdmin: false,
     profileFor: null,
     profileName: null,
-    profileEmail: null,
     profileAvatarUrl: null,
     profileUsername: null,
     profileBio: null,
@@ -73,7 +71,6 @@ export function sessionInitialState(): SessionState {
 const NO_PROFILE = {
   profileFor: null,
   profileName: null,
-  profileEmail: null,
   profileAvatarUrl: null,
   profileUsername: null,
   profileBio: null,
@@ -115,7 +112,6 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         profileFor: action.userId,
         isAdmin: action.profile.isAdmin,
         profileName: action.profile.name ?? null,
-        profileEmail: action.profile.email ?? null,
         profileAvatarUrl: action.profile.avatarUrl ?? null,
         profileUsername: action.profile.username ?? null,
         profileBio: action.profile.bio ?? null,

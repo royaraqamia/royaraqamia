@@ -23,17 +23,8 @@ function AccountSkeleton() {
 }
 
 export function AccountView() {
-  const {
-    user,
-    isLoading,
-    profileName,
-    profileEmail,
-    profileUsername,
-    profileAvatarUrl,
-    profileBio,
-    profileGender,
-    signOut,
-  } = useSession();
+  const { user, isLoading, profileName, profileAvatarUrl, profileBio, profileGender, signOut } =
+    useSession();
 
   const metadata = user?.user_metadata ?? {};
   const metadataName =
@@ -43,7 +34,7 @@ export function AccountView() {
         ? metadata.full_name
         : null;
   const userName = profileName?.trim() || metadataName;
-  const userEmail = (typeof user?.email === 'string' && user.email) || profileEmail || null;
+  const userEmail = typeof user?.email === 'string' ? user.email : null;
   // The profile row is the source of truth: the editor writes it and can clear
   // it, so we must not fall back to auth metadata or "delete avatar" could not
   // take effect for OAuth accounts.
@@ -52,9 +43,7 @@ export function AccountView() {
   // A skeleton is only for no copy at all (ADR-0268). A profile this device
   // painted is the answer to "whose account is this", so the page draws it while
   // the session check runs; only a first visit with nothing remembered waits.
-  const painted = Boolean(
-    profileName || profileEmail || profileUsername || profileAvatarUrl || profileBio
-  );
+  const painted = Boolean(profileName || profileAvatarUrl || profileBio);
   if (isLoading && !user && !painted) {
     return <AccountSkeleton />;
   }

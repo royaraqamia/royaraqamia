@@ -68,7 +68,7 @@ import {
   readPersistedIdentity,
   userIdentity,
 } from '@/frontend/shared/local-store/identity';
-import { readCachedProfile, writeCachedProfile } from '@/frontend/shared/session-profile-local';
+import { readCachedProfileRaw, writeCachedProfile } from '@/frontend/shared/session-profile-local';
 
 // The forms act on this flag: a request that never left must not be reported as
 // a credential or validation error (ADR-0031, #368).
@@ -201,19 +201,11 @@ describe('sign-out releases this browser', () => {
   it('removes the account profile this device painted (#2399)', async () => {
     window.localStorage.clear();
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', {
-      name: 'أحمد',
-      email: 'ahmad@example.com',
-      avatarUrl: null,
-      username: null,
-      bio: null,
-      gender: null,
-      dateCalendar: 'hijri',
-    });
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
 
     await signOutSession();
 
-    expect(readCachedProfile('u-1')).toBeNull();
+    expect(readCachedProfileRaw('u-1')).toBeNull();
     expect(readPersistedIdentity()).toBeNull();
   });
 

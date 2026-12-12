@@ -46,7 +46,7 @@ vi.mock('next/navigation', () => ({
 
 import { SessionProvider, useSession } from '@/frontend/state/session-provider';
 import { persistIdentity, userIdentity } from '@/frontend/shared/local-store/identity';
-import { readCachedProfile, writeCachedProfile } from '@/frontend/shared/session-profile-local';
+import { readCachedProfileRaw, writeCachedProfile } from '@/frontend/shared/session-profile-local';
 
 function session(userId: string): Session {
   return {
@@ -73,12 +73,11 @@ function me(patch: Partial<MeResponse> = {}): MeResponse {
 }
 
 function Probe() {
-  const { profileName, profileEmail, isLoading, user } = useSession();
+  const { profileName, isLoading, user } = useSession();
 
   return (
     <div>
       <span data-testid="name">{profileName ?? 'none'}</span>
-      <span data-testid="email">{profileEmail ?? 'none'}</span>
       <span data-testid="user">{user?.id ?? 'none'}</span>
       <span data-testid="loading">{isLoading ? 'loading' : 'settled'}</span>
     </div>
@@ -109,58 +108,33 @@ afterEach(cleanup);
 describe('the session profile paints from the device', () => {
   it('paints the last profile while the session check is still running', () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', {
-      name: 'أحمد',
-      email: 'ahmad@example.com',
-      avatarUrl: null,
-      username: 'ahmad',
-      bio: null,
-      gender: 'masculine',
-      dateCalendar: 'gregorian',
-    });
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: 'كاتب' });
     mocks.getSession.mockReturnValue(new Promise(() => {}));
 
     renderBoot();
 
     expect(screen.getByTestId('name')).toHaveTextContent('أحمد');
-    expect(screen.getByTestId('email')).toHaveTextContent('ahmad@example.com');
     expect(screen.getByTestId('user')).toHaveTextContent('none');
     expect(screen.getByTestId('loading')).toHaveTextContent('loading');
   });
 
   it('reconciles the device copy with the server answer and rewrites it', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', {
-      name: 'الاسم القديم',
-      email: null,
-      avatarUrl: null,
-      username: null,
-      bio: null,
-      gender: null,
-      dateCalendar: 'hijri',
-    });
+    writeCachedProfile('u-1', { name: 'الاسم القديم', avatarUrl: null, bio: null });
     mocks.getSession.mockResolvedValue(session('u-1'));
-    mocks.getMe.mockResolvedValue(me({ name: 'الاسم الجديد', email: 'new@example.com' }));
+    mocks.getMe.mockResolvedValue(me({ name: 'الاسم الجديد', bio: 'نبذة جديدة' }));
 
     renderBoot();
 
     expect(screen.getByTestId('name')).toHaveTextContent('الاسم القديم');
     await waitFor(() => expect(screen.getByTestId('name')).toHaveTextContent('الاسم الجديد'));
-    expect(screen.getByTestId('email')).toHaveTextContent('new@example.com');
-    expect(readCachedProfile('u-1')?.name).toBe('الاسم الجديد');
+    expect(readCachedProfileRaw('u-1')).toContain('نبذة جديدة');
+    expect(readCachedProfileRaw('u-1')).toContain('الاسم الجديد');
   });
 
   it('keeps the device copy when the check cannot answer', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', {
-      name: 'أحمد',
-      email: 'ahmad@example.com',
-      avatarUrl: null,
-      username: null,
-      bio: null,
-      gender: null,
-      dateCalendar: 'hijri',
-    });
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
     mocks.getSession.mockRejectedValue(new Error('offline'));
 
     renderBoot();
@@ -171,15 +145,7 @@ describe('the session profile paints from the device', () => {
 
   it('never paints another account’s profile while the session resolves', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', {
-      name: 'أحمد',
-      email: 'ahmad@example.com',
-      avatarUrl: null,
-      username: null,
-      bio: null,
-      gender: null,
-      dateCalendar: 'hijri',
-    });
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
     mocks.getSession.mockResolvedValue(session('u-2'));
     mocks.getMe.mockReturnValue(new Promise(() => {}));
 
@@ -187,20 +153,11 @@ describe('the session profile paints from the device', () => {
 
     await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('u-2'));
     expect(screen.getByTestId('name')).toHaveTextContent('none');
-    expect(screen.getByTestId('email')).toHaveTextContent('none');
   });
 
   it('purges the device copy when the session expires', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', {
-      name: 'أحمد',
-      email: null,
-      avatarUrl: null,
-      username: null,
-      bio: null,
-      gender: null,
-      dateCalendar: 'hijri',
-    });
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
     mocks.getSession.mockResolvedValue(session('u-1'));
 
     renderBoot();
@@ -214,6 +171,6 @@ describe('the session profile paints from the device', () => {
     act(() => notify(null));
 
     await waitFor(() => expect(screen.getByTestId('name')).toHaveTextContent('none'));
-    expect(readCachedProfile('u-1')).toBeNull();
+    expect(readCachedProfileRaw('u-1')).toBeNull();
   });
 });
