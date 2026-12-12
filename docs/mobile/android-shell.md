@@ -381,10 +381,18 @@ Two rule files name the exclusions, one per schema: `res/xml/backup_rules.xml` i
 exclude the WebView data directory and `shared_prefs/rr-session.xml`, the native session's sealed
 token.
 
-So a restore keeps the Local Store (its Room databases under `databases/`), the outbox and the
-reading position and UI preferences under `shared_prefs/`, and leaves the session behind: the
-restored app starts signed out and the member signs in again. The files are exclude lists rather
-than allowlists on purpose — a new Local Store table restores without editing them — and
+So a restore keeps the shell's own preference files under `shared_prefs/` (the battery-prompt flag,
+the recitation player's place, the update bookkeeping) and leaves the session behind: the restored
+app starts signed out and the member signs in again. It does **not** keep the Local Store. The rows
+of every Local-Store product — the Quran's place and marks, habits, spending, notes, drafts, the
+Outbox — live in IndexedDB inside `app_webview/`, the directory that has to be excluded to keep the
+cookie jar out, so a replacement phone starts with an empty local store and reads the account's rows
+back from the server. Writes the Outbox had not yet replayed do not travel either, which is what the
+account-first drain is for (#651): a member who changes phones before a queued write reaches the
+server loses that write.
+
+The files are exclude lists rather than allowlists on purpose: a new preference or a new native
+table restores without editing them, and the one thing they must never stop excluding is the session.
 `scripts/__tests__/android-backup-rules.test.mjs` fails if an exclusion is removed from either file
 or the token store renames its preferences file.
 
