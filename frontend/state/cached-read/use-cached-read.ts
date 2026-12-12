@@ -1,0 +1,333 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+import { removeSnapshot, useSnapshot, writeSnapshot } from '@/frontend/shared/local-store/snapshot';
+import {
+  getMemoryRevision,
+  readMemoryEntry,
+  removeMemoryEntry,
+  subscribeToMemoryCache,
+  writeMemoryEntry,
+} from './memory';
+import type { CachedEntry, CachedReadOptions, CachedReadState } from './types';
+
+/**
+ * The durable tier is loaded on demand. Most surfaces paint from memory and the
+ * synchronous snapshot and never need it; the ones that do (a sensitive read
+ * with no snapshot, or a list that outgrows one) pay for it after the first
+ * paint, not in the route's initial JavaScript.
+ */
+function storeModule(): Promise<typeof import('./store')> {
+  return import('./store');
+}
+
+const DEFAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const SNAPSHOT_PREFIX = 'read:';
+
+interface NetworkState<T> {
+  key: string;
+  entry: CachedEntry<T> | null;
+  error: Error | null;
+  refreshing: boolean;
+}
+
+function stateKeyOf(identity: string, key: string, version: number): string {
+  return `${identity}\u0000${key}\u0000${version}`;
+}
+
+function snapshotRouteOf(key: string): string {
+  return `${SNAPSHOT_PREFIX}${key}`;
+}
+
+/** The copy a surface should paint: the newer stamp wins, whatever tier it came from. */
+function newer<T>(
+  left: CachedEntry<T> | null,
+  right: CachedEntry<T> | null
+): CachedEntry<T> | null {
+  if (!left) return right;
+  if (!right) return left;
+  return left.updatedAt >= right.updatedAt ? left : right;
+}
+
+function freshEnough<T>(entry: CachedEntry<T> | null, maxAgeMs: number): CachedEntry<T> | null {
+  if (!entry) return null;
+  return maxAgeMs === Number.POSITIVE_INFINITY || Date.now() - entry.updatedAt <= maxAgeMs
+    ? entry
+    : null;
+}
+
+/**
+ * One screen read, painted from the device and revalidated behind it.
+ *
+ * The contract is the whole point:
+ *
+ * - **A cached copy is painted immediately** — memory first, then the
+ *   synchronous snapshot — and the network is asked in the background.
+ * - **A skeleton is only for no copy at all.** A failed revalidation with a copy
+ *   on screen keeps the copy and exposes `error`; it never blanks the page.
+ * - **Three tiers, one answer.** Memory survives a route change, the snapshot
+ *   survives a reload, and IndexedDB carries the full answer across boots. The
+ *   newer `updatedAt` wins, so a late IndexedDB read cannot overwrite a fresher
+ *   network answer.
+ * - **Identity is a partition.** The key never reaches another account's data,
+ *   and IndexedDB is closed by the same registry the Local Store uses when the
+ *   signed-in account changes.
+ *
+ * `revalidateBeforePaint` is the one opt-out, for authorization truth: no cached
+ * paint, the server answers first. It should be reserved for the few reads that
+ * authorize a spend or a destructive action.
+ */
+export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState<T> {
+  const {
+    identity,
+    key,
+    read,
+    enabled = true,
+    version = 1,
+    maxAgeMs = DEFAULT_MAX_AGE_MS,
+    staleAfterMs = 0,
+    revalidateOn = ['mount'],
+    revalidateBeforePaint = false,
+    sensitive = false,
+    snapshotTrim,
+    persist = true,
+  } = options;
+
+  const stateKey = stateKeyOf(identity, key, version);
+  const route = snapshotRouteOf(key);
+
+  const memoryRevision = useSyncExternalStore(subscribeToMemoryCache, getMemoryRevision, () => 0);
+  const snapshot = useSnapshot<CachedEntry<T>>(identity, route, version);
+
+  // Read the memory tier through the revision so a write from another surface
+  // re-renders this one. A sensitive read never paints the shared snapshot.
+  const memory = useMemo(() => {
+    // The revision is not read for its value; naming it here is what makes the
+    // memo re-run when another surface writes the memory tier.
+    void memoryRevision;
+    return readMemoryEntry<T>(identity, key, version);
+  }, [identity, key, version, memoryRevision]);
+
+  const cached = useMemo(() => {
+    if (revalidateBeforePaint) return null;
+    const memoryFresh = freshEnough(memory, maxAgeMs);
+    const snapshotFresh = sensitive ? null : freshEnough(snapshot, maxAgeMs);
+    return newer(memoryFresh, snapshotFresh);
+  }, [memory, snapshot, maxAgeMs, revalidateBeforePaint, sensitive]);
+
+  const [network, setNetwork] = useState<NetworkState<T>>(() => ({
+    key: stateKey,
+    entry: null,
+    error: null,
+    refreshing: false,
+  }));
+
+  // A late answer for another identity/key is ignored rather than painted.
+  const current =
+    network.key === stateKey
+      ? network
+      : { key: stateKey, entry: null, error: null, refreshing: false };
+
+  const entry = newer(current.entry, cached);
+  const data = entry?.data ?? null;
+  const failed = current.error !== null && entry === null;
+  const isLoading = enabled && entry === null && !failed;
+  const status = entry !== null ? 'ready' : failed ? 'failed' : enabled ? 'loading' : 'idle';
+
+  const readRef = useRef(read);
+  readRef.current = read;
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const snapshotTrimRef = useRef(snapshotTrim);
+  snapshotTrimRef.current = snapshotTrim;
+  const sensitiveRef = useRef(sensitive);
+  sensitiveRef.current = sensitive;
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const maxAgeRef = useRef(maxAgeMs);
+  maxAgeRef.current = maxAgeMs;
+  const staleAfterRef = useRef(staleAfterMs);
+  staleAfterRef.current = staleAfterMs;
+  // The key of the read currently in flight, so a second mount of the same read
+  // is a no-op while an identity change can still start its own.
+  const inFlight = useRef<string | null>(null);
+
+  const writeCaches = useCallback(
+    (next: CachedEntry<T>) => {
+      writeMemoryEntry(identity, key, version, next);
+
+      if (!sensitiveRef.current) {
+        const trim = snapshotTrimRef.current;
+        writeSnapshot(identity, route, next, {
+          version,
+          trim: trim
+            ? (stored: CachedEntry<T>) => {
+                const data = trim(stored.data);
+                return data === null ? null : { ...stored, data };
+              }
+            : undefined,
+        });
+      }
+
+      if (persistRef.current) {
+        // The durable tier must never hold a paint back: a write is bookkeeping,
+        // and a refused one leaves the two faster tiers as the copies.
+        void storeModule()
+          .then(({ writeStoreEntry }) => writeStoreEntry(identity, key, version, next))
+          .catch(() => undefined);
+      }
+    },
+    [identity, key, version, route]
+  );
+
+  const refresh = useCallback(async () => {
+    if (!enabledRef.current || inFlight.current === stateKey) return;
+    inFlight.current = stateKey;
+
+    setNetwork((previous) =>
+      previous.key === stateKey ? { ...previous, refreshing: true, error: null } : previous
+    );
+
+    try {
+      const answer = await readRef.current();
+      const next: CachedEntry<T> = { data: answer, updatedAt: Date.now() };
+      writeCaches(next);
+      setNetwork({ key: stateKey, entry: next, error: null, refreshing: false });
+    } catch (cause) {
+      const error = cause instanceof Error ? cause : new Error(String(cause));
+      setNetwork((previous) =>
+        previous.key === stateKey ? { ...previous, refreshing: false, error } : previous
+      );
+    } finally {
+      if (inFlight.current === stateKey) inFlight.current = null;
+    }
+  }, [stateKey, writeCaches]);
+
+  // The boot path: upgrade the snapshot to the durable copy when it is newer,
+  // then revalidate. The snapshot is already on screen, so neither step paints
+  // over it with an empty frame.
+  useEffect(() => {
+    if (!enabled) return;
+
+    let cancelled = false;
+
+    if (persistRef.current && !revalidateBeforePaint) {
+      void storeModule()
+        .then(({ readStoreEntry }) => readStoreEntry<T>(identity, key, version, maxAgeRef.current))
+        .then((stored) => {
+          if (cancelled || !stored) return;
+          const best = newer(
+            readMemoryEntry<T>(identity, key, version),
+            sensitiveRef.current ? null : snapshotRef.current
+          );
+          if (best && stored.updatedAt <= best.updatedAt) return;
+
+          writeMemoryEntry(identity, key, version, stored);
+          if (!sensitiveRef.current) {
+            const trim = snapshotTrimRef.current;
+            writeSnapshot(identity, route, stored, {
+              version,
+              trim: trim
+                ? (entry: CachedEntry<T>) => {
+                    const data = trim(entry.data);
+                    return data === null ? null : { ...entry, data };
+                  }
+                : undefined,
+            });
+          }
+        })
+        .catch(() => undefined);
+    }
+
+    const best = newer(
+      readMemoryEntry<T>(identity, key, version),
+      sensitiveRef.current ? null : snapshotRef.current
+    );
+    const fresh =
+      !revalidateBeforePaint &&
+      best !== null &&
+      Date.now() - best.updatedAt < staleAfterRef.current;
+    if (!fresh) void refresh();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, identity, key, version, route, persist, revalidateBeforePaint, refresh]);
+
+  const revalidateKey = revalidateOn.join(',');
+  useEffect(() => {
+    if (!enabled) return;
+    const modes = new Set(revalidateKey.split(','));
+
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    const onOnline = () => {
+      void refresh();
+    };
+
+    if (modes.has('focus')) {
+      document.addEventListener('visibilitychange', onFocus);
+      window.addEventListener('focus', onFocus);
+    }
+    if (modes.has('online')) window.addEventListener('online', onOnline);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [enabled, revalidateKey, refresh]);
+
+  const setData = useCallback(
+    (update: T | ((previous: T) => T)) => {
+      const base = newer(
+        readMemoryEntry<T>(identity, key, version),
+        sensitiveRef.current ? null : snapshotRef.current
+      );
+      if (!base) return;
+
+      const nextData =
+        typeof update === 'function' ? (update as (previous: T) => T)(base.data) : update;
+      const next: CachedEntry<T> = { data: nextData, updatedAt: Date.now() };
+      writeCaches(next);
+      setNetwork({ key: stateKey, entry: next, error: null, refreshing: false });
+    },
+    [identity, key, version, stateKey, writeCaches]
+  );
+
+  const invalidate = useCallback(async () => {
+    removeMemoryEntry(identity, key);
+    removeSnapshot(identity, route);
+    if (persistRef.current) {
+      // Await the delete before the read writes a replacement; a fire-and-forget
+      // delete could land after the new answer.
+      try {
+        const { removeStoreEntry } = await storeModule();
+        await removeStoreEntry(identity, key);
+      } catch {
+        // The durable tier is a copy; a failed delete leaves the next read to
+        // replace it.
+      }
+    }
+
+    setNetwork({ key: stateKey, entry: null, error: null, refreshing: false });
+    await refresh();
+  }, [identity, key, route, stateKey, refresh]);
+
+  return {
+    data,
+    updatedAt: entry?.updatedAt ?? null,
+    status,
+    isLoading,
+    isRefreshing: current.refreshing,
+    failed,
+    error: current.error,
+    refresh,
+    setData,
+    invalidate,
+  };
+}

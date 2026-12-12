@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 
 import {
   MEMORY_EXPORT_PATH,
@@ -9,7 +9,8 @@ import {
   getAgentMemory,
   saveAgentMemorySettings,
 } from '@/frontend/api/account-memory';
-import { useGatedRead } from '@/frontend/state/use-gated-read';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { Switch } from '@/frontend/ui/primitives/switch';
@@ -114,12 +115,19 @@ function MemorySkeleton({ label }: { label: string }) {
  */
 export function MemoryView() {
   const { user, isLoading: isSessionLoading } = useSession();
-  const read = useCallback(() => getAgentMemory(), []);
-  const gated = useGatedRead<MemoryRead>({
-    user,
-    isSessionLoading,
-    read,
-    fallbackError: ACCOUNT_MEMORY_COPY.loadFailed,
+  const { identity } = useLocalIdentity();
+  const memory = useCachedRead<MemoryRead>({
+    identity,
+    key: 'account:memory',
+    read: () => getAgentMemory(),
+    enabled: Boolean(user) && !isSessionLoading,
+    // Facts can carry health, legal and financial detail: the IndexedDB tier
+    // keeps them, the synchronous localStorage snapshot does not.
+    sensitive: true,
+    revalidateOn: ['mount'],
+    // A page the member may have loaded more of is not shrunk by a quick return;
+    // after a minute the fresh first page replaces the copy as usual.
+    staleAfterMs: 60_000,
   });
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -130,9 +138,9 @@ export function MemoryView() {
 
   // Derived from the one settled answer; a view never holds its own copy that
   // could drift out of step with the busy state (#1882).
-  const facts = gated.data?.facts ?? [];
-  const settings = gated.data?.settings ?? DEFAULT_SETTINGS;
-  const nextCursor = gated.data?.nextCursor ?? null;
+  const facts = memory.data?.facts ?? [];
+  const settings = memory.data?.settings ?? DEFAULT_SETTINGS;
+  const nextCursor = memory.data?.nextCursor ?? null;
 
   /**
    * One more keyset page, appended rather than replacing what is on screen.
@@ -144,7 +152,7 @@ export function MemoryView() {
     setIsLoadingMore(true);
     try {
       const answer = await getAgentMemory(nextCursor);
-      gated.setData((current) => {
+      memory.setData((current) => {
         const seen = new Set(current.facts.map((fact) => fact.id));
         return {
           ...current,
@@ -166,7 +174,7 @@ export function MemoryView() {
     setBusy(fact.id);
     try {
       await forgetAgentMemory(fact.id);
-      gated.setData((current) => ({
+      memory.setData((current) => ({
         ...current,
         facts: current.facts.filter((row) => row.id !== fact.id),
       }));
@@ -185,7 +193,7 @@ export function MemoryView() {
     setBusy(fact.id);
     try {
       await editAgentMemory(fact.id, { text: draft });
-      gated.setData((current) => ({
+      memory.setData((current) => ({
         ...current,
         facts: current.facts.map((row) =>
           row.id === fact.id ? { ...row, text: draft.trim() } : row
@@ -215,7 +223,7 @@ export function MemoryView() {
         product: next,
         thread: next,
       });
-      gated.setData((current) => ({ ...current, settings: answer }));
+      memory.setData((current) => ({ ...current, settings: answer }));
       setActionError(null);
     } catch (cause) {
       setActionError(
@@ -260,15 +268,15 @@ export function MemoryView() {
         </SectionTitle>
       </div>
 
-      {gated.isBusy ? (
+      {memory.isLoading ? (
         <MemorySkeleton label={ACCOUNT_MEMORY_COPY.loadingLabel} />
-      ) : gated.status === 'error' ? (
+      ) : memory.failed ? (
         <p
           role="alert"
           data-visual="memory-error"
           className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
         >
-          {gated.error}
+          {memory.error?.message ?? ACCOUNT_MEMORY_COPY.loadFailed}
         </p>
       ) : (
         <>

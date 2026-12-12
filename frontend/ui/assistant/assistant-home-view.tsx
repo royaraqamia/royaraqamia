@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -8,9 +8,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw, Users } from 'lucide-react';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
-import { getTeamSpecialists } from '@/frontend/api/chats';
 import { writeAssistantSnapshot } from '@/frontend/api/chats/assistant-cache';
 import { siteTitle } from '@/frontend/shared/metadata';
+import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import {
@@ -59,6 +59,15 @@ const AssistantAvatarDialog = dynamic(
 /** The card that opened a draft, remembered across the navigation. */
 const FOCUS_KEY = 'royaraqamia:team:focus';
 
+/** One home read: the member's assistant, and the pinned specialist's row when asked. */
+interface AssistantHomeData {
+  identity: AssistantIdentity;
+  directory: TeamSpecialist[];
+}
+
+/** A stable empty roster, so the fallback cannot make an effect re-run every render. */
+const NO_SPECIALISTS: TeamSpecialist[] = [];
+
 function rememberFocus(key: string): void {
   try {
     sessionStorage.setItem(FOCUS_KEY, key);
@@ -81,44 +90,56 @@ function AssistantHomeContent() {
   const identities = useAssistantIdentities();
   const { identity: localIdentity } = useLocalIdentity();
 
-  const [identity, setIdentity] = useState<AssistantIdentity | null>(null);
-  const [directory, setDirectory] = useState<TeamSpecialist[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-
   const [identityKey, setIdentityKey] = useState<string | null>(null);
   const [avatarKey, setAvatarKey] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
 
   const lastTrigger = useRef<HTMLButtonElement | null>(null);
 
-  const load = useCallback(async () => {
-    setLoadFailed(false);
-    setIsLoading(true);
-    try {
+  /**
+   * The home's one read, painted from the device and revalidated behind it. The
+   * general card is the same document for the member every time; a pinned
+   * specialist adds the roster row the thread header asked for, so that shape
+   * gets its own key.
+   */
+  const home = useCachedRead<AssistantHomeData>({
+    identity: localIdentity,
+    key: `assistant:${pinnedKey ?? 'general'}`,
+    read: async () => {
       const [identityResult, specialists] = await Promise.all([
         getAssistantIdentity(),
         // The roster is read only for the settings hero a thread header opens;
         // the home itself has no list to fill (ADR-0234's 2026-12-11 amendment).
-        pinnedKey ? getTeamSpecialists() : Promise.resolve([] as TeamSpecialist[]),
+        // A dynamic import keeps the chats client out of the general home's
+        // initial JavaScript; the weight gate prices every route.
+        pinnedKey
+          ? import('@/frontend/api/chats').then((module) => module.getTeamSpecialists())
+          : Promise.resolve([] as TeamSpecialist[]),
       ]);
       if (!identityResult.success || !identityResult.identity) {
-        setLoadFailed(true);
-        return;
+        throw new Error(COPY.loadFailed);
       }
-      setIdentity(identityResult.identity);
-      setDirectory(specialists);
-    } catch {
-      setLoadFailed(true);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [pinnedKey]);
+      // Only the pinned row is drawn; caching the whole roster would put a list
+      // the home never reads into every device's snapshot.
+      const pinnedEntry = pinnedKey
+        ? (specialists.find((entry) => entry.key === pinnedKey) ?? null)
+        : null;
+      return { identity: identityResult.identity, directory: pinnedEntry ? [pinnedEntry] : [] };
+    },
+    enabled: !isSessionLoading && Boolean(user),
+    // The assistant's name and face are an identity fact; a revisit should paint
+    // them before any network answer. The synchronous snapshot holds the whole
+    // read, so the durable tier is not needed.
+    maxAgeMs: Number.POSITIVE_INFINITY,
+    persist: false,
+    revalidateOn: ['mount'],
+  });
 
-  useEffect(() => {
-    if (isSessionLoading || !user) return;
-    void load();
-  }, [isSessionLoading, user, load]);
+  const identity = home.data?.identity ?? null;
+  const directory = home.data?.directory ?? NO_SPECIALISTS;
+  const isLoading = home.isLoading;
+  const loadFailed = home.failed;
+  const load = home.refresh;
 
   useEffect(() => {
     if (user) void loadAssistantIdentities();
@@ -174,7 +195,7 @@ function AssistantHomeContent() {
   const onIdentitySaved = (next: AssistantIdentity, key: string) => {
     putAssistantIdentity(key, next);
     if (key !== ASSISTANT_KEY_DEFAULT) return;
-    setIdentity(next);
+    home.setData((current) => (current ? { ...current, identity: next } : current));
     writeAssistantSnapshot(localIdentity, { name: next.name });
     void refreshAssistantIdentity();
   };
@@ -183,7 +204,9 @@ function AssistantHomeContent() {
     const current = identities[key];
     if (current) putAssistantIdentity(key, { ...current, avatarUrl });
     if (key !== ASSISTANT_KEY_DEFAULT) return;
-    setIdentity((value) => (value ? { ...value, avatarUrl } : value));
+    home.setData((current) =>
+      current ? { ...current, identity: { ...current.identity, avatarUrl } } : current
+    );
   };
 
   if (isSessionLoading) {
