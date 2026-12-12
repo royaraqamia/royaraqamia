@@ -7,7 +7,7 @@ const { state } = vi.hoisted(() => ({ state: { unreadCount: 0, pathname: '/' } }
 vi.mock('next/navigation', () => ({ usePathname: () => state.pathname }));
 
 vi.mock('@/frontend/state/NotificationContext', () => ({
-  useNotifications: () => ({ unreadCount: state.unreadCount }),
+  useNotificationBadge: () => ({ unreadCount: state.unreadCount }),
 }));
 
 beforeEach(() => {

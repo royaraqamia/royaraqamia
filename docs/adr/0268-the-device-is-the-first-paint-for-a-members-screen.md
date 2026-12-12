@@ -147,3 +147,25 @@ The same budget rule defers the notification feed. Its provider is also root
 chrome, and the feed is large; caching it belongs on the notifications page
 itself (with the root provider narrowed to the unread count), not in a hook the
 shell pays for on every route.
+
+## Amendment (2026-12-12): the notification feed is the page's
+
+The earlier amendment deferred the feed because `NotificationProvider` is root
+chrome. It is now split at that boundary:
+
+- **The shell owns the number and the channel.** `NotificationProvider` reads
+  `/api/notifications/unread-count` and keeps one Realtime subscription. It fans changes out through `subscribeToEvents`; it no longer
+  holds rows, the feed reducer or the three mutation handlers.
+- **The page owns the rows.** `/notifications` reads the feed through
+  `useCachedRead`, sensitive and identity-partitioned, so its first screen can
+  paint from IndexedDB. The optimistic mark-read, mark-all and delete handlers
+  live there and correct the shell's number through `setUnreadCount`; the
+  Realtime event schedules a count refresh in the shell, so a local optimistic
+  number is settled by the server rather than adjusted twice.
+- **One channel for the badge, one for the open feed.** The page opens
+  `notifications_feed` only while it draws the rows; the shell's channel stays
+  for the count everywhere else. Two subscriptions exist only on the page,
+  never on every route.
+
+This is the shape the budget rule asked for: the hook and the snapshot stay off
+every route, and the route that draws the feed pays for its own cache.
