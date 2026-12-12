@@ -27,6 +27,7 @@ function profile(patch: Partial<MeResponse> = {}): MeResponse {
     bio: null,
     gender: null,
     dateCalendar: 'hijri',
+    chatUnread: null,
     ...patch,
   };
 }
@@ -49,6 +50,8 @@ describe('sessionInitialState', () => {
       profileBio: null,
       profileGender: null,
       dateCalendar: 'hijri',
+      chatUnreadFor: null,
+      chatUnread: null,
       assistantName: null,
       assistantVoice: 'feminine',
       assistantAvatarUrl: null,

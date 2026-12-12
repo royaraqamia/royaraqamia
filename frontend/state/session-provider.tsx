@@ -63,6 +63,13 @@ interface SessionContextType {
   profileGender: 'masculine' | 'feminine' | null;
   /** The calendar every surface reads; the shipped default for a guest. */
   dateCalendar: DateCalendar;
+  /**
+   * The Chats tab's badge, from the same boot read as the profile (#2393), or
+   * `null` when that read carried none.
+   */
+  chatUnread: { messages: number; conversations: number } | null;
+  /** The account the boot read answered for, or `null` before it answers. */
+  chatUnreadFor: string | null;
   /** Persist the choice, then publish it to every formatter on this client. */
   chooseDateCalendar: (calendar: DateCalendar) => Promise<void>;
   /**
@@ -92,6 +99,8 @@ const SessionContext = createContext<SessionContextType>({
   profileBio: null,
   profileGender: null,
   dateCalendar: 'hijri',
+  chatUnread: null,
+  chatUnreadFor: null,
   chooseDateCalendar: async () => {},
   assistantName: ASSISTANT_DEFAULT_NAME,
   assistantVoice: 'feminine',
@@ -416,6 +425,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       profileBio: paintedProfile?.bio ?? null,
       profileGender: state.profileGender,
       dateCalendar: state.dateCalendar,
+      chatUnread: state.chatUnread,
+      chatUnreadFor: state.chatUnreadFor,
       chooseDateCalendar,
       assistantName: state.assistantName ?? ASSISTANT_DEFAULT_NAME,
       assistantVoice: state.assistantVoice,

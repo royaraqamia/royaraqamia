@@ -17,6 +17,7 @@ data class MeResponse(
     val bio: String?,
     val gender: MeResponseGender?,
     val dateCalendar: MeResponseDateCalendar,
+    val chatUnread: MeResponseChatUnread?,
 )
 
 @Serializable
@@ -30,6 +31,12 @@ enum class MeResponseDateCalendar {
     @SerialName("hijri") HIJRI,
     @SerialName("gregorian") GREGORIAN,
 }
+
+@Serializable
+data class MeResponseChatUnread(
+    val messages: Long,
+    val conversations: Long,
+)
 
 @Serializable
 data class UpdateName(
