@@ -5,6 +5,7 @@ import {
   EXPENSE_CURRENCIES,
   SUPPORTED_CURRENCIES,
   formatMoney,
+  formatMoneyValue,
   getCurrencyDisplayName,
   getCurrencyDisplaySymbol,
   getCurrencyInfo,
@@ -62,6 +63,34 @@ describe('formatMoney', () => {
 
   it('formats with latn digits and thousands separators', () => {
     expect(formatMoney(1234567.89, 'USD')).toMatch(/1,234,567\.89/);
+  });
+});
+
+describe('formatMoneyValue', () => {
+  it('paints two decimals for an amount above one unit', () => {
+    expect(formatMoneyValue(3.75)).toBe('3.75');
+    expect(formatMoneyValue(1234.5)).toBe('1,234.50');
+  });
+
+  it('keeps a fraction for an amount below one unit', () => {
+    expect(formatMoneyValue(0.2667)).toBe('0.27');
+    expect(formatMoneyValue(0.08)).toBe('0.08');
+  });
+
+  it('paints zero as an amount', () => {
+    expect(formatMoneyValue(0)).toBe('0.00');
+  });
+
+  it('never paints a nonzero amount as zero', () => {
+    for (const amount of [0.2667, 0.05, 0.005, 0.001, 0.0004]) {
+      expect(formatMoneyValue(amount)).not.toMatch(/^0(?:\.0+)?$/);
+    }
+    expect(formatMoneyValue(0.001)).toBe('0.001');
+    expect(formatMoneyValue(0.0004)).toBe('0.0004');
+  });
+
+  it('keeps the symbol-free half of formatMoney at its two decimals', () => {
+    expect(formatMoneyValue(0.001, 2)).toBe('0.00');
   });
 });
 

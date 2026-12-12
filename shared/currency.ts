@@ -84,12 +84,49 @@ export function getCurrencyName(code: string | null | undefined): string {
   return getCurrencyInfo(code).name;
 }
 
+/** Every money figure in the product is written in this one locale. */
+const MONEY_LOCALE = 'ar-SA-u-nu-latn';
+
+/** The product's money precision: two fraction digits. */
+const MONEY_FRACTION_DIGITS = 2;
+
+/** The most fraction digits a sub-cent figure may take before the rule stops
+ * adding zeros: past this a number is too small to be money anyone holds. */
+const MAX_MONEY_FRACTION_DIGITS = 20;
+
+/**
+ * How many fraction digits an amount needs to be painted as itself. Two is the
+ * product's money precision, but a sub-cent amount has no honest two-digit form
+ * — it reads as «0» or as a whole cent it is not (1 SYP in USD is 0.0065) — so
+ * an amount below one cent keeps one digit more than its leading zero run.
+ */
+function moneyFractionDigits(amount: number): number {
+  const abs = Math.abs(amount);
+  if (!Number.isFinite(abs) || abs === 0 || abs >= 10 ** -MONEY_FRACTION_DIGITS) {
+    return MONEY_FRACTION_DIGITS;
+  }
+  return Math.min(MAX_MONEY_FRACTION_DIGITS, Math.ceil(-Math.log10(abs)) + 1);
+}
+
+/**
+ * The digits of a money amount, without its symbol. `formatMoney` is the whole
+ * figure; this half exists for callers that draw the symbol themselves (the
+ * rates converter scales it into its own span), so both read one precision rule
+ * instead of keeping two formatters that drift (#2392).
+ */
+export function formatMoneyValue(
+  amount: number,
+  maximumFractionDigits: number = moneyFractionDigits(amount)
+): string {
+  return new Intl.NumberFormat(MONEY_LOCALE, {
+    minimumFractionDigits: Math.min(MONEY_FRACTION_DIGITS, maximumFractionDigits),
+    maximumFractionDigits,
+  }).format(amount);
+}
+
 export function formatMoney(amount: number, code: string | null | undefined): string {
   const info = getCurrencyInfo(code);
-  const value = new Intl.NumberFormat('ar-SA-u-nu-latn', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  const value = formatMoneyValue(amount, MONEY_FRACTION_DIGITS);
   return info.position === 'prefix' ? `${info.symbol}${value}` : `${value} ${info.symbol}`;
 }
 
