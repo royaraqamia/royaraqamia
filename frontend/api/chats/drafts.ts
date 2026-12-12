@@ -20,11 +20,16 @@ export async function getChatDraft(scope: string): Promise<ChatDraft | null> {
 /**
  * One half of the draft as it stands. An omitted half keeps what the server
  * holds, so the words' debounce and a file's upload cannot erase each other;
- * `body: ''` clears the words while the files stay.
+ * `body: ''` clears the words while the files stay. `conversationId` is the
+ * hidden thread a first assistant file minted (#2420).
  */
 export async function saveChatDraft(
   scope: string,
-  input: { body?: string; attachments?: ChatAttachmentInput[] }
+  input: {
+    body?: string;
+    attachments?: ChatAttachmentInput[];
+    conversationId?: string;
+  }
 ): Promise<ChatDraft | null> {
   const result = await request<ChatDraftResponse>('/api/chats/drafts', {
     method: 'PUT',
@@ -48,13 +53,23 @@ export const CHAT_DRAFT_REMOTE: ComposerDraftRemote<ChatAttachmentInput[]> = {
   read: async (key) => {
     const draft = await getChatDraft(key);
     return draft
-      ? { body: draft.body, updatedAt: draft.updatedAt, attachments: draft.attachments ?? [] }
+      ? {
+          body: draft.body,
+          updatedAt: draft.updatedAt,
+          attachments: draft.attachments ?? [],
+          conversationId: draft.conversationId ?? null,
+        }
       : null;
   },
-  save: async (key, body, attachments) => {
-    const draft = await saveChatDraft(key, { body, attachments });
+  save: async (key, body, attachments, conversationId) => {
+    const draft = await saveChatDraft(key, { body, attachments, conversationId });
     return draft
-      ? { body: draft.body, updatedAt: draft.updatedAt, attachments: draft.attachments ?? [] }
+      ? {
+          body: draft.body,
+          updatedAt: draft.updatedAt,
+          attachments: draft.attachments ?? [],
+          conversationId: draft.conversationId ?? null,
+        }
       : null;
   },
   clear: deleteChatDraft,

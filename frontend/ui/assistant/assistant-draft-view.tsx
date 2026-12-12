@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -13,7 +13,10 @@ import {
   startSpecialistThread,
 } from '@/frontend/api/chats';
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
-import { uploadChatAttachment } from '@/frontend/transport/supabase/chat-attachments';
+import {
+  removeChatAttachmentObjects,
+  uploadChatAttachment,
+} from '@/frontend/transport/supabase/chat-attachments';
 import { useSession } from '@/frontend/state/session-provider';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { assistantDraftKey } from '@/frontend/api/drafts/local-store';
@@ -22,13 +25,14 @@ import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { ChatFrame } from '@/frontend/ui/chats/chat-frame';
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
+import { ATTACHMENT_REFUSALS } from '@/frontend/ui/chats/attachment-quota';
 import { FIRST_SCREEN_QUOTA } from '@/frontend/ui/chats/first-screen-quota';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
-import type { ChatAgentAllowance } from '@/shared/contracts/chat';
+import type { ChatAgentAllowance, ChatAttachmentInput } from '@/shared/contracts/chat';
 import {
   ASSISTANT_DEFAULT_VOICE,
   type AssistantIdentity,
@@ -40,11 +44,15 @@ import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
 import { assistantNameIn } from './assistant-name';
 import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
 
+/** A fresh array for a draft with no files, so the render does not allocate one per tick. */
+const NO_UPLOADED: ChatAttachmentInput[] = [];
+
 /**
- * The empty chat a «محادثة جديدة» button opens. Nothing is written until the
- * first message: the first send mints the conversation, uploads whatever the
- * composer staged, starts the turn, and hands over to the full thread (ADR-0113's
- * amendment, ADR-0242's amendment).
+ * The empty chat a «محادثة جديدة» button opens. Words are written on the first
+ * keystroke; the first *file* mints the conversation and uploads into it, so a
+ * staged file also reaches the member's other devices (#2420). The first send
+ * reuses that thread, starts the turn, and hands over to the full thread
+ * (ADR-0113's amendment, ADR-0242's amendment).
  *
  * The frame, header and composer row are the thread's own, so the draft reads as
  * the same screen one state earlier instead of a smaller cousin of it. The
@@ -68,6 +76,34 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const [allowance, setAllowance] = useState<ChatAgentAllowance | null>(null);
   const [specialistIdentity, setSpecialistIdentity] = useState<AssistantIdentity | null>(null);
   const [catalogueName, setCatalogueName] = useState<string | null>(null);
+
+  /** The files the draft already holds on the server, restored on this device. */
+  const uploaded = composerDraft.attachments ?? NO_UPLOADED;
+  const uploadedRef = useRef<ChatAttachmentInput[]>(uploaded);
+  uploadedRef.current = uploaded;
+  /** The hidden thread this draft writes to, minted by its first file (#2420). */
+  const threadRef = useRef<string | null>(null);
+  /** One mint in flight, so two files picked together share one thread. */
+  const mintingRef = useRef<Promise<string | null> | null>(null);
+  /** The device's own pick, still staged as a `File` with its rich preview. */
+  const localUploadsRef = useRef<Map<File, ChatAttachmentInput>>(new Map());
+  /** Re-render when an upload joins the map; the map itself is a ref. */
+  const [, setUploadTick] = useState(0);
+  const mappedLocal = new Set(localUploadsRef.current.values());
+  /** Only the other device's files have no local tile to draw them. */
+  const restoredUploaded = uploaded.filter((attachment) => !mappedLocal.has(attachment));
+
+  /** This instance's send count, so an upload that lands after it is dropped. */
+  const sentRef = useRef(0);
+  /** A pick removed while its bytes were still uploading is not the draft's. */
+  const removedFilesRef = useRef<Set<File>>(new Set());
+
+  // The draft was read on this device, or another page minted its thread.
+  useEffect(() => {
+    if (composerDraft.conversationId && !threadRef.current) {
+      threadRef.current = composerDraft.conversationId;
+    }
+  }, [composerDraft.conversationId]);
 
   /** The guest's way back must carry the specialist they picked with it. */
   const draftHref = specialistKey
@@ -115,29 +151,165 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     };
   }, [user, specialistKey]);
 
+  /**
+   * The hidden thread this draft writes to, minted once. The upload path reads
+   * the thread from its first folder, and both list reads ignore a thread with
+   * no visible message, so the row is safe to mint before the first send.
+   */
+  function ensureThread(): Promise<string | null> {
+    if (threadRef.current) return Promise.resolve(threadRef.current);
+    if (!mintingRef.current) {
+      mintingRef.current = (
+        specialistKey ? startSpecialistThread(specialistKey) : createAssistantChat()
+      )
+        .then((started) => {
+          const conversationId = started.conversationId ?? null;
+          if (!conversationId) {
+            setFailure(started.error ?? ASSISTANT_PANEL_COPY.failed);
+            return null;
+          }
+          threadRef.current = conversationId;
+          return conversationId;
+        })
+        .catch(() => {
+          setFailure(ASSISTANT_PANEL_COPY.failed);
+          return null;
+        })
+        .finally(() => {
+          mintingRef.current = null;
+        });
+    }
+    return mintingRef.current;
+  }
+
+  /**
+   * A pick uploads into the draft at once: the first one mints the thread, the
+   * file joins the server row, and the other device restores both (#2420). A
+   * refusal keeps the tile on this device so the send can still try.
+   */
+  async function stagePicked(picked: File[]) {
+    if (picked.length === 0) return;
+    const conversationId = await ensureThread();
+    if (!conversationId) return;
+
+    const generation = sentRef.current;
+    const saved: ChatAttachmentInput[] = [];
+    const savedFiles: File[] = [];
+    let failure: string | null = null;
+
+    for (const file of picked) {
+      try {
+        const attachment = await uploadChatAttachment(conversationId, file);
+        // The member removed the tile while its bytes were on the wire.
+        if (removedFilesRef.current.delete(file)) {
+          await removeChatAttachmentObjects([attachment.storagePath]);
+          continue;
+        }
+        saved.push(attachment);
+        savedFiles.push(file);
+      } catch (error) {
+        failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+      }
+    }
+
+    if (saved.length === 0) {
+      if (failure) setFailure(failure);
+      return;
+    }
+
+    // The member sent while these bytes were still on the wire: the draft is
+    // gone, and a late save would bring it back with a file nobody chose.
+    if (generation !== sentRef.current) {
+      await removeChatAttachmentObjects(saved.map((attachment) => attachment.storagePath));
+      return;
+    }
+
+    try {
+      // Read the list after the uploads, not before: a second pick that landed
+      // meanwhile must not be dropped by this save.
+      const base = uploadedRef.current;
+      await composerDraft.setAttachments([...base, ...saved], undefined, conversationId);
+      // The tile keeps its local preview until the send; the map is what tells
+      // the send those bytes are already in the bucket.
+      saved.forEach((attachment, index) => {
+        const file = savedFiles[index];
+        if (file) localUploadsRef.current.set(file, attachment);
+      });
+      setUploadTick((tick) => tick + 1);
+    } catch (error) {
+      // The draft refused the files (the member's storage is full): forget the
+      // objects, and keep the bytes staged so a send can still try.
+      await removeChatAttachmentObjects(saved.map((attachment) => attachment.storagePath));
+      failure = error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total;
+    }
+
+    if (failure) setFailure(failure);
+  }
+
+  /** Take a restored file off the draft and out of the bucket. */
+  async function removeUploaded(index: number) {
+    const target = restoredUploaded[index];
+    if (!target) return;
+
+    try {
+      await composerDraft.setAttachments(
+        uploadedRef.current.filter((candidate) => candidate !== target)
+      );
+      await removeChatAttachmentObjects([target.storagePath]);
+      setFailure(null);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total);
+    }
+  }
+
+  /** A local pick left the row; only its own upload leaves the draft. */
+  function removeFile(file: File) {
+    const attachment = localUploadsRef.current.get(file);
+    if (!attachment) {
+      // Still uploading: the landing code is what will throw its object away.
+      removedFilesRef.current.add(file);
+      return;
+    }
+
+    localUploadsRef.current.delete(file);
+    setUploadTick((tick) => tick + 1);
+    void composerDraft
+      .setAttachments(uploadedRef.current.filter((candidate) => candidate !== attachment))
+      .then(() => removeChatAttachmentObjects([attachment.storagePath]))
+      .catch((error) =>
+        setFailure(error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total)
+      );
+  }
+
   async function ask(body: string, files: File[]) {
     if (sending) return;
     const question = body.trim();
-    if (!question && files.length === 0) return;
+    const held = uploadedRef.current;
+    if (!question && files.length === 0 && held.length === 0) return;
     setSending(true);
     setFailure(null);
-    void composerDraft.clear();
+    const generation = sentRef.current;
     try {
-      const started = specialistKey
-        ? await startSpecialistThread(specialistKey)
-        : await createAssistantChat();
-      const conversationId = started.conversationId ?? null;
-      if (!conversationId) {
-        setFailure(started.error ?? ASSISTANT_PANEL_COPY.failed);
+      // A restored draft keeps the thread its files were minted in; a words-only
+      // first message mints one now, exactly as it always did (#2420).
+      const conversationId = await ensureThread();
+      if (!conversationId) return;
+
+      // The files this device uploaded travel as they are; a pick still on the
+      // wire goes through here, and the late draft save discards its duplicate.
+      const fresh = files.filter((file) => !localUploadsRef.current.has(file));
+      const uploadedNow = await Promise.all(
+        fresh.map((file) => uploadChatAttachment(conversationId, file))
+      );
+      if (generation !== sentRef.current) {
+        await removeChatAttachmentObjects(uploadedNow.map((attachment) => attachment.storagePath));
         return;
       }
 
-      // The upload path carries the thread id, so the row is minted first. It
-      // stays invisible to both list reads until this turn's question lands.
-      const uploaded = await Promise.all(
-        files.map((file) => uploadChatAttachment(conversationId, file))
-      );
-      await startChatAgentTurn(conversationId, question, uploaded);
+      await startChatAgentTurn(conversationId, question, [...held, ...uploadedNow]);
+      sentRef.current += 1;
+      localUploadsRef.current.clear();
+      void composerDraft.clear();
       router.replace(`/chats/${conversationId}`);
     } catch (error) {
       setFailure(
@@ -231,6 +403,10 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           draft={draft}
           onDraft={setDraft}
           onAsk={(body, files) => void ask(body, files)}
+          uploaded={restoredUploaded}
+          onRemoveUploaded={(index) => void removeUploaded(index)}
+          onFileRemoved={removeFile}
+          onStageFiles={(files) => void stagePicked(files)}
           placeholder={ASSISTANT_PANEL_COPY.placeholder}
           sendLabel={ASSISTANT_PANEL_COPY.send}
           stopLabel={ASSISTANT_PANEL_COPY.stop}
