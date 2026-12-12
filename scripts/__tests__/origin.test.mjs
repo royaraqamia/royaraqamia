@@ -79,6 +79,38 @@ describe('originLines', () => {
     const text = ['ok', 'new URL(req.url).origin', 'ok', '.nextUrl.origin'].join('\n');
     expect(originLines(text).map(({ line }) => line)).toEqual([2, 4]);
   });
+
+  it('reports the origin spellings ADR-0178 deleted', () => {
+    expect(
+      originLines(
+        `export const APP_BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? '';`,
+        'frontend/shared/constants.ts'
+      )
+    ).toHaveLength(1);
+    expect(originLines('process.env.NEXT_PUBLIC_BASE_URL', 'backend/services/x.ts')).toHaveLength(
+      1
+    );
+    expect(originLines('process.env.APP_URL', 'backend/services/x.ts')).toHaveLength(1);
+  });
+
+  it('accepts a deleted spelling only in the module that owns the origin', () => {
+    expect(originLines('process.env.NEXT_PUBLIC_BASE_URL', 'backend/config/origin.ts')).toEqual([]);
+    expect(originLines('process.env.NEXT_PUBLIC_APP_URL', 'backend/config/origin.ts')).toEqual([]);
+  });
+
+  it('lets the owner and the inlined reader read NEXT_PUBLIC_SITE_URL', () => {
+    expect(originLines('process.env.NEXT_PUBLIC_SITE_URL', 'frontend/shared/constants.ts')).toEqual(
+      []
+    );
+    expect(originLines('process.env.NEXT_PUBLIC_SITE_URL', 'backend/config/origin.ts')).toEqual([]);
+    expect(originLines('process.env.NEXT_PUBLIC_SITE_URL', 'backend/services/x.ts')).toHaveLength(
+      1
+    );
+  });
+
+  it('does not flag a longer key that merely starts with a spelling', () => {
+    expect(originLines('process.env.APP_URL_EXTRA', 'backend/x.ts')).toEqual([]);
+  });
 });
 
 describe('isScanned', () => {

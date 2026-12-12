@@ -14,6 +14,12 @@
  * normal way this comes back, and `npm run check:origin` is what makes it fail in
  * the pull request instead of in an MCP client six months later.
  *
+ * The same gate refuses a second name for the origin: `APP_URL` and the
+ * `NEXT_PUBLIC_BASE_URL` / `NEXT_PUBLIC_APP_URL` spellings are readable only
+ * inside `backend/config/origin.ts`, and `NEXT_PUBLIC_SITE_URL` only by that
+ * module and the build-inlined reader in `frontend/shared/constants.ts`
+ * (ADR-0178). A dead spelling that no deployment sets is otherwise green.
+ *
  * Usage: `npm run check:origin`.
  */
 
@@ -29,6 +35,10 @@ const SCANNED_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.js'];
 
 /** Test files describe request URLs on purpose; they are not served. */
 export const EXCLUDED = ['__tests__/', '.test.', '.spec.', 'backend/config/generated/'];
+
+/** The module that owns the origin, and the one build-inlined reader it feeds. */
+const ORIGIN_OWNER = 'backend/config/origin.ts';
+const INLINED_READER = 'frontend/shared/constants.ts';
 
 export const FORBIDDEN = [
   {
@@ -57,6 +67,23 @@ export const FORBIDDEN = [
     scope: 'route',
     why: 'uses the request as a URL base (use env.origin)',
     pattern: /new\s+URL\(\s*[^)]*,\s*(?:req|request|r)\s*\.\s*(?:url|nextUrl)\s*\)/,
+  },
+  {
+    // The spellings ADR-0178 deleted. `NEXT_PUBLIC_APP_URL` was set nowhere in
+    // the tree and `getBaseUrl()` silently returned an empty base on the server;
+    // adding a name back is how a second origin starts.
+    scope: 'any',
+    why: 'names the origin with its own environment variable (use env.origin or getCanonicalOrigin)',
+    pattern: /process\.env\s*\.\s*(?:NEXT_PUBLIC_APP_URL|NEXT_PUBLIC_BASE_URL|APP_URL)\b/,
+    allowIn: (file) => file === ORIGIN_OWNER,
+  },
+  {
+    // The browser-readable value is inlined at build time, so only the module
+    // that normalizes it may read it; every other caller receives the origin.
+    scope: 'any',
+    why: 'reads NEXT_PUBLIC_SITE_URL outside the origin owner (use env.origin or getCanonicalOrigin)',
+    pattern: /process\.env\s*\.\s*NEXT_PUBLIC_SITE_URL\b/,
+    allowIn: (file) => file === ORIGIN_OWNER || file === INLINED_READER,
   },
 ];
 
@@ -100,7 +127,9 @@ const isRoute = (file) => file.startsWith('app/');
  * every pattern without naming a file.
  */
 export function originLines(text, file = 'app/route.ts') {
-  const patterns = FORBIDDEN.filter(({ scope }) => scope === 'any' || isRoute(file));
+  const patterns = FORBIDDEN.filter(
+    ({ scope, allowIn }) => (scope === 'any' || isRoute(file)) && !allowIn?.(file)
+  );
   const found = [];
   text.split('\n').forEach((line, index) => {
     if (isComment(line)) return;

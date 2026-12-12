@@ -1,10 +1,16 @@
-import { APP_BASE_URL } from '@/frontend/shared/constants';
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
 
+/**
+ * The origin a copied short link is written against — the site's configured
+ * origin (ADR-0178), never the host the member happens to be reading.
+ *
+ * `/linksnap` answers on both the apex and `www`, so `window.location.origin`
+ * handed a member a link that disagreed with the canonical host the rest of the
+ * product publishes. The build-inlined `NEXT_PUBLIC_SITE_URL` is the one value
+ * the browser has, and `getCanonicalOrigin` is the module that owns it.
+ */
 export function getBaseUrl(): string {
-  if (typeof window !== 'undefined') {
-    return window.location.origin;
-  }
-  return APP_BASE_URL;
+  return getCanonicalOrigin();
 }
 
 /**
