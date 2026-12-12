@@ -13,6 +13,12 @@ vi.mock('@/frontend/state/session-provider', () => ({
 // The pull hits the network; it is stubbed down to the snapshot each test wants.
 vi.mock('@/frontend/api/quran/sync-api', () => ({ pullQuranSync: vi.fn() }));
 
+// The launch mark is what #1639 is about: the test asserts when it fires.
+vi.mock('@/frontend/shared/perf-marks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/frontend/shared/perf-marks')>()),
+  markContent: vi.fn(),
+}));
+
 /** The sources and hint callbacks the surface subscribed with (ADR-0060). */
 let hintSources: unknown = null;
 const hintCallbacks: Array<() => void> = [];
@@ -49,6 +55,7 @@ vi.mock('@/frontend/api/quran/sync-transport', async (importOriginal) => {
 });
 
 import { pullQuranSync } from '@/frontend/api/quran/sync-api';
+import { markContent } from '@/frontend/shared/perf-marks';
 import { QuranLocalStore } from '@/frontend/api/quran/local-store';
 import {
   GUEST_IDENTITY,
@@ -72,6 +79,7 @@ describe('useQuranReader', () => {
     hintCallbacks.length = 0;
     vi.mocked(pullQuranSync).mockReset();
     vi.mocked(pullQuranSync).mockResolvedValue(EMPTY);
+    vi.mocked(markContent).mockClear();
   });
 
   it('reads as the guest, and asks the server nothing', async () => {
@@ -136,6 +144,45 @@ describe('useQuranReader', () => {
       expect.objectContaining({ surah: 2, ayah: 255 }),
     ]);
     account.close();
+  });
+
+  it('paints and marks the device’s own records before the server answers (#1639)', async () => {
+    sessionUser = { id: 'u-1' };
+
+    // A returning reader: the account's store already holds a mark on this
+    // device, so the launch has rows it can draw without asking anyone.
+    const store = await QuranLocalStore.open(userIdentity('u-1'));
+    await store.toggleBookmark(2, 255);
+    store.close();
+
+    // The reconcile never answers: the launch's content frame must not wait
+    // for it. Before #1639 it did, and the mark measured the round trip.
+    vi.mocked(pullQuranSync).mockImplementation(() => new Promise(() => undefined));
+
+    const { result } = renderHook(() => useQuranReader());
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await waitFor(() =>
+      expect(result.current.bookmarks).toEqual([expect.objectContaining({ surah: 2, ayah: 255 })])
+    );
+    expect(markContent).toHaveBeenCalled();
+  });
+
+  it('marks after the first pull when the device has nothing to draw', async () => {
+    sessionUser = { id: 'u-1' };
+    vi.mocked(pullQuranSync).mockResolvedValue({
+      position: { surah: 3, ayah: 7, updatedAt: '2026-10-19T10:00:00.000Z' },
+      bookmarks: [],
+      cursor: '2026-10-19T10:00:00.000Z',
+    });
+
+    const { result } = renderHook(() => useQuranReader());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await waitFor(() =>
+      expect(result.current.readingPosition).toMatchObject({ surah: 3, ayah: 7 })
+    );
+
+    expect(markContent).toHaveBeenCalled();
   });
 
   it('takes the records another device already put on the account', async () => {

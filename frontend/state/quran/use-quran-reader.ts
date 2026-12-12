@@ -141,13 +141,20 @@ export function useQuranReader(): QuranReaderState {
     clear: clearRefresh,
   } = useRefreshState();
 
-  const readIntoState = useCallback(async (store: QuranLocalStore) => {
+  /**
+   * Reads the device's records into state, and answers whether the reader has
+   * any: a place or a mark is what the launch's content frame is worth painting
+   * for, and a reader with neither has nothing the device can draw before the
+   * server answers (#1639).
+   */
+  const readIntoState = useCallback(async (store: QuranLocalStore): Promise<boolean> => {
     const [position, marks] = await Promise.all([
       store.getReadingPosition(),
       store.listBookmarks(),
     ]);
     setReadingPosition(position);
     setBookmarks(marks);
+    return position !== null || marks.length > 0;
   }, []);
 
   /**
@@ -213,20 +220,30 @@ export function useQuranReader(): QuranReaderState {
         }
         if (cancelled) return store.close();
 
+        storeRef.current = store;
+
+        // The device's rows paint first, and they are the launch's content
+        // frame (#487, #558, #1639): a returning reader's place and marks are
+        // already here, and the reconcile below is the refresh that follows the
+        // frame, not a gate in front of it (ADR-0268). Waiting for it put a
+        // server round trip inside the launch on every open — the mark was
+        // defined as rows painted from the Local Store (#487) and was measuring
+        // the network instead.
+        const fromDevice = await readIntoState(store);
+        if (cancelled) return;
+        setReadyFor(identity);
+        if (fromDevice) markContent();
+
         // Reconcile with the server on every open, the same way a hint or a
         // wake-up does.
         await pullServer(store);
         if (cancelled) return store.close();
-
-        storeRef.current = store;
         await readIntoState(store);
         if (cancelled) return;
-        setReadyFor(identity);
-        // The reader's own rows are in state and the surah is painted: this is
-        // the content frame the launch is measured to (#487, #558). Before this,
-        // the reader had no mark at all — the fifth Local-Store product was the
-        // one surface the paint program could not see.
-        markContent();
+        // The first launch on this device has nothing the device could draw:
+        // the server's answer is the content frame, and it is the one this
+        // launch reports.
+        if (!fromDevice) markContent();
 
         // A completed local write is itself a flush trigger while online, so a
         // mark or a place reaches the account promptly instead of waiting for a
