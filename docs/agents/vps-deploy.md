@@ -198,7 +198,11 @@ It is a chain of three jobs (ADR-0209 amendment, ADR-0221 fourth amendment):
    ([ADR-0271](../adr/0271-an-image-proves-it-boots-before-it-can-be-published.md)).
 2. `deploy` connects with the workflow's own key, whose `authorized_keys` entry forces
    `sudo -n /usr/bin/bash /opt/royaraqamia/deploy.sh` — the only command sudoers allows it — and fails
-   unless `https://royaraqamia.com/api/version?deploy=<sha>` answers with that commit.
+   unless `https://royaraqamia.com/api/version?deploy=<sha>` answers with that commit. The script
+   pulls the tag, boots the new image in a candidate container beside the live one, and only swaps
+   once it answers `/manifest.json`; the stack then serves that digest, and a swap that still fails
+   is put back to the previous digest
+   ([ADR-0272](../adr/0272-a-deploy-proves-the-candidate-beside-the-live-container.md)).
 3. `purge` calls `purge-cache.yml` to re-read the discovery documents and purge the zone.
 
 `-f deploy=false` stops after the push. A failed run is re-runnable from the Actions page.
@@ -213,10 +217,14 @@ sudo docker compose exec -T app node -e \
   "fetch('http://127.0.0.1:3000/api/version').then(r=>r.json()).then(j=>console.log(j.commit))"
 ```
 
-Compare that commit with `git rev-parse --short HEAD`. `deploy.sh` pulls `:latest`, starts both
-containers and waits for `/manifest.json` inside the app container. It does not touch `docker
-inspect`-visible build metadata: the build SHA lives in `/api/version` and `public/sw-version.js`,
-because the Dockerfile sets it in the build stage only.
+Compare that commit with `git rev-parse --short HEAD`. `deploy.sh` pulls `:latest`, boots it as
+`royaraqamia-candidate` with the live `.env`, and only recreates the stack once the candidate
+answers `/manifest.json`; it pins the digest in `compose.yaml` and keeps the digest that was serving
+in `compose.yaml.previous`. It does not touch `docker inspect`-visible build metadata: the build SHA
+lives in `/api/version` and `public/sw-version.js`, because the Dockerfile sets it in the build stage
+only. A change to `deploy.sh` is installed by hand —
+`sudo install -m 755 deploy/vps/deploy.sh /opt/royaraqamia/deploy.sh` — because the workflow runs
+the box's copy, it does not update it.
 
 Disk is the recurring risk: each pull keeps the previous image. Keep the box near a third full.
 
@@ -288,9 +296,8 @@ cat /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_rsa_key.pub   # ed25519 
 `command=` option loses its quotes is rejected by `sshd` exactly like a wrong key, so check the file
 after editing it (`tail -1 ~/.ssh/authorized_keys`).
 
-**Nothing about this changes the rollback.** It is still the previous tag, run by hand — a dispatch
-tags `:latest` with the commit it just built and its verification would fail against the pinned older
-image.
+**Nothing about this changes the rollback.** It is still the previous digest, run by hand — a
+dispatch tags `:latest` with the commit it just built and would serve it over the pinned older image.
 
 ## The box reports its own health
 
@@ -443,20 +450,21 @@ Authentication → URL Configuration → Redirect URLs.
 
 ## Rollback to the previous image
 
-The rollback is a tag, not a second host. GHCR keeps one tag per commit, so pin the previous
-one and re-run the deploy:
+The rollback is the previous digest, not a second host. `deploy.sh` writes the digest the box was
+serving into `compose.yaml.previous` on every deploy, so putting it back is one `cp`:
 
 ```bash
 cd /opt/royaraqamia
-sudo sed -i 's|royaraqamia:latest|royaraqamia:<previous-sha>|' compose.yaml
-sudo bash deploy.sh
+sudo cp compose.yaml.previous compose.yaml
+sudo docker compose up -d --remove-orphans
 ```
 
-Then dispatch `Purge the edge` (or purge from the Cloudflare dashboard), revert the pin on the next
-good publish, and note the sha in the incident. Do not roll back by dispatching `Publish origin
-image`: it tags the image it builds `:latest`, and its deploy job fails when the serving commit is not
-the one it built. The Render service and `render.yaml` were deleted on 2026-11-27; there is no DNS
-rollback any more, which is why the image tag is the one that has to be right.
+`deploy.sh` does the same restore itself when the candidate answers but the swapped stack does not
+come up. Then dispatch `Purge the edge` (or purge from the Cloudflare dashboard), and note the commit
+in the incident. Do not roll back by dispatching `Publish origin image`: it tags the image it builds
+`:latest` and its deploy job would serve that commit instead of the one you pinned. The Render
+service and `render.yaml` were deleted on 2026-11-27; there is no DNS rollback any more, which is why
+the digest is the one that has to be right.
 
 ## Rebuilding the box
 

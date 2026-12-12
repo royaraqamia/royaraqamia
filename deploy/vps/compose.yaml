@@ -1,5 +1,8 @@
 services:
   app:
+    # deploy.sh pins this line and the turn worker's below to the digest the
+    # candidate proved, and leaves the digest that was serving in
+    # compose.yaml.previous (ADR-0272). The tag is what a fresh box starts from.
     image: ghcr.io/royaraqamia/royaraqamia:latest
     container_name: royaraqamia
     restart: unless-stopped
