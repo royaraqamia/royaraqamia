@@ -1088,11 +1088,20 @@ export const ChatConversationSummarySchema = z.object({
  * draws while the words are still being typed.
  *
  * An assistant first-message draft (`assistant:<key>`) has no conversation
- * until it is sent, and an upload path names one, so it holds words only.
+ * until its first file is staged: the upload path names one, so the file mints
+ * the hidden thread and the draft carries its id (#2420). The thread stays out
+ * of both list reads and the cap until a visible message exists.
  */
 export interface ChatDraft {
   body: string;
   attachments: ChatAttachmentInput[];
+  /**
+   * The thread the server holds for this draft: the scope's own thread for a
+   * `chat:` draft, the hidden thread an assistant draft's first file minted
+   * (#2420), or null for a words-only assistant draft. Optional on the wire for
+   * a client that predates the field.
+   */
+  conversationId?: string | null;
   updatedAt: string;
 }
 
@@ -1116,6 +1125,8 @@ export const ChatDraftSchema = z.object({
    * none, and a client that predates this change decodes it as an empty list.
    */
   attachments: z.array(ChatAttachmentInputSchema).max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX).optional(),
+  /** The hidden thread an assistant draft's first file minted (#2420). */
+  conversationId: z.string().uuid().nullable().optional(),
   updatedAt: z.string(),
 });
 
@@ -1132,8 +1143,17 @@ export const ChatDraftSaveSchema = z
       .array(ChatAttachmentInputSchema)
       .max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX, 'خمسة مرفقات في الرسالة الواحدة')
       .optional(),
+    /**
+     * The hidden thread the first staged file minted (#2420). Only an assistant
+     * scope may name one; a `chat:` scope's thread is its key, so a second id
+     * there is a client error rather than a draft that points elsewhere.
+     */
+    conversationId: z.string().uuid('مسودة غير صالحة').optional(),
   })
   .refine((value) => value.body !== undefined || value.attachments !== undefined, {
+    message: 'مسودة غير صالحة',
+  })
+  .refine((value) => value.conversationId === undefined || value.scope.startsWith('assistant:'), {
     message: 'مسودة غير صالحة',
   });
 

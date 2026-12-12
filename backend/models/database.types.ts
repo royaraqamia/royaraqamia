@@ -5047,6 +5047,7 @@ export type Database = {
         Returns: {
           attachments: Json;
           body: string;
+          conversation_id: string | null;
           updated_at: string;
         }[];
       };

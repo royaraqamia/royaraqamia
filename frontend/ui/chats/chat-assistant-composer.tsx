@@ -8,6 +8,7 @@ import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assista
 import {
   allowanceSpentSentence,
   type ChatAgentPhase,
+  type ChatAttachmentInput,
   type ChatAttachmentQuota,
 } from '@/shared/contracts/chat';
 import {
@@ -98,6 +99,10 @@ export function AssistantComposer({
   draft,
   onDraft,
   onAsk,
+  uploaded = [],
+  onRemoveUploaded,
+  onFileRemoved,
+  onStageFiles,
   placeholder = ASSISTANT_COPY.placeholder,
   sendLabel = ASSISTANT_COPY.send,
   stopLabel = ASSISTANT_PANEL_COPY.stop,
@@ -115,6 +120,14 @@ export function AssistantComposer({
   draft: string;
   onDraft: (value: string) => void;
   onAsk: (body: string, files: File[]) => void;
+  /** The files the draft already holds on the server (#2420), restored. */
+  uploaded?: ChatAttachmentInput[];
+  /** Remove one restored file from the draft and the bucket. */
+  onRemoveUploaded?: (index: number) => void;
+  /** A local pick left the row, so the draft can drop the object it uploaded. */
+  onFileRemoved?: (file: File) => void;
+  /** Upload the pick into the draft at once, so another device sees it (#2420). */
+  onStageFiles?: (files: File[]) => void;
   /** The thread says "اكتب سؤالك..."; the floating panel names نور (ADR-0143). */
   placeholder?: string;
   sendLabel?: string;
@@ -158,6 +171,13 @@ export function AssistantComposer({
       )
     : null;
 
+  // Restored files are spent on the server already; the next pick must count
+  // them against the five-file cap and the same allowances (#2420).
+  const held = {
+    count: uploaded.length,
+    bytes: uploaded.reduce((sum, attachment) => sum + attachment.byteSize, 0),
+  };
+
   /** A refused attachment or a failed turn is a toast, never a line under the field. */
   useEffect(() => {
     if (assistant.error) toast.error(assistant.error, { id: 'assistant-composer-error' });
@@ -180,7 +200,7 @@ export function AssistantComposer({
 
   /** Sends the draft and everything staged; a recorded clip is staged first. */
   function send(staged: File[] = files) {
-    if (!draft.trim() && staged.length === 0) return;
+    if (!draft.trim() && staged.length === 0 && uploaded.length === 0) return;
     // A follow-up while the answer runs stops it; the hook owns that decision.
     onAsk(draft, staged);
     setStaged([]);
@@ -212,12 +232,15 @@ export function AssistantComposer({
       // The ref, not the render's copy: two picks made while a picture was
       // still being shrunk would otherwise each stage against the list they saw
       // before it, and the second would drop the first.
-      const staged = stageFiles(stagedRef.current, shrunken, await meters());
+      const staged = stageFiles(stagedRef.current, shrunken, await meters(), held);
       if ('refusal' in staged) {
         toast.error(staged.refusal, { id: 'assistant-composer-attachment' });
         return;
       }
       setStaged(staged.files);
+      // A new assistant chat's first pick mints its thread and uploads into it,
+      // so the draft reaches the member's other devices (#2420).
+      onStageFiles?.(shrunken);
     } finally {
       setPreparing(false);
     }
@@ -267,15 +290,22 @@ export function AssistantComposer({
         onValueChange={onDraft}
         onSend={() => send()}
         files={files}
+        uploaded={uploaded}
         onAddFiles={addFiles}
-        onRemoveFile={(index) => setStaged(stagedRef.current.filter((_, at) => at !== index))}
+        onRemoveFile={(index) => {
+          const removed = stagedRef.current[index];
+          setStaged(stagedRef.current.filter((_, at) => at !== index));
+          if (removed) onFileRemoved?.(removed);
+        }}
+        onRemoveUploaded={onRemoveUploaded}
         onRecorded={(clip) => {
           void (async () => {
-            const staged = stageFiles(stagedRef.current, [clip], await meters());
+            const staged = stageFiles(stagedRef.current, [clip], await meters(), held);
             if ('refusal' in staged) {
               toast.error(staged.refusal, { id: 'assistant-composer-attachment' });
               return;
             }
+            // A finished clip sends at once; `send` uploads it in the same call.
             send(staged.files);
           })();
         }}
@@ -283,12 +313,13 @@ export function AssistantComposer({
           // The microphone died mid-question: keep the words, but let the member
           // decide whether the half sentence is still worth asking.
           void (async () => {
-            const staged = stageFiles(stagedRef.current, [clip], await meters());
+            const staged = stageFiles(stagedRef.current, [clip], await meters(), held);
             if ('refusal' in staged) {
               toast.error(staged.refusal, { id: 'assistant-composer-attachment' });
               return;
             }
             setStaged(staged.files);
+            onStageFiles?.([clip]);
           })();
         }}
         disabled={preparing}

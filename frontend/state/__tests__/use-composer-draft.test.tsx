@@ -270,6 +270,59 @@ describe('useComposerDraft remote', () => {
     expect(save).toHaveBeenCalledWith(KEY, undefined, files);
   });
 
+  it('reads the hidden thread a first assistant file minted, and carries a new one', async () => {
+    const files = [
+      {
+        storagePath: 'c-hidden/u-1/a.png',
+        fileName: 'صورة.png',
+        mimeType: 'image/png',
+        byteSize: 3,
+      },
+    ];
+    let current: {
+      body: string;
+      updatedAt: string;
+      attachments: typeof files;
+      conversationId: string | null;
+    } = {
+      body: '',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      attachments: files,
+      conversationId: 'c-hidden',
+    };
+    const save = vi.fn(
+      async (
+        _key: string,
+        _body: string | undefined,
+        attachments?: typeof files,
+        conversationId?: string
+      ) => {
+        current = {
+          ...current,
+          attachments: attachments ?? current.attachments,
+          conversationId: conversationId ?? current.conversationId,
+        };
+        return current;
+      }
+    );
+    const remote = {
+      read: vi.fn(async () => current),
+      save,
+      clear: vi.fn(async () => {
+        current = { ...current, attachments: [], conversationId: null };
+      }),
+    };
+
+    const hook = renderHook(() => useComposerDraft(KEY, { remote }));
+    await ready(hook.result);
+    await waitFor(() => expect(hook.result.current.conversationId).toBe('c-hidden'));
+
+    await act(async () => hook.result.current.setAttachments(files, undefined, 'c-minted'));
+    expect(save).toHaveBeenCalledWith(KEY, undefined, files, 'c-minted');
+    // The first thread wins; a second id never moves the draft.
+    expect(hook.result.current.conversationId).toBe('c-hidden');
+  });
+
   it('clears the server row when the words are sent or wiped', async () => {
     const server = remoteOf();
     const hook = renderHook(() => useComposerDraft(KEY, { remote: server.remote }));

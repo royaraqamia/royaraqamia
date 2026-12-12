@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -33,12 +35,30 @@ vi.mock('@/frontend/api/chats', () => api);
 const identity = vi.hoisted(() => ({ getAssistantIdentity: vi.fn() }));
 vi.mock('@/frontend/api/assistant-identity', () => identity);
 
-const transport = vi.hoisted(() => ({ uploadChatAttachment: vi.fn() }));
+const transport = vi.hoisted(() => ({
+  uploadChatAttachment: vi.fn(),
+  removeChatAttachmentObjects: vi.fn(),
+}));
 vi.mock('@/frontend/transport/supabase/chat-attachments', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@/frontend/transport/supabase/chat-attachments')>();
-  return { ...actual, uploadChatAttachment: transport.uploadChatAttachment };
+  return {
+    ...actual,
+    uploadChatAttachment: transport.uploadChatAttachment,
+    removeChatAttachmentObjects: transport.removeChatAttachmentObjects,
+  };
 });
+
+/**
+ * The draft seam, so a case can restore the server's row (another device's
+ * words, files and hidden thread) without a network.
+ */
+const drafts = vi.hoisted(() => ({
+  read: vi.fn(),
+  save: vi.fn(),
+  clear: vi.fn(),
+}));
+vi.mock('@/frontend/api/chats/drafts', () => ({ CHAT_DRAFT_REMOTE: drafts }));
 
 import { AssistantDraftView } from '../assistant-draft-view';
 
@@ -69,6 +89,12 @@ const UPLOADED = {
 };
 
 beforeEach(() => {
+  // The draft hook opens its device store before it reads the server's row.
+  Object.defineProperty(globalThis, 'indexedDB', {
+    value: new IDBFactory(),
+    configurable: true,
+    writable: true,
+  });
   router.replace.mockReset();
   api.getChatAssistant.mockReset();
   api.createAssistantChat.mockReset();
@@ -77,6 +103,10 @@ beforeEach(() => {
   api.startChatAgentTurn.mockReset();
   identity.getAssistantIdentity.mockReset();
   transport.uploadChatAttachment.mockReset();
+  transport.removeChatAttachmentObjects.mockReset();
+  drafts.read.mockReset();
+  drafts.save.mockReset();
+  drafts.clear.mockReset();
 
   session.user = { id: 'u-1' };
   session.isLoading = false;
@@ -101,6 +131,22 @@ beforeEach(() => {
     },
   });
   transport.uploadChatAttachment.mockResolvedValue(UPLOADED);
+  transport.removeChatAttachmentObjects.mockResolvedValue(undefined);
+  drafts.read.mockResolvedValue(null);
+  drafts.clear.mockResolvedValue(undefined);
+  drafts.save.mockImplementation(
+    async (
+      _key: string,
+      body: string | undefined,
+      attachments: (typeof UPLOADED)[] | undefined,
+      conversationId: string | undefined
+    ) => ({
+      body: body ?? '',
+      attachments: attachments ?? [],
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      conversationId: conversationId ?? null,
+    })
+  );
 });
 
 describe('AssistantDraftView header', () => {
@@ -169,18 +215,27 @@ describe('AssistantDraftView composer', () => {
     expect(screen.queryByText('أرسل رسالتك أولاً، ثم أضف المرفقات داخل المحادثة.')).toBeNull();
   });
 
-  it('mints the thread, uploads the staged file, starts the turn and moves to it', async () => {
+  it('mints the thread and stages the first file before the member sends', async () => {
     render(<AssistantDraftView specialistKey={null} />);
 
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(['abc'], 'note.txt', { type: 'text/plain' });
     fireEvent.change(input, { target: { files: [file] } });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
-
+    // The pick itself mints the hidden thread and uploads into it (#2420).
     await waitFor(() => expect(api.createAssistantChat).toHaveBeenCalledTimes(1));
     expect(transport.uploadChatAttachment).toHaveBeenCalledWith('c-new', file);
-    expect(api.startChatAgentTurn).toHaveBeenCalledWith('c-new', '', [UPLOADED]);
+    expect(drafts.save).toHaveBeenCalledWith('assistant:new', undefined, [UPLOADED], 'c-new');
+    expect(api.startChatAgentTurn).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
+
+    // The send reuses the minted thread and does not upload the bytes twice.
+    await waitFor(() =>
+      expect(api.startChatAgentTurn).toHaveBeenCalledWith('c-new', '', [UPLOADED])
+    );
+    expect(api.createAssistantChat).toHaveBeenCalledTimes(1);
+    expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chats/c-new'));
   });
 
@@ -193,10 +248,51 @@ describe('AssistantDraftView composer', () => {
       target: { files: [new File(['abc'], 'note.txt', { type: 'text/plain' })] },
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
-
     await waitFor(() => expect(api.startSpecialistThread).toHaveBeenCalledWith('dentist'));
     expect(api.createAssistantChat).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chats/c-dentist'));
+  });
+
+  it('restores another device’s staged files and reuses their hidden thread', async () => {
+    drafts.read.mockResolvedValue({
+      body: 'سؤال',
+      attachments: [UPLOADED],
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      conversationId: 'c-restored',
+    });
+
+    render(<AssistantDraftView specialistKey={null} />);
+
+    expect(await screen.findByTitle('note.txt')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
+
+    await waitFor(() =>
+      expect(api.startChatAgentTurn).toHaveBeenCalledWith('c-restored', 'سؤال', [UPLOADED])
+    );
+    expect(api.createAssistantChat).not.toHaveBeenCalled();
+    expect(transport.uploadChatAttachment).not.toHaveBeenCalled();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chats/c-restored'));
+  });
+
+  it('still sends a words-only new assistant draft under a fresh thread', async () => {
+    drafts.read.mockResolvedValue({
+      body: 'كيف حالك؟',
+      attachments: [],
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      conversationId: null,
+    });
+
+    render(<AssistantDraftView specialistKey={null} />);
+
+    // The restored sentence enables the send; no files, so the send mints the
+    // thread exactly as it did before #2420.
+    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
+
+    await waitFor(() => expect(api.createAssistantChat).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(api.startChatAgentTurn).toHaveBeenCalledWith('c-new', 'كيف حالك؟', [])
+    );
   });
 });

@@ -248,6 +248,7 @@ export function createSupabaseChatDraftService(
   const chats = createSupabaseChatRepository(supabase);
   return new ChatDraftService(createSupabaseChatDraftRepository(supabase), {
     assertMember: (userId, conversationId) => assertChatMember(chats, userId, conversationId),
+    findConversation: (conversationId) => chats.findConversation(conversationId),
   });
 }
 

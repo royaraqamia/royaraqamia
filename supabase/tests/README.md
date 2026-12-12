@@ -272,6 +272,15 @@ cap; it seeds them with `session_replication_role = replica` and rolls the whole
 - `chat_attachment_allowance()` answers the caller's day and total plus the project's, which is
   what the composer draws.
 
+`chat_drafts_test.sql` (#2420):
+
+- An `assistant:<key>` draft may name the hidden `agent` thread its first file minted; a thread of
+  the wrong kind or another specialist's key is refused with `22023`, and a `chat:` draft still has
+  to name its conversation (`23514`).
+- A file on a specialist draft in its own hidden thread is accepted, and the stored size is
+  Storage's rather than the client's declared number.
+- The empty-thread sweep keeps a thread a live draft names and removes it once the draft is gone.
+
 `chat_attachment_sweep_test.sql` (#1701):
 
 - A keyset page starts strictly after the persisted name, so a resumed run cannot walk the same
@@ -406,6 +415,11 @@ comments beside each assertion; the risk is the settings update between role swi
 Its fixtures now carry `metadata->>'size'` for every object (#1077), which is the one thing the
 trigger reads instead of the row's declared number — if a first run refuses with
 `chat attachment size is unknown`, that is the fixture to look at.
+
+`chat_drafts_test.sql` (#2420) is unrun for the same reason (no Docker). Its fixtures mirror
+`chat_attachment_allowances_test.sql` (`metadata->>'size'` and the bucket's own object row); the parts
+most likely to need a first-run adjustment are the storage object's imposed columns and the
+`chat_thread_sweep_empty` scalar read.
 
 `chat_attachment_sweep_test.sql` (#1701) is unrun for the same reason (no Docker). Its fixtures
 mirror `chat_attachment_allowances_test.sql` (replica-role seeding, `metadata->>'size'`, a rolled-back

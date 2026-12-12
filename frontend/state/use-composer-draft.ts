@@ -40,6 +40,12 @@ export interface ComposerDraftSnapshot<A> {
   body: string;
   updatedAt: string;
   attachments?: A;
+  /**
+   * The thread the server holds for this scope: the scope's own thread for a
+   * `chat:` draft, the hidden thread an assistant draft's first file minted
+   * (#2420), or null for a words-only assistant draft.
+   */
+  conversationId?: string | null;
 }
 
 /**
@@ -57,7 +63,8 @@ export interface ComposerDraftRemote<A = never> {
   save(
     key: string,
     body: string | undefined,
-    attachments?: A
+    attachments?: A,
+    conversationId?: string
   ): Promise<ComposerDraftSnapshot<A> | null>;
   clear(key: string): Promise<void>;
 }
@@ -80,9 +87,13 @@ export interface ComposerDraftHandle<A = never> {
   /**
    * Stage or remove files on the server; a quota refusal is thrown, not logged.
    * `key` names the draft the files belong to, so an upload that lands after
-   * the member changed screens still writes its own scope and no other.
+   * the member changed screens still writes its own scope and no other. The
+   * first assistant upload passes the hidden thread it minted; later saves keep
+   * what the server already has.
    */
-  setAttachments: (next: A, key?: string) => Promise<void>;
+  setAttachments: (next: A, key?: string, conversationId?: string) => Promise<void>;
+  /** The hidden thread the server holds for this scope, read on this device. */
+  conversationId: string | null;
 }
 
 interface PendingDraft {
@@ -129,6 +140,9 @@ export function useComposerDraft<A = never>(
   const attachmentsRef = useRef<A | null>(null);
   /** True once this device staged or removed files, so a late read cannot undo it. */
   const attachmentsTouchedRef = useRef(false);
+  /** The hidden thread an assistant draft's first file minted (#2420). */
+  const [conversationId, setConversationIdState] = useState<string | null>(null);
+  const conversationIdRef = useRef<string | null>(null);
 
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -173,6 +187,10 @@ export function useComposerDraft<A = never>(
         }
 
         const saved = await remote.save(scopeKey, body);
+        if (saved?.conversationId && !conversationIdRef.current) {
+          conversationIdRef.current = saved.conversationId;
+          setConversationIdState(saved.conversationId);
+        }
         if (saved && pendingRef.current.key === scopeKey && pendingRef.current.value === body) {
           // Keep the device's row on the server's clock, so a later open on
           // another device compares the two drafts on one timeline.
@@ -197,23 +215,36 @@ export function useComposerDraft<A = never>(
    * is what makes the other device see it. A refusal is thrown so the caller
    * can remove the object it just uploaded and keep its own copy staged.
    */
-  const setAttachments = useCallback(async (next: A, key?: string): Promise<void> => {
-    const scopeKey = key ?? keyRef.current;
-    const current = scopeKey === keyRef.current;
-    if (current) {
-      attachmentsRef.current = next;
-      attachmentsTouchedRef.current = true;
-      setAttachmentsState(next);
-    }
+  const setAttachments = useCallback(
+    async (next: A, key?: string, threadId?: string): Promise<void> => {
+      const scopeKey = key ?? keyRef.current;
+      const current = scopeKey === keyRef.current;
+      if (current) {
+        attachmentsRef.current = next;
+        attachmentsTouchedRef.current = true;
+        setAttachmentsState(next);
+        if (threadId && !conversationIdRef.current) {
+          conversationIdRef.current = threadId;
+          setConversationIdState(threadId);
+        }
+      }
 
-    const remote = remoteRef.current;
-    if (!remote) return;
-    // Only words this device actually wrote travel with the files: an
-    // untouched field may still be waiting on the server's copy, and sending
-    // its empty string would clear the sentence the other device left.
-    const body = current && touchedRef.current ? pendingRef.current.value : undefined;
-    await remote.save(scopeKey, body, next);
-  }, []);
+      const remote = remoteRef.current;
+      if (!remote) return;
+      // Only words this device actually wrote travel with the files: an
+      // untouched field may still be waiting on the server's copy, and sending
+      // its empty string would clear the sentence the other device left.
+      const body = current && touchedRef.current ? pendingRef.current.value : undefined;
+      const saved = threadId
+        ? await remote.save(scopeKey, body, next, threadId)
+        : await remote.save(scopeKey, body, next);
+      if (saved?.conversationId && current && !conversationIdRef.current) {
+        conversationIdRef.current = saved.conversationId;
+        setConversationIdState(saved.conversationId);
+      }
+    },
+    []
+  );
 
   const flush = useCallback(async (): Promise<void> => {
     if (!enabledRef.current) return;
@@ -235,6 +266,8 @@ export function useComposerDraft<A = never>(
     touchedRef.current = false;
     attachmentsRef.current = null;
     attachmentsTouchedRef.current = false;
+    conversationIdRef.current = null;
+    setConversationIdState(null);
     setValueState('');
     setAttachmentsState(null);
 
@@ -295,7 +328,9 @@ export function useComposerDraft<A = never>(
     savedRef.current = null;
     attachmentsRef.current = null;
     attachmentsTouchedRef.current = false;
+    conversationIdRef.current = null;
     setAttachmentsState(null);
+    setConversationIdState(null);
 
     if (!carryGuestTyping) {
       touchedRef.current = false;
@@ -359,6 +394,13 @@ export function useComposerDraft<A = never>(
               ) {
                 attachmentsRef.current = found.attachments;
                 setAttachmentsState(found.attachments);
+              }
+
+              // The hidden thread a first file minted is the server's, and the
+              // other device needs it to upload into the same one (#2420).
+              if (found?.conversationId && !conversationIdRef.current) {
+                conversationIdRef.current = found.conversationId;
+                setConversationIdState(found.conversationId);
               }
 
               if (touchedRef.current) return;
@@ -493,14 +535,25 @@ export function useComposerDraft<A = never>(
       touchedRef.current = false;
       attachmentsRef.current = null;
       attachmentsTouchedRef.current = false;
+      conversationIdRef.current = null;
       setValueState('');
       setAttachmentsState(null);
+      setConversationIdState(null);
     };
 
     return () => channel?.close();
   }, [key]);
 
-  return { value, setValue, ready, flush, clear, attachments, setAttachments };
+  return {
+    value,
+    setValue,
+    ready,
+    flush,
+    clear,
+    attachments,
+    setAttachments,
+    conversationId,
+  };
 }
 
 export interface ComposerRecordDraftOptions<T> {

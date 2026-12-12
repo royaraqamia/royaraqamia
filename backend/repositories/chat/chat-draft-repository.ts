@@ -8,6 +8,11 @@ import type { ChatAttachmentInput } from '@/shared/contracts/chat';
 export interface ChatDraftRow {
   body: string;
   attachments: ChatAttachmentInput[];
+  /**
+   * The thread the draft writes to: a `chat:` scope's own, or the hidden one an
+   * assistant draft minted (#2420).
+   */
+  conversation_id: string | null;
   updated_at: string;
 }
 
@@ -32,10 +37,16 @@ export interface ChatDraftRepository {
   delete(userId: string, scopeKey: string): Promise<void>;
 }
 
-function toRow(row: { body: string; attachments: unknown; updated_at: string }): ChatDraftRow {
+function toRow(row: {
+  body: string;
+  attachments: unknown;
+  conversation_id: string | null;
+  updated_at: string;
+}): ChatDraftRow {
   return {
     body: row.body,
     attachments: (row.attachments as ChatAttachmentInput[] | null) ?? [],
+    conversation_id: row.conversation_id ?? null,
     updated_at: row.updated_at,
   };
 }
@@ -47,7 +58,7 @@ export function createSupabaseChatDraftRepository(
     async get(userId, scopeKey) {
       const { data, error } = await supabase
         .from('composer_drafts')
-        .select('body, attachments, updated_at')
+        .select('body, attachments, conversation_id, updated_at')
         .eq('user_id', userId)
         .eq('scope_key', scopeKey)
         .maybeSingle();
