@@ -54,6 +54,7 @@ describe('recordAppPerf', () => {
       cold: false,
       shellMs: 120,
       contentMs: 240,
+      phases: null,
     });
     expect(mockRecord).toHaveBeenCalledWith(LAUNCH);
   });
@@ -111,6 +112,7 @@ describe('recordAppPerf', () => {
       'cold',
       'contentMs',
       'kind',
+      'phases',
       'platform',
       'shellMs',
       'version',

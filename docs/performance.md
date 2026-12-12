@@ -457,15 +457,27 @@ after a deploy. Read it, then replace the row: the ceilings in the first table d
 not move, only the recorded number does. The table stays the live window; the row
 here is what survives it.
 
-| Read on    | cold open → content        | warm open → content       | tap → paint      |
-| ---------- | -------------------------- | ------------------------- | ---------------- |
-| 2026-11-19 | 8,631 ms (shell p75, n=47) | 6,620 ms (shell p75, n=9) | not yet recorded |
+| Read on    | cold open → content        | warm open → content                       | tap → paint      |
+| ---------- | -------------------------- | ----------------------------------------- | ---------------- |
+| 2026-11-19 | 8,631 ms (shell p75, n=47) | 6,620 ms (shell p75, n=9)                 | not yet recorded |
+| 2026-12-12 | 5,660 ms (shell p75, n=75) | 17,899 ms (n=5, the dwell artifact below) | not yet recorded |
 
 Read from the Render logs API over the seven days to 2026-11-19 (200 records),
 aggregated with `node scripts/perf-field.mjs --file <jsonl>`. Both shell rows
 breach the 900 ms / 150 ms ceilings; the web vitals in the same window are inside
 theirs (LCP 1,596 ms, CLS 0.052, INP 128 ms), so this is the shell's launch path
 and not the page's weight (#1639). Tap has no sample yet.
+
+The 2026-12-12 row is the same read over the seven days to that date, from
+`public.perf_samples` (`npm run perf:field -- --since 7d`): 75 cold shell
+launches, p50 3,953 ms and p75 5,660 ms, with the shell's own mark at p50 556 ms —
+so most of the wait is after the chrome, not in it. The warm number is not a
+launch: the launch record is document-scoped, so a content surface that mounts
+minutes after the document booted reports the dwell, which is what #1639's
+updates say about every warm row. It predates the fixes that moved the reader's
+and three products' content marks off a server reconcile (#2427, #2430), and it
+predates the shell phase columns (`phase_boot_ms`, `phase_commit_ms`,
+`phase_load_ms`) that let the next row be divided instead of guessed.
 
 **Cost.** One function invocation per launch and per tap, bounded by the limiter,
 and one row per accepted beacon in `perf_samples` (~120 bytes, 60 days). A launch

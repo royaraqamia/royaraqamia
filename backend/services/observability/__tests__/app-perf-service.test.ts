@@ -36,6 +36,9 @@ const empty = {
   cls: null,
   inpMs: null,
   ttfbMs: null,
+  bootMs: null,
+  commitMs: null,
+  loadMs: null,
 };
 
 describe('toSample', () => {
@@ -48,6 +51,29 @@ describe('toSample', () => {
       shellMs: 400,
       contentMs: 820,
     });
+  });
+
+  it('carries the shell’s own phases onto the launch row (#1639)', () => {
+    expect(
+      toSample({
+        ...launch,
+        phases: { bootMs: 210, commitMs: 940, loadMs: 1790 },
+      })
+    ).toEqual({
+      ...empty,
+      kind: 'launch',
+      platform: 'shell',
+      cold: true,
+      shellMs: 400,
+      contentMs: 820,
+      bootMs: 210,
+      commitMs: 940,
+      loadMs: 1790,
+    });
+  });
+
+  it('leaves a load phase the shell never reached null', () => {
+    expect(toSample({ ...launch, phases: { bootMs: 210, commitMs: 940 } }).loadMs).toBeNull();
   });
 
   it('keeps a tap to the one duration it has', () => {

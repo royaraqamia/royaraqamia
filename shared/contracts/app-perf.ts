@@ -11,6 +11,30 @@ export type { AppPerfPlatform };
 export const AppPerfPlatformSchema = z.enum(APP_PERF_PLATFORMS);
 
 /**
+ * The shell's own half of a launch (#1639).
+ *
+ * The page's durations run from its own `timeOrigin`; these put the shell's
+ * process and the document's callbacks on that same clock, which is what a slow
+ * launch has to be divided by:
+ *
+ * - `bootMs`: the process fork -> the document's `timeOrigin`, so the shell's own
+ *   cost before any page code runs.
+ * - `commitMs`: the document's `timeOrigin` -> its first committed frame.
+ * - `loadMs`: -> `load`. Absent when the rows painted before the document
+ *   finished, which is the good case.
+ *
+ * Only the installed shell can report them; the web and the PWA leave the object
+ * out and send the record they always did.
+ */
+export const AppPerfLaunchPhasesSchema = z.object({
+  bootMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS),
+  commitMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS),
+  loadMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+});
+
+export type AppPerfLaunchPhases = z.infer<typeof AppPerfLaunchPhasesSchema>;
+
+/**
  * The launch and tap beacon (#487) — the field measurement the instant-feel
  * program is judged against. It carries three durations and nothing that could
  * name a person, a page or a session:
@@ -30,6 +54,8 @@ export const AppPerfLaunchReportSchema = z.object({
   cold: z.boolean(),
   shellMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS),
   contentMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS),
+  /** Present only when the installed shell reported its own clock (#1639). */
+  phases: AppPerfLaunchPhasesSchema.optional(),
 });
 
 export type AppPerfLaunchReport = z.infer<typeof AppPerfLaunchReportSchema>;

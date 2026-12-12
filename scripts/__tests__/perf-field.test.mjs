@@ -109,6 +109,9 @@ describe('summarize', () => {
         samples: 2,
         shellMs: 500,
         contentMs: 1000,
+        bootMs: null,
+        commitMs: null,
+        loadMs: null,
         paintMs: null,
       },
       {
@@ -118,6 +121,9 @@ describe('summarize', () => {
         samples: 1,
         shellMs: 40,
         contentMs: 90,
+        bootMs: null,
+        commitMs: null,
+        loadMs: null,
         paintMs: null,
       },
       {
@@ -127,6 +133,9 @@ describe('summarize', () => {
         samples: 1,
         shellMs: 20,
         contentMs: 60,
+        bootMs: null,
+        commitMs: null,
+        loadMs: null,
         paintMs: null,
       },
       {
@@ -191,6 +200,41 @@ describe('readRecords', () => {
   });
 });
 
+describe('the shell’s own phases (#1639)', () => {
+  it('carries the phase columns and reports them as their own p75s', () => {
+    const row = rowToRecord({
+      kind: 'launch',
+      platform: 'shell',
+      cold: true,
+      shell_ms: 400,
+      content_ms: 820,
+      phase_boot_ms: 210,
+      phase_commit_ms: 940,
+      phase_load_ms: 1790,
+    });
+
+    expect(row).toMatchObject({ bootMs: 210, commitMs: 940, loadMs: 1790 });
+
+    const table = formatTable(
+      summarize([row, { ...row, bootMs: 260, commitMs: 1100, loadMs: null }])
+    );
+    expect(table).toContain('boot p75');
+    expect(table).toContain('commit p75');
+    expect(table).toContain('load p75');
+    // Nearest rank over two samples: the larger of each pair.
+    expect(table).toContain('260 ms');
+    expect(table).toContain('1100 ms');
+  });
+
+  it('reads the phases out of a log line, which is the file input', () => {
+    const record = parseRecord(
+      line({ ...LAUNCH, phases: { bootMs: 210, commitMs: 940, loadMs: 1790 } })
+    );
+
+    expect(record).toMatchObject({ bootMs: 210, commitMs: 940, loadMs: 1790 });
+  });
+});
+
 describe('formatTable', () => {
   it('prints the three numbers with a dash where a group has none', () => {
     const table = formatTable(summarize([LAUNCH, TAP]));
@@ -218,7 +262,16 @@ describe('rowToRecord', () => {
         ttfb_ms: null,
         recorded_at: '2026-11-28T09:00:00.000Z',
       })
-    ).toEqual({ kind: 'launch', platform: 'shell', cold: true, shellMs: 400, contentMs: 820 });
+    ).toEqual({
+      kind: 'launch',
+      platform: 'shell',
+      cold: true,
+      shellMs: 400,
+      contentMs: 820,
+      bootMs: null,
+      commitMs: null,
+      loadMs: null,
+    });
 
     expect(
       rowToRecord({
