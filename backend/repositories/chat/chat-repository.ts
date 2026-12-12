@@ -42,6 +42,8 @@ export interface ChatThreadRow {
   lastMessageHasLocation?: boolean;
   /** True when the last message is the assistant's own drawing. */
   lastMessageHasVisual?: boolean;
+  /** The caller's own unsent words, when the server holds a draft. */
+  myDraftBody?: string | null;
   counterpartId: string | null;
   myStatus: string;
   myRole: string;

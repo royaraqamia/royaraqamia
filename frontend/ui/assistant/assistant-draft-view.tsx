@@ -17,6 +17,7 @@ import { uploadChatAttachment } from '@/frontend/transport/supabase/chat-attachm
 import { useSession } from '@/frontend/state/session-provider';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { assistantDraftKey } from '@/frontend/api/drafts/local-store';
+import { CHAT_DRAFT_REMOTE } from '@/frontend/api/chats/drafts';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { ChatFrame } from '@/frontend/ui/chats/chat-frame';
@@ -56,7 +57,9 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const { user, isLoading: sessionLoading, assistantName, assistantVoice } = useSession();
   const goBack = useBackAction('/chats');
   /** The first message survives a reload; the first send clears it. */
-  const composerDraft = useComposerDraft(assistantDraftKey(specialistKey));
+  const composerDraft = useComposerDraft(assistantDraftKey(specialistKey), {
+    remote: CHAT_DRAFT_REMOTE,
+  });
   const draft = composerDraft.value;
   const setDraft = composerDraft.setValue;
   const [sending, setSending] = useState(false);

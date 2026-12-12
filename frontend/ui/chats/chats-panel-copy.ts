@@ -56,6 +56,7 @@ export const CHATS_LIST_COPY = {
   mixedFew: '{count} مرفقات',
   location: 'موقع',
   drawing: 'رسم',
+  draftLabel: 'مسودَّة:',
   unreadOverflow: '99+',
   agoNow: 'منذ لحظات',
   agoMinutes: 'منذ {count} دقيقة',

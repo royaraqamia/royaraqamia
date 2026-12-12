@@ -242,6 +242,24 @@ function isPresentedThread(row: ChatThreadRow): boolean {
 }
 
 /**
+ * The roster, once the caller is known to be active in it (#2264). The draft
+ * service reads a thread scope through the same rule, so a member who left a
+ * thread cannot keep writing its draft.
+ */
+export async function assertChatMember(
+  repo: ChatRepository,
+  userId: string,
+  conversationId: string
+): Promise<ChatParticipantRecord[]> {
+  const participants = await repo.findParticipants(conversationId);
+  const me = participants.find((participant) => participant.userId === userId);
+  if (!me || me.status !== 'active') {
+    throw new ChatError(403, 'أنت لست عضواً في هذه المحادثة');
+  }
+  return participants;
+}
+
+/**
  * Chat's business rules, on top of what the database already refuses. The
  * database owns consent, membership, blocks and the edit window; this class
  * owns what the list and the thread *say*, and the two reads that need more
@@ -343,6 +361,7 @@ export class ChatService {
       archivedAt: row.archivedAt ?? null,
       counterpart,
       myStatus: row.myStatus as ChatParticipantStatus,
+      myDraft: row.myDraftBody ? { body: row.myDraftBody } : null,
       lastMessage: row.lastMessageCreatedAt
         ? {
             body: row.lastMessageBody,
@@ -1454,16 +1473,8 @@ export class ChatService {
    * the same table a second time; a caller that only needs the check ignores
    * the answer.
    */
-  private async assertMember(
-    userId: string,
-    conversationId: string
-  ): Promise<ChatParticipantRecord[]> {
-    const participants = await this.repo.findParticipants(conversationId);
-    const me = participants.find((participant) => participant.userId === userId);
-    if (!me || me.status !== 'active') {
-      throw new ChatError(403, 'أنت لست عضواً في هذه المحادثة');
-    }
-    return participants;
+  async assertMember(userId: string, conversationId: string): Promise<ChatParticipantRecord[]> {
+    return assertChatMember(this.repo, userId, conversationId);
   }
 
   private async findDirectThread(userId: string, peerId: string): Promise<string | null> {

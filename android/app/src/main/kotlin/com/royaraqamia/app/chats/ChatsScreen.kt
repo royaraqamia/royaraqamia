@@ -655,6 +655,9 @@ private fun ThreadRow(
             }
         }
 
+    /** The member's own unsent words; a live typing line still wins. */
+    val draftBody = thread.myDraft?.body?.takeIf { it.isNotBlank() }
+
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -726,6 +729,11 @@ private fun ThreadRow(
                     label = liveText,
                     style = type.xs,
                     color = RoyColors.primary,
+                    modifier = Modifier.padding(top = spacing.elementGapSm / 2),
+                )
+            } else if (draftBody != null) {
+                DraftLine(
+                    text = draftBody,
                     modifier = Modifier.padding(top = spacing.elementGapSm / 2),
                 )
             } else {
@@ -923,6 +931,33 @@ private fun previewIcon(kind: ChatPreviewKind): ImageVector =
         ChatPreviewKind.Location -> LucideVectors.MapPin
         ChatPreviewKind.Drawing -> LucideVectors.Camera
     }
+
+/** The member's own unsent words, behind the list's «مسودَّة:» label. */
+@Composable
+private fun DraftLine(text: String, modifier: Modifier = Modifier) {
+    val type = LocalRoyTypeScale.current
+    val spacing = LocalRoySpacing.current
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = ChatsListCopy.DRAFT_LABEL,
+            style = type.xs.copy(fontWeight = FontWeight.Bold),
+            color = RoyColors.primary,
+            maxLines = 1,
+        )
+        Text(
+            text = text,
+            style = type.xs,
+            color = RoyColors.mutedForeground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
 
 /** A group is a room rather than one member's face, so it draws the site's glyph. */
 @Composable

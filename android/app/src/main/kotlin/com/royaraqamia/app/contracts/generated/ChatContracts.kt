@@ -105,6 +105,7 @@ data class ChatThreadsResponseThreadsItem(
     val archivedAt: String? = null,
     val counterpart: ChatThreadsResponseThreadsItemCounterpart?,
     val myStatus: ChatThreadsResponseThreadsItemMyStatus,
+    val myDraft: ChatThreadsResponseThreadsItemMyDraft? = null,
     val lastMessage: ChatThreadsResponseThreadsItemLastMessage?,
     val unreadCount: Double,
     val openActions: Long? = null,
@@ -159,6 +160,11 @@ enum class ChatThreadsResponseThreadsItemMyStatus {
 }
 
 @Serializable
+data class ChatThreadsResponseThreadsItemMyDraft(
+    val body: String,
+)
+
+@Serializable
 data class ChatThreadsResponseThreadsItemLastMessage(
     val body: String?,
     val senderKind: ChatThreadsResponseThreadsItemLastMessageSenderKind,
@@ -197,6 +203,7 @@ data class ChatThreadResponseThread(
     val archivedAt: String? = null,
     val counterpart: ChatThreadResponseThreadCounterpart?,
     val myStatus: ChatThreadResponseThreadMyStatus,
+    val myDraft: ChatThreadResponseThreadMyDraft? = null,
     val lastMessage: ChatThreadResponseThreadLastMessage?,
     val unreadCount: Double,
     val openActions: Long? = null,
@@ -254,6 +261,11 @@ enum class ChatThreadResponseThreadMyStatus {
     @SerialName("declined") DECLINED,
     @SerialName("left") LEFT,
 }
+
+@Serializable
+data class ChatThreadResponseThreadMyDraft(
+    val body: String,
+)
 
 @Serializable
 data class ChatThreadResponseThreadLastMessage(

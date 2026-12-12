@@ -7,13 +7,17 @@ import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { unauthorized } from '@/backend/transport/refusal';
 
 /**
- * The daily sweep of empty assistant threads: a row a failed first send minted
- * and never filled. It runs on the service role because no member can see the
- * row — both list reads refuse it and the cap excludes it (ADR-0242's
- * amendment) — and it deletes nothing another row depends on.
+ * The daily sweep of empty assistant threads and expired composer drafts: a
+ * row a failed first send minted and never filled, and the unsent words a
+ * member left behind a month ago. It runs on the service role because no
+ * member can see either row — both list reads refuse the thread and the cap
+ * excludes it (ADR-0242's amendment) — and it deletes nothing another row
+ * depends on.
  *
- * The cutoff is a day, not a grace period for the UI: a first send lives for
- * seconds, so a day-old empty thread is abandoned work, never work in flight.
+ * The cutoff is a day for a thread, not a grace period for the UI: a first send
+ * lives for seconds, so a day-old empty thread is abandoned work, never work in
+ * flight. A draft is the exception: it keeps its thread alive for its own
+ * thirty-day life.
  */
 export async function sweepChatThreads(headers: Headers): Promise<HttpResult> {
   if (!isCronAuthorized(headers)) {
@@ -27,7 +31,11 @@ export async function sweepChatThreads(headers: Headers): Promise<HttpResult> {
       // remainder's alarm, for a manual run that has no workflow to turn red.
       Sentry.captureMessage('chat thread sweep stopped before the empty rows were drained', {
         level: 'warning',
-        extra: { deleted: result.deleted, cutoff: result.cutoff },
+        extra: {
+          deleted: result.deleted,
+          draftsDeleted: result.draftsDeleted,
+          cutoff: result.cutoff,
+        },
       });
     }
     return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });

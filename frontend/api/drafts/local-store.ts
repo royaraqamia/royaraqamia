@@ -1,4 +1,5 @@
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
+import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 import { promisifyRequest, type LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
 import {
@@ -18,7 +19,7 @@ const DRAFTS_STORE = 'drafts';
  * forever. Opening a composer refreshes the row, so a draft in use never
  * expires; only one left untouched for a month goes.
  */
-export const COMPOSER_DRAFT_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
+export { COMPOSER_DRAFT_RETENTION_MS };
 
 /** The first schema: one row per composer scope, keyed by its full key. */
 export const DRAFTS_STORE_VERSION = 1;
