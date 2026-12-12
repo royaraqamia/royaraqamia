@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(47);
+select plan(49);
 
 -- is_admin(): identity from the verified JWT, allowlist from app_settings, and no
 -- dependence on the non-authoritative users.is_admin column.
@@ -379,10 +379,10 @@ select ok(
 -- PUBLIC EXECUTE on its functions (20260917082727 and 20261224000000 try). On
 -- the project the extension's functions are owned by `supabase_admin`, and the
 -- migration role is neither that owner nor a superuser, so the revoke does not
--- take effect: `pg_proc.proacl` still shows `=X/supabase_admin`. The capability
--- is not reachable through the Data API (PostgREST exposes `public`, not
--- `net`), but the privilege layer would need the platform's role to close it.
--- Kept as TODO so a future extension or owner does not look like a pass.
+-- take effect: `pg_proc.proacl` still shows `=X/supabase_admin`
+-- (docs/security.md, "Security baseline"). Kept as TODO so a future extension
+-- or owner does not look like a pass; the two assertions below guard the path
+-- a Data API caller actually has.
 select todo(
   4,
   'pg_net functions are owned by supabase_admin and still grant PUBLIC EXECUTE (#2445)'
@@ -426,6 +426,37 @@ select ok(
       and has_function_privilege('authenticated', p.oid, 'execute')
   ),
   'authenticated cannot execute any function in the net schema'
+);
+
+-- What a Data API caller can reach. `net` is not an exposed schema, so the
+-- only way in is a `public` function that names it — and that function must be
+-- a SECURITY DEFINER RPC closed to the public roles. A future invoker wrapper,
+-- or a definer one granted to `anon`/`authenticated`, fails here.
+select ok(
+  not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prosrc ~* 'net\.http_(post|get|delete)'
+      and not p.prosecdef
+  ),
+  'every public function that calls pg_net is SECURITY DEFINER'
+);
+
+select ok(
+  not exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prosrc ~* 'net\.http_(post|get|delete)'
+      and (
+        has_function_privilege('anon', p.oid, 'execute')
+        or has_function_privilege('authenticated', p.oid, 'execute')
+      )
+  ),
+  'no public wrapper around pg_net is executable by a public role'
 );
 
 select ok(
