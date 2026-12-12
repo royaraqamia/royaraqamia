@@ -106,6 +106,7 @@ fun HabitflowScreen(repository: HabitflowRepository, modifier: Modifier = Modifi
         paint()
         pill =
             when {
+                report.dead > 0 -> SyncPillState.Expired(report.dead)
                 report.failed > 0 -> SyncPillState.Failed(report.failed)
                 pulled is ApiResult.Failure -> SyncPillState.RefreshFailed
                 report.pending > 0 -> SyncPillState.Pending(report.pending)
@@ -195,7 +196,7 @@ private fun HabitflowScreenContent(
             Spacer(Modifier.height(HabitflowMetrics.listGap))
 
             pill?.let {
-                SyncPill(state = it, onRetry = if (it is SyncPillState.Failed) onRetry else null)
+                SyncPill(state = it, onRetry = if (it is SyncPillState.Failed || it is SyncPillState.Expired) onRetry else null)
                 Spacer(Modifier.height(HabitflowMetrics.listGap))
             }
 

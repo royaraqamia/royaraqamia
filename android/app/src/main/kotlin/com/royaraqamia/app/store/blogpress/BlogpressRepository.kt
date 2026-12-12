@@ -189,7 +189,13 @@ class BlogpressRepository(
             val dao = databases.forIdentity(expected).dao()
             val queue =
                 object : OutboxQueue {
-                    override suspend fun entries(): List<OutboxIntentRow> = dao.outbox()
+                    override suspend fun page(after: Long, limit: Int): List<OutboxIntentRow> =
+                        dao.outboxPage(after, limit)
+
+                    override suspend fun count(status: String): Int = dao.countIntents(status)
+
+                    override suspend fun discardDead(now: Long): Int =
+                        dao.discardIntents(OutboxIntentRow.STATUS_DEAD, now - OutboxRules.DISCARD_AFTER_MS)
 
                     override suspend fun remove(seq: Long) = dao.deleteIntent(seq)
 
@@ -215,7 +221,7 @@ class BlogpressRepository(
 
     /** A manual retry: every failed intent is re-armed, then the queue drains. */
     suspend fun retryFailed(): DrainReport = withContext(Dispatchers.IO) {
-        dao().retryFailedIntents()
+        dao().retryFailedIntents(nowMillis())
         drain()
     }
 
@@ -226,6 +232,7 @@ class BlogpressRepository(
             replayed = 0,
             pending = dao.countIntents(OutboxIntentRow.STATUS_PENDING),
             failed = dao.countIntents(OutboxIntentRow.STATUS_FAILED),
+            dead = dao.countIntents(OutboxIntentRow.STATUS_DEAD),
         )
     }
 

@@ -408,7 +408,7 @@ class ChatsRepository(
     /** Re-arms one failed line, then asks the queue to send it. */
     suspend fun retryMessage(conversationId: String, clientId: String): DrainReport =
         withContext(Dispatchers.IO) {
-            dao()?.retryMessage(clientId)
+            dao()?.retryMessage(clientId, nowMillis())
             drain()
         }
 
@@ -419,7 +419,13 @@ class ChatsRepository(
             val dao = databases?.forIdentity(expected)?.dao() ?: return@withContext DrainReport(0, 0, 0)
             val queue =
                 object : OutboxQueue {
-                    override suspend fun entries(): List<OutboxIntentRow> = dao.outbox()
+                    override suspend fun page(after: Long, limit: Int): List<OutboxIntentRow> =
+                        dao.outboxPage(after, limit)
+
+                    override suspend fun count(status: String): Int = dao.countIntents(status)
+
+                    override suspend fun discardDead(now: Long): Int =
+                        dao.discardIntents(OutboxIntentRow.STATUS_DEAD, now - OutboxRules.DISCARD_AFTER_MS)
 
                     override suspend fun remove(seq: Long) = dao.deleteIntent(seq)
 
@@ -445,7 +451,7 @@ class ChatsRepository(
 
     /** A manual retry of every refused line, then a drain. */
     suspend fun retryFailed(): DrainReport = withContext(Dispatchers.IO) {
-        dao()?.retryFailedIntents()
+        dao()?.retryFailedIntents(nowMillis())
         drain()
     }
 
@@ -456,6 +462,7 @@ class ChatsRepository(
             replayed = 0,
             pending = dao.countIntents(OutboxIntentRow.STATUS_PENDING),
             failed = dao.countIntents(OutboxIntentRow.STATUS_FAILED),
+            dead = dao.countIntents(OutboxIntentRow.STATUS_DEAD),
         )
     }
 

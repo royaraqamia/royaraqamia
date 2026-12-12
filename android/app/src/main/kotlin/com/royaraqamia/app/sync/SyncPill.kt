@@ -41,6 +41,7 @@ fun SyncPill(
             SyncPillState.Syncing -> LucideVectors.RefreshCw
             is SyncPillState.Pending -> LucideVectors.RefreshCw
             is SyncPillState.Failed -> LucideVectors.TriangleAlert
+            is SyncPillState.Expired -> LucideVectors.TriangleAlert
         }
     val label =
         when (state) {
@@ -49,16 +50,23 @@ fun SyncPill(
             SyncPillState.Syncing -> SyncPillCopy.SYNCING
             is SyncPillState.Pending -> fill(SyncPillCopy.PENDING, state.count)
             is SyncPillState.Failed -> fill(SyncPillCopy.FAILED, state.count)
+            is SyncPillState.Expired -> fill(SyncPillCopy.EXPIRED, state.count)
         }
     val pendingLabel =
         (state as? SyncPillState.Offline)
             ?.takeIf { it.pending > 0 }
             ?.let { fill(SyncPillCopy.OFFLINE_PENDING, it.pending) }
 
-    val clickable = if (state is SyncPillState.Failed && onRetry != null) {
-        Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_FAILED, onClick = onRetry)
-    } else {
-        Modifier
+    val clickable = when (state) {
+        is SyncPillState.Failed ->
+            onRetry?.let {
+                Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_FAILED, onClick = it)
+            } ?: Modifier
+        is SyncPillState.Expired ->
+            onRetry?.let {
+                Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_EXPIRED, onClick = it)
+            } ?: Modifier
+        else -> Modifier
     }
 
     Surface(

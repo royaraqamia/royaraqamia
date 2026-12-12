@@ -25,7 +25,7 @@ class DrainDecisionTest {
 
         assertEquals(DrainOutcome.Drained, decision.outcome)
         assertFalse(decision.retry)
-        assertEquals("drained (failed=0)", decision.summary)
+        assertEquals("drained (failed=0, dead=0)", decision.summary)
     }
 
     @Test
@@ -36,7 +36,7 @@ class DrainDecisionTest {
         val decision = DrainDecision.of(report(pending = 0, failed = 2), attempt = 0)
 
         assertEquals(DrainOutcome.Drained, decision.outcome)
-        assertEquals("drained (failed=2)", decision.summary)
+        assertEquals("drained (failed=2, dead=0)", decision.summary)
     }
 
     @Test

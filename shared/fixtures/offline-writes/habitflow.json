@@ -9,7 +9,15 @@
     "drained": "an intent is removed only after the server accepted it. Nothing else removes one.",
     "idempotency": "a create carries the local row's own id as `clientId`, and the server upserts on (user_id, client_id); a log is keyed on (habitId, date). A replay therefore lands on the row it already made.",
     "conflict": "last write wins on updatedAt and the server must be strictly newer to replace the local copy; a row with a queued intent is left alone by a pull.",
-    "identity": "the queue is rows in the identity's own database, so an intent is drained by the identity that queued it and by no other. A sign-out closes the store and keeps the rows."
+    "identity": "the queue is rows in the identity's own database, so an intent is drained by the identity that queued it and by no other. A sign-out closes the store and keeps the rows.",
+    "dead": "a refused intent retires to `dead` once it is deadAfterMs old: the drain skips it, no run ever attempts it again, and both clients surface it with a retry that re-arms it from now. Retirement and discard never happen in one pass, so a person always sees a write in `dead` before it can go.",
+    "discard": "a dead intent is discarded once it is discardAfterMs old. That is the only statement that removes a row the server never accepted; a `failed` or `pending` row is never discarded, however old it is.",
+    "paging": "the drain reads seq ascending one page at a time (`seq > after LIMIT pageSize`) and reports from COUNT queries, so a drain costs the work it has to do rather than the table's lifetime."
+  },
+  "limits": {
+    "deadAfterMs": 2592000000,
+    "discardAfterMs": 7776000000,
+    "pageSize": 50
   },
   "cases": {
     "backoff": [
@@ -45,6 +53,64 @@
         "entry": { "status": "failed", "nextAttemptAt": 0 },
         "now": 1000,
         "due": false
+      },
+      {
+        "name": "a dead intent is never due on its own",
+        "entry": { "status": "dead", "nextAttemptAt": 0 },
+        "now": 7776000000,
+        "due": false
+      }
+    ],
+    "dead": [
+      {
+        "name": "a refused intent under 30 days is still failed",
+        "status": "failed",
+        "ageMs": 864000000,
+        "retires": false
+      },
+      {
+        "name": "a refused intent at 30 days retires",
+        "status": "failed",
+        "ageMs": 2592000000,
+        "retires": true
+      },
+      {
+        "name": "a pending intent never retires, however old",
+        "status": "pending",
+        "ageMs": 7776000000,
+        "retires": false
+      },
+      {
+        "name": "a dead intent does not retire twice",
+        "status": "dead",
+        "ageMs": 7776000000,
+        "retires": false
+      }
+    ],
+    "discard": [
+      {
+        "name": "a dead intent under 90 days is kept",
+        "status": "dead",
+        "ageMs": 2592000000,
+        "discard": false
+      },
+      {
+        "name": "a dead intent at 90 days is discarded",
+        "status": "dead",
+        "ageMs": 7776000000,
+        "discard": true
+      },
+      {
+        "name": "a failed intent is never discarded, however old",
+        "status": "failed",
+        "ageMs": 7776000000,
+        "discard": false
+      },
+      {
+        "name": "a pending intent is never discarded",
+        "status": "pending",
+        "ageMs": 7776000000,
+        "discard": false
       }
     ],
     "drain": [
@@ -188,6 +254,84 @@
           "sent": [2],
           "removed": [2],
           "kept": [{ "seq": 1, "status": "failed", "attempts": 1, "nextAttemptAt": 0 }]
+        }
+      },
+      {
+        "name": "a refused intent past 30 days retires to dead and is not sent",
+        "online": true,
+        "now": 2592001000,
+        "random": 0.5,
+        "entries": [
+          {
+            "seq": 1,
+            "type": "habit.create",
+            "status": "failed",
+            "attempts": 0,
+            "nextAttemptAt": 0,
+            "createdAt": 0
+          },
+          {
+            "seq": 2,
+            "type": "log.toggle",
+            "status": "pending",
+            "attempts": 0,
+            "nextAttemptAt": 0,
+            "createdAt": 2592001000
+          }
+        ],
+        "outcomes": { "2": "accepted" },
+        "expect": {
+          "sent": [2],
+          "removed": [2],
+          "kept": [{ "seq": 1, "status": "dead", "attempts": 0, "nextAttemptAt": 0 }]
+        }
+      },
+      {
+        "name": "a dead intent past retention is discarded before the read",
+        "online": true,
+        "now": 7776001000,
+        "random": 0.5,
+        "entries": [
+          {
+            "seq": 1,
+            "type": "habit.create",
+            "status": "dead",
+            "attempts": 0,
+            "nextAttemptAt": 0,
+            "createdAt": 0
+          },
+          {
+            "seq": 2,
+            "type": "log.toggle",
+            "status": "pending",
+            "attempts": 0,
+            "nextAttemptAt": 0,
+            "createdAt": 7776001000
+          }
+        ],
+        "outcomes": { "2": "accepted" },
+        "expect": { "sent": [2], "removed": [2], "kept": [] }
+      },
+      {
+        "name": "a failed intent is never discarded, however old",
+        "online": true,
+        "now": 7776001000,
+        "random": 0.5,
+        "entries": [
+          {
+            "seq": 1,
+            "type": "habit.create",
+            "status": "failed",
+            "attempts": 0,
+            "nextAttemptAt": 0,
+            "createdAt": 0
+          }
+        ],
+        "outcomes": {},
+        "expect": {
+          "sent": [],
+          "removed": [],
+          "kept": [{ "seq": 1, "status": "dead", "attempts": 0, "nextAttemptAt": 0 }]
         }
       },
       {

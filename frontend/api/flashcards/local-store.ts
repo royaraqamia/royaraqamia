@@ -27,6 +27,7 @@ import {
   OUTBOX_STORE,
   type NewOutboxEntry,
   type OutboxEntry,
+  type OutboxPage,
 } from '@/frontend/shared/local-store/outbox';
 
 const PRODUCT = 'flashcards';
@@ -664,8 +665,8 @@ export class FlashcardsLocalStore {
 
   // --- Outbox ---------------------------------------------------------------
 
-  getOutbox(): Promise<OutboxEntry[]> {
-    return this.outbox.getOutbox();
+  getOutbox(page?: OutboxPage): Promise<OutboxEntry[]> {
+    return this.outbox.getOutbox(page);
   }
 
   removeOutbox(seq: number): Promise<void> {
@@ -678,6 +679,11 @@ export class FlashcardsLocalStore {
 
   retryFailedOutbox(): Promise<void> {
     return this.outbox.retryFailedOutbox();
+  }
+
+  /** Retention (#1653, ADR-0273): the dead intents past their window. */
+  discardDead(now: number): Promise<number> {
+    return this.outbox.discardDead(now);
   }
 
   // --- Sync cursor ----------------------------------------------------------

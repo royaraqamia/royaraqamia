@@ -140,6 +140,10 @@
         {
           "name": "Failed",
           "copy": "failed"
+        },
+        {
+          "name": "Expired",
+          "copy": "expired"
         }
       ]
     },

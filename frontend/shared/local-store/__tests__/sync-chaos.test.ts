@@ -6,7 +6,7 @@ import {
   type DrainSession,
 } from '@/frontend/shared/local-store/drain-outbox';
 import { userIdentity } from '@/frontend/shared/local-store/identity';
-import type { OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import type { OutboxEntry, OutboxPage } from '@/frontend/shared/local-store/outbox';
 import { SyncEngine, type OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import {
   PermanentSyncError,
@@ -52,8 +52,16 @@ function intent(seq: number, overrides: Partial<OutboxEntry> = {}): OutboxEntry 
 class DurableOutbox implements OutboxStore {
   constructor(public entries: OutboxEntry[]) {}
 
-  async getOutbox() {
-    return this.entries.map((entry) => ({ ...entry }));
+  async getOutbox(page: OutboxPage = {}) {
+    const after = page.after ?? 0;
+    const rows = this.entries.filter((entry) => entry.seq > after).sort((a, b) => a.seq - b.seq);
+    return (page.limit === undefined ? rows : rows.slice(0, page.limit)).map((entry) => ({
+      ...entry,
+    }));
+  }
+
+  async discardDead() {
+    return 0;
   }
 
   async removeOutbox(seq: number) {

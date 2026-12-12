@@ -5,9 +5,19 @@
  * An entry is the durable record of "the user meant this"; it is removed only
  * once the server has accepted the replay, so a crash, a reload or a service
  * worker restart can never lose a write. Entries that fail permanently are kept
- * as `failed` (surfaced to the user), never dropped.
+ * as `failed` (surfaced to the user), never dropped — and, since #1653, they do
+ * not stay there forever: a refused intent retires to `dead` after
+ * {@link DEAD_AFTER_MS}, is still shown and still retryable, and is discarded
+ * after {@link DISCARD_AFTER_MS}. That is the only path that removes a row the
+ * server never accepted (ADR-0273).
  */
-export type OutboxStatus = 'pending' | 'failed';
+export type OutboxStatus = 'pending' | 'failed' | 'dead';
+
+/** One page of the queue: `seq > after`, at most `limit` rows. */
+export interface OutboxPage {
+  after?: number;
+  limit?: number;
+}
 
 export interface OutboxEntry<TPayload = unknown> {
   /**
@@ -40,6 +50,15 @@ export const OUTBOX_STORE = 'outbox';
 export const BACKOFF_BASE_MS = 2_000;
 export const BACKOFF_MAX_MS = 5 * 60 * 1_000;
 
+/** How long a refused intent stays `failed` before retiring to `dead` (#1653). */
+export const DEAD_AFTER_MS = 30 * 24 * 60 * 60 * 1_000;
+
+/** How long a dead intent is kept, payload and all, before retention discards it. */
+export const DISCARD_AFTER_MS = 90 * 24 * 60 * 60 * 1_000;
+
+/** How many intents one drain reads at a time. */
+export const PAGE_SIZE = 50;
+
 /**
  * Exponential backoff with full jitter (ADR-0029): the cap keeps a long-offline
  * device from hammering the server on reconnect, the jitter keeps many devices
@@ -53,4 +72,14 @@ export function backoffDelay(attempts: number, random: () => number = Math.rando
 
 export function isDue(entry: OutboxEntry, now: number): boolean {
   return entry.status === 'pending' && entry.nextAttemptAt <= now;
+}
+
+/** Whether a refused intent has outlived the window it is surfaced in. */
+export function isRetirable(entry: OutboxEntry, now: number): boolean {
+  return entry.status === 'failed' && now - entry.createdAt >= DEAD_AFTER_MS;
+}
+
+/** Whether a dead intent has outlived retention and may be discarded. */
+export function isDiscardable(entry: OutboxEntry, now: number): boolean {
+  return entry.status === 'dead' && now - entry.createdAt >= DISCARD_AFTER_MS;
 }

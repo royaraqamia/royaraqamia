@@ -19,6 +19,7 @@ function state(overrides: Partial<HabitSyncState> = {}): HabitSyncState {
     syncing: false,
     pending: 0,
     failed: 0,
+    dead: 0,
     lastError: null,
     lastFailedType: null,
     online: true,
@@ -53,6 +54,16 @@ describe('SyncStatusPill', () => {
     render(<SyncStatusPill status={state({ failed: 2, retry })} />);
 
     const button = screen.getByRole('button', { name: withCount(SYNC_PILL_COPY.failed, 2) });
+    button.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a dead write before a refused one: it is the one with a clock (#1653)', () => {
+    const retry = vi.fn();
+    const { container } = render(<SyncStatusPill status={state({ dead: 1, failed: 2, retry })} />);
+
+    const button = screen.getByRole('button', { name: withCount(SYNC_PILL_COPY.expired, 1) });
+    expect(container.querySelector('[data-sync-status="expired"]')).not.toBeNull();
     button.click();
     expect(retry).toHaveBeenCalledTimes(1);
   });

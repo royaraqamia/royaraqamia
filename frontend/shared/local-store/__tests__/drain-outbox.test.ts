@@ -42,7 +42,14 @@ function intent(seq: number, overrides: Partial<OutboxEntry> = {}): OutboxEntry 
 function fakeOutbox(initial: OutboxEntry[]) {
   const entries = [...initial];
   const store: OutboxStore = {
-    getOutbox: async () => entries.map((entry) => ({ ...entry })),
+    getOutbox: async (page = {}) => {
+      const after = page.after ?? 0;
+      const rows = entries.filter((entry) => entry.seq > after).sort((a, b) => a.seq - b.seq);
+      return (page.limit === undefined ? rows : rows.slice(0, page.limit)).map((entry) => ({
+        ...entry,
+      }));
+    },
+    discardDead: async () => 0,
     removeOutbox: async (seq) => {
       const index = entries.findIndex((entry) => entry.seq === seq);
       if (index >= 0) entries.splice(index, 1);

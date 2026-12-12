@@ -148,6 +148,10 @@ interface ChatsDao {
     @Query("SELECT * FROM outbox ORDER BY seq ASC")
     suspend fun outbox(): List<OutboxIntentRow>
 
+    /** One page of the drain, after the `seq` it last saw (#1653). */
+    @Query("SELECT * FROM outbox WHERE seq > :after ORDER BY seq ASC LIMIT :limit")
+    suspend fun outboxPage(after: Long, limit: Int): List<OutboxIntentRow>
+
     @Query("SELECT COUNT(*) FROM outbox WHERE status = :status")
     suspend fun countIntents(status: String): Int
 
@@ -156,6 +160,13 @@ interface ChatsDao {
 
     @Query("DELETE FROM outbox WHERE seq = :seq")
     suspend fun deleteIntent(seq: Long)
+
+    /**
+     * Retention (#1653, ADR-0273): the only statement that removes a row the
+     * server never accepted, and only once the row is `dead` and old enough.
+     */
+    @Query("DELETE FROM outbox WHERE status = :status AND createdAt <= :before")
+    suspend fun discardIntents(status: String, before: Long): Int
 
     @Query(
         "UPDATE outbox SET attempts = :attempts, status = :status, " +
@@ -170,19 +181,24 @@ interface ChatsDao {
     )
 
     /** A manual retry: every permanently failed intent is due again. */
+    /**
+     * A manual retry: every refused intent is due again, dead ones included.
+     * `createdAt` restarts because the window a dead row was given is measured
+     * from when it was queued, and a person has just queued it again.
+     */
     @Query(
         "UPDATE outbox SET status = 'pending', attempts = 0, lastError = NULL, " +
-            "nextAttemptAt = 0 WHERE status = 'failed'"
+            "nextAttemptAt = 0, createdAt = :now WHERE status IN ('failed', 'dead')"
     )
-    suspend fun retryFailedIntents()
+    suspend fun retryFailedIntents(now: Long)
 
     /** A manual retry of one line, by its client id inside the payload. */
     @Query(
         "UPDATE outbox SET status = 'pending', attempts = 0, lastError = NULL, " +
-            "nextAttemptAt = 0 WHERE status = 'failed' AND type = 'message.send' " +
-            "AND payload LIKE '%' || :clientId || '%'"
+            "nextAttemptAt = 0, createdAt = :now WHERE status IN ('failed', 'dead') " +
+            "AND type = 'message.send' AND payload LIKE '%' || :clientId || '%'"
     )
-    suspend fun retryMessage(clientId: String)
+    suspend fun retryMessage(clientId: String, now: Long)
 
     // --- Transactions ---------------------------------------------------------
 

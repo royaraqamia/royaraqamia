@@ -110,6 +110,7 @@ fun SpendtrackScreen(
         paint()
         pill =
             when {
+                report.dead > 0 -> SyncPillState.Expired(report.dead)
                 report.failed > 0 -> SyncPillState.Failed(report.failed)
                 pulled is ApiResult.Failure -> SyncPillState.RefreshFailed
                 report.pending > 0 -> SyncPillState.Pending(report.pending)

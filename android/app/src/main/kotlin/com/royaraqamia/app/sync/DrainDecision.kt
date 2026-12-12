@@ -61,7 +61,8 @@ data class DrainDecision(
             val reason =
                 listOfNotNull(why, "${report.pending} intent(s) still queued").joinToString("; ")
             val summary = when {
-                report.pending == 0 -> "drained (failed=${report.failed})"
+                report.pending == 0 ->
+                    "drained (failed=${report.failed}, dead=${report.dead})"
                 attempt >= MAX_ATTEMPTS ->
                     "gave up after $attempt attempt(s): $reason (the write stays queued)"
                 else -> "queued another attempt: $reason"

@@ -19,7 +19,11 @@ import androidx.room.PrimaryKey
  * (`com.royaraqamia.app.contracts.generated.HabitWrite`, `HabitLogWrite`).
  *
  * `status` is the wire's own word (`pending` | `failed`) because it is also the
- * fixture's.
+ * fixture's; `dead` is the app's addition (ADR-0273). A refused intent stays
+ * `failed` while the user can still act on it, becomes `dead` once it is
+ * [OutboxRules.DEAD_AFTER_MS] old, and is discarded with the payload it carries
+ * after [OutboxRules.DISCARD_AFTER_MS]. Terminal, but never silent: the drain
+ * skips a dead row, the pill counts it, and a manual retry re-arms it.
  */
 @Entity(tableName = "outbox")
 data class OutboxIntentRow(
@@ -41,6 +45,12 @@ data class OutboxIntentRow(
     companion object {
         const val STATUS_PENDING = "pending"
         const val STATUS_FAILED = "failed"
+
+        /**
+         * A refused intent past its window: still on disk, still retryable by a
+         * person, never sent on its own, and discarded once retention passes.
+         */
+        const val STATUS_DEAD = "dead"
 
         /** An intent as a writer makes it; the store assigns `seq`. */
         fun pending(id: String, entity: String, type: String, payload: String, createdAt: Long) =

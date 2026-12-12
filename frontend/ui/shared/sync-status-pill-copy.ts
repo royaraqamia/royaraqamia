@@ -15,8 +15,10 @@ export const SYNC_PILL_COPY = {
   refreshFailed: 'تعذر التحديث — تحقق من الاتصال',
   syncing: 'جاري المزامنة...',
   failed: 'فشل المزامنة ({count}) — إعادة المحاولة',
+  expired: 'كتابات مرفوضة ({count}) — إعادة المحاولة قبل حذفها',
   pending: 'بانتظار المزامنة ({count})',
   retryFailed: 'إعادة محاولة المزامنة',
+  retryExpired: 'إعادة إرسال الكتابات المرفوضة',
 } as const;
 
 export type SyncPillCopyStrings = typeof SYNC_PILL_COPY;
