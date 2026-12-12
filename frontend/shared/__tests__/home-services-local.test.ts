@@ -2,8 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   clearGuestHomeServices,
+  parseAccountHomeServices,
+  readAccountHomeServices,
+  readAccountHomeServicesRaw,
   readGuestHomeServices,
   readHomeTab,
+  writeAccountHomeServices,
   writeGuestHomeServices,
   writeHomeTab,
 } from '@/frontend/shared/home-services-local';
@@ -37,6 +41,36 @@ describe('the guest homepage apps', () => {
     writeGuestHomeServices(['/quran']);
     clearGuestHomeServices();
     expect(readGuestHomeServices()).toEqual([]);
+  });
+});
+
+/** The account's strip, on this device, before the session answers. */
+describe('the account homepage apps', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('round-trips one account’s order and keeps another account out', () => {
+    expect(writeAccountHomeServices('u-1', ['/quran', '/athkar'])).toBe(true);
+
+    expect(readAccountHomeServices('u-1')).toEqual(['/quran', '/athkar']);
+    expect(readAccountHomeServices('u-2')).toBeNull();
+  });
+
+  it('treats an empty strip as a real answer, not a missing one', () => {
+    writeAccountHomeServices('u-1', []);
+    expect(readAccountHomeServices('u-1')).toEqual([]);
+  });
+
+  it('drops an unknown key and a duplicate on read', () => {
+    window.localStorage.setItem(
+      'royaraqamia:home-services:account:u-1',
+      JSON.stringify(['/quran', '/admin', '/quran', '/athkar'])
+    );
+
+    expect(readAccountHomeServices('u-1')).toEqual(['/quran', '/athkar']);
+    expect(readAccountHomeServicesRaw('u-1')).toContain('/quran');
+    expect(parseAccountHomeServices('{not json')).toBeNull();
   });
 });
 

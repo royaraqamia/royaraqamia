@@ -125,3 +125,25 @@ phase.
 - **Keep the route mounted instead of caching.** Keep-alive fixes UI state, not
   a cold start or a reopen; without the data cache the first paint after a boot
   still waits. It is the second half of the native feel, not a replacement.
+
+## Amendment (2026-12-12): the homepage strip paints from the device
+
+The homepage's app strip is not one screen's read: `HomeServicesProvider` is
+mounted by the root layout, so every route carries it. Routing that one list
+through `useCachedRead` would put the hook and the synchronous snapshot into the
+shell's initial JavaScript for every route, and `/community` has about one
+kilobyte of headroom under its weight ceiling. The generic layer is the right
+shape for a screen; it is the wrong shape for chrome.
+
+The strip is one small ordered list per account, so it gets a dedicated
+`localStorage` entry keyed by the account id. `useSyncExternalStore` reads it
+through the server snapshot first and re-reads it before paint, the same
+hydration order the snapshot tier uses; a write is recorded only after the
+server accepted it, and a failed read keeps the cached list instead of replacing
+it with the guest's. The guest's own list is unchanged. No IndexedDB tier is
+needed: the list is kilobytes and a lost copy costs one network read.
+
+The same budget rule defers the notification feed. Its provider is also root
+chrome, and the feed is large; caching it belongs on the notifications page
+itself (with the root provider narrowed to the unread count), not in a hook the
+shell pays for on every route.
