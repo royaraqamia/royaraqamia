@@ -1,11 +1,14 @@
 export { useCachedRead } from './use-cached-read';
+export { prefetchRead } from './prefetch';
 export type {
   CachedEntry,
   CachedReadOptions,
   CachedReadRevalidateOn,
   CachedReadState,
   CachedReadStatus,
+  PrefetchReadOptions,
 } from './types';
+export type { PrefetchHandle } from './registry';
 export {
   clearMemoryCache,
   getMemoryRevision,

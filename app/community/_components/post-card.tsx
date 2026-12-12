@@ -32,6 +32,19 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
     [post.content, post.cover_image, label]
   );
 
+  /**
+   * The thread is the only read a tap on this card still waits for: the post
+   * document is a cached shell, the comments are read after mount (#2400). The
+   * warm module is imported inside the gesture, so a feed nobody touches does
+   * not carry it. Navigations away need no abort: the card opens the post whose
+   * mount consumes this copy.
+   */
+  const warmComments = () => {
+    void import('@/frontend/state/community/warm-post-comments').then(({ warmPostComments }) => {
+      warmPostComments(post.slug);
+    });
+  };
+
   if (removed) return null;
 
   return (
@@ -104,6 +117,9 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
           <Link
             href={`/community/${post.slug}`}
             aria-label={label}
+            onPointerEnter={warmComments}
+            onPointerDown={warmComments}
+            onFocus={warmComments}
             className="absolute inset-0 z-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
           />
 

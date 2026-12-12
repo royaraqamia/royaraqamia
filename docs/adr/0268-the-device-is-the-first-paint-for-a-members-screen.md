@@ -204,3 +204,36 @@ ride every route for one small object.
   account's usage card was already cached by `useMyUsage`; it was only hidden by
   the page-level skeleton, so the skeleton is now reserved for a device with no
   copy at all.
+
+## Amendment (2026-12-12): the read is warmed by the same gesture as the route
+
+The intent prefetch (#2174) fills the router cache with a destination's
+data-free shell; the member's rows still started after mount, so a tab tap was
+two sequential round trips. The "intent prefetch" this decision named as the
+next phase now has its second half:
+
+- **`prefetchRead` fills the same tiers the hook reads** — memory, the
+  synchronous snapshot (through the surface's own `snapshotTrim` and `sensitive`
+  rule) and IndexedDB when the surface persists — from the pointer, focus or
+  press gesture that already prefetches the route. No mounted hook, no render.
+- **One request per read.** A module-level registry keyed by
+  `(identity, key, version)` shares the in-flight promise between a warm and the
+  mount that follows it, and a warm leaves a hand-off stamp the first mount
+  consumes: the prefetched answer is the copy painted, not a second fetch. The
+  stamp expires, so a gesture that never became a tap costs one bounded read and
+  the mount that follows much later revalidates as before.
+- **The read accepts an optional `AbortSignal`.** An abandoned gesture aborts
+  the request and writes nothing; a read that resolves after the abort is
+  dropped rather than painted over a fresher copy.
+- **Chrome pays nothing until the gesture.** The warm modules are dynamic
+  imports inside the handler. The bar is root chrome, so a destination's read
+  module must not join every primary route's first JavaScript — the same budget
+  rule that kept the hook out of the notification and session providers above.
+- **The first surfaces are the account tab's usage read and a post card's
+  comments page.** `/chats` is still the Local Store hook: it is ported to
+  `useCachedRead` first and warmed after, so one cache remains the source. The
+  Community hub, the following feed and a profile are server-rendered, so their
+  data is the route fetch itself, not a warmable read. Idle-warming the other
+  primary tabs is deliberately not part of this phase: a read nobody gestured
+  for is bytes the member did not ask for, and it needs a measured idle budget
+  rather than a viewport pass (ADR-0251).

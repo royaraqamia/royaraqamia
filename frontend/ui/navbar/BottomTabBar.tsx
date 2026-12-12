@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { House, MessagesSquare, Users, UserRound, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import { useSession } from '@/frontend/state/session-provider';
+import type { PrefetchHandle } from '@/frontend/state/cached-read';
 import { useChatUnreadConversations } from '@/frontend/state/chats/use-chat-unread-count';
 import { BOTTOM_TAB_BAR_COPY } from './bottom-tab-bar-copy';
 import { isAppRoot, isPrimaryRoute } from './route-kind';
@@ -79,6 +80,29 @@ export function BottomTabBar() {
 }
 
 /**
+ * The data half of the intent prefetch (#2400), one entry per destination that
+ * has a read to warm.
+ *
+ * The route prefetch above fills the router cache with a data-free shell; the
+ * rows still start after mount. These warm the read itself on the same gesture,
+ * so the tap paints instead of waiting. Each module is imported inside the
+ * gesture on purpose: the bar is root chrome, and a destination's read module
+ * must not ride every primary route in its first JavaScript (ADR-0268's budget
+ * rule). A route with no entry has no read to warm — `/community` and the
+ * profile pages are server-rendered, and their data is the route fetch.
+ */
+const DESTINATION_WARMS: Record<string, (userId: string | null) => Promise<PrefetchHandle | null>> =
+  {
+    '/account': async (userId) => {
+      // A remembered identity whose session has not answered cannot authorize a
+      // read; the gesture after the session resolves warms it.
+      if (!userId) return null;
+      const { warmAccountUsage } = await import('@/frontend/state/plans/warm-account-usage');
+      return warmAccountUsage(userId);
+    },
+  };
+
+/**
  * The bar itself, mounted only on a primary route. Split from the gate above so
  * the badge's aggregate read is issued only where the bar is actually drawn: a
  * thread or a drill-down must not pay for a count it does not show.
@@ -104,12 +128,77 @@ function PrimaryTabBar() {
   const markIntent = (href: string) =>
     setIntent((current) => (current[href] ? current : { ...current, [href]: true }));
 
-  const prefetchFor = (tab: BottomTab) => ({
-    prefetch: intent[tab.href] ?? false,
-    onPointerEnter: () => markIntent(tab.href),
-    onPointerDown: () => markIntent(tab.href),
-    onFocus: () => markIntent(tab.href),
-  });
+  /**
+   * The warms this bar started, by destination (#2400). A warm belongs to the
+   * gesture that asked for it: when the member lands somewhere else, the request
+   * it started is bytes nothing will paint, so it is aborted.
+   */
+  const warmHandles = useRef(new Map<string, PrefetchHandle>());
+  const cancelledWarms = useRef(new Set<string>());
+
+  const warm = (tab: BottomTab) => {
+    const spec = DESTINATION_WARMS[tab.href];
+    if (!spec || warmHandles.current.has(tab.href) || tab.isActive(pathname ?? '')) return;
+
+    // A placeholder claims the slot before the lazy import resolves, so two
+    // gestures in the same tick cannot start two warms.
+    const placeholder: PrefetchHandle = {
+      abort: () => undefined,
+      settled: Promise.resolve(),
+    };
+    cancelledWarms.current.delete(tab.href);
+    warmHandles.current.set(tab.href, placeholder);
+
+    void spec(user?.id ?? null)
+      .then((handle) => {
+        if (!handle) {
+          warmHandles.current.delete(tab.href);
+          return;
+        }
+        if (cancelledWarms.current.has(tab.href)) {
+          handle.abort();
+          warmHandles.current.delete(tab.href);
+          return;
+        }
+        warmHandles.current.set(tab.href, handle);
+      })
+      .catch(() => warmHandles.current.delete(tab.href));
+  };
+
+  useEffect(() => {
+    const handles = warmHandles.current;
+    const current = pathname ?? '';
+
+    for (const [href, handle] of [...handles]) {
+      const tab = TABS.find((candidate) => candidate.href === href);
+      if (tab?.isActive(current)) continue;
+      handle.abort();
+      handles.delete(href);
+      cancelledWarms.current.add(href);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    const handles = warmHandles.current;
+    return () => {
+      for (const handle of handles.values()) handle.abort();
+      handles.clear();
+    };
+  }, []);
+
+  const prefetchFor = (tab: BottomTab) => {
+    const ask = () => {
+      markIntent(tab.href);
+      warm(tab);
+    };
+
+    return {
+      prefetch: intent[tab.href] ?? false,
+      onPointerEnter: ask,
+      onPointerDown: ask,
+      onFocus: ask,
+    };
+  };
 
   return (
     <nav
