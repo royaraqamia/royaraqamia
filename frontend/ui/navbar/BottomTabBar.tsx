@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { House, MessagesSquare, Users, UserRound, type LucideIcon } from 'lucide-react';
@@ -112,6 +112,9 @@ function PrimaryTabBar() {
   const markIntent = (href: string) =>
     setIntent((current) => (current[href] ? current : { ...current, [href]: true }));
 
+  /** No gesture, no warm module, no chunk: a screen nobody reached for pays none of it. */
+  const warmed = useRef(false);
+
   /**
    * The data half of the intent prefetch (#2400): the route prefetch fills the
    * router cache with a data-free shell, the warm starts the read itself on the
@@ -119,6 +122,7 @@ function PrimaryTabBar() {
    */
   const warm = (tab: BottomTab) => {
     if (tab.isActive(pathname ?? '')) return;
+    warmed.current = true;
     void destinationWarms().then(({ warmDestination }) =>
       warmDestination(tab.href, user?.id ?? null)
     );
@@ -126,7 +130,9 @@ function PrimaryTabBar() {
 
   // A warm belongs to the gesture that asked for it: reaching another
   // destination aborts it, and leaving the primary chrome aborts the rest.
+  // Neither effect loads the warm module until a gesture has.
   useEffect(() => {
+    if (!warmed.current) return;
     void destinationWarms().then(({ cancelDestinationWarms }) =>
       cancelDestinationWarms(pathname ?? '')
     );
@@ -134,6 +140,7 @@ function PrimaryTabBar() {
 
   useEffect(
     () => () => {
+      if (!warmed.current) return;
       void destinationWarms().then(({ cancelDestinationWarms }) => cancelDestinationWarms());
     },
     []

@@ -136,6 +136,9 @@ describe('BottomTabBar warm policy (#2400)', () => {
     session.user = { id: 'member-1' };
     const view = render(<BottomTabBar />);
 
+    fireEvent.pointerEnter(link('حسابي'));
+    await waitFor(() => expect(warmDestination).toHaveBeenCalledTimes(1));
+
     nav.pathname = '/community';
     view.rerender(<BottomTabBar />);
 
@@ -146,8 +149,19 @@ describe('BottomTabBar warm policy (#2400)', () => {
     session.user = { id: 'member-1' };
     const view = render(<BottomTabBar />);
 
+    fireEvent.pointerEnter(link('حسابي'));
+    await waitFor(() => expect(warmDestination).toHaveBeenCalledTimes(1));
+
     view.unmount();
 
     await waitFor(() => expect(cancelDestinationWarms).toHaveBeenCalledWith());
+  });
+
+  it('loads the warm module only after a gesture', async () => {
+    session.user = { id: 'member-1' };
+    render(<BottomTabBar />);
+
+    await Promise.resolve();
+    expect(cancelDestinationWarms).not.toHaveBeenCalled();
   });
 });
