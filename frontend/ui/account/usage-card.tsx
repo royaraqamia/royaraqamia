@@ -32,7 +32,10 @@ export function UsageCard() {
   const enabled = Boolean(user) && !sessionLoading;
   const { state, loading, failed, reload } = useMyUsage(enabled);
 
-  if (sessionLoading || !user) return null;
+  // The last allowance this device painted is the card while the session
+  // resolves; the fresh read still waits for a live session (ADR-0268, #2399).
+  // A visitor with nothing stored still gets no card.
+  if (!state && (sessionLoading || !user)) return null;
 
   return (
     <section

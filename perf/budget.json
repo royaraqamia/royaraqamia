@@ -93,8 +93,8 @@
       "jsGzipKb": 295
     },
     "/spendtrack": {
-      "comment": "#2153 made SpendTrack a crawlable document instead of a redirect to `/?tab=/spendtrack`. The 2026-12-02 build artifact measures 334.7 KB gzip JS across 24 chunks; the ceiling is 337, with small headroom over the artifact, and perf:check prices it from the build. Raised from 337 to 339 for the minor-and-patch dependency group (Next 16.5.0 among 31 updates): the runner measured 337.6 KB gzip JS on this branch. On 2026-12-08 the static chat shells moved a shared chunk by a fraction: the build measures 560.6 KB total, so this route's total ceiling moves from the 560 KB default to 562 instead of raising the default for every route. Raised from 339/562 to 346/569 for the page-level chat audio player (ADR-0254): the 2026-12-08 CI build priced this route at 345.3 KB JS / 567.5 KB total gzip.",
-      "jsGzipKb": 346,
+      "comment": "#2153 made SpendTrack a crawlable document instead of a redirect to `/?tab=/spendtrack`. The 2026-12-02 build artifact measures 334.7 KB gzip JS across 24 chunks; the ceiling is 337, with small headroom over the artifact, and perf:check prices it from the build. Raised from 337 to 339 for the minor-and-patch dependency group (Next 16.5.0 among 31 updates): the runner measured 337.6 KB gzip JS on this branch. On 2026-12-08 the static chat shells moved a shared chunk by a fraction: the build measures 560.6 KB total, so this route's total ceiling moves from the 560 KB default to 562 instead of raising the default for every route. Raised from 339/562 to 346/569 for the page-level chat audio player (ADR-0254): the 2026-12-08 CI build priced this route at 345.3 KB JS / 567.5 KB total gzip. Raised from 346 to 348 for the session profile's first paint (#2399, ADR-0268): the three strings the account card draws ride a small per-account localStorage entry read by the root SessionProvider, and the 2026-12-12 build prices this route at 346.2 KB JS / 568.6 KB total. The ceiling keeps the usual headroom over the artifact.",
+      "jsGzipKb": 348,
       "totalGzipKb": 569
     },
     "/chats": {

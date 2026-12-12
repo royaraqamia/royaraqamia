@@ -63,6 +63,12 @@ import {
   updatePassword,
   verifyOtp,
 } from '../auth';
+import {
+  persistIdentity,
+  readPersistedIdentity,
+  userIdentity,
+} from '@/frontend/shared/local-store/identity';
+import { readCachedProfileRaw, writeCachedProfile } from '@/frontend/shared/session-profile-local';
 
 // The forms act on this flag: a request that never left must not be reported as
 // a credential or validation error (ADR-0031, #368).
@@ -190,6 +196,17 @@ describe('sign-out releases this browser', () => {
     expect(order).toEqual(['release', 'signOut']);
     expect(mockUnregisterNativePush).toHaveBeenCalledTimes(1);
     expect(mockPurgeCaches).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the account profile this device painted (#2399)', async () => {
+    window.localStorage.clear();
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+
+    await signOutSession();
+
+    expect(readCachedProfileRaw('u-1')).toBeNull();
+    expect(readPersistedIdentity()).toBeNull();
   });
 
   it('logout releases browser push before ending the server session', async () => {

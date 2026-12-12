@@ -1,0 +1,176 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import type { Session } from '@supabase/supabase-js';
+import type { MeResponse } from '@/shared/contracts/users';
+
+const mocks = vi.hoisted(() => ({
+  hasToken: true,
+  getSession: vi.fn(),
+  getMe: vi.fn(),
+  subscribe: vi.fn(),
+}));
+
+/** A stable router, as the real hook is: a new object per render restarts the boot. */
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+
+vi.mock('@/frontend/transport/supabase/client', () => ({
+  hasBrowserSessionToken: () => mocks.hasToken,
+}));
+
+vi.mock('@/frontend/api/auth', () => ({
+  getSession: () => mocks.getSession(),
+  subscribeToSessionChanges: (listener: () => void) => mocks.subscribe(listener),
+}));
+
+vi.mock('@/frontend/api/me', () => ({
+  getMe: () => mocks.getMe(),
+}));
+
+vi.mock('@/frontend/api/assistant-identity', () => ({
+  getAssistantIdentity: vi.fn(async () => ({ success: false })),
+}));
+
+vi.mock('@/frontend/transport/supabase/warm', () => ({ warmRealtimeSocket: vi.fn() }));
+vi.mock('@/frontend/shared/plans/plan-limits', () => ({
+  refreshPlanLimits: vi.fn(),
+  clearPlanLimits: vi.fn(),
+}));
+vi.mock('@/frontend/shared/date-calendar-active', () => ({ setActiveDateCalendar: vi.fn() }));
+vi.mock('@/frontend/shared/cache-maintenance', () => ({
+  purgeServiceWorkerCaches: vi.fn(async () => {}),
+}));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/account',
+  useRouter: () => router,
+}));
+
+import { SessionProvider, useSession } from '@/frontend/state/session-provider';
+import { persistIdentity, userIdentity } from '@/frontend/shared/local-store/identity';
+import { readCachedProfileRaw, writeCachedProfile } from '@/frontend/shared/session-profile-local';
+
+function session(userId: string): Session {
+  return {
+    access_token: 'token',
+    refresh_token: 'refresh',
+    expires_in: 3600,
+    token_type: 'bearer',
+    user: { id: userId, email: `${userId}@example.com` },
+  } as unknown as Session;
+}
+
+function me(patch: Partial<MeResponse> = {}): MeResponse {
+  return {
+    isAdmin: false,
+    name: null,
+    email: null,
+    avatarUrl: null,
+    username: null,
+    bio: null,
+    gender: null,
+    dateCalendar: 'hijri',
+    ...patch,
+  };
+}
+
+function Probe() {
+  const { profileName, isLoading, user } = useSession();
+
+  return (
+    <div>
+      <span data-testid="name">{profileName ?? 'none'}</span>
+      <span data-testid="user">{user?.id ?? 'none'}</span>
+      <span data-testid="loading">{isLoading ? 'loading' : 'settled'}</span>
+    </div>
+  );
+}
+
+function renderBoot() {
+  return render(
+    <SessionProvider>
+      <Probe />
+    </SessionProvider>
+  );
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  mocks.hasToken = true;
+  mocks.getSession.mockReset();
+  mocks.getMe.mockReset();
+  mocks.subscribe.mockReset();
+  mocks.subscribe.mockReturnValue(() => {});
+  mocks.getMe.mockResolvedValue(me());
+});
+
+afterEach(cleanup);
+
+/** The device's copy is the first paint; the network reconciles behind it (#2399). */
+describe('the session profile paints from the device', () => {
+  it('paints the last profile while the session check is still running', () => {
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: 'كاتب' });
+    mocks.getSession.mockReturnValue(new Promise(() => {}));
+
+    renderBoot();
+
+    expect(screen.getByTestId('name')).toHaveTextContent('أحمد');
+    expect(screen.getByTestId('user')).toHaveTextContent('none');
+    expect(screen.getByTestId('loading')).toHaveTextContent('loading');
+  });
+
+  it('reconciles the device copy with the server answer and rewrites it', async () => {
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile('u-1', { name: 'الاسم القديم', avatarUrl: null, bio: null });
+    mocks.getSession.mockResolvedValue(session('u-1'));
+    mocks.getMe.mockResolvedValue(me({ name: 'الاسم الجديد', bio: 'نبذة جديدة' }));
+
+    renderBoot();
+
+    expect(screen.getByTestId('name')).toHaveTextContent('الاسم القديم');
+    await waitFor(() => expect(screen.getByTestId('name')).toHaveTextContent('الاسم الجديد'));
+    expect(readCachedProfileRaw('u-1')).toContain('نبذة جديدة');
+    expect(readCachedProfileRaw('u-1')).toContain('الاسم الجديد');
+  });
+
+  it('keeps the device copy when the check cannot answer', async () => {
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+    mocks.getSession.mockRejectedValue(new Error('offline'));
+
+    renderBoot();
+
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('settled'));
+    expect(screen.getByTestId('name')).toHaveTextContent('أحمد');
+  });
+
+  it('never paints another account’s profile while the session resolves', async () => {
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+    mocks.getSession.mockResolvedValue(session('u-2'));
+    mocks.getMe.mockReturnValue(new Promise(() => {}));
+
+    renderBoot();
+
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('u-2'));
+    expect(screen.getByTestId('name')).toHaveTextContent('none');
+  });
+
+  it('purges the device copy when the session expires', async () => {
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+    mocks.getSession.mockResolvedValue(session('u-1'));
+
+    renderBoot();
+
+    // The expiry only exists once a session was there: wait for the boot to
+    // have resolved the account, not merely for the listener to attach.
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('u-1'));
+    await waitFor(() => expect(mocks.subscribe).toHaveBeenCalled());
+    const notify = mocks.subscribe.mock.calls.at(-1)?.[0] as (next: Session | null) => void;
+
+    act(() => notify(null));
+
+    await waitFor(() => expect(screen.getByTestId('name')).toHaveTextContent('none'));
+    expect(readCachedProfileRaw('u-1')).toBeNull();
+  });
+});

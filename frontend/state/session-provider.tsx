@@ -8,6 +8,7 @@ import {
   useCallback,
   useRef,
   useMemo,
+  useSyncExternalStore,
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { hasBrowserSessionToken } from '@/frontend/transport/supabase/client';
@@ -17,11 +18,20 @@ import { refreshPlanLimits, clearPlanLimits } from '@/frontend/shared/plans/plan
 import {
   GUEST_IDENTITY,
   clearPersistedIdentity,
+  identityUserId,
   persistIdentity,
   readPersistedIdentity,
+  subscribeToPersistedIdentity,
   userIdentity,
 } from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
+import {
+  clearCachedProfile,
+  parseCachedProfile,
+  readCachedProfileRaw,
+  toCachedProfile,
+  writeCachedProfile,
+} from '@/frontend/shared/session-profile-local';
 import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { sessionInitialState, sessionReducer } from '@/frontend/state/session-provider.reducer';
 import {
@@ -94,6 +104,13 @@ const SessionContext = createContext<SessionContextType>({
 export function useSession() {
   return useContext(SessionContext);
 }
+
+/**
+ * The cached profile is written only by this provider, so a cross-tab
+ * subscription would be bytes the shell pays for on every route without a
+ * reader. A second tab reconciles on its next mount through `/api/me`.
+ */
+const NO_SUBSCRIBE = () => () => {};
 
 const AUTH_PATHS = [
   '/auth/login',
@@ -171,6 +188,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           // The account is gone: no Local Store of it may paint behind a guest
           // session, and the expiry sends the page to the login form anyway —
           // the last screens it painted go with the pointer (#495).
+          clearCachedProfile(prevSession.user.id);
+          dispatch({ type: 'profileCleared' });
           clearPersistedIdentity();
           clearSnapshots();
           // An expiry is a sign-out the user did not perform: the cached renders
@@ -206,6 +225,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     const { signOutSession } = (await import('@/frontend/api/auth')) as AuthApi;
     await signOutSession();
+    // The sign-out already removed the device copy; the state must not keep
+    // painting it in the frame before the page navigates away.
+    dispatch({ type: 'profileCleared' });
   }, []);
 
   // The Admin allowlist never leaves the server; only this boolean crosses to the
@@ -214,21 +236,68 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // response carries the profile display name, so this costs no extra round-trip.
   const userId = state.session?.user?.id ?? null;
 
+  /**
+   * The identity to paint while the session check runs: the account this device
+   * last resolved. It names a namespace, not a credential, and the read below
+   * still waits for `userId` before it asks the server anything (#2399).
+   */
+  // The identity to paint while the session check runs: the account this device
+  // last resolved. It names a namespace, not a credential, and the read below
+  // still waits for `userId` before it asks the server anything (#2399).
+  const persistedIdentity = useSyncExternalStore(
+    subscribeToPersistedIdentity,
+    readPersistedIdentity,
+    () => null
+  );
+  const paintUserId = userId ?? identityUserId(persistedIdentity ?? GUEST_IDENTITY);
+
+  // The device's own copy, read synchronously so the first client frame after a
+  // reload already has the profile. Same shape as the homepage strip: the shell
+  // is root chrome, so the generic read cache's hook would ride every route.
+  const cachedProfileRaw = useSyncExternalStore(
+    NO_SUBSCRIBE,
+    () => (paintUserId ? readCachedProfileRaw(paintUserId) : null),
+    () => null
+  );
+  const cachedProfile = useMemo(
+    () => (paintUserId ? parseCachedProfile(cachedProfileRaw) : null),
+    [paintUserId, cachedProfileRaw]
+  );
+
+  // What the shell paints: the server's answer once it belongs to this identity,
+  // the device's last copy before that. Derived during render so the first
+  // client frame of a reopen already carries it — seeding through an effect
+  // would paint one empty frame first, which is the flash being fixed.
+  const paintedProfile = useMemo(() => {
+    if (paintUserId === null) return null;
+    if (state.profileFor !== paintUserId) return cachedProfile;
+    return {
+      name: state.profileName,
+      avatarUrl: state.profileAvatarUrl,
+      bio: state.profileBio,
+    };
+  }, [paintUserId, state, cachedProfile]);
+
   useEffect(() => {
-    if (!userId) {
-      dispatch({ type: 'profileCleared' });
-      return;
-    }
+    // A resolved nobody is not a sign-out: the seed stays so an unconfirmed
+    // account keeps its rows read-only (ADR-0031). Only a real sign-out or the
+    // expiry branch clears it.
+    if (!userId) return;
 
     let active = true;
 
     void import('@/frontend/api/me').then(({ getMe }) =>
       getMe()
         .then((me) => {
-          if (active) dispatch({ type: 'profileLoaded', profile: me });
+          // The device may have signed this account out while the read was in
+          // flight; a late answer must not re-create its entry.
+          if (!active || readPersistedIdentity() !== userIdentity(userId)) return;
+          writeCachedProfile(userId, toCachedProfile(me));
+          dispatch({ type: 'profileLoaded', userId, profile: me });
         })
         .catch(() => {
-          if (active) dispatch({ type: 'profileCleared' });
+          // A failed read keeps the device's copy rather than blanking the
+          // card, exactly as the seeded first paint would show it.
         })
     );
 
@@ -302,7 +371,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!userId) return;
     try {
       const { getMe } = await import('@/frontend/api/me');
-      dispatch({ type: 'profileLoaded', profile: await getMe() });
+      const me = await getMe();
+      // The next boot paints this answer; a failed write costs one network read.
+      writeCachedProfile(userId, toCachedProfile(me));
+      dispatch({ type: 'profileLoaded', userId, profile: me });
     } catch {
       // Keep the last known values when a refresh fails.
     }
@@ -336,10 +408,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       session: state.session,
       isLoading: state.isLoading,
       isAdmin: state.isAdmin,
-      profileName: state.profileName,
-      profileAvatarUrl: state.profileAvatarUrl,
+      // The profile group belongs to the identity being painted: a late answer
+      // for the account that just left is held in state but never rendered.
+      profileName: paintedProfile?.name ?? null,
+      profileAvatarUrl: paintedProfile?.avatarUrl ?? null,
       profileUsername: state.profileUsername,
-      profileBio: state.profileBio,
+      profileBio: paintedProfile?.bio ?? null,
       profileGender: state.profileGender,
       dateCalendar: state.dateCalendar,
       chooseDateCalendar,
@@ -350,7 +424,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       refreshProfile,
       refreshAssistantIdentity,
     }),
-    [state, signOut, refreshProfile, chooseDateCalendar, refreshAssistantIdentity]
+    [state, paintedProfile, signOut, refreshProfile, chooseDateCalendar, refreshAssistantIdentity]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

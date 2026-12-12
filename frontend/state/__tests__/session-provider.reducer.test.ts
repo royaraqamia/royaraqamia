@@ -42,6 +42,7 @@ describe('sessionInitialState', () => {
       user: null,
       isLoading: true,
       isAdmin: false,
+      profileFor: null,
       profileName: null,
       profileAvatarUrl: null,
       profileUsername: null,
@@ -96,9 +97,12 @@ describe('resolving the boot', () => {
 });
 
 describe('the profile read', () => {
+  const signedIn = stateOf({ user: session('u-1').user });
+
   it('lands the admin flag and every profile field together', () => {
-    const loaded = sessionReducer(stateOf(), {
+    const loaded = sessionReducer(signedIn, {
       type: 'profileLoaded',
+      userId: 'u-1',
       profile: profile({
         isAdmin: true,
         name: 'أحمد',
@@ -109,6 +113,7 @@ describe('the profile read', () => {
     });
 
     expect(loaded).toMatchObject({
+      profileFor: 'u-1',
       isAdmin: true,
       profileName: 'أحمد',
       profileAvatarUrl: 'https://example.com/a.png',
@@ -118,8 +123,9 @@ describe('the profile read', () => {
   });
 
   it('reads the calendar with the profile and publishes a new choice alone', () => {
-    const loaded = sessionReducer(stateOf(), {
+    const loaded = sessionReducer(signedIn, {
       type: 'profileLoaded',
+      userId: 'u-1',
       profile: profile({ dateCalendar: 'gregorian' }),
     });
     expect(loaded.dateCalendar).toBe('gregorian');
@@ -134,6 +140,7 @@ describe('the profile read', () => {
 
   it('clears the admin flag and the fields when nobody is signed in', () => {
     const previous = stateOf({
+      profileFor: 'u-1',
       isAdmin: true,
       profileName: 'أحمد',
       profileAvatarUrl: 'https://example.com/a.png',
@@ -142,12 +149,43 @@ describe('the profile read', () => {
     });
 
     expect(sessionReducer(previous, { type: 'profileCleared' })).toMatchObject({
+      profileFor: null,
       isAdmin: false,
       profileName: null,
       profileAvatarUrl: null,
       profileUsername: null,
       profileBio: null,
     });
+  });
+
+  it('drops the profile when the session resolves to another account', () => {
+    const loaded = sessionReducer(signedIn, {
+      type: 'profileLoaded',
+      userId: 'u-1',
+      profile: profile({ name: 'أحمد' }),
+    });
+
+    expect(sessionReducer(loaded, { type: 'resolved', session: session('u-2') })).toMatchObject({
+      profileFor: null,
+      profileName: null,
+    });
+  });
+
+  it('ignores a late answer for an account the session already left', () => {
+    const loaded = sessionReducer(signedIn, {
+      type: 'profileLoaded',
+      userId: 'u-1',
+      profile: profile({ name: 'أحمد' }),
+    });
+    const expired = sessionReducer(loaded, { type: 'resolved', session: null });
+
+    const late = sessionReducer(expired, {
+      type: 'profileLoaded',
+      userId: 'u-1',
+      profile: profile({ name: 'أحمد', isAdmin: true }),
+    });
+
+    expect(late).toBe(expired);
   });
 });
 

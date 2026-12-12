@@ -76,7 +76,7 @@ const typeIcons: Record<string, React.ReactNode> = {
  * state, and the URL that used to name a tab is a redirect.
  */
 export function NotificationsView() {
-  const { user } = useSession();
+  const { user, isLoading: isSessionLoading } = useSession();
   const {
     notifications,
     unreadCount,
@@ -116,7 +116,15 @@ export function NotificationsView() {
       ) : null}
 
       <section data-visual="notifications-panel" className="mt-4">
-        {!user ? (
+        {/* The session check answers before the guest question: a signed-in
+            reopen must not be told it is signed out while the check runs. */}
+        {isSessionLoading ? (
+          <LoadingList
+            data-visual="notifications-loading"
+            label={NOTIFICATIONS_COPY.loading}
+            rows={4}
+          />
+        ) : !user ? (
           <PanelState icon={<Bell size={24} />} testId="notifications-guest">
             <p className="text-sm font-bold text-foreground">{NOTIFICATIONS_COPY.signInTitle}</p>
             <SignInCta href={loginHref} className="mt-4" />
