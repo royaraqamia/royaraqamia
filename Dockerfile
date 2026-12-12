@@ -73,7 +73,7 @@ COPY --from=build /app/next.config.js ./next.config.js
 # (scripts/__tests__/runtime-files.test.mjs fails when it is not).
 #   - backend/config/generated/app-version.ts  readFileSync
 #   - shared/contracts/images.ts               readFileSync
-#   - shared/contracts/csp.cjs                 require (#2391, runtime crash #2419)
+#   - shared/contracts/csp.cjs                 require (#2391, shipped in #2415)
 COPY --from=build /app/backend/config/generated ./backend/config/generated
 COPY --from=build /app/shared/contracts/images.ts ./shared/contracts/images.ts
 COPY --from=build /app/shared/contracts/csp.cjs ./shared/contracts/csp.cjs
@@ -107,3 +107,12 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=60s --retries=3 \
     CMD node -e "fetch('http://127.0.0.1:3000/manifest.json').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["npm", "start"]
+
+# The image proves it loads its own config before it can be published: `next
+# start` runs this file before it listens, and the runtime stage is an explicit
+# list where the build stage was a whole tree. A read that resolves in the build
+# and nowhere in the image is a crash loop in the container serving traffic, and
+# the healthcheck only sees it after the healthy container is gone (#2415 did
+# that to `shared/contracts/csp.cjs`; #2426). The env value is the one the
+# config's own check reads — it is not a secret and nothing serves it.
+RUN NEXT_PUBLIC_WHATSAPP_PHONE=0 node -e "require('./next.config.js')"
