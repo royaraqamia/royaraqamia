@@ -182,6 +182,7 @@ jobs:
           npx playwright test
           e2e/dialog-focus-return.spec.ts
           e2e/public-offline.spec.ts
+          e2e/view-return.spec.ts
           e2e/responsive-offline.spec.ts
           e2e/perf-paint.spec.ts
           e2e/spendtrack-offline.spec.ts

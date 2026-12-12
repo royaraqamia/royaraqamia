@@ -1,18 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { House, MessagesSquare, Users, UserRound, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
+import { markTabReturn } from '@/frontend/shared/view-return-local';
 import { useSession } from '@/frontend/state/session-provider';
 import { useChatUnreadConversations } from '@/frontend/state/chats/use-chat-unread-count';
 import { BOTTOM_TAB_BAR_COPY } from './bottom-tab-bar-copy';
-import { isAppRoot, isPrimaryRoute } from './route-kind';
+import { isAppRoot, isPrimaryRoute, TAB_ROUTES, type TabRoute } from './route-kind';
 
-interface BottomTab {
-  href: string;
+interface BottomTabSlot {
   label: string;
   icon: LucideIcon;
   isActive: (pathname: string) => boolean;
@@ -20,9 +20,17 @@ interface BottomTab {
   visual: string;
 }
 
-const TABS: BottomTab[] = [
-  {
-    href: '/',
+interface BottomTab extends BottomTabSlot {
+  href: TabRoute;
+}
+
+/**
+ * One entry per `TAB_ROUTES` member, keyed by the destination itself: the
+ * `Record<TabRoute, …>` refuses a slot the list does not hold and a list entry
+ * with no slot, so the bar and the view return cannot drift (#2401).
+ */
+const SLOTS: Record<TabRoute, BottomTabSlot> = {
+  '/': {
     label: BOTTOM_TAB_BAR_COPY.homeLabel,
     icon: House,
     // Home stands for the door and its apps (ADR-0146): inside `/quran` the
@@ -30,35 +38,32 @@ const TABS: BottomTab[] = [
     isActive: (pathname) => isAppRoot(pathname),
     visual: 'chrome-tab-home',
   },
-  {
+  '/chats': {
     // The conversation list is a destination of its own since ADR-0244: it left
     // the notification centre's tabs, so the bell no longer stands for both.
     // A thread is a drill-down (`/chats/[id]`), which is why this matches the
     // list exactly and not its children.
-    href: '/chats',
     label: BOTTOM_TAB_BAR_COPY.chatsLabel,
     icon: MessagesSquare,
     isActive: (pathname) => pathname === '/chats',
     visual: 'chrome-tab-chats',
   },
-  {
+  '/community': {
     // The tab opens the public hub (issue #2045). The member's own feed is a
     // mode of that hub at an explicit URL, so the same tab stays lit on both —
     // it is not a second destination of this slot.
-    href: '/community',
     label: BOTTOM_TAB_BAR_COPY.communityLabel,
     icon: Users,
     isActive: (pathname) => pathname === '/community' || pathname.startsWith('/community/'),
     visual: 'chrome-tab-community',
   },
-  {
-    href: '/account',
+  '/account': {
     label: BOTTOM_TAB_BAR_COPY.accountLabel,
     icon: UserRound,
     isActive: (pathname) => pathname.startsWith('/account'),
     visual: 'chrome-tab-account',
   },
-];
+};
 
 /**
  * App-style bottom tab bar for the homepage, the account, chats and community
@@ -85,6 +90,31 @@ export function BottomTabBar() {
  * JavaScript (ADR-0268's budget rule).
  */
 const destinationWarms = () => import('@/frontend/state/navigation/warm-destination');
+
+/**
+ * The view return's note (#2401, ADR-0270): the slot that is arriving restores
+ * its own offset, while every other arrival — a cold load, a reload, a link, a
+ * push — starts at the top.
+ *
+ * A press on the slot already lit is not a return anywhere, and a modified click
+ * opens another tab or window rather than navigating this document; neither
+ * leaves a note, so neither can restore a position nothing moved away from.
+ *
+ * This is one of the two shapes a return takes: when the pressed slot names the
+ * entry behind, `NavHistoryTracker` turns the click into `router.back()` and this
+ * handler never runs — that arrival is noted by `ViewReturn` on the traversal.
+ */
+function noteTabReturn(
+  event: MouseEvent<HTMLAnchorElement>,
+  tab: BottomTab,
+  isActive: boolean
+): void {
+  if (isActive) return;
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+
+  markTabReturn(tab.href);
+}
 
 /**
  * The bar itself, mounted only on a primary route. Split from the gate above so
@@ -172,7 +202,8 @@ function PrimaryTabBar() {
           surface that emits the same base class would strip `lg:border` and
           `lg:max-w-none` off the desktop bar. */}
       <ul className="mx-auto flex max-lg:max-w-md items-stretch lg:max-w-none">
-        {TABS.map((tab) => {
+        {TAB_ROUTES.map((href) => {
+          const tab: BottomTab = { href, ...SLOTS[href] };
           const isActive = tab.isActive(pathname ?? '');
           const Icon = tab.icon;
           const badge = tab.href === '/chats' ? unreadConversations : 0;
@@ -183,6 +214,7 @@ function PrimaryTabBar() {
               <Link
                 href={tab.href}
                 {...intentLink}
+                onClick={(event) => noteTabReturn(event, tab, isActive)}
                 data-visual={tab.visual}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
