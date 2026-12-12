@@ -16,6 +16,27 @@ import { HOME_SERVICE_ROUTES } from '@/shared/contracts/home-services-catalog';
  */
 
 /**
+ * The bottom bar's four slots, in the order it draws them: the door, the
+ * conversation list, the public hub and the member's account (ADR-0146,
+ * ADR-0149, ADR-0244).
+ *
+ * The bar and the view return that restores a slot's scroll both read this
+ * list (#2401, ADR-0270), so a destination cannot exist in one and not the
+ * other.
+ */
+export const TAB_ROUTES = ['/', '/chats', '/community', '/account'] as const;
+
+/** One of the bottom bar's destinations. */
+export type TabRoute = (typeof TAB_ROUTES)[number];
+
+/** True when `pathname` is one of the bottom bar's four destinations. */
+export function isTabRoute(pathname: string | null | undefined): pathname is TabRoute {
+  if (pathname == null) return false;
+
+  return (TAB_ROUTES as readonly string[]).includes(normalize(pathname));
+}
+
+/**
  * The bottom-tab destinations and the member's own following feed. `/chats` is
  * the conversation list, a destination of its own since it left the notification
  * centre (ADR-0244). The feed is a mode of the Community tab, not a fifth

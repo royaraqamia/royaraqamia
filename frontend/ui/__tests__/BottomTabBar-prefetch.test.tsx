@@ -41,6 +41,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { BottomTabBar } from '../navbar/BottomTabBar';
+import { consumeTabReturn, resetTabReturn } from '@/frontend/shared/view-return-local';
 
 /**
  * One prefetch policy for the four slots (#2174): a slot asks for its
@@ -163,5 +164,51 @@ describe('BottomTabBar warm policy (#2400)', () => {
 
     await Promise.resolve();
     expect(cancelDestinationWarms).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The view return's note (#2401, ADR-0270): the bar is the one place that knows
+ * an arrival is a tab return rather than a cold load, a link or a push.
+ */
+describe('BottomTabBar view return note (#2401)', () => {
+  beforeEach(() => {
+    session.user = null;
+    nav.pathname = '/';
+    resetTabReturn();
+  });
+
+  const slot = (name: string) => screen.getByRole('link', { name: new RegExp(name) });
+
+  /** The stub link is a real anchor, and jsdom would navigate on the click. */
+  const press = (name: string, init?: MouseEventInit) => {
+    const link = slot(name);
+    link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link, init);
+  };
+
+  it('notes the pressed slot as a return', () => {
+    render(<BottomTabBar />);
+
+    press('المجتمع');
+
+    expect(consumeTabReturn('/community')).toBe(true);
+  });
+
+  it('does not note the slot already on screen', () => {
+    nav.pathname = '/community';
+    render(<BottomTabBar />);
+
+    press('المجتمع');
+
+    expect(consumeTabReturn('/community')).toBe(false);
+  });
+
+  it('does not note a click that opens another tab or window', () => {
+    render(<BottomTabBar />);
+
+    press('حسابي', { ctrlKey: true });
+
+    expect(consumeTabReturn('/account')).toBe(false);
   });
 });

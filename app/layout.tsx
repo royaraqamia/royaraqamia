@@ -20,6 +20,7 @@ import { ChatAudioFloat } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import { BottomTabBar } from '../frontend/ui/navbar/BottomTabBar';
 import { SecondaryHeader } from '../frontend/ui/navbar/SecondaryHeader';
 import { NavHistoryTracker } from '../frontend/ui/navbar/NavHistoryTracker';
+import { ViewReturn } from '../frontend/ui/navbar/ViewReturn';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE_TEMPLATE } from '@/frontend/shared/metadata';
 import { DIRECTION, getCanonicalOrigin } from '@/frontend/shared/constants';
 import { ASSET_VERSION } from '@/backend/config/generated/asset-version';
@@ -192,6 +193,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                         nav + bottom tab bar, secondary pages swap both for a
                         floating back control. */}
                             <NavHistoryTracker />
+                            {/* A tab's page returns to where it was left: a
+                                device record of the offset, not a mounted tree
+                                (ADR-0270, #2401). */}
+                            <ViewReturn />
                             {/* The top nav is shell chrome, not a page's: one mount
                             here puts it on every page that wears the app chrome
                             (ADR-0149), and `/` reserves the same band it always
