@@ -7,6 +7,7 @@ const { state, mocks } = vi.hoisted(() => {
   return {
     state: {
       user: { id: 'user-1' } as { id: string } | null,
+      sessionLoading: false,
       notifications: [] as NotificationWithMeta[],
       unreadCount: 0,
       isLoading: false,
@@ -23,7 +24,7 @@ const { state, mocks } = vi.hoisted(() => {
 });
 
 vi.mock('@/frontend/state/session-provider', () => ({
-  useSession: () => ({ user: state.user }),
+  useSession: () => ({ user: state.user, isLoading: state.sessionLoading }),
 }));
 
 vi.mock('@/frontend/state/notifications/use-notifications-page', () => ({
@@ -70,6 +71,7 @@ function notification(
 beforeEach(() => {
   vi.clearAllMocks();
   state.user = { id: 'user-1' };
+  state.sessionLoading = false;
   state.notifications = [];
   state.unreadCount = 0;
   state.isLoading = false;
@@ -229,5 +231,15 @@ describe('NotificationsView guests', () => {
       'href',
       `/auth/login?redirect=${encodeURIComponent('/notifications')}`
     );
+  });
+
+  it('waits for the session before it calls anyone a guest (#2139, #2399)', () => {
+    state.user = null;
+    state.sessionLoading = true;
+
+    render(<NotificationsView />);
+
+    expect(screen.queryByText('سجِّل الدُّخول لمتابعة إشعاراتك')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('جاري التَّحميل...')).toHaveAttribute('aria-busy', 'true');
   });
 });

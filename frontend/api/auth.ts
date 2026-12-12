@@ -2,8 +2,13 @@ import { ApiError, request } from '@/frontend/transport/http';
 import { createClient } from '@/frontend/transport/supabase/client';
 import { canOpenInSystemBrowser, openInSystemBrowser } from '@/frontend/shared/native-shell';
 import { purgeServiceWorkerCaches } from '@/frontend/shared/cache-maintenance';
-import { clearPersistedIdentity } from '@/frontend/shared/local-store/identity';
+import {
+  clearPersistedIdentity,
+  identityUserId,
+  readPersistedIdentity,
+} from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
+import { clearCachedProfile } from '@/frontend/shared/session-profile-local';
 
 import { unregisterNativePush } from '@/frontend/api/push-native';
 import { releasePushSubscription } from '@/frontend/api/push';
@@ -96,6 +101,8 @@ export async function signOutSession(): Promise<void> {
   // Local Store goes before the purge, so the next paint is the guest namespace
   // (#493). The rows stay on disk — there is no in-app control that deletes them
   // (ADR-0084), so clearing site data is the only way out.
+  const identity = readPersistedIdentity();
+  if (identity) clearCachedProfile(identityUserId(identity));
   clearPersistedIdentity();
   // The last screens go with the pointer (#495): a snapshot is rows a list
   // rendered, so it would paint the account that just left on the next boot.
@@ -124,6 +131,8 @@ export async function logout(): Promise<void> {
   // account's partition before the redirect, or the boot on `/` paints the
   // rows of the account that just left (#493) — and every snapshot with it
   // (#495).
+  const identity = readPersistedIdentity();
+  if (identity) clearCachedProfile(identityUserId(identity));
   clearPersistedIdentity();
   clearSnapshots();
   // The session is gone server-side: drop account-bearing Cache Storage entries

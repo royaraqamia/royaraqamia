@@ -17,7 +17,14 @@ export interface SessionState {
   user: User | null;
   isLoading: boolean;
   isAdmin: boolean;
+  /**
+   * The account these profile fields describe, or `null` when they describe
+   * nobody. The provider only exposes them where this id is the identity it is
+   * painting, so a late answer for the account that just left cannot render.
+   */
+  profileFor: string | null;
   profileName: string | null;
+  profileEmail: string | null;
   profileAvatarUrl: string | null;
   profileUsername: string | null;
   profileBio: string | null;
@@ -36,7 +43,7 @@ export type SessionAction =
   | { type: 'sessionAbsent' }
   | { type: 'resolved'; session: Session | null }
   | { type: 'loadFailed' }
-  | { type: 'profileLoaded'; profile: MeResponse }
+  | { type: 'profileLoaded'; userId: string; profile: MeResponse }
   | { type: 'profileCleared' }
   | { type: 'dateCalendarChosen'; dateCalendar: DateCalendar }
   | { type: 'assistantLoaded'; identity: AssistantIdentity }
@@ -48,7 +55,9 @@ export function sessionInitialState(): SessionState {
     user: null,
     isLoading: true,
     isAdmin: false,
+    profileFor: null,
     profileName: null,
+    profileEmail: null,
     profileAvatarUrl: null,
     profileUsername: null,
     profileBio: null,
@@ -60,30 +69,53 @@ export function sessionInitialState(): SessionState {
   };
 }
 
+/** The profile group with nobody behind it, shared by every clear. */
+const NO_PROFILE = {
+  profileFor: null,
+  profileName: null,
+  profileEmail: null,
+  profileAvatarUrl: null,
+  profileUsername: null,
+  profileBio: null,
+  profileGender: null,
+} as const;
+
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     // No cookie: there is nothing to check, so the boot identity is the answer.
     case 'sessionAbsent':
       return { ...state, isLoading: false };
 
-    case 'resolved':
+    case 'resolved': {
+      const nextUserId = action.session?.user?.id ?? null;
+      // A different account's profile must not wait for the next read to go:
+      // the entry the device painted belongs to the identity that just left.
+      const accountChanged = state.profileFor !== null && state.profileFor !== nextUserId;
       return {
         ...state,
         session: action.session,
         user: action.session?.user ?? null,
         isLoading: false,
+        ...(accountChanged ? { ...NO_PROFILE, isAdmin: false } : {}),
       };
+    }
 
     // A check that could not answer is not a sign-out, and must stop reporting
     // "still loading"; the session values stay as they were.
     case 'loadFailed':
       return { ...state, isLoading: false };
 
+    // The server's answer, which supersedes the device's last copy.
     case 'profileLoaded':
+      // A late answer for an account the session has already left must not
+      // repopulate the state or the device copy (#2399, expiry and switches).
+      if (state.user?.id !== action.userId) return state;
       return {
         ...state,
+        profileFor: action.userId,
         isAdmin: action.profile.isAdmin,
         profileName: action.profile.name ?? null,
+        profileEmail: action.profile.email ?? null,
         profileAvatarUrl: action.profile.avatarUrl ?? null,
         profileUsername: action.profile.username ?? null,
         profileBio: action.profile.bio ?? null,
@@ -92,16 +124,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       };
 
     case 'profileCleared':
-      return {
-        ...state,
-        isAdmin: false,
-        profileName: null,
-        profileAvatarUrl: null,
-        profileUsername: null,
-        profileBio: null,
-        profileGender: null,
-        dateCalendar: DEFAULT_DATE_CALENDAR,
-      };
+      return { ...state, ...NO_PROFILE, isAdmin: false, dateCalendar: DEFAULT_DATE_CALENDAR };
 
     case 'dateCalendarChosen':
       return { ...state, dateCalendar: action.dateCalendar };

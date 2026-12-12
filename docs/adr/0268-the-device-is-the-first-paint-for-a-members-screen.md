@@ -169,3 +169,36 @@ chrome. It is now split at that boundary:
 
 This is the shape the budget rule asked for: the hook and the snapshot stay off
 every route, and the route that draws the feed pays for its own cache.
+
+## Amendment (2026-12-12): the session profile paints from the device
+
+`SessionProvider` resolves `getSession()` and then `/api/me` on every boot, and
+`AccountView` drew its skeleton until both answered — on a revisit, for a
+profile the device had painted minutes earlier. The provider is the shell, so
+the generic read cache is again the wrong shape: its hook and snapshot would
+ride every route for one small object.
+
+- **A dedicated entry, one per account.** `frontend/shared/session-profile-local.ts`
+  keeps the profile fields in `localStorage` under the account id, read through
+  `useSyncExternalStore`. The synchronous read means the first client frame of a
+  reopen already carries the profile; the value is derived during render rather
+  than seeded through an effect, because an effect paints one empty frame first
+  — the flash the change removes.
+- **Authorization truth is never painted.** `isAdmin` is not stored: the server
+  is the only source for the allowlist. The entry also carries the member's
+  calendar choice, so the boot does not paint yesterday's calendar.
+- **Reconcile, do not replace blind.** `/api/me` still runs on resolve and
+  writes its answer over the entry. A failed read keeps the device copy instead
+  of blanking the card, and a late answer for an account the session has already
+  left is ignored rather than rewriting the entry.
+- **The pointer and the entry leave together.** Both sign-out paths and the
+  expiry branch remove the entry beside `clearPersistedIdentity()`; an expired
+  or signed-out session cannot paint a profile the device no longer names.
+  Without a live session the card paints read-only — a paint is not a
+  credential, and every write still needs the cookie (ADR-0031).
+- **The pages ask "resolving" before "guest".** `/account` and `/notifications`
+  consult `useSession().isLoading` before the `!user` branch, so a signed-in
+  reopen is never told it is signed out while the check runs (#2139). The
+  account's usage card was already cached by `useMyUsage`; it was only hidden by
+  the page-level skeleton, so the skeleton is now reserved for a device with no
+  copy at all.
