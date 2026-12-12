@@ -96,8 +96,10 @@ export function useFlashcards(): FlashcardsStoreState {
   const ready = readyFor === identity;
   const snapshot = useSnapshot<FlashcardsSnapshot>(identity, FLASHCARDS_SNAPSHOT_ROUTE);
 
-  const readIntoState = useCallback(async (target: FlashcardsLocalStore) => {
-    setDecks(await target.getDecks());
+  const readIntoState = useCallback(async (target: FlashcardsLocalStore): Promise<boolean> => {
+    const written = await target.getDecks();
+    setDecks(written);
+    return written.length > 0;
   }, []);
 
   const pullServer = useCallback(
@@ -142,15 +144,33 @@ export function useFlashcards(): FlashcardsStoreState {
         }
         if (cancelled) return next.close();
 
+        storeRef.current = next;
+        // The device's decks paint first, and they are the launch's content
+        // frame (#487, #1639): a returning device already holds them, and the
+        // reconcile below is the refresh that follows the frame, not a gate in
+        // front of it (ADR-0268).
+        const fromDevice = await readIntoState(next);
+        if (cancelled) return;
+        if (fromDevice) {
+          setStore(next);
+          setReadyFor(identity);
+          markContent();
+        }
+
+        // Reconcile with the server on every open, the same way a hint or a
+        // wake-up does.
         await pullServer(next);
         if (cancelled) return next.close();
 
-        storeRef.current = next;
         await readIntoState(next);
         if (cancelled) return;
-        setStore(next);
-        setReadyFor(identity);
-        markContent();
+        if (!fromDevice) {
+          setStore(next);
+          setReadyFor(identity);
+          // A device with nothing to draw had its first pull as the frame, and
+          // that is the paint this launch reports.
+          markContent();
+        }
 
         next.subscribeWrites(() => {
           requestPersistentStorageOnce();

@@ -39,6 +39,12 @@ vi.mock('@/frontend/api/sync-hints', () => ({
   },
 }));
 
+// The launch mark is what #2428 is about: the test asserts when it fires.
+vi.mock('@/frontend/shared/perf-marks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/frontend/shared/perf-marks')>()),
+  markContent: vi.fn(),
+}));
+
 vi.mock('@/frontend/api/spendtrack/sync-transport', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/frontend/api/spendtrack/sync-transport')>();
   return {
@@ -54,6 +60,7 @@ vi.mock('@/frontend/api/spendtrack/sync-transport', async (importOriginal) => {
 
 import { getSyncSnapshot } from '@/frontend/api/spendtrack';
 import { SpendtrackLocalStore } from '@/frontend/api/spendtrack/local-store';
+import { markContent } from '@/frontend/shared/perf-marks';
 import { userIdentity } from '@/frontend/shared/local-store/identity';
 import { useSpendtrack } from '@/frontend/state/spendtrack/use-spendtrack';
 
@@ -69,7 +76,15 @@ const SEED = {
 describe('useSpendtrack', () => {
   beforeEach(() => {
     globalThis.indexedDB = new IDBFactory();
-    vi.mocked(getSyncSnapshot).mockClear();
+    vi.mocked(getSyncSnapshot).mockReset();
+    vi.mocked(getSyncSnapshot).mockResolvedValue({
+      categories: [],
+      expenses: [],
+      budgets: [],
+      recurring: [],
+      cursor: null,
+    });
+    vi.mocked(markContent).mockClear();
     sendGate = null;
     sentTypes.length = 0;
     hintSources = null;
@@ -193,5 +208,38 @@ describe('useSpendtrack', () => {
     });
 
     await waitFor(() => expect(sentTypes).toContain('category.create'));
+  });
+
+  // #1639: the launch's content mark is owned rows painted from the Local Store
+  // (#487), so a device that already holds rows must paint them and mark the
+  // launch without waiting for the reconcile (ADR-0268).
+  it('paints and marks the device’s rows before the server answers (#1639)', async () => {
+    const seeded = await SpendtrackLocalStore.open(userIdentity('u-1'));
+    await seeded.createCategory({ name: 'طعام', colorHex: '#ff0000' });
+    seeded.close();
+
+    // The reconcile never answers: the launch's content frame must not wait
+    // for it.
+    vi.mocked(getSyncSnapshot).mockImplementation(() => new Promise(() => undefined));
+
+    const { result } = renderHook(() => useSpendtrack(SEED));
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await waitFor(() =>
+      expect(result.current.categories).toEqual([expect.objectContaining({ name: 'طعام' })])
+    );
+    expect(markContent).toHaveBeenCalled();
+  });
+
+  // A device with nothing to draw keeps today's order: the first pull is the
+  // frame, and it is the one the launch reports.
+  it('waits for the first pull when the device has nothing to draw', async () => {
+    vi.mocked(getSyncSnapshot).mockImplementation(() => new Promise(() => undefined));
+
+    const { result } = renderHook(() => useSpendtrack(SEED));
+
+    await waitFor(() => expect(getSyncSnapshot).toHaveBeenCalled());
+    expect(result.current.ready).toBe(false);
+    expect(markContent).not.toHaveBeenCalled();
   });
 });

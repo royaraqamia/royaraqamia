@@ -86,6 +86,16 @@ interface SpendtrackSnapshot {
   recurring: RecurringExpense[];
 }
 
+/** Whether the device holds anything the first frame is worth painting for. */
+function hasRows(rows: SpendtrackRows): boolean {
+  return (
+    rows.categories.length > 0 ||
+    rows.expenses.length > 0 ||
+    rows.budgets.length > 0 ||
+    rows.recurring.length > 0
+  );
+}
+
 /** The byte budget's second pass over each list. */
 function trimSpendtrack(data: SpendtrackSnapshot): SpendtrackSnapshot | null {
   const next: SpendtrackSnapshot = {
@@ -221,19 +231,36 @@ export function useSpendtrack(seed: SpendtrackSeed): SpendtrackStoreState {
         await store.seedIfEmpty(seed);
         if (cancelled) return store.close();
 
+        storeRef.current = store;
+        const firstRows = await readRows(store);
+        if (cancelled) return;
+        // The device's rows paint first, and they are the launch's content
+        // frame (#487, #1639): a returning device already holds them, and the
+        // reconcile below is the refresh that follows the frame, not a gate in
+        // front of it (ADR-0268). The bootstrap and its first rows land in one
+        // transition, so the shell never paints a ready surface over an empty
+        // store.
+        const fromDevice = hasRows(firstRows);
+        if (fromDevice) {
+          dispatch({ type: 'hydrated', identity, store, rows: firstRows });
+          markContent();
+        }
+
         // Reconcile with the server on every open, the same way a hint or a
         // wake-up does.
         await pullServer(store);
         if (cancelled) return store.close();
 
-        storeRef.current = store;
-        const firstRows = await readRows(store);
+        const rows = await readRows(store);
         if (cancelled) return;
-        // The bootstrap and its first rows land in one transition, so the shell
-        // never paints a ready surface over an empty store.
-        dispatch({ type: 'hydrated', identity, store, rows: firstRows });
-        // The launch's content mark: owned rows painted from the Local Store (#487).
-        markContent();
+        if (fromDevice) {
+          dispatch({ type: 'rowsRead', rows });
+        } else {
+          dispatch({ type: 'hydrated', identity, store, rows });
+          // A device with nothing to draw had its first pull as the frame, and
+          // that is the paint this launch reports.
+          markContent();
+        }
 
         // A completed local write is itself a flush trigger while online, so a
         // change reaches the server promptly instead of waiting for a focus event.
