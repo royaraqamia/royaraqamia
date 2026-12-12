@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The same exclusions as `backup_rules.xml`, in the schema Android 11 and lower
+  reads: `android:fullBackupContent` takes a `<full-backup-content>` document,
+  and `dataExtractionRules` is ignored there. `minSdkVersion` is 26, so these
+  devices are still admitted and both files ship.
+
+  With only `<exclude>` elements and no `<include>`, the default set is
+  unchanged: the Local Store and its Room databases still restore (ADR-0028),
+  and only the session is left behind. Keep the two files in step - the test in
+  `scripts/__tests__/android-backup-rules.test.mjs` compares them.
+-->
+<full-backup-content>
+    <exclude domain="root" path="app_webview" />
+    <exclude domain="sharedpref" path="rr-session.xml" />
+</full-backup-content>

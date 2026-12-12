@@ -366,6 +366,28 @@ changes rather than only on the machine that wrote them.
 | Background wake (FCM)                                            | `SyncMessagingService`, `ShellSyncWake`, `POST /api/push/wake`                                                     | Working — a delivered write wakes the account's other devices with a silent data message; a force-stopped app waits for the floor                                                                  |
 | Battery-exemption prompt                                         | `ShellBatteryPrompt`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`                                                       | Working — a drain that ends with work still owed, or a wake received in the background, asks once with the reason stated; the tap opens the platform's one-tap dialog (ADR-0059's amendment, #381) |
 
+### What a backup takes off the device
+
+Backup stays on (`android:allowBackup="true"`), because the Local Store is local-first and
+authoritative for the member's own rows — a replacement phone must not lose them (ADR-0028). The
+session is the part a restore must not keep. The WebView's cookie jar is `app_webview/` under the
+app's private data directory, and because the shell loads the live origin, a backup that copies that
+directory signs the member in on the device it lands on (#1643).
+
+Two rule files name the exclusions, one per schema: `res/xml/backup_rules.xml` is the
+`<data-extraction-rules>` document Android 12+ applies through `android:dataExtractionRules` (both
+`<cloud-backup>` and `<device-transfer>`), and `res/xml/backup_rules_legacy.xml` is the
+`<full-backup-content>` document that API 26-30 uses through `android:fullBackupContent`. Both
+exclude the WebView data directory and `shared_prefs/rr-session.xml`, the native session's sealed
+token.
+
+So a restore keeps the Local Store (its Room databases under `databases/`), the outbox and the
+reading position and UI preferences under `shared_prefs/`, and leaves the session behind: the
+restored app starts signed out and the member signs in again. The files are exclude lists rather
+than allowlists on purpose — a new Local Store table restores without editing them — and
+`scripts/__tests__/android-backup-rules.test.mjs` fails if an exclusion is removed from either file
+or the token store renames its preferences file.
+
 ### Text input stays on the WebView's own IME connection
 
 `capacitor.config.ts` leaves Capacitor's `android.captureInput` at its default, `false`, and has to
