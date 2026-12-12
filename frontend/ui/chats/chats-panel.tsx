@@ -571,8 +571,9 @@ function ThreadIdentity({
           </p>
         ) : indicator ? (
           <PresenceIndicator label={indicator} className="mt-0.5 text-xs" />
-        ) : thread.myDraft?.body.trim() ? (
-          <PreviewLine preview={draftPreview(thread.myDraft.body)} />
+        ) : thread.myDraft &&
+          (thread.myDraft.body.trim() || (thread.myDraft.attachmentMimeTypes?.length ?? 0) > 0) ? (
+          <PreviewLine preview={draftPreview(thread.myDraft)} />
         ) : (
           <PreviewLine preview={lastLinePreview(thread.lastMessage)} />
         )}

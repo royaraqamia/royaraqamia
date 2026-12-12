@@ -65,6 +65,17 @@ export function exceedsDocumentLimit(
   return documents > max;
 }
 
+/** What the draft already holds on the server, in the shape the caps count (#2419). */
+export function heldFiles(attachments: { byteSize: number }[]): {
+  count: number;
+  bytes: number;
+} {
+  return {
+    count: attachments.length,
+    bytes: attachments.reduce((sum, attachment) => sum + attachment.byteSize, 0),
+  };
+}
+
 /**
  * What a pick does to the staged list: the files to stage, or the one sentence
  * explaining why none of them was. Every check happens before an upload, so a
@@ -73,19 +84,25 @@ export function exceedsDocumentLimit(
 export function stageFiles(
   current: File[],
   picked: File[],
-  quota: ChatAttachmentQuota
+  quota: ChatAttachmentQuota,
+  /**
+   * Files the draft already uploaded (#2419). Their bytes are spent on the
+   * server, so the five-file cap and the three allowances must count them even
+   * though they are no longer `File`s on this device.
+   */
+  held: { count: number; bytes: number } = { count: 0, bytes: 0 }
 ): { files: File[] } | { refusal: string } {
   if (picked.length === 0) return { files: current };
 
   if (picked.some((file) => isChatAttachmentTooLarge(file, quota.fileBytes))) {
     return { refusal: ATTACHMENT_REFUSALS.tooLarge(quota.fileBytes) };
   }
-  if (current.length + picked.length > CHAT_ATTACHMENTS_PER_MESSAGE_MAX) {
+  if (held.count + current.length + picked.length > CHAT_ATTACHMENTS_PER_MESSAGE_MAX) {
     return { refusal: ATTACHMENT_REFUSALS.tooMany };
   }
 
   const staged = [...current, ...picked];
-  const bytes = staged.reduce((sum, file) => sum + file.size, 0);
+  const bytes = held.bytes + staged.reduce((sum, file) => sum + file.size, 0);
 
   if (quota.today.usedBytes + bytes > quota.today.limitBytes) {
     return { refusal: ATTACHMENT_REFUSALS.today };

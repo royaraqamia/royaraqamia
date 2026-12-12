@@ -228,6 +228,48 @@ describe('useComposerDraft remote', () => {
     await waitFor(() => expect(server.save).toHaveBeenCalledWith(KEY, 'سطر جديد'));
   });
 
+  it('restores the files another device staged, and stages through the same seam', async () => {
+    const files = [
+      {
+        storagePath: 'c-1/u-1/a.png',
+        fileName: 'صورة.png',
+        mimeType: 'image/png',
+        byteSize: 3,
+      },
+    ];
+    let current: { body: string; updatedAt: string; attachments: typeof files } | null = {
+      body: 'سطر',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      attachments: files,
+    };
+    const save = vi.fn(
+      async (_key: string, body: string | undefined, attachments?: typeof files) => {
+        current = {
+          body: body ?? current?.body ?? '',
+          updatedAt: new Date().toISOString(),
+          attachments: attachments ?? current?.attachments ?? [],
+        };
+        return current;
+      }
+    );
+    const remote = {
+      read: vi.fn(async () => current),
+      save,
+      clear: vi.fn(async () => {
+        current = null;
+      }),
+    };
+
+    const hook = renderHook(() => useComposerDraft(KEY, { remote }));
+    await ready(hook.result);
+    await waitFor(() => expect(hook.result.current.value).toBe('سطر'));
+    expect(hook.result.current.attachments).toEqual(files);
+
+    await act(async () => hook.result.current.setAttachments(files));
+    // The field was never touched here, so the server keeps its own words.
+    expect(save).toHaveBeenCalledWith(KEY, undefined, files);
+  });
+
   it('clears the server row when the words are sent or wiped', async () => {
     const server = remoteOf();
     const hook = renderHook(() => useComposerDraft(KEY, { remote: server.remote }));

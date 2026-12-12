@@ -20,7 +20,7 @@ export const COMPOSER_DRAFT_DEBOUNCE_MS = 400;
  */
 const COMPOSER_DRAFT_CHANNEL = 'royaraqamia:composer-drafts';
 
-export interface ComposerDraftOptions {
+export interface ComposerDraftOptions<A = never> {
   /**
    * False while the field holds something that is not the member's unsent
    * words — an edited message, for one. The words waiting behind the edit are
@@ -32,17 +32,37 @@ export interface ComposerDraftOptions {
    * still the instant copy, and this seam is the member's other devices. An
    * absent remote keeps the old device-only behaviour (comments, notes, posts).
    */
-  remote?: ComposerDraftRemote;
+  remote?: ComposerDraftRemote<A>;
 }
 
-/** A chat draft's server seam, injected so the hook stays product-agnostic. */
-export interface ComposerDraftRemote {
-  read(key: string): Promise<{ body: string; updatedAt: string } | null>;
-  save(key: string, body: string): Promise<{ body: string; updatedAt: string } | null>;
+/** What the server holds for one scope: the words, and the files a chat staged. */
+export interface ComposerDraftSnapshot<A> {
+  body: string;
+  updatedAt: string;
+  attachments?: A;
+}
+
+/**
+ * A chat draft's server seam, injected so the hook stays product-agnostic. The
+ * attachment type is the caller's: a chat passes its uploaded files, and a
+ * composer with no files never names the type, so the chat contract stays out
+ * of the Community composer's bundle.
+ */
+export interface ComposerDraftRemote<A = never> {
+  read(key: string): Promise<ComposerDraftSnapshot<A> | null>;
+  /**
+   * A partial save: an omitted half keeps what the server holds. The body and
+   * the files arrive on their own clocks, and neither may erase the other.
+   */
+  save(
+    key: string,
+    body: string | undefined,
+    attachments?: A
+  ): Promise<ComposerDraftSnapshot<A> | null>;
   clear(key: string): Promise<void>;
 }
 
-export interface ComposerDraftHandle {
+export interface ComposerDraftHandle<A = never> {
   /** What the field draws: the stored draft once it has been read. */
   value: string;
   setValue: (value: string) => void;
@@ -52,6 +72,17 @@ export interface ComposerDraftHandle {
   flush: () => Promise<void>;
   /** The words were sent: forget them here, on the device, and in other tabs. */
   clear: () => Promise<void>;
+  /**
+   * The files another device staged, read with the words. A composer that has
+   * no files leaves it null and never calls the setter.
+   */
+  attachments: A | null;
+  /**
+   * Stage or remove files on the server; a quota refusal is thrown, not logged.
+   * `key` names the draft the files belong to, so an upload that lands after
+   * the member changed screens still writes its own scope and no other.
+   */
+  setAttachments: (next: A, key?: string) => Promise<void>;
 }
 
 interface PendingDraft {
@@ -86,13 +117,18 @@ function broadcastCleared(key: string): void {
  * the field is being used for something else (an edit), so a message body can
  * never overwrite the sentence the edit displaced.
  */
-export function useComposerDraft(
+export function useComposerDraft<A = never>(
   key: string,
-  { enabled = true, remote }: ComposerDraftOptions = {}
-): ComposerDraftHandle {
+  { enabled = true, remote }: ComposerDraftOptions<A> = {}
+): ComposerDraftHandle<A> {
   const { identity } = useLocalIdentity();
   const [value, setValueState] = useState('');
   const [ready, setReady] = useState(false);
+  /** The files the server holds, restored for the next device (#2419). */
+  const [attachments, setAttachmentsState] = useState<A | null>(null);
+  const attachmentsRef = useRef<A | null>(null);
+  /** True once this device staged or removed files, so a late read cannot undo it. */
+  const attachmentsTouchedRef = useRef(false);
 
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -156,6 +192,29 @@ export function useComposerDraft(
     setValueState(next);
   }, []);
 
+  /**
+   * Stage the files on the server now. The upload happened a moment ago; this
+   * is what makes the other device see it. A refusal is thrown so the caller
+   * can remove the object it just uploaded and keep its own copy staged.
+   */
+  const setAttachments = useCallback(async (next: A, key?: string): Promise<void> => {
+    const scopeKey = key ?? keyRef.current;
+    const current = scopeKey === keyRef.current;
+    if (current) {
+      attachmentsRef.current = next;
+      attachmentsTouchedRef.current = true;
+      setAttachmentsState(next);
+    }
+
+    const remote = remoteRef.current;
+    if (!remote) return;
+    // Only words this device actually wrote travel with the files: an
+    // untouched field may still be waiting on the server's copy, and sending
+    // its empty string would clear the sentence the other device left.
+    const body = current && touchedRef.current ? pendingRef.current.value : undefined;
+    await remote.save(scopeKey, body, next);
+  }, []);
+
   const flush = useCallback(async (): Promise<void> => {
     if (!enabledRef.current) return;
 
@@ -174,7 +233,10 @@ export function useComposerDraft(
     pendingRef.current = { key: scopeKey, value: '' };
     savedRef.current = { key: scopeKey, value: '' };
     touchedRef.current = false;
+    attachmentsRef.current = null;
+    attachmentsTouchedRef.current = false;
     setValueState('');
+    setAttachmentsState(null);
 
     const store = storeRef.current;
     if (store) {
@@ -231,6 +293,9 @@ export function useComposerDraft(
     previousKeyRef.current = key;
     clearedRef.current = false;
     savedRef.current = null;
+    attachmentsRef.current = null;
+    attachmentsTouchedRef.current = false;
+    setAttachmentsState(null);
 
     if (!carryGuestTyping) {
       touchedRef.current = false;
@@ -282,7 +347,21 @@ export function useComposerDraft(
           void remote
             .read(key)
             .then(async (found) => {
-              if (cancelled || clearedRef.current || touchedRef.current) return;
+              if (cancelled || clearedRef.current) return;
+
+              // The files are the server's, not this device's words: a member
+              // who started typing here still wants the chips the other device
+              // staged. Only a device that already staged its own files wins.
+              if (
+                found?.attachments !== undefined &&
+                !attachmentsTouchedRef.current &&
+                !carryGuestTyping
+              ) {
+                attachmentsRef.current = found.attachments;
+                setAttachmentsState(found.attachments);
+              }
+
+              if (touchedRef.current) return;
 
               // The server has no copy: a draft typed before this device ever
               // synced (or while another device was offline) still travels.
@@ -412,13 +491,16 @@ export function useComposerDraft(
       pendingRef.current = { key: keyRef.current, value: '' };
       savedRef.current = { key: keyRef.current, value: '' };
       touchedRef.current = false;
+      attachmentsRef.current = null;
+      attachmentsTouchedRef.current = false;
       setValueState('');
+      setAttachmentsState(null);
     };
 
     return () => channel?.close();
   }, [key]);
 
-  return { value, setValue, ready, flush, clear };
+  return { value, setValue, ready, flush, clear, attachments, setAttachments };
 }
 
 export interface ComposerRecordDraftOptions<T> {

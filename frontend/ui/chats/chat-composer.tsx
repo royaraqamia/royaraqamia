@@ -5,7 +5,11 @@ import { toast } from 'sonner';
 import { Check, Loader2, Lock, Mic, Pause, Play, Square, Trash2, X } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import { CHAT_BODY_MAX, type ChatLocationInput } from '@/shared/contracts/chat';
+import {
+  CHAT_BODY_MAX,
+  type ChatAttachmentInput,
+  type ChatLocationInput,
+} from '@/shared/contracts/chat';
 import { Button } from '@/frontend/ui/primitives/button';
 import { holdUnrequestedReload } from '@/frontend/shared/sw-update';
 import {
@@ -82,8 +86,10 @@ export function ChatComposer({
   onDraftEmpty,
   onSend,
   files,
+  uploaded = [],
   onAddFiles,
   onRemoveFile,
+  onRemoveUploaded,
   onSendLocation,
   conversationId,
   onRecorded,
@@ -113,8 +119,14 @@ export function ChatComposer({
   onDraftEmpty?: () => void;
   onSend: () => void;
   files: File[];
+  /**
+   * Files the draft already holds on the server: this pick's upload, or the
+   * other device's (#2419). They count and draw exactly like local files.
+   */
+  uploaded?: ChatAttachmentInput[];
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
+  onRemoveUploaded?: (index: number) => void;
   /** Shares the member's point; absent on a surface with no thread (the assistant). */
   onSendLocation?: (location: ChatLocationInput) => Promise<boolean> | boolean;
   /** The conversation the location preview's map is asked for. */
@@ -234,11 +246,12 @@ export function ChatComposer({
   /** The microphone actually opened; the permission promise may still be pending. */
   const micOpen = useRef(false);
   const editing = mode.kind === 'edit';
+  const hasFiles = files.length > 0 || uploaded.length > 0;
   const canSend =
-    !editing && !disabled && !recorder.isPreparing && (value.trim().length > 0 || files.length > 0);
+    !editing && !disabled && !recorder.isPreparing && (value.trim().length > 0 || hasFiles);
   const canSave = mode.kind === 'edit' && !mode.saving && value.trim().length > 0;
   /** The slot at the row's end: send once there is something to send, else the microphone. */
-  const showSend = value.trim().length > 0 || files.length > 0;
+  const showSend = value.trim().length > 0 || hasFiles;
   /** The last stretch of a capture, as a colour rather than a second sentence. */
   const urgent = recorder.isRecording && maxDurationMs - recorder.elapsedMs <= COUNTDOWN_MS;
   /** The shell's notification words; a browser ignores them. */
@@ -267,7 +280,7 @@ export function ChatComposer({
    */
   const holdsReload =
     value.trim().length > 0 ||
-    files.length > 0 ||
+    hasFiles ||
     pending !== null ||
     recorder.isRecording ||
     recorder.isPreparing;
@@ -548,7 +561,14 @@ export function ChatComposer({
 
   return (
     <>
-      {!editing && <ChatStagedFiles files={files} onRemoveFile={onRemoveFile} />}
+      {!editing && (
+        <ChatStagedFiles
+          files={files}
+          uploaded={uploaded}
+          onRemoveFile={onRemoveFile}
+          onRemoveUploaded={onRemoveUploaded}
+        />
+      )}
 
       <div className="relative">
         <div className="flex items-end gap-2">

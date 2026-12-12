@@ -2038,8 +2038,42 @@ describe('ChatService.listThreads', () => {
 
     const [thread] = (await service.listThreads(me)).threads;
 
-    expect(thread?.myDraft).toEqual({ body: 'سأرسل لاحقاً' });
+    expect(thread?.myDraft).toEqual({ body: 'سأرسل لاحقاً', attachmentMimeTypes: [] });
     expect(thread?.lastMessage?.body).toBe('آخر سطر');
+  });
+
+  it('names a files-only draft by the kinds it staged', async () => {
+    const { service } = makeRepository({
+      listThreads: vi.fn(async () => [
+        {
+          id: 'c-1',
+          kind: 'direct',
+          title: null,
+          status: 'active',
+          createdAt: '2026-11-01T10:00:00.000Z',
+          lastMessageAt: '2026-11-01T10:05:00.000Z',
+          unreadCount: 0,
+          openActions: 0,
+          lastMessageBody: 'آخر سطر',
+          lastMessageSenderKind: 'user' as const,
+          lastMessageCreatedAt: '2026-11-01T10:05:00.000Z',
+          lastMessageHasAttachments: false,
+          myDraftBody: null,
+          myDraftAttachmentMimeTypes: ['image/png', 'image/jpeg'],
+          counterpartId: peerId,
+          myStatus: 'active',
+          myRole: 'owner',
+          myLastReadAt: null,
+        },
+      ]),
+    });
+
+    const [thread] = (await service.listThreads(me)).threads;
+
+    expect(thread?.myDraft).toEqual({
+      body: '',
+      attachmentMimeTypes: ['image/png', 'image/jpeg'],
+    });
   });
 
   it('draws a group by its title and never as a member’s face', async () => {

@@ -347,6 +347,26 @@ describe('ChatsPanel', () => {
     expect(screen.queryByText('سأرسل لاحقاً')).toBeNull();
   });
 
+  it('draws a files-only draft as the kind it staged', () => {
+    hooks.threads = [
+      {
+        ...THREAD,
+        myDraft: { body: '', attachmentMimeTypes: ['image/png', 'image/jpeg'] },
+        lastMessage: {
+          body: 'آخر سطر',
+          senderKind: 'user',
+          createdAt: '2026-12-12T10:00:00.000Z',
+          hasAttachments: false,
+        },
+      },
+    ];
+    render(<ChatsPanel />);
+
+    expect(screen.getByText('مسودَّة:')).toBeInTheDocument();
+    expect(screen.getByText('صورتان')).toBeInTheDocument();
+    expect(screen.queryByText('آخر سطر')).toBeNull();
+  });
+
   it('says what نور is doing while its turn is still running', () => {
     hooks.threads = [ASSISTANT];
     live.assistantPhase = { kind: 'writing' };

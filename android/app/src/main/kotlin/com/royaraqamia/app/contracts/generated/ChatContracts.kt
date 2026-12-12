@@ -162,6 +162,7 @@ enum class ChatThreadsResponseThreadsItemMyStatus {
 @Serializable
 data class ChatThreadsResponseThreadsItemMyDraft(
     val body: String,
+    val attachmentMimeTypes: List<String>? = null,
 )
 
 @Serializable
@@ -265,6 +266,7 @@ enum class ChatThreadResponseThreadMyStatus {
 @Serializable
 data class ChatThreadResponseThreadMyDraft(
     val body: String,
+    val attachmentMimeTypes: List<String>? = null,
 )
 
 @Serializable

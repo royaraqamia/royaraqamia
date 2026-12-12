@@ -119,10 +119,23 @@ export function lastLinePreview(line: ChatConversationSummary['lastMessage']): C
 }
 
 /**
- * The member's own unsent words, drawn before the last line. A draft is not a
+ * The member's own unsent draft, drawn before the last line. A draft is not a
  * message: the row says «مسودَّة:» and the sentence, and a live typing or
  * recording line still wins (the row checks it first).
+ *
+ * A draft can hold files without words (#2419): it is then named by its kinds
+ * exactly as a sent line is, so a staged picture reads as a picture rather than
+ * as an empty draft.
  */
-export function draftPreview(body: string): ChatPreview {
-  return { kind: null, text: body.trim(), draft: true };
+export function draftPreview(draft: {
+  body: string;
+  attachmentMimeTypes?: string[] | null;
+}): ChatPreview {
+  const body = draft.body.trim();
+  if (body) return { kind: null, text: body, draft: true };
+
+  const mimeTypes = draft.attachmentMimeTypes ?? [];
+  if (mimeTypes.length > 0) return { ...attachmentsPreview(mimeTypes), draft: true };
+
+  return { kind: null, text: '', draft: true };
 }

@@ -525,11 +525,13 @@ export interface ChatConversationSummary {
   /** The caller's own membership: a request waiting for them, or accepted. */
   myStatus: ChatParticipantStatus;
   /**
-   * The caller's own unsent words for this thread, when the server holds a
-   * draft: the list draws «مسودَّة:» in place of the last line, even while the
-   * thread is unread. A live typing/recording line still wins.
+   * The caller's own unsent draft for this thread, when the server holds one:
+   * the list draws «مسودَّة:» in place of the last line, even while the thread
+   * is unread. A files-only draft carries no words, so `attachmentMimeTypes`
+   * is what the row names it by; it is optional because the single-thread read
+   * does not project the draft at all.
    */
-  myDraft?: { body: string } | null;
+  myDraft?: { body: string; attachmentMimeTypes?: string[] | null } | null;
   lastMessage: {
     body: string | null;
     senderKind: ChatSenderKind;
@@ -1054,7 +1056,13 @@ export const ChatConversationSummarySchema = z.object({
   archivedAt: z.string().nullable().optional(),
   counterpart: ChatPeerSchema.nullable(),
   myStatus: z.enum(['requested', 'invited', 'active', 'declined', 'left']),
-  myDraft: z.object({ body: z.string() }).nullable().optional(),
+  myDraft: z
+    .object({
+      body: z.string(),
+      attachmentMimeTypes: z.array(z.string()).nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   lastMessage: z
     .object({
       body: z.string().nullable(),
@@ -1073,12 +1081,18 @@ export const ChatConversationSummarySchema = z.object({
 });
 
 /**
- * One composer's unsent words, held on the server so the member can continue on
- * another device. A draft has no message row and no Outbox intent: it is the
- * member's own words, not a write waiting for the network.
+ * One composer's unsent words and files, held on the server so the member can
+ * continue on another device. A draft has no message row and no Outbox intent:
+ * it is the member's own material, not a write waiting for the network. A file
+ * is uploaded when it is picked, so `attachments` is what the other device
+ * draws while the words are still being typed.
+ *
+ * An assistant first-message draft (`assistant:<key>`) has no conversation
+ * until it is sent, and an upload path names one, so it holds words only.
  */
 export interface ChatDraft {
   body: string;
+  attachments: ChatAttachmentInput[];
   updatedAt: string;
 }
 
@@ -1097,13 +1111,31 @@ export function chatDraftConversationId(scope: string): string | null {
 
 export const ChatDraftSchema = z.object({
   body: z.string().max(CHAT_BODY_MAX),
+  /**
+   * Optional on the wire: a draft row written before books of files existed has
+   * none, and a client that predates this change decodes it as an empty list.
+   */
+  attachments: z.array(ChatAttachmentInputSchema).max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX).optional(),
   updatedAt: z.string(),
 });
 
-export const ChatDraftSaveSchema = z.object({
-  scope: z.string().regex(CHAT_DRAFT_SCOPE_PATTERN, 'مسودة غير صالحة'),
-  body: z.string().max(CHAT_BODY_MAX, 'المسودة طويلة جداً'),
-});
+/**
+ * One half or the other, never neither. A body-only save keeps the files the
+ * server holds; a files-only save keeps the words. `body: ''` is the caller
+ * clearing the words, which is different from omitting the field.
+ */
+export const ChatDraftSaveSchema = z
+  .object({
+    scope: z.string().regex(CHAT_DRAFT_SCOPE_PATTERN, 'مسودة غير صالحة'),
+    body: z.string().max(CHAT_BODY_MAX, 'المسودة طويلة جداً').optional(),
+    attachments: z
+      .array(ChatAttachmentInputSchema)
+      .max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX, 'خمسة مرفقات في الرسالة الواحدة')
+      .optional(),
+  })
+  .refine((value) => value.body !== undefined || value.attachments !== undefined, {
+    message: 'مسودة غير صالحة',
+  });
 
 export const ChatDraftResponseSchema = z.object({
   success: z.boolean(),

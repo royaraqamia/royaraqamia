@@ -44,6 +44,12 @@ export interface ChatThreadRow {
   lastMessageHasVisual?: boolean;
   /** The caller's own unsent words, when the server holds a draft. */
   myDraftBody?: string | null;
+  /**
+   * The staged files' kinds, so a files-only draft can be drawn as one. Optional
+   * for the reads that do not project the draft, and for a fixture row written
+   * before drafts held files (#2419).
+   */
+  myDraftAttachmentMimeTypes?: string[] | null;
   counterpartId: string | null;
   myStatus: string;
   myRole: string;

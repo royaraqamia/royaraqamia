@@ -736,6 +736,7 @@ export type Database = {
       };
       composer_drafts: {
         Row: {
+          attachments: Json;
           body: string;
           conversation_id: string | null;
           scope_key: string;
@@ -743,6 +744,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          attachments?: Json;
           body?: string;
           conversation_id?: string | null;
           scope_key: string;
@@ -750,6 +752,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          attachments?: Json;
           body?: string;
           conversation_id?: string | null;
           scope_key?: string;
@@ -5023,6 +5026,7 @@ export type Database = {
           last_message_has_location: boolean;
           last_message_has_visual: boolean;
           last_message_sender_kind: string | null;
+          my_draft_attachment_mime_types: string[] | null;
           my_draft_body: string | null;
           my_last_read_at: string | null;
           my_role: string;
@@ -5031,6 +5035,19 @@ export type Database = {
           status: string;
           title: string | null;
           unread_count: number;
+        }[];
+      };
+      save_chat_draft: {
+        Args: {
+          p_attachments?: Json | null;
+          p_body?: string | null;
+          p_conversation_id?: string | null;
+          p_scope_key: string;
+        };
+        Returns: {
+          attachments: Json;
+          body: string;
+          updated_at: string;
         }[];
       };
       list_archived_chat_threads: {

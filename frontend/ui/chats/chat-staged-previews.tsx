@@ -7,7 +7,7 @@ import { cn } from '@/frontend/shared/cn';
 import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { fileViewerKind, type FileViewerItem } from '@/shared/contracts/file-viewer';
-import { CHAT_VOICE_NOTE_SAMPLE_RATE } from '@/shared/contracts/chat';
+import { CHAT_VOICE_NOTE_SAMPLE_RATE, type ChatAttachmentInput } from '@/shared/contracts/chat';
 import { formatVoiceDuration } from './voice-copy';
 
 /**
@@ -323,21 +323,33 @@ function hiddenSides(element: HTMLElement): { start: boolean; end: boolean } {
  */
 export function StagedAttachmentList({
   files,
+  uploaded = [],
   icon,
+  uploadedIcon,
   removeIcon,
   removeLabel,
   onRemoveFile,
+  onRemoveUploaded,
 }: {
   files: File[];
+  /**
+   * Files already in the bucket — restored from the server's draft, or this
+   * device's own uploads. Their bytes are not on this device, so the tile names
+   * the file instead of drawing it (#2419).
+   */
+  uploaded?: ChatAttachmentInput[];
   icon: (file: File) => ReactNode;
+  uploadedIcon: (attachment: ChatAttachmentInput) => ReactNode;
   removeIcon: ReactNode;
   removeLabel: (name: string) => string;
   onRemoveFile: (index: number) => void;
+  onRemoveUploaded?: (index: number) => void;
 }) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const stripRef = useRef<HTMLUListElement | null>(null);
   const [hidden, setHidden] = useState({ start: false, end: false });
-  const count = useRef(files.length);
+  const total = files.length + uploaded.length;
+  const count = useRef(total);
 
   const measure = useCallback(() => {
     const element = stripRef.current;
@@ -352,7 +364,7 @@ export function StagedAttachmentList({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [measure, files.length]);
+  }, [measure, total]);
 
   // A vertical wheel over the row moves it sideways, so a plain mouse can see
   // the tiles a phone reaches by swiping. The listener is native and
@@ -380,13 +392,13 @@ export function StagedAttachmentList({
   // without moving the page itself.
   useEffect(() => {
     const previous = count.current;
-    count.current = files.length;
-    if (files.length <= previous) return;
+    count.current = total;
+    if (total <= previous) return;
     const tile = stripRef.current?.lastElementChild as HTMLElement | null;
     if (tile && typeof tile.scrollIntoView === 'function') {
       tile.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     }
-  }, [files.length]);
+  }, [total]);
 
   function remove(index: number) {
     onRemoveFile(index);
@@ -417,6 +429,42 @@ export function StagedAttachmentList({
             </button>
           </li>
         ))}
+        {uploaded.map((attachment, index) => {
+          const extension = extensionOf(attachment.fileName);
+          return (
+            <li key={attachment.storagePath} className="relative shrink-0">
+              <span
+                title={attachment.fileName}
+                className={cn(
+                  TILE,
+                  'relative flex items-center justify-center overflow-hidden rounded-xl border border-border/60 bg-muted/40 text-muted-foreground'
+                )}
+              >
+                <span aria-hidden className="translate-y-[-5px]">
+                  {uploadedIcon(attachment)}
+                </span>
+                {extension ? (
+                  <span
+                    aria-hidden
+                    className="absolute inset-x-0 bottom-1.5 text-center text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
+                  >
+                    {extension}
+                  </span>
+                ) : null}
+              </span>
+              {onRemoveUploaded ? (
+                <button
+                  type="button"
+                  onClick={() => onRemoveUploaded(index)}
+                  aria-label={removeLabel(attachment.fileName)}
+                  className="absolute top-0.5 start-0.5 z-10 grid size-5 place-items-center rounded-full bg-background/95 text-foreground/70 shadow-sm ring-1 ring-border/60 transition-safe hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary/40"
+                >
+                  {removeIcon}
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       {viewerIndex !== null && viewerIndex < files.length && (
         <StagedFileViewer

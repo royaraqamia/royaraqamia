@@ -1,10 +1,10 @@
 'use client';
 
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
 import { Mic, Paperclip, Play, Plus, X } from 'lucide-react';
 
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
-import type { ChatLocationInput } from '@/shared/contracts/chat';
+import type { ChatAttachmentInput, ChatLocationInput } from '@/shared/contracts/chat';
 import { CHAT_COMPOSE_ATTACHMENTS_COPY } from './chat-compose-attachments-copy';
 
 /**
@@ -86,29 +86,40 @@ const StagedAttachmentList = lazy(() =>
  */
 export function ChatStagedFiles({
   files,
+  uploaded = [],
   onRemoveFile,
+  onRemoveUploaded,
 }: {
   files: File[];
+  /** Already in the bucket: a draft restored from the server, or this pick's upload. */
+  uploaded?: ChatAttachmentInput[];
   onRemoveFile: (index: number) => void;
+  onRemoveUploaded?: (index: number) => void;
 }) {
-  if (files.length === 0) return null;
+  if (files.length === 0 && uploaded.length === 0) return null;
 
   return (
     <Suspense fallback={null}>
       <StagedAttachmentList
         files={files}
+        uploaded={uploaded}
         onRemoveFile={onRemoveFile}
-        icon={(file) => {
-          const kind = fileViewerKind(file.type, file.name);
-          if (kind === 'audio') return <Mic size={13} aria-hidden />;
-          if (kind === 'video') return <Play size={12} aria-hidden fill="currentColor" />;
-          return <Paperclip size={18} aria-hidden />;
-        }}
+        onRemoveUploaded={onRemoveUploaded}
+        icon={(file) => fileGlyph(file.type, file.name)}
+        uploadedIcon={(attachment) => fileGlyph(attachment.mimeType, attachment.fileName)}
         removeIcon={<X size={11} />}
         removeLabel={(name) => CHAT_COMPOSE_ATTACHMENTS_COPY.removeFile.replace('{name}', name)}
       />
     </Suspense>
   );
+}
+
+/** The glyph a staged tile carries, whether its bytes are here or in the bucket. */
+function fileGlyph(mimeType: string, fileName: string): ReactNode {
+  const kind = fileViewerKind(mimeType, fileName);
+  if (kind === 'audio') return <Mic size={13} aria-hidden />;
+  if (kind === 'video') return <Play size={12} aria-hidden fill="currentColor" />;
+  return <Paperclip size={18} aria-hidden />;
 }
 
 /**
