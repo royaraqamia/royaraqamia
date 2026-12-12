@@ -1,13 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useReducer } from 'react';
 import { getMyPlan } from '@/frontend/api/plans';
 import { request } from '@/frontend/transport/http';
 import { logger } from '@/frontend/shared/logger';
-import {
-  planResourceInitialState,
-  planResourceReducer,
-} from '@/frontend/state/plans/plan-resource.reducer';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { MyPlan, UsageState } from '@/shared/contracts/plans';
 
 /**
@@ -28,62 +25,60 @@ async function getFreshUsage(): Promise<UsageState> {
  * The signed-in account's allowance. `enabled` is false for a visitor and while
  * the session is resolving, so the card never issues a request it knows will be
  * answered 401 and never flashes an empty state at a guest.
+ *
+ * The last answer is painted from the device before the fresh read: a plan does
+ * not change between two opens of the same card, and the server remains the
+ * authority for every action the card links to.
  */
 export function useMyUsage(enabled: boolean) {
-  const [state, dispatch] = useReducer(
-    planResourceReducer<UsageState>,
+  const { identity } = useLocalIdentity();
+  const usage = useCachedRead<UsageState>({
+    identity,
+    key: 'account:usage',
+    read: async () => {
+      try {
+        return await getFreshUsage();
+      } catch (error) {
+        logger.error('Failed to load usage state', { error: String(error) });
+        throw error;
+      }
+    },
     enabled,
-    planResourceInitialState<UsageState>
-  );
+    revalidateOn: ['mount', 'focus'],
+  });
 
-  const reload = useCallback(async () => {
-    dispatch({ type: 'loadStarted' });
-    try {
-      dispatch({ type: 'loadSucceeded', value: await getFreshUsage() });
-    } catch (error) {
-      logger.error('Failed to load usage state', { error: String(error) });
-      dispatch({ type: 'loadFailed' });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      dispatch({ type: 'disabled' });
-      return;
-    }
-    void reload();
-  }, [enabled, reload]);
-
-  return { state: state.value, loading: state.loading, failed: state.failed, reload };
+  return {
+    state: usage.data,
+    loading: usage.isLoading,
+    failed: usage.failed,
+    reload: usage.refresh,
+  };
 }
 
 /** The plan page's data: allowance plus the grant history. */
 export function useMyPlan(enabled: boolean) {
-  const [state, dispatch] = useReducer(
-    planResourceReducer<MyPlan>,
+  const { identity } = useLocalIdentity();
+  const plan = useCachedRead<MyPlan>({
+    identity,
+    key: 'account:plan',
+    read: async () => {
+      try {
+        return await getMyPlan();
+      } catch (error) {
+        logger.error('Failed to load plan details', { error: String(error) });
+        throw error;
+      }
+    },
     enabled,
-    planResourceInitialState<MyPlan>
-  );
+    revalidateOn: ['mount', 'focus'],
+  });
 
-  const reload = useCallback(async () => {
-    dispatch({ type: 'loadStarted' });
-    try {
-      dispatch({ type: 'loadSucceeded', value: await getMyPlan() });
-    } catch (error) {
-      logger.error('Failed to load plan details', { error: String(error) });
-      dispatch({ type: 'loadFailed' });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      dispatch({ type: 'disabled' });
-      return;
-    }
-    void reload();
-  }, [enabled, reload]);
-
-  return { plan: state.value, loading: state.loading, failed: state.failed, reload };
+  return {
+    plan: plan.data,
+    loading: plan.isLoading,
+    failed: plan.failed,
+    reload: plan.refresh,
+  };
 }
 
 /**

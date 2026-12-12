@@ -1,0 +1,127 @@
+# 0268. The device is the first paint for a member's screen
+
+## Status
+
+Accepted.
+
+## Context
+
+Every revisit to a member's screen — the assistant home, the memory page, a
+post's comments, the account's usage card — painted the same shape again: the
+document arrived, the view mounted, the read started, and a skeleton stood where
+the data would be. Leaving and returning did it again. Reopening the app did it
+again. On a slow connection, the skeleton was the whole experience.
+
+The mechanism was not a document reload. Tabs navigate with `next/link`, so the
+document and the root providers persist. What was lost was the screen's data:
+the app is built as cacheable, data-free shells (`ADR-0031`, `ADR-0073`), and
+each member screen reads its rows in the browser after mount and keeps them in
+component state. Unmounting the route discarded them. Nothing else held a copy.
+
+The caches already in the tree could not fill that gap:
+
+- Next's client router cache holds a _rendered page_ for `staleTimes.dynamic`
+  (120 seconds) and `staleTimes.static` (30 minutes), in memory for the life of
+  the document. A data-free shell is the same bytes for everyone, so caching it
+  does not answer the member's read.
+- Every authenticated API answer is `Cache-Control: no-store` at the transport
+  seam (`backend/transport/authenticated-handler.ts`), and the service worker
+  refuses `no-store`. Neither the browser, the edge, nor the worker may keep a
+  member's row. That is the security rule, not an oversight.
+- The Local Store and the synchronous snapshot already solved this for the
+  products, the chats, the Quran and the public feeds (`ADR-0028`, `ADR-0049`,
+  `ADR-0069`, `ADR-0071`, `ADR-0073`). They were applied surface by surface, and
+  the member screens that were not on the list kept paying a network round trip
+  on every mount.
+
+The per-screen pattern had also begun to diverge: one hook fetched on mount,
+another gated on the session, a third wrote its own reducer. The next screen
+would have been a fourth copy.
+
+## Decision
+
+**A screen read is cached on the device before it is fetched from the network,
+and the network is the refresh that follows.**
+
+One hook, `useCachedRead`, is the only client read a member's surface uses:
+
+- **Three tiers, one answer.** The in-memory tier survives a route change; the
+  synchronous snapshot survives a reload; IndexedDB holds the full answer across
+  boots. The newer `updatedAt` wins, so a late tier cannot overwrite a fresher
+  network answer.
+- **A skeleton is only for no copy at all.** A cached copy is painted
+  immediately; the read revalidates on mount, and a feed may add focus and
+  online. A failed revalidation with a copy on screen keeps the copy and exposes
+  the error; it never blanks the page.
+- **Identity is the partition.** The key never carries a member id, and the
+  IndexedDB database carries `readcache__<identity>` so the Local Store
+  registry closes it when the signed-in account changes.
+- **Bounds are part of the contract.** 200 entries and 50 MB per identity,
+  evicted least-recently-accessed first down to 90%; one entry over 256 KB is
+  not persisted; a list's copy expires after 30 days, while an identity fact
+  (the assistant's name and face) does not.
+- **The synchronous tier is not for every read.** `sensitive: true` keeps a
+  read out of `localStorage` and persists it only in the IndexedDB partition.
+  The memory page (health, legal and financial facts) uses it first. A
+  same-origin encryption key would not defend against the threat that matters
+  here — script running on this origin can read the key and the data — so this
+  change does not add cryptography theatre. If at-rest protection against a
+  device is required, the Android shell's Keystore is the correct holder and the
+  web cache stays out of that threat model.
+- **Authorization truth is never painted stale.** `revalidateBeforePaint` is the
+  one opt-out, reserved for reads that authorize a spend or a destructive
+  action. Everything else paints the last answer and revalidates; the server
+  remains the only authority for every write.
+- **A write's answer is the new copy.** `setData` updates all three tiers
+  without a round trip, so a comment, a forget or a settings switch does not
+  flash back to the pre-write list.
+
+The first migrations in this decision are the assistant home, the memory page,
+a post's comments, and the account's usage and plan cards. The Local Store
+surfaces (the products, the chats, the Quran) keep their own stores and their
+own first-frame snapshots; moving them onto this hook is uniformity work, not a
+correctness fix, and it follows separately. Notifications, the homepage's app
+order, the session profile, intent prefetch and keep-alive tabs are the next
+phase.
+
+## Consequences
+
+- A revisit to a migrated screen paints its rows before any network answer. On
+  a slow connection the difference is the whole wait; on a fast one it is the
+  difference between a skeleton and content.
+- A genuine first visit with no device copy still reads the network and still
+  draws a skeleton. That floor is honest: there is nothing to paint yet. Intent
+  prefetch and server rendering of member data are the only things that move it,
+  and both are later decisions.
+- The route's UI state still resets on navigation (a filter, an open editor,
+  scroll position). This decision is about data, not a kept-alive view; the
+  primary tabs get the keep-alive treatment in a later phase.
+- The durable tier follows the Local Store's sign-out policy: the pointer to the
+  partition and the synchronous snapshots go, Cache Storage is purged, and the
+  old account's IndexedDB rows stay under a namespace the cleared pointer can no
+  longer open (`ADR-0084`). A hard reload also clears the in-memory tier.
+- Storage is bounded per identity, not per origin: two accounts on one device
+  each get their own 50 MB ceiling, and the service worker's own cache budget is
+  untouched.
+- A surface that renders a mutating control must update the cache with the
+  server's answer (`setData`) rather than its own guess. A cached list is the
+  last answer, not an optimistic wish.
+
+## Alternatives considered
+
+- **Raise `staleTimes`.** It caches a data-free shell a little longer. It cannot
+  cache a member's row, and `no-store` would still refuse its data read.
+- **Cache member data in the service worker.** `no-store` is the rule that keeps
+  one account's screen from answering the next on a shared device
+  (`ADR-0175`). Widening it would trade a skeleton for a leak.
+- **Adopt TanStack Query or SWR.** Both are good tools, and a greenfield client
+  would reach for one with a persister. This client already has a Local Store,
+  a synchronous snapshot, a sync engine and an Outbox; a second cache would make
+  two sources of truth and break the offline path. The existing layer is
+  generalised instead.
+- **Server-render the member's data into the document.** It makes the first
+  byte carry the rows, but the document becomes per-viewer, must be `no-store`
+  and loses the cacheable shell and the offline path the last three ADRs built.
+- **Keep the route mounted instead of caching.** Keep-alive fixes UI state, not
+  a cold start or a reopen; without the data cache the first paint after a boot
+  still waits. It is the second half of the native feel, not a replacement.

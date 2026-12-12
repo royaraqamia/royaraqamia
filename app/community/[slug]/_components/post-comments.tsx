@@ -13,6 +13,9 @@ import {
   fetchPostComments,
   updatePostComment,
 } from '@/frontend/api/community-engagement';
+import { SNAPSHOT_SCREENFUL, halveList, screenful } from '@/frontend/shared/local-store/snapshot';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { commentDraftKey } from '@/frontend/api/drafts/local-store';
@@ -29,7 +32,7 @@ import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
 import { PostCommentField } from './post-comment-field';
 import { PostCommentOwnerActions } from './post-comment-owner-actions';
 import { PostTime } from '@/app/community/_components/post-time';
-import { type PostComment } from '@/shared/contracts/community';
+import type { PostComment, PostCommentsResponse } from '@/shared/contracts/community';
 import { COMMUNITY_POST_COPY } from '../community-post-copy';
 
 interface PostCommentsProps {
@@ -56,10 +59,34 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
   const { typing, noteTyping, stopTyping } = useCommentPresence(postId, user?.id ?? null);
   const { requireSignIn, dialog } = useSignInPrompt(COMMUNITY_POST_COPY.commentSignIn);
 
-  const [comments, setComments] = useState<PostComment[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [total, setTotal] = useState<number | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const { identity } = useLocalIdentity();
+  const thread = useCachedRead<PostCommentsResponse>({
+    identity,
+    key: `community:comments:${slug}`,
+    read: () => fetchPostComments(slug),
+    revalidateOn: ['mount'],
+    // A thread the reader paged past its first screen is not shrunk by a quick
+    // return; the mount revalidation is for a real revisit, not a bounce.
+    staleAfterMs: 30_000,
+    // A public thread, so the first screenful may live in the synchronous
+    // snapshot; the full loaded thread stays in IndexedDB.
+    snapshotTrim: (page) => ({
+      ...page,
+      comments:
+        page.comments.length > SNAPSHOT_SCREENFUL
+          ? screenful(page.comments)
+          : halveList(page.comments),
+    }),
+  });
+  const comments = thread.data?.comments ?? [];
+  const nextCursor = thread.data?.nextCursor ?? null;
+  const total = thread.data?.total ?? null;
+  const status: 'loading' | 'ready' | 'failed' = thread.data
+    ? 'ready'
+    : thread.failed
+      ? 'failed'
+      : 'loading';
+
   const [loadingMore, setLoadingMore] = useState(false);
   const [sending, setSending] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -77,39 +104,28 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
 
   const publishTotal = useCallback(
     (count: number) => {
-      setTotal(count);
       setCommentCount(postId, count);
     },
     [postId, setCommentCount]
   );
 
+  // The action bar's number follows the one settled thread, including a page the
+  // reader loaded and a count a write returned.
   useEffect(() => {
-    let cancelled = false;
-
-    fetchPostComments(slug)
-      .then((page) => {
-        if (cancelled) return;
-        setComments(page.comments);
-        setNextCursor(page.nextCursor ?? null);
-        publishTotal(page.total);
-        setStatus('ready');
-      })
-      .catch(() => {
-        if (!cancelled) setStatus('failed');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [slug, publishTotal]);
+    if (thread.data) publishTotal(thread.data.total);
+  }, [thread.data, publishTotal]);
 
   const loadMore = async () => {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     try {
       const page = await fetchPostComments(slug, nextCursor);
-      setComments((current) => [...current, ...page.comments]);
-      setNextCursor(page.nextCursor ?? null);
+      thread.setData((current) => ({
+        ...current,
+        comments: [...current.comments, ...page.comments],
+        nextCursor: page.nextCursor ?? null,
+        total: page.total,
+      }));
       publishTotal(page.total);
     } catch {
       toast.error(COMMUNITY_POST_COPY.commentFailed);
@@ -130,10 +146,14 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
     setSending(true);
     try {
       const result = await createPostComment(slug, body);
-      setComments((current) => [result.comment, ...current]);
+      thread.setData((current) => ({
+        ...current,
+        comments: [result.comment, ...current.comments],
+        total: result.commentCount,
+      }));
+      publishTotal(result.commentCount);
       await composerDraft.clear();
       stopTyping();
-      publishTotal(result.commentCount);
       toast.success(COMMUNITY_POST_COPY.commentPublished);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : COMMUNITY_POST_COPY.commentFailed);
@@ -167,7 +187,10 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
     setSavingEdit(true);
     try {
       const result = await updatePostComment(id, body);
-      setComments((current) => current.map((row) => (row.id === id ? result.comment : row)));
+      thread.setData((current) => ({
+        ...current,
+        comments: current.comments.map((row) => (row.id === id ? result.comment : row)),
+      }));
       setEditingId(null);
       setDraft(restoreDraft);
       stashedDraft.current = null;
@@ -184,7 +207,11 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
     // removal that fails would put a comment back under a reader mid-sentence.
     try {
       const result = await deletePostComment(target.id);
-      setComments((current) => current.filter((row) => row.id !== target.id));
+      thread.setData((current) => ({
+        ...current,
+        comments: current.comments.filter((row) => row.id !== target.id),
+        total: result.commentCount,
+      }));
       publishTotal(result.commentCount);
       toast.success(COMMUNITY_POST_COPY.commentDeleted);
     } catch (error) {
