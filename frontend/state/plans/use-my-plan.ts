@@ -44,6 +44,10 @@ export function useMyUsage(enabled: boolean) {
       }
     },
     enabled,
+    // A plan and its counters are one small object; the synchronous snapshot is
+    // enough for the next open, and the durable tier is left to the lists that
+    // need it.
+    persist: false,
     revalidateOn: ['mount', 'focus'],
   });
 
@@ -70,6 +74,8 @@ export function useMyPlan(enabled: boolean) {
       }
     },
     enabled,
+    // One small object; the synchronous snapshot is enough for the next open.
+    persist: false,
     revalidateOn: ['mount', 'focus'],
   });
 

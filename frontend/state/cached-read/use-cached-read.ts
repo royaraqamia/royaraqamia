@@ -10,8 +10,17 @@ import {
   subscribeToMemoryCache,
   writeMemoryEntry,
 } from './memory';
-import { readStoreEntry, removeStoreEntry, writeStoreEntry } from './store';
 import type { CachedEntry, CachedReadOptions, CachedReadState } from './types';
+
+/**
+ * The durable tier is loaded on demand. Most surfaces paint from memory and the
+ * synchronous snapshot and never need it; the ones that do (a sensitive read
+ * with no snapshot, or a list that outgrows one) pay for it after the first
+ * paint, not in the route's initial JavaScript.
+ */
+function storeModule(): Promise<typeof import('./store')> {
+  return import('./store');
+}
 
 const DEFAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const SNAPSHOT_PREFIX = 'read:';
@@ -166,7 +175,9 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       if (persistRef.current) {
         // The durable tier must never hold a paint back: a write is bookkeeping,
         // and a refused one leaves the two faster tiers as the copies.
-        void writeStoreEntry(identity, key, version, next).catch(() => undefined);
+        void storeModule()
+          .then(({ writeStoreEntry }) => writeStoreEntry(identity, key, version, next))
+          .catch(() => undefined);
       }
     },
     [identity, key, version, route]
@@ -204,7 +215,8 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     let cancelled = false;
 
     if (persistRef.current && !revalidateBeforePaint) {
-      void readStoreEntry<T>(identity, key, version, maxAgeRef.current)
+      void storeModule()
+        .then(({ readStoreEntry }) => readStoreEntry<T>(identity, key, version, maxAgeRef.current))
         .then((stored) => {
           if (cancelled || !stored) return;
           const best = newer(
@@ -293,7 +305,13 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     if (persistRef.current) {
       // Await the delete before the read writes a replacement; a fire-and-forget
       // delete could land after the new answer.
-      await removeStoreEntry(identity, key).catch(() => undefined);
+      try {
+        const { removeStoreEntry } = await storeModule();
+        await removeStoreEntry(identity, key);
+      } catch {
+        // The durable tier is a copy; a failed delete leaves the next read to
+        // replace it.
+      }
     }
 
     setNetwork({ key: stateKey, entry: null, error: null, refreshing: false });

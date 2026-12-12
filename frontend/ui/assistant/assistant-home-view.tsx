@@ -116,12 +116,19 @@ function AssistantHomeContent() {
       if (!identityResult.success || !identityResult.identity) {
         throw new Error(COPY.loadFailed);
       }
-      return { identity: identityResult.identity, directory: specialists };
+      // Only the pinned row is drawn; caching the whole roster would put a list
+      // the home never reads into every device's snapshot.
+      const pinnedEntry = pinnedKey
+        ? (specialists.find((entry) => entry.key === pinnedKey) ?? null)
+        : null;
+      return { identity: identityResult.identity, directory: pinnedEntry ? [pinnedEntry] : [] };
     },
     enabled: !isSessionLoading && Boolean(user),
     // The assistant's name and face are an identity fact; a revisit should paint
-    // them before any network answer.
+    // them before any network answer. The synchronous snapshot holds the whole
+    // read, so the durable tier is not needed.
     maxAgeMs: Number.POSITIVE_INFINITY,
+    persist: false,
     revalidateOn: ['mount'],
   });
 
