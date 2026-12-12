@@ -122,13 +122,7 @@ function DeckSheet({ open, deck, onClose, onSubmit, onImport, returnFocusTo }: D
             />
           ) : undefined
         }
-        status={
-          draft.hasDraft ? (
-            <p data-slot="composer-status" className="text-end text-[11px] text-muted-foreground">
-              {C.draftSaved}
-            </p>
-          ) : undefined
-        }
+        note={draft.hasDraft ? C.draftSaved : undefined}
         secondary={
           !deck && onImport ? (
             <Button

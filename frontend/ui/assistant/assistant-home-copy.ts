@@ -24,10 +24,6 @@ export const ASSISTANT_HOME_COPY = {
   loadFailed: 'تعذّر تحميل البيانات.',
   retry: 'إعادة المحاولة',
 
-  /** The roster's door: the fleet is hired from the Chats picker now. */
-  teamTitle: 'الوكلاء',
-  teamBody: 'تصفّح الوكلاء وابدأ محادثة جديدة.',
-
   /** The roster and its cards. */
   actsBadge: 'تنفيذ',
   advisesBadge: 'مشورة',

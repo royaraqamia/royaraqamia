@@ -179,7 +179,7 @@
       "surface": "assistant",
       "phase": "core",
       "state": "document",
-      "why": "The assistant hub ships as the document (ADR-0234, #2012; its 2026-12-11 amendment): it draws the member's own assistant — name, face, voice and note — the pinned specialist's settings hero a chat header opens, the fleet row and the memory link. The roster and its search moved to the Chats picker at /chats/start, which the same document draws. A native copy would be a second assistant home and a second picker to keep in step with words no ported component draws. The sheet's header stays the app's door."
+      "why": "The assistant hub ships as the document (ADR-0234, #2012; its 2026-12-11 amendment): it draws the member's own assistant — name, face, voice and note — the pinned specialist's settings hero a chat header opens, and the memory link. The roster and its search moved to the Chats picker at /chats/start, which the same document draws. A native copy would be a second assistant home and a second picker to keep in step with words no ported component draws. The sheet's header stays the app's door."
     },
     {
       "surface": "account-faq",

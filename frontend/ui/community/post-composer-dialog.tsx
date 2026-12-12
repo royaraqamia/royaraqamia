@@ -550,6 +550,12 @@ export function PostComposerDialog({
       : 'مسودَّة'
     : null;
 
+  /** The device draft is a fact about the record, so it sits under the title. */
+  const deviceDraftNote =
+    !isEdit && publishState === 'atRest' && deviceDraft.ready && deviceDraft.value.trim() !== ''
+      ? 'مسودّة محفوظة على هذا الجهاز.'
+      : undefined;
+
   return (
     <>
       <ComposerSheet
@@ -561,6 +567,7 @@ export function PostComposerDialog({
         bodyClassName="space-y-4"
         cancelLabel={COMMUNITY_EDITOR_COPY.cancel}
         secondary={secondaryActions}
+        note={deviceDraftNote}
         status={
           isEdit ? (
             <p
@@ -585,14 +592,6 @@ export function PostComposerDialog({
               }
             >
               {publishLabel(publishState)}
-            </p>
-          ) : deviceDraft.ready && deviceDraft.value.trim() !== '' ? (
-            <p
-              data-slot="composer-status"
-              aria-live="polite"
-              className="text-end text-[11px] text-muted-foreground"
-            >
-              مسودّة محفوظة على هذا الجهاز.
             </p>
           ) : undefined
         }

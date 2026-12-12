@@ -130,7 +130,7 @@ const DialogContent = React.forwardRef<
           'sm:data-[state=closed]:slide-out-to-top-[48%]',
           'will-change-[transform,opacity] contain-layout contain-style',
           phone === 'sheet' &&
-            'dialog-phone-full dialog-scrollbar-touch-none max-sm:inset-0 max-sm:bottom-0 max-sm:flex max-sm:h-dvh max-sm:w-full max-sm:max-w-none max-sm:max-h-none max-sm:flex-col max-sm:rounded-none sm:max-w-xl sm:max-h-[calc(100dvh_-_2rem)]',
+            'dialog-phone-full dialog-scrollbar-touch-none max-sm:inset-0 max-sm:bottom-0 max-sm:flex max-sm:h-dvh max-sm:w-full max-sm:max-w-none max-sm:max-h-none max-sm:flex-col max-sm:overflow-hidden max-sm:rounded-none sm:max-w-xl sm:max-h-[calc(100dvh_-_2rem)]',
           className
         )}
         {...props}

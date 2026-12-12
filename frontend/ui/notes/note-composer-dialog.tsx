@@ -84,13 +84,7 @@ export function NoteComposerDialog({
             />
           ) : undefined
         }
-        status={
-          hasDraft ? (
-            <p data-slot="composer-status" className="text-end text-[11px] text-muted-foreground">
-              مسودّة محفوظة على هذا الجهاز.
-            </p>
-          ) : undefined
-        }
+        note={hasDraft ? 'مسودّة محفوظة على هذا الجهاز.' : undefined}
         primary={{ label: 'إنشاء الملاحظة', onClick: handleSubmit, isLoading: pending }}
       >
         <div className="flex min-w-0 flex-col gap-1.5 max-sm:min-h-0 max-sm:flex-1">
