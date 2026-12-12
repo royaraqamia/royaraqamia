@@ -10,12 +10,15 @@
       `docs/mobile/crash-reports.md`.
     -->
     <!--
-      Backup stays on so the Local Store's local-first rows survive a new phone
-      (ADR-0028), and the two rule files are what keep the signed-in session out
-      of the copy: `app_webview/` (the WebView cookie jar) and the native
-      session's preferences file are excluded, so a restore starts signed out
-      (#1643). `dataExtractionRules` is the Android 12+ schema and
-      `fullBackupContent` the one API 26-30 reads; both files must say the same.
+      Backup stays on for the shell's own preference files, and the two rule
+      files keep the signed-in session out of the copy: `app_webview/` (the
+      WebView cookie jar) and the native session's preferences file, so a
+      restore starts signed out (#1643). The same exclusion takes the Local
+      Store with it — IndexedDB lives in that directory — so a restored phone
+      reads the account's rows back instead of its old device's
+      (`docs/mobile/android-shell.md`, "What a backup takes off the device").
+      `dataExtractionRules` is the Android 12+ schema and `fullBackupContent`
+      the one API 26-30 reads; both files must say the same.
     -->
     <application
         android:name=".RoyApplication"
