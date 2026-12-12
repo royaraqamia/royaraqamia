@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { House, MessagesSquare, Users, UserRound, type LucideIcon } from 'lucide-react';
@@ -79,6 +79,14 @@ export function BottomTabBar() {
 }
 
 /**
+ * The read half of the intent prefetch (#2400). The bar keeps only the import:
+ * the policy and the read modules live behind it, because the bar is root
+ * chrome and no destination's read may ride every primary route's first
+ * JavaScript (ADR-0268's budget rule).
+ */
+const destinationWarms = () => import('@/frontend/state/navigation/warm-destination');
+
+/**
  * The bar itself, mounted only on a primary route. Split from the gate above so
  * the badge's aggregate read is issued only where the bar is actually drawn: a
  * thread or a drill-down must not pay for a count it does not show.
@@ -104,12 +112,53 @@ function PrimaryTabBar() {
   const markIntent = (href: string) =>
     setIntent((current) => (current[href] ? current : { ...current, [href]: true }));
 
-  const prefetchFor = (tab: BottomTab) => ({
-    prefetch: intent[tab.href] ?? false,
-    onPointerEnter: () => markIntent(tab.href),
-    onPointerDown: () => markIntent(tab.href),
-    onFocus: () => markIntent(tab.href),
-  });
+  /** No gesture, no warm module, no chunk: a screen nobody reached for pays none of it. */
+  const warmed = useRef(false);
+
+  /**
+   * The data half of the intent prefetch (#2400): the route prefetch fills the
+   * router cache with a data-free shell, the warm starts the read itself on the
+   * same gesture.
+   */
+  const warm = (tab: BottomTab) => {
+    if (tab.isActive(pathname ?? '')) return;
+    warmed.current = true;
+    void destinationWarms().then(({ warmDestination }) =>
+      warmDestination(tab.href, user?.id ?? null)
+    );
+  };
+
+  // A warm belongs to the gesture that asked for it: reaching another
+  // destination aborts it, and leaving the primary chrome aborts the rest.
+  // Neither effect loads the warm module until a gesture has.
+  useEffect(() => {
+    if (!warmed.current) return;
+    void destinationWarms().then(({ cancelDestinationWarms }) =>
+      cancelDestinationWarms(pathname ?? '')
+    );
+  }, [pathname]);
+
+  useEffect(
+    () => () => {
+      if (!warmed.current) return;
+      void destinationWarms().then(({ cancelDestinationWarms }) => cancelDestinationWarms());
+    },
+    []
+  );
+
+  const prefetchFor = (tab: BottomTab) => {
+    const ask = () => {
+      markIntent(tab.href);
+      warm(tab);
+    };
+
+    return {
+      prefetch: intent[tab.href] ?? false,
+      onPointerEnter: ask,
+      onPointerDown: ask,
+      onFocus: ask,
+    };
+  };
 
   return (
     <nav

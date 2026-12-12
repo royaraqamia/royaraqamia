@@ -44,8 +44,13 @@ export interface CachedReadOptions<T> {
   identity: LocalIdentity;
   /** Stable, non-PII identifier. It names one read, never one member. */
   key: string;
-  /** The read itself. Its identity must be stable; its answer is cached. */
-  read: () => Promise<T>;
+  /**
+   * The read itself. Its identity must be stable; its answer is cached. The
+   * signal is optional: a warm passes one so a gesture abandoned before the tap
+   * can cancel the request (#2400), while an existing reader that needs no
+   * cancellation keeps its own signature.
+   */
+  read: (signal?: AbortSignal) => Promise<T>;
   /** False for a visitor or while the session is still resolving. */
   enabled?: boolean;
   /** Bump when the stored shape changes meaning. Defaults to 1. */
@@ -78,3 +83,25 @@ export interface CachedReadOptions<T> {
   /** Store the full answer in IndexedDB. Defaults to true. */
   persist?: boolean;
 }
+
+/**
+ * A warm: one read filled into the tiers before the surface that will paint it
+ * mounts (#2400).
+ *
+ * It takes the same partition, key, version and tier options as
+ * {@link CachedReadOptions}, because the copy it writes must be the copy the
+ * hook paints — same snapshot trim, same `sensitive` rule, same durable tier.
+ * The hook's lifecycle options (`enabled`, `revalidateOn`, `staleAfterMs`…)
+ * belong to the mounted surface; a warm runs once, from a gesture.
+ */
+export type PrefetchReadOptions<T> = Pick<
+  CachedReadOptions<T>,
+  'identity' | 'key' | 'read' | 'version' | 'sensitive' | 'snapshotTrim' | 'persist'
+> & {
+  /**
+   * Do not warm a copy filled less than this long ago. A second hover over the
+   * same tab should not repeat a request the first one already made. Defaults
+   * to 30 seconds.
+   */
+  skipIfFreshMs?: number;
+};

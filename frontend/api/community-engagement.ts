@@ -30,11 +30,13 @@ export async function setPostLike(slug: string, liked: boolean): Promise<PostLik
 
 export async function fetchPostComments(
   slug: string,
-  cursor?: string | null
+  cursor?: string | null,
+  signal?: AbortSignal
 ): Promise<PostCommentsResponse> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   return request<PostCommentsResponse>(
-    `/api/community/${encodeURIComponent(slug)}/comments${query}`
+    `/api/community/${encodeURIComponent(slug)}/comments${query}`,
+    { signal }
   );
 }
 

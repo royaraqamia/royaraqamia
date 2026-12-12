@@ -24,8 +24,8 @@ export async function getMyCaps(): Promise<PlanCaps> {
   };
 }
 
-export async function getMyPlan(): Promise<MyPlan> {
-  const data = await request<{ success: boolean } & MyPlan>('/api/me/plan');
+export async function getMyPlan(signal?: AbortSignal): Promise<MyPlan> {
+  const data = await request<{ success: boolean } & MyPlan>('/api/me/plan', { signal });
   return { state: data.state, limits: data.limits, activations: data.activations };
 }
 

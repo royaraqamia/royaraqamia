@@ -1,25 +1,14 @@
 'use client';
 
-import { getMyPlan } from '@/frontend/api/plans';
-import { request } from '@/frontend/transport/http';
-import { logger } from '@/frontend/shared/logger';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { MyPlan, UsageState } from '@/shared/contracts/plans';
-
-/**
- * The account card's own read, always through the server's cache.
- *
- * The shell's page-load read takes the five-minute cache (`/api/me/usage`); a
- * member who opened this card is asking about the action they just took, so the
- * card and its reload pass `fresh=1`. The URL lives here rather than in
- * `frontend/api/plans.ts` because that module ships in the shell, and a
- * question only this page asks should not cost every route a byte.
- */
-async function getFreshUsage(): Promise<UsageState> {
-  const data = await request<{ success: boolean; state: UsageState }>('/api/me/usage?fresh=1');
-  return data.state;
-}
+import {
+  ACCOUNT_PLAN_KEY,
+  ACCOUNT_USAGE_KEY,
+  readAccountPlan,
+  readAccountUsage,
+} from './account-reads';
 
 /**
  * The signed-in account's allowance. `enabled` is false for a visitor and while
@@ -34,15 +23,8 @@ export function useMyUsage(enabled: boolean) {
   const { identity } = useLocalIdentity();
   const usage = useCachedRead<UsageState>({
     identity,
-    key: 'account:usage',
-    read: async () => {
-      try {
-        return await getFreshUsage();
-      } catch (error) {
-        logger.error('Failed to load usage state', { error: String(error) });
-        throw error;
-      }
-    },
+    key: ACCOUNT_USAGE_KEY,
+    read: readAccountUsage,
     enabled,
     // A plan and its counters are one small object; the synchronous snapshot is
     // enough for the next open, and the durable tier is left to the lists that
@@ -64,15 +46,8 @@ export function useMyPlan(enabled: boolean) {
   const { identity } = useLocalIdentity();
   const plan = useCachedRead<MyPlan>({
     identity,
-    key: 'account:plan',
-    read: async () => {
-      try {
-        return await getMyPlan();
-      } catch (error) {
-        logger.error('Failed to load plan details', { error: String(error) });
-        throw error;
-      }
-    },
+    key: ACCOUNT_PLAN_KEY,
+    read: readAccountPlan,
     enabled,
     // One small object; the synchronous snapshot is enough for the next open.
     persist: false,

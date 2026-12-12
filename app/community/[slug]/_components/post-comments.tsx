@@ -13,8 +13,13 @@ import {
   fetchPostComments,
   updatePostComment,
 } from '@/frontend/api/community-engagement';
-import { SNAPSHOT_SCREENFUL, halveList, screenful } from '@/frontend/shared/local-store/snapshot';
 import { useCachedRead } from '@/frontend/state/cached-read';
+import {
+  POST_COMMENTS_STALE_AFTER_MS,
+  postCommentsKey,
+  readPostComments,
+  trimPostCommentsSnapshot,
+} from '@/frontend/state/community/post-comments-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
@@ -62,21 +67,15 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
   const { identity } = useLocalIdentity();
   const thread = useCachedRead<PostCommentsResponse>({
     identity,
-    key: `community:comments:${slug}`,
-    read: () => fetchPostComments(slug),
+    key: postCommentsKey(slug),
+    read: (signal) => readPostComments(slug, signal),
     revalidateOn: ['mount'],
     // A thread the reader paged past its first screen is not shrunk by a quick
     // return; the mount revalidation is for a real revisit, not a bounce.
-    staleAfterMs: 30_000,
+    staleAfterMs: POST_COMMENTS_STALE_AFTER_MS,
     // A public thread, so the first screenful may live in the synchronous
     // snapshot; the full loaded thread stays in IndexedDB.
-    snapshotTrim: (page) => ({
-      ...page,
-      comments:
-        page.comments.length > SNAPSHOT_SCREENFUL
-          ? screenful(page.comments)
-          : halveList(page.comments),
-    }),
+    snapshotTrim: trimPostCommentsSnapshot,
   });
   const comments = thread.data?.comments ?? [];
   const nextCursor = thread.data?.nextCursor ?? null;

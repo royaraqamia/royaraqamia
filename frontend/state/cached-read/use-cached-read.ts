@@ -10,6 +10,14 @@ import {
   subscribeToMemoryCache,
   writeMemoryEntry,
 } from './memory';
+import {
+  DEFAULT_MAX_AGE_MS,
+  isAbortError,
+  readStateKey,
+  snapshotRouteOf,
+  startSharedRead,
+  takePrefetchHandoff,
+} from './registry';
 import type { CachedEntry, CachedReadOptions, CachedReadState } from './types';
 
 /**
@@ -22,22 +30,11 @@ function storeModule(): Promise<typeof import('./store')> {
   return import('./store');
 }
 
-const DEFAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const SNAPSHOT_PREFIX = 'read:';
-
 interface NetworkState<T> {
   key: string;
   entry: CachedEntry<T> | null;
   error: Error | null;
   refreshing: boolean;
-}
-
-function stateKeyOf(identity: string, key: string, version: number): string {
-  return `${identity}\u0000${key}\u0000${version}`;
-}
-
-function snapshotRouteOf(key: string): string {
-  return `${SNAPSHOT_PREFIX}${key}`;
 }
 
 /** The copy a surface should paint: the newer stamp wins, whatever tier it came from. */
@@ -94,7 +91,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     persist = true,
   } = options;
 
-  const stateKey = stateKeyOf(identity, key, version);
+  const stateKey = readStateKey(identity, key, version);
   const route = snapshotRouteOf(key);
 
   const memoryRevision = useSyncExternalStore(subscribeToMemoryCache, getMemoryRevision, () => 0);
@@ -151,9 +148,9 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
   maxAgeRef.current = maxAgeMs;
   const staleAfterRef = useRef(staleAfterMs);
   staleAfterRef.current = staleAfterMs;
-  // The key of the read currently in flight, so a second mount of the same read
-  // is a no-op while an identity change can still start its own.
-  const inFlight = useRef<string | null>(null);
+  // The hand-off this instance has already decided about, so a development
+  // double-invoked effect does not consume a warm twice (and refetch).
+  const handoffRef = useRef<{ key: string; value: boolean } | null>(null);
 
   const writeCaches = useCallback(
     (next: CachedEntry<T>) => {
@@ -184,25 +181,34 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
   );
 
   const refresh = useCallback(async () => {
-    if (!enabledRef.current || inFlight.current === stateKey) return;
-    inFlight.current = stateKey;
+    if (!enabledRef.current) return;
 
     setNetwork((previous) =>
       previous.key === stateKey ? { ...previous, refreshing: true, error: null } : previous
     );
 
     try {
-      const answer = await readRef.current();
+      // One request per read, shared with a warm of the same screen (#2400): a
+      // mount that follows an intent gesture joins the warm instead of asking
+      // for the same rows again.
+      const request = startSharedRead(stateKey, readRef.current);
+      const answer = await request.promise;
       const next: CachedEntry<T> = { data: answer, updatedAt: Date.now() };
       writeCaches(next);
       setNetwork({ key: stateKey, entry: next, error: null, refreshing: false });
     } catch (cause) {
+      if (isAbortError(cause)) {
+        // Another surface cancelled the shared request (a warm whose gesture
+        // was abandoned). That is not this surface's failure.
+        setNetwork((previous) =>
+          previous.key === stateKey ? { ...previous, refreshing: false } : previous
+        );
+        return;
+      }
       const error = cause instanceof Error ? cause : new Error(String(cause));
       setNetwork((previous) =>
         previous.key === stateKey ? { ...previous, refreshing: false, error } : previous
       );
-    } finally {
-      if (inFlight.current === stateKey) inFlight.current = null;
     }
   }, [stateKey, writeCaches]);
 
@@ -246,16 +252,24 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       readMemoryEntry<T>(identity, key, version),
       sensitiveRef.current ? null : snapshotRef.current
     );
+    // A warm that filled this read moments before the mount (#2400) already
+    // asked the server. The mount paints that answer and does not ask again;
+    // the stamp is consumed once, so a later mount in the same document
+    // revalidates as it always did.
+    const handoff =
+      handoffRef.current?.key === stateKey
+        ? handoffRef.current.value
+        : takePrefetchHandoff(stateKey);
+    handoffRef.current = { key: stateKey, value: handoff };
     const fresh =
       !revalidateBeforePaint &&
-      best !== null &&
-      Date.now() - best.updatedAt < staleAfterRef.current;
+      (handoff || (best !== null && Date.now() - best.updatedAt < staleAfterRef.current));
     if (!fresh) void refresh();
 
     return () => {
       cancelled = true;
     };
-  }, [enabled, identity, key, version, route, persist, revalidateBeforePaint, refresh]);
+  }, [enabled, identity, key, version, route, stateKey, persist, revalidateBeforePaint, refresh]);
 
   const revalidateKey = revalidateOn.join(',');
   useEffect(() => {

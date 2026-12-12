@@ -6,6 +6,7 @@ import { userIdentity } from '@/frontend/shared/local-store/identity';
 import { snapshotKey } from '@/frontend/shared/local-store/snapshot';
 import { clearAllReadCaches } from '@/frontend/state/cached-read/store';
 import { clearMemoryCache } from '@/frontend/state/cached-read/memory';
+import { resetReadRegistry } from '@/frontend/state/cached-read/registry';
 import { useCachedRead } from '@/frontend/state/cached-read/use-cached-read';
 
 const IDENTITY = userIdentity('hook-test');
@@ -34,6 +35,7 @@ function mount(read: () => Promise<{ value: number }>, overrides: Record<string,
 
 beforeEach(() => {
   clearMemoryCache();
+  resetReadRegistry();
   window.localStorage.clear();
 });
 

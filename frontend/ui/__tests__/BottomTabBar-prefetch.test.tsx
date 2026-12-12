@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const { session } = vi.hoisted(() => ({
+const { session, nav, warmDestination, cancelDestinationWarms } = vi.hoisted(() => ({
   session: { user: null as { id: string } | null },
+  nav: { pathname: '/' },
+  warmDestination: vi.fn(),
+  cancelDestinationWarms: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 
 vi.mock('@/frontend/state/session-provider', () => ({
   useSession: () => session,
@@ -13,6 +16,14 @@ vi.mock('@/frontend/state/session-provider', () => ({
 
 vi.mock('@/frontend/state/chats/use-chat-unread-count', () => ({
   useChatUnreadConversations: () => 0,
+}));
+
+// The real module owns the policy and the reads; here the seam is stubbed and
+// the bar's call is what the test asserts. The policy itself is covered by
+// `frontend/state/navigation/__tests__/warm-destination.test.ts`.
+vi.mock('@/frontend/state/navigation/warm-destination', () => ({
+  warmDestination,
+  cancelDestinationWarms,
 }));
 
 // The real link hands `prefetch` to the router, which jsdom does not run. The
@@ -39,6 +50,7 @@ import { BottomTabBar } from '../navbar/BottomTabBar';
 describe('BottomTabBar prefetch policy (#2174)', () => {
   beforeEach(() => {
     session.user = null;
+    nav.pathname = '/';
   });
 
   const link = (name: string) => screen.getByRole('link', { name: new RegExp(name) });
@@ -73,5 +85,83 @@ describe('BottomTabBar prefetch policy (#2174)', () => {
     render(<BottomTabBar />);
 
     expect(link('حسابي')).toHaveAttribute('data-prefetch', 'false');
+  });
+});
+
+/**
+ * The data half of the same gesture (#2400): the bar hands the destination to
+ * the warm module, never the read itself, and a screen already open is not
+ * warmed for its own tab.
+ */
+describe('BottomTabBar warm policy (#2400)', () => {
+  beforeEach(() => {
+    session.user = null;
+    nav.pathname = '/';
+    warmDestination.mockClear();
+    cancelDestinationWarms.mockClear();
+  });
+
+  const link = (name: string) => screen.getByRole('link', { name: new RegExp(name) });
+
+  it('hands the destination and the session to the warm module', async () => {
+    session.user = { id: 'member-1' };
+    render(<BottomTabBar />);
+
+    fireEvent.pointerEnter(link('حسابي'));
+
+    await waitFor(() => expect(warmDestination).toHaveBeenCalledWith('/account', 'member-1'));
+    expect(warmDestination).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands a guest through too: the module is where the session gate lives', async () => {
+    render(<BottomTabBar />);
+
+    fireEvent.pointerEnter(link('حسابي'));
+
+    await waitFor(() => expect(warmDestination).toHaveBeenCalledWith('/account', null));
+  });
+
+  it('does not warm the tab whose screen is already mounted', async () => {
+    session.user = { id: 'member-1' };
+    nav.pathname = '/account';
+    render(<BottomTabBar />);
+
+    fireEvent.pointerEnter(link('حسابي'));
+
+    await Promise.resolve();
+    expect(warmDestination).not.toHaveBeenCalled();
+  });
+
+  it('cancels every warm that is not the destination just reached', async () => {
+    session.user = { id: 'member-1' };
+    const view = render(<BottomTabBar />);
+
+    fireEvent.pointerEnter(link('حسابي'));
+    await waitFor(() => expect(warmDestination).toHaveBeenCalledTimes(1));
+
+    nav.pathname = '/community';
+    view.rerender(<BottomTabBar />);
+
+    await waitFor(() => expect(cancelDestinationWarms).toHaveBeenCalledWith('/community'));
+  });
+
+  it('cancels the rest when the bar leaves the primary chrome', async () => {
+    session.user = { id: 'member-1' };
+    const view = render(<BottomTabBar />);
+
+    fireEvent.pointerEnter(link('حسابي'));
+    await waitFor(() => expect(warmDestination).toHaveBeenCalledTimes(1));
+
+    view.unmount();
+
+    await waitFor(() => expect(cancelDestinationWarms).toHaveBeenCalledWith());
+  });
+
+  it('loads the warm module only after a gesture', async () => {
+    session.user = { id: 'member-1' };
+    render(<BottomTabBar />);
+
+    await Promise.resolve();
+    expect(cancelDestinationWarms).not.toHaveBeenCalled();
   });
 });
