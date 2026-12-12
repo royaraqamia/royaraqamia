@@ -286,11 +286,14 @@ are removed when the post that referenced them is tombstoned or its cover change
   - `extension_in_public` for `pg_net` — **not** relocatable (`extrelocatable = false`; its
     functions already live in the non-exposed `net` schema), so an `ALTER EXTENSION ... SET SCHEMA`
     move fails and the issue's proposed relocation is not an option. Moving it would also risk the
-    habit-reminder and workflow-dispatch webhooks that call `net.http_post`. The
-    exposure is closed by revoking `EXECUTE` from `public`/`anon`/`authenticated`
-    (20260917082727), reaffirmed across **every** `net.*` function by 20261224000000 so a new
-    overload from an extension upgrade cannot reopen it. The SECURITY DEFINER callers run as the
-    function owner and keep their path.
+    habit-reminder and workflow-dispatch webhooks that call `net.http_post`. 20260917082727 and
+    20261224000000 revoke `EXECUTE` from `public`/`anon`/`authenticated`, but on the hosted project
+    that revoke does not take: the functions are owned by `supabase_admin`, and the migration role
+    is neither that owner nor a superuser (`pg_proc.proacl` still shows `=X/supabase_admin`). No
+    caller reaches them anyway — `net` is not exposed, and all four `public` wrappers are SECURITY
+    DEFINER and closed to `anon`/`authenticated`, which the pgTAP suite asserts. Closing the direct
+    grant needs the extension's owner (`revoke execute on all functions in schema net from public;`),
+    i.e. a support request; a migration that tries it fails silently, which is how the claim drifted.
   - `authenticated_security_definer_function_executable` — resolved where it mattered:
     - `public.is_admin()` moved to the non-exposed `private` schema (20261011130000), so the
       `/rpc/is_admin` route is gone; the three certificate policies call `private.is_admin()`.

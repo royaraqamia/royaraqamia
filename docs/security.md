@@ -109,8 +109,16 @@ retiring the old key:
   the relation or the column level. `security/grant-baseline.json` is generated from the live ACL,
   relation grants and column grants both; `npm run check:grants` keeps this claim true (#1823,
   #2330). Writes a client must not perform stay behind a SECURITY DEFINER RPC. `pg_net`
-  stays in `public` because it is not relocatable, but its `net.*` functions have no PUBLIC EXECUTE
-  (#1741).
+  stays in `public` because the extension is not relocatable, but its functions live in the
+  non-exposed `net` schema. The direct `PUBLIC` EXECUTE on them survives on the project: they are
+  owned by `supabase_admin`, and the migration role is neither that owner nor a superuser, so
+  20260917082727 and 20261224000000 could not revoke it (`pg_proc.proacl` still shows
+  `=X/supabase_admin`). The reachable path is closed instead — every `public` function that calls
+  `net.http_*` is SECURITY DEFINER and not executable by a public role, which
+  `supabase/tests/rls_authorization_test.sql` asserts. Closing the direct grant is a one-line run by
+  the extension's owner, or a support request on the hosted project:
+  `revoke execute on all functions in schema net from public;`. PostgREST exposes `public`, not
+  `net`, so this is defence-in-depth rather than an exposed capability (#1741, #2445).
 - Strict TS config (`noUncheckedIndexedAccess`, `noImplicitReturns`, `noUnusedLocals/Parameters`)
 - Keep DB/SDK/3rd-party off the UI boundary
 
