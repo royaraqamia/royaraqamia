@@ -138,20 +138,16 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
 
   // The first render's answer: the last strip this account painted, the guest's
   // device list, or nothing while a member with no copy is asked.
-  const bootRef = useRef({ userId: paintUserId, cached: cachedAccountOrder });
-  if (bootRef.current.userId !== paintUserId) {
-    bootRef.current = { userId: paintUserId, cached: cachedAccountOrder };
-  }
   const initialOrder =
-    paintUserId && bootRef.current.cached !== null
-      ? bootRef.current.cached
+    paintUserId && cachedAccountOrder !== null
+      ? cachedAccountOrder
       : paintUserId
         ? NO_APPS
         : sanitize(readGuestHomeServices());
 
   const [order, setOrder] = useState<readonly HomeServiceKey[]>(initialOrder);
   const [status, setStatus] = useState<HomeServicesStatus>(
-    isLoading || (paintUserId !== null && bootRef.current.cached === null) ? 'loading' : 'ready'
+    isLoading || (paintUserId !== null && cachedAccountOrder === null) ? 'loading' : 'ready'
   );
 
   /** The order the member sees, readable from callbacks without a stale render. */
