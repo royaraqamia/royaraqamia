@@ -111,9 +111,9 @@ export function ComposerSheet({
           className={cn(
             'min-w-0 space-y-4 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col',
             // The body is the phone's only scroll: the header, note and footer
-            // stay put while the fields move, and the last field keeps room
-            // above the action bar instead of running underneath it.
-            'max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:pb-2',
+            // stay put while the fields move, and the last field keeps the
+            // footer's gap above the action bar instead of running under it.
+            'max-sm:overflow-y-auto',
             'dialog-scrollbar dialog-scrollbar-touch-none',
             bodyClassName
           )}
