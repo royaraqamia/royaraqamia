@@ -120,8 +120,10 @@ export function useNotes(): NotesStoreState {
   // reconciles; a skeleton in front of rows already painted is the old cost.
   const snapshot = useSnapshot<NotesSnapshot>(identity, NOTES_SNAPSHOT_ROUTE);
 
-  const readIntoState = useCallback(async (target: NotesLocalStore) => {
-    setNotes(await target.getNotes());
+  const readIntoState = useCallback(async (target: NotesLocalStore): Promise<boolean> => {
+    const written = await target.getNotes();
+    setNotes(written);
+    return written.length > 0;
   }, []);
 
   /**
@@ -179,16 +181,33 @@ export function useNotes(): NotesStoreState {
         }
         if (cancelled) return next.close();
 
+        storeRef.current = next;
+        // The device's rows paint first, and they are the launch's content
+        // frame (#487, #1639): a returning device already holds them, and the
+        // reconcile below is the refresh that follows the frame, not a gate in
+        // front of it (ADR-0268).
+        const fromDevice = await readIntoState(next);
+        if (cancelled) return;
+        if (fromDevice) {
+          setStore(next);
+          setReadyFor(identity);
+          markContent();
+        }
+
+        // Reconcile with the server on every open, the same way a hint or a
+        // wake-up does.
         await pullServer(next);
         if (cancelled) return next.close();
 
-        storeRef.current = next;
         await readIntoState(next);
         if (cancelled) return;
-        setStore(next);
-        setReadyFor(identity);
-        // The launch's content mark: owned rows painted from the Local Store (#487).
-        markContent();
+        if (!fromDevice) {
+          setStore(next);
+          setReadyFor(identity);
+          // A device with nothing to draw had its first pull as the frame, and
+          // that is the paint this launch reports.
+          markContent();
+        }
 
         // A completed local write is itself a flush trigger while online, so a
         // change reaches the server promptly instead of waiting for a focus event.
