@@ -7,6 +7,14 @@ const migrationFiles = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql
 
 const norm = (sql: string) => sql.replace(/\s+/g, ' ').toLowerCase();
 
+/**
+ * Comments and string literals are not schema. A function body that names
+ * `'CREATE TABLE AS'` — the RLS event-trigger helper carries exactly that —
+ * reads as a table called `as` to the matchers below, and the base schema's
+ * header names `create table` in prose for the same reason.
+ */
+const code = (sql: string) => norm(sql.replace(/--[^\n]*/g, ' ').replace(/'(?:[^']|'')*'/g, "''"));
+
 describe('RLS enforcement in database migrations', () => {
   it('has at least one migration to audit', () => {
     expect(migrationFiles.length).toBeGreaterThan(0);
@@ -15,7 +23,11 @@ describe('RLS enforcement in database migrations', () => {
   for (const file of migrationFiles) {
     it(`${file}: every created table has RLS enabled`, () => {
       const sql = norm(readFileSync(resolve(migrationsDir, file), 'utf8'));
-      const createdTables = [...sql.matchAll(/create table (?:if not exists )?([\w."]+)/g)]
+      const createdTables = [
+        ...code(readFileSync(resolve(migrationsDir, file), 'utf8')).matchAll(
+          /create table (?:if not exists )?([\w."]+)/g
+        ),
+      ]
         .map((m) => m[1])
         .filter((t): t is string => t !== undefined);
 

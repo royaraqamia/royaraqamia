@@ -41,7 +41,7 @@ A merged migration needs no hand-applying: the merge **is** the apply. The Supab
   ("inserted before the last migration on remote database") and names it with `--include-all`, which
   is not the answer: renumber the file. `scripts/check-migration-drift.mjs` fails a pull request that
   adds one (`outOfOrderPending`), so it is caught before the merge.
-- Base schema lives on remote project (first migration `20260718105449` is an intentional stub) — add new changes as NEW files only
+- The first migration (`20260718105449`) carries the base schema — `posts`, `users`, `categories`, `expenses`, `habits`, `habit_logs`, `short_links`, `analytics_events`, the `post_status` enum and `handle_new_user` — so replaying the directory onto an empty stack rebuilds a database (`.github/workflows/db-replay.yml`). Its body was the one rewrite the history got, once; from here the history is append-only and a new change is a new file (ADR-0273)
 - Prefer additive, reversible migrations; include a rollback note in the PR body
 - A migration that creates a table, view or sequence in `public` grants the roles that need it in the
   same file — see [New public objects need explicit grants](#new-public-objects-need-explicit-grants)
@@ -52,8 +52,9 @@ Since **2026-10-30** Supabase no longer applies its default grants to objects cr
 schema. A new table, view or sequence is reachable through the Data API only if the migration grants
 the role itself; without one, every request — including through the service-role client — fails with
 `42501 permission denied`. Existing tables keep the grants they already have, so nothing needs to be
-backfilled. A from-scratch replay is not how this repo works anyway: the base schema lives on the
-project and the first migration is a stub.
+backfilled. A from-scratch replay is how CI proves the history
+(`.github/workflows/db-replay.yml`), so a grant is asserted by replaying the file, not inherited from
+the project's defaults.
 
 - **RLS is not access control.** Policies choose rows; grants decide whether the role reaches the
   object at all. A table with perfect policies and no grant is invisible. The stale default ACL
