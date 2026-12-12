@@ -68,6 +68,7 @@ function me(patch: Partial<MeResponse> = {}): MeResponse {
     bio: null,
     gender: null,
     dateCalendar: 'hijri',
+    chatUnread: null,
     ...patch,
   };
 }

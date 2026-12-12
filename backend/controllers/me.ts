@@ -1,3 +1,4 @@
+import { createChatUnreadReader } from '@/backend/config/chat-unread';
 import { env } from '@/backend/config/env';
 import {
   createDateCalendarService,
@@ -16,9 +17,14 @@ import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar
  * token: they are the values the profile editor owns, and this also covers
  * accounts whose auth metadata predates the signup name (or was never set by an
  * OAuth provider).
+ *
+ * The same answer carries the Chats badge (#2393): the bar is root chrome and
+ * this read already happens once per page life, so the count rides it instead
+ * of a second authenticated round trip mounted by the tab bar. A failed or
+ * absent count is `null`; the bar then reads its own aggregate.
  */
 export async function getMe(): Promise<HttpResult> {
-  const { user } = await getOptionalUser();
+  const { user, client } = await getOptionalUser();
 
   let name: string | null = null;
   let avatarUrl: string | null = null;
@@ -26,6 +32,7 @@ export async function getMe(): Promise<HttpResult> {
   let bio: string | null = null;
   let gender: 'masculine' | 'feminine' | null = null;
   let dateCalendar: DateCalendar = DEFAULT_DATE_CALENDAR;
+  let chatUnread: { messages: number; conversations: number } | null = null;
   if (user) {
     try {
       const profile = await createServerUserProfileRepository().getById(user.id);
@@ -42,6 +49,15 @@ export async function getMe(): Promise<HttpResult> {
       gender = null;
     }
     dateCalendar = await createDateCalendarService().read(user.id);
+
+    if (client) {
+      try {
+        chatUnread = await createChatUnreadReader(client).read();
+      } catch {
+        // A count that could not be read is not "nothing unread".
+        chatUnread = null;
+      }
+    }
   }
 
   return jsonResult(
@@ -59,6 +75,7 @@ export async function getMe(): Promise<HttpResult> {
       // The same field the app reads to choose its calendar; guests get the
       // shipped default because they have no account to store one on.
       dateCalendar,
+      chatUnread,
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );

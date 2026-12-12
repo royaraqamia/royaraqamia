@@ -31,6 +31,13 @@ export interface SessionState {
   profileGender: 'masculine' | 'feminine' | null;
   /** The calendar every surface reads; the shipped default until `/api/me` answers. */
   dateCalendar: DateCalendar;
+  /**
+   * The account the boot read answered for, or `null` before it answers. The
+   * Chats badge waits for this rather than issuing its own mount read (#2393).
+   */
+  chatUnreadFor: string | null;
+  /** The Chats badge from that same boot read; `null` when it carried none. */
+  chatUnread: { messages: number; conversations: number } | null;
   /** The member's name for their assistant, or null before the read answers. */
   assistantName: string | null;
   /** How the assistant is addressed; the shipped default until the read answers. */
@@ -61,6 +68,8 @@ export function sessionInitialState(): SessionState {
     profileBio: null,
     profileGender: null,
     dateCalendar: DEFAULT_DATE_CALENDAR,
+    chatUnreadFor: null,
+    chatUnread: null,
     assistantName: null,
     assistantVoice: 'feminine',
     assistantAvatarUrl: null,
@@ -93,7 +102,9 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         session: action.session,
         user: action.session?.user ?? null,
         isLoading: false,
-        ...(accountChanged ? { ...NO_PROFILE, isAdmin: false } : {}),
+        ...(accountChanged
+          ? { ...NO_PROFILE, isAdmin: false, chatUnreadFor: null, chatUnread: null }
+          : {}),
       };
     }
 
@@ -117,10 +128,21 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         profileBio: action.profile.bio ?? null,
         profileGender: action.profile.gender ?? null,
         dateCalendar: action.profile.dateCalendar ?? DEFAULT_DATE_CALENDAR,
+        // The badge rides the same answer, so it is marked answered even when
+        // the count itself is null — that is what makes the bar fall back.
+        chatUnreadFor: action.userId,
+        chatUnread: action.profile.chatUnread ?? null,
       };
 
     case 'profileCleared':
-      return { ...state, ...NO_PROFILE, isAdmin: false, dateCalendar: DEFAULT_DATE_CALENDAR };
+      return {
+        ...state,
+        ...NO_PROFILE,
+        isAdmin: false,
+        dateCalendar: DEFAULT_DATE_CALENDAR,
+        chatUnreadFor: null,
+        chatUnread: null,
+      };
 
     case 'dateCalendarChosen':
       return { ...state, dateCalendar: action.dateCalendar };

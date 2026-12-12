@@ -19,6 +19,7 @@ import {
   type InsertMessageInput,
 } from '@/backend/repositories/chat/chat-repository';
 import { isNotFoundError, repositoryFailure } from '@/backend/shared/repository-error';
+import { readChatUnreadTotals } from '@/backend/repositories/chat/supabase-chat-unread';
 import { visualIntrinsicSize, VisualSpecSchema } from '@/shared/contracts/visual';
 import { ChatMediaSchema } from '@/shared/contracts/chat-media';
 import { ChatLocationSchema } from '@/shared/contracts/chat';
@@ -293,13 +294,7 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
     },
 
     async chatUnreadTotals() {
-      const { data, error } = await supabase.rpc('chat_unread_totals');
-      if (error) throw repositoryFailure('chat.chatUnreadTotals', error);
-      const row = (data ?? [])[0];
-      return {
-        messages: Number(row?.messages ?? 0),
-        conversations: Number(row?.conversations ?? 0),
-      };
+      return readChatUnreadTotals(supabase);
     },
 
     async findConversation(id) {

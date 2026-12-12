@@ -155,6 +155,18 @@ export const MeResponseSchema = z.object({
    * because a visitor has no account to store a choice on.
    */
   dateCalendar: z.enum(['hijri', 'gregorian']),
+  /**
+   * The Chats tab's badge, carried by the shell's boot read so the bar opens no
+   * second authenticated round trip on a primary route (#2393). Unknown — a
+   * failed read, or a guest — is `null`, and the bar falls back to its own
+   * aggregate.
+   */
+  chatUnread: z
+    .object({
+      messages: z.number().int().nonnegative(),
+      conversations: z.number().int().nonnegative(),
+    })
+    .nullable(),
 });
 
 export type MeResponse = z.infer<typeof MeResponseSchema>;
