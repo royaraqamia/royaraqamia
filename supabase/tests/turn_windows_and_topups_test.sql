@@ -13,7 +13,9 @@ set local session_replication_role = replica;
 
 insert into public.users (id, email, username, is_admin)
 values ('00000000-0000-0000-0000-00000000ff01', 'turn-windows@example.invalid', 'turn-windows', false);
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 set local session_replication_role = origin;
 
 -- The catalogue carries both windows on one row.

@@ -35,7 +35,9 @@ values
   ('00000000-0000-0000-0000-00000000dd01', 'read-free@example.invalid', 'read-free', false),
   ('00000000-0000-0000-0000-00000000dd02', 'read-admin@example.invalid', 'read-admin', true),
   ('00000000-0000-0000-0000-00000000dd03', 'read-pro@example.invalid', 'read-pro', false);
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.user_plans (user_id, plan, expires_at)
 values ('00000000-0000-0000-0000-00000000dd03', 'pro', now() + interval '30 days');
 

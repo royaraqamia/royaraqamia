@@ -60,17 +60,21 @@ values
 
 set local session_replication_role = origin;
 
-select has_function_privilege(
-  'authenticated',
-  'public.agent_action_audit_page(uuid, text, text, jsonb, timestamptz, uuid, integer)',
-  'EXECUTE',
+select ok(
+  has_function_privilege(
+    'authenticated',
+    'public.agent_action_audit_page(uuid, text, text, jsonb, timestamptz, uuid, integer)',
+    'EXECUTE'
+  ),
   'a signed-in member may call the audit page'
 );
 
-select has_function_privilege(
-  'anon',
-  'public.agent_action_audit_page(uuid, text, text, jsonb, timestamptz, uuid, integer)',
-  'EXECUTE',
+select ok(
+  not has_function_privilege(
+    'anon',
+    'public.agent_action_audit_page(uuid, text, text, jsonb, timestamptz, uuid, integer)',
+    'EXECUTE'
+  ),
   'a guest may not'
 );
 

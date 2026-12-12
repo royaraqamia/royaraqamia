@@ -227,7 +227,7 @@ select throws_ok(
       date '2026-10-27'
     )
   $$,
-  '23505',
+  '23505', null,
   'a second insert for the same member, habit and Damascus day is refused'
 );
 

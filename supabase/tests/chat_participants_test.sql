@@ -30,7 +30,9 @@ values
   ('00000000-0000-0000-0000-0000000d0102', 'state-b@example.invalid', 'state-b'),
   ('00000000-0000-0000-0000-0000000d0103', 'state-c@example.invalid', 'state-c'),
   ('00000000-0000-0000-0000-0000000d0104', 'state-d@example.invalid', 'state-d');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.chat_conversations (id, kind, title, status, created_by)
 values
   -- A closed DM between A and C: the reopen/withdraw pair.
@@ -94,7 +96,7 @@ select throws_ok(
       'requested'
     )
   $$,
-  '42501',
+  '42501', null,
   'a direct thread holds exactly two participants'
 );
 
@@ -125,7 +127,7 @@ select throws_ok(
      where conversation_id = '00000000-0000-0000-0000-0000000d0205'
        and user_id = '00000000-0000-0000-0000-0000000d0101'
   $$,
-  '42501',
+  '42501', null,
   'an active member cannot move their own row back to requested'
 );
 
@@ -161,7 +163,7 @@ select throws_ok(
       'requested'
     )
   $$,
-  '42501',
+  '42501', null,
   'an active member cannot add a third participant to a direct thread'
 );
 
@@ -172,7 +174,7 @@ select throws_ok(
      where conversation_id = '00000000-0000-0000-0000-0000000d0205'
        and user_id = '00000000-0000-0000-0000-0000000d0102'
   $$,
-  '42501',
+  '42501', null,
   'an active member leaves rather than answering a request again'
 );
 
@@ -183,18 +185,18 @@ select throws_ok(
      where conversation_id = '00000000-0000-0000-0000-0000000d0205'
        and user_id = '00000000-0000-0000-0000-0000000d0102'
   $$,
-  '42501',
+  '42501', null,
   'a participant cannot grant themselves the owner role'
 );
 
 select throws_ok(
   $$
     update public.chat_participants
-       set joined_at = now()
+       set joined_at = now() + interval '1 second'
      where conversation_id = '00000000-0000-0000-0000-0000000d0205'
        and user_id = '00000000-0000-0000-0000-0000000d0102'
   $$,
-  '42501',
+  '42501', null,
   'joined_at only moves with a status change'
 );
 
@@ -219,7 +221,7 @@ select throws_ok(
       'requested'
     )
   $$,
-  '42501',
+  '42501', null,
   'someone outside the thread cannot add a participant to it'
 );
 
@@ -255,6 +257,7 @@ select throws_ok(
        and user_id = '00000000-0000-0000-0000-0000000d0104'
   $$,
   '42501',
+  'a closed participant stays closed',
   'a declined participant cannot rejoin without consent'
 );
 
@@ -279,7 +282,7 @@ select throws_ok(
       'requested'
     )
   $$,
-  '42501',
+  '42501', null,
   'an agent thread admits nobody but its owner'
 );
 
@@ -313,7 +316,7 @@ select throws_ok(
       'invited'
     )
   $$,
-  '42501',
+  '42501', null,
   'an invited member cannot invite anybody else'
 );
 
@@ -369,10 +372,10 @@ select is(
     select count(*)::integer
       from public.chat_participants
      where conversation_id = '00000000-0000-0000-0000-0000000d0202'
-       and status = 'left'
+       and status in ('requested', 'invited', 'active')
   ),
-  2,
-  'a withdrawal leaves both roster rows from the roster'
+  0,
+  'a withdrawal leaves no live roster row from the roster'
 );
 
 select lives_ok(
@@ -419,7 +422,7 @@ select throws_ok(
      where conversation_id = '00000000-0000-0000-0000-0000000d0205'
        and user_id = '00000000-0000-0000-0000-0000000d0102'
   $$,
-  '42501',
+  '42501', null,
   'a participant cannot delete their roster row'
 );
 

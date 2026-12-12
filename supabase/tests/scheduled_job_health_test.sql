@@ -35,9 +35,10 @@ select is(
 );
 
 -- A job that appears without an expectation is the case a view over cron.job
--- alone is blind to; make sure the reader would actually report it.
-insert into cron.job (jobid, schedule, command, jobname)
-values (2147483000, '0 0 * * *', 'select 1', 'pgtap-no-expectation');
+-- alone is blind to; make sure the reader would actually report it. The table
+-- belongs to the scheduler role, so the job is created through its API rather
+-- than a direct INSERT — the same route a migration takes.
+select cron.schedule('pgtap-no-expectation', '0 0 * * *', 'select 1');
 
 select is(
   (select count(*)::bigint
@@ -48,7 +49,7 @@ select is(
   'an active job with no expectation is reported as a gap'
 );
 
-delete from cron.job where jobid = 2147483000;
+select cron.unschedule('pgtap-no-expectation');
 
 select ok(
   exists (select 1 from cron.job where jobname = 'cron-job-run-details-retention'),

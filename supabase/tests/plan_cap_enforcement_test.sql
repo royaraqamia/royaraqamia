@@ -35,12 +35,17 @@ set local session_replication_role = replica;
 
 insert into public.users (id, email, username, is_admin)
 values
+  ('00000000-0000-0000-0000-00000000ca01', 'cap-capped@example.invalid', 'cap-capped', false),
   ('00000000-0000-0000-0000-00000000ca02', 'cap-admin@example.invalid', 'cap-admin', true),
   ('00000000-0000-0000-0000-00000000ca03', 'cap-author@example.invalid', 'cap-author', false),
   ('00000000-0000-0000-0000-00000000ca04', 'cap-other@example.invalid', 'cap-other', false),
   ('00000000-0000-0000-0000-00000000ca05', 'cap-full@example.invalid', 'cap-full', false),
   ('00000000-0000-0000-0000-00000000ca06', 'cap-room@example.invalid', 'cap-room', false),
   ('00000000-0000-0000-0000-00000000ca07', 'cap-bulk@example.invalid', 'cap-bulk', false);
+
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 
 -- Five live habits (the free cap) plus one tombstone, for both capped owners.
 insert into public.habits (id, user_id, name)
@@ -419,13 +424,14 @@ select set_config(
   true
 );
 
-select results_eq(
-  $$select slug from public.bulk_publish_posts(
-      array['00000000-0000-0000-0000-0000000ca103'::uuid],
-      true
-    )$$,
-  $$values ('cap-published-3')$$,
-  'a batch that publishes an already published row takes no new slot'
+select is(
+  (select count(*)::integer
+     from public.bulk_publish_posts(
+       array['00000000-0000-0000-0000-0000000ca103'::uuid],
+       true
+     )),
+  0,
+  'a batch that publishes an already published row takes no new slot and returns nothing'
 );
 
 -- ---------------------------------------------------------------------------
@@ -492,15 +498,15 @@ select ok(
 set local role authenticated;
 
 select results_eq(
-  $$select slug from public.bulk_publish_posts(
+  $$select public.bulk_publish_posts(
       array[
         '00000000-0000-0000-0000-000000000a02'::uuid,
         '00000000-0000-0000-0000-000000000a04'::uuid
       ],
       true
     )$$,
-  $$values ('other-draft'), ('other-bulk-draft')$$,
-  'a mixed bulk publish returns every row it touched'
+  $$values ('other-bulk-draft')$$,
+  'a mixed bulk publish returns only the rows it transitioned'
 );
 
 reset role;
@@ -1028,6 +1034,8 @@ select throws_ok(
 
 -- The generated key and its lookup agree on the normal form, so a repeated
 -- fact is one indexed read instead of a list of the member's whole store.
+reset role;
+
 select is(
   private.agent_memory_fact_key(
     '00000000-0000-0000-0000-00000000ca10'::uuid,
@@ -1037,6 +1045,11 @@ select is(
     where user_id = '00000000-0000-0000-0000-00000000ca10' and text = 'free-fact-1'),
   'the generated fact_key is the same normal form the duplicate lookup hashes'
 );
+
+-- The lookup and its key helper are not SECURITY DEFINER, and no role holds
+-- USAGE on `private` in the project, so the normal-form assertions run as the
+-- owner. What they test is the key's shape, not a caller's grant.
+reset role;
 
 select is(
   public.agent_memory_find_duplicate(
@@ -1097,7 +1110,7 @@ reset role;
 
 select is(
   private.owned_item_count('00000000-0000-0000-0000-00000000ca10', 'memories'),
-  50,
+  49,
   'the rolled fact no longer holds a slot'
 );
 

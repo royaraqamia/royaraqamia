@@ -29,9 +29,9 @@
 -- The proof that this is complete is the replay: every migration applies in
 -- order onto an empty stack, and the resulting public schema matches production
 -- column for column, constraint for constraint, index, policy and trigger
--- (`.github/workflows/db-replay.yml`, ADR-0273). The pgTAP suite joins that job
--- when #2445 makes it runnable. History is append-only from here; recovery from
--- data loss is still a restore, never a replay over a database that holds rows
+-- (`.github/workflows/db-replay.yml`, ADR-0274), and the pgTAP suite runs on
+-- that stack too. History is append-only from here; recovery from data loss is
+-- still a restore, never a replay over a database that holds rows
 -- (docs/supabase.md).
 
 -- Baseline: what production already had before 20260718105449, the first

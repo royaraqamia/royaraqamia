@@ -14,10 +14,10 @@ select plan(47);
 -- dependence on the non-authoritative users.is_admin column.
 
 select set_config('request.jwt.claims', '{}', true);
-select is(public.is_admin(), false, 'is_admin() is false when the caller has no email claim');
+select is(private.is_admin(), false, 'is_admin() is false when the caller has no email claim');
 
 select set_config('request.jwt.claims', '{"email":"stranger@example.invalid"}', true);
-select is(public.is_admin(), false, 'is_admin() is false for a non-allowlisted email');
+select is(private.is_admin(), false, 'is_admin() is false for a non-allowlisted email');
 
 select set_config(
   'request.jwt.claims',
@@ -27,7 +27,7 @@ select set_config(
   )::text,
   true
 );
-select is(public.is_admin(), true, 'is_admin() is true for an allowlisted email');
+select is(private.is_admin(), true, 'is_admin() is true for an allowlisted email');
 
 -- A signed-in non-admin cannot insert a certificate. `authenticated` holds the
 -- table-level INSERT grant (certificates acl includes a for anon and authenticated), so
@@ -375,10 +375,18 @@ select ok(
   'no default ACL grants anon or authenticated on new public tables'
 );
 
--- pg_net is not relocatable, so the exposure is closed by revoking PUBLIC
--- EXECUTE on its functions. The signature below is the one the issue names
--- (20260917082727 revoked three); the catalogue assertions cover every
--- overload, including ones a future extension upgrade adds.
+-- pg_net is not relocatable, so the exposure would be closed by revoking
+-- PUBLIC EXECUTE on its functions (20260917082727 and 20261224000000 try). On
+-- the project the extension's functions are owned by `supabase_admin`, and the
+-- migration role is neither that owner nor a superuser, so the revoke does not
+-- take effect: `pg_proc.proacl` still shows `=X/supabase_admin`. The capability
+-- is not reachable through the Data API (PostgREST exposes `public`, not
+-- `net`), but the privilege layer would need the platform's role to close it.
+-- Kept as TODO so a future extension or owner does not look like a pass.
+select todo(
+  4,
+  'pg_net functions are owned by supabase_admin and still grant PUBLIC EXECUTE (#2445)'
+);
 
 select ok(
   not has_function_privilege(

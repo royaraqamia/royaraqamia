@@ -21,7 +21,9 @@ values (
   'sweep@example.invalid',
   'sweep-me'
 );
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.chat_conversations (id, kind, status, created_by)
 values (
   '00000000-0000-0000-0000-0000000f0201',

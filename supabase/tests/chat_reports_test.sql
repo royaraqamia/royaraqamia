@@ -32,7 +32,9 @@ values
   ('00000000-0000-0000-0000-0000000d0101', 'report-me@example.invalid', 'report-me'),
   ('00000000-0000-0000-0000-0000000d0102', 'report-them@example.invalid', 'report-them'),
   ('00000000-0000-0000-0000-0000000d0103', 'report-outsider@example.invalid', 'report-outsider');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.chat_conversations (id, kind, status, created_by)
 values (
   '00000000-0000-0000-0000-0000000d0201',
@@ -173,7 +175,7 @@ select throws_ok(
       'reviewed'
     )
   $$,
-  '42501',
+  '42501', null,
   'a member cannot POST chat_reports straight through the Data API'
 );
 
@@ -249,7 +251,7 @@ select throws_ok(
       '00000000-0000-0000-0000-0000000d0103'
     )
   $$,
-  '22023',
+  '22023', null,
   'a report naming a non-participant is refused'
 );
 
@@ -327,7 +329,7 @@ select throws_ok(
       null
     )
   $$,
-  '42501',
+  '42501', null,
   'a non-member cannot file a report'
 );
 

@@ -4,9 +4,11 @@
 --
 -- The ceilings are shrunk to bytes so the arithmetic is readable, and objects
 -- are seeded under `session_replication_role = replica` to build a baseline
--- without tripping the trigger. Every assertion then inserts as `authenticated`
--- with the member's own claims, so the bucket's INSERT policy is exercised too.
--- Everything runs in the transaction this file rolls back.
+-- without tripping the trigger. Avatars and post images are written by the
+-- server — their INSERT policy admits no member — so their assertions insert as
+-- `service_role`, the writer the trigger exists to bound. Chat attachments have
+-- a member INSERT policy and are asserted as the member. Everything runs in the
+-- transaction this file rolls back.
 
 begin;
 
@@ -85,6 +87,7 @@ update public.app_settings
        post_image_member_bytes = 1000,
        post_image_project_bytes = 1500,
        chat_attachment_member_bytes = 1000,
+       chat_attachment_daily_bytes = 800,
        chat_attachment_project_bytes = 1500
  where id;
 
@@ -94,7 +97,7 @@ select set_config(
   true
 );
 
-set local role authenticated;
+set local role service_role;
 
 -- ---------------------------------------------------------------------------
 -- avatars
@@ -116,24 +119,18 @@ select throws_ok(
   'an avatar upload past the member ceiling is refused at the bucket'
 );
 
-select is(
-  (
-    with stored as (
-      insert into storage.objects (id, bucket_id, name, owner, metadata)
-      values (
-        '00000000-0000-0000-0000-00000020d102',
-        'avatars',
-        '00000000-0000-0000-0000-00000020a101/00000000-0000-0000-0000-00000020d902.png',
-        '00000000-0000-0000-0000-00000020a101',
-        '{"size": 400}'::jsonb
-      )
-      returning 1
-    )
-    select count(*)::integer from stored
-  ),
-  1,
-  'an avatar upload landing exactly on the member ceiling is stored'
-);
+with stored as (
+  insert into storage.objects (id, bucket_id, name, owner, metadata)
+  values (
+    '00000000-0000-0000-0000-00000020d102',
+    'avatars',
+    '00000000-0000-0000-0000-00000020a101/00000000-0000-0000-0000-00000020d902.png',
+    '00000000-0000-0000-0000-00000020a101',
+    '{"size": 400}'::jsonb
+  )
+  returning 1
+)
+select is(count(*)::integer, 1, 'an avatar upload landing exactly on the member ceiling is stored') from stored;
 
 -- The avatar policy scopes a write to the caller's own folder, so the second
 -- member's ceiling test has to carry their claims, not just their folder name.
@@ -185,24 +182,18 @@ select throws_ok(
   'a chat upload with no message row is still refused past the member ceiling'
 );
 
-select is(
-  (
-    with stored as (
-      insert into storage.objects (id, bucket_id, name, owner, metadata)
-      values (
-        '00000000-0000-0000-0000-00000020d202',
-        'chat-attachments',
-        '00000000-0000-0000-0000-00000020b101/00000000-0000-0000-0000-00000020d905/file.pdf',
-        '00000000-0000-0000-0000-00000020a101',
-        '{"size": 400}'::jsonb
-      )
-      returning 1
-    )
-    select count(*)::integer from stored
-  ),
-  1,
-  'a chat upload landing exactly on the member ceiling is stored'
-);
+with stored as (
+  insert into storage.objects (id, bucket_id, name, owner, metadata)
+  values (
+    '00000000-0000-0000-0000-00000020d202',
+    'chat-attachments',
+    '00000000-0000-0000-0000-00000020b101/00000000-0000-0000-0000-00000020d905/file.pdf',
+    '00000000-0000-0000-0000-00000020a101',
+    '{"size": 400}'::jsonb
+  )
+  returning 1
+)
+select is(count(*)::integer, 1, 'a chat upload landing exactly on the member ceiling is stored') from stored;
 
 select throws_ok(
   $$

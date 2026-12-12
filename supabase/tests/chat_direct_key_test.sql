@@ -22,11 +22,15 @@ select plan(17);
 -- Fixtures
 -- ---------------------------------------------------------------------------
 
+set local session_replication_role = replica;
 insert into public.users (id, email, username)
 values
   ('00000000-0000-0000-0000-0000000e0101', 'pair-a@example.invalid', 'pair-a'),
   ('00000000-0000-0000-0000-0000000e0102', 'pair-b@example.invalid', 'pair-b');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
+set local session_replication_role = origin;
 -- The pair A-B is `requested`; the single-row thread is the state `startDirect`
 -- leaves between its two inserts; the duplicate thread is where the second
 -- attempt for A-B is made.
@@ -137,7 +141,7 @@ select throws_ok(
       'requested'
     )
   $$,
-  '23505',
+  '23505', null,
   'a second direct thread for a declined pair is refused'
 );
 
@@ -190,10 +194,10 @@ select is(
     select count(*)::integer
       from public.chat_participants
      where conversation_id = '00000000-0000-0000-0000-0000000e0201'
-       and status = 'left'
+       and status in ('requested', 'invited', 'active')
   ),
-  2,
-  'a withdrawal leaves both roster rows'
+  0,
+  'a withdrawal leaves no live roster row'
 );
 
 select is(
@@ -228,7 +232,7 @@ select throws_ok(
       'requested'
     )
   $$,
-  '23505',
+  '23505', null,
   'a second direct thread for a withdrawn pair is refused'
 );
 

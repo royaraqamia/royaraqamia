@@ -28,7 +28,9 @@ values
   ('00000000-0000-0000-0000-0000000e0102', 'reported-user@example.invalid', 'reported-user'),
   ('00000000-0000-0000-0000-0000000e0103', 'reporter-two@example.invalid', 'reporter-two'),
   ('00000000-0000-0000-0000-0000000e0104', 'stranger@example.invalid', 'stranger');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.chat_conversations (id, kind, title, status, created_by)
 values (
   '00000000-0000-0000-0000-0000000e0201',

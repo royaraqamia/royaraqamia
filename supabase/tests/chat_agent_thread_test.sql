@@ -31,24 +31,33 @@ declare
   v_detail text;
 begin
   begin
-    insert into public.chat_conversations (kind, status, created_by, specialist_key, title)
-    values ('agent', 'active', p_user, p_key, 'x');
+    with created as (
+      insert into public.chat_conversations (kind, status, created_by, specialist_key, title)
+      values ('agent', 'active', p_user, p_key, 'x')
+      returning id
+    )
+    insert into public.chat_messages (conversation_id, sender_id, body)
+    select id, p_user, 'x' from created;
     return 'accepted';
   exception when others then
-    get stacked diagnostics v_state = returned_sqlstate, v_detail = detail;
+    get stacked diagnostics v_state = returned_sqlstate, v_detail = pg_exception_detail;
     return v_state || ':' || coalesce(v_detail, '');
   end;
 end;
 $$;
 
+set local session_replication_role = replica;
 insert into public.users (id, email, username)
 values
   ('00000000-0000-0000-0000-0000000f0101', 'agent-a@example.invalid', 'agent-a'),
   ('00000000-0000-0000-0000-0000000f0102', 'agent-b@example.invalid', 'agent-b'),
   ('00000000-0000-0000-0000-0000000f0103', 'agent-c@example.invalid', 'agent-c');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
+set local session_replication_role = origin;
 -- ---------------------------------------------------------------------------
--- The general thread is still one row, now by index
+-- The general assistant is many chats (#2445, ADR-0242)
 -- ---------------------------------------------------------------------------
 
 select lives_ok(
@@ -62,13 +71,15 @@ select lives_ok(
   'the first general assistant thread for a member is accepted'
 );
 
-select throws_ok(
+select lives_ok(
   $$
-    insert into public.chat_conversations (kind, status, created_by)
-    values ('agent', 'active', '00000000-0000-0000-0000-0000000f0101')
+    insert into public.chat_conversations (id, kind, status, created_by)
+    values (
+      '00000000-0000-0000-0000-0000000f0210',
+      'agent', 'active', '00000000-0000-0000-0000-0000000f0101'
+    )
   $$,
-  '23505',
-  'the partial index refuses a second general thread with the mapped code'
+  'a second general chat for a member is accepted: many are the front door'
 );
 
 select is(
@@ -79,8 +90,8 @@ select is(
        and specialist_key is null
        and created_by = '00000000-0000-0000-0000-0000000f0101'
   ),
-  1,
-  'the refusal left the one general thread in place'
+  2,
+  'both general chats are kept'
 );
 
 select is(
@@ -115,8 +126,8 @@ select is(
        and tablename = 'chat_conversations'
        and indexname = 'chat_agent_general_thread_idx'
   ),
-  1,
-  'the general thread is unique by a partial index'
+  0,
+  'the one-thread index is gone; the cap is what bounds the directory'
 );
 
 -- ---------------------------------------------------------------------------
@@ -184,6 +195,14 @@ begin
   end loop;
 end;
 $$;
+
+-- A thread is live when it holds a message: the cap counts the chats a member
+-- can return to, and an empty row is not one (20270210000000).
+insert into public.chat_messages (conversation_id, sender_id, body)
+select c.id, c.created_by, 'x'
+  from public.chat_conversations c
+ where c.kind = 'agent' and c.specialist_key = 'teacher'
+   and c.created_by = '00000000-0000-0000-0000-0000000f0102';
 
 select is(
   pg_temp.try_thread('00000000-0000-0000-0000-0000000f0102', 'teacher'),
@@ -349,6 +368,13 @@ values
   ('00000000-0000-0000-0000-0000000f0204', '00000000-0000-0000-0000-0000000f0103', 'owner', 'active'),
   ('00000000-0000-0000-0000-0000000f0302', '00000000-0000-0000-0000-0000000f0103', 'owner', 'active'),
   ('00000000-0000-0000-0000-0000000f0303', '00000000-0000-0000-0000-0000000f0103', 'owner', 'active');
+
+-- A live thread holds a message; an archived twin holds one too, so the only
+-- difference the list can see is the archive column.
+insert into public.chat_messages (conversation_id, sender_id, body)
+values
+  ('00000000-0000-0000-0000-0000000f0302', '00000000-0000-0000-0000-0000000f0103', 'x'),
+  ('00000000-0000-0000-0000-0000000f0303', '00000000-0000-0000-0000-0000000f0103', 'x');
 
 update public.chat_conversations
    set archived_at = now()

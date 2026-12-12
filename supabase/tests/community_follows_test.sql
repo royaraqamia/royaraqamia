@@ -61,7 +61,9 @@ values
     false,
     false
   );
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 -- The viewer has blocked this member, so the edge is forbidden in either
 -- direction while the block row exists.
 insert into public.blocks (blocker_id, blocked_id)

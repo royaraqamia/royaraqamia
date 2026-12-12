@@ -14,9 +14,8 @@ These run against the **local stack only**. `pgtap` is available on the hosted p
 but not installed there, and these tests deliberately assume `auth.uid()` and
 `auth.jwt()` behave as they do locally. CI replays every migration onto an empty
 stack on each pull request that touches `supabase/migrations/**` or this directory
-(`.github/workflows/db-replay.yml`, #2443); running this suite in that job is
-#2445, because the files have never executed and about twenty still seed
-`public.users` directly against its FK to `auth.users`.
+(`.github/workflows/db-replay.yml`, #2443) and runs this suite on it (#2445),
+so a policy or trigger assertion fails the pull request, not a preview branch.
 
 ## Why this exists
 

@@ -13,11 +13,15 @@ create extension if not exists pgtap;
 
 select plan(9);
 
+set local session_replication_role = replica;
 insert into public.users (id, email, username)
 values
   ('00000000-0000-0000-0000-0000000f0a01', 'draft-a@example.invalid', 'draft-a'),
   ('00000000-0000-0000-0000-0000000f0a02', 'draft-b@example.invalid', 'draft-b');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
+set local session_replication_role = origin;
 -- The general assistant's hidden thread, and a group thread of the wrong kind.
 insert into public.chat_conversations (id, kind, status, created_by, title)
 values
@@ -64,7 +68,7 @@ select throws_ok(
       'سؤال'
     )
   $$,
-  '22023',
+  '22023', null,
   'an assistant draft refuses a thread that is not an agent thread'
 );
 
@@ -78,7 +82,7 @@ select throws_ok(
       'سؤال'
     )
   $$,
-  '23514',
+  '23514', null,
   'a chat draft still has to name its conversation'
 );
 
@@ -124,7 +128,7 @@ select throws_ok(
       ))
     )
   $$,
-  '22023',
+  '22023', null,
   'an assistant draft refuses a thread of another specialist'
 );
 
