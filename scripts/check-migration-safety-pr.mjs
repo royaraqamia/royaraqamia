@@ -21,6 +21,25 @@ import { fileURLToPath } from 'url';
 import { changedMigrations } from './check-migration-grants.mjs';
 import { findUnsafeStatements } from './check-migration-safety.mjs';
 
+/**
+ * A migration whose body is only comments records a version and applies
+ * nothing. `20260718105449` was exactly that — four comment lines standing in
+ * for the base schema (#2443) — and the version list was the only thing checked
+ * at the time, so the file landed. A version is a promise that the file carries
+ * the change it is named for; the one deliberate exception was the stub this
+ * repository has now replaced with the schema itself.
+ */
+export function findEmptyMigration(sql) {
+  const body = sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
+  if (/^[\s;]*$/.test(body)) {
+    return {
+      reason: 'the file is comments only: it records a version and applies no SQL',
+      statement: 'create the schema the version claims, or drop the empty file',
+    };
+  }
+  return null;
+}
+
 /** The same findings the pending vet would report, over the changed files. */
 export function vetChanged(files, readFile = readFileSync, log = console.log) {
   const findings = [];
@@ -37,6 +56,11 @@ export function vetChanged(files, readFile = readFileSync, log = console.log) {
     } catch {
       continue; // Deleted or renamed out of the diff.
     }
+    const empty = findEmptyMigration(sql);
+    if (empty) {
+      findings.push({ file, ...empty });
+      continue;
+    }
     for (const finding of findUnsafeStatements(sql)) findings.push({ file, ...finding });
   }
 
@@ -45,7 +69,7 @@ export function vetChanged(files, readFile = readFileSync, log = console.log) {
     return 0;
   }
 
-  log(`${findings.length} statement(s) need a human before they can be applied:`);
+  log(`${findings.length} finding(s) need a human before they can be applied:`);
   for (const finding of findings) {
     log(`  - ${finding.file}: ${finding.reason}`);
     log(`      ${finding.statement.slice(0, 160)}`);

@@ -1,0 +1,107 @@
+# The migrations rebuild a database.
+#
+# Until #2443 this was impossible: `20260718105449` was a comment, `posts` came
+# from no file, and a fresh `supabase start` died on the fifth migration. The
+# first file now carries the base schema (ADR-0273), so this job starts the
+# stack from an empty one and lets every migration apply — a file that cannot
+# replay fails a pull request here instead of a preview branch.
+#
+# The stack is generated rather than committed (`supabase init` writes the
+# config the CLI reads), and the services that only serve the app are left off
+# so the boot is the database and PostgREST only. There is no dump in the path,
+# and nothing here names a project ref: the hosted project is untouched.
+#
+# `supabase/tests/` is not run yet. The 34 pgTAP files have never executed and
+# their fixtures predate the table's FK to `auth.users`; #2445 repairs them and
+# adds `supabase test db` to this job.
+
+name: 'Database replay'
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - '.github/workflows/db-replay.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - '.github/workflows/db-replay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-replay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: Every migration applies on an empty stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: '^3'
+
+      # The config is generated, not committed: the CLI reads it, and a fresh
+      # project id per checkout keeps two runner jobs from sharing a stack.
+      - name: Initialise the local project
+        run: supabase init
+
+      # Only the database and PostgREST: the tests are SQL, and every service
+      # left on is a minute of boot the suite does not use.
+      - name: Start the local stack
+        run: >
+          supabase start
+          -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,storage,mailpit
+
+      # The stack failing to start is the migration failing; this asserts the
+      # base schema is what got written, so a later file cannot quietly drop
+      # the objects a replay only has because 20260718105449 creates them.
+      - name: Assert the base schema was built
+        run: |
+          cat > replay-smoke.sql <<'SQL'
+          do $$
+          begin
+            if to_regclass('public.posts') is null then
+              raise exception 'public.posts is missing from the replay';
+            end if;
+            if to_regclass('public.users') is null then
+              raise exception 'public.users is missing from the replay';
+            end if;
+            if not exists (
+              select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+               where n.nspname = 'public' and t.typname = 'post_status'
+            ) then
+              raise exception 'public.post_status is missing from the replay';
+            end if;
+            if not exists (
+              select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+               where n.nspname = 'public' and p.proname = 'handle_new_user'
+            ) then
+              raise exception 'public.handle_new_user() is missing from the replay';
+            end if;
+            if not exists (
+              select 1 from pg_trigger
+               where tgname = 'on_auth_user_created' and not tgisinternal
+            ) then
+              raise exception 'the on_auth_user_created trigger is missing from the replay';
+            end if;
+          end
+          $$;
+          SQL
+          supabase db query --file replay-smoke.sql
+
+      - name: Stop the stack
+        if: always()
+        run: supabase stop --no-backup

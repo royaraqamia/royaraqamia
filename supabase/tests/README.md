@@ -12,7 +12,11 @@ supabase test db   # runs every *.sql in this directory
 
 These run against the **local stack only**. `pgtap` is available on the hosted project
 but not installed there, and these tests deliberately assume `auth.uid()` and
-`auth.jwt()` behave as they do locally.
+`auth.jwt()` behave as they do locally. CI replays every migration onto an empty
+stack on each pull request that touches `supabase/migrations/**` or this directory
+(`.github/workflows/db-replay.yml`, #2443); running this suite in that job is
+#2445, because the files have never executed and about twenty still seed
+`public.users` directly against its FK to `auth.users`.
 
 ## Why this exists
 

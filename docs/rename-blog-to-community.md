@@ -24,16 +24,16 @@ Status: **proposed** — do not execute until approved.
 - Renaming the `post` domain noun. `Post`/`posts`/`PostSummary` stay; only the `blog` qualifier changes
   (`blog_categories` → `community_categories`, `blog_visible` → `community_visible`).
 
-## Critical constraint: the base schema is a stub
+## The base schema is no longer a stub
 
-`supabase/migrations/20260718105449_unified_schema_all_projects.sql` is a 4-line
-stub. `posts`, the `post_status` enum, and the `update_posts_updated_at`
-trigger/function exist **only in the live remote database**. Any rename of those
-objects cannot be reproduced from the repo. The DB stage must:
-
-1. Dump the live schema (or read it via MCP) to confirm exact object names.
-2. Generate one migration that renames everything in a transaction.
-3. Verify RLS policies, indexes, the partial feed index, and the RPC all follow the rename.
+This plan was written while `supabase/migrations/20260718105449_unified_schema_all_projects.sql`
+was a 4-line stub, and `posts`, the `post_status` enum and the
+`update_posts_updated_at` trigger existed only in the live database — so a
+rename of those objects could not be reproduced from the repo. That file is now
+`20260718105449_base_schema.sql` and carries the base schema itself (#2443,
+[ADR-0273](adr/0273-the-first-migration-carries-the-base-schema.md)), so the
+history replays from an empty stack and the constraint is gone. The DB stage
+below is the record of what the rename did at the time.
 
 ## Naming map
 

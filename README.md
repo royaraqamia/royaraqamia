@@ -189,7 +189,7 @@ Then fill in every key described in the [Environment Variables](#environment-var
 
 Schema changes, Row-Level Security policies, and storage buckets are managed as **incremental** versioned SQL migrations in `supabase/migrations/`, applied with the Supabase CLI (`npm i -g supabase` if you haven't installed it globally).
 
-> **Important — base schema lives on the remote project.** The first migration file, `20260718105449_unified_schema_all_projects.sql`, is intentionally a **stub** (see its header comment): the full base schema was created on the Supabase project and only lives there. `supabase db push` therefore applies **only the incremental migrations** that come after it — it will **not** recreate the database from scratch. To regenerate a full schema dump locally, run `supabase db dump --schema-only`.
+> **The base schema is in the repository.** The first migration, `20260718105449_base_schema.sql`, carries the schema production had before the recorded history (`posts`, `users`, `categories`, `expenses`, `habits`, `habit_logs`, `short_links`, `analytics_events`, the `post_status` enum and `handle_new_user`). Every later file builds on it, so `supabase start` rebuilds the database from this directory alone. History is append-only from here: a change is a new file. `supabase db dump --schema-only` is still the way to read the live schema, and a restore is still the way to recover data.
 
 ```bash
 # One-time login (only if you haven't linked the project)

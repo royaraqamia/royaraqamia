@@ -49,8 +49,8 @@ export const KNOWN_REMOTE_ONLY = [];
 
 /**
  * Files that are intentionally not applied to the project. Also empty, and also
- * including the base-schema stub (`20260718105449`), which the project does
- * record — the stub is real history, not an asymmetry.
+ * including the base-schema migration (`20260718105449`), which the project
+ * does record — it is real history, not an asymmetry.
  */
 export const KNOWN_LOCAL_ONLY = [];
 
