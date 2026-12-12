@@ -8,7 +8,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw, Users } from 'lucide-react';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
-import { getTeamSpecialists } from '@/frontend/api/chats';
 import { writeAssistantSnapshot } from '@/frontend/api/chats/assistant-cache';
 import { siteTitle } from '@/frontend/shared/metadata';
 import { useCachedRead } from '@/frontend/state/cached-read';
@@ -111,7 +110,11 @@ function AssistantHomeContent() {
         getAssistantIdentity(),
         // The roster is read only for the settings hero a thread header opens;
         // the home itself has no list to fill (ADR-0234's 2026-12-11 amendment).
-        pinnedKey ? getTeamSpecialists() : Promise.resolve([] as TeamSpecialist[]),
+        // A dynamic import keeps the chats client out of the general home's
+        // initial JavaScript; the weight gate prices every route.
+        pinnedKey
+          ? import('@/frontend/api/chats').then((module) => module.getTeamSpecialists())
+          : Promise.resolve([] as TeamSpecialist[]),
       ]);
       if (!identityResult.success || !identityResult.identity) {
         throw new Error(COPY.loadFailed);
