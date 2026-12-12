@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, it, expect } from 'vitest';
@@ -5,6 +6,45 @@ import { describe, it, expect } from 'vitest';
 const ROOT = process.cwd();
 
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8');
+
+const requireCjs = createRequire(import.meta.url);
+
+/** `shared/contracts/csp.cjs` — the one place the policy is built (#2391). */
+type CspModule = {
+  IMAGE_HOSTS: readonly string[];
+  buildCsp: (options?: { development?: boolean }) => string;
+  directiveSources: (policy: string, name: string) => string[];
+  disallowedSources: (policy: string) => string[];
+};
+
+const csp = requireCjs(resolve(ROOT, 'shared/contracts/csp.cjs')) as CspModule;
+
+type ShippedConfig = {
+  images: { remotePatterns: Array<{ protocol: string; hostname: string }> };
+  headers: () => Promise<Array<{ source: string; headers: Array<{ key: string; value: string }> }>>;
+};
+
+const loadConfig = () => requireCjs(resolve(ROOT, 'next.config.js')) as ShippedConfig;
+
+/** The `Content-Security-Policy` a request to any route receives. */
+async function shippedCsp(): Promise<string> {
+  const rules = await loadConfig().headers();
+  const header = rules
+    .find((rule) => rule.source === '/(.*)')
+    ?.headers.find((entry) => entry.key === 'Content-Security-Policy');
+  if (!header) throw new Error('next.config.js ships no Content-Security-Policy');
+  return header.value;
+}
+
+/** CSP's host-source match, for the two shapes the policy ships. */
+function covers(source: string, url: string): boolean {
+  const allowed = new URL(source);
+  const wanted = new URL(url);
+  if (allowed.protocol !== wanted.protocol) return false;
+  if (!allowed.hostname.startsWith('*.')) return allowed.hostname === wanted.hostname;
+  const suffix = allowed.hostname.slice(1);
+  return wanted.hostname.endsWith(suffix) && wanted.hostname.length > suffix.length;
+}
 
 describe('security configuration', () => {
   it('next.config.js ships the required security headers', () => {
@@ -23,32 +63,97 @@ describe('security configuration', () => {
     }
   });
 
-  it('CSP is restrictive (default-src self, no wildcard frame-ancestors)', () => {
-    const config = read('next.config.js');
-    expect(config).toContain("default-src 'self'");
-    expect(config).toContain("frame-ancestors 'self'");
-    expect(config).toContain('upgrade-insecure-requests');
+  it('CSP is restrictive (default-src self, no wildcard frame-ancestors)', async () => {
+    const policy = await shippedCsp();
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(policy).toContain('upgrade-insecure-requests');
   });
 
-  it('allows exactly the audio host for offline downloads, and blob: for local playback', () => {
+  it('allows exactly the audio host for offline downloads, and blob: for local playback', async () => {
     // ADR-0081: a downloaded surah is fetched from audio.royaraqamia.com by the
     // page itself and played from a blob: URL. Widening either beyond this —
     // `connect-src https:` or another host — is a different decision.
-    const config = read('next.config.js');
-    expect(config).toMatch(/connect-src [^;]*https:\/\/audio\.royaraqamia\.com/);
-    expect(config).toMatch(/media-src [^;]*https:\/\/audio\.royaraqamia\.com[^;]*blob:/);
+    const policy = await shippedCsp();
+    expect(csp.directiveSources(policy, 'connect-src')).toContain('https://audio.royaraqamia.com');
+    const media = csp.directiveSources(policy, 'media-src');
+    expect(media).toContain('https://audio.royaraqamia.com');
+    expect(media).toContain('blob:');
   });
 
-  it('lets the reader fetch a file the page already holds, and no new host', () => {
+  it('lets the reader fetch a file the page already holds, and no new host', async () => {
     // ADR-0252: the reader fetches the URL it is given. A staged attachment is
     // a `blob:` URL and a generated export a `data:` URL, and neither matches
     // `'self'`, so `connect-src` refused both and every staged PDF, staged text
     // file and generated export painted the reader's "unreadable" message. The
     // two tokens are scheme sources for content already in the page — a host
     // joining `connect-src` is still a decision of its own (ADR-0081).
-    const config = read('next.config.js');
-    expect(config).toMatch(/connect-src [^;]*\bblob:/);
-    expect(config).toMatch(/connect-src [^;]*\bdata:/);
+    const connect = csp.directiveSources(await shippedCsp(), 'connect-src');
+    expect(connect).toContain('blob:');
+    expect(connect).toContain('data:');
+  });
+
+  it('names a keyword or a full origin in every directive, never a bare scheme', async () => {
+    // #2391: `connect-src` carried `wss:` and `ws:`, and `img-src` a bare
+    // `https:`. A bare scheme is an allowlist naming every host on it, so a
+    // script injected into a document could reach any server at all — and this
+    // suite stayed green, because it only looked for host *members*.
+    for (const policy of [
+      csp.buildCsp(),
+      csp.buildCsp({ development: true }),
+      await shippedCsp(),
+    ]) {
+      expect(csp.disallowedSources(policy), policy).toEqual([]);
+    }
+
+    // The exact string the policy shipped before this test existed.
+    expect(csp.disallowedSources("connect-src 'self' wss: ws:; img-src https:")).toEqual([
+      'connect-src wss:',
+      'connect-src ws:',
+      'img-src https:',
+    ]);
+  });
+
+  it('ships the policy the origin list builds, and drops the dead api host', async () => {
+    // A template string edited by hand is what let the two lists drift; the
+    // header is generated, so a host is added in one place and the shape above
+    // still holds. `api.royaraqamia.com` is a decommissioned Vercel deployment
+    // no caller uses (ADR-0174, ADR-0221).
+    const policy = await shippedCsp();
+    expect(policy).toBe(csp.buildCsp({ development: false }));
+    expect(policy).not.toContain('api.royaraqamia.com');
+    expect(read('next.config.js')).not.toContain('api.royaraqamia.com');
+  });
+
+  it('names exactly the image hosts images.remotePatterns fetches', async () => {
+    // One list, two readers: a CSP source and a `remotePattern` name the same
+    // host, and the old policy named every https host because they were two
+    // hand-kept lists that had drifted apart.
+    const declared = loadConfig()
+      .images.remotePatterns.map((pattern) => pattern.hostname)
+      .sort();
+    const named = csp
+      .directiveSources(await shippedCsp(), 'img-src')
+      .filter((source) => source.startsWith('https://'))
+      .map((source) => new URL(source).hostname)
+      .sort();
+    expect(named).toEqual(declared);
+  });
+
+  it('covers the Realtime socket and refuses every other wss host', async () => {
+    // ADR-0169: the tab opens `wss://<project>.supabase.co/realtime/v1` from
+    // `NEXT_PUBLIC_SUPABASE_URL` (`frontend/transport/supabase/client.ts`). The
+    // wildcard is that project, not a scheme: any other host is refused.
+    const socketSources = csp
+      .directiveSources(await shippedCsp(), 'connect-src')
+      .filter((source) => source.startsWith('wss://') || source.startsWith('ws://'));
+    expect(socketSources).toEqual(['wss://*.supabase.co']);
+    expect(
+      socketSources.some((source) => covers(source, 'wss://ievboaylytxgtijconak.supabase.co'))
+    ).toBe(true);
+    expect(socketSources.some((source) => covers(source, 'wss://realtime.attacker.example'))).toBe(
+      false
+    );
   });
 
   it('lets our own origin use the microphone, and no other origin', () => {
