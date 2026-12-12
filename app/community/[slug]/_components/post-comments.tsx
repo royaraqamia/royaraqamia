@@ -146,11 +146,17 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
     setSending(true);
     try {
       const result = await createPostComment(slug, body);
-      thread.setData((current) => ({
-        ...current,
-        comments: [result.comment, ...current.comments],
-        total: result.commentCount,
-      }));
+      if (thread.data) {
+        thread.setData((current) => ({
+          ...current,
+          comments: [result.comment, ...current.comments],
+          total: result.commentCount,
+        }));
+      } else {
+        // The write landed before the first page did; read the thread that now
+        // holds it rather than dropping the row on the floor.
+        void thread.refresh();
+      }
       publishTotal(result.commentCount);
       await composerDraft.clear();
       stopTyping();
@@ -187,10 +193,14 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
     setSavingEdit(true);
     try {
       const result = await updatePostComment(id, body);
-      thread.setData((current) => ({
-        ...current,
-        comments: current.comments.map((row) => (row.id === id ? result.comment : row)),
-      }));
+      if (thread.data) {
+        thread.setData((current) => ({
+          ...current,
+          comments: current.comments.map((row) => (row.id === id ? result.comment : row)),
+        }));
+      } else {
+        void thread.refresh();
+      }
       setEditingId(null);
       setDraft(restoreDraft);
       stashedDraft.current = null;
@@ -207,11 +217,15 @@ export function PostComments({ postId, slug, postAuthorId }: PostCommentsProps) 
     // removal that fails would put a comment back under a reader mid-sentence.
     try {
       const result = await deletePostComment(target.id);
-      thread.setData((current) => ({
-        ...current,
-        comments: current.comments.filter((row) => row.id !== target.id),
-        total: result.commentCount,
-      }));
+      if (thread.data) {
+        thread.setData((current) => ({
+          ...current,
+          comments: current.comments.filter((row) => row.id !== target.id),
+          total: result.commentCount,
+        }));
+      } else {
+        void thread.refresh();
+      }
       publishTotal(result.commentCount);
       toast.success(COMMUNITY_POST_COPY.commentDeleted);
     } catch (error) {
