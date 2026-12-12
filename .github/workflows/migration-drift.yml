@@ -47,7 +47,9 @@ on:
       - 'scripts/check-migration-safety.mjs'
       - 'scripts/check-migration-safety-pr.mjs'
       - 'scripts/check-migration-grants.mjs'
+      - 'scripts/check-migration-collisions.mjs'
       - 'scripts/__tests__/migration-*.test.mjs'
+      - 'scripts/__tests__/check-migration-collisions.test.mjs'
       - '.github/workflows/migration-drift.yml'
   push:
     branches: [main]
@@ -57,6 +59,7 @@ on:
       - 'scripts/check-migration-safety.mjs'
       - 'scripts/check-migration-safety-pr.mjs'
       - 'scripts/check-migration-grants.mjs'
+      - 'scripts/check-migration-collisions.mjs'
       - '.github/workflows/migration-drift.yml'
   schedule:
     # 05:23 UTC, an hour before the health heartbeat, so a drift that arrives
@@ -77,6 +80,8 @@ permissions:
   contents: read
   checks: read
   issues: write
+  # The cross-pull-request collision check reads other open branches.
+  pull-requests: read
 
 concurrency:
   group: migration-drift-${{ github.ref }}
@@ -112,6 +117,17 @@ jobs:
       # pull request is where that is cheap to catch. No credentials needed.
       - name: Vet grants on the migrations in this change
         run: node scripts/check-migration-grants.mjs
+
+      # The duplicate check inside the drift script sees one tree, so two open
+      # branches can each be clean and still claim one version: #2432 and #2424
+      # did, and the second file was skipped at apply (#2435). This compares the
+      # open pull requests while both are still cheap to renumber.
+      - name: One version, one open pull request
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-migration-collisions.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
 
       # The pending vet cannot see a pull request's migration until it is
       # merged. Reuse its rules on the diff so a refusal is a review comment,

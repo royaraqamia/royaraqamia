@@ -105,6 +105,13 @@ as the two sides agree again. Run it by hand with the two variables the agent wo
 SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run check:migrations
 ```
 
+A version two files claim is refused before anything is compared, but that check sees one tree: two
+branches can each be clean and still add different files under one version, which is what happened on
+#2432 and #2424 — the integration recorded the version once, skipped the other file, and the merged
+deploy wrote columns production never had (#2435). The pull request's workflow therefore also runs
+`npm run check:migrations:collisions`, which reads the other open pull requests and fails on a shared
+version with a different file name.
+
 It fails in both directions, and says which one it found:
 
 | Finding                                                | What it means                                                                                                                                                                                | What to do                                                                                                                                                              |
