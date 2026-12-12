@@ -66,9 +66,17 @@ ENV NODE_ENV=production \
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/next.config.js ./next.config.js
-# next.config.js reads these two source files with readFileSync at startup.
+# next.config.js runs at startup, after the build: everything it requires or
+# reads has to be here, or the server exits before it can listen. The build
+# stage has the whole tree; this list is the only thing that reaches the
+# container, so a file added to next.config.js is added below too
+# (scripts/__tests__/runtime-files.test.mjs fails when it is not).
+#   - backend/config/generated/app-version.ts  readFileSync
+#   - shared/contracts/images.ts               readFileSync
+#   - shared/contracts/csp.cjs                 require (#2391, runtime crash #2419)
 COPY --from=build /app/backend/config/generated ./backend/config/generated
 COPY --from=build /app/shared/contracts/images.ts ./shared/contracts/images.ts
+COPY --from=build /app/shared/contracts/csp.cjs ./shared/contracts/csp.cjs
 COPY --from=build /app/.next ./.next
 # The assistant's runner is a second process from this image (ADR-0233). It is
 # bundled at build time because the runtime stage carries no TypeScript sources.
