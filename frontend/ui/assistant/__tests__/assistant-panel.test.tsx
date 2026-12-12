@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -32,6 +34,7 @@ vi.mock('@/frontend/state/session-provider', () => ({
 
 const assistant = vi.hoisted(() => ({
   available: true,
+  ask: vi.fn(),
   allowance: {
     plan: 'pro',
     member: { used: 1, cap: 40 },
@@ -56,7 +59,7 @@ vi.mock('@/frontend/state/chats/use-chat-assistant', () => ({
     retryPending: vi.fn(),
     dismissPending: vi.fn(),
     error: null,
-    ask: vi.fn().mockResolvedValue(true),
+    ask: assistant.ask,
     refresh: vi.fn(),
   }),
 }));
@@ -166,7 +169,39 @@ vi.mock('@/frontend/api/chats', () => ({
   stopChatAgentTurn: vi.fn(async () => undefined),
 }));
 
+// The draft's file staging is the panel's own job (#2421): the transport puts
+// the bytes in the bucket, and the draft seam is where they become the other
+// device's copy.
+const transport = vi.hoisted(() => ({
+  uploadChatAttachment: vi.fn(),
+  removeChatAttachmentObjects: vi.fn(),
+}));
+
+vi.mock('@/frontend/transport/supabase/chat-attachments', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/frontend/transport/supabase/chat-attachments')>();
+  return {
+    ...actual,
+    uploadChatAttachment: transport.uploadChatAttachment,
+    removeChatAttachmentObjects: transport.removeChatAttachmentObjects,
+  };
+});
+
+const drafts = vi.hoisted(() => ({
+  read: vi.fn(),
+  save: vi.fn(),
+  clear: vi.fn(),
+}));
+vi.mock('@/frontend/api/chats/drafts', () => ({ CHAT_DRAFT_REMOTE: drafts }));
+
 import { AssistantPanel } from '@/frontend/ui/assistant/assistant-panel';
+
+const UPLOADED = {
+  storagePath: 'c-new/1/note.txt',
+  fileName: 'note.txt',
+  mimeType: 'text/plain',
+  byteSize: 3,
+};
 
 /**
  * The assistant's short conversation (ADR-0143). The states are the server's
@@ -176,8 +211,34 @@ import { AssistantPanel } from '@/frontend/ui/assistant/assistant-panel';
  */
 describe('AssistantPanel', () => {
   beforeEach(() => {
+    // A fresh device store per case, so one test's draft is not the next one's.
+    Object.defineProperty(globalThis, 'indexedDB', {
+      value: new IDBFactory(),
+      configurable: true,
+      writable: true,
+    });
     window.localStorage.clear();
     router.push.mockReset();
+    assistant.ask.mockReset().mockResolvedValue(true);
+    transport.uploadChatAttachment.mockReset().mockResolvedValue(UPLOADED);
+    transport.removeChatAttachmentObjects.mockReset().mockResolvedValue(undefined);
+    drafts.read.mockReset().mockResolvedValue(null);
+    drafts.clear.mockReset().mockResolvedValue(undefined);
+    drafts.save
+      .mockReset()
+      .mockImplementation(
+        async (
+          _key: string,
+          body: string | undefined,
+          attachments: (typeof UPLOADED)[] | undefined,
+          conversationId: string | undefined
+        ) => ({
+          body: body ?? '',
+          attachments: attachments ?? [],
+          updatedAt: '2026-12-12T10:00:00.000Z',
+          conversationId: conversationId ?? null,
+        })
+      );
     session.user = { id: 'u-1' };
     session.loading = false;
     assistant.available = true;
@@ -272,6 +333,118 @@ describe('AssistantPanel', () => {
 
     await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
     expect(api.startAssistantChat).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A file picked before the first message has no thread to upload into, and
+   * the panel is not the route that can navigate to one. So the pick itself
+   * mints the hidden thread, uploads into it and names it on the draft, and the
+   * panel keeps drawing the first screen (#2420, #2421).
+   */
+  it('mints the hidden thread for a pick and stages the file on the draft', async () => {
+    conversation.thread = null;
+    api.startAssistantChat.mockResolvedValue({ success: true, conversationId: 'c-new' });
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['abc'], 'note.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(transport.uploadChatAttachment).toHaveBeenCalledWith('c-new', file));
+    await waitFor(() =>
+      expect(drafts.save).toHaveBeenCalledWith('assistant:new', undefined, [UPLOADED], 'c-new')
+    );
+    // The pick is not a message: nothing was asked and no row is visible.
+    expect(assistant.ask).not.toHaveBeenCalled();
+  });
+
+  it('sends the staged file with the turn instead of uploading it again', async () => {
+    conversation.thread = null;
+    api.startAssistantChat.mockResolvedValue({ success: true, conversationId: 'c-new' });
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['abc'], 'note.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(drafts.save).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
+
+    await waitFor(() =>
+      expect(assistant.ask).toHaveBeenCalledWith('', [], {
+        conversationId: 'c-new',
+        attachments: [UPLOADED],
+      })
+    );
+    expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(drafts.clear).toHaveBeenCalledWith('assistant:new'));
+  });
+
+  it('removes a staged file from the draft and the bucket', async () => {
+    conversation.thread = null;
+    api.startAssistantChat.mockResolvedValue({ success: true, conversationId: 'c-new' });
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(['abc'], 'note.txt', { type: 'text/plain' })] },
+    });
+    await waitFor(() => expect(drafts.save).toHaveBeenCalled());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'إزالة note.txt' }));
+
+    await waitFor(() =>
+      expect(transport.removeChatAttachmentObjects).toHaveBeenCalledWith([UPLOADED.storagePath])
+    );
+    expect(drafts.save).toHaveBeenLastCalledWith('assistant:new', undefined, []);
+  });
+
+  it('restores another device’s staged files and reuses their hidden thread', async () => {
+    conversation.thread = null;
+    drafts.read.mockResolvedValue({
+      body: 'سؤال',
+      attachments: [UPLOADED],
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      conversationId: 'c-restored',
+    });
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    expect(await screen.findByTitle('note.txt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
+
+    await waitFor(() =>
+      expect(assistant.ask).toHaveBeenCalledWith('سؤال', [], {
+        conversationId: 'c-restored',
+        attachments: [UPLOADED],
+      })
+    );
+    expect(api.startAssistantChat).not.toHaveBeenCalled();
+    expect(transport.uploadChatAttachment).not.toHaveBeenCalled();
+  });
+
+  it('keeps a failed upload on this device so the send can still try', async () => {
+    conversation.thread = null;
+    api.startAssistantChat.mockResolvedValue({ success: true, conversationId: 'c-new' });
+    transport.uploadChatAttachment.mockRejectedValue(new Error('تعذّر رفع الملف'));
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, {
+      target: { files: [new File(['abc'], 'note.txt', { type: 'text/plain' })] },
+    });
+    expect(await screen.findByText('تعذّر رفع الملف')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
+
+    await waitFor(() => expect(assistant.ask).toHaveBeenCalled());
+    const [, files, options] = assistant.ask.mock.calls[0]!;
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toBe('note.txt');
+    expect(options).toEqual({ conversationId: 'c-new', attachments: [] });
   });
 
   it('draws the thread when the conversation answers', async () => {

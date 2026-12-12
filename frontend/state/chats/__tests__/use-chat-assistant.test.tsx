@@ -90,6 +90,84 @@ describe('useChatAssistant', () => {
     expect(result.current.error).toBeNull();
   });
 
+  /**
+   * A pick is uploaded when it is made (#2421). The turn is handed the draft's
+   * stored descriptors, so a file staged on this or another device reaches the
+   * message as the same object instead of a second copy.
+   */
+  it('sends the draft’s stored files with the turn and uploads nothing again', async () => {
+    const stored = {
+      storagePath: 'c-1/uuid/note.txt',
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      byteSize: 3,
+    };
+    api.streamChatAgentTurn.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useChatAssistant('c-1', true, () => undefined));
+
+    await act(async () => {
+      await result.current.ask('سؤال', [], { attachments: [stored] });
+    });
+
+    expect(transport.uploadChatAttachment).not.toHaveBeenCalled();
+    expect(api.streamChatAgentTurn).toHaveBeenCalledWith(
+      'c-1',
+      'سؤال',
+      expect.any(Function),
+      [stored],
+      null,
+      expect.any(AbortSignal)
+    );
+  });
+
+  it('keeps the stored files on a retry, and takes back only its own upload', async () => {
+    const stored = {
+      storagePath: 'c-1/uuid/note.txt',
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      byteSize: 3,
+    };
+    const fresh = {
+      storagePath: 'c-1/uuid/shot.webp',
+      fileName: 'shot.webp',
+      mimeType: 'image/webp',
+      byteSize: 12_345,
+    };
+    transport.uploadChatAttachment.mockResolvedValue(fresh);
+    api.streamChatAgentTurn.mockRejectedValue(new Error('انقطع الاتصال'));
+
+    const { result } = renderHook(() => useChatAssistant('c-1', true, () => undefined));
+    const file = new File(['bytes'], 'shot.png', { type: 'image/png' });
+
+    await act(async () => {
+      await result.current.ask('سؤال', [file], { attachments: [stored] });
+    });
+
+    // The draft's objects are still the draft's: only this turn's upload goes.
+    expect(transport.removeChatAttachmentObjects).toHaveBeenCalledWith([fresh.storagePath]);
+
+    api.streamChatAgentTurn.mockImplementation(
+      async (
+        _id: string,
+        _body: string,
+        _onEvent: (event: unknown) => void,
+        attachments: unknown[]
+      ) => {
+        expect(attachments).toEqual([stored, fresh]);
+      }
+    );
+
+    await act(async () => {
+      result.current.retryPending();
+    });
+
+    expect(api.streamChatAgentTurn).toHaveBeenCalledTimes(2);
+    // The failed attempt already took its upload back, so the retry uploads the
+    // bytes again; the stored file was never re-uploaded.
+    expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(2);
+  });
+
   it('takes the uploaded objects back when the turn is refused', async () => {
     const uploaded = {
       storagePath: 'c-1/uuid/shot.webp',

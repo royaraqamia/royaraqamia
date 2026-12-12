@@ -116,11 +116,27 @@ vi.mock('@/frontend/ui/chats/video-first-frame', () => ({
   VIDEO_FRAME_TIMEOUT_MS: 4_000,
 }));
 
-vi.mock('@/frontend/transport/supabase/chat-attachments', () => ({
-  isChatAttachmentTooLarge: () => false,
+const transport = vi.hoisted(() => ({
   uploadChatAttachment: vi.fn(),
   removeChatAttachmentObjects: vi.fn(),
 }));
+
+vi.mock('@/frontend/transport/supabase/chat-attachments', () => ({
+  isChatAttachmentTooLarge: () => false,
+  uploadChatAttachment: transport.uploadChatAttachment,
+  removeChatAttachmentObjects: transport.removeChatAttachmentObjects,
+}));
+
+/**
+ * The draft's server seam (#2419, #2421). The device store is not opened in
+ * this file, so a case restores or asserts the server half without a browser.
+ */
+const drafts = vi.hoisted(() => ({
+  read: vi.fn(),
+  save: vi.fn(),
+  clear: vi.fn(),
+}));
+vi.mock('@/frontend/api/chats/drafts', () => ({ CHAT_DRAFT_REMOTE: drafts }));
 
 /** Presence is a broadcast under test elsewhere; here it is a seam. */
 const presence = vi.hoisted(() => ({
@@ -976,6 +992,11 @@ describe('ChatThreadView assistant', () => {
     api.getChatAssistant.mockReset();
     api.streamChatAgentTurn.mockReset();
     api.getChatAssistant.mockResolvedValue({ available: true, allowance: PRO_ALLOWANCE });
+    transport.uploadChatAttachment.mockReset();
+    transport.removeChatAttachmentObjects.mockReset();
+    drafts.read.mockReset().mockResolvedValue(null);
+    drafts.save.mockReset();
+    drafts.clear.mockReset();
     toastSpies.info.mockClear();
     toastSpies.error.mockClear();
   });
@@ -999,6 +1020,46 @@ describe('ChatThreadView assistant', () => {
     // same controls in both threads.
     expect(screen.getByRole('button', { name: 'إرفاق ملف' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'تسجيل رسالة صوتية' })).toBeInTheDocument();
+  });
+
+  /**
+   * An assistant thread's pick is uploaded and written to the draft when it is
+   * made, exactly as the member thread's is (#2421): the send then reaches the
+   * turn with the stored descriptor and does not upload the bytes twice.
+   */
+  it('stages a pick on the draft at once and sends its stored object', async () => {
+    const uploaded = {
+      storagePath: 'c-1/uuid/note.txt',
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      byteSize: 3,
+    };
+    transport.uploadChatAttachment.mockResolvedValue(uploaded);
+    drafts.save.mockResolvedValue({
+      body: '',
+      attachments: [uploaded],
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      conversationId: null,
+    });
+    api.streamChatAgentTurn.mockResolvedValue(undefined);
+
+    render(<ChatThreadView conversationId="c-1" />);
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['abc'], 'note.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(transport.uploadChatAttachment).toHaveBeenCalledWith('c-1', file));
+    await waitFor(() =>
+      expect(drafts.save).toHaveBeenCalledWith('chat:c-1', undefined, [uploaded])
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
+
+    await waitFor(() => expect(api.streamChatAgentTurn).toHaveBeenCalled());
+    expect(api.streamChatAgentTurn.mock.calls[0]?.[3]).toEqual([uploaded]);
+    expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(1);
   });
 
   it('gives a Free member a limited allowance instead of a wall', async () => {

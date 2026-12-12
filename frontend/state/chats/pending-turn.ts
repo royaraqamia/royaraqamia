@@ -1,4 +1,4 @@
-import type { ChatAttachment, ChatMessage } from '@/shared/contracts/chat';
+import type { ChatAttachment, ChatAttachmentInput, ChatMessage } from '@/shared/contracts/chat';
 
 /**
  * The line the composer draws while its turn runs (#1541).
@@ -43,14 +43,37 @@ export function pendingAttachments(id: string, files: File[]): ChatAttachment[] 
   }));
 }
 
+/**
+ * The draft's already-uploaded files as rows of the bubble.
+ *
+ * They have no bytes on this device, so the bubble draws their name, type and
+ * size until the stored question replaced it with the thread's own row.
+ */
+export function pendingUploadedAttachments(
+  id: string,
+  uploaded: ChatAttachmentInput[]
+): ChatAttachment[] {
+  return uploaded.map((attachment, index) => ({
+    id: `${id}-uploaded-${index}`,
+    fileName: attachment.fileName,
+    mimeType: attachment.mimeType,
+    byteSize: attachment.byteSize,
+  }));
+}
+
 /** The local row a send paints before the server has seen it. */
 export function createPendingTurn(
   conversationId: string,
   body: string,
-  files: File[]
+  files: File[],
+  /** Files the draft already holds on the server (#2421), in send order first. */
+  uploaded: ChatAttachmentInput[] = []
 ): PendingTurn {
   const id = clientId();
-  const attachments = pendingAttachments(id, files);
+  const attachments = [
+    ...pendingUploadedAttachments(id, uploaded),
+    ...pendingAttachments(id, files),
+  ];
 
   return {
     body,
