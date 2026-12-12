@@ -33,6 +33,15 @@ export interface ChatThreadRow {
   lastMessageSenderKind: ChatSenderKind | null;
   lastMessageCreatedAt: string | null;
   lastMessageHasAttachments: boolean;
+  /**
+   * The last message's attachments' MIME types. Optional for a fixture row
+   * that predates the list preview; the RPC always projects it.
+   */
+  lastMessageAttachmentMimeTypes?: string[] | null;
+  /** True when the last message carries a shared point. */
+  lastMessageHasLocation?: boolean;
+  /** True when the last message is the assistant's own drawing. */
+  lastMessageHasVisual?: boolean;
   counterpartId: string | null;
   myStatus: string;
   myRole: string;

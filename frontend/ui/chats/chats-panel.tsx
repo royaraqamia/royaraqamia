@@ -3,7 +3,17 @@
 import { memo, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, MessagesSquare, X } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  MapPin,
+  MessagesSquare,
+  Mic,
+  Paperclip,
+  Play,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 
 import { useChatThreads, type ChatThreadsState } from '@/frontend/state/chats/use-chat-threads';
 import { useChatPresenceList } from '@/frontend/state/chats/use-chat-presence-list';
@@ -29,6 +39,7 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
+import { lastLinePreview, type ChatPreview, type ChatPreviewKind } from './chat-preview';
 import { agentThreadGroups, chatRowIdentity, chatsSections } from './chats-rows';
 import { chatTimeAgo } from './chats-time';
 import { SpecialistMark } from './specialist-mark';
@@ -556,9 +567,7 @@ function ThreadIdentity({
         ) : indicator ? (
           <PresenceIndicator label={indicator} className="mt-0.5 text-xs" />
         ) : (
-          <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground/80">
-            {thread.lastMessage ? previewOf(thread, label) : CHATS_LIST_COPY.noMessages}
-          </p>
+          <PreviewLine preview={lastLinePreview(thread.lastMessage)} />
         )}
       </div>
     </div>
@@ -571,11 +580,24 @@ function presenceText(state: ChatPresenceState | null): string | null {
   return state === 'recording' ? CHATS_LIST_COPY.recordingNow : CHATS_LIST_COPY.typingNow;
 }
 
-function previewOf(thread: ChatConversationSummary, agentName: string): string {
-  const line = thread.lastMessage;
-  if (!line) return CHATS_LIST_COPY.noMessages;
-  if (line.hasAttachments && !line.body) return CHATS_LIST_COPY.attachmentOnly;
-  const who =
-    line.senderKind === 'agent' ? assistantNameIn(CHATS_LIST_COPY.agentPrefix, agentName) : '';
-  return `${who}${line.body ?? ''}`.trim();
+/** The glyph the row draws for a last line that is not plain text. */
+const PREVIEW_ICONS: Record<ChatPreviewKind, LucideIcon> = {
+  image: Camera,
+  video: Play,
+  voice: Mic,
+  audio: Mic,
+  file: Paperclip,
+  mixed: Paperclip,
+  location: MapPin,
+  drawing: Camera,
+};
+
+function PreviewLine({ preview }: { preview: ChatPreview }) {
+  const Icon = preview.kind ? PREVIEW_ICONS[preview.kind] : null;
+  return (
+    <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground/80">
+      {Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+      <span className="truncate">{preview.text}</span>
+    </p>
+  );
 }

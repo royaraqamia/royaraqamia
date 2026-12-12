@@ -529,6 +529,16 @@ export interface ChatConversationSummary {
     senderKind: ChatSenderKind;
     createdAt: string;
     hasAttachments: boolean;
+    /**
+     * The last message's attachments' MIME types. The list names the kind from
+     * these instead of the generic «مرفق»; optional so a row cached before the
+     * field existed still decodes and falls back to `hasAttachments`.
+     */
+    attachmentMimeTypes?: string[] | null;
+    /** True when the last line is a shared point, which draws a pin and «موقع». */
+    hasLocation?: boolean;
+    /** True when the last line is the assistant's own drawing, not a file. */
+    hasVisual?: boolean;
   } | null;
   unreadCount: number;
   /**
@@ -1044,6 +1054,9 @@ export const ChatConversationSummarySchema = z.object({
       senderKind: z.enum(['user', 'agent', 'system']),
       createdAt: z.string(),
       hasAttachments: z.boolean(),
+      attachmentMimeTypes: z.array(z.string()).nullable().optional(),
+      hasLocation: z.boolean().optional(),
+      hasVisual: z.boolean().optional(),
     })
     .nullable(),
   unreadCount: z.number(),

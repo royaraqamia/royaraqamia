@@ -1969,6 +1969,48 @@ describe('ChatService.listThreads', () => {
     expect(thread?.counterpart?.username).toBe('sara');
   });
 
+  /**
+   * The row names the line from the kinds the read projects: the list
+   * no longer collapses every file to «مرفق», and a point or a drawing is not
+   * an empty preview.
+   */
+  it('carries the last line’s attachment kinds, point and drawing', async () => {
+    const { service } = makeRepository({
+      listThreads: vi.fn(async () => [
+        {
+          id: 'c-1',
+          kind: 'direct',
+          title: null,
+          status: 'active',
+          createdAt: '2026-11-01T10:00:00.000Z',
+          lastMessageAt: '2026-11-01T10:05:00.000Z',
+          unreadCount: 0,
+          openActions: 0,
+          lastMessageBody: null,
+          lastMessageSenderKind: 'user' as const,
+          lastMessageCreatedAt: '2026-11-01T10:05:00.000Z',
+          lastMessageHasAttachments: true,
+          lastMessageAttachmentMimeTypes: ['image/png', 'video/mp4'],
+          lastMessageHasLocation: true,
+          lastMessageHasVisual: true,
+          counterpartId: peerId,
+          myStatus: 'active',
+          myRole: 'owner',
+          myLastReadAt: null,
+        },
+      ]),
+    });
+
+    const [thread] = (await service.listThreads(me)).threads;
+
+    expect(thread?.lastMessage).toMatchObject({
+      hasAttachments: true,
+      attachmentMimeTypes: ['image/png', 'video/mp4'],
+      hasLocation: true,
+      hasVisual: true,
+    });
+  });
+
   it('draws a group by its title and never as a member’s face', async () => {
     const { service } = makeRepository({
       listThreads: vi.fn(async () => [

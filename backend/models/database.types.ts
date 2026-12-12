@@ -4973,9 +4973,12 @@ export type Database = {
           id: string;
           kind: string;
           last_message_at: string | null;
+          last_message_attachment_mime_types: string[] | null;
           last_message_body: string | null;
           last_message_created_at: string | null;
           last_message_has_attachments: boolean;
+          last_message_has_location: boolean;
+          last_message_has_visual: boolean;
           last_message_sender_kind: string | null;
           my_last_read_at: string | null;
           my_role: string;
@@ -4994,9 +4997,12 @@ export type Database = {
           id: string;
           kind: string;
           last_message_at: string | null;
+          last_message_attachment_mime_types: string[] | null;
           last_message_body: string | null;
           last_message_created_at: string | null;
           last_message_has_attachments: boolean;
+          last_message_has_location: boolean;
+          last_message_has_visual: boolean;
           last_message_sender_kind: string | null;
           my_last_read_at: string | null;
           my_role: string;
@@ -5168,9 +5174,12 @@ export type Database = {
           id: string;
           kind: string;
           last_message_at: string | null;
+          last_message_attachment_mime_types: string[] | null;
           last_message_body: string | null;
           last_message_created_at: string | null;
           last_message_has_attachments: boolean;
+          last_message_has_location: boolean;
+          last_message_has_visual: boolean;
           last_message_sender_kind: string | null;
           my_last_read_at: string | null;
           my_role: string;

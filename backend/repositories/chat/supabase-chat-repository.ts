@@ -199,6 +199,10 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
         (row.last_message_sender_kind as ChatThreadRow['lastMessageSenderKind']) ?? null,
       lastMessageCreatedAt: (row.last_message_created_at as string | null) ?? null,
       lastMessageHasAttachments: Boolean(row.last_message_has_attachments),
+      lastMessageAttachmentMimeTypes:
+        (row.last_message_attachment_mime_types as string[] | null) ?? null,
+      lastMessageHasLocation: Boolean(row.last_message_has_location),
+      lastMessageHasVisual: Boolean(row.last_message_has_visual),
       counterpartId: (row.counterpart_id as string | null) ?? null,
       myStatus: String(row.my_status),
       myRole: String(row.my_role),
