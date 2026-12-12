@@ -65,7 +65,7 @@ class SpendtrackWritesTest {
     @Test
     fun `a write queued before the process died drains after it`() = runBlocking {
         val before = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val row = before.createExpense(12.5, "cat-1", "2026-01-01", "غداء", null)
+        val row = before.createExpense(12.5, "cat-1", "2026-01-01", "غداء", null)!!
 
         // The process dies: the connection goes, the file does not.
         databases.close()
@@ -107,9 +107,9 @@ class SpendtrackWritesTest {
     fun `every owned action replays to the endpoint the web replays to`() = runBlocking {
         val transport = RecordingTransport { HttpResponse(200, "{}") }
         val repository = repository(transport)
-        val expense = repository.createExpense(9.0, "cat-1", "2026-01-01", null, null)
+        val expense = repository.createExpense(9.0, "cat-1", "2026-01-01", null, null)!!
         repository.updateExpense(expense.id, 10.0, "cat-1", "2026-01-02", "بقالة", null)
-        val category = repository.createCategory("طعام", "#f00")
+        val category = repository.createCategory("طعام", "#f00")!!
         repository.updateCategory(category.id, "طعامٌ", "#0f0")
         repository.deleteExpense(expense.id)
         repository.deleteCategory(category.id)
@@ -133,7 +133,7 @@ class SpendtrackWritesTest {
     @Test
     fun `a delete is a tombstone the pull merges, not a missing row`() = runBlocking {
         val repository = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val row = repository.createExpense(3.0, "cat-1", "2026-01-01", null, null)
+        val row = repository.createExpense(3.0, "cat-1", "2026-01-01", null, null)!!
         assertTrue(repository.deleteExpense(row.id))
 
         assertEquals("the list hides it", emptyList<String>(), repository.expenses().map { it.id })

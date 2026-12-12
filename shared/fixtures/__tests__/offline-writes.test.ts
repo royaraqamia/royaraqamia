@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createHttpSyncTransport } from '@/frontend/api/habitflow/sync-transport';
 import { conflictWinner } from '@/frontend/shared/local-store/conflict';
 import {
+  admitsWrite,
   backoffDelay,
   DEAD_AFTER_MS,
   DISCARD_AFTER_MS,
   isDiscardable,
   isDue,
   isRetirable,
+  MAX_PENDING,
   PAGE_SIZE,
   type OutboxEntry,
   type OutboxStatus,
@@ -43,9 +45,16 @@ interface FixtureEntry {
 
 interface Fixture {
   product: string;
-  limits: { deadAfterMs: number; discardAfterMs: number; pageSize: number };
+  limits: {
+    deadAfterMs: number;
+    discardAfterMs: number;
+    pageSize: number;
+    maxPending: number;
+  };
   cases: {
     backoff: Array<{ attempts: number; random: number; delayMs: number }>;
+    full: Array<{ name: string; pending: number; admits: boolean }>;
+    offlineDay: Record<string, number>;
     dead: Array<{ name: string; status: OutboxStatus; ageMs: number; retires: boolean }>;
     discard: Array<{ name: string; status: OutboxStatus; ageMs: number; discard: boolean }>;
     due: Array<{ name: string; entry: FixtureEntry; now: number; due: boolean }>;
@@ -301,6 +310,31 @@ describe('the Outbox write semantics both clients promise', () => {
         })),
         `${testCase.name}: state`
       ).toEqual(testCase.expect.kept);
+    }
+  });
+});
+
+/**
+ * The cap (#2446): how many pending writes a store admits before it refuses a
+ * new one. Pinned by the same fixture the app's suite reads, so a client cannot
+ * drift to a different bound — and the representative offline day is the
+ * evidence that the bound never fires on an ordinary day.
+ */
+describe('the pending cap both clients promise', () => {
+  it('is the value the fixture pins', () => {
+    expect(MAX_PENDING).toBe(fixture.limits.maxPending);
+  });
+
+  it('admits while there is room and refuses at the cap', () => {
+    for (const testCase of fixture.cases.full) {
+      expect(admitsWrite(testCase.pending), testCase.name).toBe(testCase.admits);
+    }
+  });
+
+  it('never fires on the representative offline day of any product', () => {
+    for (const [product, writes] of Object.entries(fixture.cases.offlineDay)) {
+      expect(writes, `${product}: an offline day`).toBeLessThan(MAX_PENDING);
+      expect(admitsWrite(writes), `${product}: admits its offline day`).toBe(true);
     }
   });
 });

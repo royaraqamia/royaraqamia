@@ -16,6 +16,7 @@ import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
 import com.royaraqamia.app.store.outbox.SystemWriteClock
 import com.royaraqamia.app.store.outbox.WriteClock
+import com.royaraqamia.app.store.outbox.WriteOutcome
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -78,7 +79,7 @@ class NotesRepository(
      * together, so the tap is durable even if the process dies in the next
      * millisecond.
      */
-    suspend fun createNote(body: String): NoteRow = withContext(Dispatchers.IO) {
+    suspend fun createNote(body: String): NoteRow? = withContext(Dispatchers.IO) {
         val dao = dao()
         val now = clock.nowIso()
         val id = clock.uuid()
@@ -91,10 +92,13 @@ class NotesRepository(
                 updatedAt = now,
                 deletedAt = null,
             )
-        dao.commit(
-            row,
-            intent("note", "note.create", WritePayloads.createNote(id, row.body, now, now)),
-        )
+        if (dao.commit(
+                row,
+                intent("note", "note.create", WritePayloads.createNote(id, row.body, now, now)),
+            ) == WriteOutcome.Refused
+        ) {
+            return@withContext null
+        }
         row
     }
 
@@ -110,14 +114,17 @@ class NotesRepository(
                     updatedAt = now,
                     deletedAt = null,
                 )
-            dao.commit(
-                updated,
-                intent(
-                    entity = "note",
-                    type = "note.update",
-                    payload = WritePayloads.updateNote(clientId, updated.body, now),
-                ),
-            )
+            if (dao.commit(
+                    updated,
+                    intent(
+                        entity = "note",
+                        type = "note.update",
+                        payload = WritePayloads.updateNote(clientId, updated.body, now),
+                    ),
+                ) == WriteOutcome.Refused
+            ) {
+                return@withContext null
+            }
             updated
         }
 
@@ -129,8 +136,7 @@ class NotesRepository(
         dao.commit(
             existing.copy(deletedAt = now, updatedAt = now),
             intent("note", "note.delete", WritePayloads.deleteNote(clientId, now)),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /** The undo path: clears the tombstone and queues a resurrect. */

@@ -1,6 +1,7 @@
 'use client';
 
 import { TriangleAlert, CloudOff, RefreshCw } from 'lucide-react';
+import { MAX_PENDING } from '@/frontend/shared/local-store/outbox';
 import { SYNC_PILL_COPY } from './sync-status-pill-copy';
 
 /** The minimal sync shape any product's pill needs. */
@@ -45,6 +46,10 @@ export function SyncStatusPill({ status }: { status: SyncPillStatus }) {
   const { syncing, pending, failed, dead = 0, online, retry, lastError, lastFailedType } = status;
   const { refreshError, retryRefresh } = status;
   const failureDetail = [lastFailedType, lastError].filter(Boolean).join(' — ');
+  // The queue at its cap refuses the next write (#2446). It is derived from the
+  // count the pill already shows, not carried from the write that was refused:
+  // every writing screen gets the same state without handling a return value.
+  const full = pending >= MAX_PENDING;
 
   // A dead write outranks a refused one: both are the server's refusal, but only
   // this one has a clock on it, and the button is the last chance to save it.
@@ -93,9 +98,29 @@ export function SyncStatusPill({ status }: { status: SyncPillStatus }) {
         <CloudOff className="w-4 h-4" />
         <span>{SYNC_PILL_COPY.offline}</span>
         {pending > 0 && (
-          <span>{SYNC_PILL_COPY.offlinePending.replace('{count}', String(pending))}</span>
+          <span>
+            {full
+              ? SYNC_PILL_COPY.full
+              : SYNC_PILL_COPY.offlinePending.replace('{count}', String(pending))}
+          </span>
         )}
       </span>
+    );
+  }
+
+  if (full) {
+    return (
+      <button
+        type="button"
+        data-sync-status="full"
+        onClick={retry}
+        aria-label={SYNC_PILL_COPY.retryFailed}
+        aria-live="polite"
+        className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-amber-300/70 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 max-sm:text-xs sm:text-sm font-bold shadow-sm transition-safe hover:bg-amber-100 dark:hover:bg-amber-950/70 active:scale-[0.97] cursor-pointer"
+      >
+        <TriangleAlert className="w-4 h-4" />
+        <span>{SYNC_PILL_COPY.full}</span>
+      </button>
     );
   }
 

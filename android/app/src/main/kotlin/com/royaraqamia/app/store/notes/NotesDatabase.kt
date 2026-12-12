@@ -12,6 +12,8 @@ import androidx.room.Upsert
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.OutboxRules
+import com.royaraqamia.app.store.outbox.WriteOutcome
 
 /**
  * Notes' Local Store (#1390): the rows the list paints from, the cursor the pull
@@ -126,9 +128,14 @@ interface NoteDao {
      * without the intent that will send it. Either both persist or neither does.
      */
     @Transaction
-    suspend fun commit(note: NoteRow, intent: OutboxIntentRow) {
+    suspend fun commit(note: NoteRow, intent: OutboxIntentRow): WriteOutcome {
+        // The cap (#2446) is checked before the row, so a refusal leaves neither.
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertNote(note)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     // --- Outbox ---------------------------------------------------------------

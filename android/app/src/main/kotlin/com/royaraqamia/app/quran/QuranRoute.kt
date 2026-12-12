@@ -162,10 +162,12 @@ fun QuranSurahRoute(
                 bookmarks = marked,
                 onToggleBookmark = { ayah ->
                     scope.launch {
-                        val result = repository.toggleBookmark(number, ayah)
-                        marked =
-                            if (result.marked) marked + ayah else marked - ayah
-                        refusal = result.refusal
+                        // Null is the queue's refusal (#2446): the mark did not
+                        // change, and the pill already says why.
+                        repository.toggleBookmark(number, ayah)?.let { result ->
+                            marked = if (result.marked) marked + ayah else marked - ayah
+                            refusal = result.refusal
+                        }
                     }
                 },
                 refusal = refusal,

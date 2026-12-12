@@ -12,6 +12,8 @@ import androidx.room.Upsert
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.OutboxRules
+import com.royaraqamia.app.store.outbox.WriteOutcome
 
 /**
  * BlogPress's Local Store (#952): the posts the dashboard paints and the queue
@@ -123,9 +125,14 @@ interface BlogpressDao {
      * be written without the intent that will send it.
      */
     @Transaction
-    suspend fun commitPost(post: BlogpressPostRow, intent: OutboxIntentRow) {
+    suspend fun commitPost(post: BlogpressPostRow, intent: OutboxIntentRow): WriteOutcome {
+        // The cap (#2446) is checked before the row, so a refusal leaves neither.
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertPost(post)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     // --- Outbox --------------------------------------------------------------

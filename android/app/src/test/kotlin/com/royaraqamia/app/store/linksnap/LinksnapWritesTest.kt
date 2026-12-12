@@ -73,7 +73,7 @@ class LinksnapWritesTest {
     @Test
     fun `a write queued before the process died drains after it`() = runBlocking {
         val before = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val row = before.createLink("https://example.com/very-long-path")
+        val row = before.createLink("https://example.com/very-long-path")!!
 
         // The process dies: the connection goes, the file does not.
         databases.close()
@@ -97,7 +97,7 @@ class LinksnapWritesTest {
     @Test
     fun `a queued password is ciphertext in the outbox, not the password`() = runBlocking {
         val repository = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val row = repository.createLink("https://example.com/locked", password = "hunter2")
+        val row = repository.createLink("https://example.com/locked", password = "hunter2")!!
 
         assertTrue(row.passwordProtected)
         val stored = databases.forIdentity(alice).dao().outbox().single().payload
@@ -108,7 +108,7 @@ class LinksnapWritesTest {
     @Test
     fun `an edit's password is sealed too`() = runBlocking {
         val repository = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val row = repository.createLink("https://example.com/open")
+        val row = repository.createLink("https://example.com/open")!!
         repository.updateLink(row.clientId, LinksnapEdit(password = "hunter2", passwordSet = true))
 
         val stored = databases.forIdentity(alice).dao().outbox().last().payload
@@ -120,7 +120,7 @@ class LinksnapWritesTest {
     fun `a queued password-protected create drains after a kill with the password the web sends`() =
         runBlocking {
             val before = repository(RecordingTransport { HttpResponse(200, "{}") })
-            val row = before.createLink("https://example.com/locked", password = "hunter2")
+            val row = before.createLink("https://example.com/locked", password = "hunter2")!!
 
             // The process dies: the connection goes, the file and the key do not.
             databases.close()
@@ -199,7 +199,7 @@ class LinksnapWritesTest {
     fun `every owned action replays to the endpoint the web replays to`() = runBlocking {
         val transport = RecordingTransport { HttpResponse(200, "{}") }
         val repository = repository(transport)
-        val link = repository.createLink("https://example.com/one")
+        val link = repository.createLink("https://example.com/one")!!
         repository.updateLink(
             link.clientId,
             LinksnapEdit(newCode = "another", originalUrl = "https://example.com/two"),
@@ -224,7 +224,7 @@ class LinksnapWritesTest {
     @Test
     fun `a delete is a tombstone the pull merges, not a missing row`() = runBlocking {
         val repository = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val row = repository.createLink("https://example.com/gone")
+        val row = repository.createLink("https://example.com/gone")!!
         assertTrue(repository.deleteLink(row.clientId))
 
         assertEquals("the list hides it", emptyList<String>(), repository.links().map { it.clientId })
@@ -345,8 +345,8 @@ class LinksnapWritesTest {
     @Test
     fun `a bulk delete queued before the process died drains after it`() = runBlocking {
         val before = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val first = before.createLink("https://example.com/one")
-        val second = before.createLink("https://example.com/two")
+        val first = before.createLink("https://example.com/one")!!
+        val second = before.createLink("https://example.com/two")!!
         before.drain()
 
         assertEquals(
@@ -387,8 +387,8 @@ class LinksnapWritesTest {
     @Test
     fun `a bulk expiry queued before the process died drains with its date`() = runBlocking {
         val before = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val first = before.createLink("https://example.com/one")
-        val second = before.createLink("https://example.com/two")
+        val first = before.createLink("https://example.com/one")!!
+        val second = before.createLink("https://example.com/two")!!
         before.drain()
 
         val expiresAt = "2027-01-01T00:00:00Z"

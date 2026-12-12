@@ -24,6 +24,7 @@ import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
 import com.royaraqamia.app.store.outbox.SystemWriteClock
 import com.royaraqamia.app.store.outbox.WriteClock
+import com.royaraqamia.app.store.outbox.WriteOutcome
 import java.net.URI
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +101,7 @@ class LinksnapRepository(
         originalUrl: String,
         customCode: String? = null,
         password: String? = null,
-    ): LinksnapLinkRow = withContext(Dispatchers.IO) {
+    ): LinksnapLinkRow? = withContext(Dispatchers.IO) {
         val sanitized = validateUrl(originalUrl)
         val code = ensureUniqueCode(customCode)
         val now = clock.nowIso()
@@ -127,7 +128,11 @@ class LinksnapRepository(
                 password = sealedPassword,
                 updatedAt = now,
             )
-        dao().commitLink(row, intent("link.create", payload, nowMillis()))
+        if (dao().commitLink(row, intent("link.create", payload, nowMillis())) ==
+            WriteOutcome.Refused
+        ) {
+            return@withContext null
+        }
         row
     }
 
@@ -228,7 +233,11 @@ class LinksnapRepository(
                     password = sealedPassword,
                     updatedAt = now,
                 )
-            dao.commitLink(row, intent("link.update", payload, nowMillis()))
+            if (dao.commitLink(row, intent("link.update", payload, nowMillis())) ==
+                WriteOutcome.Refused
+            ) {
+                return@withContext null
+            }
             row
         }
 
@@ -244,8 +253,7 @@ class LinksnapRepository(
                 payload = LinksnapPayloads.delete(existing.code, clientId, now),
                 createdAt = nowMillis(),
             ),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /** Undo of a delete: clears the tombstone locally and on the server (resurrect). */
@@ -265,7 +273,11 @@ class LinksnapRepository(
                 deletedAtSet = true,
                 deletedAt = null,
             )
-        dao.commitLink(row, intent("link.update", payload, nowMillis()))
+        if (dao.commitLink(row, intent("link.update", payload, nowMillis())) ==
+            WriteOutcome.Refused
+        ) {
+            return@withContext null
+        }
         row
     }
 
@@ -277,25 +289,27 @@ class LinksnapRepository(
      * is `POST /linksnap/api/links/bulk`, the one the page's fallback calls, and
      * it identifies the rows by slug and the session's user.
      */
-    suspend fun bulkDelete(clientIds: List<String>): Int = withContext(Dispatchers.IO) {
+    suspend fun bulkDelete(clientIds: List<String>): Int? = withContext(Dispatchers.IO) {
         val dao = dao()
         val now = clock.nowIso()
         val rows = clientIds.distinct().mapNotNull { dao.link(it) }
         if (rows.isEmpty()) return@withContext 0
         val updated = rows.map { it.copy(deletedAt = now, updatedAt = now) }
-        dao.commitLinks(
-            updated,
-            intent(
-                type = "link.bulk",
-                payload =
-                    LinksnapPayloads.bulk(
-                        action = "delete",
-                        codes = rows.map { it.code },
-                        clientIds = rows.map { it.clientId },
-                    ),
-                createdAt = nowMillis(),
-            ),
-        )
+        val outcome =
+            dao.commitLinks(
+                updated,
+                intent(
+                    type = "link.bulk",
+                    payload =
+                        LinksnapPayloads.bulk(
+                            action = "delete",
+                            codes = rows.map { it.code },
+                            clientIds = rows.map { it.clientId },
+                        ),
+                    createdAt = nowMillis(),
+                ),
+            )
+        if (outcome == WriteOutcome.Refused) return@withContext null
         updated.size
     }
 
@@ -306,27 +320,29 @@ class LinksnapRepository(
      * expiry does, and the one intent re-sends the same decision to the bulk
      * route. `expiresAt` is the ISO instant the date picker chose.
      */
-    suspend fun bulkSetExpiry(clientIds: List<String>, expiresAt: String): Int =
+    suspend fun bulkSetExpiry(clientIds: List<String>, expiresAt: String): Int? =
         withContext(Dispatchers.IO) {
             val dao = dao()
             val now = clock.nowIso()
             val rows = clientIds.distinct().mapNotNull { dao.link(it) }
             if (rows.isEmpty()) return@withContext 0
             val updated = rows.map { it.copy(expiresAt = expiresAt, updatedAt = now) }
-            dao.commitLinks(
-                updated,
-                intent(
-                    type = "link.bulk",
-                    payload =
-                        LinksnapPayloads.bulk(
-                            action = "setExpiry",
-                            codes = rows.map { it.code },
-                            expiresAt = expiresAt,
-                            clientIds = rows.map { it.clientId },
-                        ),
-                    createdAt = nowMillis(),
-                ),
-            )
+            val outcome =
+                dao.commitLinks(
+                    updated,
+                    intent(
+                        type = "link.bulk",
+                        payload =
+                            LinksnapPayloads.bulk(
+                                action = "setExpiry",
+                                codes = rows.map { it.code },
+                                expiresAt = expiresAt,
+                                clientIds = rows.map { it.clientId },
+                            ),
+                        createdAt = nowMillis(),
+                    ),
+                )
+            if (outcome == WriteOutcome.Refused) return@withContext null
             updated.size
         }
 

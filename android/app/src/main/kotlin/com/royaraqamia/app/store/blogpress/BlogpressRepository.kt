@@ -18,6 +18,7 @@ import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
 import com.royaraqamia.app.store.outbox.SystemWriteClock
 import com.royaraqamia.app.store.outbox.WriteClock
+import com.royaraqamia.app.store.outbox.WriteOutcome
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -118,14 +119,17 @@ class BlogpressRepository(
                 metaDesc = fields.metaDesc,
                 updatedAt = now,
             )
-        dao.commitPost(
-            row,
-            intent(
-                type = "post.save",
-                payload = BlogpressPayloads.save(row),
-                createdAt = nowMillis(),
-            ),
-        )
+        if (dao.commitPost(
+                row,
+                intent(
+                    type = "post.save",
+                    payload = BlogpressPayloads.save(row),
+                    createdAt = nowMillis(),
+                ),
+            ) == WriteOutcome.Refused
+        ) {
+            return@withContext null
+        }
         row
     }
 
@@ -148,8 +152,7 @@ class BlogpressRepository(
                 payload = BlogpressPayloads.delete(existing.id, now),
                 createdAt = nowMillis(),
             ),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /**
@@ -164,14 +167,17 @@ class BlogpressRepository(
         val dao = dao()
         val existing = dao.post(clientId) ?: return@withContext null
         val row = existing.copy(deletedAt = null)
-        dao.commitPost(
-            row,
-            intent(
-                type = "post.restore",
-                payload = BlogpressPayloads.restore(existing),
-                createdAt = nowMillis(),
-            ),
-        )
+        if (dao.commitPost(
+                row,
+                intent(
+                    type = "post.restore",
+                    payload = BlogpressPayloads.restore(existing),
+                    createdAt = nowMillis(),
+                ),
+            ) == WriteOutcome.Refused
+        ) {
+            return@withContext null
+        }
         row
     }
 

@@ -59,7 +59,7 @@ class HabitflowWritesTest {
     @Test
     fun `a write queued before the process died drains after it`() = runBlocking {
         val before = repository(RecordingTransport { HttpResponse(200, "{}") })
-        val row = before.addHabit("Read Quran")
+        val row = before.addHabit("Read Quran")!!
 
         // The process dies: the connection goes, the file does not.
         databases.close()

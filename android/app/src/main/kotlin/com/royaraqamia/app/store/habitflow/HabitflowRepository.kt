@@ -17,6 +17,7 @@ import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
 import com.royaraqamia.app.store.outbox.SystemWriteClock
 import com.royaraqamia.app.store.outbox.WriteClock
+import com.royaraqamia.app.store.outbox.WriteOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -83,7 +84,7 @@ class HabitflowRepository(
      * Adds a habit (#650): the row and its `habit.create` intent commit together,
      * so the tap is durable even if the process dies in the next millisecond.
      */
-    suspend fun addHabit(name: String): HabitRow = withContext(Dispatchers.IO) {
+    suspend fun addHabit(name: String): HabitRow? = withContext(Dispatchers.IO) {
         require(name.isNotBlank()) { "a habit needs a name" }
         val dao = dao()
         val now = clock.nowIso()
@@ -101,7 +102,13 @@ class HabitflowRepository(
             updatedAt = now,
             deletedAt = null,
         )
-        dao.commitHabit(row, intent("habit", "habit.create", WritePayloads.createHabit(id, row.name, now)))
+        val outcome =
+            dao.commitHabit(
+                row,
+                intent("habit", "habit.create", WritePayloads.createHabit(id, row.name, now)),
+            )
+        // Null, not a row the store does not hold: the queue is at its cap (#2446).
+        if (outcome == WriteOutcome.Refused) return@withContext null
         row
     }
 
@@ -111,7 +118,7 @@ class HabitflowRepository(
      * row's own `clientId`, so toggling twice before the radio returns is one row
      * with two intents that the server applies in order.
      */
-    suspend fun toggleLog(habitId: String, date: String, completed: Boolean): HabitLogRow =
+    suspend fun toggleLog(habitId: String, date: String, completed: Boolean): HabitLogRow? =
         withContext(Dispatchers.IO) {
             val dao = dao()
             val now = clock.nowIso()
@@ -141,14 +148,16 @@ class HabitflowRepository(
                     )
                 }
             val clientId = log.clientId ?: log.id
-            dao.commitLog(
-                log,
-                intent(
-                    entity = "habit_log",
-                    type = "log.toggle",
-                    payload = WritePayloads.toggleLog(clientId, habitId, date, completed, now),
-                ),
-            )
+            val outcome =
+                dao.commitLog(
+                    log,
+                    intent(
+                        entity = "habit_log",
+                        type = "log.toggle",
+                        payload = WritePayloads.toggleLog(clientId, habitId, date, completed, now),
+                    ),
+                )
+            if (outcome == WriteOutcome.Refused) return@withContext null
             log
         }
 
@@ -160,8 +169,7 @@ class HabitflowRepository(
         dao.commitHabit(
             existing.copy(deletedAt = now, updatedAt = now),
             intent("habit", "habit.delete", WritePayloads.deleteHabit(id, now)),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /**

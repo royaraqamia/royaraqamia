@@ -29,7 +29,7 @@ interface QuranRepository {
 
     suspend fun bookmarks(): List<QuranBookmarkRow>
 
-    suspend fun toggleBookmark(surah: Int, ayah: Int): BookmarkToggle
+    suspend fun toggleBookmark(surah: Int, ayah: Int): BookmarkToggle?
 
     /** The vendored study notes for one sura, read on first open. */
     suspend fun tafsir(number: Int): QuranSurahTafsir?
@@ -117,7 +117,7 @@ class AssetQuranRepository(
 
     override suspend fun bookmarks(): List<QuranBookmarkRow> = own?.bookmarks().orEmpty()
 
-    override suspend fun toggleBookmark(surah: Int, ayah: Int): BookmarkToggle =
+    override suspend fun toggleBookmark(surah: Int, ayah: Int): BookmarkToggle? =
         own?.toggleBookmark(surah, ayah) ?: BookmarkToggle(marked = false, refusal = null)
 
     override suspend fun pull() {

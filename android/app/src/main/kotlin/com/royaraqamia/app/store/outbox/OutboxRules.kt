@@ -20,6 +20,21 @@ enum class SendOutcome {
 enum class ConflictWinner { Local, Server }
 
 /**
+ * What a committing write came to (#2446).
+ *
+ * The refusal is a *result*, not an exception: being at the queue's cap is a
+ * state a person can leave by syncing, and a transaction that threw would have
+ * to be translated back into "nothing was written" at every call site anyway.
+ */
+enum class WriteOutcome {
+    /** The row and its intent are both on disk. */
+    Applied,
+
+    /** The queue is at [OutboxRules.MAX_PENDING]: neither was written. */
+    Refused,
+}
+
+/**
  * The Outbox's rules, written once (#650).
  *
  * `shared/fixtures/offline-writes/habitflow.json` is the source of every case
@@ -64,6 +79,31 @@ object OutboxRules {
      * queue that a year of refusals filled costs a page to read, not a year.
      */
     const val PAGE_SIZE = 50
+
+    /**
+     * How many `pending` intents a store may hold before a new write is refused
+     * before it is written (#2446).
+     *
+     * The Outbox exists so a write is never lost, which means it also cannot
+     * grow without a bound: a queue that a month offline filled is a queue
+     * nobody can deliver in a reconnect. Four drain pages is the bound — a full
+     * queue still drains in four round trips, and its size is set by the
+     * highest-volume writer (a chat day), not the lowest.
+     *
+     * Only `pending` counts: a `failed` intent waits for a person, and a `dead`
+     * one is already terminal (ADR-0273), so neither is work a drain still owes.
+     *
+     * Pinned by `shared/fixtures/offline-writes/habitflow.json`
+     * (`limits.maxPending`), which both clients run.
+     */
+    const val MAX_PENDING = 200
+
+    /**
+     * Whether a store with this many `pending` intents has room for one more.
+     * The refusal happens *before* the row is written, so a refused write leaves
+     * neither the row nor its intent: the lost write the Outbox prevents.
+     */
+    fun admitsWrite(pending: Int): Boolean = pending < MAX_PENDING
 
     /**
      * Exponential backoff with full jitter (ADR-0029): the cap keeps a long-

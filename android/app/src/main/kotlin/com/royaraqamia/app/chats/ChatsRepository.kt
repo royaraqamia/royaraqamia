@@ -4,6 +4,7 @@ import com.royaraqamia.app.api.ApiClient
 import com.royaraqamia.app.assistant.ScreenContextInput
 import com.royaraqamia.app.assistant.toAssistantAction
 import com.royaraqamia.app.contracts.ApiError
+import com.royaraqamia.app.sync.SyncPillCopy
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.ContractCodec
 import com.royaraqamia.app.contracts.generated.ChatAgentAction
@@ -36,6 +37,7 @@ import com.royaraqamia.app.store.chats.ChatsStores
 import com.royaraqamia.app.store.outbox.DrainReport
 import com.royaraqamia.app.store.outbox.OutboxDrainer
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.WriteOutcome
 import com.royaraqamia.app.store.outbox.OutboxQueue
 import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
@@ -281,22 +283,30 @@ class ChatsRepository(
                 clientId = clientId,
                 attachments = emptyList(),
             )
-        dao.commitMessage(
-            messageRow(local),
-            OutboxIntentRow.pending(
-                id = clientId,
-                entity = conversationId,
-                type = MESSAGE_SEND,
-                payload =
-                    buildJsonObject {
-                            put("conversationId", conversationId)
-                            put("clientId", clientId)
-                            put("body", body)
-                        }
-                        .toString(),
-                createdAt = nowMillis(),
-            ),
-        )
+        val outcome =
+            dao.commitMessage(
+                messageRow(local),
+                OutboxIntentRow.pending(
+                    id = clientId,
+                    entity = conversationId,
+                    type = MESSAGE_SEND,
+                    payload =
+                        buildJsonObject {
+                                put("conversationId", conversationId)
+                                put("clientId", clientId)
+                                put("body", body)
+                            }
+                            .toString(),
+                    createdAt = nowMillis(),
+                ),
+            )
+        // The queue is at its cap (#2446): the line is not on disk, so there is
+        // nothing to drain, and the composer says why in the pill's words.
+        if (outcome == WriteOutcome.Refused) {
+            return@withContext ApiResult.Failure(
+                ApiError.Server(507, buildJsonObject { put("error", SyncPillCopy.FULL) }.toString())
+            )
+        }
         drain()
         ApiResult.Success(Unit)
     }

@@ -1,7 +1,11 @@
 import { promisifyRequest, transactionDone } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreMirror } from '@/frontend/shared/local-store/mirror';
 import type { LocalStoreRunner } from '@/frontend/shared/local-store/outbox-access';
-import { OUTBOX_STORE, type NewOutboxEntry } from '@/frontend/shared/local-store/outbox';
+import {
+  admitsWrite,
+  OUTBOX_STORE,
+  type NewOutboxEntry,
+} from '@/frontend/shared/local-store/outbox';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 
 /**
@@ -47,7 +51,13 @@ export interface RecordAccess {
   readAll<T>(store: string): Promise<T[]>;
   /** One row by its primary key; never served from the mirror. */
   getOne<T>(store: string, key: IDBValidKey): Promise<T | null>;
-  /** Commits `put` pairs and, when present, the Outbox intent atomically. */
+  /**
+   * Commits `put` pairs and, when present, the Outbox intent atomically.
+   *
+   * Resolves false when nothing was written: the store is closing (#204), or the
+   * queue is at `MAX_PENDING` and refused the new write before its row (#2446).
+   * Either way the caller's row is not on disk.
+   */
   commit(writes: RecordWrites, intent?: RecordIntent): Promise<boolean>;
   /** Like {@link commit}, for writes that mix `put` and `delete` (Quran's merge). */
   commitChanges(changes: readonly RecordChange[], intent?: RecordIntent): Promise<boolean>;
@@ -120,17 +130,57 @@ export function createRecordAccess(
     const stores = [...new Set(changes.map((change) => change.store))];
     if (intent) stores.push(OUTBOX_STORE);
 
-    const committed = await connection.run(async (db) => {
-      const transaction = db.transaction(stores, 'readwrite');
-      for (const change of changes) {
-        const objectStore = transaction.objectStore(change.store);
-        if ('put' in change) objectStore.put(change.put);
-        else objectStore.delete(change.delete);
-      }
-      if (intent) transaction.objectStore(OUTBOX_STORE).put(entry(intent));
-      await transactionDone(transaction);
-      return true;
-    }, false);
+    const committed = await connection.run(
+      (db) =>
+        new Promise<boolean>((resolve, reject) => {
+          const transaction = db.transaction(stores, 'readwrite');
+          const outbox = intent ? transaction.objectStore(OUTBOX_STORE) : null;
+
+          transaction.oncomplete = () => resolve(true);
+          transaction.onerror = () => reject(transaction.error);
+          // A refusal aborts its own transaction: nothing was written, so the
+          // caller gets false for the same reason a closed store gives it.
+          transaction.onabort = () => resolve(false);
+
+          const write = (): void => {
+            for (const change of changes) {
+              const objectStore = transaction.objectStore(change.store);
+              if ('put' in change) objectStore.put(change.put);
+              else objectStore.delete(change.delete);
+            }
+            if (intent && outbox) outbox.put(entry(intent));
+          };
+
+          if (!intent || !outbox) {
+            write();
+            return;
+          }
+
+          // The cap (#2446) is checked in this transaction, before the row is
+          // written: a refusal past it must leave neither the row nor the
+          // intent, which is the lost write the Outbox exists to prevent. The
+          // probe runs its writes from the cursor's own success callback, so no
+          // microtask boundary lets the transaction auto-commit between the read
+          // and the write.
+          let pending = 0;
+          const probe = outbox.openCursor();
+          probe.onerror = () => reject(probe.error);
+          probe.onsuccess = () => {
+            const cursor = probe.result;
+            if (cursor) {
+              if ((cursor.value as { status?: string }).status === 'pending') pending += 1;
+              cursor.continue();
+              return;
+            }
+            if (!admitsWrite(pending)) {
+              transaction.abort();
+              return;
+            }
+            write();
+          };
+        }),
+      false
+    );
     if (!committed) return false;
 
     // The mirror is updated in the same tick the write commits, so a subscriber

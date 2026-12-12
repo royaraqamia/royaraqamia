@@ -12,6 +12,8 @@ import androidx.room.Upsert
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.OutboxRules
+import com.royaraqamia.app.store.outbox.WriteOutcome
 
 /**
  * LinkSnap's Local Store (#654): the links the dashboard paints and the queue of
@@ -100,9 +102,13 @@ interface LinksnapDao {
      * be written without the intent that will send it.
      */
     @Transaction
-    suspend fun commitLink(link: LinksnapLinkRow, intent: OutboxIntentRow) {
+    suspend fun commitLink(link: LinksnapLinkRow, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertLink(link)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     /**
@@ -111,9 +117,13 @@ interface LinksnapDao {
      * the intent can never describe a row that is not on disk.
      */
     @Transaction
-    suspend fun commitLinks(links: List<LinksnapLinkRow>, intent: OutboxIntentRow) {
+    suspend fun commitLinks(links: List<LinksnapLinkRow>, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertLinks(links)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     // --- Outbox --------------------------------------------------------------

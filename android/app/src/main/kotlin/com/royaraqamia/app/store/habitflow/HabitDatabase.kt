@@ -14,6 +14,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.OutboxRules
+import com.royaraqamia.app.store.outbox.WriteOutcome
 
 /**
  * HabitFlow's Local Store (#768, #650): the rows the list paints from, and the
@@ -231,15 +233,23 @@ interface HabitDao {
      * which is what "durable before it is acknowledged" means.
      */
     @Transaction
-    suspend fun commitHabit(habit: HabitRow, intent: OutboxIntentRow) {
+    suspend fun commitHabit(habit: HabitRow, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertHabit(habit)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     @Transaction
-    suspend fun commitLog(log: HabitLogRow, intent: OutboxIntentRow) {
+    suspend fun commitLog(log: HabitLogRow, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertLog(log)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     // --- Meta -----------------------------------------------------------------

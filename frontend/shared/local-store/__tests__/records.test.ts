@@ -16,7 +16,7 @@ import {
   openProductStore,
   type ProductStoreScope,
 } from '@/frontend/shared/local-store/open-product-store';
-import { OUTBOX_STORE } from '@/frontend/shared/local-store/outbox';
+import { MAX_PENDING, OUTBOX_STORE } from '@/frontend/shared/local-store/outbox';
 import type { ChatConversationSummary } from '@/shared/contracts/chat';
 
 /**
@@ -182,8 +182,95 @@ describe('createRecordAccess', () => {
     await expect(scope.records.readAll(RECORDS_STORE)).resolves.toEqual([]);
     expect(notifications).toBe(0);
   });
-});
 
+  /**
+   * The cap (#2446): a store refuses a write past `MAX_PENDING` pending
+   * intents, inside the commit transaction and before the row is written — so a
+   * refusal leaves neither the row nor the intent.
+   */
+  it('refuses a write at the cap, leaving neither the row nor the intent', async () => {
+    const scope = await openProbe();
+    const seed = (status: 'pending' | 'failed', count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        store: OUTBOX_STORE,
+        put: {
+          id: `seed-${status}-${index}`,
+          entity: 'probe',
+          type: 'probe.create',
+          payload: {},
+          createdAt: 0,
+          attempts: 0,
+          status,
+          lastError: null,
+          nextAttemptAt: 0,
+        },
+      }));
+
+    // A claim's shape: raw intents in one commit, which is not a new write and is
+    // never refused, so the store can be taken to the cap.
+    await scope.records.commitChanges([...seed('pending', MAX_PENDING), ...seed('failed', 5)]);
+    expect(await scope.outbox.getOutbox()).toHaveLength(MAX_PENDING + 5);
+
+    let notifications = 0;
+    scope.records.subscribeWrites(() => {
+      notifications += 1;
+    });
+    const committed = await scope.records.commit([[RECORDS_STORE, { id: 'refused' }]], {
+      entity: 'probe',
+      type: 'probe.create',
+      payload: { id: 'refused' },
+    });
+
+    expect(committed).toBe(false);
+    expect(await scope.records.readAll(RECORDS_STORE)).toEqual([]);
+    expect(await scope.outbox.getOutbox()).toHaveLength(MAX_PENDING + 5);
+    expect(notifications, 'nothing changed, so nobody was told').toBe(0);
+    scope.connection.close();
+  });
+
+  it('admits below the cap, and a failed intent does not count toward it', async () => {
+    const scope = await openProbe();
+    const seed = (status: 'pending' | 'failed', from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        store: OUTBOX_STORE,
+        put: {
+          id: `seed-${status}-${from + index}`,
+          entity: 'probe',
+          type: 'probe.create',
+          payload: {},
+          createdAt: 0,
+          attempts: 0,
+          status,
+          lastError: status === 'failed' ? 'refused' : null,
+          nextAttemptAt: 0,
+        },
+      }));
+
+    // 199 pending plus 50 refused: the refused ones are not work a drain owes, so
+    // the queue still has exactly one seat.
+    await scope.records.commitChanges([
+      ...seed('pending', 0, MAX_PENDING - 1),
+      ...seed('failed', 0, 50),
+    ]);
+
+    const admitted = await scope.records.commit([[RECORDS_STORE, { id: 'admitted' }]], {
+      entity: 'probe',
+      type: 'probe.create',
+      payload: { id: 'admitted' },
+    });
+    expect(admitted).toBe(true);
+
+    // That write filled the last seat.
+    const refused = await scope.records.commit([[RECORDS_STORE, { id: 'refused' }]], {
+      entity: 'probe',
+      type: 'probe.create',
+      payload: { id: 'refused' },
+    });
+    expect(refused).toBe(false);
+    expect(await scope.records.readAll(RECORDS_STORE)).toEqual([{ id: 'admitted' }]);
+    scope.connection.close();
+  });
+});
 /** The one write each product store exposes, and the store it lands in. */
 interface ProductCase {
   product: string;
