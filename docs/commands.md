@@ -113,9 +113,12 @@ Nine `.github/workflows` drive the OpenCode agent (DeepSeek 4.1 Flash): five aud
 **One dispatch ships a commit.** A push to `main` runs CI and ships nothing. To serve a commit,
 dispatch `Publish origin image`: it builds `ghcr.io/royaraqamia/royaraqamia`, boots the artifact in
 the runner — the app answers `/manifest.json` and `/api/version`, the turn worker reaches its runner
-— and only then pushes it, pulls it on the VPS through `deploy/vps/deploy.sh`, fails unless
-`/api/version` answers with the commit it built, and purges the edge (ADR-0209 amendment, ADR-0221,
-[ADR-0271](adr/0271-an-image-proves-it-boots-before-it-can-be-published.md)). There is no release
+— and only then pushes it. On the VPS `deploy/vps/deploy.sh` pulls it, boots it in a candidate
+container beside the live one, and recreates the stack on its digest only once that candidate
+answers; the deploy job fails unless `/api/version` answers with the commit it built, and then purges
+the edge (ADR-0209 amendment, ADR-0221,
+[ADR-0271](adr/0271-an-image-proves-it-boots-before-it-can-be-published.md),
+[ADR-0272](adr/0272-a-deploy-proves-the-candidate-beside-the-live-container.md)). There is no release
 workflow, tag or GitHub Release for the web (ADR-0090); the deploy identity is the generated
 `<semver>+build.<N>.<sha>`.
 

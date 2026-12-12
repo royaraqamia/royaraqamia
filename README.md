@@ -373,8 +373,9 @@ This produces the optimized production bundle in `.next/` ready for `next start`
    in Actions so the origin stays a pure runtime, starts the image (and the turn worker) in the
    runner, and pushes `:latest` plus the commit tag to GHCR only once both start.
 2. **Pull it on the box** — `ssh -p 2222 deploy@91.98.55.148`, then
-   `cd /opt/royaraqamia && sudo bash deploy.sh`. The script pulls, recreates the container and
-   refuses to call the deploy done until the container answers `/manifest.json`.
+   `cd /opt/royaraqamia && sudo bash deploy.sh`. The script pulls, boots the new image beside the live
+   container, and recreates the stack only once that candidate answers `/manifest.json` — on the
+   digest it proved.
 3. **Purge the edge** — `gh workflow run 'Purge the edge'`. A prerendered page carries a year of
    `s-maxage`, so without the purge the old HTML stays in Cloudflare.
 
