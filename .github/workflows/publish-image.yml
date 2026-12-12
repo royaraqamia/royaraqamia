@@ -1,6 +1,10 @@
 # Builds the origin image on a GitHub runner, publishes it to GHCR, pulls it on
 # the VPS and purges the edge — one dispatch, no shell on the box.
 #
+# Nothing is pushed until the artifact has booted here: the app answers
+# `/manifest.json` and `/api/version`, and the turn worker reaches its runner
+# (ADR-0271). A green build only ever meant the tree compiled.
+#
 # The self-managed VPS is a runtime, and this repo's `next build` can need
 # several GB of heap for page-data collection. Building here keeps the VPS pure:
 # it only pulls the image and runs Compose.
@@ -47,7 +51,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Build and push to GHCR
+    name: Build, smoke and push to GHCR
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -91,15 +95,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      # Nothing reaches GHCR until the image has run (ADR-0271): a green build
+      # means the tree compiles, and the first boot of a published image used to
+      # happen on the box, in the container serving traffic (#2415, #2426). The
+      # image is loaded into this runner's daemon so the smoke steps below can
+      # start the artifact itself, not the tree it was built from.
+      - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
-          push: true
-          tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.sha }}
+          load: true
+          push: false
+          tags: origin-image:smoke
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
@@ -114,6 +122,69 @@ jobs:
             NEXT_PUBLIC_VAPID_PUBLIC_KEY=${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY || secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
           secrets: |
             supabase_service_role_key=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      # The probes the deploy already trusts: `/manifest.json` is the healthcheck's
+      # own read, and `/api/version` is what the deploy job compares against the
+      # commit. Both answer without a database, which is deliberate — the smoke
+      # has no secrets, and what it proves is that the artifact starts and serves.
+      - name: Smoke the app
+        run: |
+          set -euo pipefail
+          docker run --detach --name smoke-app \
+            --env NEXT_PUBLIC_WHATSAPP_PHONE=0 \
+            --publish 3000:3000 \
+            origin-image:smoke
+          trap 'docker rm -f smoke-app >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3000/manifest.json \
+              && curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3000/api/version; then
+              echo "the image answers /manifest.json and /api/version"
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' smoke-app || true)" != "true" ]; then
+              break
+            fi
+            sleep 2
+          done
+          docker logs smoke-app || true
+          echo "::error::the image never answered /manifest.json and /api/version"
+          exit 1
+
+      # The turn runner is a second entrypoint from the same image, on a different
+      # command and mount (ADR-0233). The app's boot proves nothing about it: it
+      # has to resolve its own bundle and construct its own wiring. Reaching the
+      # runner's first line is the proof; a real claim needs the database, which
+      # this job deliberately does not carry.
+      - name: Smoke the turn worker
+        run: |
+          set -euo pipefail
+          docker run --detach --name smoke-worker \
+            --env NEXT_PUBLIC_SUPABASE_URL=https://smoke.invalid \
+            --env SUPABASE_SERVICE_ROLE_KEY=smoke \
+            origin-image:smoke npm run worker:turn
+          trap 'docker rm -f smoke-worker >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if docker logs smoke-worker 2>&1 | grep -q 'Assistant turn runner started'; then
+              echo "the worker resolved its bundle and started its runner"
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' smoke-worker || true)" != "true" ]; then
+              break
+            fi
+            sleep 1
+          done
+          docker logs smoke-worker || true
+          echo "::error::the worker never started its runner"
+          exit 1
+
+      - name: Push the image the smoke proved
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY}"
+          docker tag origin-image:smoke "${image}:latest"
+          docker tag origin-image:smoke "${image}:${GITHUB_SHA}"
+          docker push "${image}:latest"
+          docker push "${image}:${GITHUB_SHA}"
 
   deploy:
     name: Pull it on the origin

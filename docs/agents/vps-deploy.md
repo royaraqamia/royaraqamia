@@ -192,7 +192,10 @@ gh run watch
 
 It is a chain of three jobs (ADR-0209 amendment, ADR-0221 fourth amendment):
 
-1. `publish` builds and pushes `ghcr.io/royaraqamia/royaraqamia:latest` and `:<sha>`.
+1. `publish` builds the image, starts the artifact in the runner — the app answers `/manifest.json`
+   and `/api/version`, the turn worker reaches its runner — and only then pushes
+   `ghcr.io/royaraqamia/royaraqamia:latest` and `:<sha>`
+   ([ADR-0271](../adr/0271-an-image-proves-it-boots-before-it-can-be-published.md)).
 2. `deploy` connects with the workflow's own key, whose `authorized_keys` entry forces
    `sudo -n /usr/bin/bash /opt/royaraqamia/deploy.sh` — the only command sudoers allows it — and fails
    unless `https://royaraqamia.com/api/version?deploy=<sha>` answers with that commit.
