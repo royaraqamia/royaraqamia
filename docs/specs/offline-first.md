@@ -358,6 +358,14 @@ with retry). The Outbox already distinguishes these; the work is to surface them
 not only as a count. The per-item listing that `/device` provided is withdrawn (ADR-0084), so the
 in-place badge beside each write is the product's own job.
 
+**Admission is bounded.** A store admits a write only while it holds fewer than
+`MAX_PENDING` pending intents (`OutboxRules.MAX_PENDING`, `MAX_PENDING` in
+`frontend/shared/local-store/outbox.ts`, pinned by
+`shared/fixtures/offline-writes/habitflow.json`). The check runs inside the commit
+transaction, before the row is written, so a refusal leaves neither the row nor
+its intent; the pill renders the refusal from the count it already shows
+(ADR-0275). A bulk write is one intent and is admitted whole.
+
 ### Data contract
 
 Owned tables carry the additive columns ADR-0029 introduced:

@@ -105,7 +105,7 @@ class SpendtrackBudgetAndRecurringTest {
                 dayOfMonth = 5,
                 startMonth = "2026-01",
                 description = "اشتراك الإنترنت",
-            )
+            )!!
         repository.updateRecurring(
             id = row.id,
             amount = 99.0,

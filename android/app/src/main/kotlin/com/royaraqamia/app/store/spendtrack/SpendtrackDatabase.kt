@@ -14,6 +14,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.OutboxRules
+import com.royaraqamia.app.store.outbox.WriteOutcome
 
 /**
  * SpendTrack's Local Store (#653): the rows the screen paints from, and the
@@ -280,27 +282,49 @@ interface SpendtrackDao {
      * written without the intent that will send it.
      */
     @Transaction
-    suspend fun commitExpense(expense: SpendtrackExpenseRow, intent: OutboxIntentRow) {
+    suspend fun commitExpense(expense: SpendtrackExpenseRow, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertExpense(expense)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     @Transaction
-    suspend fun commitCategory(category: SpendtrackCategoryRow, intent: OutboxIntentRow) {
+    suspend fun commitCategory(
+        category: SpendtrackCategoryRow,
+        intent: OutboxIntentRow,
+    ): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertCategory(category)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     @Transaction
-    suspend fun commitBudget(budget: SpendtrackBudgetRow, intent: OutboxIntentRow) {
+    suspend fun commitBudget(budget: SpendtrackBudgetRow, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertBudget(budget)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     @Transaction
-    suspend fun commitRecurring(recurring: SpendtrackRecurringRow, intent: OutboxIntentRow) {
+    suspend fun commitRecurring(
+        recurring: SpendtrackRecurringRow,
+        intent: OutboxIntentRow,
+    ): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertRecurring(recurring)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     // --- Meta ----------------------------------------------------------------

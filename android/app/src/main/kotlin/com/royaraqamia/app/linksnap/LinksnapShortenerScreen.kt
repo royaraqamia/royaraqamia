@@ -74,6 +74,7 @@ import com.royaraqamia.app.contracts.generated.LinksnapAvailabilityResponseAvail
 import com.royaraqamia.app.net.Connectivity
 import com.royaraqamia.app.store.linksnap.LinksnapLinkRow
 import com.royaraqamia.app.store.linksnap.LinksnapRepository
+import com.royaraqamia.app.sync.SyncPillCopy
 import com.royaraqamia.app.theme.RoyColors
 import com.royaraqamia.app.theme.RoyShape
 import com.royaraqamia.app.ui.vectors.LucideVectors
@@ -133,7 +134,12 @@ fun LinksnapShortenerScreen(
                         )
                     }
                     .fold(
-                        onSuccess = { ShortenOutcome.Created(it) },
+                        // Null is the queue's refusal (#2446): the link is not on
+                        // disk, so the screen names it in the pill's own sentence.
+                        onSuccess = { row ->
+                            row?.let { ShortenOutcome.Created(it) }
+                                ?: ShortenOutcome.Failed(SyncPillCopy.FULL)
+                        },
                         onFailure = { ShortenOutcome.Failed(it.message.orEmpty()) },
                     )
             } else {

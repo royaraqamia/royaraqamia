@@ -13,6 +13,7 @@ import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
 import com.royaraqamia.app.store.outbox.SystemWriteClock
 import com.royaraqamia.app.store.outbox.WriteClock
+import com.royaraqamia.app.store.outbox.WriteOutcome
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -63,7 +64,7 @@ class QuranReaderStore(
      * replays it at once when the radio is on, which is what lets the server's
      * plan refusal be shown in the reader's own words.
      */
-    suspend fun toggleBookmark(surah: Int, ayah: Int): BookmarkToggle =
+    suspend fun toggleBookmark(surah: Int, ayah: Int): BookmarkToggle? =
         withContext(Dispatchers.IO) {
             val dao = dao()
             val existing = dao.bookmark(surah, ayah)
@@ -79,19 +80,28 @@ class QuranReaderStore(
                     updatedAt = now,
                     deletedAt = if (marked) null else now,
                 )
-            dao.commitBookmark(
-                row,
-                pendingIntent(
-                    QuranOwnDao.BOOKMARK_INTENT,
-                    QuranWriteTransport.bookmarkPayload(surah, ayah, clientId, now, row.deletedAt),
-                ),
-            )
+            val outcome =
+                dao.commitBookmark(
+                    row,
+                    pendingIntent(
+                        QuranOwnDao.BOOKMARK_INTENT,
+                        QuranWriteTransport.bookmarkPayload(surah, ayah, clientId, now, row.deletedAt),
+                    ),
+                )
+            if (outcome == WriteOutcome.Refused) return@withContext null
             lastRefusal = null
             if (signedIn() && online()) drain()
             BookmarkToggle(marked = marked, refusal = lastRefusal)
         }
 
-    /** Moves the reader's place, superseding any position write still queued. */
+    /**
+     * Moves the reader's place, superseding any position write still queued.
+     *
+     * A refusal at the queue's cap (#2446) is deliberately not reported: the
+     * reader's place is the least lossy write in the app, and the pill already
+     * says the queue is full, so a second sentence at every page turn would be
+     * noise. [toggleBookmark] answers null instead, because a mark is a tap.
+     */
     suspend fun savePosition(surah: Int, ayah: Int) =
         withContext(Dispatchers.IO) {
             if (surah !in 1..QURAN_SURAH_COUNT || ayah !in 1..LONGEST_SURA) return@withContext
@@ -104,7 +114,7 @@ class QuranReaderStore(
                     QuranOwnDao.POSITION_INTENT,
                     QuranWriteTransport.positionPayload(surah, ayah, clientId, now),
                 ),
-            )
+            ) // Refused at the cap: the pill says so; see this method's doc.
             if (signedIn() && online()) drain()
         }
 

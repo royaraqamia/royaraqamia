@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { SyncStatusPill } from '@/frontend/ui/habitflow/components/sync-status-pill';
+import { MAX_PENDING } from '@/frontend/shared/local-store/outbox';
 import { SYNC_PILL_COPY } from '@/frontend/ui/shared/sync-status-pill-copy';
 import type { HabitSyncState } from '@/frontend/state/habitflow/use-habit-sync';
 
@@ -108,6 +109,24 @@ describe('SyncStatusPill', () => {
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('names the queue full at the cap, and offers the sync that frees it', () => {
+    const retry = vi.fn();
+    render(<SyncStatusPill status={state({ pending: MAX_PENDING, retry })} />);
+
+    const pill = screen.getByText(SYNC_PILL_COPY.full).closest('[data-sync-status]');
+    expect(pill).toHaveAttribute('data-sync-status', 'full');
+    pill?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the queue is full while offline too: a write is refused either way', () => {
+    render(<SyncStatusPill status={state({ online: false, pending: MAX_PENDING })} />);
+
+    expect(screen.getByText(SYNC_PILL_COPY.offline)).toBeInTheDocument();
+    expect(screen.getByText(SYNC_PILL_COPY.full)).toBeInTheDocument();
+    expect(screen.queryByText(withCount(SYNC_PILL_COPY.offlinePending, MAX_PENDING))).toBeNull();
   });
 
   it('shows offline rather than a refresh failure: the connection is the cause', () => {

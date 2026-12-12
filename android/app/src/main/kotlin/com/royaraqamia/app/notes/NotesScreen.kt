@@ -136,7 +136,9 @@ fun NotesScreen(repository: NotesRepository, modifier: Modifier = Modifier) {
         },
         onCreate = {
             scope.launch {
-                val created = repository.createNote("")
+                // Null is the queue's refusal (#2446): nothing was written, so
+                // there is no note to open, and the pill already says why.
+                val created = repository.createNote("") ?: return@launch
                 selectedId = created.clientId
                 selected = created
                 paint()

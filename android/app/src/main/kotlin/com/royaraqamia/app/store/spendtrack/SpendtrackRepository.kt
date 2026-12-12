@@ -26,6 +26,7 @@ import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
 import com.royaraqamia.app.store.outbox.SystemWriteClock
 import com.royaraqamia.app.store.outbox.WriteClock
+import com.royaraqamia.app.store.outbox.WriteOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -202,7 +203,7 @@ class SpendtrackRepository(
         date: String,
         description: String?,
         currency: String? = null,
-    ): SpendtrackExpenseRow = withContext(Dispatchers.IO) {
+    ): SpendtrackExpenseRow? = withContext(Dispatchers.IO) {
         require(amount > 0) { "an expense needs an amount above zero" }
         require(categoryId.isNotBlank()) { "an expense needs a category" }
         val dao = dao()
@@ -222,7 +223,11 @@ class SpendtrackRepository(
                 updatedAt = now,
                 deletedAt = null,
             )
-        dao.commitExpense(row, expenseIntent("expense.create", row, now))
+        if (dao.commitExpense(row, expenseIntent("expense.create", row, now)) ==
+            WriteOutcome.Refused
+        ) {
+            return@withContext null
+        }
         row
     }
 
@@ -253,7 +258,11 @@ class SpendtrackRepository(
                 updatedAt = now,
                 deletedAt = null,
             )
-        dao.commitExpense(row, expenseIntent("expense.update", row, now))
+        if (dao.commitExpense(row, expenseIntent("expense.update", row, now)) ==
+            WriteOutcome.Refused
+        ) {
+            return@withContext null
+        }
         row
     }
 
@@ -265,12 +274,11 @@ class SpendtrackRepository(
         dao.commitExpense(
             existing.copy(deletedAt = now, updatedAt = now),
             intent("expense", "expense.delete", SpendtrackPayloads.delete(id, now), now),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /** Adds a category: the row and its `category.create` intent, one transaction. */
-    suspend fun createCategory(name: String, colorHex: String): SpendtrackCategoryRow =
+    suspend fun createCategory(name: String, colorHex: String): SpendtrackCategoryRow? =
         withContext(Dispatchers.IO) {
             require(name.isNotBlank()) { "a category needs a name" }
             val dao = dao()
@@ -287,21 +295,23 @@ class SpendtrackRepository(
                     updatedAt = now,
                     deletedAt = null,
                 )
-            dao.commitCategory(
-                row,
-                intent(
-                    entity = "category",
-                    type = "category.create",
-                    payload =
-                        SpendtrackPayloads.createCategory(
-                            clientId = id,
-                            name = row.name,
-                            colorHex = row.colorHex,
-                            updatedAt = now,
-                        ),
-                    createdAt = now,
-                ),
-            )
+            val outcome =
+                dao.commitCategory(
+                    row,
+                    intent(
+                        entity = "category",
+                        type = "category.create",
+                        payload =
+                            SpendtrackPayloads.createCategory(
+                                clientId = id,
+                                name = row.name,
+                                colorHex = row.colorHex,
+                                updatedAt = now,
+                            ),
+                        createdAt = now,
+                    ),
+                )
+            if (outcome == WriteOutcome.Refused) return@withContext null
             row
         }
 
@@ -341,8 +351,7 @@ class SpendtrackRepository(
         dao.commitCategory(
             existing.copy(deletedAt = now, updatedAt = now),
             intent("category", "category.delete", SpendtrackPayloads.delete(id, now), now),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /**
@@ -352,7 +361,7 @@ class SpendtrackRepository(
      * travels: the server keys a budget on `(user_id, month, category_id)`, so a
      * replay lands on the row it already made without one.
      */
-    suspend fun setBudget(month: String, amount: Double): SpendtrackBudgetRow =
+    suspend fun setBudget(month: String, amount: Double): SpendtrackBudgetRow? =
         withContext(Dispatchers.IO) {
             require(amount > 0) { "a budget needs an amount above zero" }
             val dao = dao()
@@ -368,21 +377,23 @@ class SpendtrackRepository(
                     updatedAt = now,
                     deletedAt = null,
                 )
-            dao.commitBudget(
-                row,
-                intent(
-                    entity = "budget",
-                    type = "budget.set",
-                    payload =
-                        SpendtrackPayloads.setBudget(
-                            month = month,
-                            amount = amount,
-                            categoryId = null,
-                            updatedAt = now,
-                        ),
-                    createdAt = now,
-                ),
-            )
+            val outcome =
+                dao.commitBudget(
+                    row,
+                    intent(
+                        entity = "budget",
+                        type = "budget.set",
+                        payload =
+                            SpendtrackPayloads.setBudget(
+                                month = month,
+                                amount = amount,
+                                categoryId = null,
+                                updatedAt = now,
+                            ),
+                        createdAt = now,
+                    ),
+                )
+            if (outcome == WriteOutcome.Refused) return@withContext null
             row
         }
 
@@ -394,8 +405,7 @@ class SpendtrackRepository(
         dao.commitBudget(
             existing.copy(deletedAt = now, updatedAt = now),
             intent("budget", "budget.delete", SpendtrackPayloads.deleteBudget(month, null, now), now),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /** Adds a recurring expense: the row and its `recurring.create` intent, together. */
@@ -405,7 +415,7 @@ class SpendtrackRepository(
         dayOfMonth: Long,
         startMonth: String,
         description: String?,
-    ): SpendtrackRecurringRow = withContext(Dispatchers.IO) {
+    ): SpendtrackRecurringRow? = withContext(Dispatchers.IO) {
         require(amount > 0) { "a recurring expense needs an amount above zero" }
         require(dayOfMonth in 1..31) { "a recurring expense needs a day of the month" }
         val dao = dao()
@@ -424,24 +434,26 @@ class SpendtrackRepository(
                 updatedAt = now,
                 deletedAt = null,
             )
-        dao.commitRecurring(
-            row,
-            intent(
-                entity = "recurring",
-                type = "recurring.create",
-                payload =
-                    SpendtrackPayloads.createRecurring(
-                        clientId = id,
-                        amount = amount,
-                        categoryId = categoryId,
-                        description = row.description,
-                        dayOfMonth = dayOfMonth,
-                        startMonth = startMonth,
-                        updatedAt = now,
-                    ),
-                createdAt = now,
-            ),
-        )
+        val outcome =
+            dao.commitRecurring(
+                row,
+                intent(
+                    entity = "recurring",
+                    type = "recurring.create",
+                    payload =
+                        SpendtrackPayloads.createRecurring(
+                            clientId = id,
+                            amount = amount,
+                            categoryId = categoryId,
+                            description = row.description,
+                            dayOfMonth = dayOfMonth,
+                            startMonth = startMonth,
+                            updatedAt = now,
+                        ),
+                    createdAt = now,
+                ),
+            )
+        if (outcome == WriteOutcome.Refused) return@withContext null
         row
     }
 
@@ -469,24 +481,26 @@ class SpendtrackRepository(
                 updatedAt = now,
                 deletedAt = null,
             )
-        dao.commitRecurring(
-            row,
-            intent(
-                entity = "recurring",
-                type = "recurring.update",
-                payload =
-                    SpendtrackPayloads.updateRecurring(
-                        id = id,
-                        amount = amount,
-                        categoryId = categoryId,
-                        description = row.description,
-                        dayOfMonth = dayOfMonth,
-                        startMonth = startMonth,
-                        updatedAt = now,
-                    ),
-                createdAt = now,
-            ),
-        )
+        val outcome =
+            dao.commitRecurring(
+                row,
+                intent(
+                    entity = "recurring",
+                    type = "recurring.update",
+                    payload =
+                        SpendtrackPayloads.updateRecurring(
+                            id = id,
+                            amount = amount,
+                            categoryId = categoryId,
+                            description = row.description,
+                            dayOfMonth = dayOfMonth,
+                            startMonth = startMonth,
+                            updatedAt = now,
+                        ),
+                    createdAt = now,
+                ),
+            )
+        if (outcome == WriteOutcome.Refused) return@withContext null
         row
     }
 
@@ -498,8 +512,7 @@ class SpendtrackRepository(
         dao.commitRecurring(
             existing.copy(deletedAt = now, updatedAt = now),
             intent("recurring", "recurring.delete", SpendtrackPayloads.delete(id, now), now),
-        )
-        true
+        ) == WriteOutcome.Applied
     }
 
     /**

@@ -14,6 +14,8 @@ import androidx.room.Upsert
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.OutboxRules
+import com.royaraqamia.app.store.outbox.WriteOutcome
 
 /**
  * The reader's Local Store (#1751): marks, the reading position, the pull
@@ -124,17 +126,25 @@ interface QuranOwnDao {
 
     /** A mark and its replay intent, or neither: the tap is durable. */
     @Transaction
-    suspend fun commitBookmark(row: QuranBookmarkRow, intent: OutboxIntentRow) {
+    suspend fun commitBookmark(row: QuranBookmarkRow, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertBookmark(row)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     /** A position supersedes the write still queued for an older Ayah. */
     @Transaction
-    suspend fun commitPosition(row: QuranPositionRow, intent: OutboxIntentRow) {
+    suspend fun commitPosition(row: QuranPositionRow, intent: OutboxIntentRow): WriteOutcome {
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         deleteIntentsOfType(POSITION_INTENT)
         upsertPosition(row)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     /** One pull applied whole; a held-back row keeps the cursor where it was. */

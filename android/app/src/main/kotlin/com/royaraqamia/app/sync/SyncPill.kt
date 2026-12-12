@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.ui.vectors.LucideVectors
 
 /**
@@ -26,6 +27,12 @@ import com.royaraqamia.app.ui.vectors.LucideVectors
  *
  * Precedence is the site's: failed first (a write that will not go), then
  * offline, then a failed pull, then syncing, then pending.
+ *
+ * A pending count at the store's cap is the site's own sentence (#2446): the
+ * queue refuses the next write, so the pill names that instead of the count, in
+ * the words `shared/copy/sync-status-pill.json` gives both clients. It is
+ * derived from the count rather than carried from a refused write, so every
+ * screen gets it without handling a return value.
  */
 @Composable
 fun SyncPill(
@@ -39,7 +46,8 @@ fun SyncPill(
             is SyncPillState.Offline -> LucideVectors.CloudOff
             SyncPillState.RefreshFailed -> LucideVectors.TriangleAlert
             SyncPillState.Syncing -> LucideVectors.RefreshCw
-            is SyncPillState.Pending -> LucideVectors.RefreshCw
+            is SyncPillState.Pending ->
+                if (isFull(state.count)) LucideVectors.TriangleAlert else LucideVectors.RefreshCw
             is SyncPillState.Failed -> LucideVectors.TriangleAlert
             is SyncPillState.Expired -> LucideVectors.TriangleAlert
         }
@@ -48,14 +56,18 @@ fun SyncPill(
             is SyncPillState.Offline -> SyncPillCopy.OFFLINE
             SyncPillState.RefreshFailed -> SyncPillCopy.REFRESH_FAILED
             SyncPillState.Syncing -> SyncPillCopy.SYNCING
-            is SyncPillState.Pending -> fill(SyncPillCopy.PENDING, state.count)
+            is SyncPillState.Pending ->
+                if (isFull(state.count)) SyncPillCopy.FULL else fill(SyncPillCopy.PENDING, state.count)
             is SyncPillState.Failed -> fill(SyncPillCopy.FAILED, state.count)
             is SyncPillState.Expired -> fill(SyncPillCopy.EXPIRED, state.count)
         }
     val pendingLabel =
         (state as? SyncPillState.Offline)
             ?.takeIf { it.pending > 0 }
-            ?.let { fill(SyncPillCopy.OFFLINE_PENDING, it.pending) }
+            ?.let {
+                if (isFull(it.pending)) SyncPillCopy.FULL
+                else fill(SyncPillCopy.OFFLINE_PENDING, it.pending)
+            }
 
     val clickable = when (state) {
         is SyncPillState.Failed ->
@@ -66,6 +78,12 @@ fun SyncPill(
             onRetry?.let {
                 Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_EXPIRED, onClick = it)
             } ?: Modifier
+        is SyncPillState.Pending ->
+            if (!isFull(state.count)) Modifier
+            else
+                onRetry?.let {
+                    Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_FAILED, onClick = it)
+                } ?: Modifier
         else -> Modifier
     }
 
@@ -96,6 +114,9 @@ fun SyncPill(
         }
     }
 }
+
+/** The queue at its cap, where the next write is refused (#2446). */
+private fun isFull(count: Int): Boolean = count >= OutboxRules.MAX_PENDING
 
 /** `{count}` is a number the client substitutes, the same placeholder the site fills. */
 private fun fill(sentence: String, count: Int): String = sentence.replace("{count}", count.toString())

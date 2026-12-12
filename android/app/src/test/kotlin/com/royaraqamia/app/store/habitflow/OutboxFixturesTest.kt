@@ -43,6 +43,30 @@ class OutboxFixturesTest {
     }
 
     @Test
+    fun `refuses a write at the cap, and the fixture pins the number`() {
+        val limits = fixture.getValue("limits").jsonObject
+        assertEquals(
+            "MAX_PENDING must be the value both clients run",
+            limits.getValue("maxPending").jsonPrimitive.int,
+            OutboxRules.MAX_PENDING,
+        )
+        for (case in cases.getValue("full").jsonArray.map { it.jsonObject }) {
+            assertEquals(
+                case.getValue("name").jsonPrimitive.content,
+                case.getValue("admits").jsonPrimitive.boolean,
+                OutboxRules.admitsWrite(case.getValue("pending").jsonPrimitive.int),
+            )
+        }
+        // The representative offline day of every product, which the cap must
+        // never fire on: the same numbers the web suite runs.
+        for ((product, writes) in cases.getValue("offlineDay").jsonObject) {
+            val count = writes.jsonPrimitive.int
+            assertTrue("$product: an offline day of $count", count < OutboxRules.MAX_PENDING)
+            assertTrue("$product: admits its offline day", OutboxRules.admitsWrite(count))
+        }
+    }
+
+    @Test
     fun `backs off with full jitter, capped`() {
         for (case in cases.getValue("backoff").jsonArray.map { it.jsonObject }) {
             val attempts = case.getValue("attempts").jsonPrimitive.int

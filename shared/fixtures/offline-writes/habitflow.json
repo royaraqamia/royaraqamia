@@ -12,12 +12,14 @@
     "identity": "the queue is rows in the identity's own database, so an intent is drained by the identity that queued it and by no other. A sign-out closes the store and keeps the rows.",
     "dead": "a refused intent retires to `dead` once it is deadAfterMs old: the drain skips it, no run ever attempts it again, and both clients surface it with a retry that re-arms it from now. Retirement and discard never happen in one pass, so a person always sees a write in `dead` before it can go.",
     "discard": "a dead intent is discarded once it is discardAfterMs old. That is the only statement that removes a row the server never accepted; a `failed` or `pending` row is never discarded, however old it is.",
-    "paging": "the drain reads seq ascending one page at a time (`seq > after LIMIT pageSize`) and reports from COUNT queries, so a drain costs the work it has to do rather than the table's lifetime."
+    "paging": "the drain reads seq ascending one page at a time (`seq > after LIMIT pageSize`) and reports from COUNT queries, so a drain costs the work it has to do rather than the table's lifetime.",
+    "full": "a store admits a new write only while it holds fewer than `maxPending` `pending` intents; a `failed` or `dead` one does not count, because neither is work a drain still owes. The check runs inside the commit transaction, before the row is written, so a refused write leaves neither the row nor its intent and is never dropped later. A bulk write is one intent and is admitted or refused whole. Re-homing an intent that already exists (a guest claim) or applying a pulled row is not a new write and is never refused."
   },
   "limits": {
     "deadAfterMs": 2592000000,
     "discardAfterMs": 7776000000,
-    "pageSize": 50
+    "pageSize": 50,
+    "maxPending": 200
   },
   "cases": {
     "backoff": [
@@ -400,6 +402,21 @@
         "keep": "server"
       }
     ],
+    "full": [
+      { "name": "an empty queue admits", "pending": 0, "admits": true },
+      { "name": "one below the cap admits", "pending": 199, "admits": true },
+      { "name": "exactly the cap refuses", "pending": 200, "admits": false },
+      { "name": "past the cap refuses", "pending": 201, "admits": false }
+    ],
+    "offlineDay": {
+      "habitflow": 40,
+      "notes": 25,
+      "chats": 120,
+      "spendtrack": 30,
+      "linksnap": 20,
+      "blogpress": 10,
+      "quran": 30
+    },
     "requests": [
       {
         "name": "a habit create is a POST keyed on the local id",

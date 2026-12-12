@@ -60,6 +60,33 @@ export const DISCARD_AFTER_MS = 90 * 24 * 60 * 60 * 1_000;
 export const PAGE_SIZE = 50;
 
 /**
+ * How many `pending` intents a store may hold before a new write is refused
+ * before it is written (#2446).
+ *
+ * The Outbox exists so a write is never lost, which means it also cannot grow
+ * without a bound: a queue that a month offline filled is a queue nobody can
+ * deliver in a reconnect. Four drain pages is the bound — a full queue still
+ * drains in four round trips, and the queue is the highest-volume writer's
+ * (a chat day), not the lowest's.
+ *
+ * Only `pending` counts: a `failed` intent waits for a person, and a `dead` one
+ * is already terminal (ADR-0273), so neither is work a drain still owes.
+ *
+ * The value is pinned by `shared/fixtures/offline-writes/habitflow.json`
+ * (`limits.maxPending`), which both clients run.
+ */
+export const MAX_PENDING = 200;
+
+/**
+ * Whether a write may be admitted with this many `pending` intents already in
+ * the store. The refusal happens *before* the row is written, so a refused write
+ * leaves neither the row nor its intent — the lost write the Outbox prevents.
+ */
+export function admitsWrite(pending: number): boolean {
+  return pending < MAX_PENDING;
+}
+
+/**
  * Exponential backoff with full jitter (ADR-0029): the cap keeps a long-offline
  * device from hammering the server on reconnect, the jitter keeps many devices
  * from retrying in lockstep.

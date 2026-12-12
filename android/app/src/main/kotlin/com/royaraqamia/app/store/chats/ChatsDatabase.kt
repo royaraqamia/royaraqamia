@@ -13,6 +13,8 @@ import androidx.room.Upsert
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
+import com.royaraqamia.app.store.outbox.OutboxRules
+import com.royaraqamia.app.store.outbox.WriteOutcome
 
 /**
  * Chats' Local Store (#1033, #1127): the list, the open thread's header, its
@@ -204,9 +206,14 @@ interface ChatsDao {
 
     /** A line and its replay intent, committed together (ADR-0029). */
     @Transaction
-    suspend fun commitMessage(message: ChatMessageRow, intent: OutboxIntentRow) {
+    suspend fun commitMessage(message: ChatMessageRow, intent: OutboxIntentRow): WriteOutcome {
+        // The cap (#2446) is checked before the row, so a refusal leaves neither.
+        if (!OutboxRules.admitsWrite(countIntents(OutboxIntentRow.STATUS_PENDING))) {
+            return WriteOutcome.Refused
+        }
         upsertMessage(message)
         insertIntent(intent)
+        return WriteOutcome.Applied
     }
 
     /** The server's row replaces its local twin; the queued copy goes. */

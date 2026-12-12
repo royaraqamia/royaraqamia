@@ -65,7 +65,8 @@ class OutboxDrillActivity : ComponentActivity() {
      */
     private suspend fun seed(graph: AppGraph) {
         val name = intent.getStringExtra(EXTRA_NAME) ?: "Drill habit"
-        val row = graph.habitflow.addHabit(name)
+        // Null is a refused write (#2446): the drill needs a queued row to exist.
+        val row = graph.habitflow.addHabit(name) ?: error("the queue is full before the drill seeded")
         val status = graph.habitflow.outboxStatus()
         Log.i(TAG, "queued ${row.id} pending=${status.pending} identity=${graph.session.storeIdentity.key}")
     }
