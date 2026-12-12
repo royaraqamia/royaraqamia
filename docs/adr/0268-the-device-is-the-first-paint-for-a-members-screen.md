@@ -162,8 +162,10 @@ chrome. It is now split at that boundary:
   live there and correct the shell's number through `setUnreadCount`; the
   Realtime event schedules a count refresh in the shell, so a local optimistic
   number is settled by the server rather than adjusted twice.
-- **One channel, not two.** The page subscribes to the shell's event bus instead
-  of opening a second subscription to the same notifications channel.
+- **One channel for the badge, one for the open feed.** The page opens
+  `notifications_feed` only while it draws the rows; the shell's channel stays
+  for the count everywhere else. Two subscriptions exist only on the page,
+  never on every route.
 
 This is the shape the budget rule asked for: the hook and the snapshot stay off
 every route, and the route that draws the feed pays for its own cache.

@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import {
-  NotificationProvider,
-  useNotificationBadge,
-  type NotificationEvent,
-} from '@/frontend/state/NotificationContext';
+import { NotificationProvider, useNotificationBadge } from '@/frontend/state/NotificationContext';
 import type { PostgresChangeHandlers } from '@/frontend/transport/supabase/realtime';
 
 const mocks = vi.hoisted(() => ({
@@ -64,12 +60,9 @@ describe('NotificationProvider badge', () => {
     expect(mocks.getUnreadCount).toHaveBeenCalledTimes(1);
   });
 
-  it('fans a Realtime change out to the page and refreshes the count', async () => {
+  it('reads the count again after a Realtime change', async () => {
     const { result } = mountBadge();
     await waitFor(() => expect(result.current.unreadCount).toBe(2));
-
-    const events: NotificationEvent[] = [];
-    const unsubscribe = result.current.subscribeToEvents((event) => events.push(event));
 
     mocks.getUnreadCount.mockResolvedValue(3);
     await act(async () => {
@@ -82,10 +75,7 @@ describe('NotificationProvider badge', () => {
       } as never);
     });
 
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: 'insert', notification: { id: 'n-3' } });
     await waitFor(() => expect(result.current.unreadCount).toBe(3), { timeout: 1_500 });
-    unsubscribe();
   });
 
   it('never lets an optimistic correction go below zero', async () => {

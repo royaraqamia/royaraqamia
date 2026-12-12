@@ -7,10 +7,11 @@ import {
   getNotifications,
   markAllAsRead,
   markAsRead,
+  subscribeToNotificationChanges,
 } from '@/frontend/api/notifications';
 import { calculateTimeAgo } from '@/frontend/shared/format';
 import { useCachedRead } from '@/frontend/state/cached-read';
-import { useNotificationBadge, type NotificationEvent } from '@/frontend/state/NotificationContext';
+import { useNotificationBadge } from '@/frontend/state/NotificationContext';
 import {
   notificationReducer,
   type NotificationAction,
@@ -29,19 +30,13 @@ function withMeta(notification: Notification): NotificationWithMeta {
  * `/notifications`: the member's feed.
  *
  * The rows live here, where the page can cache them with `useCachedRead`; the
- * shell keeps only the number the bell draws. Realtime is one channel in the
- * shell, fanned out through `subscribeToEvents`, so opening this page does not
- * add a second subscription.
+ * shell keeps only the number the bell draws. The page opens its own Realtime
+ * channel only while it is open, beside the shell's count channel.
  */
 export function useNotificationsPage() {
   const { user, isLoading: isSessionLoading } = useSession();
   const { identity } = useLocalIdentity();
-  const {
-    unreadCount,
-    refresh: refreshBadge,
-    setUnreadCount,
-    subscribeToEvents,
-  } = useNotificationBadge();
+  const { unreadCount, refresh: refreshBadge, setUnreadCount } = useNotificationBadge();
 
   const feed = useCachedRead<NotificationWithMeta[]>({
     identity,
@@ -73,16 +68,35 @@ export function useNotificationsPage() {
   );
 
   useEffect(() => {
-    return subscribeToEvents((event: NotificationEvent) => {
-      if (event.type === 'insert') {
-        apply({ type: 'inserted', notification: withMeta(event.notification) });
-      } else if (event.type === 'update') {
-        apply({ type: 'updated', notification: withMeta(event.notification) });
-      } else {
-        apply({ type: 'deleted', id: event.id });
-      }
-    });
-  }, [subscribeToEvents, apply]);
+    if (!user) return;
+
+    return subscribeToNotificationChanges(
+      user.id,
+      {
+        onInsert: (payload) => {
+          apply({
+            type: 'inserted',
+            notification: withMeta(payload.new as Notification),
+          });
+        },
+        onUpdate: (payload) => {
+          apply({
+            type: 'updated',
+            notification: withMeta(payload.new as Notification),
+          });
+        },
+        onDelete: (payload) => {
+          apply({
+            type: 'deleted',
+            id: (payload.old as Record<string, unknown>).id as string,
+          });
+        },
+      },
+      // A second channel, only while this page is open; the shell keeps the
+      // badge's channel.
+      'notifications_feed'
+    );
+  }, [user, apply]);
 
   const handleMarkAsRead = useCallback(
     async (id: string) => {

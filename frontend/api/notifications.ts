@@ -7,10 +7,11 @@ import {
 
 export function subscribeToNotificationChanges(
   userId: string,
-  handlers: PostgresChangeHandlers
+  handlers: PostgresChangeHandlers,
+  channel = 'notifications_realtime'
 ): () => void {
   return subscribeToPostgresChanges({
-    channel: 'notifications_realtime',
+    channel,
     table: 'notifications',
     filter: `user_id=eq.${userId}`,
     handlers,

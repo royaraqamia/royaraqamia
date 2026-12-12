@@ -6,14 +6,12 @@ import { userIdentity } from '@/frontend/shared/local-store/identity';
 import { clearMemoryCache } from '@/frontend/state/cached-read/memory';
 import { readStoreEntry } from '@/frontend/state/cached-read/store';
 import { useNotificationsPage } from '@/frontend/state/notifications/use-notifications-page';
-import type { NotificationEvent } from '@/frontend/state/NotificationContext';
+import type { PostgresChangeHandlers } from '@/frontend/transport/supabase/realtime';
 
 const badge = vi.hoisted(() => ({
   unreadCount: 2,
   refresh: vi.fn(),
   setUnreadCount: vi.fn(),
-  subscribeToEvents: vi.fn(),
-  listener: null as ((event: NotificationEvent) => void) | null,
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -21,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   markAsRead: vi.fn(),
   markAllAsRead: vi.fn(),
   deleteNotification: vi.fn(),
+  subscribeToNotificationChanges: vi.fn(),
+  handlers: null as PostgresChangeHandlers | null,
 }));
 
 vi.mock('@/frontend/state/session-provider', () => ({
@@ -40,6 +40,7 @@ vi.mock('@/frontend/api/notifications', () => ({
   markAsRead: mocks.markAsRead,
   markAllAsRead: mocks.markAllAsRead,
   deleteNotification: mocks.deleteNotification,
+  subscribeToNotificationChanges: mocks.subscribeToNotificationChanges,
 }));
 
 const makeNotif = (id: string, isRead = false) => ({
@@ -58,11 +59,13 @@ beforeEach(() => {
   window.localStorage.clear();
   clearMemoryCache();
   vi.clearAllMocks();
-  badge.listener = null;
-  badge.subscribeToEvents.mockImplementation((listener: (event: NotificationEvent) => void) => {
-    badge.listener = listener;
-    return () => {};
-  });
+  mocks.handlers = null;
+  mocks.subscribeToNotificationChanges.mockImplementation(
+    (_userId: string, handlers: PostgresChangeHandlers) => {
+      mocks.handlers = handlers;
+      return () => {};
+    }
+  );
   mocks.getNotifications.mockResolvedValue([makeNotif('n-1'), makeNotif('n-2')]);
   mocks.markAsRead.mockResolvedValue(undefined);
   mocks.markAllAsRead.mockResolvedValue(undefined);
@@ -113,12 +116,20 @@ describe('useNotificationsPage', () => {
     expect(result.current.notifications.map((row) => row.id)).toEqual(['n-2']);
   });
 
-  it('applies a Realtime insert the shell fanned out', async () => {
+  it("applies a Realtime insert on the page's own channel", async () => {
     const { result } = renderHook(() => useNotificationsPage());
     await waitFor(() => expect(result.current.notifications).toHaveLength(2));
-    await waitFor(() => expect(badge.listener).not.toBeNull());
+    await waitFor(() => expect(mocks.handlers).not.toBeNull());
 
-    act(() => badge.listener?.({ type: 'insert', notification: makeNotif('n-3') }));
+    act(() =>
+      mocks.handlers?.onInsert({
+        new: makeNotif('n-3'),
+        old: {},
+        eventType: 'INSERT',
+        schema: 'public',
+        table: 'notifications',
+      } as never)
+    );
 
     await waitFor(() => expect(result.current.notifications[0]?.id).toBe('n-3'));
   });
