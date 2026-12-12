@@ -135,7 +135,7 @@ jobs:
             --publish 3000:3000 \
             origin-image:smoke
           trap 'docker rm -f smoke-app >/dev/null 2>&1 || true' EXIT
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3000/manifest.json \
               && curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3000/api/version; then
               echo "the image answers /manifest.json and /api/version"
@@ -163,7 +163,7 @@ jobs:
             --env SUPABASE_SERVICE_ROLE_KEY=smoke \
             origin-image:smoke npm run worker:turn
           trap 'docker rm -f smoke-worker >/dev/null 2>&1 || true' EXIT
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if docker logs smoke-worker 2>&1 | grep -q 'Assistant turn runner started'; then
               echo "the worker resolved its bundle and started its runner"
               exit 0
