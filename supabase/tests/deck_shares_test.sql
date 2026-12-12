@@ -26,6 +26,21 @@ select set_config('test.capped', '00000000-0000-0000-0000-00000000f103', true);
 
 set local session_replication_role = replica;
 
+-- The three members the fixtures act as. The seed skips the signup triggers, but
+-- the tables below carry a real FK to auth.users (and the app one to
+-- public.users), so both rows have to exist.
+insert into auth.users (id, email, email_confirmed_at)
+values
+  ('00000000-0000-0000-0000-00000000f101', 'deck-owner@example.invalid', now()),
+  ('00000000-0000-0000-0000-00000000f102', 'deck-receiver@example.invalid', now()),
+  ('00000000-0000-0000-0000-00000000f103', 'deck-capped@example.invalid', now());
+
+insert into public.users (id, email, username)
+values
+  ('00000000-0000-0000-0000-00000000f101', 'deck-owner@example.invalid', 'deck-owner'),
+  ('00000000-0000-0000-0000-00000000f102', 'deck-receiver@example.invalid', 'deck-receiver'),
+  ('00000000-0000-0000-0000-00000000f103', 'deck-capped@example.invalid', 'deck-capped');
+
 insert into public.flashcard_decks (id, user_id, title, description)
 values (
   '00000000-0000-0000-0000-00000000f201',
@@ -137,7 +152,13 @@ select throws_ok(
   'a malformed token is refused'
 );
 
--- Another member's deck is not shareable.
+-- Another member's deck is not shareable: as that member, the deck is not theirs.
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '00000000-0000-0000-0000-00000000f102')::text,
+  true
+);
+
 select is(
   public.save_deck_share(
     '00000000-0000-0000-0000-00000000f102',

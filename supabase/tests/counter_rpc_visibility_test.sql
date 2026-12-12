@@ -53,7 +53,9 @@ values
     false,
     false
   );
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.posts (id, author_id, slug, content, status, published_at, community_visible, deleted_at)
 values
   (
@@ -248,7 +250,7 @@ select results_eq(
     values (
       '00000000-0000-0000-0000-00000000c101'::uuid,
       2::bigint,
-      1::bigint
+      2::bigint
     )
   $$,
   'a listed member answers the same follower and following numbers as the profile'

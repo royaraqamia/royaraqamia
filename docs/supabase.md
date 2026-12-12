@@ -41,7 +41,7 @@ A merged migration needs no hand-applying: the merge **is** the apply. The Supab
   ("inserted before the last migration on remote database") and names it with `--include-all`, which
   is not the answer: renumber the file. `scripts/check-migration-drift.mjs` fails a pull request that
   adds one (`outOfOrderPending`), so it is caught before the merge.
-- The first migration (`20260718105449`) carries the base schema — `posts`, `users`, `categories`, `expenses`, `habits`, `habit_logs`, `short_links`, `analytics_events`, the `post_status` enum and `handle_new_user` — so replaying the directory onto an empty stack rebuilds a database (`.github/workflows/db-replay.yml`). Its body was the one rewrite the history got, once; from here the history is append-only and a new change is a new file (ADR-0273)
+- The first migration (`20260718105449`) carries the base schema — `posts`, `users`, `categories`, `expenses`, `habits`, `habit_logs`, `short_links`, `analytics_events`, the `post_status` enum and `handle_new_user` — so replaying the directory onto an empty stack rebuilds a database (`.github/workflows/db-replay.yml`). Its body was the one rewrite the history got, once; from here the history is append-only and a new change is a new file (ADR-0274)
 - Prefer additive, reversible migrations; include a rollback note in the PR body
 - A migration that creates a table, view or sequence in `public` grants the roles that need it in the
   same file — see [New public objects need explicit grants](#new-public-objects-need-explicit-grants)

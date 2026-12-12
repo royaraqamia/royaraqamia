@@ -30,7 +30,9 @@ values
   ('00000000-0000-0000-0000-0000000d0101', 'att-me@example.invalid', 'att-me'),
   ('00000000-0000-0000-0000-0000000d0102', 'att-them@example.invalid', 'att-them'),
   ('00000000-0000-0000-0000-0000000d0103', 'att-out@example.invalid', 'att-out');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.chat_conversations (id, kind, status, created_by)
 values (
   '00000000-0000-0000-0000-0000000d0201',
@@ -88,26 +90,20 @@ set local role authenticated;
 -- The row's path names its own conversation
 -- ---------------------------------------------------------------------------
 
-select is(
-  (
-    with stored as (
-      insert into public.chat_attachments
-        (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
-      values (
-        '00000000-0000-0000-0000-0000000d0301',
-        '00000000-0000-0000-0000-0000000d0101',
-        '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf',
-        'a.pdf',
-        'application/pdf',
-        2048
-      )
-      returning 1
-    )
-    select count(*)::integer from stored
-  ),
-  1,
-  'a member stores an attachment in the thread''s own folder'
-);
+with stored as (
+  insert into public.chat_attachments
+    (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
+  values (
+    '00000000-0000-0000-0000-0000000d0301',
+    '00000000-0000-0000-0000-0000000d0101',
+    '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf',
+    'a.pdf',
+    'application/pdf',
+    2048
+  )
+  returning 1
+)
+select is(count(*)::integer, 1, 'a member stores an attachment in the thread''s own folder') from stored;
 
 select throws_ok(
   $$
@@ -166,22 +162,16 @@ select is(
   'a member reads an object of their thread'
 );
 
-select is(
-  (
-    with uploaded as (
-      insert into storage.objects (bucket_id, name, owner)
-      values (
-        'chat-attachments',
-        '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0502/b.pdf',
-        '00000000-0000-0000-0000-0000000d0101'
-      )
-      returning 1
-    )
-    select count(*)::integer from uploaded
-  ),
-  1,
-  'a member uploads into their own thread folder'
-);
+with uploaded as (
+  insert into storage.objects (bucket_id, name, owner)
+  values (
+    'chat-attachments',
+    '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0502/b.pdf',
+    '00000000-0000-0000-0000-0000000d0101'
+  )
+  returning 1
+)
+select is(count(*)::integer, 1, 'a member uploads into their own thread folder') from uploaded;
 
 -- The outsider: same bucket, a thread they are not in.
 select set_config(
@@ -227,19 +217,13 @@ select set_config(
 );
 set local role authenticated;
 
-select is(
-  (
-    with deleted as (
-      delete from public.chat_attachments
-       where storage_path =
-         '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
-      returning 1
-    )
-    select count(*)::integer from deleted
-  ),
-  0,
-  'another member cannot delete the row'
-);
+with deleted as (
+  delete from public.chat_attachments
+   where storage_path =
+     '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
+  returning 1
+)
+select is(count(*)::integer, 0, 'another member cannot delete the row') from deleted;
 
 reset role;
 select set_config(
@@ -249,26 +233,25 @@ select set_config(
 );
 set local role authenticated;
 
-select is(
-  (
-    with deleted as (
-      delete from public.chat_attachments
-       where storage_path =
-         '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
-      returning 1
-    )
-    select count(*)::integer from deleted
-  ),
-  1,
-  'the uploader deletes their own row'
-);
+with deleted as (
+  delete from public.chat_attachments
+   where storage_path =
+     '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
+  returning 1
+)
+select is(count(*)::integer, 1, 'the uploader deletes their own row') from deleted;
 
 -- ---------------------------------------------------------------------------
 -- Deleting an attachment object is the uploader's, not the thread's (#887)
 -- ---------------------------------------------------------------------------
 
 -- The peer of the thread: a member, but the uploader of neither object below.
+--
+-- The Storage schema refuses a direct DELETE with a platform trigger; the
+-- policy is what these assertions are about, so the triggers stay out of the
+-- way while RLS still decides which rows the member may touch.
 reset role;
+set local session_replication_role = replica;
 select set_config(
   'request.jwt.claims',
   json_build_object('sub', '00000000-0000-0000-0000-0000000d0102')::text,
@@ -276,28 +259,22 @@ select set_config(
 );
 set local role authenticated;
 
-select is(
-  (
-    with deleted as (
-      delete from storage.objects
-       where name =
-         '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
-      returning 1
-    )
-    select count(*)::integer from deleted
-  ),
-  0,
-  'another member cannot delete the object'
-);
+with deleted as (
+  delete from storage.objects
+   where name =
+     '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
+  returning 1
+)
+select is(count(*)::integer, 0, 'another member cannot delete the object') from deleted;
 
 -- The row was tombstoned above, but the object is still the other side's file:
 -- a delete that removed it would have left that message naming nothing.
 select is(
   (
-    select count(*)::integer
-      from storage.objects
-     where name =
-       '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
+select count(*)::integer
+  from storage.objects
+ where name =
+   '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0501/a.pdf'
   ),
   1,
   'the peer''s file is still there to sign after the refused delete'
@@ -311,52 +288,37 @@ select set_config(
 );
 set local role authenticated;
 
-select is(
-  (
-    with deleted as (
-      delete from storage.objects
-       where name =
-         '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0502/b.pdf'
-      returning 1
-    )
-    select count(*)::integer from deleted
-  ),
-  1,
-  'the uploader deletes their own object'
-);
+with deleted as (
+  delete from storage.objects
+   where name =
+     '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0502/b.pdf'
+  returning 1
+)
+select is(count(*)::integer, 1, 'the uploader deletes their own object') from deleted;
 
 -- The failed-send cleanup (`removeChatAttachmentObjects`): an object removed
 -- before its row was ever written, so ownership is the whole rule.
-select is(
-  (
-    with uploaded as (
-      insert into storage.objects (bucket_id, name, owner)
-      values (
-        'chat-attachments',
-        '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0504/c.pdf',
-        '00000000-0000-0000-0000-0000000d0101'
-      )
-      returning 1
-    )
-    select count(*)::integer from uploaded
-  ),
-  1,
-  'the uploader stores an object with no row yet'
-);
+with uploaded as (
+  insert into storage.objects (bucket_id, name, owner)
+  values (
+    'chat-attachments',
+    '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0504/c.pdf',
+    '00000000-0000-0000-0000-0000000d0101'
+  )
+  returning 1
+)
+select is(count(*)::integer, 1, 'the uploader stores an object with no row yet') from uploaded;
 
-select is(
-  (
-    with deleted as (
-      delete from storage.objects
-       where name =
-         '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0504/c.pdf'
-      returning 1
-    )
-    select count(*)::integer from deleted
-  ),
-  1,
-  'the uploader removes an object whose row was never written'
-);
+with deleted as (
+  delete from storage.objects
+   where name =
+     '00000000-0000-0000-0000-0000000d0201/00000000-0000-0000-0000-0000000d0504/c.pdf'
+  returning 1
+)
+select is(count(*)::integer, 1, 'the uploader removes an object whose row was never written') from deleted;
+
+reset role;
+set local session_replication_role = origin;
 
 select * from finish();
 

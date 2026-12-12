@@ -27,7 +27,9 @@ insert into public.users (id, email, username)
 values
   ('00000000-0000-0000-0000-0000000c0101', 'tomb-me@example.invalid', 'tomb-me'),
   ('00000000-0000-0000-0000-0000000c0102', 'tomb-them@example.invalid', 'tomb-them');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.chat_conversations (id, kind, status, created_by)
 values (
   '00000000-0000-0000-0000-0000000c0201',
@@ -70,6 +72,13 @@ values
     now() - interval '1 minute'
   ),
   (
+    '00000000-0000-0000-0000-0000000c0304',
+    '00000000-0000-0000-0000-0000000c0201',
+    '00000000-0000-0000-0000-0000000c0101',
+    'قديمة لكنها ليست أثراً',
+    now() - interval '2 days'
+  ),
+  (
     '00000000-0000-0000-0000-0000000c0303',
     '00000000-0000-0000-0000-0000000c0201',
     '00000000-0000-0000-0000-0000000c0102',
@@ -91,20 +100,14 @@ set local role authenticated;
 -- A tombstone is allowed at any age, and it is not an edit
 -- ---------------------------------------------------------------------------
 
-select is(
-  (
-    with tombstoned as (
-      update public.chat_messages
-         set deleted_at = now(),
-             body = null
-       where id = '00000000-0000-0000-0000-0000000c0301'
-      returning 1
-    )
-    select count(*)::integer from tombstoned
-  ),
-  1,
-  'a message older than the edit window can be tombstoned'
-);
+with tombstoned as (
+  update public.chat_messages
+     set deleted_at = now(),
+         body = null
+   where id = '00000000-0000-0000-0000-0000000c0301'
+  returning 1
+)
+select is(count(*)::integer, 1, 'a message older than the edit window can be tombstoned') from tombstoned;
 
 select is(
   (
@@ -116,23 +119,23 @@ select is(
   'the tombstone clears the body and does not stamp edited_at'
 );
 
-select is(
-  (
-    with again as (
-      update public.chat_messages
-         set deleted_at = now()
-       where id = '00000000-0000-0000-0000-0000000c0301'
-      returning 1
-    )
-    select count(*)::integer from again
-  ),
-  0,
-  'a second tombstone changes no row, so the client can answer clearly'
-);
+with again as (
+  update public.chat_messages
+     set deleted_at = now()
+   where id = '00000000-0000-0000-0000-0000000c0301'
+  returning 1
+)
+select is(count(*)::integer, 0, 'a second tombstone changes no row, so the client can answer clearly') from again;
 
 -- ---------------------------------------------------------------------------
 -- A tombstone is final
+--
+-- As the table owner: the RLS policy filters a tombstoned row out of an UPDATE
+-- before the guard trigger sees it, so the refusal has to be asserted with RLS
+-- out of the way.
 -- ---------------------------------------------------------------------------
+
+reset role;
 
 select throws_ok(
   $$
@@ -160,30 +163,26 @@ select throws_ok(
 -- Twenty-four hours still bounds the edit
 -- ---------------------------------------------------------------------------
 
+set local role authenticated;
+
 select throws_ok(
   $$
     update public.chat_messages
        set body = 'تعديل متأخر'
-     where id = '00000000-0000-0000-0000-0000000c0301'
+     where id = '00000000-0000-0000-0000-0000000c0304'
   $$,
   '42501',
   'a message is edited within twenty-four hours',
   'a body change after the window is refused by the guard'
 );
 
-select is(
-  (
-    with edited as (
-      update public.chat_messages
-         set body = 'تعديل في الوقت'
-       where id = '00000000-0000-0000-0000-0000000c0302'
-      returning 1
-    )
-    select count(*)::integer from edited
-  ),
-  1,
-  'a body change inside the window is allowed'
-);
+with edited as (
+  update public.chat_messages
+     set body = 'تعديل في الوقت'
+   where id = '00000000-0000-0000-0000-0000000c0302'
+  returning 1
+)
+select is(count(*)::integer, 1, 'a body change inside the window is allowed') from edited;
 
 select is(
   (
@@ -199,33 +198,21 @@ select is(
 -- The policy is still "my row"
 -- ---------------------------------------------------------------------------
 
-select is(
-  (
-    with theirs as (
-      update public.chat_messages
-         set body = 'لا شأن لك'
-       where id = '00000000-0000-0000-0000-0000000c0303'
-      returning 1
-    )
-    select count(*)::integer from theirs
-  ),
-  0,
-  'a member cannot edit the other side of the thread'
-);
+with theirs as (
+  update public.chat_messages
+     set body = 'لا شأن لك'
+   where id = '00000000-0000-0000-0000-0000000c0303'
+  returning 1
+)
+select is(count(*)::integer, 0, 'a member cannot edit the other side of the thread') from theirs;
 
-select is(
-  (
-    with theirs as (
-      update public.chat_messages
-         set deleted_at = now()
-       where id = '00000000-0000-0000-0000-0000000c0303'
-      returning 1
-    )
-    select count(*)::integer from theirs
-  ),
-  0,
-  'a member cannot tombstone the other side of the thread'
-);
+with theirs as (
+  update public.chat_messages
+     set deleted_at = now()
+   where id = '00000000-0000-0000-0000-0000000c0303'
+  returning 1
+)
+select is(count(*)::integer, 0, 'a member cannot tombstone the other side of the thread') from theirs;
 
 select throws_ok(
   $$
@@ -238,20 +225,14 @@ select throws_ok(
   'a message keeps its identity through the same guard'
 );
 
-select is(
-  (
-    with tombstoned as (
-      update public.chat_messages
-         set body = 'يبقى؟',
-             deleted_at = now()
-       where id = '00000000-0000-0000-0000-0000000c0302'
-      returning 1
-    )
-    select count(*)::integer from tombstoned
-  ),
-  1,
-  'a tombstone that also sends a body is still accepted'
-);
+with tombstoned as (
+  update public.chat_messages
+     set body = 'يبقى؟',
+         deleted_at = now()
+   where id = '00000000-0000-0000-0000-0000000c0302'
+  returning 1
+)
+select is(count(*)::integer, 1, 'a tombstone that also sends a body is still accepted') from tombstoned;
 
 reset role;
 

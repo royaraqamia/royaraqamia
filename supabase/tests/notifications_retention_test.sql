@@ -23,7 +23,7 @@ select plan(19);
 -- --------------------------------------------------------------------------
 
 select ok(
-  to_regclass('public.sweep_notifications') is not null,
+  to_regprocedure('public.sweep_notifications()') is not null,
   'the notifications sweep exists'
 );
 
@@ -88,6 +88,12 @@ select set_config('test.habit_1', '00000000-0000-0000-0000-00000000ab01', true);
 select set_config('test.habit_2', '00000000-0000-0000-0000-00000000ab02', true);
 
 set local session_replication_role = replica;
+
+insert into auth.users (id, email, email_confirmed_at)
+values
+  ('00000000-0000-0000-0000-00000000ca01', 'notify-a@example.invalid', now()),
+  ('00000000-0000-0000-0000-00000000ca02', 'notify-b@example.invalid', now()),
+  ('00000000-0000-0000-0000-00000000ca03', 'notify-c@example.invalid', now());
 
 insert into public.habits (id, user_id, name, frequency)
 values

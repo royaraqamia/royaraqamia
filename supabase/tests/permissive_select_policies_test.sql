@@ -61,7 +61,9 @@ values
   ('00000000-0000-0000-0000-000000001101', 'merge-owner@example.invalid', 'merge-owner'),
   ('00000000-0000-0000-0000-000000001102', 'merge-peer@example.invalid', 'merge-peer'),
   ('00000000-0000-0000-0000-000000001103', 'merge-stranger@example.invalid', 'merge-stranger');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 -- Two certificates with different recipients: the recipient branch answers one
 -- of them per caller, and the admin branch answers both.
 insert into public.certificates (

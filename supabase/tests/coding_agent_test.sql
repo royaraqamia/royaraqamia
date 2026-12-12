@@ -11,11 +11,20 @@ create extension if not exists pgtap;
 
 select plan(9);
 
+set local session_replication_role = replica;
+
+-- `coding_workspaces.user_id` has a real FK to auth.users, so the fixture needs
+-- the auth row the signup trigger would normally have created.
+insert into auth.users (id, email, email_confirmed_at)
+values
+  ('00000000-0000-0000-0000-0000000d0101', 'coding-a@example.invalid', now()),
+  ('00000000-0000-0000-0000-0000000d0102', 'coding-b@example.invalid', now());
+
 insert into public.users (id, email, username)
 values
   ('00000000-0000-0000-0000-0000000d0101', 'coding-a@example.invalid', 'coding-a'),
   ('00000000-0000-0000-0000-0000000d0102', 'coding-b@example.invalid', 'coding-b');
-
+set local session_replication_role = origin;
 insert into public.coding_workspaces (id, user_id, installation_id, repo_owner, repo_name)
 values ('00000000-0000-0000-0000-0000000d0201', '00000000-0000-0000-0000-0000000d0101', 7, 'alice', 'app');
 
@@ -24,9 +33,9 @@ values ('00000000-0000-0000-0000-0000000d0301', '00000000-0000-0000-0000-0000000
         '00000000-0000-0000-0000-0000000d0201', 'Fix it', 'Fix the failing test', 'plan');
 
 -- Phase 3: a group workspace, its repository rows and a task's per-repository row.
-insert into public.coding_workspaces (id, user_id, kind, group_name)
+insert into public.coding_workspaces (id, user_id, kind, group_name, default_branch)
 values ('00000000-0000-0000-0000-0000000d0202', '00000000-0000-0000-0000-0000000d0101',
-        'group', 'app and api');
+        'group', 'app and api', null);
 
 insert into public.coding_workspace_repos
   (id, user_id, workspace_id, installation_id, repo_owner, repo_name)

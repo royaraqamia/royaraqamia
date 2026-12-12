@@ -11,9 +11,10 @@
 # so the boot is the database and PostgREST only. There is no dump in the path,
 # and nothing here names a project ref: the hosted project is untouched.
 #
-# `supabase/tests/` is not run yet. The 34 pgTAP files have never executed and
-# their fixtures predate the table's FK to `auth.users`; #2445 repairs them and
-# adds `supabase test db` to this job.
+# The pgTAP suite in `supabase/tests/` runs on that same stack (#2445): the
+# policy, trigger and sweep assertions fail the pull request, not a preview
+# branch. The files had never executed before, so their fixtures carry the
+# repairs for the FK to `auth.users` and the invalid SQL the first run found.
 
 name: 'Database replay'
 
@@ -40,7 +41,7 @@ concurrency:
 
 jobs:
   replay:
-    name: Every migration applies on an empty stack
+    name: Replay and pgTAP
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -101,6 +102,10 @@ jobs:
           $$;
           SQL
           supabase db query --file replay-smoke.sql
+
+      # The 34 files in supabase/tests/, against the stack this job just built.
+      - name: Run the database tests
+        run: supabase test db
 
       - name: Stop the stack
         if: always()

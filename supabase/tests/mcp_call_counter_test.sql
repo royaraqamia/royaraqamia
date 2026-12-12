@@ -27,7 +27,9 @@ values
   ('00000000-0000-0000-0000-00000000ee01', 'call-free@example.invalid', 'call-free', false),
   ('00000000-0000-0000-0000-00000000ee02', 'call-admin@example.invalid', 'call-admin', true),
   ('00000000-0000-0000-0000-00000000ee03', 'call-pro@example.invalid', 'call-pro', false);
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.user_plans (user_id, plan, expires_at)
 values ('00000000-0000-0000-0000-00000000ee03', 'pro', now() + interval '30 days');
 

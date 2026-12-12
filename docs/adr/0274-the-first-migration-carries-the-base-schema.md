@@ -61,10 +61,11 @@ no longer empty.
 - A developer, a preview branch and CI can rebuild the database from the
   repository; the replay runs on every pull request that touches
   `supabase/migrations/**` or `supabase/tests/**`, and on `main`.
-- The 34 pgTAP files still cannot run: they were never executed and about
-  twenty seed `public.users` directly against its FK to `auth.users`. Repairing
-  them and adding `supabase test db` to the job is #2445 — the replay is the
-  gate until then.
+- The 34 pgTAP files run on the same stack (#2445). They had never executed, so
+  that change repairs the fixtures the FK to `auth.users` broke, the invalid SQL
+  the first run parsed, and two definitions that only a first caller could find:
+  `set_user_verified_on_insert` and `agent_memory_make_room`'s call to the
+  dropped `private.plan_window`.
 - The baseline must keep sorting first. A later file that a replayed stack needs
   before it cannot be added — new work stays additive after the newest version,
   as before.

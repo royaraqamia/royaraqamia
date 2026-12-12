@@ -28,7 +28,9 @@ values (
   'allow-me@example.invalid',
   'allow-me'
 );
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.chat_conversations (id, kind, status, created_by)
 values (
   '00000000-0000-0000-0000-0000000e0201',
@@ -155,26 +157,20 @@ select throws_ok(
   'a file above the configured cap is refused'
 );
 
-select is(
-  (
-    with stored as (
-      insert into public.chat_attachments
-        (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
-      values (
-        '00000000-0000-0000-0000-0000000e0301',
-        '00000000-0000-0000-0000-0000000e0101',
-        '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0503/a.pdf',
-        'a.pdf',
-        'application/pdf',
-        1000
-      )
-      returning 1
-    )
-    select count(*)::integer from stored
-  ),
-  1,
-  'a file at the cap is stored'
-);
+with stored as (
+  insert into public.chat_attachments
+    (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
+  values (
+    '00000000-0000-0000-0000-0000000e0301',
+    '00000000-0000-0000-0000-0000000e0101',
+    '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0503/a.pdf',
+    'a.pdf',
+    'application/pdf',
+    1000
+  )
+  returning 1
+)
+select is(count(*)::integer, 1, 'a file at the cap is stored') from stored;
 
 select throws_ok(
   $$
@@ -235,26 +231,20 @@ update public.app_settings
  where id;
 set local role authenticated;
 
-select is(
-  (
-    with stored as (
-      insert into public.chat_attachments
-        (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
-      values (
-        '00000000-0000-0000-0000-0000000e0301',
-        '00000000-0000-0000-0000-0000000e0101',
-        '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0506/e.pdf',
-        'e.pdf',
-        'application/pdf',
-        1000
-      )
-      returning 1
-    )
-    select count(*)::integer from stored
-  ),
-  1,
-  'a file that lands exactly on the project wall is stored'
-);
+with stored as (
+  insert into public.chat_attachments
+    (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
+  values (
+    '00000000-0000-0000-0000-0000000e0301',
+    '00000000-0000-0000-0000-0000000e0101',
+    '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0506/e.pdf',
+    'e.pdf',
+    'application/pdf',
+    1000
+  )
+  returning 1
+)
+select is(count(*)::integer, 1, 'a file that lands exactly on the project wall is stored') from stored;
 
 select throws_ok(
   $$
@@ -382,47 +372,35 @@ select throws_ok(
   'a one-byte declaration for a 10 MB object is refused, not believed'
 );
 
-select is(
-  (
-    with stored as (
-      insert into public.chat_attachments
-        (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
-      values (
-        '00000000-0000-0000-0000-0000000e0301',
-        '00000000-0000-0000-0000-0000000e0101',
-        '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0509/one-kb.pdf',
-        'one-kb.pdf',
-        'application/pdf',
-        1
-      )
-      returning byte_size
-    )
-    select byte_size from stored
-  ),
-  1000::bigint,
-  'a one-byte declaration for a 1 KB object is recorded as the stored 1000 bytes'
-);
+with stored as (
+  insert into public.chat_attachments
+    (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
+  values (
+    '00000000-0000-0000-0000-0000000e0301',
+    '00000000-0000-0000-0000-0000000e0101',
+    '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0509/one-kb.pdf',
+    'one-kb.pdf',
+    'application/pdf',
+    1
+  )
+  returning byte_size
+)
+select is(byte_size, 1000::bigint, 'a one-byte declaration for a 1 KB object is recorded as the stored 1000 bytes') from stored;
 
-select is(
-  (
-    with stored as (
-      insert into public.chat_attachments
-        (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
-      values (
-        '00000000-0000-0000-0000-0000000e0301',
-        '00000000-0000-0000-0000-0000000e0101',
-        '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0510/tiny.pdf',
-        'tiny.pdf',
-        'application/pdf',
-        1000
-      )
-      returning byte_size
-    )
-    select byte_size from stored
-  ),
-  100::bigint,
-  'a 1000-byte declaration for a 100-byte object is recorded as the stored 100 bytes'
-);
+with stored as (
+  insert into public.chat_attachments
+    (message_id, uploader_id, storage_path, file_name, mime_type, byte_size)
+  values (
+    '00000000-0000-0000-0000-0000000e0301',
+    '00000000-0000-0000-0000-0000000e0101',
+    '00000000-0000-0000-0000-0000000e0201/00000000-0000-0000-0000-0000000e0510/tiny.pdf',
+    'tiny.pdf',
+    'application/pdf',
+    1000
+  )
+  returning byte_size
+)
+select is(byte_size, 100::bigint, 'a 1000-byte declaration for a 100-byte object is recorded as the stored 100 bytes') from stored;
 
 reset role;
 

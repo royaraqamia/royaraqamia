@@ -20,7 +20,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(8);
+select plan(9);
 
 -- ---------------------------------------------------------------------------
 -- The policy: the public branch names the tombstone, and there is only one
@@ -62,7 +62,9 @@ insert into public.users (id, email, username)
 values
   ('00000000-0000-0000-0000-000000001401', 'tombstone-author@example.invalid', 'tombstone-author'),
   ('00000000-0000-0000-0000-000000001402', 'tombstone-stranger@example.invalid', 'tombstone-stranger');
-
+insert into auth.users (id, email, email_confirmed_at)
+select u.id, u.email, now() from public.users u
+ where not exists (select 1 from auth.users a where a.id = u.id);
 insert into public.posts (id, author_id, slug, content, status, community_visible, deleted_at)
 values
   (

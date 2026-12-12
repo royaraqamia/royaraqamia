@@ -58,7 +58,7 @@ select is(
 );
 
 select is(
-  (select story_count from public.news_digests where digest_date = date '2026-10-23'),
+  (select story_count::integer from public.news_digests where digest_date = date '2026-10-23'),
   2,
   'the digest row carries the count the function inserted'
 );
@@ -121,7 +121,7 @@ select is(
 );
 
 select is(
-  (select story_count from public.news_digests where digest_date = date '2026-10-23'),
+  (select story_count::integer from public.news_digests where digest_date = date '2026-10-23'),
   2,
   'the failed run leaves the previous story_count in place'
 );
@@ -183,7 +183,7 @@ select results_eq(
 );
 
 select is(
-  (select story_count from public.news_digests where digest_date = date '2026-10-23'),
+  (select story_count::integer from public.news_digests where digest_date = date '2026-10-23'),
   1,
   'a re-run sets story_count to the number it stored'
 );
