@@ -103,6 +103,7 @@
     "check:migrations:safety": "node scripts/check-migration-safety.mjs",
     "check:storage-quotas": "node scripts/check-storage-quotas.mjs",
     "check:migrations:grants": "node scripts/check-migration-grants.mjs",
+    "check:migrations:collisions": "node scripts/check-migration-collisions.mjs",
     "perf:baseline": "node scripts/perf-baseline.mjs",
     "perf:baseline:update": "node scripts/perf-baseline.mjs --update-baseline",
     "perf:check": "node scripts/perf-baseline.mjs --check",
