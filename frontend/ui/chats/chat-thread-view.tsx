@@ -618,11 +618,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   }
 
   /** Take a staged file off the draft; only its own bytes leave the bucket. */
-  function removeFile(index: number) {
-    const file = files[index];
-    if (!file) return;
-
-    setFiles((current) => current.filter((_, at) => at !== index));
+  function removePicked(file: File) {
     const attachment = localUploadsRef.current.get(file);
     if (!attachment) {
       // Still uploading: the landing code is what will throw its object away.
@@ -638,6 +634,15 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
       .catch((error) =>
         setNotice(error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total)
       );
+  }
+
+  /** The member thread's composer names a tile by its place in the staged list. */
+  function removeFile(index: number) {
+    const file = files[index];
+    if (!file) return;
+
+    setFiles((current) => current.filter((_, at) => at !== index));
+    removePicked(file);
   }
 
   /** Take one restored file off the draft and out of the bucket. */
@@ -802,7 +807,9 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onTyping={noteTyping}
           onDraftEmpty={stopTyping}
           onAddFiles={addFiles}
+          onStageFiles={(picked) => void uploadPicked(thread.id, picked)}
           onRemoveFile={removeFile}
+          onFileRemoved={removePicked}
           onRemoveUploaded={(index) => void removeUploaded(index)}
           onSend={() => void handleSend()}
           onSendLocation={(location) => sendLocation(location)}
@@ -814,9 +821,18 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onAsk={(body, staged) => {
             // The field empties on the press, not on the answer (#1541): the line
             // is already in the thread, and a question that fails keeps its own
-            // bubble with a retry rather than the words coming back here.
+            // bubble with a retry rather than the words coming back here. The
+            // draft's stored files travel with the turn, and only a pick that
+            // never reached the bucket is uploaded here (#2421).
+            const held = uploadedRef.current;
+            const fresh = staged.filter((file) => !localUploadsRef.current.has(file));
             void composerDraft.clear();
-            void assistant.ask(body, staged);
+            void assistant.ask(body, fresh, { attachments: held }).then((sent) => {
+              if (sent) {
+                sentRef.current += 1;
+                localUploadsRef.current.clear();
+              }
+            });
           }}
           onAccept={() => setConfirm({ kind: 'accept' })}
           onDecline={() => setConfirm({ kind: 'decline' })}
@@ -1330,7 +1346,9 @@ function ThreadFooter({
   onTyping,
   onDraftEmpty,
   onAddFiles,
+  onStageFiles,
   onRemoveFile,
+  onFileRemoved,
   onRemoveUploaded,
   onSend,
   onSendLocation,
@@ -1363,7 +1381,11 @@ function ThreadFooter({
   /** The draft became empty: the peer's line goes now rather than on its window. */
   onDraftEmpty: () => void;
   onAddFiles: (files: File[]) => void;
+  /** Upload the assistant thread's pick into the draft at once (#2421). */
+  onStageFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
+  /** A local assistant pick left its tile, so its draft object goes too. */
+  onFileRemoved: (file: File) => void;
   onRemoveUploaded: (index: number) => void;
   onSend: () => void;
   /** The member's own point, shared from the attachment sheet (ADR-0267). */
@@ -1394,6 +1416,10 @@ function ThreadFooter({
         draft={draft}
         onDraft={onDraft}
         onAsk={onAsk}
+        uploaded={uploaded}
+        onRemoveUploaded={onRemoveUploaded}
+        onFileRemoved={onFileRemoved}
+        onStageFiles={onStageFiles}
         stopLabel={ASSISTANT_PANEL_COPY.stop}
         mode={mode}
       />

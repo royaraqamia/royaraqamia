@@ -8,6 +8,10 @@ import { CircleAlert } from 'lucide-react';
 
 import { getChatAssistant, startAssistantChat } from '@/frontend/api/chats';
 import {
+  removeChatAttachmentObjects,
+  uploadChatAttachment,
+} from '@/frontend/transport/supabase/chat-attachments';
+import {
   forgetAssistantThread,
   readAssistantSnapshot,
   writeAssistantSnapshot,
@@ -52,6 +56,7 @@ import {
   type AssistantOpening,
   type ChatAssistantState,
   type ChatAttachment,
+  type ChatAttachmentInput,
   type ChatMessage,
   type ChatPeer,
 } from '@/shared/contracts/chat';
@@ -66,6 +71,9 @@ import './assistant.css';
 
 /** The faces the panel can wear before a single word is sent. */
 type PanelState = 'loading' | 'guest' | 'unavailable' | 'failed' | 'pre' | 'ready';
+
+/** A fresh array for a draft with no files, so the render does not allocate one per tick. */
+const NO_UPLOADED: ChatAttachmentInput[] = [];
 
 /** The viewer's PDF and highlight code is loaded only when a file is opened. */
 const FileViewer = dynamic(
@@ -144,6 +152,27 @@ export function AssistantPanel({
   );
   const draft = composerDraft.value;
   const setDraft = composerDraft.setValue;
+  /** The files the draft already holds on the server, restored on this device. */
+  const uploaded = composerDraft.attachments ?? NO_UPLOADED;
+  const uploadedRef = useRef<ChatAttachmentInput[]>(uploaded);
+  uploadedRef.current = uploaded;
+  /** The device's own pick, still staged as a `File` with its rich preview. */
+  const localUploadsRef = useRef<Map<File, ChatAttachmentInput>>(new Map());
+  /** Re-render when an upload joins the map; the map itself is a ref. */
+  const [, setUploadTick] = useState(0);
+  const mappedLocal = new Set(localUploadsRef.current.values());
+  /** Only the other device's files have no local tile to draw them. */
+  const restoredUploaded = uploaded.filter((attachment) => !mappedLocal.has(attachment));
+  /**
+   * The hidden thread this draft already minted, or the one the first pick or
+   * message will. It is a ref, not the panel's thread: the panel keeps drawing
+   * the first screen until a visible message exists (#2420, #2421).
+   */
+  const draftThreadRef = useRef<string | null>(null);
+  /** This instance's send count, so an upload that lands after it is dropped. */
+  const sentRef = useRef(0);
+  /** A pick removed while its bytes were still uploading is not the draft's. */
+  const removedFilesRef = useRef<Set<File>>(new Set());
   const [remembered, setRemembered] = useState<AssistantSnapshot | null>(null);
   /** The first screen's member line and questions, read once per open. */
   const [opening, setOpening] = useState<AssistantOpening | null>(null);
@@ -283,11 +312,23 @@ export function AssistantPanel({
   // write an empty draft into the new namespace.
   useEffect(() => {
     rememberThread(null);
+    draftThreadRef.current = null;
+    localUploadsRef.current.clear();
+    removedFilesRef.current.clear();
     setFailure(null);
     setNotice(null);
     setRemembered(null);
     setOpening(null);
   }, [identity, rememberThread]);
+
+  // The server holds the hidden thread this device's draft writes to: a first
+  // file minted it here, or another device did and the draft row names it
+  // (#2420, #2421). A words-only draft names none, so the first send still mints.
+  useEffect(() => {
+    if (composerDraft.conversationId && !draftThreadRef.current) {
+      draftThreadRef.current = composerDraft.conversationId;
+    }
+  }, [composerDraft.conversationId]);
 
   // A first screen is read once per open: the questions come from the tool
   // registry and the lead from the member's own products. No conversation is
@@ -378,9 +419,21 @@ export function AssistantPanel({
               : 'unavailable'
             : 'loading';
 
-  /** The thread is minted by the first message, never by opening the sheet. */
+  /**
+   * The hidden thread this draft writes to. A thread already on screen or named
+   * by the server's draft is reused; otherwise the first pick or message mints
+   * one. Minting is not opening: the panel keeps the first screen, and the row
+   * stays invisible to both list reads until its first message lands (#1859,
+   * #2420).
+   */
   async function ensureThread(): Promise<string | null> {
     if (threadIdRef.current) return threadIdRef.current;
+    if (draftThreadRef.current) return draftThreadRef.current;
+    // The server's draft names the thread before the adopt effect has run.
+    if (composerDraft.conversationId) {
+      draftThreadRef.current = composerDraft.conversationId;
+      return composerDraft.conversationId;
+    }
     if (!startingRef.current) {
       startingRef.current = startAssistantChat()
         .then((result) => {
@@ -388,7 +441,7 @@ export function AssistantPanel({
             setFailure(result.error ?? ASSISTANT_PANEL_COPY.failed);
             return null;
           }
-          rememberThread(result.conversationId);
+          draftThreadRef.current = result.conversationId;
           rememberAssistantOpened();
           return result.conversationId;
         })
@@ -403,12 +456,122 @@ export function AssistantPanel({
     return startingRef.current;
   }
 
+  /**
+   * A pick uploads into the draft at once: the first one mints the hidden
+   * thread, and the draft row names it so another device restores both (#2421).
+   * A refusal keeps the tile on this device, where the send can still try.
+   */
+  async function stagePicked(picked: File[]) {
+    if (picked.length === 0) return;
+    const id = await ensureThread();
+    if (!id) return;
+
+    const generation = sentRef.current;
+    const saved: ChatAttachmentInput[] = [];
+    const savedFiles: File[] = [];
+    let failure: string | null = null;
+
+    for (const file of picked) {
+      try {
+        const attachment = await uploadChatAttachment(id, file);
+        // The member removed the tile while its bytes were on the wire.
+        if (removedFilesRef.current.delete(file)) {
+          await removeChatAttachmentObjects([attachment.storagePath]);
+          continue;
+        }
+        saved.push(attachment);
+        savedFiles.push(file);
+      } catch (error) {
+        failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+      }
+    }
+
+    if (saved.length === 0) {
+      if (failure) setNotice(failure);
+      return;
+    }
+
+    // The member sent while these bytes were still on the wire: the draft is
+    // gone, and a late save would bring it back with a file nobody chose.
+    if (generation !== sentRef.current) {
+      await removeChatAttachmentObjects(saved.map((attachment) => attachment.storagePath));
+      return;
+    }
+
+    // A panel with a conversation saves under that thread's key; before the
+    // first message the pick belongs to the assistant's own draft, which names
+    // the hidden thread it was uploaded into (#2420).
+    const scope = threadIdRef.current ? chatDraftKey(threadIdRef.current) : assistantDraftKey(null);
+
+    try {
+      // Read the list after the uploads, not before: a second pick that landed
+      // meanwhile must not be dropped by this save.
+      await composerDraft.setAttachments([...uploadedRef.current, ...saved], scope, id);
+      saved.forEach((attachment, index) => {
+        const file = savedFiles[index];
+        if (file) localUploadsRef.current.set(file, attachment);
+      });
+      setUploadTick((tick) => tick + 1);
+    } catch (error) {
+      // The draft refused the files (the member's storage is full): forget the
+      // objects, and keep the bytes staged so a send can still try.
+      await removeChatAttachmentObjects(saved.map((attachment) => attachment.storagePath));
+      failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+    }
+
+    if (failure) setNotice(failure);
+  }
+
+  /** Take a local pick off the draft; only its own upload leaves the bucket. */
+  function removePicked(file: File) {
+    const attachment = localUploadsRef.current.get(file);
+    if (!attachment) {
+      // Still uploading: the landing code is what will throw its object away.
+      removedFilesRef.current.add(file);
+      return;
+    }
+
+    localUploadsRef.current.delete(file);
+    setUploadTick((tick) => tick + 1);
+    void composerDraft
+      .setAttachments(uploadedRef.current.filter((candidate) => candidate !== attachment))
+      .then(() => removeChatAttachmentObjects([attachment.storagePath]))
+      .catch((error) =>
+        setNotice(error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed)
+      );
+  }
+
+  /** Take one restored file off the draft and out of the bucket. */
+  async function removeUploaded(index: number) {
+    const target = restoredUploaded[index];
+    if (!target) return;
+
+    try {
+      await composerDraft.setAttachments(
+        uploadedRef.current.filter((candidate) => candidate !== target)
+      );
+      await removeChatAttachmentObjects([target.storagePath]);
+      setNotice(null);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed);
+    }
+  }
+
   async function ask(body: string, files: File[]) {
     // The field empties on the press, not on the answer (#1541).
+    const held = uploadedRef.current;
+    const fresh = files.filter((file) => !localUploadsRef.current.has(file));
     void composerDraft.clear();
     const id = await ensureThread();
     if (!id) return;
-    await assistant.ask(body, files, { conversationId: id });
+    // The panel takes the conversation as it sends, so the turn, the pending
+    // line and the next read all belong to the same thread.
+    rememberThread(id);
+    const sent = await assistant.ask(body, fresh, { conversationId: id, attachments: held });
+    if (sent) {
+      sentRef.current += 1;
+      localUploadsRef.current.clear();
+    }
   }
 
   function startEdit(message: ChatMessage) {
@@ -669,6 +832,10 @@ export function AssistantPanel({
             draft={draft}
             onDraft={setDraft}
             onAsk={(body, files) => void ask(body, files)}
+            uploaded={restoredUploaded}
+            onRemoveUploaded={(index) => void removeUploaded(index)}
+            onFileRemoved={removePicked}
+            onStageFiles={(picked) => void stagePicked(picked)}
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
@@ -679,7 +846,10 @@ export function AssistantPanel({
             assistant={{
               available: preState?.available ?? true,
               allowance: preState?.allowance ?? null,
-              error: null,
+              // A first turn that fails (offline, or a draft's files the server
+              // will not take) is the ordinary failed-send sentence, not a
+              // silent drop: the first screen is still the turn's surface (#2421).
+              error: assistant.error,
               isStreaming: assistant.isStreaming,
               stop: assistant.stop,
             }}
@@ -687,6 +857,10 @@ export function AssistantPanel({
             draft={draft}
             onDraft={setDraft}
             onAsk={(body, files) => void ask(body, files)}
+            uploaded={restoredUploaded}
+            onRemoveUploaded={(index) => void removeUploaded(index)}
+            onFileRemoved={removePicked}
+            onStageFiles={(picked) => void stagePicked(picked)}
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}

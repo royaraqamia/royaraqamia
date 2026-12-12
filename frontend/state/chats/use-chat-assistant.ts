@@ -65,8 +65,14 @@ export interface ChatAssistantState {
    *
    * `conversationId` is overridden by the floating panel's first message: that
    * screen has no thread yet, and the thread is created by the same press.
+   * `attachments` are the files the draft already uploaded (#2421): they travel
+   * as they are, so a pick made on another device is not uploaded twice.
    */
-  ask: (body: string, files: File[], options?: { conversationId?: string }) => Promise<boolean>;
+  ask: (
+    body: string,
+    files: File[],
+    options?: { conversationId?: string; attachments?: ChatAttachmentInput[] }
+  ) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
 
@@ -112,6 +118,8 @@ export function useChatAssistant(
   const stagedRef = useRef<{
     body: string;
     files: File[];
+    /** The draft's stored files the retry sends again, never re-uploads (#2421). */
+    attachments: ChatAttachmentInput[];
     previews: Record<string, string>;
   } | null>(null);
   /** The request in flight, so a stop reaches the fetch and a follow-up can interrupt it. */
@@ -219,10 +227,12 @@ export function useChatAssistant(
       files: File[],
       options: {
         conversationId?: string;
+        attachments?: ChatAttachmentInput[];
       } = {}
     ) => {
       const question = body.trim();
-      if (!question && files.length === 0) return false;
+      const held = options.attachments ?? [];
+      if (!question && files.length === 0 && held.length === 0) return false;
       const target = options.conversationId ?? conversationId;
 
       // A follow-up sent while an answer is running stops that answer first —
@@ -235,15 +245,16 @@ export function useChatAssistant(
       // A retry replaces the failed bubble, so its bytes go with it.
       releasePreviews();
 
-      const pending = createPendingTurn(target, question, files);
+      const pending = createPendingTurn(target, question, files, held);
       const previews: Record<string, string> = {};
       if (typeof URL.createObjectURL === 'function') {
         pending.message.attachments.forEach((attachment, index) => {
-          const file = files[index];
+          // The bubble draws the stored files first, then this device's pick.
+          const file = files[index - held.length];
           if (file) previews[attachment.id] = URL.createObjectURL(file);
         });
       }
-      stagedRef.current = { body: question, files, previews };
+      stagedRef.current = { body: question, files, attachments: held, previews };
 
       dispatch({ type: 'turnStarted', pending });
       beginAssistantTurn(target);
@@ -256,7 +267,8 @@ export function useChatAssistant(
       try {
         // Files go up before the turn so the thread can show them and the server
         // can read their bytes back — a recording to transcribe, an image or a
-        // text file to hand the model (ADR-0126, ADR-0127).
+        // text file to hand the model (ADR-0126, ADR-0127). A pick the draft
+        // already uploaded on this or another device travels as it is (#2421).
         uploaded = await Promise.all(files.map((file) => uploadChatAttachment(target, file)));
 
         await streamChatAgentTurn(
@@ -294,7 +306,7 @@ export function useChatAssistant(
               setAssistantPhase(target, { kind: 'proposal' });
             }
           },
-          uploaded,
+          [...held, ...uploaded],
           // Read at send time rather than at render time: the page may have
           // settled after the composer was drawn (ADR-0181).
           publishedScreen(),
@@ -340,7 +352,7 @@ export function useChatAssistant(
   const retryPending = useCallback(() => {
     const staged = stagedRef.current;
     if (!staged || isStreaming) return;
-    void ask(staged.body, staged.files);
+    void ask(staged.body, staged.files, { attachments: staged.attachments });
   }, [ask, isStreaming]);
 
   const dismissPending = useCallback(() => {
