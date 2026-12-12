@@ -82,7 +82,28 @@ const tap = (stage: HTMLElement, x: number, y: number) => {
   fireEvent.touchEnd(stage, { touches: [], changedTouches: [touch(x, y)] });
 };
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * A spring is driven by the wall clock, and the full coverage run starves the
+ * animation frame past Testing Library's one-second default. The bound is the
+ * wait, not the tolerance: the value still has to settle to the same number.
+ */
+const SPRING_TIMEOUT_MS = 5_000;
+
+/**
+ * Two taps `gap` apart on a clock the test controls. A real `setTimeout(60)`
+ * can stretch past the hook's 300 ms double-tap window on a loaded runner,
+ * which turns the second tap into a fresh single tap.
+ */
+function doubleTap(stage: HTMLElement, x: number, y: number, at: number) {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(at);
+  try {
+    tap(stage, x, y);
+    clock.mockReturnValue(at + 60);
+    tap(stage, x, y);
+  } finally {
+    clock.mockRestore();
+  }
+}
 
 describe('useViewerGestures', () => {
   it('pinches from 1x, which the old gate refused', () => {
@@ -114,24 +135,27 @@ describe('useViewerGestures', () => {
     expect(scaleOf(image)).toBeGreaterThan(5);
     fireEvent.touchEnd(stage, { touches: [], changedTouches: [touch(500, 200)] });
 
-    await waitFor(() => expect(scaleOf(image)).toBeCloseTo(5, 1));
+    await waitFor(() => expect(scaleOf(image)).toBeCloseTo(5, 1), {
+      timeout: SPRING_TIMEOUT_MS,
+    });
   });
 
   it('double-taps to the tapped point and back', async () => {
     const { stage, image } = setup();
 
-    tap(stage, 225, 200);
-    await wait(60);
-    tap(stage, 225, 200);
+    doubleTap(stage, 225, 200, 1_000);
 
-    await waitFor(() => expect(scaleOf(image)).toBeCloseTo(2.5, 1));
+    await waitFor(() => expect(scaleOf(image)).toBeCloseTo(2.5, 1), {
+      timeout: SPRING_TIMEOUT_MS,
+    });
     expect(translateX(image)).toBeLessThan(0);
-    await wait(260);
 
-    tap(stage, 225, 200);
-    await wait(60);
-    tap(stage, 225, 200);
-    await waitFor(() => expect(scaleOf(image)).toBeCloseTo(1, 1));
+    // The second pair waits for the first zoom to settle, not for a fixed
+    // number of milliseconds the loaded runner may not honour.
+    doubleTap(stage, 225, 200, 2_000);
+    await waitFor(() => expect(scaleOf(image)).toBeCloseTo(1, 1), {
+      timeout: SPRING_TIMEOUT_MS,
+    });
   });
 
   it('still pages on a horizontal swipe at 1x, even with no move event', () => {
@@ -147,7 +171,9 @@ describe('useViewerGestures', () => {
   it('does not page while the picture is zoomed and being dragged', async () => {
     const { stage, image, handlers } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'in' }));
-    await waitFor(() => expect(scaleOf(image)).toBeGreaterThan(1));
+    await waitFor(() => expect(scaleOf(image)).toBeGreaterThan(1), {
+      timeout: SPRING_TIMEOUT_MS,
+    });
 
     fireEvent.touchStart(stage, { touches: [touch(250, 200)] });
     fireEvent.touchMove(stage, { touches: [touch(150, 200)] });
@@ -177,10 +203,13 @@ describe('useViewerGestures', () => {
     fireEvent.touchEnd(stage, { touches: [], changedTouches: [touch(150, 220)] });
 
     expect(handlers.onDismiss).not.toHaveBeenCalled();
-    await waitFor(() => {
-      expect(scaleOf(image)).toBeCloseTo(1, 1);
-      expect(image.style.opacity).toBe('');
-    });
+    await waitFor(
+      () => {
+        expect(scaleOf(image)).toBeCloseTo(1, 1);
+        expect(image.style.opacity).toBe('');
+      },
+      { timeout: SPRING_TIMEOUT_MS }
+    );
   });
 
   it('zooms a trackpad pinch under the pointer', () => {
@@ -194,10 +223,10 @@ describe('useViewerGestures', () => {
   it('starts a new attachment at 1x', async () => {
     const { stage, image, rerender } = setup();
 
-    tap(stage, 225, 200);
-    await wait(60);
-    tap(stage, 225, 200);
-    await waitFor(() => expect(scaleOf(image)).toBeGreaterThan(1));
+    doubleTap(stage, 225, 200, 1_000);
+    await waitFor(() => expect(scaleOf(image)).toBeGreaterThan(1), {
+      timeout: SPRING_TIMEOUT_MS,
+    });
 
     rerender(
       <Harness
