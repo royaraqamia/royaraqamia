@@ -63,6 +63,59 @@ export function clearGuestHomeServices(): void {
 }
 
 /**
+ * The account's strip, remembered on this device so the door paints it before
+ * the session check and the account read answer.
+ *
+ * The list is a preference, not account-bearing content: one small ordered set
+ * per account id. The id in the key is the same partition the Local Store uses,
+ * so an account switch reads a different key rather than the previous order,
+ * and the pointer that would open it (the session) is cleared on sign-out.
+ */
+const ACCOUNT_PREFIX = 'royaraqamia:home-services:account:';
+
+function accountKey(userId: string): string {
+  return `${ACCOUNT_PREFIX}${userId}`;
+}
+
+/** The raw stored value, so `useSyncExternalStore` gets a stable snapshot. */
+export function readAccountHomeServicesRaw(userId: string): string | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    return window.localStorage.getItem(accountKey(userId));
+  } catch {
+    return null;
+  }
+}
+
+/** `null` when this account has never painted a strip; `[]` is a real empty strip. */
+export function parseAccountHomeServices(raw: string | null): HomeServiceKey[] | null {
+  if (raw === null) return null;
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? sanitize(parsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readAccountHomeServices(userId: string): HomeServiceKey[] | null {
+  return parseAccountHomeServices(readAccountHomeServicesRaw(userId));
+}
+
+export function writeAccountHomeServices(userId: string, keys: readonly HomeServiceKey[]): boolean {
+  if (typeof window === 'undefined') return false;
+
+  try {
+    window.localStorage.setItem(accountKey(userId), JSON.stringify(sanitize(keys)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The app the door is showing (`/` hosts every tab, ADR-0151).
  *
  * It is a device preference like the strip: the selection is a view, not

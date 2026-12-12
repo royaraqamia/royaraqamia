@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as api from '@/frontend/api/home-services';
 import * as session from '@/frontend/state/session-provider';
+import {
+  readAccountHomeServices,
+  writeAccountHomeServices,
+} from '@/frontend/shared/home-services-local';
 import { HomeServicesProvider, useHomeServices } from '@/frontend/state/home-services-provider';
 import type { HomeServicesResult } from '@/shared/contracts/home-services';
 
@@ -58,6 +62,39 @@ describe('HomeServicesProvider', () => {
 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.order).toEqual(['/quran', '/athkar']);
+  });
+
+  it('paints the account strip from the device before the read answers', () => {
+    sessionSays({ id: 'abc' });
+    writeAccountHomeServices('abc', ['/quran', '/athkar']);
+    getHomeServices.mockReturnValue(new Promise<never>(() => {}));
+
+    const { result } = renderProvider();
+
+    expect(result.current.status).toBe('ready');
+    expect(result.current.order).toEqual(['/quran', '/athkar']);
+  });
+
+  it('records the account strip for the next boot', async () => {
+    sessionSays({ id: 'abc' });
+    getHomeServices.mockResolvedValue(['/quran', '/athkar']);
+
+    const { result } = renderProvider();
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(readAccountHomeServices('abc')).toEqual(['/quran', '/athkar']);
+  });
+
+  it('keeps the cached account strip when the read fails', async () => {
+    sessionSays({ id: 'abc' });
+    writeAccountHomeServices('abc', ['/quran']);
+    getHomeServices.mockRejectedValue(new Error('offline'));
+
+    const { result } = renderProvider();
+
+    expect(result.current.order).toEqual(['/quran']);
+    await waitFor(() => expect(result.current.status).toBe('failed'));
+    expect(result.current.order).toEqual(['/quran']);
   });
 
   it('merges the guest’s apps after the account’s and clears the device', async () => {
