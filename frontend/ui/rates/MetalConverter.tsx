@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Input } from '@/frontend/ui/primitives/input';
 import { Label } from '@/frontend/ui/primitives/label';
-import { ConversionResult } from '@/frontend/ui/rates/ConversionResult';
+import { ConversionResult, type ConversionOutcome } from '@/frontend/ui/rates/ConversionResult';
 import { buildLookup, marketOptionsFor, oldestParallelAsOf } from '@/frontend/ui/rates/rate-lookup';
 import { resolveDefaultTarget } from '@/frontend/ui/rates/rates-defaults';
 import { SegmentedControl, type SegmentedOption } from '@/frontend/ui/rates/SegmentedControl';
@@ -88,10 +88,14 @@ export function MetalConverter({ board }: MetalConverterProps) {
   const marketRelevant = basisRelevant && basis === 'parallel' && marketOptions.length > 1;
   const karatRelevant = metalCode === GOLD_CODE;
 
-  const numericGrams = Number(grams);
-  const conversion = useMemo(() => {
-    if (!Number.isFinite(numericGrams)) return null;
-    return convertAmount(
+  // As on the converter, a cleared field names no weight: the box draws its dash
+  // and no figure (#2392).
+  const numericGrams = grams.trim() === '' ? null : Number(grams);
+
+  const outcome = useMemo<ConversionOutcome>(() => {
+    if (numericGrams === null) return { kind: 'blank' };
+    if (!Number.isFinite(numericGrams)) return { kind: 'unavailable' };
+    const conversion = convertAmount(
       lookup,
       metalCode,
       to,
@@ -99,9 +103,13 @@ export function MetalConverter({ board }: MetalConverterProps) {
       effectiveBasis,
       karatRelevant ? karat : undefined
     );
+    if (!conversion) return { kind: 'unavailable' };
+    return {
+      kind: 'converted',
+      result: conversion.result,
+      oldLiraAmount: to === 'SYP' ? conversion.result * OLD_SYP_PER_NEW_SYP : null,
+    };
   }, [lookup, metalCode, to, numericGrams, effectiveBasis, karat, karatRelevant]);
-
-  const oldLiraAmount = conversion && to === 'SYP' ? conversion.result * OLD_SYP_PER_NEW_SYP : null;
 
   // Name the applied rate basis so the non-SYP result is never ambiguous: the
   // parallel market (or its specific market when it spans several), or the
@@ -218,9 +226,8 @@ export function MetalConverter({ board }: MetalConverterProps) {
 
         <ConversionResult
           dataVisual="metal-result"
-          result={conversion?.result ?? null}
+          outcome={outcome}
           targetCode={to}
-          oldLiraAmount={oldLiraAmount}
           basisCaption={basisCaption}
           staleMarketAsOf={staleMarketAsOf}
           copy={{

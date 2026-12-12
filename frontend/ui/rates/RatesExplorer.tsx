@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/frontend/ui/primitives/button';
 import { Input } from '@/frontend/ui/primitives/input';
 import { Label } from '@/frontend/ui/primitives/label';
-import { ConversionResult } from '@/frontend/ui/rates/ConversionResult';
+import { ConversionResult, type ConversionOutcome } from '@/frontend/ui/rates/ConversionResult';
 import { MetalConverter } from '@/frontend/ui/rates/MetalConverter';
 import { buildLookup, marketOptionsFor, oldestParallelAsOf } from '@/frontend/ui/rates/rate-lookup';
 import { resolveDefaultPair } from '@/frontend/ui/rates/rates-defaults';
@@ -101,20 +101,26 @@ export function RatesExplorer({ board }: RatesExplorerProps) {
   // #1420).
   useScreenScope(ratesScreenScope(effectiveBasis));
 
-  const numericAmount = Number(amount);
-  const conversion = useMemo(() => {
-    if (!Number.isFinite(numericAmount)) return null;
-    return convertAmount(lookup, from, to, numericAmount, effectiveBasis);
-  }, [lookup, from, to, numericAmount, effectiveBasis]);
+  // A cleared field is not a conversion of zero: it names no amount, so the box
+  // draws its dash rather than a figure the member did not ask for (#2392).
+  const numericAmount = amount.trim() === '' ? null : Number(amount);
 
-  // Syrians still quote the pre-2025 pound, so the result's companion line
-  // restates the SYP side of the conversion in old lira (100 old = 1 new).
-  const oldLiraAmount = useMemo(() => {
-    if (!conversion) return null;
-    if (to === 'SYP') return conversion.result * OLD_SYP_PER_NEW_SYP;
-    if (from === 'SYP') return numericAmount * OLD_SYP_PER_NEW_SYP;
-    return null;
-  }, [conversion, to, from, numericAmount]);
+  const outcome = useMemo<ConversionOutcome>(() => {
+    if (numericAmount === null) return { kind: 'blank' };
+    if (!Number.isFinite(numericAmount)) return { kind: 'unavailable' };
+    const conversion = convertAmount(lookup, from, to, numericAmount, effectiveBasis);
+    if (!conversion) return { kind: 'unavailable' };
+
+    // Syrians still quote the pre-2025 pound, so the result's companion line
+    // restates the SYP side of the conversion in old lira (100 old = 1 new).
+    const oldLiraAmount =
+      to === 'SYP'
+        ? conversion.result * OLD_SYP_PER_NEW_SYP
+        : from === 'SYP'
+          ? numericAmount * OLD_SYP_PER_NEW_SYP
+          : null;
+    return { kind: 'converted', result: conversion.result, oldLiraAmount };
+  }, [lookup, from, to, numericAmount, effectiveBasis]);
 
   // Name the applied rate basis so the non-SYP result is never ambiguous: the
   // parallel market (or its specific market when it spans several), or the
@@ -241,9 +247,8 @@ export function RatesExplorer({ board }: RatesExplorerProps) {
         ) : null}
 
         <ConversionResult
-          result={conversion?.result ?? null}
+          outcome={outcome}
           targetCode={to}
-          oldLiraAmount={oldLiraAmount}
           basisCaption={basisCaption}
           staleMarketAsOf={staleMarketAsOf}
           copy={{

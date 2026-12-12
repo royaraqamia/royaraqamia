@@ -3,17 +3,26 @@
 import { useEffect, useState } from 'react';
 import { cn } from '@/frontend/shared/cn';
 import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
-import { formatRate, formatRateDateLabel } from '@/frontend/ui/rates/rate-format';
+import { formatRateDateLabel } from '@/frontend/ui/rates/rate-format';
 import { SECTION_TITLE_HIGHLIGHT } from '@/frontend/ui/shared/section-title';
-import { getCurrencyDisplaySymbol } from '@/shared/currency';
+import { formatMoneyValue, getCurrencyDisplaySymbol } from '@/shared/currency';
+
+/**
+ * What the box paints (#2392). An empty amount field is not a conversion of
+ * zero: it has no answer at all, so it draws the copy's dash, while an amount the
+ * board cannot convert keeps the error line. One model, so a caller cannot pass
+ * "no amount" as `0` and claim a figure.
+ */
+export type ConversionOutcome =
+  | { kind: 'converted'; result: number; oldLiraAmount: number | null }
+  | { kind: 'blank' }
+  | { kind: 'unavailable' };
 
 interface ConversionResultProps {
   /** The gate's anchor for this result box; the metals card draws a second one. */
   dataVisual?: string;
-  result: number | null;
+  outcome: ConversionOutcome;
   targetCode: string;
-  /** The SYP side restated in old lira (100 old = 1 new), when the target is SYP. */
-  oldLiraAmount: number | null;
   /** The applied rate basis (parallel market / official) shown when the target
    * is not SYP. SYP keeps its old-lira companion line instead. */
   basisCaption: string | null;
@@ -34,9 +43,8 @@ const ANNOUNCE_DELAY_MS = 300;
 
 export function ConversionResult({
   dataVisual = 'result',
-  result,
+  outcome,
   targetCode,
-  oldLiraAmount,
   basisCaption,
   staleMarketAsOf,
   copy,
@@ -45,20 +53,16 @@ export function ConversionResult({
   // settled together. Four keystrokes reset this timer four times and produce one
   // change to the region - one announcement instead of four. The first render is
   // immediate, which keeps the at-rest capture and the initial figure unchanged.
-  const [settled, setSettled] = useState({
-    result,
-    targetCode,
-    oldLiraAmount,
-    basisCaption,
-    staleMarketAsOf,
-  });
+  const [settled, setSettled] = useState({ outcome, targetCode, basisCaption, staleMarketAsOf });
   useEffect(() => {
     const timer = setTimeout(
-      () => setSettled({ result, targetCode, oldLiraAmount, basisCaption, staleMarketAsOf }),
+      () => setSettled({ outcome, targetCode, basisCaption, staleMarketAsOf }),
       ANNOUNCE_DELAY_MS
     );
     return () => clearTimeout(timer);
-  }, [result, targetCode, oldLiraAmount, basisCaption, staleMarketAsOf]);
+  }, [outcome, targetCode, basisCaption, staleMarketAsOf]);
+
+  const shown = settled.outcome;
 
   return (
     <div
@@ -69,7 +73,7 @@ export function ConversionResult({
       className="mt-6 rounded-2xl border border-primary/20 bg-primary/5 p-6 text-center"
     >
       <p className="text-2xl font-extrabold tracking-tight sm:text-3xl lg:text-4xl">
-        {settled.result !== null ? (
+        {shown.kind === 'converted' ? (
           <span
             dir="ltr"
             className={cn(SECTION_TITLE_HIGHLIGHT, 'inline-flex items-baseline gap-2')}
@@ -79,17 +83,17 @@ export function ConversionResult({
                 ? copy.newLira
                 : getCurrencyDisplaySymbol(settled.targetCode)}
             </span>
-            <span>{formatRate(settled.result)}</span>
+            <span>{formatMoneyValue(shown.result)}</span>
           </span>
         ) : (
           <span className="text-muted-foreground">{copy.emptyResult}</span>
         )}
       </p>
-      {settled.result !== null ? (
+      {shown.kind === 'converted' ? (
         <>
-          {settled.oldLiraAmount !== null ? (
+          {shown.oldLiraAmount !== null ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              <span className="font-extrabold">{formatRate(settled.oldLiraAmount)}</span>{' '}
+              <span className="font-extrabold">{formatMoneyValue(shown.oldLiraAmount)}</span>{' '}
               <span className="font-normal">{copy.oldLira}</span>
             </p>
           ) : settled.basisCaption !== null ? (
@@ -102,9 +106,9 @@ export function ConversionResult({
             </p>
           ) : null}
         </>
-      ) : (
+      ) : shown.kind === 'unavailable' ? (
         <p className="mt-2 text-xs text-destructive">{copy.noConversion}</p>
-      )}
+      ) : null}
     </div>
   );
 }

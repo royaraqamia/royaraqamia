@@ -2,13 +2,6 @@
 
 import { formatDisplayDate } from '@/frontend/shared/format';
 
-export function formatRate(value: number): string {
-  return new Intl.NumberFormat('ar-SA-u-nu-latn', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
 /**
  * The board's date, in the one calendar the member reads. A bare `YYYY-MM-DD`
  * is a calendar day, so it is pinned to UTC by the shared formatter; an instant
