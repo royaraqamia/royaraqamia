@@ -12,15 +12,19 @@ import {
 import { calculateTimeAgo } from '@/frontend/shared/format';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useNotificationBadge } from '@/frontend/state/NotificationContext';
-import {
-  notificationReducer,
-  type NotificationAction,
-} from '@/frontend/state/NotificationContext.reducer';
 import { useSession } from '@/frontend/state/session-provider';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { Notification, NotificationWithMeta } from '@/shared/contracts/notifications';
 
 const NO_NOTIFICATIONS: NotificationWithMeta[] = [];
+
+type FeedChange =
+  | { type: 'insert'; notification: NotificationWithMeta }
+  | { type: 'update'; notification: NotificationWithMeta }
+  | { type: 'delete'; id: string }
+  | { type: 'read'; id: string; readAt: string }
+  | { type: 'readAll'; readAt: string }
+  | { type: 'restore'; notifications: NotificationWithMeta[] };
 
 function withMeta(notification: Notification): NotificationWithMeta {
   return { ...notification, timeAgo: calculateTimeAgo(notification.created_at) };
@@ -55,13 +59,33 @@ export function useNotificationsPage() {
   latest.current = feed.data;
 
   const apply = useCallback(
-    (action: NotificationAction) => {
+    (change: FeedChange) => {
       setFeed((current) => {
         if (!current) return current;
-        return notificationReducer(
-          { notifications: current, unreadCount: 0, isLoading: false, failed: false },
-          action
-        ).notifications;
+        switch (change.type) {
+          case 'insert':
+            return current.some((row) => row.id === change.notification.id)
+              ? current
+              : [change.notification, ...current];
+          case 'update':
+            return current.map((row) =>
+              row.id === change.notification.id ? change.notification : row
+            );
+          case 'delete':
+            return current.filter((row) => row.id !== change.id);
+          case 'read':
+            return current.map((row) =>
+              row.id === change.id ? { ...row, is_read: true, read_at: change.readAt } : row
+            );
+          case 'readAll':
+            return current.map((row) => ({
+              ...row,
+              is_read: true,
+              read_at: row.read_at ?? change.readAt,
+            }));
+          case 'restore':
+            return change.notifications;
+        }
       });
     },
     [setFeed]
@@ -74,22 +98,13 @@ export function useNotificationsPage() {
       user.id,
       {
         onInsert: (payload) => {
-          apply({
-            type: 'inserted',
-            notification: withMeta(payload.new as Notification),
-          });
+          apply({ type: 'insert', notification: withMeta(payload.new as Notification) });
         },
         onUpdate: (payload) => {
-          apply({
-            type: 'updated',
-            notification: withMeta(payload.new as Notification),
-          });
+          apply({ type: 'update', notification: withMeta(payload.new as Notification) });
         },
         onDelete: (payload) => {
-          apply({
-            type: 'deleted',
-            id: (payload.old as Record<string, unknown>).id as string,
-          });
+          apply({ type: 'delete', id: (payload.old as Record<string, unknown>).id as string });
         },
       },
       // A second channel, only while this page is open; the shell keeps the
@@ -100,7 +115,7 @@ export function useNotificationsPage() {
 
   const handleMarkAsRead = useCallback(
     async (id: string) => {
-      apply({ type: 'markedRead', id, readAt: new Date().toISOString() });
+      apply({ type: 'read', id, readAt: new Date().toISOString() });
       setUnreadCount((current) => Math.max(0, current - 1));
       try {
         await markAsRead(id);
@@ -114,12 +129,12 @@ export function useNotificationsPage() {
 
   const handleMarkAllAsRead = useCallback(async () => {
     const snapshot = latest.current ?? NO_NOTIFICATIONS;
-    apply({ type: 'allMarkedRead', readAt: new Date().toISOString() });
+    apply({ type: 'readAll', readAt: new Date().toISOString() });
     setUnreadCount(0);
     try {
       await markAllAsRead();
     } catch {
-      apply({ type: 'restored', notifications: snapshot });
+      apply({ type: 'restore', notifications: snapshot });
       void refreshBadge();
     }
   }, [apply, setUnreadCount, refreshBadge]);
@@ -127,7 +142,7 @@ export function useNotificationsPage() {
   const handleDelete = useCallback(
     async (id: string) => {
       const target = latest.current?.find((notification) => notification.id === id);
-      apply({ type: 'deleted', id });
+      apply({ type: 'delete', id });
       if (target && !target.is_read) setUnreadCount((current) => Math.max(0, current - 1));
       try {
         await deleteNotification(id);
