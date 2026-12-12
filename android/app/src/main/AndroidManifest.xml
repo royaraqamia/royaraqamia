@@ -9,9 +9,19 @@
       the launch path, because the frame budget owns it — see
       `docs/mobile/crash-reports.md`.
     -->
+    <!--
+      Backup stays on so the Local Store's local-first rows survive a new phone
+      (ADR-0028), and the two rule files are what keep the signed-in session out
+      of the copy: `app_webview/` (the WebView cookie jar) and the native
+      session's preferences file are excluded, so a restore starts signed out
+      (#1643). `dataExtractionRules` is the Android 12+ schema and
+      `fullBackupContent` the one API 26-30 reads; both files must say the same.
+    -->
     <application
         android:name=".RoyApplication"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/backup_rules"
+        android:fullBackupContent="@xml/backup_rules_legacy"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

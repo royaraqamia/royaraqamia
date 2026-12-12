@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What a backup may take off the device, and what it must not (issue #1643).
+
+  The session that signs a member in lives in the WebView's own cookie jar: the
+  OAuth code is exchanged there (`MainActivity`), and the shell loads the live
+  origin, so that jar is a set of files under `app_webview/` in the app's
+  private data directory. Left to the platform default, Auto Backup copies it
+  to the cloud and to a new device, and the restore signs the member in there.
+
+  Everything else is backed up on purpose. The Local Store is local-first and
+  authoritative for the member's own rows (ADR-0028), so replacing a phone must
+  not lose them — which is why `android:allowBackup` stays true and the rules
+  name the credential instead of switching backup off for the app.
+
+  Two files, because Android reads two schemas: this one is
+  `<data-extraction-rules>` for Android 12+, the rule set the build targets
+  (API 36). `backup_rules_legacy.xml` is `<full-backup-content>` for the API
+  26-30 devices `minSdkVersion` still admits. A source-level test
+  (`scripts/__tests__/android-backup-rules.test.mjs`) fails when an exclusion
+  is dropped from either file.
+-->
+<data-extraction-rules>
+    <!--
+      The cloud path. Excluding the WebView data directory keeps the cookie jar,
+      Local Storage and IndexedDB - the whole signed-in session - on the device.
+    -->
+    <cloud-backup>
+        <exclude domain="root" path="app_webview" />
+        <!-- The native session's sealed token (`AndroidTokenStores`, AES-256-GCM
+             under a Keystore key that never leaves the device). A restored blob
+             opens nothing, but a bearer credential is not something to copy. -->
+        <exclude domain="sharedpref" path="rr-session.xml" />
+    </cloud-backup>
+
+    <!-- The device-to-device path: a new phone is a restore by another name. -->
+    <device-transfer>
+        <exclude domain="root" path="app_webview" />
+        <exclude domain="sharedpref" path="rr-session.xml" />
+    </device-transfer>
+</data-extraction-rules>
