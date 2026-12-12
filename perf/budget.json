@@ -6,6 +6,9 @@
     "/chats",
     "/chats/new",
     "/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "/cards",
+    "/cards/first-deck",
+    "/cards/first-deck/review",
     "/scan",
     "/terms",
     "/habitflow",
@@ -104,6 +107,21 @@
     "/chats/new": {
       "comment": "The concrete sample for the chats surface's new-chat page, priced by the build gate since #2279. `/chats/new` is one entry with two doors: the assistant draft draws the chats surface's Tiptap composer, and the member request (`?to=<handle>`, every profile's «راسلني») draws no editor. Until #2279 the draft was a static import, so the document every «راسلني» link prefetches listed the 122 KB gzip editor chunk and priced 399.9 KB / 617.8 KB total. The 2026-12-09 build artifact, with the draft behind `next/dynamic`, measures 261.5 KB gzip JS / 479.4 KB total; the ceiling is 264 from that measurement, down from 266. The assistant door's chunk is priced after load in perf/runtime-weight.json, and the `cssRawKb` override is gone with the ratchet: it existed because the live gate could not see the branch's chunk before #1931 removed frontend/ui/shared from this surface's @source, and the artifact now prices the same column. The thread is a different document and renders per request, so it has no build HTML: `/chats/[id]` is priced from `perf/surfaces.json`'s sample in `perf/runtime-weight.json` (#1875), and this row no longer claims to cover it.",
       "jsGzipKb": 264
+    },
+    "/cards": {
+      "comment": "The deck list rode the default 266 KB because the matrix priced only the shared sample; the live audit measured 313.061 KB gzip JS on 2026-12-12, 47 KB over it (#2390). The list is a data-free Local Store shell and keeps its own document weight: the 2026-12-12 build artifact prices it at 310.9 KB gzip JS / 530.8 KB total, so the ceilings sit just above the artifact plus the few KB the deployed origin ships more than a build. Ratchet from a build measurement, never from an origin snapshot.",
+      "jsGzipKb": 318,
+      "totalGzipKb": 545
+    },
+    "/cards/[deckId]": {
+      "comment": "The deck page was 359.5 KB gzip JS on the 2026-12-12 live audit — the third-heaviest document in the app — because a static `CardText` put ReactMarkdown, remark and micromark (42.2 KB gzip) in the document for one optional description, a static `buildApkg` put the SQLite builder and zip archiver (9.1 KB) there for an export nobody asked for, and the three dialogues were always mounted (#2390). All three now arrive on the tap: the 2026-12-12 build artifact of the prerendered sample prices the page at 305.4 KB gzip JS / 523.7 KB total, 305.4 KB of it the document and 34.1 KB after load. Both ceilings sit just above that artifact.",
+      "jsGzipKb": 311,
+      "totalGzipKb": 534
+    },
+    "/cards/[deckId]/review": {
+      "comment": "The review session's card body genuinely is Markdown, so the renderer belongs to this route; the deck's static imports still rode along through the shared page module. Priced at the same sample deck the review page prerenders (#2390): the 2026-12-12 build artifact measures 304.4 KB gzip JS / 522.7 KB total, so both ceilings sit just above it. Ratchet when the session's first frame is trimmed.",
+      "jsGzipKb": 311,
+      "totalGzipKb": 533
     },
     "/cards/shared/[token]": {
       "comment": "A share link's document, priced through its repository-owned sample (#2356). A member's token is minted per deck at request time, so the dynamic route has no `.next` HTML and the live gate was the only place its bytes were ever read; the literal the matrix used to sample could never be a real token, so it answered 404 and the route was never priced. The static sample at /cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa draws the same preview from the repository's own snapshot, which gives `perf:check` a build artifact and the live and runtime gates a document the origin serves (see perf/surfaces.json weightSamples). The 2026-12-11 build that added it measures the sample at 262.1 KB gzip JS / 478.0 KB total, so both ceilings sit just above that artifact. The same day's rich-field redesign renders the stored Markdown — the deck's description and the sample cards — through the cards renderer; with the cards stylesheet no longer naming frontend/ui/shared twice, the artifact prices the sample at 481.0 KB total / 301.7 KB cssRaw, so totalGzipKb moves 480 -> 484 and the css stays under the default 340. Ratchet them from the build measurement, never from an origin snapshot.",

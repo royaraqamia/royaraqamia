@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Download, MoreHorizontal, Pencil, Play, Plus, Share2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,7 +12,6 @@ import {
   type FlashcardImportReport,
   type FlashcardKind,
 } from '@/shared/contracts/flashcards';
-import { apkgFileName, buildApkg } from '@/shared/flashcards/apkg-writer';
 import { stripMarkdown } from '@/shared/reading-time';
 import { FlashcardStoreRejected } from '@/frontend/api/flashcards/local-store';
 import { useFlashcards } from '@/frontend/state/flashcards/use-flashcards';
@@ -28,14 +28,50 @@ import {
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { FabButton } from '@/frontend/ui/shared/fab-button';
+import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
 import { SyncStatusPill } from '@/frontend/ui/shared/sync-status-pill';
-import { CardEditorDialog } from './card-editor-dialog';
-import { CardText } from './card-text';
 import { clozePrompt } from './cloze';
-import { DeckDialog } from './deck-dialog';
 import { ImportReport, takeImportReport } from './import-report';
-import { ShareDeckDialog } from './share-deck-dialog';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
+
+/**
+ * The Markdown renderer is in the document for one optional line: the deck's
+ * description. The card rows beside it render `stripMarkdown`, so a reader who
+ * keeps descriptions empty never needs remark, micromark or ReactMarkdown —
+ * they arrive only when this page draws one (#2390).
+ */
+const CardText = dynamic(
+  tolerateChunkFailure('card text', () =>
+    import('./card-text').then((module) => ({ default: module.CardText }))
+  ),
+  { ssr: false }
+);
+
+/**
+ * The three dialogues are taps, not first paint. Their chunks and the rich-text
+ * editor behind the deck composer belong to the writer who opens them, so each
+ * mounts only when its control is raised (#2390).
+ */
+const CardEditorDialog = dynamic(
+  tolerateChunkFailure('card editor', () =>
+    import('./card-editor-dialog').then((module) => ({ default: module.CardEditorDialog }))
+  ),
+  { ssr: false }
+);
+
+const DeckDialog = dynamic(
+  tolerateChunkFailure('deck composer', () =>
+    import('./deck-dialog').then((module) => ({ default: module.DeckDialog }))
+  ),
+  { ssr: false }
+);
+
+const ShareDeckDialog = dynamic(
+  tolerateChunkFailure('share deck', () =>
+    import('./share-deck-dialog').then((module) => ({ default: module.ShareDeckDialog }))
+  ),
+  { ssr: false }
+);
 
 /** The state a card is in, in the deck's words. */
 function stateLabel(card: Flashcard): string {
@@ -242,6 +278,10 @@ export function DeckPageClient({ deckId }: { deckId: string }) {
         return;
       }
 
+      // The SQLite builder and the zip archiver are 9 KB gzip a reader who
+      // never exports should not download; the writer arrives with the tap
+      // (#2390).
+      const { apkgFileName, buildApkg } = await import('@/shared/flashcards/apkg-writer');
       saveFile(buildApkg({ deck, cards: rows }), apkgFileName(deck.title));
       toast.success(C.exportDoneTitle.replace('{title}', deck.title), {
         description: C.exportDoneBody,
@@ -438,31 +478,37 @@ export function DeckPageClient({ deckId }: { deckId: string }) {
         </FabButton>
       )}
 
-      <DeckDialog
-        open={deckDialogOpen}
-        deck={deck}
-        onClose={() => setDeckDialogOpen(false)}
-        onSubmit={handleUpdateDeck}
-        returnFocusTo={fabRef}
-      />
+      {deckDialogOpen && (
+        <DeckDialog
+          open
+          deck={deck}
+          onClose={() => setDeckDialogOpen(false)}
+          onSubmit={handleUpdateDeck}
+          returnFocusTo={fabRef}
+        />
+      )}
 
-      <CardEditorDialog
-        open={cardDialog.open}
-        card={cardDialog.card}
-        deckId={deck.id}
-        deckTitle={deck.title}
-        onClose={() => setCardDialog({ open: false, card: null })}
-        onSubmit={(input) =>
-          cardDialog.card ? handleUpdateCard(cardDialog.card, input) : handleCreateCard(input)
-        }
-      />
+      {cardDialog.open && (
+        <CardEditorDialog
+          open
+          card={cardDialog.card}
+          deckId={deck.id}
+          deckTitle={deck.title}
+          onClose={() => setCardDialog({ open: false, card: null })}
+          onSubmit={(input) =>
+            cardDialog.card ? handleUpdateCard(cardDialog.card, input) : handleCreateCard(input)
+          }
+        />
+      )}
 
-      <ShareDeckDialog
-        open={shareOpen}
-        deck={deck}
-        cardCount={cards?.length ?? 0}
-        onClose={() => setShareOpen(false)}
-      />
+      {shareOpen && (
+        <ShareDeckDialog
+          open
+          deck={deck}
+          cardCount={cards?.length ?? 0}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmDelete !== null}
