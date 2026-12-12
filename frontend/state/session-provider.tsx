@@ -168,62 +168,70 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    void import('@/frontend/api/auth').then(({ getSession, subscribeToSessionChanges }) => {
-      if (!active) return;
-
-      getSession()
-        .then((session) => {
-          if (!active) return;
-          dispatch({ type: 'resolved', session });
-          prevSessionRef.current = session;
-          rememberResolvedIdentity(session?.user ?? null);
-        })
-        .catch(() => {
-          // A check that could not answer is not a sign-out: leave the
-          // remembered identity alone so its rows stay on screen (ADR-0031),
-          // and stop reporting "still loading" so nothing waits on it.
-          if (active) dispatch({ type: 'loadFailed' });
-        });
-
-      unsubscribe = subscribeToSessionChanges((session) => {
+    void import('@/frontend/api/auth')
+      .then(({ getSession, subscribeToSessionChanges }) => {
         if (!active) return;
-        const prevSession = prevSessionRef.current;
-        prevSessionRef.current = session;
-        dispatch({ type: 'resolved', session });
 
-        // Session expired (had a session, now null) — not on an auth page
-        if (prevSession && !session) {
-          clearPlanLimits(prevSession.user.id);
-          // The account is gone: no Local Store of it may paint behind a guest
-          // session, and the expiry sends the page to the login form anyway —
-          // the last screens it painted go with the pointer (#495).
-          clearCachedProfile(prevSession.user.id);
-          dispatch({ type: 'profileCleared' });
-          clearPersistedIdentity();
-          clearSnapshots();
-          // An expiry is a sign-out the user did not perform: the cached renders
-          // may still belong to the account that just lost its session.
-          void purgeServiceWorkerCaches();
-          // The presence topics are the tab's, not a screen's (ADR-0171): their
-          // grace window is for a route change, so an identity change closes
-          // them here rather than leaving a joined channel behind.
-          void import('@/frontend/state/chats/presence-channels').then(({ closeAllChatPresence }) =>
-            closeAllChatPresence()
-          );
-          if (!AUTH_PATHS.some((p) => pathnameRef.current.startsWith(p))) {
-            const currentPath = pathnameRef.current;
-            const loginPath =
-              currentPath && currentPath !== '/'
-                ? `/auth/login?session_expired=1&redirect=${encodeURIComponent(currentPath)}`
-                : '/auth/login?session_expired=1';
-            router.push(loginPath);
+        getSession()
+          .then((session) => {
+            if (!active) return;
+            dispatch({ type: 'resolved', session });
+            prevSessionRef.current = session;
+            rememberResolvedIdentity(session?.user ?? null);
+          })
+          .catch(() => {
+            // A check that could not answer is not a sign-out: leave the
+            // remembered identity alone so its rows stay on screen (ADR-0031),
+            // and stop reporting "still loading" so nothing waits on it.
+            if (active) dispatch({ type: 'loadFailed' });
+          });
+
+        unsubscribe = subscribeToSessionChanges((session) => {
+          if (!active) return;
+          const prevSession = prevSessionRef.current;
+          prevSessionRef.current = session;
+          dispatch({ type: 'resolved', session });
+
+          // Session expired (had a session, now null) — not on an auth page
+          if (prevSession && !session) {
+            clearPlanLimits(prevSession.user.id);
+            // The account is gone: no Local Store of it may paint behind a guest
+            // session, and the expiry sends the page to the login form anyway —
+            // the last screens it painted go with the pointer (#495).
+            clearCachedProfile(prevSession.user.id);
+            dispatch({ type: 'profileCleared' });
+            clearPersistedIdentity();
+            clearSnapshots();
+            // An expiry is a sign-out the user did not perform: the cached renders
+            // may still belong to the account that just lost its session.
+            void purgeServiceWorkerCaches();
+            // The presence topics are the tab's, not a screen's (ADR-0171): their
+            // grace window is for a route change, so an identity change closes
+            // them here rather than leaving a joined channel behind.
+            void import('@/frontend/state/chats/presence-channels')
+              .then(({ closeAllChatPresence }) => closeAllChatPresence())
+              // Best-effort: a chunk that fails to load must not become an
+              // unhandled rejection while the tab is already leaving the session.
+              .catch(() => undefined);
+            if (!AUTH_PATHS.some((p) => pathnameRef.current.startsWith(p))) {
+              const currentPath = pathnameRef.current;
+              const loginPath =
+                currentPath && currentPath !== '/'
+                  ? `/auth/login?session_expired=1&redirect=${encodeURIComponent(currentPath)}`
+                  : '/auth/login?session_expired=1';
+              router.push(loginPath);
+            }
+            return;
           }
-          return;
-        }
 
-        rememberResolvedIdentity(session?.user ?? null);
+          rememberResolvedIdentity(session?.user ?? null);
+        });
+      })
+      .catch(() => {
+        // A lazy chunk that cannot load is the same answer as a failed check:
+        // stop waiting instead of surfacing an unhandled rejection.
+        if (active) dispatch({ type: 'loadFailed' });
       });
-    });
 
     return () => {
       active = false;
@@ -295,20 +303,24 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     let active = true;
 
-    void import('@/frontend/api/me').then(({ getMe }) =>
-      getMe()
-        .then((me) => {
-          // The device may have signed this account out while the read was in
-          // flight; a late answer must not re-create its entry.
-          if (!active || readPersistedIdentity() !== userIdentity(userId)) return;
-          writeCachedProfile(userId, toCachedProfile(me));
-          dispatch({ type: 'profileLoaded', userId, profile: me });
-        })
-        .catch(() => {
-          // A failed read keeps the device's copy rather than blanking the
-          // card, exactly as the seeded first paint would show it.
-        })
-    );
+    void import('@/frontend/api/me')
+      .then(({ getMe }) =>
+        getMe()
+          .then((me) => {
+            // The device may have signed this account out while the read was in
+            // flight; a late answer must not re-create its entry.
+            if (!active || readPersistedIdentity() !== userIdentity(userId)) return;
+            writeCachedProfile(userId, toCachedProfile(me));
+            dispatch({ type: 'profileLoaded', userId, profile: me });
+          })
+          .catch(() => {
+            // A failed read keeps the device's copy rather than blanking the
+            // card, exactly as the seeded first paint would show it.
+          })
+      )
+      .catch(() => {
+        // A chunk that cannot load keeps the device's copy too.
+      });
 
     return () => {
       active = false;
@@ -333,21 +345,26 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     let active = true;
 
-    void import('@/frontend/api/assistant-identity').then(({ getAssistantIdentity }) =>
-      getAssistantIdentity()
-        .then((result) => {
-          if (!active) return;
-          if (result.success && result.identity) {
-            dispatch({ type: 'assistantLoaded', identity: result.identity });
-          } else {
-            dispatch({ type: 'assistantCleared' });
-          }
-        })
-        .catch(() => {
-          // Keep the default name rather than turning every label into an error.
-          if (active) dispatch({ type: 'assistantCleared' });
-        })
-    );
+    void import('@/frontend/api/assistant-identity')
+      .then(({ getAssistantIdentity }) =>
+        getAssistantIdentity()
+          .then((result) => {
+            if (!active) return;
+            if (result.success && result.identity) {
+              dispatch({ type: 'assistantLoaded', identity: result.identity });
+            } else {
+              dispatch({ type: 'assistantCleared' });
+            }
+          })
+          .catch(() => {
+            // Keep the default name rather than turning every label into an error.
+            if (active) dispatch({ type: 'assistantCleared' });
+          })
+      )
+      .catch(() => {
+        // A chunk that cannot load keeps the default name too.
+        if (active) dispatch({ type: 'assistantCleared' });
+      });
 
     return () => {
       active = false;
