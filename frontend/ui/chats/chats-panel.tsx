@@ -4,16 +4,13 @@ import { memo, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Camera,
   Check,
-  File,
-  FileAudio,
-  Image,
   MapPin,
   MessagesSquare,
   Mic,
   Paperclip,
-  PenLine,
-  Video,
+  Play,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -585,14 +582,14 @@ function presenceText(state: ChatPresenceState | null): string | null {
 
 /** The glyph the row draws for a last line that is not plain text. */
 const PREVIEW_ICONS: Record<ChatPreviewKind, LucideIcon> = {
-  image: Image,
-  video: Video,
+  image: Camera,
+  video: Play,
   voice: Mic,
-  audio: FileAudio,
-  file: File,
+  audio: Mic,
+  file: Paperclip,
   mixed: Paperclip,
   location: MapPin,
-  drawing: PenLine,
+  drawing: Camera,
 };
 
 function PreviewLine({ preview }: { preview: ChatPreview }) {

@@ -3,7 +3,6 @@ import {
   chatAttachmentIsVoiceNote,
   type ChatConversationSummary,
 } from '@/shared/contracts/chat';
-import { arabicCount, type ArabicCountForms } from '@/shared/text/arabic-count';
 
 import { CHATS_LIST_COPY } from './chats-panel-copy';
 
@@ -27,58 +26,62 @@ export interface ChatPreview {
   text: string;
 }
 
-/** The five counted forms, in the one place both lists read them. */
-const IMAGE_FORMS: ArabicCountForms = {
-  one: CHATS_LIST_COPY.imageOne,
-  two: CHATS_LIST_COPY.imageTwo,
-  few: CHATS_LIST_COPY.imageFew,
-  many: CHATS_LIST_COPY.imageMany,
-  other: CHATS_LIST_COPY.imageOther,
-};
+/**
+ * A message carries at most five files (`CHAT_ATTACHMENTS_PER_MESSAGE_MAX`), so
+ * the drawable counts are 1, 2 and 3-5. The shared `arabicCount` also answers
+ * 11-99 and the round hundreds, which no row can reach; the three forms keep
+ * this module out of the route's shipped-weight budget.
+ */
+interface CountForms {
+  one: string;
+  two: string;
+  few: string;
+}
 
-const VIDEO_FORMS: ArabicCountForms = {
-  one: CHATS_LIST_COPY.videoOne,
-  two: CHATS_LIST_COPY.videoTwo,
-  few: CHATS_LIST_COPY.videoFew,
-  many: CHATS_LIST_COPY.videoMany,
-  other: CHATS_LIST_COPY.videoOther,
-};
+type CountKind = Exclude<ChatPreviewKind, 'location' | 'drawing'>;
 
-const VOICE_FORMS: ArabicCountForms = {
-  one: CHATS_LIST_COPY.voiceOne,
-  two: CHATS_LIST_COPY.voiceTwo,
-  few: CHATS_LIST_COPY.voiceFew,
-  many: CHATS_LIST_COPY.voiceMany,
-  other: CHATS_LIST_COPY.voiceOther,
-};
+function counted(count: number, forms: CountForms): string {
+  if (count === 1) return forms.one;
+  if (count === 2) return forms.two;
+  return forms.few.replace('{count}', String(count));
+}
 
-const AUDIO_FORMS: ArabicCountForms = {
-  one: CHATS_LIST_COPY.audioOne,
-  two: CHATS_LIST_COPY.audioTwo,
-  few: CHATS_LIST_COPY.audioFew,
-  many: CHATS_LIST_COPY.audioMany,
-  other: CHATS_LIST_COPY.audioOther,
-};
-
-const FILE_FORMS: ArabicCountForms = {
-  one: CHATS_LIST_COPY.fileOne,
-  two: CHATS_LIST_COPY.fileTwo,
-  few: CHATS_LIST_COPY.fileFew,
-  many: CHATS_LIST_COPY.fileMany,
-  other: CHATS_LIST_COPY.fileOther,
-};
-
-/** A message that mixed kinds: one word for the set, never a guessed kind. */
-const MIXED_FORMS: ArabicCountForms = {
-  one: CHATS_LIST_COPY.mixedOne,
-  two: CHATS_LIST_COPY.mixedTwo,
-  few: CHATS_LIST_COPY.mixedFew,
-  many: CHATS_LIST_COPY.mixedMany,
-  other: CHATS_LIST_COPY.mixedOther,
+const FORMS: Record<CountKind, CountForms> = {
+  image: {
+    one: CHATS_LIST_COPY.imageOne,
+    two: CHATS_LIST_COPY.imageTwo,
+    few: CHATS_LIST_COPY.imageFew,
+  },
+  video: {
+    one: CHATS_LIST_COPY.videoOne,
+    two: CHATS_LIST_COPY.videoTwo,
+    few: CHATS_LIST_COPY.videoFew,
+  },
+  voice: {
+    one: CHATS_LIST_COPY.voiceOne,
+    two: CHATS_LIST_COPY.voiceTwo,
+    few: CHATS_LIST_COPY.voiceFew,
+  },
+  audio: {
+    one: CHATS_LIST_COPY.audioOne,
+    two: CHATS_LIST_COPY.audioTwo,
+    few: CHATS_LIST_COPY.audioFew,
+  },
+  file: {
+    one: CHATS_LIST_COPY.fileOne,
+    two: CHATS_LIST_COPY.fileTwo,
+    few: CHATS_LIST_COPY.fileFew,
+  },
+  /** A message that mixed kinds: one word for the set, never a guessed kind. */
+  mixed: {
+    one: CHATS_LIST_COPY.mixedOne,
+    two: CHATS_LIST_COPY.mixedTwo,
+    few: CHATS_LIST_COPY.mixedFew,
+  },
 };
 
 /** The same rule the bubble uses, so the list cannot name a file differently. */
-function attachmentKind(mimeType: string): ChatPreviewKind {
+function attachmentKind(mimeType: string): CountKind {
   const mime = mimeType.trim().toLowerCase();
   if (chatAttachmentIsInlineImage(mime)) return 'image';
   if (mime.startsWith('video/')) return 'video';
@@ -87,32 +90,11 @@ function attachmentKind(mimeType: string): ChatPreviewKind {
   return 'file';
 }
 
-function formsFor(kind: ChatPreviewKind): ArabicCountForms {
-  switch (kind) {
-    case 'image':
-      return IMAGE_FORMS;
-    case 'video':
-      return VIDEO_FORMS;
-    case 'voice':
-      return VOICE_FORMS;
-    case 'audio':
-      return AUDIO_FORMS;
-    case 'file':
-      return FILE_FORMS;
-    default:
-      return MIXED_FORMS;
-  }
-}
-
 function attachmentsPreview(mimeTypes: readonly string[]): ChatPreview {
-  if (mimeTypes.length === 0) {
-    return { kind: 'file', text: arabicCount(1, FILE_FORMS) };
-  }
   const kinds = mimeTypes.map(attachmentKind);
   const first = kinds[0]!;
-  const same = kinds.every((kind) => kind === first);
-  const kind = same ? first : 'mixed';
-  return { kind, text: arabicCount(mimeTypes.length, formsFor(kind)) };
+  const kind = kinds.every((value) => value === first) ? first : 'mixed';
+  return { kind, text: counted(mimeTypes.length, FORMS[kind]) };
 }
 
 /**

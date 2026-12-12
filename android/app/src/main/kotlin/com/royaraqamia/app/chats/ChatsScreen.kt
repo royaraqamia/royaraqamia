@@ -62,8 +62,6 @@ import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.Recipes
 import com.royaraqamia.app.theme.RoyColors
-import com.royaraqamia.app.text.ArabicCountForms
-import com.royaraqamia.app.text.arabicCount
 import com.royaraqamia.app.ui.vectors.LucideVectors
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -774,59 +772,62 @@ private enum class ChatPreviewKind { Image, Video, Voice, Audio, File, Mixed, Lo
 
 private data class ChatPreview(val kind: ChatPreviewKind?, val text: String)
 
+/**
+ * A message carries at most five files (`CHAT_ATTACHMENTS_PER_MESSAGE_MAX`), so
+ * the drawable counts are 1, 2 and 3-5. The shared `arabicCount` also answers
+ * 11-99 and the round hundreds, which no row can reach; three forms keep this
+ * screen out of the shipped-weight budget.
+ */
+private data class CountForms(val one: String, val two: String, val few: String)
+
+private fun counted(count: Int, forms: CountForms): String =
+    when (count) {
+        1 -> forms.one
+        2 -> forms.two
+        else -> forms.few.replace("{count}", count.toString())
+    }
+
 private val IMAGE_FORMS =
-    ArabicCountForms(
+    CountForms(
         one = ChatsListCopy.IMAGE_ONE,
         two = ChatsListCopy.IMAGE_TWO,
         few = ChatsListCopy.IMAGE_FEW,
-        many = ChatsListCopy.IMAGE_MANY,
-        other = ChatsListCopy.IMAGE_OTHER,
     )
 
 private val VIDEO_FORMS =
-    ArabicCountForms(
+    CountForms(
         one = ChatsListCopy.VIDEO_ONE,
         two = ChatsListCopy.VIDEO_TWO,
         few = ChatsListCopy.VIDEO_FEW,
-        many = ChatsListCopy.VIDEO_MANY,
-        other = ChatsListCopy.VIDEO_OTHER,
     )
 
 private val VOICE_FORMS =
-    ArabicCountForms(
+    CountForms(
         one = ChatsListCopy.VOICE_ONE,
         two = ChatsListCopy.VOICE_TWO,
         few = ChatsListCopy.VOICE_FEW,
-        many = ChatsListCopy.VOICE_MANY,
-        other = ChatsListCopy.VOICE_OTHER,
     )
 
 private val AUDIO_FORMS =
-    ArabicCountForms(
+    CountForms(
         one = ChatsListCopy.AUDIO_ONE,
         two = ChatsListCopy.AUDIO_TWO,
         few = ChatsListCopy.AUDIO_FEW,
-        many = ChatsListCopy.AUDIO_MANY,
-        other = ChatsListCopy.AUDIO_OTHER,
     )
 
 private val FILE_FORMS =
-    ArabicCountForms(
+    CountForms(
         one = ChatsListCopy.FILE_ONE,
         two = ChatsListCopy.FILE_TWO,
         few = ChatsListCopy.FILE_FEW,
-        many = ChatsListCopy.FILE_MANY,
-        other = ChatsListCopy.FILE_OTHER,
     )
 
 /** A message that mixed kinds: one word for the set, never a guessed kind. */
 private val MIXED_FORMS =
-    ArabicCountForms(
+    CountForms(
         one = ChatsListCopy.MIXED_ONE,
         two = ChatsListCopy.MIXED_TWO,
         few = ChatsListCopy.MIXED_FEW,
-        many = ChatsListCopy.MIXED_MANY,
-        other = ChatsListCopy.MIXED_OTHER,
     )
 
 /** The recorder's own containers, the same three the web preview treats as voice. */
@@ -846,7 +847,7 @@ private fun previewOf(thread: ChatThreadsResponseThreadsItem): ChatPreview {
     val mimeTypes = line.attachmentMimeTypes.orEmpty()
     if (mimeTypes.isNotEmpty()) return attachmentsPreview(mimeTypes)
     // A row cached before the MIME list existed still has the old flag.
-    if (line.hasAttachments) return ChatPreview(ChatPreviewKind.File, arabicCount(1, FILE_FORMS))
+    if (line.hasAttachments) return ChatPreview(ChatPreviewKind.File, counted(1, FILE_FORMS))
     if (line.hasVisual == true) {
         return ChatPreview(ChatPreviewKind.Drawing, ChatsListCopy.DRAWING)
     }
@@ -858,7 +859,7 @@ private fun attachmentsPreview(mimeTypes: List<String>): ChatPreview {
     val first = kinds.first()
     val same = kinds.all { it == first }
     val kind = if (same) first else ChatPreviewKind.Mixed
-    return ChatPreview(kind, arabicCount(mimeTypes.size, formsFor(kind)))
+    return ChatPreview(kind, counted(mimeTypes.size, formsFor(kind)))
 }
 
 /** The same rule the bubble uses, so the list cannot name a file differently. */
@@ -873,7 +874,7 @@ private fun attachmentKind(mimeType: String): ChatPreviewKind {
     }
 }
 
-private fun formsFor(kind: ChatPreviewKind): ArabicCountForms =
+private fun formsFor(kind: ChatPreviewKind): CountForms =
     when (kind) {
         ChatPreviewKind.Image -> IMAGE_FORMS
         ChatPreviewKind.Video -> VIDEO_FORMS
@@ -913,14 +914,14 @@ private fun PreviewLine(preview: ChatPreview, modifier: Modifier = Modifier) {
 
 private fun previewIcon(kind: ChatPreviewKind): ImageVector =
     when (kind) {
-        ChatPreviewKind.Image -> LucideVectors.Image
-        ChatPreviewKind.Video -> LucideVectors.Video
+        ChatPreviewKind.Image -> LucideVectors.Camera
+        ChatPreviewKind.Video -> LucideVectors.Play
         ChatPreviewKind.Voice -> LucideVectors.Mic
-        ChatPreviewKind.Audio -> LucideVectors.FileAudio
-        ChatPreviewKind.File -> LucideVectors.File
+        ChatPreviewKind.Audio -> LucideVectors.Mic
+        ChatPreviewKind.File -> LucideVectors.Paperclip
         ChatPreviewKind.Mixed -> LucideVectors.Paperclip
         ChatPreviewKind.Location -> LucideVectors.MapPin
-        ChatPreviewKind.Drawing -> LucideVectors.PenLine
+        ChatPreviewKind.Drawing -> LucideVectors.Camera
     }
 
 /** A group is a room rather than one member's face, so it draws the site's glyph. */
