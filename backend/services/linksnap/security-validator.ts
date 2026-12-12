@@ -7,6 +7,7 @@
  * public page about "how linksnap works" or a query of `10.0.0.1` is not a target
  * the redirect fetches, so it is not this guard's concern (#1218).
  */
+import { env } from '@/backend/config/env';
 import { AppError } from '@/backend/shared/errors';
 import { isPublicIpAddress, normalizeHostname } from '@/shared/network';
 
@@ -26,24 +27,16 @@ const FALLBACK_SITE_HOST = 'royaraqamia.com';
 /**
  * The hosts the site itself answers on. Short links live at the site root (`/{code}`),
  * so a destination pointing back at one of these can resolve to another short link and
- * loop. Read at call time so a deployment's own origin is honoured, while the canonical
- * production host stays covered even when the environment overrides it.
+ * loop. Read at call time through `env.origin` — the one configured origin (ADR-0178) —
+ * while the canonical production host stays covered even when it is overridden.
  */
 function siteHosts(): string[] {
-  const configured = [
-    process.env.NEXT_PUBLIC_SITE_URL,
-    process.env.NEXT_PUBLIC_BASE_URL,
-    process.env.APP_URL,
-  ];
-
   const hosts = [FALLBACK_SITE_HOST];
-  for (const value of configured) {
-    if (!value?.trim()) continue;
-    try {
-      hosts.push(normalizeHostname(new URL(value).hostname.replace(/^\[|\]$/g, '')));
-    } catch {
-      // A malformed configured origin cannot widen the guard; the canonical host stays.
-    }
+  try {
+    hosts.push(normalizeHostname(new URL(env.origin).hostname.replace(/^\[|\]$/g, '')));
+  } catch {
+    // A malformed (or unset-in-production) configured origin cannot widen the guard;
+    // the canonical host stays.
   }
   return hosts;
 }
