@@ -264,20 +264,20 @@ until `check:visual` passes; its bar slot opens the document in the meantime.
 
 ### States
 
-| State           | What is drawn                                                                  | Copy keys                                                        |
-| --------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| At rest         | Mark, name, last line, unread badge, relative time where the list draws it     | `threadCount`, `agentPrefix`, `unreadOverflow` (existing)        |
-| General pinned  | The member's `default` name, the assistant body when there is no last line     | `assistantTitle`, `assistantBody` (existing)                     |
-| Specialist      | The projected catalogue name and mark; the last line prefixes the replied type | `agentPrefix` with the thread's name                             |
-| Running         | The phase line replaces the last line; announced once                          | `runningNow`, `runningAnnounce`                                  |
-| Waiting         | The phase line replaces the last line; announced once                          | `waitingNow`, `waitingAnnounce`                                  |
-| Unread          | The existing count badge, `99+` above the cap                                  | `unreadOverflow` (existing)                                      |
-| Archived        | No row at all; the thread lives under «الفريق» → المؤرشفة                      | —                                                                |
-| Retired key     | The stored `nameAr` and `markVariant`; the picker hides it but the row stays   | — (the entry stays with `retired: true`)                         |
-| Unknown key     | The generic mark and `specialistFallbackName`, never an empty row              | `specialistFallbackName`                                         |
-| Empty           | The existing empty state, unchanged                                            | `noThreads`, `emptyTitle`, `emptyBody` (existing)                |
-| Loading / error | The existing states, unchanged                                                 | `loading`, `listError` (existing)                                |
-| Pending request | A person's request keeps its existing accept/decline row                       | `requestsLabel`, `requestDirect`, `accept`, `decline` (existing) |
+| State           | What is drawn                                                                | Copy keys                                                        |
+| --------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| At rest         | Mark, name, last line, unread badge, relative time where the list draws it   | `threadCount`, `unreadOverflow` (existing)                       |
+| General pinned  | The member's `default` name, the assistant body when there is no last line   | `assistantTitle`, `assistantBody` (existing)                     |
+| Specialist      | The projected catalogue name and mark; the last line reads as a member's own | —                                                                |
+| Running         | The phase line replaces the last line; announced once                        | `runningNow`, `runningAnnounce`                                  |
+| Waiting         | The phase line replaces the last line; announced once                        | `waitingNow`, `waitingAnnounce`                                  |
+| Unread          | The existing count badge, `99+` above the cap                                | `unreadOverflow` (existing)                                      |
+| Archived        | No row at all; the thread lives under «الفريق» → المؤرشفة                    | —                                                                |
+| Retired key     | The stored `nameAr` and `markVariant`; the picker hides it but the row stays | — (the entry stays with `retired: true`)                         |
+| Unknown key     | The generic mark and `specialistFallbackName`, never an empty row            | `specialistFallbackName`                                         |
+| Empty           | The existing empty state, unchanged                                          | `noThreads`, `emptyTitle`, `emptyBody` (existing)                |
+| Loading / error | The existing states, unchanged                                               | `loading`, `listError` (existing)                                |
+| Pending request | A person's request keeps its existing accept/decline row                     | `requestsLabel`, `requestDirect`, `accept`, `decline` (existing) |
 
 ### Rules
 
@@ -298,15 +298,14 @@ until `check:visual` passes; its bar slot opens the document in the meantime.
 
 ### Copy keys — list (`shared/copy/chats-list.json`)
 
-| Key                      | Arabic            | Where                              |
-| ------------------------ | ----------------- | ---------------------------------- |
-| `runningNow`             | جاري الرد...      | row's phase line                   |
-| `waitingNow`             | في الانتظار...    | row's phase line                   |
-| `runningAnnounce`        | بدأ الردّ          | the row's polite live region       |
-| `waitingAnnounce`        | الطلب في الانتظار | the row's polite live region       |
-| `specialistFallbackName` | مختص              | a row whose key is unknown         |
-| `threadCount`            | {count} محادثة    | the count line (existing key)      |
-| `agentPrefix`            | {name}:           | a reply's last line (existing key) |
+| Key                      | Arabic            | Where                         |
+| ------------------------ | ----------------- | ----------------------------- |
+| `runningNow`             | جاري الرد...      | row's phase line              |
+| `waitingNow`             | في الانتظار...    | row's phase line              |
+| `runningAnnounce`        | بدأ الردّ          | the row's polite live region  |
+| `waitingAnnounce`        | الطلب في الانتظار | the row's polite live region  |
+| `specialistFallbackName` | مختص              | a row whose key is unknown    |
+| `threadCount`            | {count} محادثة    | the count line (existing key) |
 
 Every other key in the file is unchanged.
 

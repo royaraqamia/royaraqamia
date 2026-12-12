@@ -229,6 +229,94 @@ describe('ChatsPanel', () => {
     expect(screen.getByText('يُسجِّل رسالة صوتيَّة')).toBeInTheDocument();
   });
 
+  /**
+   * The row names the file's own kind with its glyph instead of the
+   * generic «مرفق» it used to print for every attachment, and counts a set.
+   */
+  it('names an attachment’s kind with a glyph, and counts several files', () => {
+    hooks.threads = [
+      {
+        ...THREAD,
+        lastMessage: {
+          body: null,
+          senderKind: 'user',
+          createdAt: '2026-12-12T10:00:00.000Z',
+          hasAttachments: true,
+          attachmentMimeTypes: ['image/png'],
+        },
+      },
+    ];
+    const view = render(<ChatsPanel />);
+
+    expect(screen.getByText('صورة').closest('p')?.querySelector('svg')).not.toBeNull();
+
+    hooks.threads = [
+      {
+        ...THREAD,
+        lastMessage: {
+          body: null,
+          senderKind: 'user',
+          createdAt: '2026-12-12T10:00:00.000Z',
+          hasAttachments: true,
+          attachmentMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
+        },
+      },
+    ];
+    view.rerender(<ChatsPanel />);
+    expect(screen.getByText('3 صور')).toBeInTheDocument();
+  });
+
+  it('draws a location and a drawing instead of an empty preview', () => {
+    hooks.threads = [
+      {
+        ...THREAD,
+        lastMessage: {
+          body: null,
+          senderKind: 'user',
+          createdAt: '2026-12-12T10:00:00.000Z',
+          hasAttachments: false,
+          hasLocation: true,
+        },
+      },
+    ];
+    const view = render(<ChatsPanel />);
+
+    expect(screen.getByText('موقع')).toBeInTheDocument();
+
+    hooks.threads = [
+      {
+        ...ASSISTANT,
+        lastMessage: {
+          body: null,
+          senderKind: 'agent',
+          createdAt: '2026-12-12T10:00:00.000Z',
+          hasAttachments: false,
+          hasVisual: true,
+        },
+      },
+    ];
+    view.rerender(<ChatsPanel />);
+    expect(screen.getByText('رسم')).toBeInTheDocument();
+  });
+
+  it('draws an assistant’s reply without the old name prefix', () => {
+    hooks.threads = [
+      {
+        ...ASSISTANT,
+        lastMessage: {
+          body: 'مرحباً بك',
+          senderKind: 'agent',
+          createdAt: '2026-12-12T10:00:00.000Z',
+          hasAttachments: false,
+        },
+      },
+    ];
+    render(<ChatsPanel />);
+
+    expect(screen.getByText('مرحباً بك')).toBeInTheDocument();
+    expect(screen.queryByText('نور: مرحباً بك')).toBeNull();
+  });
+
   it('says what نور is doing while its turn is still running', () => {
     hooks.threads = [ASSISTANT];
     live.assistantPhase = { kind: 'writing' };

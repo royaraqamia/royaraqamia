@@ -349,6 +349,9 @@ export class ChatService {
             senderKind: row.lastMessageSenderKind ?? 'user',
             createdAt: row.lastMessageCreatedAt,
             hasAttachments: row.lastMessageHasAttachments,
+            attachmentMimeTypes: row.lastMessageAttachmentMimeTypes ?? [],
+            hasLocation: row.lastMessageHasLocation ?? false,
+            hasVisual: row.lastMessageHasVisual ?? false,
           }
         : null,
       unreadCount: row.unreadCount,

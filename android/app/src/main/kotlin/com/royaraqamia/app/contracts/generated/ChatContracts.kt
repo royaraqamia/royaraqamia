@@ -164,6 +164,9 @@ data class ChatThreadsResponseThreadsItemLastMessage(
     val senderKind: ChatThreadsResponseThreadsItemLastMessageSenderKind,
     val createdAt: String,
     val hasAttachments: Boolean,
+    val attachmentMimeTypes: List<String>? = null,
+    val hasLocation: Boolean? = null,
+    val hasVisual: Boolean? = null,
 )
 
 @Serializable
@@ -258,6 +261,9 @@ data class ChatThreadResponseThreadLastMessage(
     val senderKind: ChatThreadResponseThreadLastMessageSenderKind,
     val createdAt: String,
     val hasAttachments: Boolean,
+    val attachmentMimeTypes: List<String>? = null,
+    val hasLocation: Boolean? = null,
+    val hasVisual: Boolean? = null,
 )
 
 @Serializable

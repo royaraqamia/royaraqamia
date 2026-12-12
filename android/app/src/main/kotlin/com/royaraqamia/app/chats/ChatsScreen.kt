@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +49,6 @@ import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItem
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemKind
-import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemLastMessageSenderKind
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemMyStatus
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemSpecialistScope
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemStatus
@@ -62,6 +62,8 @@ import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.Recipes
 import com.royaraqamia.app.theme.RoyColors
+import com.royaraqamia.app.text.ArabicCountForms
+import com.royaraqamia.app.text.arabicCount
 import com.royaraqamia.app.ui.vectors.LucideVectors
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -714,7 +716,7 @@ private fun ThreadRow(
             }
             if (thread.status == ChatThreadsResponseThreadsItemStatus.DECLINED) {
                 Text(
-                    text = previewOf(thread, identity.label),
+                    text = previewOf(thread).text,
                     style = type.xs,
                     color = RoyColors.mutedForeground,
                     maxLines = 1,
@@ -729,12 +731,8 @@ private fun ThreadRow(
                     modifier = Modifier.padding(top = spacing.elementGapSm / 2),
                 )
             } else {
-                Text(
-                    text = previewOf(thread, identity.label),
-                    style = type.xs,
-                    color = RoyColors.mutedForeground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                PreviewLine(
+                    preview = previewOf(thread),
                     modifier = Modifier.padding(top = spacing.elementGapSm / 2),
                 )
             }
@@ -771,26 +769,159 @@ private fun ThreadRow(
     }
 }
 
-/** The line under a row's title: the tombstone, the file, or the last words. */
-private fun previewOf(thread: ChatThreadsResponseThreadsItem, agentName: String): String {
-    val line = thread.lastMessage
+/** The glyph and the words a row draws under its title. */
+private enum class ChatPreviewKind { Image, Video, Voice, Audio, File, Mixed, Location, Drawing }
+
+private data class ChatPreview(val kind: ChatPreviewKind?, val text: String)
+
+private val IMAGE_FORMS =
+    ArabicCountForms(
+        one = ChatsListCopy.IMAGE_ONE,
+        two = ChatsListCopy.IMAGE_TWO,
+        few = ChatsListCopy.IMAGE_FEW,
+        many = ChatsListCopy.IMAGE_MANY,
+        other = ChatsListCopy.IMAGE_OTHER,
+    )
+
+private val VIDEO_FORMS =
+    ArabicCountForms(
+        one = ChatsListCopy.VIDEO_ONE,
+        two = ChatsListCopy.VIDEO_TWO,
+        few = ChatsListCopy.VIDEO_FEW,
+        many = ChatsListCopy.VIDEO_MANY,
+        other = ChatsListCopy.VIDEO_OTHER,
+    )
+
+private val VOICE_FORMS =
+    ArabicCountForms(
+        one = ChatsListCopy.VOICE_ONE,
+        two = ChatsListCopy.VOICE_TWO,
+        few = ChatsListCopy.VOICE_FEW,
+        many = ChatsListCopy.VOICE_MANY,
+        other = ChatsListCopy.VOICE_OTHER,
+    )
+
+private val AUDIO_FORMS =
+    ArabicCountForms(
+        one = ChatsListCopy.AUDIO_ONE,
+        two = ChatsListCopy.AUDIO_TWO,
+        few = ChatsListCopy.AUDIO_FEW,
+        many = ChatsListCopy.AUDIO_MANY,
+        other = ChatsListCopy.AUDIO_OTHER,
+    )
+
+private val FILE_FORMS =
+    ArabicCountForms(
+        one = ChatsListCopy.FILE_ONE,
+        two = ChatsListCopy.FILE_TWO,
+        few = ChatsListCopy.FILE_FEW,
+        many = ChatsListCopy.FILE_MANY,
+        other = ChatsListCopy.FILE_OTHER,
+    )
+
+/** A message that mixed kinds: one word for the set, never a guessed kind. */
+private val MIXED_FORMS =
+    ArabicCountForms(
+        one = ChatsListCopy.MIXED_ONE,
+        two = ChatsListCopy.MIXED_TWO,
+        few = ChatsListCopy.MIXED_FEW,
+        many = ChatsListCopy.MIXED_MANY,
+        other = ChatsListCopy.MIXED_OTHER,
+    )
+
+/** The recorder's own containers, the same three the web preview treats as voice. */
+private val VOICE_NOTE_MIMES = setOf("audio/wav", "audio/x-wav", "audio/wave")
+
+/** The line under a row's title: the tombstone, the point, the files or the words. */
+private fun previewOf(thread: ChatThreadsResponseThreadsItem): ChatPreview {
     if (thread.status == ChatThreadsResponseThreadsItemStatus.DECLINED) {
-        return ChatsListCopy.DECLINED_LABEL
+        return ChatPreview(null, ChatsListCopy.DECLINED_LABEL)
     }
-    if (line == null) return ChatsListCopy.NO_MESSAGES
-    if (line.hasAttachments && line.body.isNullOrBlank()) return ChatsListCopy.ATTACHMENT_ONLY
-    val prefix =
-        if (line.senderKind == ChatThreadsResponseThreadsItemLastMessageSenderKind.AGENT) {
-            assistantNameIn(ChatsListCopy.AGENT_PREFIX, agentName)
-        } else {
-            ""
-        }
-    return (prefix + (line.body ?: "")).trim()
+    val line = thread.lastMessage ?: return ChatPreview(null, ChatsListCopy.NO_MESSAGES)
+    val body = line.body?.trim()
+    if (!body.isNullOrEmpty()) return ChatPreview(null, body)
+    if (line.hasLocation == true) {
+        return ChatPreview(ChatPreviewKind.Location, ChatsListCopy.LOCATION)
+    }
+    val mimeTypes = line.attachmentMimeTypes.orEmpty()
+    if (mimeTypes.isNotEmpty()) return attachmentsPreview(mimeTypes)
+    // A row cached before the MIME list existed still has the old flag.
+    if (line.hasAttachments) return ChatPreview(ChatPreviewKind.File, arabicCount(1, FILE_FORMS))
+    if (line.hasVisual == true) {
+        return ChatPreview(ChatPreviewKind.Drawing, ChatsListCopy.DRAWING)
+    }
+    return ChatPreview(null, ChatsListCopy.NO_MESSAGES)
 }
 
-/** Fill a shared sentence's `{name}` with the row's own name (ADR-0229). */
-private fun assistantNameIn(template: String, name: String): String =
-    template.replace("{name}", name)
+private fun attachmentsPreview(mimeTypes: List<String>): ChatPreview {
+    val kinds = mimeTypes.map(::attachmentKind)
+    val first = kinds.first()
+    val same = kinds.all { it == first }
+    val kind = if (same) first else ChatPreviewKind.Mixed
+    return ChatPreview(kind, arabicCount(mimeTypes.size, formsFor(kind)))
+}
+
+/** The same rule the bubble uses, so the list cannot name a file differently. */
+private fun attachmentKind(mimeType: String): ChatPreviewKind {
+    val mime = mimeType.trim().lowercase().substringBefore(';').trim()
+    return when {
+        mime.startsWith("image/") && mime != "image/svg+xml" -> ChatPreviewKind.Image
+        mime.startsWith("video/") -> ChatPreviewKind.Video
+        mime in VOICE_NOTE_MIMES -> ChatPreviewKind.Voice
+        mime.startsWith("audio/") -> ChatPreviewKind.Audio
+        else -> ChatPreviewKind.File
+    }
+}
+
+private fun formsFor(kind: ChatPreviewKind): ArabicCountForms =
+    when (kind) {
+        ChatPreviewKind.Image -> IMAGE_FORMS
+        ChatPreviewKind.Video -> VIDEO_FORMS
+        ChatPreviewKind.Voice -> VOICE_FORMS
+        ChatPreviewKind.Audio -> AUDIO_FORMS
+        ChatPreviewKind.File -> FILE_FORMS
+        else -> MIXED_FORMS
+    }
+
+@Composable
+private fun PreviewLine(preview: ChatPreview, modifier: Modifier = Modifier) {
+    val type = LocalRoyTypeScale.current
+    val spacing = LocalRoySpacing.current
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        preview.kind?.let { kind ->
+            Icon(
+                imageVector = previewIcon(kind),
+                contentDescription = null,
+                tint = RoyColors.mutedForeground,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        Text(
+            text = preview.text,
+            style = type.xs,
+            color = RoyColors.mutedForeground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun previewIcon(kind: ChatPreviewKind): ImageVector =
+    when (kind) {
+        ChatPreviewKind.Image -> LucideVectors.Image
+        ChatPreviewKind.Video -> LucideVectors.Video
+        ChatPreviewKind.Voice -> LucideVectors.Mic
+        ChatPreviewKind.Audio -> LucideVectors.FileAudio
+        ChatPreviewKind.File -> LucideVectors.File
+        ChatPreviewKind.Mixed -> LucideVectors.Paperclip
+        ChatPreviewKind.Location -> LucideVectors.MapPin
+        ChatPreviewKind.Drawing -> LucideVectors.PenLine
+    }
 
 /** A group is a room rather than one member's face, so it draws the site's glyph. */
 @Composable
