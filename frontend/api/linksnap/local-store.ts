@@ -12,6 +12,7 @@ import {
   OUTBOX_STORE,
   type NewOutboxEntry,
   type OutboxEntry,
+  type OutboxPage,
 } from '@/frontend/shared/local-store/outbox';
 
 const PRODUCT = 'linksnap';
@@ -367,8 +368,8 @@ export class LinksnapLocalStore {
   // Data access is shared with the worker realm (`outbox-access.ts`); this store
   // contributes only its write notification.
 
-  async getOutbox(): Promise<OutboxEntry[]> {
-    return this.outbox.getOutbox();
+  async getOutbox(page?: OutboxPage): Promise<OutboxEntry[]> {
+    return this.outbox.getOutbox(page);
   }
 
   async removeOutbox(seq: number): Promise<void> {
@@ -381,6 +382,11 @@ export class LinksnapLocalStore {
 
   async retryFailedOutbox(): Promise<void> {
     await this.outbox.retryFailedOutbox();
+  }
+
+  /** Retention (#1653, ADR-0273): the dead intents past their window. */
+  discardDead(now: number): Promise<number> {
+    return this.outbox.discardDead(now);
   }
 
   /** Empties every owned store. */

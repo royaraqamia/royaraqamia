@@ -7,7 +7,12 @@ import { createHttpSyncTransport } from '@/frontend/api/habitflow/sync-transport
 import { conflictWinner } from '@/frontend/shared/local-store/conflict';
 import {
   backoffDelay,
+  DEAD_AFTER_MS,
+  DISCARD_AFTER_MS,
+  isDiscardable,
   isDue,
+  isRetirable,
+  PAGE_SIZE,
   type OutboxEntry,
   type OutboxStatus,
 } from '@/frontend/shared/local-store/outbox';
@@ -33,12 +38,16 @@ interface FixtureEntry {
   status: OutboxStatus;
   attempts: number;
   nextAttemptAt: number;
+  createdAt?: number;
 }
 
 interface Fixture {
   product: string;
+  limits: { deadAfterMs: number; discardAfterMs: number; pageSize: number };
   cases: {
     backoff: Array<{ attempts: number; random: number; delayMs: number }>;
+    dead: Array<{ name: string; status: OutboxStatus; ageMs: number; retires: boolean }>;
+    discard: Array<{ name: string; status: OutboxStatus; ageMs: number; discard: boolean }>;
     due: Array<{ name: string; entry: FixtureEntry; now: number; due: boolean }>;
     drain: Array<{
       name: string;
@@ -82,7 +91,7 @@ function entry(caseEntry: FixtureEntry): OutboxEntry {
     entity: type.split('.')[0] ?? 'unknown',
     type,
     payload: {},
-    createdAt: 0,
+    createdAt: caseEntry.createdAt ?? 0,
     attempts: caseEntry.attempts,
     status: caseEntry.status,
     lastError: null,
@@ -92,10 +101,24 @@ function entry(caseEntry: FixtureEntry): OutboxEntry {
 
 /** The slice of the store the engine reads and writes, held in memory. */
 class MemoryOutbox implements OutboxStore {
+  /** What each drain asked for, so a test can see it never asked for the table. */
+  readonly pageSizes: number[] = [];
+
   constructor(public entries: OutboxEntry[]) {}
 
-  async getOutbox(): Promise<OutboxEntry[]> {
-    return this.entries.map((row) => ({ ...row })).sort((a, b) => a.seq - b.seq);
+  async getOutbox(page: { after?: number; limit?: number } = {}): Promise<OutboxEntry[]> {
+    const after = page.after ?? 0;
+    if (page.limit !== undefined) this.pageSizes.push(page.limit);
+    const rows = this.entries.filter((row) => row.seq > after).sort((a, b) => a.seq - b.seq);
+    return (page.limit === undefined ? rows : rows.slice(0, page.limit)).map((row) => ({
+      ...row,
+    }));
+  }
+
+  async discardDead(now: number): Promise<number> {
+    const gone = this.entries.filter((row) => isDiscardable(row, now));
+    this.entries = this.entries.filter((row) => !gone.includes(row));
+    return gone.length;
   }
 
   async removeOutbox(seq: number): Promise<void> {
@@ -164,6 +187,42 @@ describe('the Outbox write semantics both clients promise', () => {
     }
   });
 
+  it('retires a refused intent after its window, and only then', () => {
+    for (const testCase of fixture.cases.dead) {
+      expect(
+        isRetirable(
+          {
+            ...entry({ seq: 1, status: testCase.status, attempts: 0, nextAttemptAt: 0 }),
+            createdAt: 0,
+          },
+          testCase.ageMs
+        ),
+        testCase.name
+      ).toBe(testCase.retires);
+    }
+  });
+
+  it('discards only a dead intent past retention', () => {
+    for (const testCase of fixture.cases.discard) {
+      expect(
+        isDiscardable(
+          {
+            ...entry({ seq: 1, status: testCase.status, attempts: 0, nextAttemptAt: 0 }),
+            createdAt: 0,
+          },
+          testCase.ageMs
+        ),
+        testCase.name
+      ).toBe(testCase.discard);
+    }
+  });
+
+  it('pins the windows and the page both clients run', () => {
+    expect(fixture.limits.deadAfterMs).toBe(DEAD_AFTER_MS);
+    expect(fixture.limits.discardAfterMs).toBe(DISCARD_AFTER_MS);
+    expect(fixture.limits.pageSize).toBe(PAGE_SIZE);
+  });
+
   it('resolves a pull the same way the app does', () => {
     for (const testCase of fixture.cases.conflict) {
       expect(
@@ -225,6 +284,10 @@ describe('the Outbox write semantics both clients promise', () => {
       await engine.flush();
 
       expect(sent, `${testCase.name}: sent`).toEqual(testCase.expect.sent);
+      expect(
+        store.pageSizes.every((size) => size <= PAGE_SIZE),
+        `${testCase.name}: no read asked for the whole table`
+      ).toBe(true);
       expect(
         (await store.getOutbox()).map((row) => row.seq),
         `${testCase.name}: kept`

@@ -22,7 +22,14 @@ describe('linksnapStoreInitialState', () => {
       store: null,
       online: true,
       links: [],
-      status: { syncing: false, pending: 0, failed: 0, lastError: null, lastFailedType: null },
+      status: {
+        syncing: false,
+        pending: 0,
+        failed: 0,
+        dead: 0,
+        lastError: null,
+        lastFailedType: null,
+      },
     });
   });
 });
@@ -59,7 +66,14 @@ describe('the pixels the surface paints', () => {
   });
 
   it('follows the engine status and the connection', () => {
-    const status = { syncing: true, pending: 2, failed: 0, lastError: null, lastFailedType: null };
+    const status = {
+      syncing: true,
+      pending: 2,
+      failed: 0,
+      dead: 0,
+      lastError: null,
+      lastFailedType: null,
+    };
     const synced = linksnapStoreReducer(stateOf(), { type: 'syncStatus', status });
     const offline = linksnapStoreReducer(synced, { type: 'connectionChanged', online: false });
 

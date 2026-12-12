@@ -108,7 +108,7 @@ class QuranReaderStore(
             if (signedIn() && online()) drain()
         }
 
-    /** Replays the queue once. A plan refusal is kept as `failed`, never dropped. */
+    /** Replays the queue once. A plan refusal is kept as `failed`, then retired and discarded (ADR-0273). */
     suspend fun drain(): DrainReport =
         withContext(Dispatchers.IO) {
             drainMutex.withLock {
@@ -116,7 +116,13 @@ class QuranReaderStore(
                 val dao = databases.forIdentity(expected).dao()
                 val queue =
                     object : OutboxQueue {
-                        override suspend fun entries(): List<OutboxIntentRow> = dao.outbox()
+                        override suspend fun page(after: Long, limit: Int): List<OutboxIntentRow> =
+                            dao.outboxPage(after, limit)
+
+                        override suspend fun count(status: String): Int = dao.countIntents(status)
+
+                        override suspend fun discardDead(now: Long): Int =
+                            dao.discardIntents(OutboxIntentRow.STATUS_DEAD, now - OutboxRules.DISCARD_AFTER_MS)
                         override suspend fun remove(seq: Long) = dao.deleteIntent(seq)
                         override suspend fun patch(
                             entry: OutboxIntentRow,
@@ -144,12 +150,13 @@ class QuranReaderStore(
                 replayed = 0,
                 pending = dao.countIntents(OutboxIntentRow.STATUS_PENDING),
                 failed = dao.countIntents(OutboxIntentRow.STATUS_FAILED),
+                dead = dao.countIntents(OutboxIntentRow.STATUS_DEAD),
             )
         }
 
     suspend fun retryFailed(): DrainReport =
         withContext(Dispatchers.IO) {
-            dao().retryFailedIntents()
+            dao().retryFailedIntents(nowMillis())
             drain()
         }
 

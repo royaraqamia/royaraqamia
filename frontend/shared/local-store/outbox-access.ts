@@ -1,6 +1,11 @@
 import { LocalStoreConnection } from '@/frontend/shared/local-store/connection';
 import { promisifyRequest, transactionDone } from '@/frontend/shared/local-store/idb';
-import { OUTBOX_STORE, type OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import {
+  isDiscardable,
+  OUTBOX_STORE,
+  type OutboxEntry,
+  type OutboxPage,
+} from '@/frontend/shared/local-store/outbox';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 
 /**
@@ -30,13 +35,22 @@ export function createOutboxAccess(
   connection: LocalStoreRunner,
   onWrite?: () => void
 ): OutboxStore {
-  /** All queued intents in strict replay order (`seq` ascending). */
-  const read = (): Promise<OutboxEntry[]> =>
+  /**
+   * Queued intents in strict replay order (`seq` ascending): one page when the
+   * caller asks for one, the whole (bounded) queue when it does not (#1653).
+   *
+   * The range is `seq > after`, so a drain reads the writes it has to replay
+   * rather than every row the queue has ever held, and the payloads of rows it
+   * will not touch never leave the database.
+   */
+  const read = (page: OutboxPage = {}): Promise<OutboxEntry[]> =>
     connection.run(async (db) => {
+      const { after = 0, limit } = page;
       const transaction = db.transaction(OUTBOX_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(OUTBOX_STORE).getAll() as IDBRequest<OutboxEntry[]>
-      );
+      const store = transaction.objectStore(OUTBOX_STORE);
+      const range = IDBKeyRange.lowerBound(after, true);
+      const request = limit === undefined ? store.getAll(range) : store.getAll(range, limit);
+      return promisifyRequest(request as IDBRequest<OutboxEntry[]>);
     }, []);
 
   /** One readwrite transaction; resolves false when the store is closing (#204). */
@@ -71,23 +85,46 @@ export function createOutboxAccess(
 
     patchOutbox: patch,
 
-    /** Re-arms every permanently-failed intent for a manual retry. */
+    /**
+     * Re-arms every refused intent for a manual retry — dead ones included.
+     * `createdAt` restarts because the window a dead intent was given is measured
+     * from when it was queued, and a person has just queued it again.
+     */
     async retryFailedOutbox() {
-      const failed = (await read()).filter((entry) => entry.status === 'failed');
-      if (failed.length === 0) return;
+      const now = Date.now();
+      const refused = (await read()).filter(
+        (entry) => entry.status === 'failed' || entry.status === 'dead'
+      );
+      if (refused.length === 0) return;
 
       const retried = await mutate((store) => {
-        for (const entry of failed) {
+        for (const entry of refused) {
           store.put({
             ...entry,
             status: 'pending',
             attempts: 0,
             nextAttemptAt: 0,
             lastError: null,
+            createdAt: now,
           });
         }
       });
       if (retried) onWrite?.();
+    },
+
+    /**
+     * Retention (#1653, ADR-0273): the only operation that removes a row the
+     * server never accepted, and only once the row is `dead` and old enough.
+     */
+    async discardDead(now: number) {
+      const dead = (await read()).filter((entry) => isDiscardable(entry, now));
+      if (dead.length === 0) return 0;
+
+      const discarded = await mutate((store) => {
+        for (const entry of dead) store.delete(entry.seq);
+      });
+      if (discarded) onWrite?.();
+      return discarded ? dead.length : 0;
     },
   };
 }

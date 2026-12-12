@@ -1,4 +1,11 @@
-import { backoffDelay, isDue, type OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import {
+  backoffDelay,
+  isDue,
+  isRetirable,
+  PAGE_SIZE,
+  type OutboxEntry,
+  type OutboxPage,
+} from '@/frontend/shared/local-store/outbox';
 import { logger } from '@/frontend/shared/logger';
 import {
   classifySyncError,
@@ -8,16 +15,25 @@ import {
 
 /** The slice of the Local Store the engine needs; kept narrow so it is easy to fake. */
 export interface OutboxStore {
-  getOutbox(): Promise<OutboxEntry[]>;
+  /**
+   * One page of queued intents in strict replay order — `seq > after`, at most
+   * `limit` rows (#1653). Called with no page by the readers that need the whole
+   * (bounded) queue, such as the pull's pending check.
+   */
+  getOutbox(page?: OutboxPage): Promise<OutboxEntry[]>;
   removeOutbox(seq: number): Promise<void>;
   patchOutbox(seq: number, patch: Partial<OutboxEntry>): Promise<void>;
   retryFailedOutbox(): Promise<void>;
+  /** Discards dead intents queued before `before`; returns how many went. */
+  discardDead(now: number): Promise<number>;
 }
 
 export interface SyncStatus {
   syncing: boolean;
   pending: number;
   failed: number;
+  /** Refused intents past their window: shown, retryable, discarded by retention. */
+  dead: number;
   lastError: string | null;
   /** The Outbox intent type of the last permanent failure, e.g. `expense.update`. */
   lastFailedType: string | null;
@@ -148,6 +164,7 @@ export class SyncEngine {
       syncing: this.syncing,
       pending: entries.filter((e) => e.status === 'pending').length,
       failed: entries.filter((e) => e.status === 'failed').length,
+      dead: entries.filter((e) => e.status === 'dead').length,
       lastError: this.lastError,
       lastFailedType: this.lastFailedType,
     };
@@ -220,38 +237,65 @@ export class SyncEngine {
   private async run(): Promise<void> {
     await this.setSyncing(true);
     try {
-      for (const entry of await this.deps.store.getOutbox()) {
-        if (entry.status === 'failed') continue; // surfaced, never dropped
-        if (!isDue(entry, this.now())) break; // ordered barrier: do not overtake
-        if (!this.isOnline()) break;
-        try {
-          await this.deps.transport.send(entry);
-          await this.deps.store.removeOutbox(entry.seq);
-          this.lastError = null;
-          this.lastFailedType = null;
-        } catch (error) {
-          const message = errorMessage(error);
-          if (classifySyncError(error) === 'permanent') {
-            // Surface and move on: one bad intent must not block the rest.
-            this.lastError = message;
-            this.lastFailedType = entry.type;
-            await this.deps.store.patchOutbox(entry.seq, { status: 'failed', lastError: message });
-            logger.warn(`${this.options.logLabel} outbox intent failed permanently`, {
-              type: entry.type,
-              message,
-            });
+      // Retention first: the window a dead intent was kept for has passed or it
+      // has not, and that answer is cheaper to act on than to read around.
+      await this.deps.store.discardDead(this.now());
+
+      let after = 0;
+      draining: while (true) {
+        const page = await this.deps.store.getOutbox({ after, limit: PAGE_SIZE });
+        if (page.length === 0) break;
+
+        for (const entry of page) {
+          // Advance the keyset before anything can leave the loop, so a page of
+          // rows the send will not touch still ends (#1653).
+          after = entry.seq;
+
+          if (entry.status === 'dead') continue; // terminal until a person re-arms it
+          if (entry.status === 'failed') {
+            // Refused and past its window: retire it. Never sent, still shown.
+            if (isRetirable(entry, this.now())) {
+              await this.deps.store.patchOutbox(entry.seq, { status: 'dead' });
+            }
             continue;
           }
-          // Transient: back off and stop, preserving replay order.
-          const attempts = entry.attempts + 1;
-          this.lastError = message;
-          await this.deps.store.patchOutbox(entry.seq, {
-            attempts,
-            lastError: message,
-            nextAttemptAt: this.now() + backoffDelay(attempts, this.random),
-          });
-          break;
+          if (!isDue(entry, this.now())) break draining; // ordered barrier: do not overtake
+          if (!this.isOnline()) break draining;
+          try {
+            await this.deps.transport.send(entry);
+            await this.deps.store.removeOutbox(entry.seq);
+            this.lastError = null;
+            this.lastFailedType = null;
+          } catch (error) {
+            const message = errorMessage(error);
+            if (classifySyncError(error) === 'permanent') {
+              // Surface and move on: one bad intent must not block the rest.
+              this.lastError = message;
+              this.lastFailedType = entry.type;
+              await this.deps.store.patchOutbox(entry.seq, {
+                status: 'failed',
+                lastError: message,
+              });
+              logger.warn(`${this.options.logLabel} outbox intent failed permanently`, {
+                type: entry.type,
+                message,
+              });
+              continue;
+            }
+            // Transient: back off and stop, preserving replay order.
+            const attempts = entry.attempts + 1;
+            this.lastError = message;
+            await this.deps.store.patchOutbox(entry.seq, {
+              attempts,
+              lastError: message,
+              nextAttemptAt: this.now() + backoffDelay(attempts, this.random),
+            });
+            break draining;
+          }
         }
+
+        // A short page is the end of the queue; a full one may have more.
+        if (page.length < PAGE_SIZE) break;
       }
     } finally {
       await this.setSyncing(false);

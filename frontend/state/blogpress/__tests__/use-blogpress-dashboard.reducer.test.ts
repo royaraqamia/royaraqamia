@@ -16,6 +16,7 @@ const FAILED: SyncStatus = {
   syncing: false,
   pending: 0,
   failed: 1,
+  dead: 0,
   lastError: 'تعذّر',
   lastFailedType: 'post',
 };
@@ -34,6 +35,7 @@ describe('blogpressDashboardInitialState', () => {
         syncing: false,
         pending: 0,
         failed: 0,
+        dead: 0,
         lastError: null,
         lastFailedType: null,
       },

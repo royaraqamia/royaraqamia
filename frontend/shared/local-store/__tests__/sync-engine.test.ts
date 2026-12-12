@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ApiError } from '@/frontend/transport/http';
-import type { OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import type { OutboxEntry, OutboxPage } from '@/frontend/shared/local-store/outbox';
 import {
   PermanentSyncError,
   type SyncTransport,
@@ -82,8 +82,13 @@ function entry(overrides: Partial<OutboxEntry> = {}): OutboxEntry {
 
 class FakeOutbox implements OutboxStore {
   constructor(public entries: OutboxEntry[]) {}
-  async getOutbox() {
-    return this.entries.map((e) => ({ ...e }));
+  async getOutbox(page: OutboxPage = {}) {
+    const after = page.after ?? 0;
+    const rows = this.entries.filter((e) => e.seq > after).sort((a, b) => a.seq - b.seq);
+    return (page.limit === undefined ? rows : rows.slice(0, page.limit)).map((e) => ({ ...e }));
+  }
+  async discardDead() {
+    return 0;
   }
   async removeOutbox(seq: number) {
     this.entries = this.entries.filter((e) => e.seq !== seq);

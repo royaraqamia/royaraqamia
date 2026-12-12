@@ -71,6 +71,44 @@ class OutboxFixturesTest {
     }
 
     @Test
+    fun `retires a refused intent after its window, and only then`() {
+        for (case in cases.getValue("dead").jsonArray.map { it.jsonObject }) {
+            assertEquals(
+                case.getValue("name").jsonPrimitive.content,
+                case.getValue("retires").jsonPrimitive.boolean,
+                OutboxRules.isRetirable(
+                    status = case.getValue("status").jsonPrimitive.content,
+                    createdAt = 0,
+                    now = case.getValue("ageMs").jsonPrimitive.long,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `discards only a dead intent past retention`() {
+        for (case in cases.getValue("discard").jsonArray.map { it.jsonObject }) {
+            assertEquals(
+                case.getValue("name").jsonPrimitive.content,
+                case.getValue("discard").jsonPrimitive.boolean,
+                OutboxRules.isDiscardable(
+                    status = case.getValue("status").jsonPrimitive.content,
+                    createdAt = 0,
+                    now = case.getValue("ageMs").jsonPrimitive.long,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `pins the windows and the page both clients run`() {
+        val limits = fixture.getValue("limits").jsonObject
+        assertEquals(OutboxRules.DEAD_AFTER_MS, limits.getValue("deadAfterMs").jsonPrimitive.long)
+        assertEquals(OutboxRules.DISCARD_AFTER_MS, limits.getValue("discardAfterMs").jsonPrimitive.long)
+        assertEquals(OutboxRules.PAGE_SIZE, limits.getValue("pageSize").jsonPrimitive.int)
+    }
+
+    @Test
     fun `resolves a pull the way the web's merge does`() {
         for (case in cases.getValue("conflict").jsonArray.map { it.jsonObject }) {
             val localElement = case["local"]
@@ -209,7 +247,7 @@ class OutboxFixturesTest {
             assertEquals(
                 "$name: kept",
                 expected.getValue("kept").jsonArray.map { it.jsonObject.toIntentSummary() },
-                queue.entries().map { it.toIntentSummary() },
+                queue.all().map { it.toIntentSummary() },
             )
         }
     }
@@ -223,7 +261,8 @@ class OutboxFixturesTest {
             entity = getValue("type").jsonPrimitive.content.substringBefore('.'),
             type = getValue("type").jsonPrimitive.content,
             payload = "{}",
-            createdAt = 0,
+            createdAt =
+                get("createdAt")?.takeUnless { it is JsonNull }?.jsonPrimitive?.long ?: 0,
             attempts = getValue("attempts").jsonPrimitive.int,
             status = getValue("status").jsonPrimitive.content,
             lastError = null,
@@ -243,7 +282,18 @@ class OutboxFixturesTest {
     private class MemoryQueue(entries: List<OutboxIntentRow>) : OutboxQueue {
         private var rows: List<OutboxIntentRow> = entries.sortedBy { it.seq }
 
-        override suspend fun entries(): List<OutboxIntentRow> = rows
+        fun all(): List<OutboxIntentRow> = rows
+
+        override suspend fun page(after: Long, limit: Int): List<OutboxIntentRow> =
+            rows.filter { it.seq > after }.sortedBy { it.seq }.take(limit)
+
+        override suspend fun count(status: String): Int = rows.count { it.status == status }
+
+        override suspend fun discardDead(now: Long): Int {
+            val gone = rows.filter { it.status == OutboxIntentRow.STATUS_DEAD && now - it.createdAt >= OutboxRules.DISCARD_AFTER_MS }
+            rows = rows.filterNot { it in gone }
+            return gone.size
+        }
 
         override suspend fun remove(seq: Long) {
             rows = rows.filterNot { it.seq == seq }

@@ -127,12 +127,15 @@ fun CommunityEditor(
                 val report = store.drain()
                 pill =
                     when {
+                        report.dead > 0 -> SyncPillState.Expired(report.dead)
                         report.failed > 0 -> SyncPillState.Failed(report.failed)
                         report.pending > 0 -> SyncPillState.Pending(report.pending)
                         else -> null
                     }
                 state =
                     when {
+                        report.dead > 0 ->
+                            CommunityEditorUiState.Failed(CommunityEditorCopy.SAVE_FAILED)
                         report.failed > 0 ->
                             CommunityEditorUiState.Failed(CommunityEditorCopy.SAVE_FAILED)
                         report.pending > 0 -> CommunityEditorUiState.Draft
@@ -159,12 +162,14 @@ fun CommunityEditor(
             val report = store.drain()
             pill =
                 when {
+                    report.dead > 0 -> SyncPillState.Expired(report.dead)
                     report.failed > 0 -> SyncPillState.Failed(report.failed)
                     report.pending > 0 -> SyncPillState.Pending(report.pending)
                     else -> null
                 }
             state =
                 when {
+                    report.dead > 0 -> CommunityEditorUiState.Failed(CommunityEditorCopy.SAVE_FAILED)
                     report.failed > 0 -> CommunityEditorUiState.Failed(CommunityEditorCopy.SAVE_FAILED)
                     stillDirty -> CommunityEditorUiState.Draft
                     else -> CommunityEditorUiState.AtRest
@@ -179,6 +184,7 @@ fun CommunityEditor(
                 }
             state =
                 when {
+                    status.dead > 0 -> CommunityEditorUiState.Failed(CommunityEditorCopy.SAVE_FAILED)
                     status.failed > 0 -> CommunityEditorUiState.Failed(CommunityEditorCopy.SAVE_FAILED)
                     else -> CommunityEditorUiState.Draft
                 }

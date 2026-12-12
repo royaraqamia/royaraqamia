@@ -7,6 +7,7 @@ const EMPTY_STATUS: SyncStatus = {
   syncing: false,
   pending: 0,
   failed: 0,
+  dead: 0,
   lastError: null,
   lastFailedType: null,
 };

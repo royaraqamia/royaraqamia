@@ -22,7 +22,11 @@ import type {
   RecordWrites,
 } from '@/frontend/shared/local-store/records';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
-import { OUTBOX_STORE, type OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import {
+  OUTBOX_STORE,
+  type OutboxEntry,
+  type OutboxPage,
+} from '@/frontend/shared/local-store/outbox';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 
 const PRODUCT = 'chats';
@@ -665,8 +669,8 @@ export class ChatsLocalStore {
   // Data access is shared with the worker realm (`outbox-access.ts`); this store
   // contributes only its write notification.
 
-  getOutbox(): Promise<OutboxEntry[]> {
-    return this.outbox.getOutbox();
+  getOutbox(page?: OutboxPage): Promise<OutboxEntry[]> {
+    return this.outbox.getOutbox(page);
   }
 
   removeOutbox(seq: number): Promise<void> {
@@ -679,6 +683,11 @@ export class ChatsLocalStore {
 
   retryFailedOutbox(): Promise<void> {
     return this.outbox.retryFailedOutbox();
+  }
+
+  /** Retention (#1653, ADR-0273): the dead intents past their window. */
+  discardDead(now: number): Promise<number> {
+    return this.outbox.discardDead(now);
   }
 
   /** Deletes a thread's cached messages, optionally sparing the incoming page. */

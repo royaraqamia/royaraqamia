@@ -12,7 +12,7 @@ enum class SendOutcome {
     /** Retry later: the intent stays pending, backs off, and the run stops. */
     Transient,
 
-    /** The server will never accept it: kept as `failed`, surfaced, never dropped. */
+    /** The server will never accept it: kept as `failed`, surfaced, then retired to `dead`. */
     Permanent,
 }
 
@@ -37,6 +37,35 @@ object OutboxRules {
     const val BACKOFF_MAX_MS = 5 * 60 * 1_000L
 
     /**
+     * How long a refused intent stays `failed`, visible and retryable, before the
+     * drain retires it to `dead` (ADR-0273).
+     *
+     * A permanent refusal is not an event the server will undo, so waiting cannot
+     * make the write sendable — but the write is the user's, and it must outlive
+     * the screen that produced it by enough that a person can see it and act. A
+     * month is that window, and it is the age of the *intent*: a manual retry
+     * re-arms the row and restarts the clock.
+     */
+    const val DEAD_AFTER_MS = 30L * 24 * 60 * 60 * 1_000
+
+    /**
+     * How long a dead intent is kept, payload and all, before the drain discards
+     * it. This is the only path that removes a row the server never accepted, so
+     * it is deliberately the longest one: ninety days after the write, not after
+     * the retirement.
+     */
+    const val DISCARD_AFTER_MS = 90L * 24 * 60 * 60 * 1_000
+
+    /**
+     * How many intents one drain reads at a time.
+     *
+     * The drain is a page per query, not a table per query: the order is still
+     * `seq` ascending, so a page is exactly the next writes to replay, and a
+     * queue that a year of refusals filled costs a page to read, not a year.
+     */
+    const val PAGE_SIZE = 50
+
+    /**
      * Exponential backoff with full jitter (ADR-0029): the cap keeps a long-
      * offline device from hammering the server on reconnect, the jitter keeps
      * many devices from retrying in lockstep.
@@ -51,9 +80,28 @@ object OutboxRules {
         return floor(random * ceiling).toLong()
     }
 
-    /** Whether an intent may be sent now. A failed one is never due on its own. */
+    /**
+     * Whether an intent may be sent now. A `failed` one is never due on its own,
+     * and a `dead` one never is: it is terminal until a person re-arms it.
+     */
     fun isDue(status: String, nextAttemptAt: Long, now: Long): Boolean =
         status == OutboxIntentRow.STATUS_PENDING && nextAttemptAt <= now
+
+    /**
+     * Whether a refused intent has outlived the window it is surfaced in and
+     * becomes `dead` (ADR-0273). Only `failed` retires: a `pending` intent is
+     * still owed, however old it is, and a `dead` one already is terminal.
+     */
+    fun isRetirable(status: String, createdAt: Long, now: Long): Boolean =
+        status == OutboxIntentRow.STATUS_FAILED && now - createdAt >= DEAD_AFTER_MS
+
+    /**
+     * Whether a dead intent has outlived retention and may be discarded. Nothing
+     * else removes a row the server never accepted, so this predicate is the one
+     * place that decides the write is gone.
+     */
+    fun isDiscardable(status: String, createdAt: Long, now: Long): Boolean =
+        status == OutboxIntentRow.STATUS_DEAD && now - createdAt >= DISCARD_AFTER_MS
 
     /**
      * The split the web's `classifySyncError` makes, from an HTTP status.

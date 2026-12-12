@@ -36,8 +36,9 @@ import com.royaraqamia.app.store.outbox.DrainReport
  *    keeps one implementation of the queue's rules.
  * 3. **Giving up does not drop the write.** [DrainDecision] ends this schedule
  *    after its attempt budget; the rows stay in the store and the floor re-arms
- *    the schedule. Only an accepted intent is removed, and the drainer is the
- *    only thing that removes one.
+ *    the schedule. Only an accepted intent is removed while the write is still
+ *    owed; a refused one is kept, retired to `dead` after its window and
+ *    discarded by retention ninety days after it was queued (ADR-0273).
  * 4. **Work that is still owed is the reason to ask for the exemption.** The
  *    prompt follows the decision, not the launch, exactly where ADR-0059's
  *    amendment put it.

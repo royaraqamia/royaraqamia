@@ -24,4 +24,12 @@ sealed interface SyncPillState {
 
     /** The server refused a queued write permanently; the pill offers a retry. */
     data class Failed(val count: Int) : SyncPillState
+
+    /**
+     * A refused write past its window (#1653, ADR-0273): still on the device and
+     * still retryable by a person, but no drain will attempt it again, and
+     * retention will discard it. It is its own state because the sentence has to
+     * say *why* the write is about to go, not just that it did not arrive.
+     */
+    data class Expired(val count: Int) : SyncPillState
 }

@@ -431,6 +431,7 @@ export function useSpendtrack(seed: SpendtrackSeed): SpendtrackStoreState {
       syncing: status.syncing,
       pending: status.pending,
       failed: status.failed,
+      dead: status.dead,
       lastError: status.lastError,
       lastFailedType: status.lastFailedType,
       retry,

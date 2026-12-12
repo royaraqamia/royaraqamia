@@ -8,6 +8,13 @@ export interface SyncPillStatus {
   syncing: boolean;
   pending: number;
   failed: number;
+  /**
+   * Refused writes past their window (#1653, ADR-0273): still on the device and
+   * still retryable, but no drain will attempt them again and retention will
+   * discard them. Its own state because the sentence has to say *why* the write
+   * is about to go, not just that it did not arrive.
+   */
+  dead?: number;
   online: boolean;
   retry: () => void;
   /** Last permanent failure, surfaced as the retry button's tooltip. */
@@ -35,9 +42,28 @@ export interface SyncPillStatus {
  * source (#649), and a rewritten label is not a broken pill.
  */
 export function SyncStatusPill({ status }: { status: SyncPillStatus }) {
-  const { syncing, pending, failed, online, retry, lastError, lastFailedType } = status;
+  const { syncing, pending, failed, dead = 0, online, retry, lastError, lastFailedType } = status;
   const { refreshError, retryRefresh } = status;
   const failureDetail = [lastFailedType, lastError].filter(Boolean).join(' — ');
+
+  // A dead write outranks a refused one: both are the server's refusal, but only
+  // this one has a clock on it, and the button is the last chance to save it.
+  if (dead > 0) {
+    return (
+      <button
+        type="button"
+        data-sync-status="expired"
+        onClick={retry}
+        title={failureDetail || undefined}
+        aria-label={failureDetail ? SYNC_PILL_COPY.retryExpired : undefined}
+        aria-live="polite"
+        className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-red-300/70 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 max-sm:text-xs sm:text-sm font-bold shadow-sm transition-safe hover:bg-red-100 dark:hover:bg-red-950/70 active:scale-[0.97] cursor-pointer"
+      >
+        <TriangleAlert className="w-4 h-4" />
+        <span>{SYNC_PILL_COPY.expired.replace('{count}', String(dead))}</span>
+      </button>
+    );
+  }
 
   if (failed > 0) {
     return (

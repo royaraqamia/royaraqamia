@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import type { OutboxEntry, OutboxPage } from '@/frontend/shared/local-store/outbox';
 import { ApiError } from '@/frontend/transport/http';
 import {
   HabitSyncEngine,
@@ -29,8 +29,13 @@ function entry(id: string, type: string, overrides: Partial<OutboxEntry> = {}): 
 
 class FakeOutbox implements OutboxStore {
   constructor(public entries: OutboxEntry[]) {}
-  async getOutbox() {
-    return this.entries.map((e) => ({ ...e }));
+  async getOutbox(page: OutboxPage = {}) {
+    const after = page.after ?? 0;
+    const rows = this.entries.filter((e) => e.seq > after).sort((a, b) => a.seq - b.seq);
+    return (page.limit === undefined ? rows : rows.slice(0, page.limit)).map((e) => ({ ...e }));
+  }
+  async discardDead() {
+    return 0;
   }
   async removeOutbox(seq: number) {
     this.entries = this.entries.filter((e) => e.seq !== seq);
