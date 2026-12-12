@@ -88,8 +88,9 @@ reads are on the device (ADR-0268), the composer's words are too
 - Filters and an open thread are not covered here. A filter that is a mode of
   its page is already in the address (ADR-0147), and the thread a member had
   open is a drill-down document, not state of the list.
-- One client component is root chrome beside `NavHistoryTracker`, a few hundred
-  bytes of the shell's graph, and no route gained a fetch.
+- One client component is root chrome beside `NavHistoryTracker`, about 1 KB gzip
+  on every route's client graph — priced by the 2026-12-12 CI build and recorded
+  in the route ceilings it moved — and no route gained a fetch.
 - #2401's memory clause has nothing to be green against: the repository budgets
   transferred bytes and paint, not heap. It is dropped rather than invented.
 - The Android client is native and keeps its own screen state; nothing in
