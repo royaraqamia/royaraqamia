@@ -2,7 +2,7 @@
 #
 # Until #2443 this was impossible: `20260718105449` was a comment, `posts` came
 # from no file, and a fresh `supabase start` died on the fifth migration. The
-# first file now carries the base schema (ADR-0273), so this job starts the
+# first file now carries the base schema (ADR-0274), so this job starts the
 # stack from an empty one and lets every migration apply — a file that cannot
 # replay fails a pull request here instead of a preview branch.
 #

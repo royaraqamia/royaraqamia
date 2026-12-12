@@ -5,7 +5,7 @@
 -- hosted project by hand. Nothing could rebuild a database from this
 -- directory, so `supabase start`, a preview branch, a staging project and a
 -- disaster that needs a replay rather than a restore all began with a missing
--- table (#2443, ADR-0273).
+-- table (#2443, ADR-0274).
 --
 -- This file is that schema. It is reconstructed, not dumped: a dump taken
 -- today also carries every object the 345 migrations after this one create,
