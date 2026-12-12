@@ -102,7 +102,7 @@ beforeEach(() => {
 });
 
 describe('/assistant is the general assistant home (ADR-0234)', () => {
-  it('draws the general card, the fleet door and the memory link without a page title', async () => {
+  it('draws the general card and the memory link without a page title', async () => {
     render(<AssistantHomeView />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'نور' })).toBeInTheDocument();
@@ -111,8 +111,7 @@ describe('/assistant is the general assistant home (ADR-0234)', () => {
     const badge = screen.getByText('عام');
     expect(name.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const fleet = screen.getByRole('link', { name: /الوكلاء/ });
-    expect(fleet).toHaveAttribute('href', '/chats/start?tab=team');
+    expect(screen.queryByRole('link', { name: /الوكلاء/ })).toBeNull();
     const memory = screen.getByRole('link', { name: /الذَّاكرة/ });
     expect(memory).toHaveAttribute('href', '/account/memory');
 

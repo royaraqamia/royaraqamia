@@ -139,13 +139,7 @@ function CardEditorSheet({
             />
           ) : undefined
         }
-        status={
-          draft.hasDraft ? (
-            <p data-slot="composer-status" className="text-end text-[11px] text-muted-foreground">
-              {C.draftSaved}
-            </p>
-          ) : undefined
-        }
+        note={draft.hasDraft ? C.draftSaved : undefined}
         primary={{ label: C.saveCard, onClick: submit, isLoading: pending }}
       >
         {deckTitle !== '' && (

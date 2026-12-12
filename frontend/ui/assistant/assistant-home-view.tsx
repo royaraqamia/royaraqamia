@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw, Users } from 'lucide-react';
+import { ArrowUpLeft, Brain, Camera, Pencil, RotateCcw } from 'lucide-react';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { writeAssistantSnapshot } from '@/frontend/api/chats/assistant-cache';
@@ -51,9 +51,9 @@ const AssistantAvatarDialog = dynamic(
  * `/assistant` is the general assistant's home (ADR-0224, ADR-0234's 2026-12-11
  * amendment). It no longer carries the roster or its search: the fleet is a door
  * of the Chats list, at `/chats/start`, where a conversation starts. What stays
- * here is the member's own assistant — its name, face, voice and note — the row
- * that opens the fleet, the memory link, and the pinned specialist's settings
- * screen (`?specialist=`), which the chat header still opens.
+ * here is the member's own assistant — its name, face, voice and note — the
+ * memory link, and the pinned specialist's settings screen (`?specialist=`),
+ * which the chat header still opens.
  */
 
 /** The card that opened a draft, remembered across the navigation. */
@@ -277,12 +277,6 @@ function AssistantHomeContent() {
       )}
 
       <nav aria-label={COPY.sectionsAria} className="flex flex-col gap-2.5">
-        <HomeRow
-          href="/chats/start?tab=team"
-          icon={Users}
-          title={COPY.teamTitle}
-          body={COPY.teamBody}
-        />
         <HomeRow href="/account/memory" icon={Brain} title={COPY.memoryTitle} />
       </nav>
 
@@ -425,12 +419,10 @@ function HomeRow({
   href,
   icon: Icon,
   title,
-  body,
 }: {
   href: string;
   icon: typeof Pencil;
   title: string;
-  body?: string;
 }) {
   return (
     <Link
@@ -440,9 +432,8 @@ function HomeRow({
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
         <Icon aria-hidden="true" className="size-5" />
       </span>
-      <span className="min-w-0 flex-1 space-y-0.5">
+      <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold text-foreground">{title}</span>
-        {body ? <span className="block text-xs text-muted-foreground">{body}</span> : null}
       </span>
       <ArrowUpLeft aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </Link>
@@ -453,8 +444,7 @@ function HomeSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true">
       <div className="h-52 w-full animate-pulse rounded-3xl bg-muted/60" />
-      <div className="h-11 w-full animate-pulse rounded-xl bg-muted/60" />
-      <div className="h-20 w-full animate-pulse rounded-2xl bg-muted/60" />
+      <div className="h-16 w-full animate-pulse rounded-2xl bg-muted/60" />
       <span className="sr-only">{COPY.loading}</span>
     </div>
   );
