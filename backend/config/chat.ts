@@ -45,7 +45,13 @@ import { createChatAttachmentStorage } from '@/backend/repositories/chat/chat-at
 import { createChatLocationProvider } from '@/backend/services/chat/chat-location';
 import { createChatAttachmentSweepRepository } from '@/backend/repositories/chat/chat-attachment-sweep-repository';
 import { createChatThreadSweepRepository } from '@/backend/repositories/chat/chat-thread-sweep-repository';
-import { ChatService, type ChatServiceDeps } from '@/backend/services/chat/chat-service';
+import {
+  ChatService,
+  assertChatMember,
+  type ChatServiceDeps,
+} from '@/backend/services/chat/chat-service';
+import { ChatDraftService } from '@/backend/services/chat/chat-draft-service';
+import { createSupabaseChatDraftRepository } from '@/backend/repositories/chat/chat-draft-repository';
 import { specialistAppName } from '@/backend/services/chat/specialist-app-registry';
 import { specialistByKey } from '@/backend/services/chat/specialist-catalogue';
 import {
@@ -227,6 +233,21 @@ export function createSupabaseChatService(
       },
     },
     ...deps,
+  });
+}
+
+/**
+ * The composer draft's wiring. It runs on the member's own session, and its
+ * one cross-table rule is the same active-membership check a message write
+ * runs; the repository is shared with that check rather than rebuilding the
+ * whole chat service for it.
+ */
+export function createSupabaseChatDraftService(
+  supabase: SupabaseClient<Database>
+): ChatDraftService {
+  const chats = createSupabaseChatRepository(supabase);
+  return new ChatDraftService(createSupabaseChatDraftRepository(supabase), {
+    assertMember: (userId, conversationId) => assertChatMember(chats, userId, conversationId),
   });
 }
 

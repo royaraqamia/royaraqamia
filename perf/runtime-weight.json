@@ -447,8 +447,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
-      "ceiling": 221
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth. The same day's cross-device composer draft added the server write to the assistant panel chunk that warms here; the CI build measured 221.2 KB returning, so the ceiling moves 221 -> 223 from that measurement.",
+      "ceiling": 223
     },
     "/hire": {
       "documentJsGzipKb": 332,
@@ -461,8 +461,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
-      "ceiling": 221
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth. The same day's cross-device composer draft added the server write to the assistant panel chunk that warms here; the CI build measured 221.2 KB returning, so the ceiling moves 221 -> 223 from that measurement.",
+      "ceiling": 223
     },
     "/linksnap/unlock/invalid": {
       "documentJsGzipKb": 205.4,
@@ -636,8 +636,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
-      "ceiling": 221
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth. The same day's cross-device composer draft added the server write to the assistant panel chunk that warms here; the CI build measured 221.2 KB returning, so the ceiling moves 221 -> 223 from that measurement.",
+      "ceiling": 223
     },
     "/scan": {
       "documentJsGzipKb": 255.4,
@@ -678,8 +678,8 @@
       "coldAfterLoadGzipKb": 6.7,
       "returningAfterLoadGzipKb": 207,
       "warmDeltaGzipKb": 200.3,
-      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth.",
-      "ceiling": 221
+      "comment": "2026-12-12: the notification feed moved off the root provider. The build artifact prices this route at document -0.8 KB and returning +0.9 KB (220.4); the total is flat and the document shrank, so the lazy column moves 220 -> 221 rather than treating the split as growth. The same day's cross-device composer draft added the server write to the assistant panel chunk that warms here; the CI build measured 221.2 KB returning, so the ceiling moves 221 -> 223 from that measurement.",
+      "ceiling": 223
     },
     "/u/royaraqamia": {
       "documentJsGzipKb": 270.6,

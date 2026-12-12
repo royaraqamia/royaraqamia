@@ -9,6 +9,7 @@ import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { chatDraftKey } from '@/frontend/api/drafts/local-store';
+import { CHAT_DRAFT_REMOTE } from '@/frontend/api/chats/drafts';
 import {
   useChatAssistant,
   type ChatAssistantState,
@@ -213,6 +214,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   /** The member's unsent words survive a reload; an edit is paused instead. */
   const composerDraft = useComposerDraft(chatDraftKey(conversationId), {
     enabled: editing === null,
+    remote: CHAT_DRAFT_REMOTE,
   });
   const draft = composerDraft.value;
   const setDraft = composerDraft.setValue;

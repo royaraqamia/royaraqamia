@@ -156,6 +156,97 @@ describe('useComposerDraft', () => {
 });
 
 /**
+ * The chat composer's draft also lives on the server, so another device finds
+ * the sentence. The device row is still the instant copy; the remote is the
+ * shared one, and a newer side wins.
+ */
+describe('useComposerDraft remote', () => {
+  function remoteOf(initial: { body: string; updatedAt: string } | null = null) {
+    let current = initial;
+    const read = vi.fn(async () => current);
+    const save = vi.fn(async (_key: string, body: string) => {
+      current = { body, updatedAt: new Date().toISOString() };
+      return current;
+    });
+    const clear = vi.fn(async () => {
+      current = null;
+    });
+    return { remote: { read, save, clear }, read, save, clear };
+  }
+
+  it('adopts the server’s words on a device that holds none', async () => {
+    const server = remoteOf({
+      body: 'كتبتُها على الهاتف',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+    });
+
+    const hook = renderHook(() => useComposerDraft(KEY, { remote: server.remote }));
+    await ready(hook.result);
+
+    await waitFor(() => expect(hook.result.current.value).toBe('كتبتُها على الهاتف'));
+    expect(await stored()).toBe('كتبتُها على الهاتف');
+  });
+
+  it('pushes the device’s newer words instead of losing them', async () => {
+    const first = renderHook(() => useComposerDraft(KEY));
+    await ready(first.result);
+    act(() => first.result.current.setValue('كتبتُها هنا'));
+    await act(async () => first.result.current.flush());
+    first.unmount();
+
+    const server = remoteOf({
+      body: 'نسخة قديمة',
+      updatedAt: '2000-01-01T00:00:00.000Z',
+    });
+    const second = renderHook(() => useComposerDraft(KEY, { remote: server.remote }));
+    await ready(second.result);
+
+    await waitFor(() => expect(server.save).toHaveBeenCalledWith(KEY, 'كتبتُها هنا'));
+    expect(second.result.current.value).toBe('كتبتُها هنا');
+  });
+
+  it('uploads a device draft the server has never seen', async () => {
+    const first = renderHook(() => useComposerDraft(KEY));
+    await ready(first.result);
+    act(() => first.result.current.setValue('لم يصل الخادم بعد'));
+    await act(async () => first.result.current.flush());
+    first.unmount();
+
+    const server = remoteOf(null);
+    const second = renderHook(() => useComposerDraft(KEY, { remote: server.remote }));
+    await ready(second.result);
+
+    await waitFor(() => expect(server.save).toHaveBeenCalledWith(KEY, 'لم يصل الخادم بعد'));
+  });
+
+  it('saves each pause to the server', async () => {
+    const server = remoteOf();
+    const hook = renderHook(() => useComposerDraft(KEY, { remote: server.remote }));
+    await ready(hook.result);
+
+    act(() => hook.result.current.setValue('سطر جديد'));
+    await waitFor(() => expect(server.save).toHaveBeenCalledWith(KEY, 'سطر جديد'));
+  });
+
+  it('clears the server row when the words are sent or wiped', async () => {
+    const server = remoteOf();
+    const hook = renderHook(() => useComposerDraft(KEY, { remote: server.remote }));
+    await ready(hook.result);
+
+    act(() => hook.result.current.setValue('أُرسلت'));
+    await act(async () => hook.result.current.flush());
+    await act(async () => hook.result.current.clear());
+
+    expect(server.clear).toHaveBeenCalledWith(KEY);
+
+    act(() => hook.result.current.setValue('سأمسحها'));
+    await act(async () => hook.result.current.flush());
+    act(() => hook.result.current.setValue(''));
+    await waitFor(() => expect(server.clear).toHaveBeenCalledTimes(2));
+  });
+});
+
+/**
  * A composer with more than one field — a deck, a card — keeps one record, so a
  * half-written card restores its kind and both sides together (#2376, ADR-0264).
  */

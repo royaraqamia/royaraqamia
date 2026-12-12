@@ -5,16 +5,23 @@ import {
   CHAT_THREAD_SWEEP_PAGE_SIZE,
   ChatThreadSweepService,
   EMPTY_CHAT_THREAD_AGE_MS,
+  composerDraftCutoff,
   emptyChatThreadCutoff,
 } from '@/backend/services/chat/chat-thread-sweep';
 import type { ChatThreadSweepRepository } from '@/backend/repositories/chat/chat-thread-sweep-repository';
+import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const now = Date.parse('2026-12-08T03:45:00.000Z');
 
-function fakeRepo(pages: number[]) {
+function fakeRepo(pages: number[], draftsDeleted = 0) {
   const remaining = [...pages];
   const sweepEmpty = vi.fn(async () => remaining.shift() ?? 0);
-  return { repo: { sweepEmpty } as ChatThreadSweepRepository, sweepEmpty };
+  const sweepExpiredDrafts = vi.fn(async () => draftsDeleted);
+  return {
+    repo: { sweepEmpty, sweepExpiredDrafts } as ChatThreadSweepRepository,
+    sweepEmpty,
+    sweepExpiredDrafts,
+  };
 }
 
 describe('emptyChatThreadCutoff', () => {
@@ -23,18 +30,31 @@ describe('emptyChatThreadCutoff', () => {
   });
 });
 
+describe('composerDraftCutoff', () => {
+  it('is exactly the draft retention window before the run', () => {
+    expect(composerDraftCutoff(now)).toBe(
+      new Date(now - COMPOSER_DRAFT_RETENTION_MS).toISOString()
+    );
+  });
+});
+
 describe('ChatThreadSweepService', () => {
   it('removes what the repository returns and reports one short page as complete', async () => {
-    const { repo, sweepEmpty } = fakeRepo([3]);
+    const { repo, sweepEmpty, sweepExpiredDrafts } = fakeRepo([3], 2);
 
     const result = await new ChatThreadSweepService(repo).run(now);
 
+    expect(sweepExpiredDrafts).toHaveBeenCalledWith(
+      composerDraftCutoff(now),
+      CHAT_THREAD_SWEEP_PAGE_SIZE
+    );
     expect(sweepEmpty).toHaveBeenCalledWith(
       emptyChatThreadCutoff(now),
       CHAT_THREAD_SWEEP_PAGE_SIZE
     );
     expect(result).toEqual({
       deleted: 3,
+      draftsDeleted: 2,
       cutoff: emptyChatThreadCutoff(now),
       pages: 1,
       complete: true,

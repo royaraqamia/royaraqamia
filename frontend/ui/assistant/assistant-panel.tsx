@@ -21,6 +21,7 @@ import { useChatAssistant } from '@/frontend/state/chats/use-chat-assistant';
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { assistantDraftKey, chatDraftKey } from '@/frontend/api/drafts/local-store';
+import { CHAT_DRAFT_REMOTE } from '@/frontend/api/chats/drafts';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { cn } from '@/frontend/shared/cn';
@@ -139,7 +140,7 @@ export function AssistantPanel({
    */
   const composerDraft = useComposerDraft(
     threadId ? chatDraftKey(threadId) : assistantDraftKey(null),
-    { enabled: editing === null }
+    { enabled: editing === null, remote: CHAT_DRAFT_REMOTE }
   );
   const draft = composerDraft.value;
   const setDraft = composerDraft.setValue;

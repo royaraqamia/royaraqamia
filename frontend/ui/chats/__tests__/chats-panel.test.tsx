@@ -317,6 +317,36 @@ describe('ChatsPanel', () => {
     expect(screen.queryByText('نور: مرحباً بك')).toBeNull();
   });
 
+  /**
+   * The member's own unsent words are the row's line while they exist: the
+   * draft replaces the last message even when it is unread, and a live typing
+   * line still wins over it.
+   */
+  it('draws the member’s draft before the last line, under a live typing line', () => {
+    hooks.threads = [
+      {
+        ...THREAD,
+        myDraft: { body: 'سأرسل لاحقاً' },
+        lastMessage: {
+          body: 'آخر سطر',
+          senderKind: 'user',
+          createdAt: '2026-12-12T10:00:00.000Z',
+          hasAttachments: false,
+        },
+      },
+    ];
+    const view = render(<ChatsPanel />);
+
+    expect(screen.getByText('مسودَّة:')).toBeInTheDocument();
+    expect(screen.getByText('سأرسل لاحقاً')).toBeInTheDocument();
+    expect(screen.queryByText('آخر سطر')).toBeNull();
+
+    live.presence = { 'c-1': 'typing' };
+    view.rerender(<ChatsPanel />);
+    expect(screen.getByText('يكتب الآن')).toBeInTheDocument();
+    expect(screen.queryByText('سأرسل لاحقاً')).toBeNull();
+  });
+
   it('says what نور is doing while its turn is still running', () => {
     hooks.threads = [ASSISTANT];
     live.assistantPhase = { kind: 'writing' };

@@ -24,6 +24,8 @@ export interface ChatPreview {
   /** The glyph before the words; null for plain text and for «لا رسائل بعد». */
   kind: ChatPreviewKind | null;
   text: string;
+  /** The words are the member's own unsent draft, drawn behind «مسودَّة:». */
+  draft?: boolean;
 }
 
 /**
@@ -114,4 +116,13 @@ export function lastLinePreview(line: ChatConversationSummary['lastMessage']): C
   if (line.hasAttachments) return { kind: 'file', text: CHATS_LIST_COPY.fileOne };
   if (line.hasVisual) return { kind: 'drawing', text: CHATS_LIST_COPY.drawing };
   return { kind: null, text: CHATS_LIST_COPY.noMessages };
+}
+
+/**
+ * The member's own unsent words, drawn before the last line. A draft is not a
+ * message: the row says «مسودَّة:» and the sentence, and a live typing or
+ * recording line still wins (the row checks it first).
+ */
+export function draftPreview(body: string): ChatPreview {
+  return { kind: null, text: body.trim(), draft: true };
 }

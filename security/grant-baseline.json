@@ -145,6 +145,10 @@
       "anon": ["SELECT"],
       "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
     },
+    "composer_drafts": {
+      "anon": [],
+      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+    },
     "consultation_packages": {
       "anon": ["SELECT"],
       "authenticated": ["SELECT"]

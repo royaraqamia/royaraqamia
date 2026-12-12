@@ -734,6 +734,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      composer_drafts: {
+        Row: {
+          body: string;
+          conversation_id: string | null;
+          scope_key: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          body?: string;
+          conversation_id?: string | null;
+          scope_key: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          body?: string;
+          conversation_id?: string | null;
+          scope_key?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'composer_drafts_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'chat_conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'composer_drafts_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       chat_agent_actions: {
         Row: {
           args: Json;
@@ -4944,6 +4983,10 @@ export type Database = {
         Args: { p_conversation_id: string };
         Returns: string | null;
       };
+      chat_drafts_sweep_expired: {
+        Args: { p_limit: number; p_older_than: string };
+        Returns: number;
+      };
       chat_thread_sweep_empty: {
         Args: { p_limit: number; p_older_than: string };
         Returns: {
@@ -4980,6 +5023,7 @@ export type Database = {
           last_message_has_location: boolean;
           last_message_has_visual: boolean;
           last_message_sender_kind: string | null;
+          my_draft_body: string | null;
           my_last_read_at: string | null;
           my_role: string;
           my_status: string;

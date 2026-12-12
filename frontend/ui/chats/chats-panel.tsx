@@ -39,7 +39,12 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
-import { lastLinePreview, type ChatPreview, type ChatPreviewKind } from './chat-preview';
+import {
+  lastLinePreview,
+  draftPreview,
+  type ChatPreview,
+  type ChatPreviewKind,
+} from './chat-preview';
 import { agentThreadGroups, chatRowIdentity, chatsSections } from './chats-rows';
 import { chatTimeAgo } from './chats-time';
 import { SpecialistMark } from './specialist-mark';
@@ -566,6 +571,8 @@ function ThreadIdentity({
           </p>
         ) : indicator ? (
           <PresenceIndicator label={indicator} className="mt-0.5 text-xs" />
+        ) : thread.myDraft?.body.trim() ? (
+          <PreviewLine preview={draftPreview(thread.myDraft.body)} />
         ) : (
           <PreviewLine preview={lastLinePreview(thread.lastMessage)} />
         )}
@@ -596,6 +603,9 @@ function PreviewLine({ preview }: { preview: ChatPreview }) {
   const Icon = preview.kind ? PREVIEW_ICONS[preview.kind] : null;
   return (
     <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground/80">
+      {preview.draft ? (
+        <span className="shrink-0 font-medium text-primary">{CHATS_LIST_COPY.draftLabel}</span>
+      ) : null}
       {Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       <span className="truncate">{preview.text}</span>
     </p>

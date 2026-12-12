@@ -524,6 +524,12 @@ export interface ChatConversationSummary {
   counterpart: ChatPeer | null;
   /** The caller's own membership: a request waiting for them, or accepted. */
   myStatus: ChatParticipantStatus;
+  /**
+   * The caller's own unsent words for this thread, when the server holds a
+   * draft: the list draws «مسودَّة:» in place of the last line, even while the
+   * thread is unread. A live typing/recording line still wins.
+   */
+  myDraft?: { body: string } | null;
   lastMessage: {
     body: string | null;
     senderKind: ChatSenderKind;
@@ -1048,6 +1054,7 @@ export const ChatConversationSummarySchema = z.object({
   archivedAt: z.string().nullable().optional(),
   counterpart: ChatPeerSchema.nullable(),
   myStatus: z.enum(['requested', 'invited', 'active', 'declined', 'left']),
+  myDraft: z.object({ body: z.string() }).nullable().optional(),
   lastMessage: z
     .object({
       body: z.string().nullable(),
@@ -1064,6 +1071,47 @@ export const ChatConversationSummarySchema = z.object({
   lastMessageAt: z.string().nullable(),
   createdAt: z.string(),
 });
+
+/**
+ * One composer's unsent words, held on the server so the member can continue on
+ * another device. A draft has no message row and no Outbox intent: it is the
+ * member's own words, not a write waiting for the network.
+ */
+export interface ChatDraft {
+  body: string;
+  updatedAt: string;
+}
+
+/**
+ * The two scopes a chat draft can hold: one thread, or the first message to an
+ * assistant. The key is the client's own (`chat:<uuid>` / `assistant:<key>`) so
+ * the same string is the device row and the server row.
+ */
+export const CHAT_DRAFT_SCOPE_PATTERN =
+  /^(?:chat:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|assistant:[a-z0-9_-]{1,80})$/;
+
+/** The conversation a `chat:` scope names; null for a new assistant chat. */
+export function chatDraftConversationId(scope: string): string | null {
+  return scope.startsWith('chat:') ? scope.slice(5) : null;
+}
+
+export const ChatDraftSchema = z.object({
+  body: z.string().max(CHAT_BODY_MAX),
+  updatedAt: z.string(),
+});
+
+export const ChatDraftSaveSchema = z.object({
+  scope: z.string().regex(CHAT_DRAFT_SCOPE_PATTERN, 'مسودة غير صالحة'),
+  body: z.string().max(CHAT_BODY_MAX, 'المسودة طويلة جداً'),
+});
+
+export const ChatDraftResponseSchema = z.object({
+  success: z.boolean(),
+  draft: ChatDraftSchema.nullable().optional(),
+  error: z.string().optional(),
+});
+
+export type ChatDraftInput = z.infer<typeof ChatDraftSaveSchema>;
 
 export const ChatThreadSchema = ChatConversationSummarySchema.extend({
   participants: z.array(ChatParticipantSchema),

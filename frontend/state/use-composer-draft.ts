@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { DraftsLocalStore } from '@/frontend/api/drafts/local-store';
+import { DraftsLocalStore, type ComposerDraft } from '@/frontend/api/drafts/local-store';
 import { logger } from '@/frontend/shared/logger';
 import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
@@ -27,6 +27,19 @@ export interface ComposerDraftOptions {
    * flushed before this turns false; nothing typed after it is stored.
    */
   enabled?: boolean;
+  /**
+   * Where the draft travels when the composer is a chat's: the local row is
+   * still the instant copy, and this seam is the member's other devices. An
+   * absent remote keeps the old device-only behaviour (comments, notes, posts).
+   */
+  remote?: ComposerDraftRemote;
+}
+
+/** A chat draft's server seam, injected so the hook stays product-agnostic. */
+export interface ComposerDraftRemote {
+  read(key: string): Promise<{ body: string; updatedAt: string } | null>;
+  save(key: string, body: string): Promise<{ body: string; updatedAt: string } | null>;
+  clear(key: string): Promise<void>;
 }
 
 export interface ComposerDraftHandle {
@@ -75,7 +88,7 @@ function broadcastCleared(key: string): void {
  */
 export function useComposerDraft(
   key: string,
-  { enabled = true }: ComposerDraftOptions = {}
+  { enabled = true, remote }: ComposerDraftOptions = {}
 ): ComposerDraftHandle {
   const { identity } = useLocalIdentity();
   const [value, setValueState] = useState('');
@@ -87,6 +100,9 @@ export function useComposerDraft(
   enabledRef.current = enabled;
   const identityRef = useRef(identity);
   identityRef.current = identity;
+  /** The server seam is stable per composer; a ref keeps it out of the read effect. */
+  const remoteRef = useRef(remote);
+  remoteRef.current = remote;
 
   const storeRef = useRef<DraftsLocalStore | null>(null);
   /** The newest value the member typed, tagged with the scope it belongs to. */
@@ -108,6 +124,24 @@ export function useComposerDraft(
         // its value is the one the store now owes, so do not mark the older one.
         if (pendingRef.current.key === scopeKey && pendingRef.current.value === body) {
           savedRef.current = { key: scopeKey, value: body };
+        }
+
+        const remote = remoteRef.current;
+        if (!remote) return;
+
+        // An empty body is not a draft: the local row is gone, and the server
+        // row must go with it so another device cannot resurrect the words.
+        if (body.trim().length === 0) {
+          await remote.clear(scopeKey);
+          return;
+        }
+
+        const saved = await remote.save(scopeKey, body);
+        if (saved && pendingRef.current.key === scopeKey && pendingRef.current.value === body) {
+          // Keep the device's row on the server's clock, so a later open on
+          // another device compares the two drafts on one timeline.
+          const serverAt = Date.parse(saved.updatedAt);
+          if (Number.isFinite(serverAt)) await store.saveDraft(scopeKey, body, serverAt);
         }
       } catch (error) {
         logger.warn('Composer draft write failed', { error: String(error) });
@@ -156,6 +190,15 @@ export function useComposerDraft(
         // No IndexedDB: there is no row to remove.
       }
     }
+
+    const remote = remoteRef.current;
+    if (remote) {
+      try {
+        await remote.clear(scopeKey);
+      } catch (error) {
+        logger.warn('Composer draft clear failed', { error: String(error) });
+      }
+    }
     broadcastCleared(scopeKey);
   }, []);
 
@@ -201,6 +244,7 @@ export function useComposerDraft(
         opened = store;
         if (cancelled) return store.close();
         storeRef.current = store;
+        let record: ComposerDraft | null = null;
 
         if (clearedRef.current) {
           // clear() landed first — the row it was meant to remove may still be
@@ -220,7 +264,7 @@ export function useComposerDraft(
             setValueState(body);
           }
         } else {
-          const record = await store.getDraft(key);
+          record = await store.getDraft(key);
           if (cancelled) return;
 
           if (!touchedRef.current) {
@@ -231,6 +275,61 @@ export function useComposerDraft(
           }
         }
         setReady(true);
+
+        const remote = remoteRef.current;
+        if (remote && !clearedRef.current && !carryGuestTyping) {
+          const local = record;
+          void remote
+            .read(key)
+            .then(async (found) => {
+              if (cancelled || clearedRef.current || touchedRef.current) return;
+
+              // The server has no copy: a draft typed before this device ever
+              // synced (or while another device was offline) still travels.
+              if (!found) {
+                if (local && local.body.trim().length > 0) {
+                  await write(store, key, local.body);
+                }
+                return;
+              }
+
+              const body = found.body;
+              if (body.trim().length === 0) return;
+
+              const parsed = Date.parse(found.updatedAt);
+              const remoteAt = Number.isFinite(parsed) ? parsed : 0;
+              const localAt = local?.updatedAt ?? 0;
+
+              // The device's unsent words are newer than the server's copy:
+              // push them instead of losing what the member just typed.
+              if (
+                local &&
+                local.body.trim().length > 0 &&
+                local.body !== body &&
+                localAt > remoteAt
+              ) {
+                await write(store, key, local.body);
+                return;
+              }
+
+              // Same words on both sides: keep the device row on the server's
+              // clock, so the next comparison is not skewed by this machine.
+              if (local && local.body === body) {
+                if (remoteAt > localAt) await store.saveDraft(key, body, remoteAt);
+                savedRef.current = { key, value: body };
+                return;
+              }
+
+              // No local words, or the server wrote last: adopt the server's.
+              if (!local || remoteAt >= localAt) {
+                pendingRef.current = { key, value: body };
+                savedRef.current = { key, value: body };
+                setValueState(body);
+                if (remoteAt > 0) await store.saveDraft(key, body, remoteAt);
+              }
+            })
+            .catch((error) => logger.warn('Composer draft read failed', { error: String(error) }));
+        }
 
         void store
           .prune()

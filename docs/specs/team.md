@@ -267,6 +267,7 @@ until `check:visual` passes; its bar slot opens the document in the meantime.
 | State           | What is drawn                                                                | Copy keys                                                        |
 | --------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | At rest         | Mark, name, last line, unread badge, relative time where the list draws it   | `threadCount`, `unreadOverflow` (existing)                       |
+| Draft           | The member's own unsent words replace the last line, behind «مسودَّة:»         | `draftLabel`                                                     |
 | General pinned  | The member's `default` name, the assistant body when there is no last line   | `assistantTitle`, `assistantBody` (existing)                     |
 | Specialist      | The projected catalogue name and mark; the last line reads as a member's own | —                                                                |
 | Running         | The phase line replaces the last line; announced once                        | `runningNow`, `runningAnnounce`                                  |
@@ -306,6 +307,7 @@ until `check:visual` passes; its bar slot opens the document in the meantime.
 | `waitingAnnounce`        | الطلب في الانتظار | the row's polite live region  |
 | `specialistFallbackName` | مختص              | a row whose key is unknown    |
 | `threadCount`            | {count} محادثة    | the count line (existing key) |
+| `draftLabel`             | مسودَّة:            | a row's unsent draft          |
 
 Every other key in the file is unchanged.
 

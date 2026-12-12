@@ -58,6 +58,7 @@ object ChatsListCopy {
     const val MIXED_FEW = "{count} مرفقات"
     const val LOCATION = "موقع"
     const val DRAWING = "رسم"
+    const val DRAFT_LABEL = "مسودَّة:"
     const val UNREAD_OVERFLOW = "99+"
     const val AGO_NOW = "منذ لحظات"
     const val AGO_MINUTES = "منذ {count} دقيقة"
