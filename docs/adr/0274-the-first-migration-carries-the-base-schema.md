@@ -1,4 +1,4 @@
-# 0273 The first migration carries the base schema
+# 0274 The first migration carries the base schema
 
 Date: 2026-12-12
 

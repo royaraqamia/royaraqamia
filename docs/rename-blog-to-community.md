@@ -31,7 +31,7 @@ was a 4-line stub, and `posts`, the `post_status` enum and the
 `update_posts_updated_at` trigger existed only in the live database — so a
 rename of those objects could not be reproduced from the repo. That file is now
 `20260718105449_base_schema.sql` and carries the base schema itself (#2443,
-[ADR-0273](adr/0273-the-first-migration-carries-the-base-schema.md)), so the
+[ADR-0274](adr/0274-the-first-migration-carries-the-base-schema.md)), so the
 history replays from an empty stack and the constraint is gone. The DB stage
 below is the record of what the rename did at the time.
 
