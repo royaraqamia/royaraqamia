@@ -6,6 +6,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 const { withSentryConfig } = require('@sentry/nextjs/config');
+const { buildCsp, IMAGE_HOSTS } = require('./shared/contracts/csp.cjs');
 
 /**
  * The Sentry release, read from the same generated module the app reports with
@@ -50,31 +51,19 @@ const imageMaxPixels = () => {
 };
 
 /**
- * `connect-src` carries `blob:` and `data:` because the file reader fetches the
- * URL it is handed: PDF.js range-requests it, and the code renderer reads it as
- * text. A staged attachment is a `blob:` URL and a generated export is a
- * `data:` URL, and neither matches `'self'`, so both were refused and the
- * reader painted "unreadable" for every staged PDF, staged text file and
- * generated export (ADR-0252). Both are scheme sources for content the page
- * already holds; no host joins the allowlist.
+ * The Content-Security-Policy, generated from one list of sources
+ * (`shared/contracts/csp.cjs`, #2391).
+ *
+ * `connect-src` carried bare `wss:`/`ws:` and `img-src` a bare `https:` — an
+ * allowlist that named every host on the scheme, so a script injected into a
+ * document could reach any server at all. The module names the origins the app
+ * actually uses and the test beside it refuses a source that is not a keyword
+ * or a full origin. It also feeds `images.remotePatterns` below, so an image
+ * host is declared once.
  *
  * @type {import('next').NextConfig}
  */
-const csp = `
-default-src 'self';
-script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com ${process.env.NODE_ENV === 'development' ? "'unsafe-eval'" : ''};
-style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-font-src 'self' https://fonts.gstatic.com data:;
-img-src 'self' data: https: blob: https://*.supabase.co;
-media-src 'self' https://audio.royaraqamia.com https://*.supabase.co blob:;
-worker-src 'self' blob:;
-connect-src 'self' blob: data: https://api.royaraqamia.com https://royaraqamia.com https://*.supabase.co https://challenges.cloudflare.com https://audio.royaraqamia.com wss: ws:;
-frame-src https://challenges.cloudflare.com;
-base-uri 'self';
-form-action 'self' https://forms.gle http://127.0.0.1:* http://localhost:*;
-frame-ancestors 'self';
-upgrade-insecure-requests;
-`;
+const csp = buildCsp({ development: process.env.NODE_ENV === 'development' });
 
 // Validate required env vars at build time
 const requiredEnvVars = ['NEXT_PUBLIC_WHATSAPP_PHONE'];
@@ -159,13 +148,7 @@ const nextConfig = {
     // Optimized variants are content-addressed by URL; a long TTL lets the
     // CDN serve repeat requests without re-validating against the origin.
     minimumCacheTTL: 86400,
-    remotePatterns: [
-      { protocol: 'https', hostname: 'royaraqamia.com' },
-      { protocol: 'https', hostname: '*.royaraqamia.com' },
-      { protocol: 'https', hostname: '*.supabase.co' },
-      { protocol: 'https', hostname: 'picsum.photos' },
-      { protocol: 'https', hostname: '*.googleusercontent.com' },
-    ],
+    remotePatterns: IMAGE_HOSTS.map((hostname) => ({ protocol: 'https', hostname })),
   },
   async redirects() {
     // The public blog was renamed to Community. Preserve inbound links and
@@ -310,7 +293,7 @@ const nextConfig = {
             key: 'Strict-Transport-Security',
             value: 'max-age=31536000; includeSubDomains; preload',
           },
-          { key: 'Content-Security-Policy', value: csp.replace(/\s+/g, ' ').trim() },
+          { key: 'Content-Security-Policy', value: csp },
           { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
           { key: 'X-DNS-Prefetch-Control', value: 'on' },
           {
