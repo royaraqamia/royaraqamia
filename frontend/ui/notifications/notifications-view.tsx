@@ -21,7 +21,7 @@ import {
 import type { NotificationWithMeta } from '@/shared/contracts/notifications';
 import { formatHijriDate, timeAgoParts } from '@/frontend/shared/format';
 import { cn } from '@/frontend/shared/cn';
-import { useNotifications } from '@/frontend/state/NotificationContext';
+import { useNotificationsPage } from '@/frontend/state/notifications/use-notifications-page';
 import { useSession } from '@/frontend/state/session-provider';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
@@ -86,7 +86,7 @@ export function NotificationsView() {
     markAllAsRead,
     deleteNotification,
     refresh,
-  } = useNotifications();
+  } = useNotificationsPage();
 
   // Guests see the page too — the bell is chrome, not a member-only control — and
   // signing in returns them here.

@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Bell } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import { useNotifications } from '@/frontend/state/NotificationContext';
+import { useNotificationBadge } from '@/frontend/state/NotificationContext';
 
 import { NOTIFICATION_BELL_COPY } from './notification-bell-copy';
 
@@ -21,7 +21,7 @@ import { NOTIFICATION_BELL_COPY } from './notification-bell-copy';
  */
 export const NotificationBell = memo(function NotificationBell() {
   const pathname = usePathname();
-  const { unreadCount } = useNotifications();
+  const { unreadCount } = useNotificationBadge();
   const isCurrent = pathname === '/notifications';
   /**
    * The bell is mounted by the chrome on every screen, so a viewport prefetch

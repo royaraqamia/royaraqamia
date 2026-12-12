@@ -26,8 +26,8 @@ vi.mock('@/frontend/state/session-provider', () => ({
   useSession: () => ({ user: state.user }),
 }));
 
-vi.mock('@/frontend/state/NotificationContext', () => ({
-  useNotifications: () => ({
+vi.mock('@/frontend/state/notifications/use-notifications-page', () => ({
+  useNotificationsPage: () => ({
     notifications: state.notifications,
     unreadCount: state.unreadCount,
     isLoading: state.isLoading,

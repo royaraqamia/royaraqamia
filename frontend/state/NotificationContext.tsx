@@ -2,164 +2,193 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
-  useReducer,
-  useCallback,
-  useRef,
   useMemo,
+  useRef,
+  useState,
   type ReactNode,
 } from 'react';
-import { useSession } from '@/frontend/state/session-provider';
-import type { Notification, NotificationWithMeta } from '@/shared/contracts/notifications';
-import { calculateTimeAgo } from '@/frontend/shared/format';
-import {
-  getNotificationSummary,
-  markAsRead,
-  markAllAsRead,
-  deleteNotification,
-  subscribeToNotificationChanges,
-} from '@/frontend/api/notifications';
-import {
-  notificationInitialState,
-  notificationReducer,
-} from '@/frontend/state/NotificationContext.reducer';
 
-interface NotificationContextType {
-  notifications: NotificationWithMeta[];
+import { getUnreadCount, subscribeToNotificationChanges } from '@/frontend/api/notifications';
+import { useSession } from '@/frontend/state/session-provider';
+import type { Notification } from '@/shared/contracts/notifications';
+
+/** One Realtime change, for the notifications page's feed. */
+export type NotificationEvent =
+  | { type: 'insert'; notification: Notification }
+  | { type: 'update'; notification: Notification }
+  | { type: 'delete'; id: string };
+
+interface NotificationBadgeValue {
+  /** The number the bell draws. */
   unreadCount: number;
-  isLoading: boolean;
-  /** The read failed: an unreachable server is not "you have no notifications". */
-  failed: boolean;
-  markAsRead: (id: string) => Promise<void>;
-  markAllAsRead: () => Promise<void>;
-  deleteNotification: (id: string) => Promise<void>;
+  /** Re-read the count from the server. */
   refresh: () => Promise<void>;
+  /** A page's optimistic correction; the next refresh settles the real number. */
+  setUnreadCount: (next: number | ((current: number) => number)) => void;
+  /**
+   * The page's feed subscribes here instead of opening a second Realtime
+   * channel. The shell owns the event stream; the page owns the rows.
+   */
+  subscribeToEvents: (listener: (event: NotificationEvent) => void) => () => void;
 }
 
-const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
+const NotificationBadgeContext = createContext<NotificationBadgeValue | undefined>(undefined);
 
+/** The badge's last number, so a reopen paints it before the count answers. */
+const COUNT_KEY_PREFIX = 'royaraqamia:notifications:unread:';
+/** A burst of inserts is one count read, not one per row. */
+const REFRESH_AFTER_EVENT_MS = 400;
+
+function countKey(userId: string): string {
+  return `${COUNT_KEY_PREFIX}${userId}`;
+}
+
+function readStoredCount(userId: string): number | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const raw = window.localStorage.getItem(countKey(userId));
+    if (raw === null) return null;
+    const count = Number(raw);
+    return Number.isInteger(count) && count >= 0 ? count : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredCount(userId: string, count: number): void {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.localStorage.setItem(countKey(userId), String(count));
+  } catch {
+    // A badge that cannot be remembered is not worth failing a read for.
+  }
+}
+
+/**
+ * The shell's notification badge and event stream.
+ *
+ * The feed itself is the notifications page's business: this provider is
+ * mounted by the root layout, so every byte here is in every route's initial
+ * JavaScript. It reads the count alone, remembers it on the device, and keeps
+ * one Realtime channel open. The page subscribes to the changes through
+ * `subscribeToEvents` and caches the rows itself.
+ */
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
-  const [state, dispatch] = useReducer(notificationReducer, undefined, notificationInitialState);
-  const abortRef = useRef<AbortController | null>(null);
-  // The feed a failed mark-all restores. Kept at the latest committed value,
-  // as the handler's identity does not change with the feed.
-  const latest = useRef(state);
-  latest.current = state;
+  const userId = user?.id ?? null;
 
-  const fetchData = useCallback(async () => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+  const [unreadCount, setCount] = useState(0);
+  const countRef = useRef(0);
+  const listeners = useRef(new Set<(event: NotificationEvent) => void>());
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    if (!user) {
-      dispatch({ type: 'cleared' });
+  const setUnreadCount = useCallback(
+    (next: number | ((current: number) => number)) => {
+      const value = Math.max(0, typeof next === 'function' ? next(countRef.current) : next);
+      countRef.current = value;
+      setCount(value);
+      if (userId) writeStoredCount(userId, value);
+    },
+    [userId]
+  );
+
+  const refresh = useCallback(async () => {
+    if (!userId) {
+      countRef.current = 0;
+      setCount(0);
       return;
     }
 
     try {
-      const { notifications: data, count } = await getNotificationSummary();
-      if (controller.signal.aborted) return;
-      const withMeta = data.map((n: Notification) => ({
-        ...n,
-        timeAgo: calculateTimeAgo(n.created_at),
-      }));
-      dispatch({ type: 'loaded', notifications: withMeta, unreadCount: count });
+      setUnreadCount(await getUnreadCount());
     } catch {
-      if (!controller.signal.aborted) dispatch({ type: 'failed' });
+      // A failed count read keeps the remembered number; the next event or
+      // mount asks again.
     }
-  }, [user]);
+  }, [userId, setUnreadCount]);
 
   useEffect(() => {
-    fetchData();
-    return () => abortRef.current?.abort();
-  }, [fetchData]);
+    if (!userId) {
+      countRef.current = 0;
+      setCount(0);
+      return;
+    }
+
+    countRef.current = readStoredCount(userId) ?? 0;
+    setCount(countRef.current);
+    void refresh();
+  }, [userId, refresh]);
 
   useEffect(() => {
     if (!user) return;
 
-    return subscribeToNotificationChanges(user.id, {
+    const emit = (event: NotificationEvent) => {
+      for (const listener of listeners.current) listener(event);
+    };
+    const scheduleRefresh = () => {
+      if (refreshTimer.current) clearTimeout(refreshTimer.current);
+      refreshTimer.current = setTimeout(() => {
+        refreshTimer.current = null;
+        void refresh();
+      }, REFRESH_AFTER_EVENT_MS);
+    };
+
+    const unsubscribe = subscribeToNotificationChanges(user.id, {
       onInsert: async (payload) => {
-        const newNotif = payload.new as Notification;
-        dispatch({
-          type: 'inserted',
-          notification: { ...newNotif, timeAgo: calculateTimeAgo(newNotif.created_at) },
-        });
+        const notification = payload.new as Notification;
+        emit({ type: 'insert', notification });
         const { toast } = await import('sonner');
-        toast(newNotif.title, {
-          description: newNotif.body ?? undefined,
+        toast(notification.title, {
+          description: notification.body ?? undefined,
         });
+        scheduleRefresh();
       },
       onUpdate: (payload) => {
-        const updated = payload.new as Notification;
-        dispatch({
-          type: 'updated',
-          notification: { ...updated, timeAgo: calculateTimeAgo(updated.created_at) },
-        });
+        emit({ type: 'update', notification: payload.new as Notification });
+        scheduleRefresh();
       },
       onDelete: (payload) => {
         const deletedId = (payload.old as Record<string, unknown>).id as string;
-        dispatch({ type: 'deleted', id: deletedId });
+        emit({ type: 'delete', id: deletedId });
+        scheduleRefresh();
       },
     });
-  }, [user]);
 
-  const handleMarkAsRead = useCallback(
-    async (id: string) => {
-      dispatch({ type: 'markedRead', id, readAt: new Date().toISOString() });
-      try {
-        await markAsRead(id);
-      } catch {
-        fetchData();
+    return () => {
+      unsubscribe();
+      if (refreshTimer.current) {
+        clearTimeout(refreshTimer.current);
+        refreshTimer.current = null;
       }
-    },
-    [fetchData]
-  );
+    };
+  }, [user, refresh]);
 
-  const handleMarkAllAsRead = useCallback(async () => {
-    const snapshot = latest.current.notifications;
-    dispatch({ type: 'allMarkedRead', readAt: new Date().toISOString() });
-    try {
-      await markAllAsRead();
-    } catch {
-      dispatch({ type: 'restored', notifications: snapshot });
-    }
+  const subscribeToEvents = useCallback((listener: (event: NotificationEvent) => void) => {
+    listeners.current.add(listener);
+    return () => {
+      listeners.current.delete(listener);
+    };
   }, []);
 
-  const handleDelete = useCallback(
-    async (id: string) => {
-      dispatch({ type: 'deleted', id });
-      try {
-        await deleteNotification(id);
-      } catch {
-        fetchData();
-      }
-    },
-    [fetchData]
-  );
-
   const value = useMemo(
-    () => ({
-      notifications: state.notifications,
-      unreadCount: state.unreadCount,
-      isLoading: state.isLoading,
-      failed: state.failed,
-      markAsRead: handleMarkAsRead,
-      markAllAsRead: handleMarkAllAsRead,
-      deleteNotification: handleDelete,
-      refresh: fetchData,
-    }),
-    [state, handleMarkAsRead, handleMarkAllAsRead, handleDelete, fetchData]
+    () => ({ unreadCount, refresh, setUnreadCount, subscribeToEvents }),
+    [unreadCount, refresh, setUnreadCount, subscribeToEvents]
   );
 
-  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
+  return (
+    <NotificationBadgeContext.Provider value={value}>{children}</NotificationBadgeContext.Provider>
+  );
 }
 
-export function useNotifications() {
-  const context = useContext(NotificationContext);
+export function useNotificationBadge() {
+  const context = useContext(NotificationBadgeContext);
   if (context === undefined) {
-    throw new Error('useNotifications must be used within a NotificationProvider');
+    throw new Error('useNotificationBadge must be used within a NotificationProvider');
   }
   return context;
 }

@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 
 vi.mock('@/frontend/state/NotificationContext', () => ({
-  useNotifications: () => ({ unreadCount: 0 }),
+  useNotificationBadge: () => ({ unreadCount: 0 }),
 }));
 
 // The real link hands `prefetch` to the router, which jsdom does not run. The
