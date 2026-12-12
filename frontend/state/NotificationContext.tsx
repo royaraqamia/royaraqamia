@@ -37,45 +37,15 @@ interface NotificationBadgeValue {
 
 const NotificationBadgeContext = createContext<NotificationBadgeValue | undefined>(undefined);
 
-/** The badge's last number, so a reopen paints it before the count answers. */
-const COUNT_KEY_PREFIX = 'royaraqamia:notifications:unread:';
 /** A burst of inserts is one count read, not one per row. */
 const REFRESH_AFTER_EVENT_MS = 400;
-
-function countKey(userId: string): string {
-  return `${COUNT_KEY_PREFIX}${userId}`;
-}
-
-function readStoredCount(userId: string): number | null {
-  if (typeof window === 'undefined') return null;
-
-  try {
-    const raw = window.localStorage.getItem(countKey(userId));
-    if (raw === null) return null;
-    const count = Number(raw);
-    return Number.isInteger(count) && count >= 0 ? count : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredCount(userId: string, count: number): void {
-  if (typeof window === 'undefined') return;
-
-  try {
-    window.localStorage.setItem(countKey(userId), String(count));
-  } catch {
-    // A badge that cannot be remembered is not worth failing a read for.
-  }
-}
 
 /**
  * The shell's notification badge and event stream.
  *
  * The feed itself is the notifications page's business: this provider is
  * mounted by the root layout, so every byte here is in every route's initial
- * JavaScript. It reads the count alone, remembers it on the device, and keeps
- * one Realtime channel open. The page subscribes to the changes through
+ * JavaScript. It reads the count alone and keeps one Realtime channel open. The page subscribes to the changes through
  * `subscribeToEvents` and caches the rows itself.
  */
 export function NotificationProvider({ children }: { children: ReactNode }) {
@@ -83,23 +53,15 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const userId = user?.id ?? null;
 
   const [unreadCount, setCount] = useState(0);
-  const countRef = useRef(0);
   const listeners = useRef(new Set<(event: NotificationEvent) => void>());
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const setUnreadCount = useCallback(
-    (next: number | ((current: number) => number)) => {
-      const value = Math.max(0, typeof next === 'function' ? next(countRef.current) : next);
-      countRef.current = value;
-      setCount(value);
-      if (userId) writeStoredCount(userId, value);
-    },
-    [userId]
-  );
+  const setUnreadCount = useCallback((next: number | ((current: number) => number)) => {
+    setCount((current) => Math.max(0, typeof next === 'function' ? next(current) : next));
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!userId) {
-      countRef.current = 0;
       setCount(0);
       return;
     }
@@ -107,20 +69,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     try {
       setUnreadCount(await getUnreadCount());
     } catch {
-      // A failed count read keeps the remembered number; the next event or
-      // mount asks again.
+      // A failed count read keeps the last number; the next event or mount asks
+      // again.
     }
   }, [userId, setUnreadCount]);
 
   useEffect(() => {
     if (!userId) {
-      countRef.current = 0;
       setCount(0);
       return;
     }
 
-    countRef.current = readStoredCount(userId) ?? 0;
-    setCount(countRef.current);
     void refresh();
   }, [userId, refresh]);
 

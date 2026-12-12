@@ -154,9 +154,7 @@ The earlier amendment deferred the feed because `NotificationProvider` is root
 chrome. It is now split at that boundary:
 
 - **The shell owns the number and the channel.** `NotificationProvider` reads
-  `/api/notifications/unread-count`, remembers the number per account in
-  `localStorage` so the bell paints on the next boot, and keeps one Realtime
-  subscription. It fans changes out through `subscribeToEvents`; it no longer
+  `/api/notifications/unread-count` and keeps one Realtime subscription. It fans changes out through `subscribeToEvents`; it no longer
   holds rows, the feed reducer or the three mutation handlers.
 - **The page owns the rows.** `/notifications` reads the feed through
   `useCachedRead`, sensitive and identity-partitioned, so its first screen can
