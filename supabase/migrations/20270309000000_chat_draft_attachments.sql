@@ -38,7 +38,7 @@
 --   drop function if exists private.enforce_chat_draft_attachments();
 --   alter table public.composer_drafts drop constraint if exists composer_drafts_attachments_shape;
 --   alter table public.composer_drafts drop column if exists attachments;
---   -- restore public.list_chat_threads from 20270307000000_chat_drafts.sql
+--   -- restore public.list_chat_threads from 20270308000000_chat_unread_is_a_range.sql
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -322,14 +322,9 @@ as $$
     c.status,
     c.created_at,
     c.last_message_at,
-    coalesce((
-      select count(*)::integer
-        from public.chat_messages m
-       where m.conversation_id = c.id
-         and m.deleted_at is null
-         and m.sender_id is distinct from me.user_id
-         and (me.last_read_at is null or m.created_at > me.last_read_at)
-    ), 0),
+    -- #2425 replaced the correlated count with the bounded range helper; this
+    -- redefinition carries that change forward rather than reverting it.
+    public.chat_thread_unread(c.id, me.last_read_at),
     coalesce((
       select count(*)::integer
         from public.chat_agent_actions a
