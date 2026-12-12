@@ -629,8 +629,8 @@
       "coldAfterLoadGzipKb": 8.4,
       "returningAfterLoadGzipKb": 212.7,
       "warmDeltaGzipKb": 204.3,
-      "ceiling": 223,
-      "comment": "On 2026-11-30 the deployed origin measured cold 133.3 KB; returning 321.8 KB, above the 305 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. 2026-12-10 (#2174): the gate now aborts the chrome's `?_rsc=` prefetch and prices this surface's own lazy imports. The build artifact measures cold 8.4 KB and returning 212.7 KB; the chrome asks for its destinations on intent, so `prefetchedGzipKb` records 0.0. The ceiling moves 338 -> 223 from that artifact, not from an origin snapshot.",
+      "ceiling": 224,
+      "comment": "On 2026-11-30 the deployed origin measured cold 133.3 KB; returning 321.8 KB, above the 305 KB ceiling, on a pull request that does not touch this route; the ceiling records that measured origin growth (with the same headroom as the 2026-11-28 ratchet) instead of failing on it. Lower it as the surface is trimmed. 2026-12-10 (#2174): the gate now aborts the chrome's `?_rsc=` prefetch and prices this surface's own lazy imports. The build artifact measures cold 8.4 KB and returning 212.7 KB; the chrome asks for its destinations on intent, so `prefetchedGzipKb` records 0.0. The ceiling moves 338 -> 223 from that artifact, not from an origin snapshot. 2026-12-12 (#2421): the assistant panel's draft staging - the pick's upload, its descriptor and its removal - lives in the chunk the shell warms on every route, and the artifact measures returning 223.5 KB; the ceiling moves 223 -> 224 from that measurement.",
       "prefetchedGzipKb": 0
     },
     "/request-project": {
