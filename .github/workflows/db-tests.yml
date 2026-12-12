@@ -1,0 +1,71 @@
+# pgTAP against the local stack.
+#
+# `supabase/tests/` holds the policy, trigger and sweep assertions the products
+# rely on — the draft scope shape, the empty-thread sweep, plan caps, the counter
+# RPCs — and until this workflow they ran only by hand, with `supabase test db`
+# on a developer's own Docker (#2420). A test nobody runs is a comment: the
+# acceptance those files carry has to fail a pull request.
+#
+# The stack is generated rather than committed (`supabase init` writes the
+# config the CLI reads), and the services the tests do not touch are left off so
+# the boot is the database and PostgREST only. A migration that cannot apply to
+# a fresh database fails here before it fails in production.
+#
+# The hosted project is untouched: nothing in this job names a project ref.
+
+name: 'Database tests'
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - '.github/workflows/db-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - '.github/workflows/db-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pgtap:
+    name: pgTAP against the local stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: latest
+
+      # The config is generated, not committed: the CLI reads it, and a fresh
+      # project id per checkout keeps two runner jobs from sharing a stack.
+      - name: Initialise the local project
+        run: supabase init
+
+      # Only the database and PostgREST: the tests are SQL, and every service
+      # left on is a minute of boot the suite does not use.
+      - name: Start the local stack
+        run: >
+          supabase start
+          -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,storage,mailpit
+
+      - name: Run the database tests
+        run: supabase test db
+
+      - name: Stop the stack
+        if: always()
+        run: supabase stop --no-backup

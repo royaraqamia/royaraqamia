@@ -14,6 +14,11 @@ These run against the **local stack only**. `pgtap` is available on the hosted p
 but not installed there, and these tests deliberately assume `auth.uid()` and
 `auth.jwt()` behave as they do locally.
 
+CI runs them: `.github/workflows/db-tests.yml` initialises a stack, starts the database and
+PostgREST, and runs `supabase test db` on every pull request that touches
+`supabase/migrations/**` or this directory, and on `main`. The local Docker dependency is the
+developer's; the gate is not.
+
 ## Why this exists
 
 Nothing in the repo asserted policy behaviour, which is how a client-writable
