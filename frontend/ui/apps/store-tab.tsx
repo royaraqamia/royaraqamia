@@ -17,7 +17,6 @@ import {
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { EmptyCard } from '@/frontend/ui/shared/empty-card';
 
-import { appsCacheKey, readAppsCache, writeAppsCache } from './apps-cache';
 import { MCP_STORE_COPY, MCP_STORE_FAILURES } from './store-copy';
 
 import type { McpCatalogRow } from '@/shared/contracts/mcp-catalog';
@@ -25,6 +24,8 @@ import type { McpConnection, McpPermissionLevel } from '@/shared/contracts/mcp-m
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { useSession } from '@/frontend/state/session-provider';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { getMcpConnections, startMcpConnection } from '@/frontend/api/mcp-connections';
 import { searchMcpCatalog } from '@/frontend/api/mcp-catalog';
 import { formatHijriDate } from '@/frontend/shared/format';
@@ -53,31 +54,46 @@ interface StorePage {
 
 export function StoreTab({ query, connect }: StoreTabProps) {
   const { user, isLoading } = useSession();
+  const { identity } = useLocalIdentity();
   const router = useRouter();
-  const connectionsKey = user ? appsCacheKey(user.id, 'connections') : null;
-  const storeKey = user ? appsCacheKey(user.id, 'store') : null;
 
-  const cachedConnections = connectionsKey ? readAppsCache<McpConnection[]>(connectionsKey) : null;
-  const cachedStore = storeKey ? readAppsCache<StorePage>(storeKey) : null;
+  const connectionsRead = useCachedRead<McpConnection[]>({
+    identity,
+    key: 'mcp:connections',
+    read: () => getMcpConnections(),
+    enabled: Boolean(user) && !isLoading,
+    sensitive: true,
+    revalidateOn: ['mount', 'focus'],
+  });
+  const storeRead = useCachedRead<StorePage>({
+    identity,
+    key: 'mcp:store',
+    read: () => searchMcpCatalog({ q: '', cursor: null }),
+    enabled: Boolean(user) && !isLoading,
+    sensitive: true,
+  });
 
-  const [connections, setConnections] = useState<McpConnection[] | null>(cachedConnections ?? null);
-  const [connectionsFailed, setConnectionsFailed] = useState(false);
-  const [connectionsOffline, setConnectionsOffline] = useState(false);
+  const connections = connectionsRead.data ?? null;
+  const connectionsFailed = connectionsRead.failed;
+  const connectionsOffline =
+    connectionsRead.error instanceof ApiError && connectionsRead.error.isNetworkError;
 
-  const [servers, setServers] = useState<McpCatalogRow[] | null>(cachedStore?.servers ?? null);
-  const [nextCursor, setNextCursor] = useState<string | null>(cachedStore?.nextCursor ?? null);
+  // A term the member typed is theirs, not a cache entry: the answer is kept in
+  // this render until the box changes, while the empty box is the default page
+  // the hook caches.
+  const [search, setSearch] = useState<{
+    term: string;
+    servers: McpCatalogRow[];
+    nextCursor: string | null;
+  } | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [searchOffline, setSearchOffline] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
   const searchRequest = useRef(0);
-  // The first search on an empty box is not a keystroke, so it does not wait
-  // for one: the tab draws its list immediately and only later terms debounce.
-  const firstSearch = useRef(true);
   // The list as the last answer left it. A ref rather than the state value is
   // what keeps `runSearch` stable: a dependency on `servers` would re-run the
   // debounce after every answer and search forever.
-  const serversRef = useRef<McpCatalogRow[] | null>(servers);
+  const serversRef = useRef<McpCatalogRow[] | null>(null);
 
   const [connectingTo, setConnectingTo] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -94,72 +110,63 @@ export function StoreTab({ query, connect }: StoreTabProps) {
     return byRegistry;
   }, [connections]);
 
-  const loadConnections = useCallback(async () => {
-    setConnectionsFailed(false);
-    setConnectionsOffline(false);
-    try {
-      const list = await getMcpConnections();
-      setConnections(list);
-      if (connectionsKey) writeAppsCache(connectionsKey, list);
-    } catch (error) {
-      setConnections(null);
-      setConnectionsOffline(error instanceof ApiError && error.isNetworkError);
-      setConnectionsFailed(true);
-    }
-  }, [connectionsKey]);
-
-  useEffect(() => {
-    if (isLoading || !user) return;
-    void loadConnections();
-  }, [isLoading, user, loadConnections]);
-
   /** One page of the catalogue; `append` is "تحميل المزيد", not a new search. */
-  const runSearch = useCallback(
-    async (term: string, cursor: string | null, append: boolean) => {
-      // The newest search owns the screen: a slower older answer arriving after a
-      // newer one must not overwrite it, or "no results" lands under the wrong word.
-      const request = searchRequest.current + 1;
-      searchRequest.current = request;
+  const runSearch = useCallback(async (term: string, cursor: string | null, append: boolean) => {
+    // The newest search owns the screen: a slower older answer arriving after a
+    // newer one must not overwrite it, or "no results" lands under the wrong word.
+    const request = searchRequest.current + 1;
+    searchRequest.current = request;
 
-      setSearching(true);
-      setSearchFailed(false);
-      setSearchOffline(false);
-      try {
-        const page = await searchMcpCatalog({ q: term, cursor });
-        if (request !== searchRequest.current) return;
-        const current = serversRef.current;
-        const next = append && current ? [...current, ...page.servers] : page.servers;
-        serversRef.current = next;
-        setServers(next);
-        setNextCursor(page.nextCursor);
-        setSearchTerm(term);
-        // Only the default first page is worth keeping: a term is the member's
-        // own and would grow the cache with every word they typed.
-        if (!append && term === '' && cursor === null && storeKey) {
-          writeAppsCache(storeKey, { servers: next, nextCursor: page.nextCursor });
-        }
-      } catch (error) {
-        if (request !== searchRequest.current) return;
-        if (!append) setServers(null);
-        setSearchOffline(error instanceof ApiError && error.isNetworkError);
-        setSearchFailed(true);
-      } finally {
-        if (request === searchRequest.current) setSearching(false);
+    setSearching(true);
+    setSearchFailed(false);
+    setSearchOffline(false);
+    try {
+      const page = await searchMcpCatalog({ q: term, cursor });
+      if (request !== searchRequest.current) return;
+      const current = serversRef.current;
+      const next = append && current ? [...current, ...page.servers] : page.servers;
+      serversRef.current = next;
+      setSearch({ term, servers: next, nextCursor: page.nextCursor });
+    } catch (error) {
+      if (request !== searchRequest.current) return;
+      if (!append) {
+        serversRef.current = null;
+        setSearch(null);
       }
-    },
-    [storeKey]
-  );
+      setSearchOffline(error instanceof ApiError && error.isNetworkError);
+      setSearchFailed(true);
+    } finally {
+      if (request === searchRequest.current) setSearching(false);
+    }
+  }, []);
 
   // A search while the member types, delayed so a word is not a request per
-  // keystroke. `searchTerm` is what the answer belongs to, which is what keeps
-  // "no results" from being drawn under a newer term.
+  // keystroke. The empty box is the default page the hook caches, so it makes
+  // no request here; `search.term` is what the answer belongs to, which is what
+  // keeps "no results" from being drawn under a newer term.
+  const listed = query.trim();
+  const answeredTerm = search?.term ?? null;
+  const previousTerm = useRef('');
+  const refreshStore = storeRead.refresh;
   useEffect(() => {
     if (isLoading || !user) return;
-    const delay = firstSearch.current ? 0 : 300;
-    firstSearch.current = false;
-    const timer = setTimeout(() => void runSearch(query.trim(), null, false), delay);
+    const wasSearching = previousTerm.current !== '';
+    previousTerm.current = listed;
+    if (listed === '') {
+      serversRef.current = null;
+      setSearch(null);
+      setSearchFailed(false);
+      setSearchOffline(false);
+      setSearching(false);
+      // Back to the page's own list: it is the one the hook caches, and asking
+      // again is what makes a return to it a refresh rather than a stale frame.
+      if (wasSearching) void refreshStore();
+      return;
+    }
+    if (answeredTerm === listed) return;
+    const timer = setTimeout(() => void runSearch(listed, null, false), 300);
     return () => clearTimeout(timer);
-  }, [isLoading, user, query, runSearch]);
+  }, [isLoading, user, listed, answeredTerm, runSearch, refreshStore]);
 
   const onConnect = async (server: McpCatalogRow, key?: string) => {
     setConnectingTo(server.registryName);
@@ -209,10 +216,30 @@ export function StoreTab({ query, connect }: StoreTabProps) {
   /*
     A search over a list that is already drawn is a refresh, so the rows are
     dimmed while it runs: the reader sees the old answer and the sentence agree,
-    instead of a result that looks untouched. The seed from the cache is the
-    same term, so a revalidation on open does not dim it.
+    instead of a result that looks untouched. The painted copy is the same term,
+    so a revalidation on open does not dim it.
   */
-  const dimmed = searching && searchTerm !== query.trim();
+  const defaultPage = storeRead.data;
+  const searchAnswered = search !== null && search.term === listed;
+  // A term being read keeps the previous answer on screen, dimmed, rather than
+  // blanking the list the member is still reading.
+  const servers =
+    listed !== ''
+      ? (search?.servers ?? defaultPage?.servers ?? null)
+      : (defaultPage?.servers ?? null);
+  const nextCursor =
+    listed !== ''
+      ? searchAnswered
+        ? (search?.nextCursor ?? null)
+        : null
+      : (defaultPage?.nextCursor ?? null);
+  const listFailed = listed !== '' ? searchFailed : storeRead.failed;
+  const listOffline =
+    listed !== ''
+      ? searchOffline
+      : storeRead.error instanceof ApiError && storeRead.error.isNetworkError;
+  const listRefreshing = searching || (listed === '' && storeRead.isRefreshing);
+  const dimmed = searching && search?.term !== listed;
 
   return (
     <div className="space-y-8">
@@ -239,12 +266,12 @@ export function StoreTab({ query, connect }: StoreTabProps) {
           connectionsOffline ? (
             <NeedsConnection
               message={MCP_STORE_COPY.connectionsOffline}
-              onRetry={() => void loadConnections()}
+              onRetry={() => void connectionsRead.refresh()}
             />
           ) : (
             <FailureRow
               message={MCP_STORE_COPY.connectionsFailed}
-              onRetry={() => void loadConnections()}
+              onRetry={() => void connectionsRead.refresh()}
             />
           )
         ) : connections === null ? (
@@ -266,27 +293,31 @@ export function StoreTab({ query, connect }: StoreTabProps) {
       </section>
 
       <section aria-label={MCP_STORE_COPY.searchLabel} className="space-y-3">
-        {searchFailed ? (
-          searchOffline ? (
+        {listFailed ? (
+          listOffline ? (
             <NeedsConnection
               message={MCP_STORE_COPY.searchOffline}
-              onRetry={() => void runSearch(query.trim(), null, false)}
+              onRetry={() =>
+                listed !== '' ? void runSearch(listed, null, false) : void storeRead.refresh()
+              }
             />
           ) : (
             <FailureRow
               message={MCP_STORE_COPY.searchFailed}
-              onRetry={() => void runSearch(query.trim(), null, false)}
+              onRetry={() =>
+                listed !== '' ? void runSearch(listed, null, false) : void storeRead.refresh()
+              }
             />
           )
         ) : servers === null ? (
           <LoadingBlocks rows={2} />
         ) : servers.length === 0 ? (
           <EmptyCard
-            title={query.trim() ? MCP_STORE_COPY.searchEmptyTitle : MCP_STORE_COPY.storeEmptyTitle}
-            body={query.trim() ? MCP_STORE_COPY.searchEmptyBody : MCP_STORE_COPY.storeEmptyBody}
+            title={listed ? MCP_STORE_COPY.searchEmptyTitle : MCP_STORE_COPY.storeEmptyTitle}
+            body={listed ? MCP_STORE_COPY.searchEmptyBody : MCP_STORE_COPY.storeEmptyBody}
           />
         ) : (
-          <div aria-busy={searching} className="space-y-2.5">
+          <div aria-busy={listRefreshing} className="space-y-2.5">
             <ul
               className={`space-y-2.5 transition-opacity duration-150 ease-out ${
                 dimmed ? 'opacity-60' : 'opacity-100'
@@ -312,11 +343,11 @@ export function StoreTab({ query, connect }: StoreTabProps) {
             {nextCursor && (
               <button
                 type="button"
-                onClick={() => void runSearch(searchTerm, nextCursor, true)}
-                disabled={searching}
+                onClick={() => void runSearch(listed, nextCursor, true)}
+                disabled={listRefreshing}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border/60 bg-card/60 px-4 py-2.5 text-sm font-bold text-foreground transition-safe duration-150 ease-out hover:border-primary/30 hover:bg-primary/10 hover:text-primary disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
               >
-                {searching ? (
+                {listRefreshing ? (
                   <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
                 ) : (
                   <Plus aria-hidden="true" className="h-4 w-4" />
@@ -327,9 +358,9 @@ export function StoreTab({ query, connect }: StoreTabProps) {
           </div>
         )}
 
-        {searching && servers !== null && (
+        {listRefreshing && servers !== null && (
           <p role="status" aria-live="polite" className="text-center text-xs text-muted-foreground">
-            {query.trim() ? MCP_STORE_COPY.searchLoading : MCP_STORE_COPY.searchRefreshing}
+            {listed ? MCP_STORE_COPY.searchLoading : MCP_STORE_COPY.searchRefreshing}
           </p>
         )}
       </section>

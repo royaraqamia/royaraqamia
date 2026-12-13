@@ -1,8 +1,9 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { fetchMemberFollowStates } from '@/frontend/api/community-members';
-import { useSession } from '@/frontend/state/session-provider';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { PublicUser } from '@/shared/contracts/users';
 import type { FollowState } from '@/shared/contracts/follows';
 
@@ -13,6 +14,8 @@ export interface RosterViewerStates {
 
 const RosterStatesContext = createContext<RosterViewerStates | null>(null);
 
+const EMPTY_STATES: Record<string, FollowState> = {};
+
 /**
  * The cached hub's missing half: the viewer's states for the visible roster.
  *
@@ -21,33 +24,31 @@ const RosterStatesContext = createContext<RosterViewerStates | null>(null);
  * slot warm while that read is in flight; a failure leaves the rows undrawn
  * rather than guessing a control from a state that was never read. The following
  * page passes `states` already, so it never makes this request.
+ *
+ * The answer is a member read, so it goes through `useCachedRead` (ADR-0268)
+ * and the key names the visible roster: returning to the same hub paints the
+ * states the device already has instead of leaving every button pending. It is
+ * not persisted to IndexedDB — a roster is a function of who is on screen, and
+ * every permutation of ids would be its own entry — but the synchronous
+ * snapshot is exactly one frame of what the member last saw, which is the paint
+ * this removes.
  */
 function useFetchedStates(
   members: PublicUser[],
   states: Record<string, FollowState> | undefined,
   skip: boolean
 ): RosterViewerStates {
-  const { user, isLoading } = useSession();
-  const [fetched, setFetched] = useState<Record<string, FollowState> | null>(null);
+  const { identity, hasSession } = useLocalIdentity();
   const ids = members.map((member) => member.id).join(',');
-  const viewer = user?.id ?? null;
 
-  useEffect(() => {
-    setFetched(null);
-    if (skip || states || isLoading || !viewer || ids === '') return;
-
-    let cancelled = false;
-    fetchMemberFollowStates(ids.split(','))
-      .then((next) => {
-        if (!cancelled) setFetched(next);
-      })
-      .catch(() => {
-        if (!cancelled) setFetched({});
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [skip, states, isLoading, viewer, ids]);
+  const roster = useCachedRead<Record<string, FollowState>>({
+    identity,
+    key: `community:roster-states:${ids}`,
+    read: () => fetchMemberFollowStates(ids.split(',')),
+    enabled: !skip && !states && hasSession && ids !== '',
+    persist: false,
+  });
+  const fetched = roster.data ?? (roster.failed ? EMPTY_STATES : null);
 
   return { states: states ?? fetched, pending: !states && fetched === null };
 }

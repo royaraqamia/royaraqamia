@@ -173,6 +173,12 @@ jobs:
       - name: Surface Matrix
         run: npm run check:surfaces
 
+      # Every member read is either painted from the device (`useCachedRead`)
+      # or named live with its reason, and a route that starts a read in a mount
+      # effect without one fails here (ADR-0268, #2402).
+      - name: Member Read Policy
+        run: npm run check:read-policy
+
       # One row per `app/api/**/route.ts`: who may call it, the ceiling, the body
       # and the telemetry, each verified against the handler and its controller
       # (#2462). A new route without a row fails here.

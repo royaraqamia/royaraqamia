@@ -1,89 +1,110 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { deleteCodingTask, getCodingTasks, type CodingTaskWithUsage } from '@/frontend/api/coding';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { formatCodingDate, isCodingTaskActive, CODING_MODE_LABELS } from './coding-labels';
 import { CodingStatusLabel } from './coding-status-label';
+
+interface TaskPage {
+  tasks: CodingTaskWithUsage[];
+  nextCursor: string | null;
+}
+
+const EMPTY_PAGE: TaskPage = { tasks: [], nextCursor: null };
 
 /**
  * The task list is one cursor at a time: a page step keeps the opaque cursor the
  * server gave, so a task created while the member reads is not skipped or read
  * twice. Cancellation is a local state move after the server accepts it.
+ *
+ * The list is a member read, so it goes through `useCachedRead` (ADR-0268): a
+ * revisit paints the rows the device already has, and the skeleton is reserved
+ * for a device with no copy at all. `staleAfterMs` keeps a quick return from
+ * shrinking the pages the member loaded — a refresh replaces the copy with the
+ * server's first page, so within that window the first paint is what they had.
  */
 export function CodingTaskList() {
-  const [tasks, setTasks] = useState<CodingTaskWithUsage[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const { identity } = useLocalIdentity();
+  const tasks = useCachedRead<TaskPage>({
+    identity,
+    key: 'coding:tasks',
+    read: () => getCodingTasks(),
+    staleAfterMs: 60_000,
+    revalidateOn: ['mount', 'focus'],
+  });
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const page = await getCodingTasks();
-      setTasks(page.tasks);
-      setNextCursor(page.nextCursor);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'تعذّر تحميل المهام.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const page = tasks.data ?? EMPTY_PAGE;
+  const rows = page.tasks;
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const loadMore = async () => {
-    if (!nextCursor || loadingMore) return;
+  const loadMore = useCallback(async () => {
+    const cursor = tasks.data?.nextCursor ?? null;
+    if (!cursor || loadingMore) return;
     setLoadingMore(true);
     setActionError(null);
     try {
-      const page = await getCodingTasks(nextCursor);
-      setTasks((current) => {
-        const seen = new Set(current.map((task) => task.id));
-        return [...current, ...page.tasks.filter((task) => !seen.has(task.id))];
+      const next = await getCodingTasks(cursor);
+      tasks.setData((current) => {
+        const seen = new Set(current.tasks.map((task) => task.id));
+        return {
+          tasks: [...current.tasks, ...next.tasks.filter((task) => !seen.has(task.id))],
+          nextCursor: next.nextCursor,
+        };
       });
-      setNextCursor(page.nextCursor);
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'تعذّر تحميل المزيد.');
     } finally {
       setLoadingMore(false);
     }
-  };
+  }, [tasks, loadingMore]);
 
-  const cancel = async (id: string) => {
-    setBusyId(id);
-    setActionError(null);
-    try {
-      const result = await deleteCodingTask(id);
-      if (!result.success) throw new Error(result.error ?? 'تعذّر إلغاء المهمة.');
-      setTasks((current) =>
-        current.map((task) => (task.id === id ? { ...task, status: 'cancelled' } : task))
-      );
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'تعذّر إلغاء المهمة.');
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const cancel = useCallback(
+    async (id: string) => {
+      setBusyId(id);
+      setActionError(null);
+      try {
+        const result = await deleteCodingTask(id);
+        if (!result.success) throw new Error(result.error ?? 'تعذّر إلغاء المهمة.');
+        tasks.setData((current) => ({
+          ...current,
+          tasks: current.tasks.map((task) =>
+            task.id === id ? { ...task, status: 'cancelled' } : task
+          ),
+        }));
+      } catch (cause) {
+        setActionError(cause instanceof Error ? cause.message : 'تعذّر إلغاء المهمة.');
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [tasks]
+  );
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/70 p-4">
       <h2 className="text-lg font-bold text-foreground">مهامي</h2>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {tasks.failed && (
+        <p className="text-sm text-destructive" role="alert">
+          {tasks.error?.message || 'تعذّر تحميل المهام.'}
+        </p>
+      )}
       {actionError && <p className="text-sm text-destructive">{actionError}</p>}
 
-      {loading ? (
+      {tasks.isLoading ? (
         <p className="text-sm text-muted-foreground">جاري تحميل المهام...</p>
-      ) : tasks.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">لا توجد مهام بعد.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto"
+          aria-busy={tasks.isRefreshing || undefined}
+          data-refreshing={tasks.isRefreshing || undefined}
+        >
           <table className="w-full text-start text-sm">
             <thead className="text-xs text-muted-foreground">
               <tr>
@@ -105,7 +126,7 @@ export function CodingTaskList() {
               </tr>
             </thead>
             <tbody>
-              {tasks.map((task) => (
+              {rows.map((task) => (
                 <tr key={task.id} className="border-t border-border/60">
                   <td className="px-2 py-2">
                     <a
@@ -157,7 +178,7 @@ export function CodingTaskList() {
         </div>
       )}
 
-      {nextCursor && (
+      {page.nextCursor && (
         <button
           type="button"
           onClick={() => void loadMore()}

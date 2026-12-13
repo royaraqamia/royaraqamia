@@ -268,3 +268,53 @@ the Chats and notification badges drew nothing until their counts answered
 - **The budget rule is unchanged.** The module rides every route, so it is
   priced by the runtime weight gate like the strip: a ceiling moves only from a
   CI build-artifact measurement, never from an origin snapshot.
+
+## Amendment (2026-12-13): the remaining member reads are on the list, and the list is checked
+
+Phase one migrated the assistant, the memory page, a post's comments and the
+account's usage/plan cards; the notifications split moved the feed. The surfaces
+that were not on that list still started from a skeleton on every mount, and the
+policy table in `perf/surfaces.json` still said `needs-connection` for reads that
+had already moved (#2402).
+
+- **The last `useGatedRead` is gone, and so is the hook.** `/account/blocked` was
+  its only consumer; the blocked list is now a `useCachedRead` entry, sensitive
+  because the rows name people a member chose to block, so only the identity's
+  IndexedDB partition keeps it. Its unblock writes the server's answer into the
+  copy. With no caller left the hook and its reducer were deleted rather than
+  kept as a second, uncached way to read a member's rows.
+- **Coding moved whole.** The task list, the connected workspaces and the repo
+  picker, and the task detail are `useCachedRead` entries. The detail's five
+  second poll is now the refresh behind the paint instead of the first paint. The
+  list keeps `staleAfterMs` so a quick return does not shrink the pages the
+  member loaded.
+- **The apps surface moved.** `/mcp/apps` and `/mcp/apps/[id]` had a session-only
+  `Map` (`apps-cache.ts`) that survived closing the sheet and nothing else. The
+  connections list, the catalogue's default page, the inbound clients and one
+  connection's tools are `useCachedRead` entries now, sensitive and
+  identity-partitioned; that module is deleted. A search term is the member's
+  own and is still not kept, but the empty box is the page the device paints.
+- **The roster's follow states moved.** The hub's per-viewer half was a mount
+  read in `app/community`; it is an entry keyed by the visible roster, memory and
+  snapshot only (every permutation of ids would be its own IndexedDB row). The
+  personal feed stays server-rendered for the reason its row already records.
+- **Chosen, not migrated, and named as such.** The chats thread/list, the account
+  submissions lists, LinkSnap and the products already paint from the Local
+  Store's own snapshots; ADR-0268 calls moving them onto the hook uniformity
+  work, not a correctness fix. Their rows now say `device` with the store module
+  that proves it. Reads that must stay live are `live` with the reason, or — when
+  they sit inside a device-painted screen — a `liveReads` entry beside it: an
+  edit form loading the record it is about to overwrite, a search box, the
+  companion's grants, a cohort list that may have closed, a thread partner's
+  identity the channel invalidates.
+- **The table is the policy, and `check:read-policy` is what keeps it true.**
+  Every surface carries `readPolicy`: `device` (with `cache` — `snapshot`,
+  `indexeddb` or `local-store` — and the modules that reach for the copy),
+  `live` (with the reason it must not paint stale) or `none`. The check fails
+  when a claim is not backed by code, when a `useCachedRead` call site is not
+  named by a device row, when a `liveReads` entry no longer reads on mount, and
+  when a route paints a mount read through its own modules or the views it
+  imports without a policy. The scan follows the route page into
+  `@/frontend/ui/**` to a bounded depth; a read two helpers deep is still
+  review's job, which is why the modules are named rather than inferred. It runs
+  beside `check:surfaces` on every pull request.

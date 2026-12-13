@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { PublicUser } from '@/shared/contracts/users';
 import { CommunityMembersPanel, CommunityMembersStrip } from '../community-members';
 import { CommunityRosterStatesProvider } from '../community-roster-states';
+import { clearMemoryCache } from '@/frontend/state/cached-read/memory';
+import { resetReadRegistry } from '@/frontend/state/cached-read/registry';
 
 const session = vi.hoisted(() => ({
   current: {
@@ -56,6 +58,11 @@ beforeEach(() => {
     profileName: null,
     profileAvatarUrl: null,
   };
+  // Each test starts with an empty device: a never-answered read from an earlier
+  // test would otherwise be the shared in-flight request every later mount joins.
+  clearMemoryCache();
+  window.localStorage.clear();
+  resetReadRegistry();
   // An unanswered read keeps the slot pending; the tests that need states
   // replace it with a resolved value before rendering.
   api.fetchMemberFollowStates.mockReset();

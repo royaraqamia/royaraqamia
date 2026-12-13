@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import {
   createCodingWorkspace,
@@ -9,20 +9,41 @@ import {
   getCodingWorkspaces,
   startCodingConnect,
 } from '@/frontend/api/coding';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { CodingAvailableRepoDto, CodingWorkspaceDto } from '@/shared/contracts/coding-agent';
 import { formatCodingDate } from './coding-labels';
 import type { CodingPlan } from './coding-cap-banner';
 import { CodingLocalCompanion } from './coding-local-companion';
 import { NewCodingTaskForm } from './new-coding-task-form';
 
-/** Connected repositories and the door to the member's own GitHub App flow. */
+/**
+ * Connected repositories and the door to the member's own GitHub App flow.
+ *
+ * Both lists are member reads and go through `useCachedRead` (ADR-0268), so a
+ * revisit paints the repositories the device already knows and revalidates
+ * behind them. The repo picker's own read failing is not a page failure: a
+ * missing or expired App installation is exactly what the connect button
+ * repairs, and the picker simply stays empty.
+ */
 export function CodingWorkspaces({ plan }: { plan?: CodingPlan }) {
-  const [workspaces, setWorkspaces] = useState<CodingWorkspaceDto[]>([]);
-  const [repos, setRepos] = useState<CodingAvailableRepoDto[]>([]);
+  const { identity } = useLocalIdentity();
+  const workspacesRead = useCachedRead<CodingWorkspaceDto[]>({
+    identity,
+    key: 'coding:workspaces',
+    read: () => getCodingWorkspaces(),
+    revalidateOn: ['mount', 'focus'],
+  });
+  const reposRead = useCachedRead<CodingAvailableRepoDto[]>({
+    identity,
+    key: 'coding:repos',
+    read: () => getCodingAvailableRepos(),
+  });
+  const workspaces = workspacesRead.data ?? [];
+  const repos = reposRead.data ?? [];
+  const load = workspacesRead.refresh;
   const [selectedRepo, setSelectedRepo] = useState('');
   const [adding, setAdding] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -30,39 +51,6 @@ export function CodingWorkspaces({ plan }: { plan?: CodingPlan }) {
   const [groupName, setGroupName] = useState('');
   const [groupRepos, setGroupRepos] = useState<string[]>([]);
   const [creatingGroup, setCreatingGroup] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setWorkspaces(await getCodingWorkspaces());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'تعذّر تحميل المستودعات.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const loadRepos = useCallback(async () => {
-    try {
-      const available = await getCodingAvailableRepos();
-      setRepos(available);
-      setSelectedRepo((current) =>
-        available.some((repo) => repo.fullName === current)
-          ? current
-          : (available[0]?.fullName ?? '')
-      );
-    } catch {
-      // A missing or expired App installation is not a page failure: the connect
-      // button below is the repair, and the repo picker simply stays empty.
-      setRepos([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    void loadRepos();
-  }, [load, loadRepos]);
 
   const connected = new Set(
     workspaces
@@ -182,7 +170,11 @@ export function CodingWorkspaces({ plan }: { plan?: CodingPlan }) {
         </button>
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {workspacesRead.failed && (
+        <p className="text-sm text-destructive" role="alert">
+          {workspacesRead.error?.message || 'تعذّر تحميل المستودعات.'}
+        </p>
+      )}
       {actionError && <p className="text-sm text-destructive">{actionError}</p>}
 
       {addable.length > 0 && (
@@ -256,7 +248,7 @@ export function CodingWorkspaces({ plan }: { plan?: CodingPlan }) {
         </div>
       )}
 
-      {loading ? (
+      {workspacesRead.isLoading ? (
         <p className="text-sm text-muted-foreground">جاري تحميل المستودعات...</p>
       ) : workspaces.length === 0 ? (
         <p className="text-sm text-muted-foreground">

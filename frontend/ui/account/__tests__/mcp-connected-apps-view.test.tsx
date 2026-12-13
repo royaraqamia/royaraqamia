@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 
+import { clearMemoryCache } from '@/frontend/state/cached-read/memory';
 import { ApiError } from '@/frontend/transport/http';
 
 const mocks = vi.hoisted(() => ({
@@ -18,7 +19,6 @@ const session = vi.hoisted(() => ({
 vi.mock('@/frontend/state/session-provider', () => session);
 
 import { McpConnectedAppsView } from '../mcp-connected-apps-view';
-import { resetAppsCache } from '@/frontend/ui/apps/apps-cache';
 
 const CLAUDE = {
   clientId: 'client-1',
@@ -47,7 +47,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  resetAppsCache();
+  clearMemoryCache();
+  window.localStorage.clear();
   mocks.getMcpConnectedApps.mockResolvedValue([CLAUDE, OPENCODE]);
   mocks.disconnectMcpConnectedApp.mockResolvedValue({ success: true });
   mocks.disconnectAllMcpConnectedApps.mockResolvedValue({ success: true });
@@ -125,8 +126,12 @@ describe('McpConnectedAppsView', () => {
 
     await waitFor(() => expect(mocks.disconnectMcpConnectedApp).toHaveBeenCalledWith('client-1'));
     expect(mocks.disconnectAllMcpConnectedApps).not.toHaveBeenCalled();
-    // The list is re-read from the server rather than filtered locally.
-    await waitFor(() => expect(mocks.getMcpConnectedApps).toHaveBeenCalledTimes(2));
+    // The server accepted, so the row leaves the copy on screen without a
+    // second read (ADR-0268: a write's answer is the new copy).
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'فصل Claude Code' })).toBeNull()
+    );
+    expect(mocks.getMcpConnectedApps).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces a failed disconnect instead of pretending it worked', async () => {

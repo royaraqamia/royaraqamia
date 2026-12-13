@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "The surface matrix. Every app/**/page.tsx route must be covered by exactly one surface (an exact `routes` entry wins over a `prefix`). This file is authoritative: docs/specs/surfaces.md is generated from it, and scripts/check-surfaces.mjs fails the build when a route is uncovered, a claimed spec does not exist, or a surface marked `shell: precached` reads `searchParams`/cookies (which would mean it can never be precached). `shell` describes the REMOTE document. The app has no bundle: a surface it does not draw natively is the document, so there is no second column. See #561, #557, #558 and #486. `weightSamples` maps each dynamic route pattern to a concrete public path the live weight gate prices; a new dynamic pattern without a sample fails `check:surfaces` (#1662). A sample may be a single path or a list of paths; every path in a list is priced, so a pattern whose weight tracks its segment (the surah reader) is held to one ceiling at both its lightest and heaviest member (#1774). A sample must be a document the origin serves: a token surface with no stable live row publishes a static, noindex sample page of its own rather than a literal the route can never mint (#2356). A static page at the sample path wins over the segment in Next's route table, so `check:surfaces` refuses one unless the page declares `weight-sample: <pattern>`, the marker the cards sample page carries (#1875). `edge` is what the Cloudflare public-document rule does with each route (ADR-0187, #2451): `public` means the rule must match it and `check:edge` must see a HIT, `private` means the edge must not store it and the document must not promise a shared cache, and `never` means it is not an edge document at all (a redirect, a per-address screen, a form). A row without a verdict, a `public` row that cannot prerender, or a probe list that disagrees with these rows fails `check:surfaces`; `docs/specs/surfaces.md` renders the verdicts.",
+  "notes": "The surface matrix. Every app/**/page.tsx route must be covered by exactly one surface (an exact `routes` entry wins over a `prefix`). This file is authoritative: docs/specs/surfaces.md is generated from it, and scripts/check-surfaces.mjs fails the build when a route is uncovered, a claimed spec does not exist, or a surface marked `shell: precached` reads `searchParams`/cookies (which would mean it can never be precached). `shell` describes the REMOTE document. The app has no bundle: a surface it does not draw natively is the document, so there is no second column. See #561, #557, #558 and #486. `weightSamples` maps each dynamic route pattern to a concrete public path the live weight gate prices; a new dynamic pattern without a sample fails `check:surfaces` (#1662). A sample may be a single path or a list of paths; every path in a list is priced, so a pattern whose weight tracks its segment (the surah reader) is held to one ceiling at both its lightest and heaviest member (#1774). A sample must be a document the origin serves: a token surface with no stable live row publishes a static, noindex sample page of its own rather than a literal the route can never mint (#2356). A static page at the sample path wins over the segment in Next's route table, so `check:surfaces` refuses one unless the page declares `weight-sample: <pattern>`, the marker the cards sample page carries (#1875). `edge` is what the Cloudflare public-document rule does with each route (ADR-0187, #2451): `public` means the rule must match it and `check:edge` must see a HIT, `private` means the edge must not store it and the document must not promise a shared cache, and `never` means it is not an edge document at all (a redirect, a per-address screen, a form). A row without a verdict, a `public` row that cannot prerender, or a probe list that disagrees with these rows fails `check:surfaces`; `docs/specs/surfaces.md` renders the verdicts. `readPolicy` names each surface's member read: `device` (with `cache` and the modules that keep the copy), `live` (with the reason it must not paint stale) or `none`; `scripts/check-read-policy.mjs` fails when the claim and the code disagree, or when a route starts a read on mount without one (ADR-0268, #2402).",
   "defaultUngated": "No paint budget or behaviour spec asserts this row yet — #558 tracks the paint budgets and the owners' issues add the specs.",
   "weightSamples": {
     "/chats/[id]": "/chats/00000000-0000-0000-0000-000000000000",
@@ -24,12 +24,20 @@
       "id": "home",
       "routes": ["/"],
       "owner": "static",
-      "read": "swr",
+      "read": "snapshot",
       "write": "none",
       "shell": "pinned",
       "edge": "public",
       "specs": ["e2e/public-offline.spec.ts"],
-      "issue": "#487"
+      "issue": "#487",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": [
+          "frontend/shared/home-services-local.ts",
+          "frontend/state/home-services-provider.tsx"
+        ]
+      }
     },
     {
       "id": "marketing",
@@ -39,7 +47,10 @@
       "write": "none",
       "shell": "precached",
       "edge": "public",
-      "specs": ["e2e/public-offline.spec.ts"]
+      "specs": ["e2e/public-offline.spec.ts"],
+      "readPolicy": {
+        "tier": "none"
+      }
     },
     {
       "id": "habitflow",
@@ -51,7 +62,12 @@
       "edge": "public",
       "specs": ["e2e/product-offline-render.spec.ts", "e2e/habitflow-sync-resume.spec.ts"],
       "issue": "#493",
-      "paint": "habitflow"
+      "paint": "habitflow",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/habitflow/use-dashboard-data.ts"]
+      }
     },
     {
       "id": "spendtrack",
@@ -63,7 +79,16 @@
       "edge": "public",
       "specs": ["e2e/product-offline-render.spec.ts", "e2e/spendtrack-offline.spec.ts"],
       "issue": "#493",
-      "paint": "spendtrack"
+      "paint": "spendtrack",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/spendtrack/use-spendtrack.ts"],
+        "liveReads": {
+          "reason": "The default categories and the display currency are read when the product opens and written back by the same screen; a copy would not follow a change made on another device.",
+          "modules": ["frontend/ui/spendtrack/spendtrack-page-client.tsx"]
+        }
+      }
     },
     {
       "id": "linksnap",
@@ -75,7 +100,12 @@
       "edge": "public",
       "specs": ["e2e/product-offline-render.spec.ts", "e2e/linksnap-offline.spec.ts"],
       "issue": "#493",
-      "paint": "linksnap"
+      "paint": "linksnap",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/linksnap/use-linksnap.ts"]
+      }
     },
     {
       "id": "linksnap-unlock",
@@ -85,7 +115,11 @@
       "write": "none",
       "shell": "swr",
       "edge": "never",
-      "specs": []
+      "specs": [],
+      "readPolicy": {
+        "tier": "live",
+        "reason": "The unlock form opens one shared link with a password the server checks; nothing about this code is on the device before the member submits it."
+      }
     },
     {
       "id": "quran",
@@ -100,7 +134,12 @@
       },
       "specs": ["e2e/quran-reader.spec.ts", "e2e/quran-marks.spec.ts", "e2e/quran-sync.spec.ts"],
       "issue": "#493",
-      "paint": "quran"
+      "paint": "quran",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/quran/use-quran-reader.ts"]
+      }
     },
     {
       "id": "notes",
@@ -115,7 +154,12 @@
         "e2e/notes-offline.spec.ts",
         "e2e/notes.spec.ts"
       ],
-      "paint": "notes"
+      "paint": "notes",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/notes/use-notes.ts"]
+      }
     },
     {
       "id": "flashcards",
@@ -125,7 +169,12 @@
       "write": "outbox",
       "shell": "none",
       "edge": "public",
-      "specs": ["e2e/home-apps.spec.ts"]
+      "specs": ["e2e/home-apps.spec.ts"],
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/flashcards/use-flashcards.ts"]
+      }
     },
     {
       "id": "flashcards-deck",
@@ -135,7 +184,12 @@
       "write": "outbox",
       "shell": "none",
       "edge": "never",
-      "specs": []
+      "specs": [],
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/flashcards/use-flashcards.ts"]
+      }
     },
     {
       "id": "flashcards-review",
@@ -145,7 +199,12 @@
       "write": "outbox",
       "shell": "none",
       "edge": "never",
-      "specs": []
+      "specs": [],
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/flashcards/use-flashcards.ts"]
+      }
     },
     {
       "id": "flashcards-shared",
@@ -155,7 +214,11 @@
       "write": "none",
       "shell": "none",
       "edge": "never",
-      "specs": []
+      "specs": [],
+      "readPolicy": {
+        "tier": "live",
+        "reason": "A shared deck is one token's public preview, rate-limited per address and read per request; a device copy could show a deck its owner has revoked."
+      }
     },
     {
       "id": "quran-surah",
@@ -167,7 +230,12 @@
       "edge": "public",
       "specs": ["e2e/quran-reader.spec.ts", "e2e/quran-reader-paint.spec.ts"],
       "paint": "quran-surah",
-      "issue": "#559, #1738"
+      "issue": "#559, #1738",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/quran/use-quran-reader.ts"]
+      }
     },
     {
       "id": "quran-page",
@@ -178,7 +246,12 @@
       "shell": "none",
       "edge": "public",
       "specs": ["e2e/quran-mushaf-markers.spec.ts"],
-      "issue": "#2383"
+      "issue": "#2383",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/quran/use-quran-reader.ts"]
+      }
     },
     {
       "id": "athkar",
@@ -193,7 +266,10 @@
         "/athkar/evening": "public"
       },
       "specs": ["e2e/athkar.spec.ts"],
-      "ungated": "No paint budget measures this row yet (#558). The document is a prerendered shell and the only state is the day's count, which is device-local: no server read, no outbox."
+      "ungated": "No paint budget measures this row yet (#558). The document is a prerendered shell and the only state is the day's count, which is device-local: no server read, no outbox.",
+      "readPolicy": {
+        "tier": "none"
+      }
     },
     {
       "id": "account",
@@ -204,7 +280,12 @@
       "shell": "precached",
       "edge": "private",
       "specs": [],
-      "issue": "#493"
+      "issue": "#493",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["frontend/shared/session-profile-local.ts", "frontend/state/plans/use-my-plan.ts"]
+      }
     },
     {
       "id": "account-links",
@@ -215,7 +296,12 @@
       "shell": "precached",
       "edge": "private",
       "specs": [],
-      "issue": "#493"
+      "issue": "#493",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "local-store",
+        "reads": ["frontend/state/linksnap/use-linksnap.ts"]
+      }
     },
     {
       "id": "account-submissions",
@@ -226,63 +312,104 @@
       "shell": "precached",
       "edge": "private",
       "specs": [],
-      "issue": "#493"
+      "issue": "#493",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["frontend/ui/account/my-submissions-view.tsx"],
+        "liveReads": {
+          "reason": "The edit forms and the application wizard load the record and the cohorts they are about to change; a copy from an earlier visit would let a save overwrite what someone else has changed since.",
+          "modules": [
+            "frontend/ui/account/training-application-edit-form.tsx",
+            "frontend/ui/account/consultation-booking-edit-form.tsx",
+            "frontend/ui/training/training-application-wizard.tsx"
+          ]
+        }
+      }
     },
     {
       "id": "account-plan",
       "routes": ["/account/plan"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "precached",
       "edge": "private",
       "specs": [],
-      "issue": "#493"
+      "issue": "#493",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["frontend/state/plans/use-my-plan.ts"]
+      }
     },
     {
       "id": "account-connected-apps",
       "routes": ["/account/connected-apps"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "precached",
       "edge": "private",
       "specs": [],
-      "issue": "#493"
+      "issue": "#493",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": ["frontend/ui/account/mcp-connected-apps-view.tsx"]
+      }
     },
     {
       "id": "account-blocked",
       "routes": ["/account/blocked"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "swr",
       "edge": "private",
       "specs": [],
-      "ungated": "A data-free shell: the list comes from a client read of the account's blocked members, so with the radio off the page reports the missing connection. It is not in the precache list — the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document at runtime after the first visit."
+      "ungated": "A data-free shell: the blocked list is a member read the device keeps (`useCachedRead`, sensitive, IndexedDB) and revalidates behind the paint, so a revisit shows rows and only a first visit draws the skeleton. It is not in the precache list — the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document at runtime after the first visit.",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": ["frontend/ui/account/blocked-members-view.tsx"]
+      }
     },
     {
       "id": "account-memory",
       "routes": ["/account/memory"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "swr",
       "edge": "private",
       "specs": [],
       "issue": "#1428",
-      "ungated": "A data-free shell: the facts and the three scope switches come from a client read of `/api/account/memory`, and every control is a request to it, so with the radio off the page reports the missing connection rather than showing a stale fact. It is not in the precache list — the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document at runtime after the first visit."
+      "ungated": "A data-free shell: the facts and the three scope switches are a member read (`useCachedRead`, sensitive, IndexedDB) that revalidates behind the paint, and every control is a request to `/api/account/memory`. A device with no copy reports the missing connection instead of inventing a fact. It is not in the precache list — the slot belongs to `/verify`, the link printed on physical certificates (DYNAMIC_BY_DESIGN); the worker caches the document at runtime after the first visit.",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": ["frontend/ui/account/memory-view.tsx"]
+      }
     },
     {
       "id": "assistant",
       "routes": ["/assistant"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "swr",
       "edge": "never",
       "specs": [],
-      "ungated": "A data-free shell: the roster (`/api/chats/specialists`), the member's live threads (`/api/chats`), the archived ones (`/api/chats/archived`), the identity and the grants (`/api/account/assistant/...`) are read on the client, and starting a thread or restoring one is a request to those routes, so with the radio off the page reports the missing connection rather than a roster it cannot verify. Since #2117 the page is prerendered, so the worker precaches its frame like the other data-free shells; its first screen no longer carries the grants, audit and identity chunks."
+      "ungated": "A data-free shell: the roster and the member's threads are member reads kept on the device (the chats snapshot) and the assistant's own home revalidates behind the paint, so a revisit draws the roster it had while the server corroborates it. Starting a thread or restoring one is a request to `/api/chats/...`, never an outbox replay. Since #2117 the page is prerendered, so the worker precaches its frame; its first screen carries no grants, audit or identity chunk.",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": [
+          "frontend/ui/assistant/assistant-home-view.tsx",
+          "frontend/state/chats/use-chat-threads.ts"
+        ]
+      }
     },
     {
       "id": "account-faq",
@@ -293,7 +420,10 @@
       "shell": "precached",
       "edge": "private",
       "specs": [],
-      "issue": "#493"
+      "issue": "#493",
+      "readPolicy": {
+        "tier": "none"
+      }
     },
     {
       "id": "account-news",
@@ -304,35 +434,57 @@
       "shell": "precached",
       "edge": "private",
       "specs": [],
-      "issue": "#493"
+      "issue": "#493",
+      "readPolicy": {
+        "tier": "live",
+        "reason": "Not migrated yet: the preferences and the private source list are read on mount and edited in place, so the copy the member changes has to be the server's."
+      }
     },
     {
       "id": "notifications",
       "routes": ["/notifications"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "swr",
       "edge": "private",
       "specs": [],
-      "ungated": "The feed is per-identity and read on the client (`/api/notifications`), so with the radio off the panel reports the missing connection. There is no snapshot to render: read and delete are writes the server owns, and the page caches nothing between visits. The worker caches the document at runtime, not in the precache list — that slot stays with `/verify` (DYNAMIC_BY_DESIGN)."
+      "ungated": "The feed is per-identity and read through `useCachedRead`, sensitive and identity-partitioned, so its first screen paints from IndexedDB and revalidates behind it; the shell keeps only the unread count. Read and delete are writes the server owns, and an optimistic mark-read settles when the server answers. The worker caches the document at runtime, not in the precache list — that slot stays with `/verify` (DYNAMIC_BY_DESIGN).",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": ["frontend/state/use-account-list.ts"]
+      }
     },
     {
       "id": "coding",
       "routes": ["/coding", "/coding/[taskId]"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "swr",
       "edge": "private",
       "specs": [],
-      "ungated": "Workspaces, tasks and steps are per-member reads behind RLS (`/api/coding/...`), so with the radio off the page reports the missing connection instead of showing another member's repo. Approvals and task creation are live requests, never an outbox replay. It is not in the precache list — the slot belongs to `/verify` (DYNAMIC_BY_DESIGN); the worker caches the document after the first live visit."
+      "ungated": "Workspaces, tasks and steps are per-member reads behind RLS (`/api/coding/...`), kept through `useCachedRead` and revalidated behind the paint, so a revisit draws the last state while the server confirms it. Approvals and task creation are live requests, never an outbox replay. It is not in the precache list — the slot belongs to `/verify` (DYNAMIC_BY_DESIGN); the worker caches the document after the first live visit.",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": [
+          "frontend/ui/coding/coding-task-list.tsx",
+          "frontend/ui/coding/coding-workspaces.tsx",
+          "frontend/ui/coding/coding-task-detail.tsx"
+        ],
+        "liveReads": {
+          "reason": "The local companion's grants are authorization truth: they are asked for when the panel opens, because a cached grant is a permission the server may have withdrawn.",
+          "modules": ["frontend/ui/coding/coding-local-companion.tsx"]
+        }
+      }
     },
     {
       "id": "chats",
       "routes": ["/chats", "/chats/[id]", "/chats/new", "/chats/start"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "swr",
       "edge": {
@@ -342,7 +494,25 @@
         "/chats/new": "private"
       },
       "specs": [],
-      "ungated": "A conversation is per-identity and read on the client (`/api/chats/…`), so with the radio off the thread reports the missing connection. The client keeps the last painted thread as a first-frame snapshot, identity-scoped and purged on sign-out; the live page is still a network read. `/chats`, `/chats/new` and `/chats/start` are prerendered shells, but deliberately kept out of the precache list (the slot belongs to `/verify`); `/chats/start` is the one whose document carries data — the public visible-directory window the community already publishes, read through the same cached loader, so it needs no account write and no network read to draw. `/chats/[id]` stays a per-request shell, and the worker stores every document at runtime."
+      "ungated": "A conversation is per-identity and read on the client (`/api/chats/…`), so with the radio off the thread reports the missing connection. The client keeps the last painted thread as a first-frame snapshot, identity-scoped and purged on sign-out; the live page is still a network read. `/chats`, `/chats/new` and `/chats/start` are prerendered shells, but deliberately kept out of the precache list (the slot belongs to `/verify`); `/chats/start` is the one whose document carries data — the public visible-directory window the community already publishes, read through the same cached loader, so it needs no account write and no network read to draw. `/chats/[id]` stays a per-request shell, and the worker stores every document at runtime.",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": [
+          "frontend/state/chats/use-chat-threads.ts",
+          "frontend/state/chats/use-chat-thread.ts"
+        ],
+        "liveReads": {
+          "reason": "The partner's identity and avatar, the new-chat preview and the member search belong to the open conversation and the box being typed in, not to the thread list the device keeps; the live channel is what invalidates them.",
+          "modules": [
+            "frontend/ui/chats/chat-thread-view.tsx",
+            "frontend/ui/chats/assistant-visual.tsx",
+            "frontend/ui/chats/new-chat-view.tsx",
+            "frontend/ui/chats/new-chat-picker-view.tsx",
+            "frontend/ui/chats/use-member-search.ts"
+          ]
+        }
+      }
     },
     {
       "id": "community",
@@ -357,7 +527,15 @@
       },
       "specs": ["e2e/public-offline.spec.ts"],
       "issue": "#555",
-      "ungated": "Two documents on one surface (ADR-0173, amended for #2045). `/community` is the cached hub the tab opens and every visitor reads, and the one the feed's snapshot belongs to; `/community/following` is the member's own feed, rendered per request because its answer depends on who is asking, and read live - it keeps no snapshot, since the local store is shared by a device that can be signed in as more than one member. Both documents carry the same shell and client bundle, so the live weight gates price the public hub as the sample for this surface: an anonymous request to the personal URL only measures its guest empty state."
+      "ungated": "Two documents on one surface (ADR-0173, amended for #2045). `/community` is the cached hub the tab opens and every visitor reads, and the one the feed's snapshot belongs to; `/community/following` is the member's own feed, rendered per request because its answer depends on who is asking, and read live - it keeps no snapshot, since the local store is shared by a device that can be signed in as more than one member. Both documents carry the same shell and client bundle, so the live weight gates price the public hub as the sample for this surface: an anonymous request to the personal URL only measures its guest empty state.",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": [
+          "app/community/_components/community-index-results.tsx",
+          "app/community/_components/community-roster-states.tsx"
+        ]
+      }
     },
     {
       "id": "community-post",
@@ -368,7 +546,12 @@
       "shell": "swr",
       "edge": "public",
       "specs": ["e2e/public-offline.spec.ts"],
-      "issue": "#555"
+      "issue": "#555",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["app/community/[slug]/_components/post-comments.tsx"]
+      }
     },
     {
       "id": "news",
@@ -379,7 +562,12 @@
       "shell": "none",
       "edge": "public",
       "specs": ["e2e/public-offline.spec.ts"],
-      "issue": "#555"
+      "issue": "#555",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["frontend/ui/news/NewsBoard.tsx"]
+      }
     },
     {
       "id": "rates",
@@ -390,7 +578,11 @@
       "shell": "none",
       "edge": "public",
       "specs": ["e2e/public-offline.spec.ts"],
-      "issue": "#555"
+      "issue": "#555",
+      "readPolicy": {
+        "tier": "live",
+        "reason": "The rates board is a public document the server caches for an hour and revalidates on read; there is no member row for the device to keep."
+      }
     },
     {
       "id": "verify",
@@ -401,7 +593,10 @@
       "shell": "precached",
       "edge": "public",
       "specs": ["e2e/public-offline.spec.ts"],
-      "issue": "#555"
+      "issue": "#555",
+      "readPolicy": {
+        "tier": "none"
+      }
     },
     {
       "id": "verify-code",
@@ -412,7 +607,11 @@
       "shell": "swr",
       "edge": "public",
       "specs": ["e2e/public-offline.spec.ts"],
-      "issue": "#555"
+      "issue": "#555",
+      "readPolicy": {
+        "tier": "live",
+        "reason": "One certificate code is looked up per request; a code the device remembered could answer for a certificate its issuer has withdrawn."
+      }
     },
     {
       "id": "profile",
@@ -423,7 +622,15 @@
       "shell": "swr",
       "edge": "private",
       "specs": ["e2e/public-offline.spec.ts"],
-      "issue": "#555"
+      "issue": "#555",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": [
+          "app/u/[username]/_components/profile-posts.tsx",
+          "frontend/ui/shared/profile-follow-state.tsx"
+        ]
+      }
     },
     {
       "id": "scan",
@@ -436,7 +643,11 @@
         "/?tab=/scan": "public",
         "/scan": "never"
       },
-      "specs": ["e2e/scan.spec.ts"]
+      "specs": ["e2e/scan.spec.ts"],
+      "readPolicy": {
+        "tier": "live",
+        "reason": "Not migrated yet: the account's scan history is read on mount, and the local list the guard draws is the device's own record rather than this read."
+      }
     },
     {
       "id": "leads",
@@ -447,7 +658,14 @@
       "shell": "swr",
       "edge": "never",
       "specs": ["e2e/lead-offline.spec.ts"],
-      "ungated": "The lead forms render per request (getOptionalUser + price), so the document is SWR-cached after a visit rather than precached; the outbox write is the offline promise."
+      "ungated": "The lead forms render per request (getOptionalUser + price), so the document is SWR-cached after a visit rather than precached; the outbox write is the offline promise.",
+      "readPolicy": {
+        "tier": "none",
+        "liveReads": {
+          "reason": "The application wizard reads the open cohorts when it opens: a cohort list from an earlier visit could offer an intake that has already closed.",
+          "modules": ["frontend/ui/training/training-application-wizard.tsx"]
+        }
+      }
     },
     {
       "id": "consultation",
@@ -457,7 +675,11 @@
       "write": "none",
       "shell": "precached",
       "edge": "never",
-      "specs": ["e2e/lead-offline.spec.ts"]
+      "specs": ["e2e/lead-offline.spec.ts"],
+      "readPolicy": {
+        "tier": "live",
+        "reason": "Available slots and packages are read on mount: a slot painted from an earlier visit is a promise the calendar may already have broken, so this screen asks before it draws."
+      }
     },
     {
       "id": "auth",
@@ -475,7 +697,11 @@
       "shell": "precached",
       "edge": "never",
       "specs": [],
-      "issue": "#501"
+      "issue": "#501",
+      "readPolicy": {
+        "tier": "live",
+        "reason": "The auth screens act on a session rather than paint member rows; the code they submit is checked by the server and there is nothing on the device to restore."
+      }
     },
     {
       "id": "mcp-guide",
@@ -485,7 +711,10 @@
       "write": "none",
       "shell": "precached",
       "edge": "public",
-      "specs": []
+      "specs": [],
+      "readPolicy": {
+        "tier": "none"
+      }
     },
     {
       "id": "mcp-connect",
@@ -495,29 +724,45 @@
       "write": "none",
       "shell": "none",
       "edge": "never",
-      "specs": ["e2e/public-offline.spec.ts"]
+      "specs": ["e2e/public-offline.spec.ts"],
+      "readPolicy": {
+        "tier": "none"
+      }
     },
     {
       "id": "mcp-apps",
       "routes": ["/mcp/apps"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "none",
       "edge": "never",
       "specs": [],
-      "issue": "#1224"
+      "issue": "#1224",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": [
+          "frontend/ui/apps/store-tab.tsx",
+          "frontend/ui/account/mcp-connected-apps-view.tsx"
+        ]
+      }
     },
     {
       "id": "mcp-app-detail",
       "routes": ["/mcp/apps/[id]"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "none",
       "edge": "never",
       "specs": [],
-      "issue": "#1224"
+      "issue": "#1224",
+      "readPolicy": {
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": ["frontend/ui/mcp/connection-view.tsx"]
+      }
     },
     {
       "id": "admin",
@@ -527,7 +772,11 @@
       "write": "none",
       "shell": "none",
       "edge": "private",
-      "specs": ["e2e/public-offline.spec.ts"]
+      "specs": ["e2e/public-offline.spec.ts"],
+      "readPolicy": {
+        "tier": "live",
+        "reason": "Admin reads are the live moderation record: every row leads to a decision another moderator may already have taken, so the list is asked for per visit rather than painted from the device."
+      }
     }
   ]
 }

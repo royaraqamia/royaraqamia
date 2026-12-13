@@ -13,52 +13,16 @@ const CLAUDE: McpConnectedApp = {
 };
 
 describe('connectedAppsReducer', () => {
-  it('seeds the list from the cache and stays idle', () => {
-    expect(connectedAppsInitialState([CLAUDE])).toEqual({
-      connectedApps: [CLAUDE],
-      loadFailed: false,
-      loadOffline: false,
+  it('starts idle: the list belongs to the read hook', () => {
+    expect(connectedAppsInitialState).toEqual({
       actionError: null,
       target: null,
       isDisconnecting: false,
     });
   });
 
-  it('clears the failure flags when a read starts', () => {
-    const failed = connectedAppsReducer(connectedAppsInitialState(null), {
-      type: 'loadFailed',
-      offline: true,
-    });
-
-    expect(connectedAppsReducer(failed, { type: 'loadStarted' })).toMatchObject({
-      loadFailed: false,
-      loadOffline: false,
-    });
-  });
-
-  it('settles the list on success', () => {
-    const state = connectedAppsReducer(connectedAppsInitialState(null), {
-      type: 'loadSucceeded',
-      apps: [CLAUDE],
-    });
-
-    expect(state.connectedApps).toEqual([CLAUDE]);
-    expect(state.loadFailed).toBe(false);
-  });
-
-  it('drops a stale list and names an unreachable read', () => {
-    const state = connectedAppsReducer(connectedAppsInitialState([CLAUDE]), {
-      type: 'loadFailed',
-      offline: true,
-    });
-
-    expect(state.connectedApps).toBeNull();
-    expect(state.loadFailed).toBe(true);
-    expect(state.loadOffline).toBe(true);
-  });
-
   it('opens a confirmation, then closes it on cancel', () => {
-    const opened = connectedAppsReducer(connectedAppsInitialState(null), {
+    const opened = connectedAppsReducer(connectedAppsInitialState, {
       type: 'confirmOpened',
       target: CLAUDE,
     });
@@ -68,7 +32,7 @@ describe('connectedAppsReducer', () => {
   });
 
   it('holds the sheet open while disconnecting and names a refusal after it settles', () => {
-    const opened = connectedAppsReducer(connectedAppsInitialState(null), {
+    const opened = connectedAppsReducer(connectedAppsInitialState, {
       type: 'confirmOpened',
       target: 'all',
     });

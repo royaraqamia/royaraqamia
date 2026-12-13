@@ -100,6 +100,18 @@ describe('BlockedMembersView', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تحميل القائمة');
   });
 
+  it('paints the rows the device kept on a revisit, then revalidates', async () => {
+    render(<BlockedMembersView />);
+    expect(await screen.findByText('سارة')).toBeInTheDocument();
+    cleanup();
+
+    // The second visit starts from the copy the first one wrote.
+    mocks.getBlockedChatMembers.mockResolvedValue([]);
+    render(<BlockedMembersView />);
+    expect(screen.getByText('سارة')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.getBlockedChatMembers).toHaveBeenCalledTimes(2));
+  });
+
   it('keeps the empty sentence off screen until the read answers', async () => {
     let release!: (members: (typeof SARA)[]) => void;
     mocks.getBlockedChatMembers.mockReturnValue(
