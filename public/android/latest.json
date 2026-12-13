@@ -1,11 +1,11 @@
 {
-  "versionCode": 20800,
-  "versionName": "1.8.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.8.0.apk",
-  "sha256": "d931434adda0525340e6998180b976aaefc262da20171368ac5e027420400b52",
-  "sizeBytes": 17317403,
+  "versionCode": 20900,
+  "versionName": "1.9.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.9.0.apk",
+  "sha256": "6574c12ad09ca98ed323844f62197121b8557c41ee6ffd83d39fe3909bbc17fa",
+  "sizeBytes": 17476444,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "ميزة: صف الأعداد يظهر دائمًا فوق الحروف بالعربية والإنجليزية، ومفتاح التشكيل يعمل بضغطة واحدة.",
-  "releasedAt": "2026-12-02"
+  "notes": "إصلاح: لم تعد أزرار الحفظ تغطّي حقول بطاقة الاستذكار، وبقيت ملاحظة المسودّة ثابتة",
+  "releasedAt": "2026-12-13"
 }
