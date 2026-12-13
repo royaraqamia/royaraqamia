@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { PRIVATE_PATHS, PUBLIC_PATHS } from './check-edge-cache.mjs';
+
 /**
  * The surface matrix, checked (#561).
  *
@@ -11,7 +13,7 @@ import { fileURLToPath } from 'node:url';
  * read it — the precache coverage (#557), the paint budgets (#558) and the
  * screen inventory (#665) — and a list no script can read is a wish.
  *
- * This check answers four questions, all from the working tree, with no build:
+ * This check answers five questions, all from the working tree, with no build:
  *
  * 1. Does every `app/**\/page.tsx` route belong to exactly one surface? A page
  *    added without a decision fails here.
@@ -25,7 +27,10 @@ import { fileURLToPath } from 'node:url';
  *    warning; the build is the verdict.
  * 3. Does every claimed spec exist on disk? The first version of this table
  *    named four spec files that do not exist.
- * 4. Does `docs/specs/surfaces.md` still match the JSON it is generated from?
+ * 4. Does every route carry an edge verdict, does a `public` row describe a
+ *    document that can be prerendered, and does `scripts/check-edge-cache.mjs`
+ *    probe exactly the paths the matrix calls public or private (#2451)?
+ * 5. Does `docs/specs/surfaces.md` still match the JSON it is generated from?
  *
  * Run with `--write` to regenerate the Markdown after an intentional change.
  */
@@ -39,6 +44,20 @@ export const OWNERS = ['local-store', 'server', 'static', 'device'];
 export const READS = ['store', 'snapshot', 'swr', 'needs-connection'];
 export const WRITES = ['outbox', 'none'];
 export const SHELLS = ['precached', 'swr', 'pinned', 'none'];
+
+/**
+ * What the edge does with a route's document (#2451).
+ *
+ * - `public` — the dashboard's public-document rule must match it, and
+ *   `check:edge` must see a `HIT`; a concrete path is probed by
+ *   `scripts/check-edge-cache.mjs`.
+ * - `private` — the member's document: the edge must not store it, and the
+ *   document must not promise a shared cache (`s-maxage`/`public`) either.
+ * - `never` — not an edge document: the rule must not match it and the check
+ *   does not probe it (a redirect, a per-address screen, a form, an API-adjacent
+ *   shell). It is a recorded decision, not an omission.
+ */
+export const EDGE_VERDICTS = ['public', 'private', 'never'];
 
 /**
  * The build-time markers that make a route render per request. A route that
@@ -107,6 +126,59 @@ export function matchSurfaces(route, surfaces) {
 
   const longest = Math.max(...prefixed.map((surface) => surface.prefix.length));
   return prefixed.filter((surface) => surface.prefix.length === longest);
+}
+
+/**
+ * A surface's verdict for one route. A string covers every route the surface
+ * lists (and a prefix-only surface); a map exists because one surface can ship
+ * two documents with opposite postures — `/chats` is public and `/chats/[id]`
+ * is not (#2451).
+ */
+export function edgeVerdictFor(surface, route) {
+  if (typeof surface.edge === 'string') return surface.edge;
+  if (!surface.edge || typeof surface.edge !== 'object') return undefined;
+  return route === undefined ? undefined : surface.edge[route];
+}
+
+/** Whether a pathname is a concrete instance of a `[param]` route pattern. */
+export function matchesRoutePattern(pathname, pattern) {
+  const route = (pattern.split('?')[0] || '/').split('/');
+  const path = pathname.split('/');
+  if (route.length !== path.length) return false;
+  return route.every((segment, index) =>
+    /^\[[^\]]+\]$/.test(segment) ? path[index].length > 0 : segment === path[index]
+  );
+}
+
+/** The verdict that governs a probed path: exact route, then pattern, then prefix. */
+export function edgeVerdictAt(path, surfaces) {
+  const pathname = path.split('?')[0] || '/';
+
+  for (const surface of surfaces) {
+    for (const route of surface.routes ?? []) {
+      if (route.split('?')[0] === pathname) {
+        const verdict = edgeVerdictFor(surface, route);
+        if (verdict !== undefined) return verdict;
+      }
+    }
+  }
+
+  for (const surface of surfaces) {
+    for (const route of surface.routes ?? []) {
+      if (/\[[^\]]+\]/.test(route) && matchesRoutePattern(pathname, route)) {
+        return edgeVerdictFor(surface, route);
+      }
+    }
+  }
+
+  const prefixed = surfaces.filter(
+    (surface) =>
+      typeof surface.prefix === 'string' &&
+      (pathname === surface.prefix || pathname.startsWith(`${surface.prefix}/`))
+  );
+  if (prefixed.length === 0) return undefined;
+  const longest = Math.max(...prefixed.map((surface) => surface.prefix.length));
+  return edgeVerdictFor(prefixed.find((surface) => surface.prefix.length === longest));
 }
 
 /** The page and layout sources a route renders through. */
@@ -236,7 +308,111 @@ function checkSamplePages(matrix, repoRoot, errors) {
   }
 }
 
-export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes() }) {
+/**
+ * Every route must have an edge verdict (#2451). The dashboard rule, the
+ * document and `check:edge`'s probe list were three hand-kept copies that had
+ * drifted in both directions: `/chats` was in none of them, and five product
+ * roots the dashboard caches were in none of them either. The matrix row is now
+ * the declaration, and this is what makes a route arrive without one fail.
+ */
+function checkEdgeVerdicts(surface, errors) {
+  const where = `surface "${surface.id}"`;
+  const routes = surface.routes ?? [];
+  const edge = surface.edge;
+  const valid = (value) => EDGE_VERDICTS.includes(value);
+
+  if (edge === undefined) {
+    errors.push(
+      `${where}: no edge verdict — add \`edge\` to perf/surfaces.json (${EDGE_VERDICTS.join(' | ')}) so check:edge can prove what the cloud does with the document (#2451)`
+    );
+    return;
+  }
+
+  if (typeof edge === 'string') {
+    if (!valid(edge)) {
+      errors.push(`${where}: edge "${edge}" must be one of ${EDGE_VERDICTS.join(', ')}`);
+    }
+    return;
+  }
+
+  if (edge === null || typeof edge !== 'object' || Array.isArray(edge)) {
+    errors.push(`${where}: edge must be a verdict or a route → verdict map`);
+    return;
+  }
+
+  if (routes.length === 0) {
+    errors.push(`${where}: a prefix-only surface needs one edge verdict, not a map`);
+    return;
+  }
+
+  for (const [route, verdict] of Object.entries(edge)) {
+    if (!routes.includes(route)) {
+      errors.push(`${where}: edge names ${route}, which the surface does not list`);
+    }
+    if (!valid(verdict)) {
+      errors.push(
+        `${where}: edge ${route} "${verdict}" must be one of ${EDGE_VERDICTS.join(', ')}`
+      );
+    }
+  }
+
+  for (const route of routes) {
+    if (!(route in edge)) {
+      errors.push(
+        `${where}: ${route} has no edge verdict — a surface whose documents disagree names each one`
+      );
+    }
+  }
+}
+
+/**
+ * The probe list and the matrix have to be the same decision (#2451): a public
+ * row without a probe leaves the dashboard free to forget the rule, and a probe
+ * whose row is not public says the check is measuring something the matrix
+ * never decided.
+ */
+function checkEdgeProbes(matrix, probes, errors) {
+  const surfaces = matrix.surfaces ?? [];
+  const publicProbes = new Set(probes.public.map((path) => path.split('?')[0]));
+
+  for (const path of probes.public) {
+    if (path.startsWith('/api/')) continue;
+    const verdict = edgeVerdictAt(path, surfaces);
+    if (verdict !== 'public') {
+      errors.push(
+        `PUBLIC_PATHS probes ${path}, but ${
+          verdict ? `its surface says edge: ${verdict}` : 'no surface row claims it'
+        } — the probe and perf/surfaces.json disagree`
+      );
+    }
+  }
+
+  for (const path of probes.private) {
+    if (path.startsWith('/api/')) continue;
+    const verdict = edgeVerdictAt(path, surfaces);
+    if (verdict !== 'private') {
+      errors.push(
+        `PRIVATE_PATHS probes ${path}, but ${
+          verdict ? `its surface says edge: ${verdict}` : 'no surface row claims it'
+        } — the probe and perf/surfaces.json disagree`
+      );
+    }
+  }
+
+  for (const surface of surfaces) {
+    for (const route of surface.routes ?? []) {
+      if (/\[[^\]]+\]/.test(route)) continue;
+      if (edgeVerdictFor(surface, route) !== 'public') continue;
+      if (!publicProbes.has(route.split('?')[0])) {
+        errors.push(
+          `surface "${surface.id}" calls ${route} a public document, but PUBLIC_PATHS in scripts/check-edge-cache.mjs never probes it`
+        );
+      }
+    }
+  }
+}
+
+export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes(), probes = null }) {
   const errors = [];
   const surfaces = matrix.surfaces ?? [];
   const defaultUngated = matrix.defaultUngated;
@@ -247,6 +423,7 @@ export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes() }) {
     if (seenIds.has(surface.id)) errors.push(`duplicate surface id "${surface.id}"`);
     seenIds.add(surface.id);
     checkEnums(surface, errors);
+    checkEdgeVerdicts(surface, errors);
 
     for (const spec of surface.specs ?? []) {
       if (!existsSync(join(repoRoot, spec))) {
@@ -285,6 +462,21 @@ export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes() }) {
         );
       }
     }
+
+    // A document the edge stores must be the same bytes for a guest and a
+    // member. A route that reads cookies, headers or search params is rendered
+    // per request, so a `public` verdict on it would cache one viewer's answer
+    // for everyone (#2451).
+    for (const route of surface.routes ?? []) {
+      if (edgeVerdictFor(surface, route) !== 'public') continue;
+      const pathname = route.split('?')[0] || '/';
+      const source = dynamicMarker(routeSources(pathname, join(repoRoot, 'app')));
+      if (source) {
+        errors.push(
+          `surface "${surface.id}" marks ${route} edge: public, but ${source.file} reads ${source.marker} — a cached document cannot render per viewer`
+        );
+      }
+    }
   }
 
   const uncovered = [];
@@ -307,6 +499,7 @@ export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes() }) {
   }
 
   checkSamplePages(matrix, repoRoot, errors);
+  if (probes) checkEdgeProbes(matrix, probes, errors);
 
   return errors;
 }
@@ -323,12 +516,26 @@ function cells(surface) {
     surface.read,
     surface.write,
     surface.shell,
+    edgeCell(surface),
     (surface.specs ?? []).length > 0
       ? surface.specs.map((spec) => `\`${spec.split('/').pop()}\``).join('<br>')
       : '_ungated_',
     surface.paint ? `\`paint:${surface.paint}\`` : '',
     surface.issue ?? '',
   ];
+}
+
+/** One verdict, or the routes grouped by verdict when a surface ships both. */
+function edgeCell(surface) {
+  if (typeof surface.edge === 'string') return surface.edge;
+  if (!surface.edge) return '';
+  const grouped = new Map();
+  for (const [route, verdict] of Object.entries(surface.edge)) {
+    grouped.set(verdict, [...(grouped.get(verdict) ?? []), route]);
+  }
+  return [...grouped]
+    .map(([verdict, routes]) => `${verdict} (${routes.map((route) => `\`${route}\``).join(', ')})`)
+    .join('<br>');
 }
 
 export function renderMarkdown(matrix) {
@@ -341,7 +548,10 @@ export function renderMarkdown(matrix) {
     'This is the scope of the offline program (#486): a route added without a row fails ' +
     '`npm run check:surfaces`, and so does a `precached` claim on a page that cannot be prerendered.\n\n' +
     '`shell` describes the remote document. The app has no bundle, so there is no `bundle` column: a ' +
-    'surface the app does not draw natively is the document. `Paint` names the ' +
+    'surface the app does not draw natively is the document. `Edge` is what the edge does with that ' +
+    'document (`public`, `private` or `never`, decided per route when one surface ships both) — a row ' +
+    'without a verdict fails `npm run check:surfaces`, and a public row must be probed by ' +
+    '`npm run check:edge` (#2451). `Paint` names the ' +
     'row in `perf/paint-budget.json` that the paint gate measures (#558); an empty cell is a row the ' +
     'gate cannot see yet.\n\n';
 
@@ -349,8 +559,8 @@ export function renderMarkdown(matrix) {
     .map((surface) => `| ${cells(surface).join(' | ')} |`)
     .join('\n');
   const table =
-    '| Surface | Routes | Owner | Offline read | Offline write | Shell | Verified by | Paint | Issue |\n' +
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n' +
+    '| Surface | Routes | Owner | Offline read | Offline write | Shell | Edge | Verified by | Paint | Issue |\n' +
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n' +
     `${rows}\n\n`;
 
   const ungated = matrix.defaultUngated ? `_ungated_ — ${matrix.defaultUngated}\n` : '';
@@ -364,7 +574,10 @@ export function main(argv = process.argv.slice(2)) {
   }
 
   const matrix = JSON.parse(readFileSync(MATRIX, 'utf8'));
-  const errors = validate({ matrix });
+  const errors = validate({
+    matrix,
+    probes: { public: PUBLIC_PATHS, private: PRIVATE_PATHS },
+  });
   const rendered = renderMarkdown(matrix);
   const write = argv.includes('--write');
 

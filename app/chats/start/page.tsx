@@ -33,6 +33,11 @@ export const revalidate = 300;
  * The page is deliberately its own route, not a mode of `/chats/new`: that door
  * is a near-empty request screen that every profile's «راسلني» prefetches, and a
  * roster riding in its document is exactly the weight its gate refuses (#2279).
+ *
+ * Because that roster is the public one, the document is a public edge document
+ * too (`edge: "public"` on the chats row, ADR-0187's 2026-12-13 amendment): the
+ * public-document Cache Rule matches this exact path, never a `/chats/` prefix,
+ * so `/chats/new` and `/chats/[id]` stay uncached (#2451).
  */
 export default async function ChatStartPage() {
   const { members } = await loadCommunityMembers();

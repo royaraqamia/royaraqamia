@@ -76,3 +76,39 @@ opts in with `s-maxage`. `/api/news/board` stays `no-store` because its body is 
 reader's plan (ADR-0093); every authenticated read keeps the `no-store` the authenticated seam
 already gives it, and `scripts/__tests__/api-cache-contract.test.ts` keeps a new route from
 forgetting which of the two it is.
+
+## Amendment — two chats documents are public, and the matrix owns the verdict (2026-12-13)
+
+Rule 2 above lists `/chats` among the paths that authenticate themselves, and that was right when the
+only chats document was the thread. ADR-0244's 2026-12-08 amendment moved the conversation list to
+`/chats` as a data-free prerendered shell and added `/chats/start`, the public visible-directory
+picker the list's «محادثة جديدة» button opens, so the surface now ships four documents with two
+postures: the list and the picker are the same bytes for a guest and a member, and the member's rows
+arrive from `/api/chats/…`; the thread (`/chats/[id]`) and the composer (`/chats/new`) are not.
+
+Measured on 2026-12-13: `/chats` answered `cf-cache-status: DYNAMIC` with `s-maxage=31536000` while
+`/notes` answered `HIT` with the same header shape, and `/chats/start` did the same at
+`s-maxage=300`. The document's first byte cost 213–396 ms against 28–47 ms for a cached sibling, a
+third of the 900 ms cold-open budget before any client code ran — on the bottom bar's third
+destination, where every tab open is a document load (#2451).
+
+So rule 1 in `docs/edge-cache.md` now names `/chats`, `/chats/start` and `/cards` exactly (never
+`/chats/` or `/cards/` prefixes: the thread, the composer, `/cards/[deckId]` and
+`/cards/shared/<token>` stay uncached), and also the five product roots the dashboard had already
+started caching without the repository — `/notes`, `/habitflow`, `/spendtrack`, `/news` and `/rates`.
+`/cards` is decided public rather than by omission: ADR-0073 made it a data-free shell, and its
+document is identical for a guest and an account.
+
+The reason the paths were missing from all three places is that nothing made a decision reachable
+from a route. Each surface row in `perf/surfaces.json` now carries `edge: "public" | "private" |
+"never"` (per route where one surface ships both), `docs/specs/surfaces.md` renders it, and
+`npm run check:surfaces` fails when a row has no verdict, when a `public` row names a route that
+cannot prerender, when a public document is not probed by `npm run check:edge`, or when a probed path
+disagrees with its row. The dashboard rule stays the owner's manual step and the document's
+expression stays written by hand from the same table; the difference is that a route can no longer be
+added without deciding, and the check can no longer be blind to a path it never listed.
+
+`/chats/new` now carries `private, max-age=0, must-revalidate` in `next.config.js`. Its build output
+otherwise promises `s-maxage` to a shared cache the rule refuses, which is the contradiction
+`check:edge` reads as a failure; `private` and not `no-store` keeps the device's own worker able to
+replace its copy (#1985).

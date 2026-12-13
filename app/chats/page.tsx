@@ -23,6 +23,13 @@ export const metadata: Metadata = {
  * worker's precache list — that slot is `/verify`'s — so the worker still stores
  * the document at runtime after the first visit; the chats row in
  * `perf/surfaces.json` records why.
+ *
+ * The same shell is a public edge document (ADR-0187's 2026-12-13 amendment,
+ * `edge: "public"` on the chats row): a guest and a member receive identical
+ * bytes, and the rows arrive from `/api/chats/…`, so the public-document Cache
+ * Rule matches this exact path while `/chats/[id]` and `/chats/new` stay out of
+ * it. Before that, every Chats tab open paid a 213–396 ms origin round trip
+ * against a 28–47 ms edge hit (#2451).
  */
 export default function ChatsPage() {
   return (

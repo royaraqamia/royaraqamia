@@ -102,6 +102,23 @@ describe('privateVerdict', () => {
       privateVerdict({ path: '/account', cache: 'DYNAMIC', cacheControl: 's-maxage=60' }).ok
     ).toBe(false);
   });
+
+  it('makes the chats composer declare its own posture, not inherit the list’s (#2451)', () => {
+    const verdict = privateVerdict({
+      path: '/chats/new?to=royaraqamia',
+      cache: 'DYNAMIC',
+      cacheControl: 's-maxage=31536000',
+    });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain('promises a shared cache');
+    expect(
+      privateVerdict({
+        path: '/chats/new?to=royaraqamia',
+        cache: 'DYNAMIC',
+        cacheControl: 'private, max-age=0, must-revalidate',
+      }).ok
+    ).toBe(true);
+  });
 });
 
 describe('the path lists', () => {
@@ -121,9 +138,25 @@ describe('the path lists', () => {
       }
       expect(path.startsWith('/account')).toBe(false);
       expect(path.startsWith('/admin')).toBe(false);
-      expect(path.startsWith('/chats')).toBe(false);
       expect(path.startsWith('/u/')).toBe(false);
       expect(path).not.toBe('/community/following');
+      // ADR-0244's amendment made the list and the picker data-free public
+      // documents; the thread and the composer stayed private (#2451).
+      if (path.startsWith('/chats/')) expect(path).toBe('/chats/start');
+    }
+  });
+
+  it('probes the two chats documents the rule mints, and the thread beside them', () => {
+    expect(PUBLIC_PATHS).toContain('/chats');
+    expect(PUBLIC_PATHS).toContain('/chats/start');
+    expect(PRIVATE_PATHS.some((path) => path.startsWith('/chats/'))).toBe(true);
+    expect(PRIVATE_PATHS).toContain('/chats/new?to=royaraqamia');
+    expect(PRIVATE_PATHS).not.toContain('/chats');
+  });
+
+  it('probes the product roots the dashboard already caches (#2451)', () => {
+    for (const path of ['/cards', '/notes', '/habitflow', '/spendtrack', '/news', '/rates']) {
+      expect(PUBLIC_PATHS).toContain(path);
     }
   });
 

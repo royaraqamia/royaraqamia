@@ -5,53 +5,53 @@
 
 Every user-facing route, what owns its data, and what it owes the user with the radio off. This is the scope of the offline program (#486): a route added without a row fails `npm run check:surfaces`, and so does a `precached` claim on a page that cannot be prerendered.
 
-`shell` describes the remote document. The app has no bundle, so there is no `bundle` column: a surface the app does not draw natively is the document. `Paint` names the row in `perf/paint-budget.json` that the paint gate measures (#558); an empty cell is a row the gate cannot see yet.
+`shell` describes the remote document. The app has no bundle, so there is no `bundle` column: a surface the app does not draw natively is the document. `Edge` is what the edge does with that document (`public`, `private` or `never`, decided per route when one surface ships both) — a row without a verdict fails `npm run check:surfaces`, and a public row must be probed by `npm run check:edge` (#2451). `Paint` names the row in `perf/paint-budget.json` that the paint gate measures (#558); an empty cell is a row the gate cannot see yet.
 
-| Surface | Routes | Owner | Offline read | Offline write | Shell | Verified by | Paint | Issue |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `home` | `/` | static | swr | none | pinned | `public-offline.spec.ts` |  | #487 |
-| `marketing` | `/pricing`<br>`/privacy`<br>`/security`<br>`/terms`<br>`/app-info` | static | swr | none | precached | `public-offline.spec.ts` |  |  |
-| `habitflow` | `/?tab=/habitflow`<br>`/habitflow` | local-store | store | outbox | none | `product-offline-render.spec.ts`<br>`habitflow-sync-resume.spec.ts` | `paint:habitflow` | #493 |
-| `spendtrack` | `/?tab=/spendtrack`<br>`/spendtrack` | local-store | store | outbox | none | `product-offline-render.spec.ts`<br>`spendtrack-offline.spec.ts` | `paint:spendtrack` | #493 |
-| `linksnap` | `/?tab=/linksnap` | local-store | store | outbox | none | `product-offline-render.spec.ts`<br>`linksnap-offline.spec.ts` | `paint:linksnap` | #493 |
-| `linksnap-unlock` | `/linksnap/unlock/[code]` | server | needs-connection | none | swr | _ungated_ |  |  |
-| `quran` | `/?tab=/quran`<br>`/quran` | local-store | store | outbox | none | `quran-reader.spec.ts`<br>`quran-marks.spec.ts`<br>`quran-sync.spec.ts` | `paint:quran` | #493 |
-| `notes` | `/?tab=/notes`<br>`/notes` | local-store | store | outbox | none | `product-offline-render.spec.ts`<br>`notes-offline.spec.ts`<br>`notes.spec.ts` | `paint:notes` |  |
-| `flashcards` | `/?tab=/cards`<br>`/cards` | local-store | store | outbox | none | `home-apps.spec.ts` |  |  |
-| `flashcards-deck` | `/cards/[deckId]` | local-store | store | outbox | none | _ungated_ |  |  |
-| `flashcards-review` | `/cards/[deckId]/review` | local-store | store | outbox | none | _ungated_ |  |  |
-| `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | server | needs-connection | none | none | _ungated_ |  |  |
-| `quran-surah` | `/quran/[surah]` | local-store | store | outbox | swr | `quran-reader.spec.ts`<br>`quran-reader-paint.spec.ts` | `paint:quran-surah` | #559, #1738 |
-| `quran-page` | `/quran/page/[page]` | local-store | store | outbox | none | `quran-mushaf-markers.spec.ts` |  | #2383 |
-| `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | static | swr | none | precached | `athkar.spec.ts` |  |  |
-| `account` | `/account` | local-store | store | outbox | precached | _ungated_ |  | #493 |
-| `account-links` | `/account/links` | local-store | store | outbox | precached | _ungated_ |  | #493 |
-| `account-submissions` | `/account/submissions` | local-store | store | outbox | precached | _ungated_ |  | #493 |
-| `account-plan` | `/account/plan` | server | needs-connection | none | precached | _ungated_ |  | #493 |
-| `account-connected-apps` | `/account/connected-apps` | server | needs-connection | none | precached | _ungated_ |  | #493 |
-| `account-blocked` | `/account/blocked` | server | needs-connection | none | swr | _ungated_ |  |  |
-| `account-memory` | `/account/memory` | server | needs-connection | none | swr | _ungated_ |  | #1428 |
-| `assistant` | `/assistant` | server | needs-connection | none | swr | _ungated_ |  |  |
-| `account-faq` | `/account/faq` | server | needs-connection | none | precached | _ungated_ |  | #493 |
-| `account-news` | `/account/news` | server | needs-connection | none | precached | _ungated_ |  | #493 |
-| `notifications` | `/notifications` | server | needs-connection | none | swr | _ungated_ |  |  |
-| `coding` | `/coding`<br>`/coding/[taskId]` | server | needs-connection | none | swr | _ungated_ |  |  |
-| `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | server | needs-connection | none | swr | _ungated_ |  |  |
-| `community` | `/community`<br>`/community/following` | server | snapshot | none | swr | `public-offline.spec.ts` |  | #555 |
-| `community-post` | `/community/[slug]` | server | snapshot | none | swr | `public-offline.spec.ts` |  | #555 |
-| `news` | `/?tab=/news`<br>`/news` | server | snapshot | none | none | `public-offline.spec.ts` |  | #555 |
-| `rates` | `/?tab=/rates`<br>`/rates` | server | snapshot | none | none | `public-offline.spec.ts` |  | #555 |
-| `verify` | `/verify` | server | snapshot | none | precached | `public-offline.spec.ts` |  | #555 |
-| `verify-code` | `/verify/[code]` | server | snapshot | none | swr | `public-offline.spec.ts` |  | #555 |
-| `profile` | `/u/[username]`<br>`/u/[username]/followers`<br>`/u/[username]/following` | server | snapshot | none | swr | `public-offline.spec.ts` |  | #555 |
-| `scan` | `/?tab=/scan`<br>`/scan` | device | store | none | none | `scan.spec.ts` |  |  |
-| `leads` | `/training/apply`<br>`/request-project`<br>`/hire`<br>`/pricing/subscribe` | server | needs-connection | outbox | swr | `lead-offline.spec.ts` |  |  |
-| `consultation` | `/consultation/book` | server | needs-connection | none | precached | `lead-offline.spec.ts` |  |  |
-| `auth` | `/auth/login`<br>`/auth/signup`<br>`/auth/verify-otp`<br>`/auth/reset-password`<br>`/auth/update-password`<br>`/auth/error` | static | needs-connection | none | precached | _ungated_ |  | #501 |
-| `mcp-guide` | `/mcp/guide` | static | swr | none | precached | _ungated_ |  |  |
-| `mcp-connect` | `/mcp/connect` | server | needs-connection | none | none | `public-offline.spec.ts` |  |  |
-| `mcp-apps` | `/mcp/apps` | server | needs-connection | none | none | _ungated_ |  | #1224 |
-| `mcp-app-detail` | `/mcp/apps/[id]` | server | needs-connection | none | none | _ungated_ |  | #1224 |
-| `admin` | `/admin/**` | server | needs-connection | none | none | `public-offline.spec.ts` |  |  |
+| Surface | Routes | Owner | Offline read | Offline write | Shell | Edge | Verified by | Paint | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `home` | `/` | static | swr | none | pinned | public | `public-offline.spec.ts` |  | #487 |
+| `marketing` | `/pricing`<br>`/privacy`<br>`/security`<br>`/terms`<br>`/app-info` | static | swr | none | precached | public | `public-offline.spec.ts` |  |  |
+| `habitflow` | `/?tab=/habitflow`<br>`/habitflow` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`habitflow-sync-resume.spec.ts` | `paint:habitflow` | #493 |
+| `spendtrack` | `/?tab=/spendtrack`<br>`/spendtrack` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`spendtrack-offline.spec.ts` | `paint:spendtrack` | #493 |
+| `linksnap` | `/?tab=/linksnap` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`linksnap-offline.spec.ts` | `paint:linksnap` | #493 |
+| `linksnap-unlock` | `/linksnap/unlock/[code]` | server | needs-connection | none | swr | never | _ungated_ |  |  |
+| `quran` | `/?tab=/quran`<br>`/quran` | local-store | store | outbox | none | public (`/?tab=/quran`)<br>never (`/quran`) | `quran-reader.spec.ts`<br>`quran-marks.spec.ts`<br>`quran-sync.spec.ts` | `paint:quran` | #493 |
+| `notes` | `/?tab=/notes`<br>`/notes` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`notes-offline.spec.ts`<br>`notes.spec.ts` | `paint:notes` |  |
+| `flashcards` | `/?tab=/cards`<br>`/cards` | local-store | store | outbox | none | public | `home-apps.spec.ts` |  |  |
+| `flashcards-deck` | `/cards/[deckId]` | local-store | store | outbox | none | never | _ungated_ |  |  |
+| `flashcards-review` | `/cards/[deckId]/review` | local-store | store | outbox | none | never | _ungated_ |  |  |
+| `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | server | needs-connection | none | none | never | _ungated_ |  |  |
+| `quran-surah` | `/quran/[surah]` | local-store | store | outbox | swr | public | `quran-reader.spec.ts`<br>`quran-reader-paint.spec.ts` | `paint:quran-surah` | #559, #1738 |
+| `quran-page` | `/quran/page/[page]` | local-store | store | outbox | none | public | `quran-mushaf-markers.spec.ts` |  | #2383 |
+| `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | static | swr | none | precached | public (`/?tab=/athkar`, `/athkar/evening`)<br>never (`/athkar`) | `athkar.spec.ts` |  |  |
+| `account` | `/account` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
+| `account-links` | `/account/links` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
+| `account-submissions` | `/account/submissions` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
+| `account-plan` | `/account/plan` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
+| `account-connected-apps` | `/account/connected-apps` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
+| `account-blocked` | `/account/blocked` | server | needs-connection | none | swr | private | _ungated_ |  |  |
+| `account-memory` | `/account/memory` | server | needs-connection | none | swr | private | _ungated_ |  | #1428 |
+| `assistant` | `/assistant` | server | needs-connection | none | swr | never | _ungated_ |  |  |
+| `account-faq` | `/account/faq` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
+| `account-news` | `/account/news` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
+| `notifications` | `/notifications` | server | needs-connection | none | swr | private | _ungated_ |  |  |
+| `coding` | `/coding`<br>`/coding/[taskId]` | server | needs-connection | none | swr | private | _ungated_ |  |  |
+| `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | server | needs-connection | none | swr | public (`/chats`, `/chats/start`)<br>private (`/chats/[id]`, `/chats/new`) | _ungated_ |  |  |
+| `community` | `/community`<br>`/community/following` | server | snapshot | none | swr | public (`/community`)<br>private (`/community/following`) | `public-offline.spec.ts` |  | #555 |
+| `community-post` | `/community/[slug]` | server | snapshot | none | swr | public | `public-offline.spec.ts` |  | #555 |
+| `news` | `/?tab=/news`<br>`/news` | server | snapshot | none | none | public | `public-offline.spec.ts` |  | #555 |
+| `rates` | `/?tab=/rates`<br>`/rates` | server | snapshot | none | none | public | `public-offline.spec.ts` |  | #555 |
+| `verify` | `/verify` | server | snapshot | none | precached | public | `public-offline.spec.ts` |  | #555 |
+| `verify-code` | `/verify/[code]` | server | snapshot | none | swr | public | `public-offline.spec.ts` |  | #555 |
+| `profile` | `/u/[username]`<br>`/u/[username]/followers`<br>`/u/[username]/following` | server | snapshot | none | swr | private | `public-offline.spec.ts` |  | #555 |
+| `scan` | `/?tab=/scan`<br>`/scan` | device | store | none | none | public (`/?tab=/scan`)<br>never (`/scan`) | `scan.spec.ts` |  |  |
+| `leads` | `/training/apply`<br>`/request-project`<br>`/hire`<br>`/pricing/subscribe` | server | needs-connection | outbox | swr | never | `lead-offline.spec.ts` |  |  |
+| `consultation` | `/consultation/book` | server | needs-connection | none | precached | never | `lead-offline.spec.ts` |  |  |
+| `auth` | `/auth/login`<br>`/auth/signup`<br>`/auth/verify-otp`<br>`/auth/reset-password`<br>`/auth/update-password`<br>`/auth/error` | static | needs-connection | none | precached | never | _ungated_ |  | #501 |
+| `mcp-guide` | `/mcp/guide` | static | swr | none | precached | public | _ungated_ |  |  |
+| `mcp-connect` | `/mcp/connect` | server | needs-connection | none | none | never | `public-offline.spec.ts` |  |  |
+| `mcp-apps` | `/mcp/apps` | server | needs-connection | none | none | never | _ungated_ |  | #1224 |
+| `mcp-app-detail` | `/mcp/apps/[id]` | server | needs-connection | none | none | never | _ungated_ |  | #1224 |
+| `admin` | `/admin/**` | server | needs-connection | none | none | private | `public-offline.spec.ts` |  |  |
 
 _ungated_ — No paint budget or behaviour spec asserts this row yet — #558 tracks the paint budgets and the owners' issues add the specs.
