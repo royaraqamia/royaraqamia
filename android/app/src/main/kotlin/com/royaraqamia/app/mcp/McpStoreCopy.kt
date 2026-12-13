@@ -69,4 +69,18 @@ object McpStoreCopy {
     const val STORE_EMPTY_TITLE = "لا يوجد تطبيق معتمد بعد"
     const val TOOL_COUNT = "{count} أداة"
     const val VERIFIED_BADGE = "موثّق"
+
+    /**
+     * The refusal codes this surface can answer in its own words (#2477,
+     * ADR-0279): the same table the site reads, so the two clients draw one
+     * sentence for one `code`. A code this table does not name falls back to
+     * the sentence the server carried. The values are the constants above,
+     * never a second spelling of the same Arabic.
+     */
+    val FAILURE_SENTENCES: Map<String, String> =
+        mapOf(
+            "blocked" to CONNECT_BLOCKED,
+            "expired_state" to CONNECT_INVALID,
+            "plan_limit" to CONNECT_PLAN_LIMIT,
+        )
 }

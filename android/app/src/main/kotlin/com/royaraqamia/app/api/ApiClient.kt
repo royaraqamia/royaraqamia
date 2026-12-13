@@ -17,6 +17,10 @@ import com.royaraqamia.app.update.ShellUpdateRequired
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.serializer
 import java.io.IOException
 import java.net.URI
@@ -199,7 +203,7 @@ class ApiClient(
                 ShellUpdateChannel.require(ShellUpdateRequired.floorOf(answered.body))
             }
             return ApiResult.Failure(
-                ApiError.Server(answered.status, answered.body.take(MAX_DETAIL))
+                serverFailure(answered.status, answered.body)
             )
         }
 
@@ -242,7 +246,7 @@ class ApiClient(
                         ShellUpdateChannel.require(ShellUpdateRequired.floorOf(answered.errorBody))
                     }
                     ApiResult.Failure(
-                        ApiError.Server(answered.status, answered.errorBody.take(MAX_DETAIL))
+                        serverFailure(answered.status, answered.errorBody)
                     )
                 }
                 else -> ApiResult.Success(Unit)
@@ -405,7 +409,7 @@ class ApiClient(
                     ShellUpdateChannel.require(ShellUpdateRequired.floorOf(answered.body))
                 }
                 return@withContext ApiResult.Failure(
-                    ApiError.Server(answered.status, answered.body.take(MAX_DETAIL))
+                    serverFailure(answered.status, answered.body)
                 )
             }
 
@@ -419,6 +423,35 @@ class ApiClient(
     /** [postPublic] with the serializer taken from the type the caller asked for. */
     suspend inline fun <reified T> postPublic(path: String, body: String): ApiResult<T> =
         postPublic(path, body, serializer<T>())
+
+    /**
+     * A failure body in the two halves a screen needs (#2487, ADR-0279).
+     *
+     * The refusal envelope is `{ success: false, code, error }`: `code` is the
+     * machine-readable refusal a surface maps to its copy source's sentence, and
+     * `error` is the prose a build that does not know that code falls back to.
+     * The seam used to keep neither — it handed over the raw body — so an app
+     * could only draw whatever sentence the route composed, or the JSON itself.
+     *
+     * A body that is not an object keeps the raw text, as every non-JSON failure
+     * always did; a body that names no code answers `null`, because an unknown
+     * refusal is not invented here.
+     */
+    private fun serverFailure(status: Int, body: String): ApiError.Server {
+        if (!body.trimStart().startsWith("{")) {
+            return ApiError.Server(status, body.take(MAX_DETAIL))
+        }
+        val envelope = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+
+        fun text(key: String): String? =
+            envelope
+                ?.get(key)
+                ?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+                ?.takeIf { it.isNotBlank() }
+
+        val detail = (text("error") ?: text("message") ?: body).take(MAX_DETAIL)
+        return ApiError.Server(status, detail, text("code"))
+    }
 
     private fun urlFor(path: String): String = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
 

@@ -4,6 +4,7 @@ import {
   failureCalls,
   main,
   mappedSources,
+  nativeViolations,
   routeViolations,
   unproducedCodes,
 } from '../check-failure-codes.mjs';
@@ -67,6 +68,7 @@ describe('check:failure-codes', () => {
     const store = sources.find((source) => source.file === 'shared/copy/mcp-store.json');
     expect(store?.route).toBe('backend/controllers/mcp-marketplace.ts');
     expect(store?.codes).toEqual(['blocked', 'expired_state', 'plan_limit']);
+    expect(store?.nativeProperty).toBe('FAILURE_SENTENCES');
   });
 
   it('refuses a code no backend file produces', () => {
@@ -76,11 +78,45 @@ describe('check:failure-codes', () => {
     expect(missing).toEqual([{ file: 'shared/copy/mcp-store.json', code: 'made_up_code' }]);
   });
 
+  it('draws the native map where the store tab lives', () => {
+    expect(nativeViolations(mappedSources())).toEqual([]);
+  });
+
+  it('refuses a native map the drawing file does not read', () => {
+    const missing = nativeViolations([
+      {
+        file: 'shared/copy/mcp-store.json',
+        codes: ['plan_limit'],
+        nativeProperty: 'FAILURE_SENTENCES',
+        nativeObject: 'McpStoreCopyElsewhere',
+      },
+    ]);
+
+    expect(missing.map((row) => row.rule)).toEqual(['native-map-unread']);
+    expect(missing[0].text).toContain('McpStoreCopyElsewhere.FAILURE_SENTENCES');
+    expect(missing[0].text).toContain('MarketplaceTab.kt');
+  });
+
+  it('refuses a native map no parity row pairs with a file', () => {
+    const missing = nativeViolations([
+      {
+        file: 'shared/copy/unpaired.json',
+        codes: ['plan_limit'],
+        nativeProperty: 'FAILURE_SENTENCES',
+        nativeObject: 'UnpairedCopy',
+      },
+    ]);
+
+    expect(missing.map((row) => row.rule)).toEqual(['native-drawer-missing']);
+  });
+
   it('passes on the tree it ships with', () => {
     const lines = [];
     const code = main({ log: (line) => lines.push(line) });
 
     expect(code).toBe(0);
-    expect(lines).toEqual(['Every mapped 4xx carries a code, and every mapped code has a route.']);
+    expect(lines).toEqual([
+      'Every mapped 4xx carries a code, every mapped code has a route, and every native map is drawn.',
+    ]);
   });
 });

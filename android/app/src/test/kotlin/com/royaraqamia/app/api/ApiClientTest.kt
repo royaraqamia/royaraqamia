@@ -139,6 +139,28 @@ class ApiClientTest {
     }
 
     @Test
+    fun `a coded refusal keeps the code and the sentence a screen draws`() {
+        val client =
+            ApiClient(
+                baseUrl,
+                signedIn(CountingRefresher { RefreshOutcome.Refused }),
+                RecordingTransport {
+                    HttpResponse(
+                        402,
+                        """{"success":false,"code":"plan_limit","error":"وصلت إلى حدّ التطبيقات."}""",
+                    )
+                },
+            )
+
+        val result = runBlocking { client.get<MyUsageResponse>("/api/me/usage") }
+
+        assertEquals(
+            ApiResult.Failure(ApiError.Server(402, "وصلت إلى حدّ التطبيقات.", "plan_limit")),
+            result,
+        )
+    }
+
+    @Test
     fun `an unreachable server is a network failure, not a sign-out`() {
         val refresher = CountingRefresher { RefreshOutcome.Refused }
         val session = signedIn(refresher)

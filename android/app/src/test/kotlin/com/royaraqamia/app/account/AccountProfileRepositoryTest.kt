@@ -135,7 +135,7 @@ class AccountProfileRepositoryTest {
 
         assertTrue(result is ApiResult.Failure)
         assertEquals(
-            ApiError.Server(400, """{"success":false,"error":"صورة كبيرة"}"""),
+            ApiError.Server(400, "صورة كبيرة"),
             (result as ApiResult.Failure).error,
         )
     }

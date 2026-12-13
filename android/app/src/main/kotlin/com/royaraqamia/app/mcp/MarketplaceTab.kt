@@ -168,9 +168,7 @@ fun MarketplaceTab(
                     connectingTo = null
                 }
                 is ApiResult.Failure -> {
-                    val sentence =
-                        (result.error as? ApiError.Server)?.detail
-                            ?: McpStoreCopy.CONNECT_FAILED
+                    val sentence = startRefusal(result.error)
                     if (key != null) keyError = sentence else actionError = sentence
                     connectingTo = null
                 }
@@ -914,6 +912,23 @@ private fun FailureRow(message: String, onRetry: () -> Unit) {
         }
     }
 }
+
+/**
+ * One start refusal in the member's words (ADR-0279, #2487).
+ *
+ * The copy source's map answers the `code` the route sent, so a reworded
+ * `error` on the wire cannot change what the app reads; a code this build does
+ * not map falls back to the sentence the server carried, and a failure with
+ * neither is the surface's own «تعذّر بدء الربط». The site's `refusalSentence`
+ * is the same three steps, over the same generated table.
+ */
+private fun startRefusal(error: ApiError): String =
+    when (error) {
+        is ApiError.Server ->
+            McpStoreCopy.FAILURE_SENTENCES[error.code]
+                ?: error.detail.ifBlank { McpStoreCopy.CONNECT_FAILED }
+        else -> McpStoreCopy.CONNECT_FAILED
+    }
 
 /** The connect refusal, in the page's red banner. */
 @Composable

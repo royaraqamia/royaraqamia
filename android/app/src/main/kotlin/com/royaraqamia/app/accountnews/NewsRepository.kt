@@ -4,6 +4,7 @@ import com.royaraqamia.app.api.ApiClient
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.ContractCodec
+import com.royaraqamia.app.contracts.refusalSentenceOrNull
 import com.royaraqamia.app.contracts.generated.NewsOkResponse
 import com.royaraqamia.app.contracts.generated.NewsPrivateSourcesResponse
 import com.royaraqamia.app.contracts.generated.NewsPrivateSourcesResponseRowsItem
@@ -228,6 +229,6 @@ object NewsFailure {
     private fun sentenceOf(body: String): String? =
         when (val decoded = ContractCodec.decode<NewsOkResponse>(body)) {
             is ApiResult.Success -> decoded.value.error
-            is ApiResult.Failure -> null
+            is ApiResult.Failure -> body.refusalSentenceOrNull()
         }
 }

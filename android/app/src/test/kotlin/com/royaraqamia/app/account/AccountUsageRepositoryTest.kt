@@ -71,9 +71,6 @@ class AccountUsageRepositoryTest {
                 repository(RecordingTransport { HttpResponse(503, """{"error":"maintenance"}""") }).load()
             }
 
-        assertEquals(
-            ApiResult.Failure(ApiError.Server(503, """{"error":"maintenance"}""")),
-            result,
-        )
+        assertEquals(ApiResult.Failure(ApiError.Server(503, "maintenance")), result)
     }
 }

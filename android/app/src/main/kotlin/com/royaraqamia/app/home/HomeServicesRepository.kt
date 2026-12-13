@@ -4,6 +4,7 @@ import com.royaraqamia.app.api.ApiClient
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.ContractCodec
+import com.royaraqamia.app.contracts.refusalSentenceOrNull
 import com.royaraqamia.app.contracts.generated.HomeServicesResult
 import com.royaraqamia.app.contracts.generated.UpdateHomeServices
 import kotlinx.serialization.encodeToString
@@ -65,5 +66,6 @@ class HomeServicesRepository(private val client: ApiClient) {
                 .getOrNull()
                 ?.error
                 ?.takeIf { it.isNotBlank() }
+                ?: body.refusalSentenceOrNull()
     }
 }
