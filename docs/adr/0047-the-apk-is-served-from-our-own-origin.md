@@ -92,3 +92,28 @@ waits for a person (ADR-0041) — the bucket does not exist until someone applie
 and the one-off that moves the current release cannot upload until then. And the
 first publish after the rewrite has to run after the deploy that carries it, which
 is why the verification step retries for two minutes rather than once.
+
+## Amendment — the rewrite answers from a route, not from the bucket (2026-12-13)
+
+The rewrite still hides the bucket, the URL still is `https://royaraqamia.com/android/<version>.apk`,
+and the manifest still names exactly that. What changed is who answers it. Pointing the rewrite at the
+storage object meant the response arrived with the bucket's own `Set-Cookie` (`__cf_bm`,
+`Domain=supabase.co`), and Cloudflare never stores a response that sets a cookie: the APK cache rule
+introduced for this file could not store a byte, every install reached Supabase, and the rule looked
+healthy in the dashboard while doing nothing (#2451). Removing the cookie with a response-header
+transform does not help either — the cache decision reads the origin's headers before the transform is
+applied, which was measured, not assumed.
+
+So the rewrite now targets `app/android-download/[file]/route.ts`, a streaming route that fetches the
+object, forwards `Range` so a resumed install still gets a 206, and answers with a whitelist of headers:
+the bytes' validators and `public, max-age=31536000, s-maxage=31536000, stale-while-revalidate=86400,
+immutable`. Nothing the bucket invents reaches the edge, and a transient bucket failure is `502`
+`no-store` so an incident cannot be frozen for a year.
+
+The "a rewrite, not a route handler" paragraph above was decided by a 4.5 MB Vercel function body cap.
+The origin runs the app itself now, so that constraint is gone; the streaming handler buffers nothing
+and the rewrite stays only because it is what keeps the public URL stable.
+
+The R2 option this ADR rejected stays rejected: the fix is a correct origin response, not a new
+provider. If download volume ever justifies an edge-native object store, the same path moving to a
+`308` changes neither the manifest nor the app — which is the property this ADR was protecting.

@@ -1189,15 +1189,16 @@ first weeks — one per commit — is not how an app ships.
    `public/android/latest.json`. Before it builds, the run asks the bucket whether this version's file
    is already there: if it is, those bytes are adopted and stamped instead, because a rebuild is not
    byte-identical (ADR-0069).
-5. **The uploads** — the APK goes to the Supabase Storage bucket first, because that is what the site
-   serves (ADR-0047), and the release `android-1.1.0` carries the same file, titled with its own tag so
-   the releases list and the tags list cannot disagree. The tag names the batch's tip, and it is
-   created before the commit on purpose: a cut whose commit failed is resumed by the next run from that
-   tag, instead of being graded again.
+5. **The uploads** — the APK goes to the Supabase Storage bucket first, because that is where the site
+   reads the bytes from (ADR-0047), and the release `android-1.1.0` carries the same file, titled with
+   its own tag so the releases list and the tags list cannot disagree. The tag names the batch's tip,
+   and it is created before the commit on purpose: a cut whose commit failed is resumed by the next run
+   from that tag, instead of being graded again.
 6. **The re-download** — the URL the manifest names,
    `https://royaraqamia.com/android/royaraqamia-1.1.0.apk`, is fetched from outside and hashed before
-   anything is announced. That is the path a device takes — the site's rewrite to the bucket — so the
-   check is also what proves the rewrite serves the file.
+   anything is announced. That is the path a device takes — the site's rewrite to its own streaming
+   route, which answers with the bytes and a year-long immutable cache policy (ADR-0047's 2026-12-13
+   amendment) — so the check is also what proves the rewrite serves the file.
 7. **The commit** — `chore(android): release 1.1.0 (20100)`, carrying the version, the notes archive,
    the site's changelog and the manifest in one commit, pushed by CI so the deploy serves it.
 

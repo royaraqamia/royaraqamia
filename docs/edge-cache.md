@@ -81,9 +81,22 @@ Cloudflare the cache instead of the origin's `sharp` pipeline.
 (http.request.method eq "GET" and starts_with(http.request.uri.path, "/android/") and ends_with(http.request.uri.path, ".apk"))
 ```
 
-The filename carries the version and the origin marks it `immutable`, so this is safe to keep at the
-edge. It is the one large file the site serves (7.4 MB); without the rule a few hundred installs spend
-the 5 GB outbound allowance the free plan suspends on.
+The filename carries the version and the bytes never change, so this is safe to keep at the edge for a
+year: a new release is a new URL, never a cache-bust. It is the one large file the site serves (17.5 MB
+in 1.9.0), and an update nobody can download quickly is not an update.
+
+The origin answers it from its own streaming route (`app/android-download/[file]/route.ts`, reached
+through the `/android/:file(.*\.apk)` rewrite), and that is the whole reason the rule can work. Until
+2026-12-13 the rewrite pointed straight at the storage object, and the object came back with the
+bucket's `Set-Cookie` (`__cf_bm`, `Domain=supabase.co`) — Cloudflare never stores a response that sets a
+cookie, so the rule stored nothing and every install was paid by the origin and by Supabase's egress.
+A response-header transform cannot rescue that: the cache decision reads the origin's headers before
+the transform applies. The route now answers with `public, max-age=31536000, s-maxage=31536000,
+stale-while-revalidate=86400, immutable` and no header the bucket invented (#2451, ADR-0047's
+amendment).
+
+The verifier follows `/android/latest.json`'s `apkUrl` rather than naming a version, so a new release is
+covered the moment its manifest lands.
 
 ### 4. Public API reads
 
@@ -193,7 +206,8 @@ npm run check:edge -- --json             # machine-readable
 
 It requests every public path twice (the first request is what fills the edge), requires the second
 answer to be `HIT` or `REVALIDATED`, checks one real `/_next/static` chunk, one optimized image, the
-public API reads, and the public API row of a profile discovered from the hub; then it asserts that
+signed APK the current manifest names, the public API reads, and the public API row of a profile
+discovered from the hub; then it asserts that
 `/account`, `/account/faq`, `/account/plan`, `/account/submissions`, `/account/news`,
 `/account/links`, `/community/following`, `/chats/<id>`, `/chats/new?to=<handle>`, `/notifications`,
 `/admin`, `/api/me`, `/api/notifications`, `/api/community/following` and the profile page itself are

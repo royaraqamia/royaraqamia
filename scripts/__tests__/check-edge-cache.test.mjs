@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PRIVATE_PATHS,
   PUBLIC_PATHS,
+  findApk,
   isCacheHit,
   privateVerdict,
   publicVerdict,
@@ -118,6 +119,56 @@ describe('privateVerdict', () => {
         cacheControl: 'private, max-age=0, must-revalidate',
       }).ok
     ).toBe(true);
+  });
+});
+
+describe('the APK probe', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const manifest = (body, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('follows the apkUrl the manifest names, so a release is covered without a code change', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        manifest({ apkUrl: 'https://royaraqamia.com/android/royaraqamia-1.9.0.apk' })
+      )
+    );
+
+    await expect(findApk('https://royaraqamia.com')).resolves.toBe(
+      '/android/royaraqamia-1.9.0.apk'
+    );
+  });
+
+  it('refuses an address that is not an https download on the site', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => manifest({ apkUrl: 'https://example.supabase.co/bucket/other.bin' }))
+    );
+    await expect(findApk('https://royaraqamia.com')).resolves.toBeNull();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => manifest({ apkUrl: 'http://royaraqamia.com/app.apk' }))
+    );
+    await expect(findApk('https://royaraqamia.com')).resolves.toBeNull();
+  });
+
+  it('reports no APK when the manifest is missing or unreadable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => manifest({}, 404))
+    );
+    await expect(findApk('https://royaraqamia.com')).resolves.toBeNull();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => manifest({ apkUrl: 42 }))
+    );
+    await expect(findApk('https://royaraqamia.com')).resolves.toBeNull();
   });
 });
 

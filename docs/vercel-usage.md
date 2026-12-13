@@ -189,8 +189,9 @@ demand, dispatch the workflow (`gh workflow run prune-deployments.yml`) — it
 defaults to a dry run; pass `-f dry_run=false -f keep=25` to delete.
 
 The Android shell's APK is the one large file the site serves: `/android/*.apk` is
-rewritten to Supabase Storage (ADR-0047), so it costs Fast Data Transfer rather
-than CPU — a rewrite is proxied at the routing layer, which is why it is not a
-route handler (a function's response body is capped at 4.5 MB and the APK is
-~7.4 MB). A few thousand installs or updates a month is what would move this
-meter, against a 10 GB cap.
+rewritten to the origin's streaming route, which fetches the Supabase Storage object
+and answers with a year-long immutable policy (ADR-0047's 2026-12-13 amendment), so
+it costs egress and one fetch per edge miss rather than CPU. It was a routing-layer
+rewrite while a function body was capped at 4.5 MB; the origin runs the app directly
+now, and the handler streams without buffering. A few thousand installs or updates a
+month is what would move the Supabase meter, against a 5 GB free allowance.
