@@ -96,7 +96,7 @@ describe('McpMarketplaceView — the catalogue row', () => {
     // The linked row states the connection; only the unlinked one asks to connect.
     expect(screen.getAllByText('متصل')).toHaveLength(2);
     expect(screen.queryByText('قابل للربط')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'ربط' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'ربط Snag' })).toHaveLength(1);
   });
 });
 
@@ -109,7 +109,7 @@ describe('McpMarketplaceView — the ask before the consent (#1230)', () => {
 
     render(<McpMarketplaceView tab="external" connect={null} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ربط' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ربط Snag' }));
 
     expect(
       await screen.findByText('ستُطلب هذه الصلاحيات من التطبيق عند الربط:')
@@ -130,7 +130,7 @@ describe('McpMarketplaceView — the ask before the consent (#1230)', () => {
 
     render(<McpMarketplaceView tab="external" connect={null} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ربط' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ربط Snag' }));
 
     expect(
       await screen.findByText('لا نطلب صلاحيات محدّدة: التطبيق يمنح ما يراه مناسبًا عند الموافقة.')
@@ -213,7 +213,7 @@ describe('linking a row that does not use OAuth (#1269)', () => {
 
     render(<McpMarketplaceView tab="external" connect={null} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ربط' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ربط Cloudflare Docs' }));
     expect(
       await screen.findByText('هذا التطبيق لا يحتاج حساباً ولا مفتاحاً: تُستدعى أدواته مباشرة.')
     ).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe('linking a row that does not use OAuth (#1269)', () => {
 
     render(<McpMarketplaceView tab="external" connect={null} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ربط' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ربط Postman' }));
 
     const input = await screen.findByLabelText('المفتاح');
     fireEvent.change(input, { target: { value: 'pm-live-1' } });
@@ -256,7 +256,7 @@ describe('linking a row that does not use OAuth (#1269)', () => {
 
     render(<McpMarketplaceView tab="external" connect={null} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ربط' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ربط Postman' }));
     const confirms = screen.getAllByRole('button', { name: 'ربط' });
     fireEvent.click(confirms[confirms.length - 1]!);
 

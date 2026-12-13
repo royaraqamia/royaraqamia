@@ -14,6 +14,7 @@ export const MCP_STORE_COPY = {
   authBadgeNone: 'بلا حساب',
   cancel: 'إلغاء',
   connect: 'ربط',
+  connectAria: 'ربط {name}',
   connectBlocked: 'هذا التطبيق موقوف ولا يمكن ربطه.',
   connectDenied: 'لم تمنح التطبيق الصلاحية، ولم يُربط.',
   connectError: 'تعذّر إتمام الربط. حاول من جديد.',

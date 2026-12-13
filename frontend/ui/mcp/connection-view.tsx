@@ -321,15 +321,14 @@ export function McpConnectionView({
                 {MCP_CONNECTION_COPY.detailPermissionTitle}
               </h2>
 
+              {/* The switch is the connection's, not a state word: `aria-checked`
+              already says enabled or disabled, and «مُفعَّل» named it twice while
+              giving a screen-reader user no idea whose switch it was (#2453). */}
               <button
                 type="button"
                 role="switch"
                 aria-checked={connection.enabled}
-                aria-label={
-                  connection.enabled
-                    ? MCP_CONNECTION_COPY.connectionEnabled
-                    : MCP_STORE_COPY.connectionDisabled
-                }
+                aria-label={name}
                 onClick={() => void toggleEnabled()}
                 disabled={savingEnabled}
                 className={
@@ -516,13 +515,14 @@ export function McpConnectionView({
               </p>
             ) : (
               <ul className="space-y-2">
-                {connection.tools.map((tool) => (
+                {connection.tools.map((tool, index) => (
                   <li
                     key={tool.name}
                     className="flex items-start justify-between gap-3 rounded-2xl border border-border/50 bg-card/60 px-4 py-3"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <p
+                        id={`mcp-tool-name-${index}`}
                         dir="auto"
                         className="truncate font-mono text-xs font-bold text-foreground"
                       >
@@ -553,15 +553,14 @@ export function McpConnectionView({
                       </p>
                     </div>
 
+                    {/* Named by the row's own tool name, not by the pill: the
+                    switch's state is `aria-checked`, and «مُفعَّلَة» named all 285
+                    of them the same (#2453). */}
                     <button
                       type="button"
                       role="switch"
                       aria-checked={tool.enabled}
-                      aria-label={
-                        tool.enabled
-                          ? MCP_CONNECTION_COPY.toolEnabled
-                          : MCP_CONNECTION_COPY.toolDisabled
-                      }
+                      aria-labelledby={`mcp-tool-name-${index}`}
                       disabled={busyTool !== null}
                       onClick={() => void toggleTool(tool)}
                       className={
