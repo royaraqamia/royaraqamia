@@ -30,10 +30,12 @@ export interface PerfSample {
   cls: number | null;
   inpMs: number | null;
   ttfbMs: number | null;
-  /** The shell's launch phases (#1639); null for every other kind and platform. */
+  /** The shell's launch phases and the page's sub-marks (#1639); null for other kinds. */
   bootMs: number | null;
   commitMs: number | null;
   loadMs: number | null;
+  chunkMs: number | null;
+  storeMs: number | null;
 }
 
 export interface PerfSamplesRepository {
@@ -65,6 +67,8 @@ export function createPerfSamplesRepository(
           phase_boot_ms: sample.bootMs,
           phase_commit_ms: sample.commitMs,
           phase_load_ms: sample.loadMs,
+          phase_chunk_ms: sample.chunkMs,
+          phase_store_ms: sample.storeMs,
         })
         .abortSignal(AbortSignal.timeout(PERF_SAMPLE_WRITE_TIMEOUT_MS));
 

@@ -39,6 +39,8 @@ const empty = {
   bootMs: null,
   commitMs: null,
   loadMs: null,
+  chunkMs: null,
+  storeMs: null,
 };
 
 describe('toSample', () => {
@@ -69,6 +71,15 @@ describe('toSample', () => {
       bootMs: 210,
       commitMs: 940,
       loadMs: 1790,
+    });
+  });
+
+  it('carries the page’s own sub-marks onto the launch row (#1639)', () => {
+    expect(toSample({ ...launch, phases: { chunkMs: 1180, storeMs: 1260 } })).toMatchObject({
+      kind: 'launch',
+      chunkMs: 1180,
+      storeMs: 1260,
+      bootMs: null,
     });
   });
 

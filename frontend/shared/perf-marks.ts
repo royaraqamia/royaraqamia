@@ -16,6 +16,9 @@ import { SHELL_USER_AGENT_TOKEN } from '@/frontend/shared/shell-update';
 export { APP_PERF_MARK, APP_PERF_MEASURE };
 
 const REPORT_PATH = '/api/app-perf';
+/** The page's own sub-marks inside the after-commit span (ADR-0275). */
+const SURFACE_CHUNK_MARK = 'roya:surface-chunk';
+const STORE_OPENED_MARK = 'roya:store-opened';
 const TAP_MARK_PREFIX = 'roya:tap';
 const PAINT_MARK_PREFIX = 'roya:paint';
 
@@ -130,6 +133,10 @@ export interface AppPerfMarks {
   markBoot(): void;
   markShell(): void;
   markContent(): void;
+  /** The selected app's surface chunk resolved. */
+  markSurfaceChunk(): void;
+  /** The Local Store finished opening for this launch. */
+  markStoreOpened(): void;
   /** Marks the tap now; call the returned function once the mutation has updated the UI. */
   beginTap(): () => void;
 }
@@ -158,6 +165,9 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
   let shellMarked = false;
   let launchReported = false;
   let taps = 0;
+  /** The page's own sub-marks, once each, in milliseconds from `boot`. */
+  let surfaceChunkMs: number | null = null;
+  let storeOpenedMs: number | null = null;
 
   function mark(name: string): void {
     try {
@@ -209,6 +219,28 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
     mark(APP_PERF_MARK.shell);
   }
 
+  /**
+   * The two marks inside the after-commit span (ADR-0275): the surface chunk
+   * resolved, and the Local Store opened. They say which half of a slow
+   * `commit → rows` is the chunk and which is the store, without a device run.
+   */
+  function markOnce(name: string): number | null {
+    const duration = measure(`roya:${name}`, APP_PERF_MARK.boot, name);
+    return duration;
+  }
+
+  function markSurfaceChunk(): void {
+    if (launchReported || surfaceChunkMs !== null) return;
+    mark(SURFACE_CHUNK_MARK);
+    surfaceChunkMs = markOnce(SURFACE_CHUNK_MARK);
+  }
+
+  function markStoreOpened(): void {
+    if (launchReported || storeOpenedMs !== null) return;
+    mark(STORE_OPENED_MARK);
+    storeOpenedMs = markOnce(STORE_OPENED_MARK);
+  }
+
   function markContent(): void {
     if (launchReported) return;
     launchReported = true;
@@ -230,7 +262,12 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
       reportShellMark(perf, 'content', contentMs);
       // The shell's own clock, when this is the shell: the field record is the
       // only place a launch can be divided without a device (#1639).
-      const phases = readShellPhases(undefined, perf.timeOrigin, contentMs);
+      const shellPhases = readShellPhases(undefined, perf.timeOrigin, contentMs);
+      const phases = {
+        ...(shellPhases ?? {}),
+        ...(surfaceChunkMs === null ? {} : { chunkMs: surfaceChunkMs }),
+        ...(storeOpenedMs === null ? {} : { storeMs: storeOpenedMs }),
+      };
       remember({
         version: 1,
         kind: 'launch',
@@ -238,7 +275,7 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
         cold: cold(),
         shellMs,
         contentMs,
-        ...(phases === null ? {} : { phases }),
+        ...(Object.keys(phases).length === 0 ? {} : { phases }),
       });
     });
   }
@@ -275,7 +312,7 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
     };
   }
 
-  return { markBoot, markShell, markContent, beginTap };
+  return { markBoot, markShell, markContent, markSurfaceChunk, markStoreOpened, beginTap };
 }
 
 let shared: AppPerfMarks | null = null;
@@ -298,6 +335,16 @@ export function markShell(): void {
 /** Marks owned rows painted from the Local Store, and sends the launch record once. */
 export function markContent(): void {
   marks().markContent();
+}
+
+/** Marks the selected app's surface chunk resolved (ADR-0275's after-commit span). */
+export function markSurfaceChunk(): void {
+  marks().markSurfaceChunk();
+}
+
+/** Marks the Local Store opened, before its first read (ADR-0275). */
+export function markStoreOpened(): void {
+  marks().markStoreOpened();
 }
 
 /** Marks a local mutation's tap; call the returned function after the update that paints it. */

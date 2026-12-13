@@ -1,3 +1,4 @@
+import { markStoreOpened } from '@/frontend/shared/perf-marks';
 import { acquireLocalStore, type LocalStoreLease } from '@/frontend/shared/local-store/connection';
 import { localStoreName, type LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
@@ -40,6 +41,10 @@ export async function openProductStore(options: ProductStoreOptions): Promise<Pr
     options.migrations,
     options.factory ?? globalThis.indexedDB
   );
+
+  // The launch's first store is the one the door's selected app opens, and
+  // `commit → rows` has to be divided between the chunk and this (#1639).
+  markStoreOpened();
 
   const records = createRecordAccess(connection, {
     mirror: connection.mirror,
