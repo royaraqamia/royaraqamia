@@ -334,7 +334,7 @@ class ShellActivity : ComponentActivity() {
         // launcher rather than from the document's activity, because the app is
         // the launcher now and a device that never opens a web surface still
         // owes its queued writes.
-        SyncScheduler.ensurePeriodic(this)
+        SyncScheduler.ensurePeriodicOffThread(this)
 
         setContent {
             RoyaraqamiaTheme {

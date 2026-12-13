@@ -78,6 +78,23 @@ object SyncScheduler {
     }
 
     /**
+     * The same floor, enqueued off the launch thread.
+     *
+     * `WorkManager.getInstance` initialises the library's own database and its
+     * schedulers on the calling thread, and both callers are activities that
+     * cannot afford it: on the reference phone the process's own start is 0.84 s
+     * of which every millisecond spent here competes with the WebView's first
+     * parse (#1639, ADR-0275). The API is thread-safe, the name is unique and
+     * `KEEP` makes a duplicate call a no-op, so nothing needs it on the main
+     * thread.
+     */
+    @JvmStatic
+    fun ensurePeriodicOffThread(context: Context) {
+        val application = context.applicationContext
+        Thread({ ensurePeriodic(application) }, "roy-sync-floor").start()
+    }
+
+    /**
      * Drains as soon as the network allows. `KEEP` on the unique name, not
      * `REPLACE`: a wake that arrives while a drain is already running (or
      * waiting for the network) has nothing to add — that drain will see the same
