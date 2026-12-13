@@ -36,8 +36,9 @@ import { logger } from './logger';
  * copy of the answer, which is why it could hang on a request with no deadline,
  * fetch the manifest a second time, and say «أنت على أحدث إصدار» for a release
  * the rollout had not handed it yet. The channel is one state machine and the
- * row is a view of it: [ShellUpdateSnapshot] is everything a surface needs, and
- * [checkShellUpdate] is the only thing that reads the manifest.
+ * row is a view of it through `useSyncExternalStore`: [ShellUpdateSnapshot] is
+ * everything a surface needs, and [checkShellUpdate] is the only thing that
+ * reads the manifest.
  */
 
 export { SHELL_MANIFEST_PATH, SHELL_USER_AGENT_TOKEN };

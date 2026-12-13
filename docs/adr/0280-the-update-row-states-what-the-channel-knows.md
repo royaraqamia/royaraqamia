@@ -38,9 +38,9 @@ acts" to the account row; it does not move the card.
 1. **One state machine, and the row is a view of it.** `shell-update.ts` owns
    `ShellUpdateSnapshot` — status, installed version, the manifest it read, when
    it read it, and why it failed — and `checkShellUpdate` is the only reader.
-   `use-shell-update.ts` exposes it through `useSyncExternalStore`, the pattern
-   the store was already built for, and the row renders it. The load's web take
-   reads the same snapshot, and both share one in-flight read.
+   The row subscribes through `useSyncExternalStore`, the pattern the store was
+   already built for, and renders it. The load's web take reads the same
+   snapshot, and both share one in-flight read.
 2. **The row checks when it appears and when the document returns**, at most
    once every five minutes, and a tap always forces a read. An automatic check
    is **read-only**: it never asks for the native card, because an offer the

@@ -53,25 +53,24 @@ const mocks = vi.hoisted(() => ({
   check: vi.fn(),
   revalidate: vi.fn(),
   offer: vi.fn(),
+  subscribe: () => () => {},
 }));
 
 vi.mock('@/frontend/ui/PWAProvider', () => ({
   usePWAContext: () => mocks.pwa,
 }));
 
-/* The channel itself is tested beside its decision; here it is a view. */
-vi.mock('@/frontend/shared/use-shell-update', () => ({
-  useShellUpdate: () => ({
-    state: mocks.snapshot,
-    check: mocks.check,
-    revalidate: mocks.revalidate,
-  }),
-}));
-
-/* Keep the real decision logic; only the network read is faked. */
+/* Keep the real decision logic; only the store's inputs are faked. */
 vi.mock('@/frontend/shared/shell-update', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/frontend/shared/shell-update')>();
-  return { ...actual, fetchShellManifest: vi.fn(async () => mocks.manifest) };
+  return {
+    ...actual,
+    fetchShellManifest: vi.fn(async () => mocks.manifest),
+    getShellUpdateState: () => mocks.snapshot,
+    subscribeShellUpdate: mocks.subscribe,
+    checkShellUpdate: (options?: { force?: boolean }) =>
+      options?.force ? mocks.check() : mocks.revalidate(),
+  };
 });
 
 import { InstallSection } from '../install-section';

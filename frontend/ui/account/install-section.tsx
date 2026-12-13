@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import {
   Check,
   CircleAlert,
@@ -17,14 +17,18 @@ import { cn } from '@/frontend/shared/cn';
 import { installChannelFor, type InstallChannel } from '@/frontend/shared/install-target';
 import { isNativeApp } from '@/frontend/shared/native-shell';
 import {
+  checkShellUpdate,
   fetchShellManifest,
   formatShellSize,
+  getShellUpdateState,
   requestAppUpdateOffer,
+  SHELL_UPDATE_IDLE,
   shellCheckedAgo,
   shellVersionFromUserAgent,
+  subscribeShellUpdate,
   type ShellManifest,
+  type ShellUpdateSnapshot,
 } from '@/frontend/shared/shell-update';
-import { useShellUpdate } from '@/frontend/shared/use-shell-update';
 import { usePWAContext } from '@/frontend/ui/PWAProvider';
 
 import { rowClasses } from './row-classes';
@@ -38,6 +42,11 @@ import { rowClasses } from './row-classes';
 type ShellMode = 'pending' | 'app' | 'web';
 
 const INSTALL_LABEL = 'تثبيت التَّطبيق';
+
+/** The server has not read anything, and a document is the only place that can. */
+function getServerSnapshot(): ShellUpdateSnapshot {
+  return SHELL_UPDATE_IDLE;
+}
 
 /**
  * The one install this device can actually perform (#1500), drawn as a single
@@ -71,7 +80,12 @@ export function InstallSection() {
   const [mode, setMode] = useState<ShellMode>('pending');
   const [channel, setChannel] = useState<InstallChannel>('none');
   const [manifest, setManifest] = useState<ShellManifest | null>(null);
-  const { state, check, revalidate } = useShellUpdate();
+  // The channel is a module store; this row is one view of it. Inlining the
+  // subscription keeps the account chunk from growing a second module just to
+  // hold two callbacks (ADR-0280).
+  const state = useSyncExternalStore(subscribeShellUpdate, getShellUpdateState, getServerSnapshot);
+  const check = useCallback(() => checkShellUpdate({ force: true }), []);
+  const revalidate = useCallback(() => checkShellUpdate(), []);
   const [offerRefused, setOfferRefused] = useState(false);
   const [, setCheckedTick] = useState(0);
   const statusId = useId();

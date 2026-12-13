@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { requestAppUpdate, requestAppUpdateOffer } from '@/frontend/shared/shell-update';
 import type { ShellManifest } from '@/frontend/shared/shell-update';
 
 /**
@@ -419,8 +420,7 @@ describe('checkShellUpdate', () => {
 });
 
 describe('requestAppUpdate', () => {
-  it('hands the floor to the native update card when the shell exposes it', async () => {
-    const { requestAppUpdate } = await loadModule();
+  it('hands the floor to the native update card when the shell exposes it', () => {
     const required = vi.fn();
     vi.stubGlobal('RoyShellUpdate', { required });
 
@@ -429,16 +429,13 @@ describe('requestAppUpdate', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is quiet in a browser or a shell too old to expose the interface', async () => {
-    const { requestAppUpdate } = await loadModule();
-
+  it('is quiet in a browser or a shell too old to expose the interface', () => {
     expect(requestAppUpdate(20042)).toBe(false);
   });
 });
 
 describe('requestAppUpdateOffer', () => {
-  it('asks the shell for the offer without passing a floor', async () => {
-    const { requestAppUpdateOffer } = await loadModule();
+  it('asks the shell for the offer without passing a floor', () => {
     const offer = vi.fn();
     vi.stubGlobal('RoyShellUpdate', { offer });
 
@@ -447,8 +444,7 @@ describe('requestAppUpdateOffer', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is quiet when the shell cannot show a card', async () => {
-    const { requestAppUpdateOffer } = await loadModule();
+  it('is quiet when the shell cannot show a card', () => {
     vi.stubGlobal('RoyShellUpdate', { required: vi.fn() });
 
     expect(requestAppUpdateOffer()).toBe(false);
