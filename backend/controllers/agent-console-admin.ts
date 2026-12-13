@@ -2,7 +2,8 @@ import { createAgentConsoleService } from '@/backend/config/agent-console';
 import { AppError, getErrorMessage } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import {
   AGENT_CONSOLE_PAGE_SIZE,
@@ -27,8 +28,11 @@ function adminErrorResponse(error: unknown, log: string): HttpResult {
   );
 }
 
-export async function readAgentConsole(query: { limit?: string | null } = {}): Promise<HttpResult> {
-  return withAdminUser(
+export async function readAgentConsole(
+  _identity: AdminIdentity,
+  query: { limit?: string | null } = {}
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = query.limit === null || query.limit === undefined ? NaN : Number(query.limit);
       const limit = Number.isFinite(parsed) ? parsed : AGENT_CONSOLE_PAGE_SIZE;
@@ -39,8 +43,11 @@ export async function readAgentConsole(query: { limit?: string | null } = {}): P
   );
 }
 
-export async function setAgentConsolePause(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function setAgentConsolePause(
+  _identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const { paused } = AgentConsolePauseSchema.parse(body);
       await createAgentConsoleService().setPaused(paused);
@@ -50,8 +57,11 @@ export async function setAgentConsolePause(body: unknown): Promise<HttpResult> {
   );
 }
 
-export async function revokeAgentConsoleGrant(id: string): Promise<HttpResult> {
-  return withAdminUser(
+export async function revokeAgentConsoleGrant(
+  _identity: AdminIdentity,
+  id: string
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const grantId = AgentConsoleRevokeSchema.parse({ id }).id;
       await createAgentConsoleService().revokeGrant(grantId);

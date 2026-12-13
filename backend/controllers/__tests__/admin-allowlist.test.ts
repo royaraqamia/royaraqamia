@@ -6,7 +6,7 @@ vi.mock('@/backend/config/admin-allowlist', () => ({
   createAdminAllowlistService: () => ({ sync: mockSync }),
 }));
 
-import { syncAdminAllowlist } from '@/backend/controllers/admin-allowlist';
+import { authenticateAdminSync, syncAdminAllowlist } from '@/backend/controllers/admin-allowlist';
 
 const ENV_KEYS = ['ADMIN_SYNC_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'ADMIN_EMAILS'];
 const originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -29,52 +29,34 @@ afterEach(() => {
 });
 
 describe('syncAdminAllowlist', () => {
-  it('refuses a request with no bearer token', async () => {
-    const result = await syncAdminAllowlist({ authorization: null, dryRun: false });
-
-    expect(result.status).toBe(401);
+  it('refuses a request with no bearer token', () => {
+    expect(authenticateAdminSync(null)).toBeNull();
     expect(mockSync).not.toHaveBeenCalled();
   });
 
-  it('refuses the Supabase service-role key, even though it is a valid secret', async () => {
-    const result = await syncAdminAllowlist({
-      authorization: 'Bearer sb_secret_database_key',
-      dryRun: false,
-    });
-
-    expect(result.status).toBe(401);
+  it('refuses the Supabase service-role key, even though it is a valid secret', () => {
+    expect(authenticateAdminSync('Bearer sb_secret_database_key')).toBeNull();
     expect(mockSync).not.toHaveBeenCalled();
   });
 
-  it('refuses a wrong token of the same length', async () => {
-    const result = await syncAdminAllowlist({
-      authorization: 'Bearer nope-secret',
-      dryRun: false,
-    });
-
-    expect(result.status).toBe(401);
+  it('refuses a wrong token of the same length', () => {
+    expect(authenticateAdminSync('Bearer nope-secret')).toBeNull();
     expect(mockSync).not.toHaveBeenCalled();
   });
 
-  it('runs the sync for its own secret', async () => {
-    const result = await syncAdminAllowlist({
-      authorization: 'Bearer sync-secret',
-      dryRun: true,
-    });
+  it('admits its own secret, and the sync runs for it', async () => {
+    expect(authenticateAdminSync('Bearer sync-secret')).not.toBeNull();
+
+    const result = await syncAdminAllowlist({ dryRun: true });
 
     expect(result.status).toBe(200);
     expect(mockSync).toHaveBeenCalledWith(['admin@example.com'], { dryRun: true });
   });
 
-  it('refuses every request when the secret is not configured', async () => {
+  it('refuses every request when the secret is not configured', () => {
     delete process.env.ADMIN_SYNC_SECRET;
 
-    const result = await syncAdminAllowlist({
-      authorization: 'Bearer sync-secret',
-      dryRun: false,
-    });
-
-    expect(result.status).toBe(401);
+    expect(authenticateAdminSync('Bearer sync-secret')).toBeNull();
     expect(mockSync).not.toHaveBeenCalled();
   });
 });

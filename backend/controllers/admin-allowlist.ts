@@ -1,8 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { env } from '@/backend/config/env';
 import { createAdminAllowlistService } from '@/backend/config/admin-allowlist';
+import type { BearerIdentity } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * The scheduled workflow carries its own `ADMIN_SYNC_SECRET`, not the Supabase
@@ -24,14 +24,16 @@ function hasValidSyncToken(authorization: string | null): boolean {
   );
 }
 
-export async function syncAdminAllowlist(input: {
-  authorization: string | null;
-  dryRun: boolean;
-}): Promise<HttpResult> {
-  if (!hasValidSyncToken(input.authorization)) {
-    return unauthorized();
-  }
+/**
+ * The token door's verifier, for the route descriptor (#2470). A valid
+ * `ADMIN_SYNC_SECRET` becomes the one identity this surface has; the seam owns
+ * the order and the `401`, so the controller below is only the sync.
+ */
+export function authenticateAdminSync(authorization: string | null): BearerIdentity | null {
+  return hasValidSyncToken(authorization) ? { userId: 'admin-sync', userEmail: '' } : null;
+}
 
+export async function syncAdminAllowlist(input: { dryRun: boolean }): Promise<HttpResult> {
   const result = await createAdminAllowlistService().sync(env.adminEmails, {
     dryRun: input.dryRun,
   });

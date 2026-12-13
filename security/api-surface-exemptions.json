@@ -9,10 +9,6 @@
       "reason": "the account routes have not moved to `defineRoute` yet"
     },
     {
-      "prefix": "app/api/admin/",
-      "reason": "the admin console routes have not moved to `defineRoute` yet"
-    },
-    {
       "prefix": "app/api/app-failures/",
       "reason": "the perf beacon routes have not moved to `defineRoute` yet"
     },

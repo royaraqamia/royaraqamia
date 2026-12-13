@@ -2,7 +2,8 @@ import { createDefaultSkillTelemetryService } from '@/backend/config/skill-telem
 import { AppError, getErrorMessage } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import type { AgentSkillOutcomeRow } from '@/shared/contracts/agent-skill-telemetry';
 
@@ -23,8 +24,8 @@ function adminErrorResponse(error: unknown, log: string): HttpResult {
   );
 }
 
-export async function listAgentSkillOutcomes(): Promise<HttpResult> {
-  return withAdminUser(
+export async function listAgentSkillOutcomes(_identity: AdminIdentity): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const skills = await createDefaultSkillTelemetryService().list();
       return jsonResult(

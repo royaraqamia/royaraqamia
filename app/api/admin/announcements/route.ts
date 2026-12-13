@@ -1,8 +1,10 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { broadcastAnnouncement } from '@/backend/controllers/notifications';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await broadcastAnnouncement(body));
-}
+export const POST = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) =>
+      broadcastAnnouncement(identity, (body ?? {}) as Record<string, unknown>),
+  }
+);

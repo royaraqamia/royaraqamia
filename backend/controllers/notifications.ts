@@ -1,5 +1,6 @@
 import { getAuthUser } from '@/backend/middleware/auth-guard';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import {
   announcementIntent,
   createNotificationFanout,
@@ -94,12 +95,11 @@ export async function getUnreadNotificationCount(): Promise<HttpResult> {
   }
 }
 
-export async function broadcastAnnouncement(body: {
-  title?: unknown;
-  body?: unknown;
-  userIds?: unknown;
-}): Promise<HttpResult> {
-  return withAdminUser(
+export async function broadcastAnnouncement(
+  _identity: AdminIdentity,
+  body: { title?: unknown; body?: unknown; userIds?: unknown }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const validated = AnnouncementSendSchema.safeParse(body);
       if (!validated.success) {

@@ -1,10 +1,15 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { listAdminUsers } from '@/backend/controllers/admin-users';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const search = searchParams.get('search') ?? undefined;
-  const limit = searchParams.get('limit') ?? undefined;
-  return toNextResponse(await listAdminUsers({ search, limit }));
-}
+export const GET = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => {
+      const { searchParams } = new URL(request.url);
+      return listAdminUsers(identity, {
+        search: searchParams.get('search') ?? undefined,
+        limit: searchParams.get('limit') ?? undefined,
+      });
+    },
+  }
+);

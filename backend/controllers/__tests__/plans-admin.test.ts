@@ -39,10 +39,16 @@ vi.mock('@/backend/config/plans', () => ({
 }));
 
 import { activateUserPlan, listPlanUsers } from '@/backend/controllers/plans-admin';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+
+const IDENTITY = {
+  userId: 'admin-1',
+  userEmail: 'admin@example.com',
+  supabase: {},
+} as unknown as AdminIdentity;
 import { PlanTargetNotFoundError } from '@/backend/services/plans/usage-service';
 
 const ADMIN_SESSION = { user: { id: 'admin-1', email: 'admin@example.com' }, client: {} };
-const NON_ADMIN_SESSION = { user: { id: 'user-2', email: 'user@example.com' }, client: {} };
 
 const SETTINGS = {
   priceCents: 1000,
@@ -82,7 +88,11 @@ beforeEach(() => {
 
 describe('listPlanUsers', () => {
   it('returns a page with the plan numbers the page renders', async () => {
-    const result = await listPlanUsers({ page: '2', pageSize: '10', search: '  ahmed  ' });
+    const result = await listPlanUsers(IDENTITY, {
+      page: '2',
+      pageSize: '10',
+      search: '  ahmed  ',
+    });
 
     expect(result.status).toBe(200);
     expect(mockListUsers).toHaveBeenCalledWith({ page: 2, pageSize: 10, search: 'ahmed' });
@@ -92,31 +102,22 @@ describe('listPlanUsers', () => {
   });
 
   it('defaults the page and drops an empty search', async () => {
-    await listPlanUsers({});
+    await listPlanUsers(IDENTITY, {});
 
     expect(mockListUsers).toHaveBeenCalledWith({ page: 1, pageSize: 25, search: undefined });
   });
 
   it('refuses an unparseable page number', async () => {
-    const result = await listPlanUsers({ page: 'abc' });
+    const result = await listPlanUsers(IDENTITY, { page: 'abc' });
 
     expect(result.status).toBe(400);
-    expect(mockListUsers).not.toHaveBeenCalled();
-  });
-
-  it('answers 403 for a signed-in non-admin', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await listPlanUsers({});
-
-    expect(result.status).toBe(403);
     expect(mockListUsers).not.toHaveBeenCalled();
   });
 });
 
 describe('activateUserPlan', () => {
   it('records the grant against the acting admin', async () => {
-    const result = await activateUserPlan({
+    const result = await activateUserPlan(IDENTITY, {
       userId: '11111111-1111-4111-8111-111111111111',
       amountCents: 1000,
       method: 'shamcash',
@@ -137,7 +138,7 @@ describe('activateUserPlan', () => {
   });
 
   it('rejects a malformed body before touching the service', async () => {
-    const result = await activateUserPlan({ userId: 'not-a-uuid', amountCents: -5 });
+    const result = await activateUserPlan(IDENTITY, { userId: 'not-a-uuid', amountCents: -5 });
 
     expect(result.status).toBe(400);
     expect(mockActivate).not.toHaveBeenCalled();
@@ -146,7 +147,7 @@ describe('activateUserPlan', () => {
   it('answers 404 when the target user does not exist', async () => {
     mockActivate.mockRejectedValue(new PlanTargetNotFoundError());
 
-    const result = await activateUserPlan({
+    const result = await activateUserPlan(IDENTITY, {
       userId: '11111111-1111-4111-8111-111111111111',
       amountCents: 0,
       method: 'other',

@@ -9,16 +9,6 @@
       "app/api/account/date-calendar/route.ts",
       "app/api/account/memory/[id]/route.ts",
       "app/api/account/memory/settings/route.ts",
-      "app/api/admin/agent/console/route.ts",
-      "app/api/admin/announcements/route.ts",
-      "app/api/admin/broadcast/route.ts",
-      "app/api/admin/mcp/catalog/probe/route.ts",
-      "app/api/admin/mcp/catalog/route.ts",
-      "app/api/admin/news/source-requests/[id]/route.ts",
-      "app/api/admin/plans/activate/route.ts",
-      "app/api/admin/plans/topup/route.ts",
-      "app/api/admin/training/cohorts/[id]/route.ts",
-      "app/api/admin/training/cohorts/route.ts",
       "app/api/app-failures/route.ts",
       "app/api/app-perf/route.ts",
       "app/api/certificates/[id]/route.ts",
@@ -181,37 +171,37 @@
     },
     "app/api/admin/agent/console/grants/[id]/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/agent-console-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/agent/console/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/agent-console-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/agent/skills/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/agent-skill-telemetry-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/announcements/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/notifications.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/broadcast/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/broadcast.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "subject",
-      "limiterAt": "backend/controllers/broadcast.ts",
+      "limiterAt": "backend/transport/route.ts",
       "body": "json",
       "telemetry": "none"
     },
@@ -252,84 +242,84 @@
     },
     "app/api/admin/mcp/catalog/probe/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/mcp-catalog.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/mcp/catalog/raw/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/mcp-catalog.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/mcp/catalog/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/mcp-catalog.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/news/source-requests/[id]/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/news-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/news/source-requests/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/news-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/plans/activate/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/plans-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/plans/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/plans-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/plans/topup/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/plans-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/sync-allowlist/route.ts": {
       "who": "token",
-      "whoAt": "backend/controllers/admin-allowlist.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/training/cohorts/[id]/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/training-cohorts.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/training/cohorts/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/training-cohorts.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/users/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/admin-users.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"

@@ -1,12 +1,14 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { createTrainingCohort, listTrainingCohorts } from '@/backend/controllers/training-cohorts';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await listTrainingCohorts());
-}
+export const GET = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ identity }) => listTrainingCohorts(identity) }
+);
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await createTrainingCohort(body));
-}
+export const POST = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) => createTrainingCohort(identity, body),
+  }
+);

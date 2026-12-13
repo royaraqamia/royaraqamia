@@ -1,8 +1,23 @@
-import { toNextResponse } from '@/backend/transport/http-result';
 import { updateTrainingCohort } from '@/backend/controllers/training-cohorts';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await updateTrainingCohort(id, body));
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
+
+export const PATCH = defineIdRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, body }) => updateTrainingCohort(identity, params.id, body),
+  }
+);

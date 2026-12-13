@@ -1,18 +1,21 @@
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { announcementIntent, createNotificationFanout } from '@/backend/config/notifications';
 import { createAdminEmailBroadcaster } from '@/backend/config/emails';
 import { BroadcastSendSchema } from '@/shared/contracts/emails';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { checkRateLimit, adminEmailBroadcastRateLimitPolicy } from '@/backend/config/rate-limiter';
 
-export async function broadcastMessage(body: {
-  title?: unknown;
-  body?: unknown;
-  userIds?: unknown;
-  channels?: unknown;
-}): Promise<HttpResult> {
-  return withAdminUser(
-    async (admin) => {
+export async function broadcastMessage(
+  _identity: AdminIdentity,
+  body: {
+    title?: unknown;
+    body?: unknown;
+    userIds?: unknown;
+    channels?: unknown;
+  }
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
       const validated = BroadcastSendSchema.safeParse(body);
       if (!validated.success) {
         return jsonResult(400, {
@@ -24,15 +27,6 @@ export async function broadcastMessage(body: {
       const { title, body: content, userIds, channels } = validated.data;
       const withNotification = channels?.notification ?? true;
       const withEmail = channels?.email ?? false;
-
-      if (withEmail) {
-        const policy = adminEmailBroadcastRateLimitPolicy(admin.userEmail || 'unknown');
-        if (
-          !(await checkRateLimit(policy.key, policy.limit, policy.windowMs, { failClosed: true }))
-        ) {
-          return jsonResult(429, { success: false, error: policy.message });
-        }
-      }
 
       const sent = withNotification
         ? await createNotificationFanout()(

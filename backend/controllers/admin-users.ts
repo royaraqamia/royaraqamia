@@ -1,13 +1,17 @@
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { createAdminUsersService } from '@/backend/config/users';
 import { AdminUsersSearchSchema } from '@/shared/contracts/users';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 
-export async function listAdminUsers(query: {
-  search?: string;
-  limit?: number | string;
-}): Promise<HttpResult> {
-  return withAdminUser(
+export async function listAdminUsers(
+  _identity: AdminIdentity,
+  query: {
+    search?: string;
+    limit?: number | string;
+  }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = AdminUsersSearchSchema.safeParse(query);
       if (!parsed.success) {
