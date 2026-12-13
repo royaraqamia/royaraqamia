@@ -1,18 +1,33 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
-import { MonitorSmartphone, RefreshCw, Share2, Smartphone, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import {
+  Check,
+  CircleAlert,
+  Download,
+  Loader2,
+  MonitorSmartphone,
+  RefreshCw,
+  Share2,
+  Smartphone,
+  type LucideIcon,
+} from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import { installChannelFor, type InstallChannel } from '@/frontend/shared/install-target';
 import { isNativeApp } from '@/frontend/shared/native-shell';
 import {
+  checkShellUpdate,
   fetchShellManifest,
+  formatShellSize,
+  getShellUpdateState,
   requestAppUpdateOffer,
+  SHELL_UPDATE_IDLE,
+  shellCheckedAgo,
   shellVersionFromUserAgent,
-  shellVersionNameFromUserAgent,
-  toShellUpdateState,
+  subscribeShellUpdate,
   type ShellManifest,
+  type ShellUpdateSnapshot,
 } from '@/frontend/shared/shell-update';
 import { usePWAContext } from '@/frontend/ui/PWAProvider';
 
@@ -26,20 +41,12 @@ import { rowClasses } from './row-classes';
  */
 type ShellMode = 'pending' | 'app' | 'web';
 
-type CheckStatus = 'idle' | 'checking' | 'current' | 'offer-opened' | 'update-available' | 'error';
-
-const CHECK_MESSAGES: Record<CheckStatus, string> = {
-  idle: '',
-  checking: '',
-  current: 'أنت على أحدث إصدار.',
-  'offer-opened': 'يتوفَّر تحديث جديد',
-  // A WebView too old to expose `offer()` cannot be shown the card; telling the
-  // member to reopen is the honest answer there, and the only one we have.
-  'update-available': 'يتوفَّر تحديث جديد — سيُعرَض عليك عند إعادة فتح التَّطبيق.',
-  error: 'تعذَّر التَّحقُّق من التَّحديث. حاول مرَّة أخرى.',
-};
-
 const INSTALL_LABEL = 'تثبيت التَّطبيق';
+
+/** The server has not read anything, and a document is the only place that can. */
+function getServerSnapshot(): ShellUpdateSnapshot {
+  return SHELL_UPDATE_IDLE;
+}
 
 /**
  * The one install this device can actually perform (#1500), drawn as a single
@@ -52,11 +59,16 @@ const INSTALL_LABEL = 'تثبيت التَّطبيق';
  * row: an instruction there would be false.
  *
  * Inside the shell neither applies — there is nothing to install — so the same
- * row becomes an on-demand check against the manifest, and it names the installed
- * version beside it: the number belongs with the check that reads it, not at the
- * foot of the page (ADR-0046). When the check finds a release, the row asks the
- * shell for its dismissable offer rather than just saying one will appear on the
- * next launch; a WebView too old to expose the interface keeps that notice.
+ * row becomes a view of the update channel (ADR-0280): the state lives inside
+ * the row's second line instead of a sentence floating under it, the check runs
+ * when the page opens and when it returns to the foreground, and a tap asks the
+ * shell for its dismissable offer. An automatic check is read-only: it must never
+ * ask for the card, or an offer the user put off would return by itself.
+ *
+ * A newer APK the rollout has not reached this device yet is not «current». The
+ * page cannot know the device's cohort and the shell has not offered it, so the
+ * honest sentence is that nothing is available now; the native prompt remains
+ * the only thing that says otherwise.
  *
  * The shell is recognised from its user agent first. `isNativeApp()` reads the
  * bridge, which the page does not always receive on an older WebView
@@ -67,16 +79,21 @@ export function InstallSection() {
   const { canInstall, isInstalled, promptInstall } = usePWAContext();
   const [mode, setMode] = useState<ShellMode>('pending');
   const [channel, setChannel] = useState<InstallChannel>('none');
-  const [shellVersion, setShellVersion] = useState<string | null>(null);
   const [manifest, setManifest] = useState<ShellManifest | null>(null);
-  const [status, setStatus] = useState<CheckStatus>('idle');
+  // The channel is a module store; this row is one view of it. Inlining the
+  // subscription keeps the account chunk from growing a second module just to
+  // hold two callbacks (ADR-0280).
+  const state = useSyncExternalStore(subscribeShellUpdate, getShellUpdateState, getServerSnapshot);
+  const check = useCallback(() => checkShellUpdate({ force: true }), []);
+  const revalidate = useCallback(() => checkShellUpdate(), []);
+  const [offerRefused, setOfferRefused] = useState(false);
+  const [, setCheckedTick] = useState(0);
   const statusId = useId();
 
   useEffect(() => {
     const installed = shellVersionFromUserAgent(navigator.userAgent);
     setMode(installed !== null || isNativeApp() ? 'app' : 'web');
     setChannel(installChannelFor(navigator.userAgent, navigator.maxTouchPoints ?? 0));
-    setShellVersion(shellVersionNameFromUserAgent(navigator.userAgent));
   }, []);
 
   // The APK's URL is read from beside the site, so the row always points at the
@@ -95,61 +112,148 @@ export function InstallSection() {
     };
   }, [downloadsApk]);
 
-  const checkForUpdate = async () => {
-    setStatus('checking');
+  // The row answers before it is tapped, from the manifest the shell already
+  // read on launch. A returning document asks again, but only after the channel's
+  // own freshness window, so bringing the app back does not become a poll.
+  useEffect(() => {
+    if (mode !== 'app') return;
 
-    const installedCode = shellVersionFromUserAgent(navigator.userAgent);
-    const latest = await fetchShellManifest();
+    void revalidate();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void revalidate();
+    };
 
-    if (!latest || installedCode === null) {
-      setStatus('error');
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    // A connection that comes back is the one event the freshness window must
+    // not swallow: an offline check clears it, so this asks at once.
+    window.addEventListener('online', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onVisible);
+    };
+  }, [mode, revalidate]);
+
+  // «آخر تحقّق قبل 3 دقائق» would otherwise sit frozen on a page left open.
+  useEffect(() => {
+    if (state.status !== 'current') return;
+    const id = window.setInterval(() => setCheckedTick((tick) => tick + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, [state.status]);
+
+  const runCheck = async () => {
+    setOfferRefused(false);
+
+    // An update is already known; the tap is the answer to it, not another read.
+    if (state.status === 'available') {
+      setOfferRefused(!requestAppUpdateOffer());
       return;
     }
 
-    const state = toShellUpdateState(latest, installedCode);
-    if (!state.updatePending && !state.unsupported) {
-      setStatus('current');
-      return;
-    }
-    // The card belongs to the shell, so the page only asks for the offer it
-    // already knows about. No floor and no APK URL cross this boundary: a check
-    // must never become a forced update. An old WebView with no interface keeps
-    // the inline notice instead.
-    setStatus(requestAppUpdateOffer() ? 'offer-opened' : 'update-available');
+    await check();
   };
 
   if (mode === 'pending') return null;
 
   if (mode === 'app') {
+    const { status, installedName, latest, failure, checkedAt } = state;
+    const checking = status === 'checking';
+    const size = latest && latest.sizeBytes > 0 ? formatShellSize(latest.sizeBytes) : null;
+    const range =
+      status === 'available' &&
+      installedName &&
+      latest?.versionName &&
+      latest.versionName !== installedName
+        ? `الإصدار ${installedName} ← ${latest.versionName}${size ? ` · ${size}` : ''}`
+        : null;
+
+    const versionLine = range ?? (installedName ? `الإصدار ${installedName}` : null);
+    const statusLine =
+      status === 'checking'
+        ? 'جاري التَّحقُّق…'
+        : status === 'current'
+          ? 'أنت على أحدث إصدار'
+          : status === 'waiting'
+            ? 'لا تحديث متاح الآن'
+            : status === 'failed'
+              ? failure === 'offline'
+                ? 'تعذّر التَّحقُّق — لا يوجد اتصال بالإنترنت'
+                : 'تعذّر التَّحقُّق من التَّحديث'
+              : '';
+
+    const detail =
+      status === 'available'
+        ? offerRefused
+          ? 'سيُعرَض عليك التَّحديث عند إعادة فتح التَّطبيق'
+          : latest?.notes
+        : status === 'current' && checkedAt !== null
+          ? `آخر تحقّق ${shellCheckedAgo(checkedAt, Date.now())}`
+          : null;
+
+    const actionLabel =
+      status === 'available'
+        ? 'تحديث'
+        : status === 'failed'
+          ? 'إعادة المحاولة'
+          : status === 'waiting'
+            ? 'تحقّق'
+            : null;
+
+    const Icon = checking
+      ? Loader2
+      : status === 'current'
+        ? Check
+        : status === 'failed'
+          ? CircleAlert
+          : status === 'available'
+            ? Download
+            : RefreshCw;
+
+    // The minute tick must not announce itself: the time is left out of the
+    // live region, and the state sentence is what a screen reader hears.
+    const announcement = [versionLine, statusLine, status === 'available' ? detail : null]
+      .filter((part): part is string => Boolean(part))
+      .join(' · ');
+
     return (
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col">
         <button
           type="button"
-          onClick={checkForUpdate}
-          disabled={status === 'checking'}
-          className={cn(rowClasses, status === 'checking' && 'opacity-70')}
+          onClick={() => void runCheck()}
+          disabled={checking}
+          aria-busy={checking}
+          className={cn(rowClasses, checking && 'opacity-70')}
         >
-          <span className="flex items-center gap-2.5">
-            <RefreshCw className="w-4 h-4 shrink-0 text-primary" />
+          <span className="flex min-w-0 items-start gap-2.5">
+            <Icon
+              aria-hidden="true"
+              className={cn('mt-0.5 w-4 h-4 shrink-0 text-primary', checking && 'animate-spin')}
+            />
             <span className="min-w-0">
-              <span className="block truncate">
-                {status === 'checking' ? 'جاري التَّحقُّق…' : 'التَّحقُّق من وجود تحديث'}
-              </span>
-              {shellVersion && (
-                <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">
-                  الإصدار {shellVersion}
+              <span className="block truncate">التَّحقُّق من وجود تحديث</span>
+              {(versionLine || statusLine) && (
+                <span className="mt-0.5 block text-[11px] font-normal leading-relaxed text-muted-foreground">
+                  {versionLine}
+                  {versionLine && statusLine ? ' · ' : ''}
+                  {statusLine}
+                </span>
+              )}
+              {detail && (
+                <span className="mt-0.5 block text-[11px] font-normal leading-relaxed text-muted-foreground/80">
+                  {detail}
                 </span>
               )}
             </span>
           </span>
+          {actionLabel && (
+            <span className="shrink-0 text-xs font-normal text-primary">{actionLabel}</span>
+          )}
         </button>
-        <p
-          id={statusId}
-          role="status"
-          aria-live="polite"
-          className="px-1 text-xs leading-relaxed text-muted-foreground"
-        >
-          {CHECK_MESSAGES[status]}
+        {/* The button's subtree is read as its name, so the changing answer is
+            announced from here, where a live region is not flattened. */}
+        <p id={statusId} role="status" aria-live="polite" className="sr-only">
+          {announcement}
         </p>
       </div>
     );

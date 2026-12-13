@@ -33,6 +33,9 @@ const manifest: ShellManifest = {
   apkUrl: APK_URL,
   minSupportedVersionCode: 20000,
   rollout: 0,
+  notes: null,
+  sizeBytes: 0,
+  releasedAt: null,
 };
 
 beforeEach(() => {

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 
-import type { ShellManifest } from '@/frontend/shared/shell-update';
+import type { ShellManifest, ShellUpdateSnapshot } from '@/frontend/shared/shell-update';
 
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36';
-const SHELL_UA = `${ANDROID_UA} RoyaraqamiaShell/20000`;
+const SHELL_UA = `${ANDROID_UA} RoyaraqamiaShell/1.10.0+21000`;
 const DESKTOP_CHROME_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const IOS_SAFARI_UA =
@@ -21,12 +21,26 @@ const FIREFOX_UA =
 const APK_URL = 'https://example.test/royaraqamia-1.0.4.apk';
 
 const manifest: ShellManifest = {
-  versionCode: 20001,
-  versionName: '1.93.0+shell.20001',
+  versionCode: 21100,
+  versionName: '1.11.0',
   apkUrl: APK_URL,
   minSupportedVersionCode: 20000,
   rollout: 100,
+  notes: 'تحسين: تحسينات عامة في الأداء والاستقرار',
+  sizeBytes: 17_476_444,
+  releasedAt: '2026-12-13',
 };
+
+const snapshotOf = (over: Partial<ShellUpdateSnapshot> = {}): ShellUpdateSnapshot => ({
+  status: 'current',
+  installedCode: 21000,
+  installedName: '1.10.0',
+  latest: manifest,
+  checkedAt: Date.now(),
+  failure: null,
+  updatePending: false,
+  ...over,
+});
 
 const mocks = vi.hoisted(() => ({
   pwa: {
@@ -35,17 +49,28 @@ const mocks = vi.hoisted(() => ({
     promptInstall: vi.fn(async () => true),
   },
   manifest: null as unknown,
+  snapshot: null as unknown,
+  check: vi.fn(),
+  revalidate: vi.fn(),
   offer: vi.fn(),
+  subscribe: () => () => {},
 }));
 
 vi.mock('@/frontend/ui/PWAProvider', () => ({
   usePWAContext: () => mocks.pwa,
 }));
 
-/* Keep the real decision logic; only the network read is faked. */
+/* Keep the real decision logic; only the store's inputs are faked. */
 vi.mock('@/frontend/shared/shell-update', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/frontend/shared/shell-update')>();
-  return { ...actual, fetchShellManifest: vi.fn(async () => mocks.manifest) };
+  return {
+    ...actual,
+    fetchShellManifest: vi.fn(async () => mocks.manifest),
+    getShellUpdateState: () => mocks.snapshot,
+    subscribeShellUpdate: mocks.subscribe,
+    checkShellUpdate: (options?: { force?: boolean }) =>
+      options?.force ? mocks.check() : mocks.revalidate(),
+  };
 });
 
 import { InstallSection } from '../install-section';
@@ -59,11 +84,14 @@ function setDevice(userAgent: string, maxTouchPoints = 0) {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   mocks.pwa.canInstall = true;
   mocks.pwa.isInstalled = false;
   mocks.manifest = manifest;
+  mocks.snapshot = snapshotOf();
+  mocks.check.mockImplementation(async () => mocks.snapshot as ShellUpdateSnapshot);
+  mocks.revalidate.mockImplementation(async () => mocks.snapshot as ShellUpdateSnapshot);
   setDevice(ANDROID_UA);
-  vi.clearAllMocks();
 });
 
 afterEach(cleanup);
@@ -75,7 +103,7 @@ describe('InstallSection on Android', () => {
     const apk = await screen.findByRole('link', { name: /تنزيل تطبيق الأندرويد/ });
     expect(apk).toHaveAttribute('href', APK_URL);
     expect(apk).toHaveAttribute('download');
-    expect(apk).toHaveTextContent('1.93.0+shell.20001');
+    expect(apk).toHaveTextContent('1.11.0');
 
     // The PWA is not a second channel here: no prompt and no browser row.
     expect(screen.queryByText('تثبيت التَّطبيق')).not.toBeInTheDocument();
@@ -192,7 +220,7 @@ describe('InstallSection inside the Android shell', () => {
   });
 
   it('names the installed version under the check', async () => {
-    setDevice(`${ANDROID_UA} RoyaraqamiaShell/1.0.7+20000`);
+    mocks.snapshot = snapshotOf({ installedName: '1.0.7' });
     render(<InstallSection />);
 
     const check = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
@@ -202,48 +230,111 @@ describe('InstallSection inside the Android shell', () => {
   it('offers a check instead of an install', async () => {
     render(<InstallSection />);
 
-    await screen.findByRole('button', { name: 'التَّحقُّق من وجود تحديث' });
+    await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
     expect(screen.queryByText('تثبيت التَّطبيق')).not.toBeInTheDocument();
     expect(screen.queryByText(/تنزيل تطبيق الأندرويد/)).not.toBeInTheDocument();
   });
 
-  it('opens the shell’s offer when a newer APK is published', async () => {
+  it('reports a current shell with when it last checked, inside the row', async () => {
     render(<InstallSection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'التَّحقُّق من وجود تحديث' }));
 
-    expect(await screen.findByText('يتوفَّر تحديث جديد')).toBeInTheDocument();
+    const row = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    expect(row).toHaveTextContent('الإصدار 1.10.0 · أنت على أحدث إصدار');
+    expect(row).toHaveTextContent('آخر تحقّق');
+    expect(screen.queryByRole('status')).toBeInTheDocument();
+  });
+
+  it('says nothing is available on a staged rollout', async () => {
+    mocks.snapshot = snapshotOf({ status: 'waiting', updatePending: false });
+    render(<InstallSection />);
+
+    const row = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    expect(row).toHaveTextContent('الإصدار 1.10.0 · لا تحديث متاح الآن');
+    expect(screen.getByText('تحقّق')).toBeInTheDocument();
+  });
+
+  it('offers the newer release with its size and note, and asks for the card', async () => {
+    mocks.snapshot = snapshotOf({ status: 'available', updatePending: true });
+    render(<InstallSection />);
+
+    const row = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    expect(row).toHaveTextContent('الإصدار 1.10.0 ← 1.11.0 · 16.7 م.ب');
+    expect(row).toHaveTextContent('تحسين: تحسينات عامة في الأداء والاستقرار');
+    expect(screen.getByText('تحديث')).toBeInTheDocument();
+
+    fireEvent.click(row);
     expect(mocks.offer).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the reopen notice when the shell cannot show the card', async () => {
-    Object.defineProperty(globalThis, 'RoyShellUpdate', {
-      value: {},
-      configurable: true,
+    Object.defineProperty(globalThis, 'RoyShellUpdate', { value: {}, configurable: true });
+    mocks.snapshot = snapshotOf({ status: 'available', updatePending: true });
+    render(<InstallSection />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ }));
+
+    expect(screen.getByText('سيُعرَض عليك التَّحديث عند إعادة فتح التَّطبيق')).toBeInTheDocument();
+    expect(mocks.offer).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes an offline check and offers a retry', async () => {
+    mocks.snapshot = snapshotOf({
+      status: 'failed',
+      failure: 'offline',
+      checkedAt: null,
+      updatePending: false,
     });
     render(<InstallSection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'التَّحقُّق من وجود تحديث' }));
 
-    expect(
-      await screen.findByText('يتوفَّر تحديث جديد — سيُعرَض عليك عند إعادة فتح التَّطبيق.')
-    ).toBeInTheDocument();
+    const row = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    expect(row).toHaveTextContent('تعذّر التَّحقُّق — لا يوجد اتصال بالإنترنت');
+    expect(screen.getByText('إعادة المحاولة')).toBeInTheDocument();
+
+    fireEvent.click(row);
+    expect(mocks.check).toHaveBeenCalledTimes(1);
     expect(mocks.offer).not.toHaveBeenCalled();
   });
 
-  it('reports being current without asking for a card', async () => {
-    mocks.manifest = { ...manifest, versionCode: 20000 };
+  it('reports a failed check in one sentence', async () => {
+    mocks.snapshot = snapshotOf({
+      status: 'failed',
+      failure: 'http',
+      checkedAt: null,
+      updatePending: false,
+    });
     render(<InstallSection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'التَّحقُّق من وجود تحديث' }));
 
-    expect(await screen.findByText('أنت على أحدث إصدار.')).toBeInTheDocument();
-    expect(mocks.offer).not.toHaveBeenCalled();
+    const row = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    expect(row).toHaveTextContent('الإصدار 1.10.0 · تعذّر التَّحقُّق من التَّحديث');
   });
 
-  it('says so when the manifest cannot be read', async () => {
-    mocks.manifest = null;
+  it('stands the row pending while a check runs', async () => {
+    mocks.snapshot = snapshotOf({ status: 'checking', checkedAt: null });
     render(<InstallSection />);
-    fireEvent.click(await screen.findByRole('button', { name: 'التَّحقُّق من وجود تحديث' }));
 
-    expect(await screen.findByText('تعذَّر التَّحقُّق من التَّحديث. حاول مرَّة أخرى.')).toBeInTheDocument();
+    const row = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    expect(row).toBeDisabled();
+    expect(row).toHaveAttribute('aria-busy', 'true');
+    expect(row).toHaveTextContent('جاري التَّحقُّق…');
+  });
+
+  it('checks when it appears and again when the document returns', async () => {
+    render(<InstallSection />);
+    await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    expect(mocks.revalidate).toHaveBeenCalledTimes(1);
+
+    fireEvent(document, new Event('visibilitychange'));
+    expect(mocks.revalidate).toHaveBeenCalledTimes(2);
+
+    fireEvent(window, new Event('online'));
+    expect(mocks.revalidate).toHaveBeenCalledTimes(3);
+  });
+
+  it('never asks for the card by itself', async () => {
+    mocks.snapshot = snapshotOf({ status: 'available', updatePending: true });
+    render(<InstallSection />);
+
+    await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
     expect(mocks.offer).not.toHaveBeenCalled();
   });
 });
