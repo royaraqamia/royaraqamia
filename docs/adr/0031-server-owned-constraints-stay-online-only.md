@@ -271,3 +271,22 @@ The second half is the invariant this amendment buys: a revalidation the worker 
 the copy it could not replace, and the idle route refresh drops an entry whose route has left the
 cache. One build's document answering until the cache is cleared by hand stops being a state this
 policy can reach — for the next route that changes posture as well as this one.
+
+## Amendment (2026-12-13): a bundled screen paints a snapshot, never a verdict
+
+[ADR-0281](0281-the-android-app-ships-the-bundled-web.md) ships the member screens inside the APK, so
+this boundary is now drawn per screen rather than per app, and two lines need saying out loud.
+
+**A cached snapshot stays allowed, and rates are the case.** This ADR already permits reading a
+last-known value; the bundled `/rates` makes that the default: paint the last Rate Snapshot with an
+"as of" timestamp and revalidate behind it. The web answer is already up to an hour old because the
+server caches the board, so a device copy adds no new class of staleness — it only makes the age
+visible, which is the part a snapshot without a timestamp was hiding.
+
+**A verdict is not a snapshot.** `/verify/[code]` ships its shell and never its answer: a cached
+"valid" for a revoked certificate is a legal problem, not a UX one, and offline the screen says it
+cannot verify now. The same rule covers `/consultation`'s availability, where a stale slot silently
+collides, and `/admin`'s moderation reads, which a packaged console never serves.
+
+Nothing here moves a write offline for a screen without an outbox, and nothing here makes a
+server-owned answer current by caching it.

@@ -1,0 +1,184 @@
+# The bundled Android app
+
+**Status:** accepted 2026-12-13. The app's work order, replacing
+[native-app.md](native-app.md) and superseding [ADR-0089](../adr/0089-the-android-app-is-native.md)
+with [ADR-0281](../adr/0281-the-android-app-ships-the-bundled-web.md). The update channel is
+[ADR-0282](../adr/0282-the-bundle-updates-without-a-native-rebuild.md). The live-truth boundary is
+[ADR-0031's 2026-12-13 amendment](../adr/0031-server-owned-constraints-stay-online-only.md), and the
+port gate is [ADR-0118's 2026-12-13 amendment](../adr/0118-a-port-is-switched-on-by-two-measurements.md).
+
+## Goal
+
+The APK ships its member screens in the package and draws them from the same React tree the site
+draws, so a member gets three things the remote-URL shell cannot give:
+
+1. **A launch that does not wait for the network.** The document comes from the APK.
+2. **A screen that opens offline after a cold start.** Today the launch navigation is never
+   worker-controlled, so no cached document is reachable (12 of 12 launches measured,
+   [android-shell.md](android-shell.md)).
+3. **One design.** Not a port that has to match the page: the page, compiled a second time.
+
+It keeps every native capability the shell already has — FCM push, the recitation service, the
+in-app update, the sync wake — because the Capacitor runtime and its plugins stay.
+
+## What ships, and what does not
+
+The split is by the **kind of answer** a screen needs, not by preference.
+
+### Bundled: 48 route patterns
+
+| Group                 | Routes                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The door and its apps | `/`, and the ten apps the strip holds: `/news`, `/rates`, `/scan`, `/quran`, `/quran/[surah]`, `/quran/page/[page]`, `/athkar`, `/athkar/evening`, `/linksnap`, `/habitflow`, `/spendtrack`, `/notes`, `/cards`, `/cards/[deckId]`, `/cards/[deckId]/review` |
+| Chats                 | `/chats`, `/chats/[id]`, `/chats/new`, `/chats/start`                                                                                                                                                                                                        |
+| Community             | `/community`, `/community/following`, `/community/[slug]`                                                                                                                                                                                                    |
+| Profiles              | `/u/[username]`, `/u/[username]/followers`, `/u/[username]/following`                                                                                                                                                                                        |
+| Notifications         | `/notifications`                                                                                                                                                                                                                                             |
+| Account               | `/account`, `/account/blocked`, `/account/faq`, `/account/plan`, `/account/links`, `/account/news`                                                                                                                                                           |
+| Assistant and apps    | `/assistant`, `/mcp/apps`, `/mcp/apps/[id]`, `/mcp/guide`                                                                                                                                                                                                    |
+| Plans                 | `/pricing`, `/pricing/subscribe`                                                                                                                                                                                                                             |
+| Auth                  | `/auth/login`, `/auth/signup`, `/auth/verify-otp`, `/auth/reset-password`, `/auth/update-password`, `/auth/error`                                                                                                                                            |
+| Link-reached          | `/cards/shared/[token]`, `/linksnap/unlock/[code]`, `/verify/[code]`                                                                                                                                                                                         |
+
+`/` is the highest-leverage entry in the list: the ten apps are tabs on that one document
+(`HomeAppSurface`, ADR-0146/0156), so the door's entry carries all ten surfaces before a single
+standalone route is built.
+
+Three rows carry a data rule rather than a document rule:
+
+- **`/rates`** paints the last Rate Snapshot with an "as of" timestamp and revalidates behind it. The
+  web answer is already up to an hour old (the server caches the board), so a device copy adds no new
+  class of staleness.
+- **`/verify/[code]`** ships its shell and never its answer. A cached "valid" for a revoked
+  certificate is a legal problem, not a UX one; offline it says it cannot verify now.
+- **`/linksnap/unlock/[code]`** ships its shell and keeps the unlock live: the password gates the
+  content and can be rotated.
+
+### Remote by rule: 32 routes
+
+| Class           | Routes                                                               | Why                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator        | `/admin` and its 20 subpages                                         | Live moderation reads; a packaged console is readable by anyone who unpacks the APK (ADR-0089), and #971/ADR-0193 has not decided which actions may exist client-side |
+| Consent         | `/mcp/connect`                                                       | A consent screen whose code is minted server-side under PKCE; a packaged copy is a second consent route (ADR-0178)                                                    |
+| Legal           | `/privacy`, `/terms`, `/security`, `/app-info`                       | Policy text frozen in an APK lags a legal change, and none has a door since ADR-0153                                                                                  |
+| No product door | `/coding`, `/coding/[taskId]`                                        | The only reference is a fallback link on one task page                                                                                                                |
+| Retired forms   | `/hire`, `/request-project`, `/training/apply`, `/consultation/book` | They left the UI in ADR-0148; the bundle never carries a screen nobody can open                                                                                       |
+| Removed         | `/account/submissions`                                               | Its row is hidden with this plan: a visible door to forms that no longer exist is a defect                                                                            |
+
+`/consultation` slots stay live for the same reason `/verify` does: a booking reserves a scarce
+resource, and a stale slot silently collides ([ADR-0031](../adr/0031-server-owned-constraints-stay-online-only.md)).
+
+## The build
+
+Two targets, one tree.
+
+- **The web target** stays exactly what it is: Next.js App Router, RSC, Server Actions, Supabase
+  cookies, `proxy.ts`.
+- **The app target** compiles the same `frontend/ui/**` into a client-rendered document per route,
+  with no RSC and no Server Actions, into `capacitor-web/`. One entry per route pattern, one manifest
+  naming which routes are local and which are remote, generated from the same list this document
+  carries.
+- `server.url` is unset; `webDir` is `capacitor-web/`; `NATIVE_SURFACES_VISIBLE` stays `false`.
+- A **CI graph gate** refuses an app entry that reaches a server-only module, a cookie read, a
+  `searchParams` read or a Server Action. This is the gate that keeps the second target from rotting
+  silently.
+- An **asset budget** records the raw and gzip size of `capacitor-web/**` and fails on growth beyond
+  the recorded ceiling. The spike measured 8.36 MB uncompressed for one surface's worst case
+  ([two-origin-spike.md](two-origin-spike.md)).
+- Every route's data read is the one `perf/surfaces.json` already declares. The device tier
+  (ADR-0268) is why most of these screens need an entry and no new data layer.
+
+## The seam
+
+- **Origin.** `https://localhost` for the bundle, `https://royaraqamia.com` for the remote classes.
+  The CSP, `connect-src` and CORS allowlist are derived per origin, not copied.
+- **Crossings.** A remote route opens in the same WebView, so the app never leaves itself and the
+  site's worker keeps its caches. The measured cost is the scroll position on the return; the
+  `MainActivity.bundledRootFor` behaviour is what makes Back land on the bundled route.
+- **Deep links.** `webUrlFor` splits owned from remote: an owned route opens the bundle, a remote one
+  the live origin. Without the split, a link to `/habitflow` lands on the remote page.
+- **Restore.** The WebView's last-document restore is cleared or mapped, or reopening the app lands
+  on the site instead of the bundle.
+- **Auth.** The bundle has no site cookie jar, so owned reads and the outbox drain authenticate with
+  a Bearer token minted by the app: password grant natively, providers through a Custom Tab and the
+  `royar://auth` return, refresh token in Keystore-backed storage, one re-authentication on 401. The
+  web keeps cookies and `@supabase/ssr`.
+- **Transport.** `frontend/transport/http.ts` gains a base-URL seam, because every `request()` is
+  root-relative today and from `https://localhost` it would address the APK.
+
+## Evidence, with a phone and one box
+
+The owner has no computer. The instruments are this repository on the VPS and the owner's phone, so
+**no gate may need a USB-attached machine**. That rules out `adb`, `chrome://inspect` and the logcat
+read `npm run perf:shell` does, and it rules out an emulator: the box has about 2 GB of RAM. What
+replaces each:
+
+| Instrument                             | Where it runs     | What it proves                                                                    |
+| -------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
+| Playwright                             | the box           | the web half: CSP, CORS preflight, the transport, redirects, the page's behaviour |
+| Vitest and the `check:*` gates         | the box           | the contract, the tree and the generated evidence                                 |
+| Robolectric, `npm run android:test`    | the box           | the Compose shell's screens at 393 x 852                                          |
+| The app's diagnostics screen           | the phone         | launch spans, the last drain, each route's last state, and one shared report      |
+| `/api/app-perf` and the failure report | phone to server   | the numbers behind the diagnostics, read from the box with the Supabase CLI       |
+| The published APK and bundle           | site to the phone | install and update, dispatched from the GitHub web UI                             |
+| Airplane mode and screenshots          | the phone         | the cold-start, offline and revert passes                                         |
+
+The rule for every phase below: a gate is either VPS-runnable or phone-runnable. A gate that would
+need a cable is cancelled, not deferred. The diagnostics screen is therefore not a release nicety —
+it is the instrument phases 6 to 10 read, so it lands in phase 1.
+
+## The phases
+
+Days are sequential for one agent and parallelise across several; the gates are the same either way.
+
+| Phase | Agent-days | Work                                                                                                                                                                                                                           | Gate                                                                                                                                                                               |
+| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | 2          | Instrument the page to report `controller`, `workerStart` and the crossing origin, then measure: is a same-WebView crossing worker-controlled after a cold start, and does `https://localhost` serve with the worker attached? | Both numbers reported to `/api/app-perf` and read on the box; phase 6's crossing decided from them                                                                                 |
+| 1     | 4          | The app target, the manifest, the graph gate, the asset budget, `server.url` unset, and the diagnostics screen (launch spans, the queue, each route's last state)                                                              | A local document commits; the CI job refuses a server-only import; the diagnostics report reaches the server from the phone                                                        |
+| 2     | 5          | The `/` entry: `HomePageContent`, the strip, `HomeAppSurface`, the empty state, the shortener                                                                                                                                  | All ten apps open offline with no network at all                                                                                                                                   |
+| 3     | 3          | The ten standalone app routes and their five children, with rates last-seen                                                                                                                                                    | Each opens in airplane mode, cold, with no spinner                                                                                                                                 |
+| 4     | 4          | Chats, community, profiles, notifications                                                                                                                                                                                      | Chat thread paints last-seen and queues a send; community and profile open offline                                                                                                 |
+| 5     | 3          | Account (six), assistant, the two apps routes, the guide, pricing and subscribe                                                                                                                                                | Each opens offline from its device tier                                                                                                                                            |
+| 6     | 4          | Crossings, back, deep-link split, restore, `bundledRootFor`                                                                                                                                                                    | On the phone: back lands on the bundled route and an owned link opens locally; the diagnostics report carries both                                                                 |
+| 7     | 9          | The auth seam: Bearer, Keystore, provider flow, 401 once, token-scoped client, outbox drain                                                                                                                                    | The server row and the diagnostics screen prove a write queued in airplane mode drained once after reconnect, from a cold process                                                  |
+| 8     | 4          | The three link-reached screens, the verify shell, the unlock and shared-deck rules                                                                                                                                             | A revoked certificate never reads valid from cache                                                                                                                                 |
+| 9     | 6          | The bundle channel from ADR-0282: signed artifact, floor, staged rollout, rollback, boot-failure test                                                                                                                          | The phone installs a published bundle with no native rebuild; a staged bad bundle reverts, per the diagnostics report                                                              |
+| 10    | 5          | Evidence, the offline matrix per screen, the ADRs above, the release notes, the cutover                                                                                                                                        | The owner's airplane-mode pass: every bundled route opens offline, every remote route opens its page; screenshots and the diagnostics report, with the server rows read on the box |
+
+Total: **49 agent-days**. Three agents working in parallel, with the owner on the device gates, put
+the calendar at **3-4 weeks**; the gates on phases 0, 6, 7 and 10 are the owner's time, not the
+agents'.
+
+## Evidence
+
+The bar is a cold start in airplane mode, per screen, run on the phone and recorded (screenshot plus
+the diagnostics report; the server-side rows are read on the box):
+
+- a bundled route opens and paints its device-tier read with no network and no spinner;
+- a remote route opens its page, or its own needs-connection state, never a blank screen;
+- a write queued offline drains once, after reconnect, exactly once;
+- a deep link to an owned route opens the bundle, and a deep link to a remote route opens the page;
+- a published bundle failure leaves the previous bundle running.
+
+`npm run check:visual` no longer applies to the app: there is no second renderer to compare, which is
+the whole point of this shape. The Kotlin ports keep their gate, and stay switched off.
+
+## Risks, and what closes each
+
+| Risk                                                 | What closes it                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| An entry pulls an RSC-only component                 | The CI graph gate from phase 1; the site already separates server loaders from client views, so the fix is a split, not a rewrite    |
+| Supabase cookies do not exist on `https://localhost` | The auth seam in phase 7 — Bearer plus Keystore; the provider case returns through `royar://auth`, a path the shell already handles  |
+| Nothing answers CORS for the local origin            | An origin allowlist derived per origin in `proxy.ts` and the route handlers, not a wildcard                                          |
+| The WebView restores the last remote document        | Cleared or mapped in phase 6, the same finding the spike wrote down                                                                  |
+| Bundled screens change at APK cadence                | ADR-0282's channel: a signed bundle artifact with a floor, a staged rollout and a revert                                             |
+| The launch still boots Chromium                      | Stated, not hidden: 2.6 s to commit and 4.1 s to first mounted measured on the RMX3195. Bundling removes the network, not the engine |
+
+## What this does not decide
+
+- **iOS.** Nothing here is shared UI beyond the same React tree.
+- **The Kotlin ports' fate.** They stay compiled and off. Deleting 79,521 lines is a decision for
+  after the cutover, not part of it.
+- **Retiring `docs/mobile/parity-plan.json` and `screens.json`.** They remain the record of the ports
+  and the gate that measured them; this document is the work order for what ships.
+- **The token's exact shape.** Phase 7 implements it; the contract is `shared/contracts`, as always.

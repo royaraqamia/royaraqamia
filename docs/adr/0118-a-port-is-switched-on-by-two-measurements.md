@@ -132,3 +132,14 @@ contract selector that no longer resolves to an element.
 
 The pair applies unchanged the day the surface gets a port, and this amendment is what reopens then.
 It also reopens if a defect slips through twice that the contract's boxes would have caught.
+
+## Amendment (2026-12-13): no port is switched on
+
+[ADR-0281](0281-the-android-app-ships-the-bundled-web.md) makes the app the site's own components,
+compiled a second time, and switches no port on. The gate is not repealed: `docs/mobile/screens.json`
+still describes 26 compiled ports, `check:visual` still refuses a switched-on row without a pair, and
+the committed evidence stays as the record of what was measured.
+
+What changes is scope. A port is measured when one is switched on, and this shape never switches one
+on, so the app is not gated by a comparison — there is no second renderer to compare against. The
+day a port is switched on again, this amendment reopens and the pair is required as written.
