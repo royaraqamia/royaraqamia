@@ -106,31 +106,53 @@ Two targets, one tree.
 - **Transport.** `frontend/transport/http.ts` gains a base-URL seam, because every `request()` is
   root-relative today and from `https://localhost` it would address the APK.
 
+## Evidence, with a phone and one box
+
+The owner has no computer. The instruments are this repository on the VPS and the owner's phone, so
+**no gate may need a USB-attached machine**. That rules out `adb`, `chrome://inspect` and the logcat
+read `npm run perf:shell` does, and it rules out an emulator: the box has about 2 GB of RAM. What
+replaces each:
+
+| Instrument                             | Where it runs     | What it proves                                                                    |
+| -------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
+| Playwright                             | the box           | the web half: CSP, CORS preflight, the transport, redirects, the page's behaviour |
+| Vitest and the `check:*` gates         | the box           | the contract, the tree and the generated evidence                                 |
+| Robolectric, `npm run android:test`    | the box           | the Compose shell's screens at 393 x 852                                          |
+| The app's diagnostics screen           | the phone         | launch spans, the last drain, each route's last state, and one shared report      |
+| `/api/app-perf` and the failure report | phone to server   | the numbers behind the diagnostics, read from the box with the Supabase CLI       |
+| The published APK and bundle           | site to the phone | install and update, dispatched from the GitHub web UI                             |
+| Airplane mode and screenshots          | the phone         | the cold-start, offline and revert passes                                         |
+
+The rule for every phase below: a gate is either VPS-runnable or phone-runnable. A gate that would
+need a cable is cancelled, not deferred. The diagnostics screen is therefore not a release nicety —
+it is the instrument phases 6 to 10 read, so it lands in phase 1.
+
 ## The phases
 
 Days are sequential for one agent and parallelise across several; the gates are the same either way.
 
-| Phase | Agent-days | Work                                                                                                                                                                    | Gate                                                                                                |
-| ----- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 0     | 2          | Measure the two unknowns: is a same-WebView crossing worker-controlled after a cold start into the bundle, and does `https://localhost` serve with the worker attached? | Both numbers recorded in [android-shell.md](android-shell.md); phase 6's crossing decided from them |
-| 1     | 3          | The app target, the manifest, the graph gate, the asset budget, `server.url` unset                                                                                      | A local document commits on a device; the CI job refuses a server-only import                       |
-| 2     | 5          | The `/` entry: `HomePageContent`, the strip, `HomeAppSurface`, the empty state, the shortener                                                                           | All ten apps open offline with no network at all                                                    |
-| 3     | 3          | The ten standalone app routes and their five children, with rates last-seen                                                                                             | Each opens in airplane mode, cold, with no spinner                                                  |
-| 4     | 4          | Chats, community, profiles, notifications                                                                                                                               | Chat thread paints last-seen and queues a send; community and profile open offline                  |
-| 5     | 3          | Account (six), assistant, the two apps routes, the guide, pricing and subscribe                                                                                         | Each opens offline from its device tier                                                             |
-| 6     | 4          | Crossings, back, deep-link split, restore, `bundledRootFor`                                                                                                             | Back from a remote page lands on the bundled route; an owned link opens locally                     |
-| 7     | 9          | The auth seam: Bearer, Keystore, provider flow, 401 once, token-scoped client, outbox drain                                                                             | A write queued in airplane mode drains from a cold process after reconnect                          |
-| 8     | 4          | The three link-reached screens, the verify shell, the unlock and shared-deck rules                                                                                      | A revoked certificate never reads valid from cache                                                  |
-| 9     | 6          | The bundle channel from ADR-0282: signed artifact, floor, staged rollout, rollback, boot-failure test                                                                   | A copy change reaches a device with no native rebuild; a bad bundle reverts                         |
-| 10    | 5          | Evidence, the offline matrix per screen, the ADRs above, the release notes, the cutover                                                                                 | Every bundled route opens offline; every remote route opens its page                                |
+| Phase | Agent-days | Work                                                                                                                                                                                                                           | Gate                                                                                                                                                                               |
+| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | 2          | Instrument the page to report `controller`, `workerStart` and the crossing origin, then measure: is a same-WebView crossing worker-controlled after a cold start, and does `https://localhost` serve with the worker attached? | Both numbers reported to `/api/app-perf` and read on the box; phase 6's crossing decided from them                                                                                 |
+| 1     | 4          | The app target, the manifest, the graph gate, the asset budget, `server.url` unset, and the diagnostics screen (launch spans, the queue, each route's last state)                                                              | A local document commits; the CI job refuses a server-only import; the diagnostics report reaches the server from the phone                                                        |
+| 2     | 5          | The `/` entry: `HomePageContent`, the strip, `HomeAppSurface`, the empty state, the shortener                                                                                                                                  | All ten apps open offline with no network at all                                                                                                                                   |
+| 3     | 3          | The ten standalone app routes and their five children, with rates last-seen                                                                                                                                                    | Each opens in airplane mode, cold, with no spinner                                                                                                                                 |
+| 4     | 4          | Chats, community, profiles, notifications                                                                                                                                                                                      | Chat thread paints last-seen and queues a send; community and profile open offline                                                                                                 |
+| 5     | 3          | Account (six), assistant, the two apps routes, the guide, pricing and subscribe                                                                                                                                                | Each opens offline from its device tier                                                                                                                                            |
+| 6     | 4          | Crossings, back, deep-link split, restore, `bundledRootFor`                                                                                                                                                                    | On the phone: back lands on the bundled route and an owned link opens locally; the diagnostics report carries both                                                                 |
+| 7     | 9          | The auth seam: Bearer, Keystore, provider flow, 401 once, token-scoped client, outbox drain                                                                                                                                    | The server row and the diagnostics screen prove a write queued in airplane mode drained once after reconnect, from a cold process                                                  |
+| 8     | 4          | The three link-reached screens, the verify shell, the unlock and shared-deck rules                                                                                                                                             | A revoked certificate never reads valid from cache                                                                                                                                 |
+| 9     | 6          | The bundle channel from ADR-0282: signed artifact, floor, staged rollout, rollback, boot-failure test                                                                                                                          | The phone installs a published bundle with no native rebuild; a staged bad bundle reverts, per the diagnostics report                                                              |
+| 10    | 5          | Evidence, the offline matrix per screen, the ADRs above, the release notes, the cutover                                                                                                                                        | The owner's airplane-mode pass: every bundled route opens offline, every remote route opens its page; screenshots and the diagnostics report, with the server rows read on the box |
 
-Total: **48 agent-days**. Three agents working in parallel, with the owner on the device gates, put
+Total: **49 agent-days**. Three agents working in parallel, with the owner on the device gates, put
 the calendar at **3-4 weeks**; the gates on phases 0, 6, 7 and 10 are the owner's time, not the
 agents'.
 
 ## Evidence
 
-The bar is a cold start in airplane mode, per screen, recorded:
+The bar is a cold start in airplane mode, per screen, run on the phone and recorded (screenshot plus
+the diagnostics report; the server-side rows are read on the box):
 
 - a bundled route opens and paints its device-tier read with no network and no spinner;
 - a remote route opens its page, or its own needs-connection state, never a blank screen;
