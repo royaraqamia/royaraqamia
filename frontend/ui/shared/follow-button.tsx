@@ -24,11 +24,11 @@ interface FollowButtonProps {
   /** The member's id, so a blocked profile can lift the block by id. */
   memberId?: string | null;
   /**
-   * The viewer's standing, resolved by the server render.
+   * The viewer's standing.
    *
-   * There is no read here on purpose: the page is rendered for this viewer, so
-   * the control is correct in the first paint - no skeleton, nothing to settle,
-   * and nothing to fetch before the header is usable.
+   * A list's row still gets it from the render that read the list. A profile
+   * gets it from `ProfileFollowButton`, which reads `GET .../follow` and passes
+   * the server's answer here - never a guess, and never a cached paint.
    */
   initialState: FollowState;
   /** A guest gets the same button; pressing it goes to sign in. */

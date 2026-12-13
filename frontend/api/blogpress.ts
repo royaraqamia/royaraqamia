@@ -1,5 +1,9 @@
 import { request } from '@/frontend/transport/http';
-import type { BlogpressSyncSnapshot, RestorePostSnapshot } from '@/shared/contracts/blogpress';
+import type {
+  BlogpressSyncSnapshot,
+  Post,
+  RestorePostSnapshot,
+} from '@/shared/contracts/blogpress';
 import type {
   ArtifactPostDraftInput,
   ArtifactPostDraftResponse,
@@ -34,6 +38,19 @@ export async function restorePost(snapshot: RestorePostSnapshot): Promise<void> 
  */
 export async function getSyncSnapshot(): Promise<BlogpressSyncSnapshot> {
   return request<BlogpressSyncSnapshot>('/api/community/sync');
+}
+
+/**
+ * The caller's draft and scheduled rows, for the profile that draws them
+ * beside their published posts.
+ *
+ * Narrower than the sync snapshot on purpose: the editor reconciles every row
+ * it owns, while a header draws a handful of unpublished ones and has no use
+ * for the bodies of the rest.
+ */
+export async function getOwnUnpublishedPosts(): Promise<Post[]> {
+  const body = await request<{ posts: Post[] }>('/api/community/posts/unpublished');
+  return body.posts ?? [];
 }
 
 export async function createPost(

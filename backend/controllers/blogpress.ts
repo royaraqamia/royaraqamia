@@ -87,6 +87,31 @@ export async function syncBlogpress(identity: SessionIdentity): Promise<HttpResu
   }, BLOGPRESS_FAILURES.sync);
 }
 
+/**
+ * The caller's own unpublished rows, drawn beside their published posts.
+ *
+ * A profile used to read these in its server render, because it was rendered
+ * for one viewer. The document is public now (ADR-0255's 2026-12-13
+ * amendment), so the owner's drafts leave it and are read by the device that
+ * owns them - a cached profile that carries them is a cached profile another
+ * account on the same browser could be shown.
+ *
+ * The read is kept narrow on purpose: the sync snapshot the editor pulls
+ * carries every post body, which is the right trade for an editor and the
+ * wrong one for a header that draws at most a handful of rows.
+ */
+export async function listOwnUnpublishedPosts(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const { repository } = createBlogpressPostsModule(supabase);
+    const rows = await repository.listPostsByAuthor(userId);
+    const posts = rows
+      .filter((post) => post.status === 'draft' || post.status === 'scheduled')
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    return jsonResult(200, { posts });
+  }, BLOGPRESS_FAILURES.sync);
+}
+
 export async function createPost(
   identity: SessionIdentity,
   body?: Record<string, unknown> | null

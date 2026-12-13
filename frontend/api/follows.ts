@@ -7,8 +7,10 @@ import type { FollowToggleResponse } from '@/shared/contracts/follows';
  * `FollowToggleResponse`, so the button and the numbers above it come from the
  * server's answer rather than from what the click assumed.
  *
- * There is no read here. The starting state arrives with the page, which is
- * rendered for the viewer who asked; this module only writes.
+ * The read is the app's half of the contract, and the site reads it too now
+ * that a profile's document is public (ADR-0255's 2026-12-13 amendment): the
+ * standing it answers is the one part of the header the cached document cannot
+ * carry, so the control asks for it on mount and stands pending until it lands.
  */
 
 async function readBody(response: Response): Promise<FollowToggleResponse> {
@@ -25,6 +27,19 @@ function handlePath(username: string): string {
 
 export async function followMember(username: string): Promise<FollowToggleResponse> {
   const response = await fetch(handlePath(username), { method: 'POST' });
+  return readBody(response);
+}
+
+/**
+ * The viewer's standing with one member, and the member's numbers.
+ *
+ * The app has drawn its own header from this read since it had no server
+ * render. The site reads it when the header is no longer rendered for one
+ * viewer: the public half paints from the document, and this answers the half
+ * that is about the person looking at it.
+ */
+export async function getFollowState(username: string): Promise<FollowToggleResponse> {
+  const response = await fetch(handlePath(username), { cache: 'no-store' });
   return readBody(response);
 }
 

@@ -16,8 +16,9 @@ interface FollowBadgeProps {
  *
  * It exists because the cached public document cannot answer it: whether this
  * member follows *you* is a fact about the pair, and a page shared by every
- * visitor cannot carry it. The same server read that already decides the follow
- * control answers it, so nothing is fetched and nothing flickers.
+ * visitor cannot carry it. The profile's standing read answers it
+ * (`profile-follow-state.tsx`), which is the same read the follow control
+ * waits on; until it lands the badge is absent rather than guessed.
  *
  * Two silences are deliberate. The owner's own profile has no relationship to
  * report, and a blocked pair has nothing to say to each other - both render

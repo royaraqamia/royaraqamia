@@ -86,3 +86,36 @@ member is looking at, and the history entry behind it.
   native app, and a route handler's `revalidatePath` only marks the server
   cache for the next visit; it does not tell the browser's router that a path
   changed.
+
+## Amendment (2026-12-13, issue #2403): the profile's standing is read, not rendered
+
+The profile is no longer one of the viewer-scoped renders. Its document is the public half - the
+member, their published posts, the two public counts, the canonical and the JSON-LD - so
+**`/u/[username]` no longer exports `unstable_dynamicStaleTime = 0`**. A revisit inside
+`staleTimes.dynamic` paints it from the client route cache; a cold visitor still gets the server
+render (ADR-0173's 2026-12-13 amendment holds the reasoning).
+
+What kept the route out of the cache was never the whole page: it was the standing, `followsYou`, the
+chat door and the owner's drafts. Those left the render. The control reads
+`GET /api/users/[username]/follow` on mount through `useCachedRead` with `revalidateBeforePaint`, so
+it **stands pending** until the server answers and never paints a pre-write button; the read is
+`focus`-revalidated, which is what keeps another tab's follow from leaving this one stale. Nothing
+about the standing is persisted - `sensitive`, `persist: false` - because a control's state has no
+use on the device once the screen is gone.
+
+The four pages this decision named are now three. `/u/[username]/followers`,
+`/u/[username]/following` and `/community/following` stay on `unstable_dynamicStaleTime = 0`: they
+render only the caller's own list or feed, there is no public half to paint first, and a device
+cache for them is ADR-0268's decision rather than this one. `isViewerDocument` is unchanged for the
+same reason - the two lists still must never answer another visitor - and the profile stays on it
+because a cached profile still must not stand in for a runtime shell.
+
+The write still refreshes the route (`FollowButton`'s `router.refresh()`). It no longer repairs a
+per-viewer document - there is none - but it still clears this route's cache entry and the
+back/forward copy, and the pending read is what makes that refresh honest rather than load-bearing.
+
+A consequence worth naming: a reused document carries the counts as of its render, at most
+`staleTimes.dynamic` old. A write's own answer still updates them in place, and the standing read
+deliberately does not: a read that started before a write can resolve after it, and correcting the
+counts with it would paint the pre-write figure over the write's answer. A guest sees exactly the
+staleness a public page already accepts; a member sees their own action reflected immediately.

@@ -913,6 +913,13 @@
       "body": "json",
       "telemetry": "none"
     },
+    "app/api/community/posts/unpublished/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/community/presence/route.ts": {
       "who": "public",
       "limiter": "none",

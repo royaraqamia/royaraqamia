@@ -32,12 +32,13 @@ export async function unfollowMember(username: string, headers: Headers): Promis
  * The viewer's standing with one member, for the client that draws its own
  * header.
  *
- * This route had no `GET` while the site was its only reader: the page renders
- * the standing for the viewer who asked, so a second read would only make the
- * header settle after paint. The app has no server render, so this is that
- * read. It answers the same body the two writes do, which is why the app
- * decodes one contract for all three calls, and it is never cached: the answer
- * is one viewer's edge.
+ * This route had no `GET` while the site rendered the standing into the
+ * document. The app has no server render, so it reads here; the site now reads
+ * it too, because the profile's document is public (ADR-0255's 2026-12-13
+ * amendment) and this is the half that is about the person looking at it. It
+ * answers the same body the two writes do, which is why both clients decode one
+ * contract for all three calls, and it is never cached: the answer is one
+ * viewer's edge.
  */
 export async function getFollowState(username: string): Promise<HttpResult> {
   return withAuthenticatedUser(
