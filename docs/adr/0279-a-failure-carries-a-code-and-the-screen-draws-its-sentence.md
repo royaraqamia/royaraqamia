@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-13), for the owner's call. Extends
+Accepted (2026-12-13). Extends
 [ADR 0263](0263-the-refusal-has-one-envelope.md)'s envelope from 401/403 to the
 4xx a member can act on, and uses [ADR 0098](0098-a-ported-component-is-a-pair.md)
 and [ADR 0277](0277-the-server-reads-the-copy-source-too.md)'s copy source as the
