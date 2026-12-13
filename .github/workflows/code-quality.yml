@@ -165,6 +165,12 @@ jobs:
       - name: Surface Matrix
         run: npm run check:surfaces
 
+      # One row per `app/api/**/route.ts`: who may call it, the ceiling, the body
+      # and the telemetry, each verified against the handler and its controller
+      # (#2462). A new route without a row fails here.
+      - name: API Surface
+        run: npm run check:public-surface
+
       # A shell component may not pair a base utility with a breakpoint variant:
       # a surface emits the base class too and outranks the shell, so the variant
       # silently stops applying (ADR-0132).
