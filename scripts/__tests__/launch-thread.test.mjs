@@ -38,6 +38,14 @@ describe('the shell launch thread', () => {
     }
   });
 
+  it('replays the page-start callback the bridge was too late for', () => {
+    // `onPageStarted` fires inside Capacitor's `super.onCreate`, before the perf
+    // interface exists: the activity keeps the instant and hands it over (#1639).
+    const source = read(MAIN_ACTIVITY);
+    expect(source).toContain('pageStartedAtMs = System.currentTimeMillis()');
+    expect(source).toMatch(/phaseAt\("started",\s*pageStartedAtMs\)/);
+  });
+
   it('runs the enqueue on a thread of its own', () => {
     const source = read(SCHEDULER);
     const helper = source.slice(source.indexOf('fun ensurePeriodicOffThread'));

@@ -384,8 +384,11 @@ describe('readShellPhases', () => {
   it('sends the phases on a shell launch and not on a web one', () => {
     const shellTiming = userTiming();
     const shellSent: AppPerfReport[] = [];
+    const bridgeMarks: Array<[string, number]> = [];
     (globalThis as { RoyShellPerf?: unknown }).RoyShellPerf = {
-      mark: () => undefined,
+      mark: (name: string, at: number) => {
+        bridgeMarks.push([name, at]);
+      },
       phases: (originMs: number) =>
         originMs === 1_000 ? JSON.stringify({ boot: 210, committed: 1150, loaded: 2000 }) : 'null',
     };
@@ -408,6 +411,12 @@ describe('readShellPhases', () => {
         platform: 'shell',
         phases: { bootMs: 210, commitMs: 940, loadMs: 1790 },
       });
+      // The interface is installed after the load begins, so the zero point is
+      // sent again with the record: the bridge takes the first one it sees.
+      expect(bridgeMarks.filter(([name]) => name === 'boot')).toEqual([
+        ['boot', 1_000],
+        ['boot', 1_000],
+      ]);
     } finally {
       delete (globalThis as { RoyShellPerf?: unknown }).RoyShellPerf;
     }
