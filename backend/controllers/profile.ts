@@ -7,6 +7,7 @@ import { checkRateLimitApi } from '@/backend/middleware/http';
 import { isSameOrigin } from '@/backend/transport/http';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { AvatarValidationError } from '@/backend/services/users/avatar-file';
+import { ACCOUNT_PROFILE_SERVER_COPY } from '@/backend/services/users/profile-copy';
 import { UsernameTakenError } from '@/backend/services/users/profile-service';
 import {
   UpdateBioSchema,
@@ -114,7 +115,7 @@ export async function updateName(
       if (!parsed.success) {
         return jsonResult(400, {
           success: false,
-          error: parsed.error.issues[0]?.message ?? 'اسم غير صالح',
+          error: parsed.error.issues[0]?.message ?? ACCOUNT_PROFILE_SERVER_COPY.invalidName,
         });
       }
 
@@ -125,7 +126,7 @@ export async function updateName(
         { tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.memberByUsername] }
       );
     },
-    { mapError: messageError(500, 'تعذَّر تحديث الاسم') }
+    { mapError: messageError(500, ACCOUNT_PROFILE_SERVER_COPY.nameFailed) }
   );
 }
 
@@ -155,7 +156,7 @@ export async function updateBio(
         { tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.memberByUsername] }
       );
     },
-    { mapError: messageError(500, 'تعذَّر تحديث النبذة') }
+    { mapError: messageError(500, ACCOUNT_PROFILE_SERVER_COPY.bioFailed) }
   );
 }
 
@@ -188,7 +189,7 @@ export async function updateGender(
         { tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.memberByUsername] }
       );
     },
-    { mapError: messageError(500, 'تعذَّر تحديث صيغة الخطاب') }
+    { mapError: messageError(500, ACCOUNT_PROFILE_SERVER_COPY.genderFailed) }
   );
 }
 
@@ -239,7 +240,7 @@ export async function uploadAvatar(formData: FormData, headers: Headers): Promis
         throw error;
       }
     },
-    { mapError: messageError(500, 'تعذَّر رفع الصُّورة') }
+    { mapError: messageError(500, ACCOUNT_PROFILE_SERVER_COPY.avatarFailed) }
   );
 }
 
@@ -258,6 +259,6 @@ export async function removeAvatar(headers: Headers): Promise<HttpResult> {
         { tags: [COMMUNITY_TAGS.members, COMMUNITY_TAGS.memberByUsername] }
       );
     },
-    { mapError: messageError(500, 'تعذَّر حذف الصُّورة') }
+    { mapError: messageError(500, ACCOUNT_PROFILE_SERVER_COPY.avatarRemoveFailed) }
   );
 }

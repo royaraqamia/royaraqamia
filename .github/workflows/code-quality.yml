@@ -107,6 +107,13 @@ jobs:
       - name: Refusals Keep One Envelope
         run: npm run check:refusals
 
+      # A sentence a copy source declares for the server is read from the
+      # generated module (#2459). The MCP store answered one plan-cap refusal
+      # two ways — «تطبيقًا» from the source, «تطبيقاً» typed into the service —
+      # because nothing compared the backend's literals with the source.
+      - name: Server Copy Comes From Its Source
+        run: npm run check:copy-literals
+
       # The specialist shortlist is served from a committed artifact built from
       # the roster (#1448): an edited description that nobody re-embedded would
       # route from words that no longer exist, so the hash is a gate.

@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackBudgetCopy.kt",
     "object": "SpendtrackBudgetCopy"
   },
+  "server": {
+    "file": "backend/services/spendtrack/budget-copy.ts",
+    "export": "SPENDTRACK_BUDGET_SERVER_COPY"
+  },
   "notes": {
     "source": "The budget card's words, in both clients (#653). The site's card is the reference: the month's budget, what has been spent against it, the percentage it names and the sentence it puts in the form are what the app draws.",
     "placeholders": "`{amount}`, `{symbol}` and `{percent}` are substituted by the client, so the punctuation stays in one place.",
-    "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the card does not render."
+    "gate": "`npm run check:copy` fails a stale output; `npm run check:copy-literals` fails a backend literal that restates one of these sentences; `npm run check:parity` fails a key the card does not render."
   },
   "strings": {
     "title": "ميزانيَّة الشَّهر",

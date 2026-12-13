@@ -11,6 +11,9 @@ import { isSameOrigin } from '@/backend/transport/http';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import { McpConnectError } from '@/backend/services/mcp/marketplace/connect-service';
+import { ACCOUNT_CONNECTED_APPS_SERVER_COPY } from '@/backend/services/mcp/marketplace/connected-apps-copy';
+import { MCP_CONNECTION_SERVER_COPY } from '@/backend/services/mcp/marketplace/connection-copy';
+import { MCP_STORE_SERVER_COPY } from '@/backend/services/mcp/marketplace/store-copy';
 import { McpRemoteError } from '@/backend/shared/domain/mcp-remote';
 import { logger } from '@/backend/shared/logger';
 import {
@@ -85,7 +88,7 @@ export async function startMcpConnection(headers: Headers, body: string): Promis
           return jsonResult(502, { success: false, error: error.message });
         }
         logger.warn('MCP marketplace: start failed', { error: String(error) });
-        return jsonResult(500, { success: false, error: 'تعذّر بدء الربط. حاول من جديد.' });
+        return jsonResult(500, { success: false, error: MCP_STORE_SERVER_COPY.connectFailed });
       }
     },
     { whenFailed: { success: false, error: 'تعذّر بدء الربط.' } }
@@ -187,7 +190,7 @@ export async function listMcpConnections(): Promise<HttpResult> {
         headers: { 'Cache-Control': 'no-store' },
       });
     },
-    { whenFailed: { success: false, error: 'تعذّر تحميل التطبيقات المرتبطة.' } }
+    { whenFailed: { success: false, error: MCP_STORE_SERVER_COPY.connectionsFailed } }
   );
 }
 
@@ -204,7 +207,7 @@ export async function getMcpConnection(connectionId: string): Promise<HttpResult
         { headers: { 'Cache-Control': 'no-store' } }
       );
     },
-    { whenFailed: { success: false, error: 'تعذّر تحميل التطبيق.' } }
+    { whenFailed: { success: false, error: MCP_CONNECTION_SERVER_COPY.detailFailed } }
   );
 }
 
@@ -269,7 +272,7 @@ export async function updateMcpConnection(
         headers: { 'Cache-Control': 'no-store' },
       });
     },
-    { whenFailed: { success: false, error: 'تعذّر حفظ التغيير.' } }
+    { whenFailed: { success: false, error: MCP_CONNECTION_SERVER_COPY.saveFailed } }
   );
 }
 
@@ -293,7 +296,7 @@ export async function disconnectMcpConnection(
 
       return jsonResult(200, { success: true } satisfies McpConnectionActionResult);
     },
-    { whenFailed: { success: false, error: 'تعذّر فصل التطبيق.' } }
+    { whenFailed: { success: false, error: ACCOUNT_CONNECTED_APPS_SERVER_COPY.disconnectFailed } }
   );
 }
 
@@ -335,6 +338,6 @@ export async function updateMcpConnectionTool(
 
       return jsonResult(200, { success: true } satisfies McpConnectionActionResult);
     },
-    { whenFailed: { success: false, error: 'تعذّر حفظ حالة الأداة.' } }
+    { whenFailed: { success: false, error: MCP_CONNECTION_SERVER_COPY.toolFailed } }
   );
 }

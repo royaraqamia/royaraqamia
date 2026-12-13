@@ -8,6 +8,7 @@ import {
   writeCachedCaps,
   writeCachedUsageState,
 } from '@/backend/services/plans/plan-cache';
+import { PLAN_CARD_SERVER_COPY } from '@/backend/services/plans/plan-card-copy';
 import {
   LocalUsageReportSchema,
   MyPlanResponseSchema,
@@ -99,6 +100,6 @@ export async function getMyPlan(): Promise<HttpResult> {
       const plan = await createUsageService().myPlan(identity.userId);
       return jsonResult(200, MyPlanResponseSchema.parse({ success: true, ...plan }));
     },
-    { whenFailed: { success: false, error: 'تعذّر تحميل بيانات الاشتراك.' } }
+    { whenFailed: { success: false, error: PLAN_CARD_SERVER_COPY.failed } }
   );
 }

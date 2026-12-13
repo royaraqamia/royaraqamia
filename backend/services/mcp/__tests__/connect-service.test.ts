@@ -15,6 +15,7 @@ import {
   McpConnectError,
   type McpConnectService,
 } from '../marketplace/connect-service';
+import { MCP_STORE_SERVER_COPY } from '../marketplace/store-copy';
 
 /**
  * The connect flow, driven against an in-memory store and a fake network.
@@ -371,7 +372,11 @@ describe('start', () => {
         registryName: CATALOG.registry_name,
         redirectUri: REDIRECT,
       })
-    ).rejects.toMatchObject({ failure: 'blocked' });
+    ).rejects.toMatchObject({
+      failure: 'blocked',
+      // The store tab's own sentence, full stop included: it was missing here.
+      message: MCP_STORE_SERVER_COPY.connectBlocked,
+    });
   });
 
   it('asks the cap only for a connection that would be new', async () => {
@@ -628,7 +633,9 @@ describe('the connected-app cap', () => {
 
     expect(error).toBeInstanceOf(McpConnectError);
     expect(error.failure).toBe('plan_limit');
-    expect(error.message).toBe('وصلت إلى حدّ التطبيقات في خطتك. افصل تطبيقاً أو ارتقِ بالخطة.');
+    // Identity, not a retyped copy: the sentence the member reads is the one the
+    // store tab draws, and `check:copy-literals` refuses a second spelling (#2459).
+    expect(error.message).toBe(MCP_STORE_SERVER_COPY.connectPlanLimit);
     expect(liveCount(fake.connections, 'user-1')).toBe(1);
     // Refused before the code was exchanged: the attempt is spent either way,
     // and the provider must not be asked for tokens nobody keeps.

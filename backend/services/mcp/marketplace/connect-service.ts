@@ -5,6 +5,7 @@ import type {
 } from '@/backend/repositories/mcp/marketplace-repository';
 import type { McpRemoteClient } from '@/backend/clients/mcp-remote';
 import { appDisplayName } from '@/backend/services/mcp/marketplace/app-tools-service';
+import { MCP_STORE_SERVER_COPY } from '@/backend/services/mcp/marketplace/store-copy';
 import type { McpToolEmbeddingService } from '@/backend/services/mcp/marketplace/tool-embeddings-service';
 import {
   McpRemoteError,
@@ -83,9 +84,6 @@ export class McpConnectError extends Error {
 
 /** The attempt a consent may sit on: long enough to sign in, short enough to forget. */
 const ATTEMPT_TTL_MS = 10 * 60 * 1000;
-
-/** The refusal at the connected-app cap, one copy for both calls that ask. */
-const PLAN_LIMIT_SENTENCE = 'وصلت إلى حدّ التطبيقات في خطتك. افصل تطبيقاً أو ارتقِ بالخطة.';
 
 /**
  * The cap trigger's SQLSTATE (`private.assert_owned_item_cap`). The check here
@@ -179,7 +177,7 @@ export function createMcpConnectService({
     try {
       await checkSlot(userId);
     } catch (error) {
-      throw new McpConnectError('plan_limit', PLAN_LIMIT_SENTENCE, error);
+      throw new McpConnectError('plan_limit', MCP_STORE_SERVER_COPY.connectPlanLimit, error);
     }
   }
 
@@ -190,7 +188,7 @@ export function createMcpConnectService({
       throw new McpConnectError('unknown_app', 'هذا التطبيق غير موجود في المتجر');
     }
     if (server.blocked_at) {
-      throw new McpConnectError('blocked', 'هذا التطبيق موقوف ولا يمكن ربطه');
+      throw new McpConnectError('blocked', MCP_STORE_SERVER_COPY.connectBlocked);
     }
     // The store's admission rule, enforced where the socket opens: a row nobody
     // vouched for is not connectable by a hand-built request either.
@@ -306,7 +304,7 @@ export function createMcpConnectService({
         });
       } catch (error) {
         if (!isPlanCapRefusal(error)) throw error;
-        throw new McpConnectError('plan_limit', PLAN_LIMIT_SENTENCE, error);
+        throw new McpConnectError('plan_limit', MCP_STORE_SERVER_COPY.connectPlanLimit, error);
       }
     } else if (connection.auth_mode !== mode) {
       // The row moved mode since this connection was made; re-linking follows it
@@ -515,7 +513,7 @@ export function createMcpConnectService({
       // One sentence covers "expired", "already used" and "someone else's": a
       // caller must not learn which, and there is nothing different to do.
       if (!attempt || attempt.user_id !== userId) {
-        throw new McpConnectError('expired_state', 'انتهت صلاحية طلب الربط. ابدأ الربط من جديد.');
+        throw new McpConnectError('expired_state', MCP_STORE_SERVER_COPY.connectInvalid);
       }
 
       // The cap belongs to the write, not to the redirect that started it: two
@@ -555,7 +553,7 @@ export function createMcpConnectService({
           // above and this insert: a race is the one thing left that can spend
           // the last slot after `requireSlot` said there was one.
           if (!isPlanCapRefusal(error)) throw error;
-          throw new McpConnectError('plan_limit', PLAN_LIMIT_SENTENCE, error);
+          throw new McpConnectError('plan_limit', MCP_STORE_SERVER_COPY.connectPlanLimit, error);
         }
       }
 
