@@ -186,4 +186,40 @@ describe('startMemoryTrace', () => {
       expect.objectContaining({ rssMb: expect.any(Number) })
     );
   });
+
+  it('merges the caller’s detail into the sample, and survives a failing reader', async () => {
+    vi.resetModules();
+    const withDetail = await import('@/backend/shared/runtime-watch');
+    withDetail.startMemoryTrace(1000, () => ({
+      mcpTokenCache: { entries: 3, maxEntries: 500 },
+    }));
+
+    vi.advanceTimersByTime(1000);
+
+    expect(mockInfo).toHaveBeenCalledWith(
+      '[memory]',
+      expect.objectContaining({
+        rssMb: expect.any(Number),
+        mcpTokenCache: { entries: 3, maxEntries: 500 },
+      })
+    );
+
+    // An observation must never be able to take the timer down with it.
+    vi.resetModules();
+    const withBrokenDetail = await import('@/backend/shared/runtime-watch');
+    withBrokenDetail.startMemoryTrace(1000, () => {
+      throw new Error('no measurement');
+    });
+
+    vi.advanceTimersByTime(1000);
+
+    expect(mockInfo).toHaveBeenLastCalledWith(
+      '[memory]',
+      expect.objectContaining({ rssMb: expect.any(Number) })
+    );
+    expect(mockInfo).toHaveBeenLastCalledWith(
+      '[memory]',
+      expect.not.objectContaining({ error: expect.anything() })
+    );
+  });
 });

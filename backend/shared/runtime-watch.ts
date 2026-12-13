@@ -216,22 +216,43 @@ export async function noteBoot(options: BootOptions = {}): Promise<BootReport> {
 let tracing = false;
 
 /**
+ * A per-structure breakdown for the `[memory]` line, supplied by the owner of
+ * the structure. The watcher is in `shared/` and the maps it reports on are in
+ * `services/`, so the caller passes the reader in rather than this module
+ * reaching down a layer.
+ */
+export type MemoryDetail = () => Record<string, unknown>;
+
+/** A failing detail reader is a missing field, never a failed sample. */
+function readDetail(detail: MemoryDetail | undefined): Record<string, unknown> {
+  if (!detail) return {};
+  try {
+    return detail();
+  } catch {
+    return {};
+  }
+}
+
+/**
  * `unref`'d on purpose: the trace must not be the reason the process cannot
  * exit, and a timer is the one thing here that could hold it open.
  */
-export function startMemoryTrace(intervalMs: number = MEMORY_TRACE_INTERVAL_MS): void {
+export function startMemoryTrace(
+  intervalMs: number = MEMORY_TRACE_INTERVAL_MS,
+  detail?: MemoryDetail
+): void {
   if (tracing) return;
   tracing = true;
 
   const timer = setInterval(() => {
-    logger.info(
-      '[memory]',
-      buildMemorySample(
+    logger.info('[memory]', {
+      ...buildMemorySample(
         process.memoryUsage(),
         getHeapStatistics().heap_size_limit,
         process.uptime()
-      )
-    );
+      ),
+      ...readDetail(detail),
+    });
   }, intervalMs);
   timer.unref?.();
 }
