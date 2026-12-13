@@ -51,6 +51,11 @@ slow phone.
   are reported by every platform, so the split between the chunk and the store
   is a field number rather than a guess. They arrive from the web too, which is
   what makes the shell's after-commit span comparable to the web's.
+- **The process span is divided too.** `webViewMs` (the process fork → the
+  WebView began loading the document) splits the shell's 0.84 s into the app's
+  own start and the document request. Without it, "process" is Android start-up
+  _and_ first byte, and the two want opposite fixes: a warm WebView versus a
+  faster document path.
 - **The field is the record.** The three spans are written on every launch
   (`phase_boot_ms`, `phase_commit_ms`, `phase_load_ms`), so the next change is
   priced by the span it touches rather than by a total.

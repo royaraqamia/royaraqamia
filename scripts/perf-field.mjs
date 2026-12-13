@@ -127,6 +127,7 @@ function phasesOf(phases) {
   const loadMs = duration(phases.loadMs);
   const chunkMs = duration(phases.chunkMs);
   const storeMs = duration(phases.storeMs);
+  const webViewMs = duration(phases.webViewMs);
   const out = {};
   if (bootMs !== null && commitMs !== null) {
     out.bootMs = bootMs;
@@ -135,6 +136,7 @@ function phasesOf(phases) {
   }
   if (chunkMs !== null) out.chunkMs = chunkMs;
   if (storeMs !== null) out.storeMs = storeMs;
+  if (webViewMs !== null) out.webViewMs = webViewMs;
   return out;
 }
 
@@ -168,6 +170,7 @@ export function summarize(records) {
         load: [],
         chunk: [],
         store: [],
+        webView: [],
       };
       group.shell.push(record.shellMs);
       group.content.push(record.contentMs);
@@ -177,6 +180,9 @@ export function summarize(records) {
       if (record.loadMs !== null && record.loadMs !== undefined) group.load.push(record.loadMs);
       if (record.chunkMs !== null && record.chunkMs !== undefined) group.chunk.push(record.chunkMs);
       if (record.storeMs !== null && record.storeMs !== undefined) group.store.push(record.storeMs);
+      if (record.webViewMs !== null && record.webViewMs !== undefined) {
+        group.webView.push(record.webViewMs);
+      }
       launches.set(key, group);
     } else if (record.kind === 'tap') {
       const group = taps.get(record.platform) ?? { platform: record.platform, paint: [] };
@@ -216,6 +222,7 @@ export function summarize(records) {
       loadMs: percentile(group.load),
       chunkMs: percentile(group.chunk),
       storeMs: percentile(group.store),
+      webViewMs: percentile(group.webView),
       paintMs: null,
     });
   }
@@ -273,6 +280,7 @@ export function formatTable(rows) {
     'load p75',
     'chunk p75',
     'store p75',
+    'webView p75',
     'paint p75',
     'lcp p75',
     'cls p75',
@@ -291,6 +299,7 @@ export function formatTable(rows) {
     cell(row.loadMs),
     cell(row.chunkMs),
     cell(row.storeMs),
+    cell(row.webViewMs),
     cell(row.paintMs),
     cell(row.lcpMs),
     row.cls === null || row.cls === undefined ? '—' : row.cls.toFixed(3),
@@ -354,6 +363,7 @@ export function rowToRecord(row) {
       loadMs: duration(row.phase_load_ms),
       chunkMs: duration(row.phase_chunk_ms),
       storeMs: duration(row.phase_store_ms),
+      webViewMs: duration(row.phase_webview_ms),
     };
   }
 
@@ -424,7 +434,7 @@ function supabaseConfig(argv) {
  */
 async function fetchWindow(base, key, sinceIso) {
   const columns =
-    'kind,platform,cold,shell_ms,content_ms,paint_ms,lcp_ms,cls,inp_ms,ttfb_ms,recorded_at,phase_boot_ms,phase_commit_ms,phase_load_ms,phase_chunk_ms,phase_store_ms';
+    'kind,platform,cold,shell_ms,content_ms,paint_ms,lcp_ms,cls,inp_ms,ttfb_ms,recorded_at,phase_boot_ms,phase_commit_ms,phase_load_ms,phase_chunk_ms,phase_store_ms,phase_webview_ms';
   const rows = [];
 
   for (let offset = 0; ; offset += PAGE_SIZE) {

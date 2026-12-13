@@ -36,6 +36,7 @@ export function toSample(report: AppPerfReport): PerfSample {
     loadMs: null,
     chunkMs: null,
     storeMs: null,
+    webViewMs: null,
   };
 
   if (report.kind === 'launch') {
@@ -50,6 +51,7 @@ export function toSample(report: AppPerfReport): PerfSample {
       loadMs: report.phases?.loadMs ?? null,
       chunkMs: report.phases?.chunkMs ?? null,
       storeMs: report.phases?.storeMs ?? null,
+      webViewMs: report.phases?.webViewMs ?? null,
     };
   }
 

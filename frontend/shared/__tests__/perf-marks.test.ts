@@ -350,11 +350,16 @@ describe('readShellPhases', () => {
     readShellPhases(bridge(answer), 1_000, contentMs);
 
   it('turns the fork-relative callbacks into the document’s own clock', () => {
-    expect(ask({ boot: 210, committed: 1150, loaded: 2000 })).toEqual({
+    expect(ask({ boot: 210, started: 180, committed: 1150, loaded: 2000 })).toEqual({
       bootMs: 210,
       commitMs: 940,
       loadMs: 1790,
+      webViewMs: 180,
     });
+  });
+
+  it('drops a WebView start that came after the document, which is another launch’s', () => {
+    expect(ask({ boot: 210, started: 400, committed: 1150 })?.webViewMs).toBeUndefined();
   });
 
   it('reports no load phase when the rows painted before load', () => {

@@ -233,8 +233,10 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageStarted(WebView view) {
                     logLaunch("page started");
-                    // The launch's own half (#1639): the document started, and
-                    // any committed/loaded left from the previous one is gone.
+                    // The launch's own half (#1639): the WebView began the load,
+                    // before any page code — the split between the app's start
+                    // and the document request — and any committed/loaded left
+                    // from the previous page is gone.
                     if (perfBridge != null) perfBridge.phase("started");
                 }
 

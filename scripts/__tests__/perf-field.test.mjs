@@ -114,6 +114,7 @@ describe('summarize', () => {
         loadMs: null,
         chunkMs: null,
         storeMs: null,
+        webViewMs: null,
         paintMs: null,
       },
       {
@@ -128,6 +129,7 @@ describe('summarize', () => {
         loadMs: null,
         chunkMs: null,
         storeMs: null,
+        webViewMs: null,
         paintMs: null,
       },
       {
@@ -142,6 +144,7 @@ describe('summarize', () => {
         loadMs: null,
         chunkMs: null,
         storeMs: null,
+        webViewMs: null,
         paintMs: null,
       },
       {
@@ -243,7 +246,13 @@ describe('the shell’s own phases (#1639)', () => {
       phase_store_ms: 700,
     });
 
-    expect(row).toMatchObject({ chunkMs: 600, storeMs: 700, bootMs: null, commitMs: null });
+    expect(row).toMatchObject({
+      chunkMs: 600,
+      storeMs: 700,
+      bootMs: null,
+      commitMs: null,
+      webViewMs: null,
+    });
 
     const table = formatTable(summarize([row, { ...row, chunkMs: 640, storeMs: 760 }]));
     expect(table).toContain('chunk p75');
@@ -299,6 +308,7 @@ describe('rowToRecord', () => {
       loadMs: null,
       chunkMs: null,
       storeMs: null,
+      webViewMs: null,
     });
 
     expect(

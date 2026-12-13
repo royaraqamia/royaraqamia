@@ -497,7 +497,9 @@ document exists and a page that pays three to four times the web's work on the
 WebView's CPU. The after-commit span now carries two marks of its own — the
 selected app's chunk resolving and the store opening (`phase_chunk_ms`,
 `phase_store_ms`, reported by every platform) — so the next build divides it
-instead of leaving it as one number. The budget is the three spans (ADR-0275) — `perf/paint-budget.json`
+instead of leaving it as one number. The process span is divided the same way:
+`phase_webview_ms` is the moment the WebView began loading, so what follows it
+is the document request rather than the app's own start. The budget is the three spans (ADR-0275) — `perf/paint-budget.json`
 carries their ceilings and `npm run perf:shell` gates them — while the 900 ms
 stays the design target it has always been, reported on every run and met by a
 native first screen rather than by a WebView.

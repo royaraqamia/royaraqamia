@@ -32,6 +32,7 @@ const SAMPLE: PerfSample = {
   loadMs: null,
   chunkMs: 1180,
   storeMs: 1260,
+  webViewMs: 620,
 };
 
 function client(insert: ReturnType<typeof vi.fn>) {
@@ -64,6 +65,7 @@ describe('createPerfSamplesRepository', () => {
       phase_load_ms: null,
       phase_chunk_ms: 1180,
       phase_store_ms: 1260,
+      phase_webview_ms: 620,
     });
   });
 

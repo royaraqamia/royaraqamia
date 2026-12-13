@@ -81,7 +81,8 @@ final class ShellPerfBridge {
                 // A document that started after these callbacks belong to the
                 // one it replaced: keeping them is how a span went negative in
                 // the field (#1639).
-                callbacks.values().removeIf(at -> at < currentOriginMs);
+                callbacks.entrySet().removeIf(
+                        entry -> !"started".equals(entry.getKey()) && entry.getValue() < currentOriginMs);
             }
         }
         Log.d(MainActivity.LAUNCH_TAG, name + " mark at " + elapsed + "ms");
@@ -109,6 +110,9 @@ final class ShellPerfBridge {
      * elapsed milliseconds from the fork, as JSON:
      * `{"boot":…,"committed":…,"loaded":…}`.
      *
+     * `started` is the WebView beginning the load: the split between the app's
+     * own start and the document request.
+     *
      * The document has to name itself because the WebView can already be on its
      * next document when a page reports: answering for whatever is current gave
      * a launch another document's `boot`, which is a span from the wrong
@@ -122,6 +126,8 @@ final class ShellPerfBridge {
             if (!Double.isFinite(originMs) || Math.round(originMs) != currentOriginMs) return "null";
             try {
                 if (bootElapsedMs != null) out.put("boot", bootElapsedMs);
+                Long started = callbacks.get("started");
+                if (started != null) out.put("started", started - forkWallClockMs);
                 Long committed = callbacks.get("committed");
                 if (committed != null) out.put("committed", committed - forkWallClockMs);
                 Long loaded = callbacks.get("loaded");

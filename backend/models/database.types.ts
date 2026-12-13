@@ -4525,6 +4525,7 @@ export type Database = {
           phase_commit_ms: number | null;
           phase_load_ms: number | null;
           phase_store_ms: number | null;
+          phase_webview_ms: number | null;
           platform: string | null;
           recorded_at: string;
           shell_ms: number | null;
@@ -4544,6 +4545,7 @@ export type Database = {
           phase_commit_ms?: number | null;
           phase_load_ms?: number | null;
           phase_store_ms?: number | null;
+          phase_webview_ms?: number | null;
           platform?: string | null;
           recorded_at?: string;
           shell_ms?: number | null;
@@ -4563,6 +4565,7 @@ export type Database = {
           phase_commit_ms?: number | null;
           phase_load_ms?: number | null;
           phase_store_ms?: number | null;
+          phase_webview_ms?: number | null;
           platform?: string | null;
           recorded_at?: string;
           shell_ms?: number | null;

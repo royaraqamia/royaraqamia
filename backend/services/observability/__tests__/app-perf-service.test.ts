@@ -41,6 +41,7 @@ const empty = {
   loadMs: null,
   chunkMs: null,
   storeMs: null,
+  webViewMs: null,
 };
 
 describe('toSample', () => {
@@ -81,6 +82,12 @@ describe('toSample', () => {
       storeMs: 1260,
       bootMs: null,
     });
+  });
+
+  it('carries the WebView’s own start onto the row (#1639)', () => {
+    expect(
+      toSample({ ...launch, phases: { bootMs: 800, commitMs: 400, webViewMs: 620 } })
+    ).toMatchObject({ webViewMs: 620 });
   });
 
   it('leaves a load phase the shell never reached null', () => {

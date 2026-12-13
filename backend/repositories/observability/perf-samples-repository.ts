@@ -36,6 +36,7 @@ export interface PerfSample {
   loadMs: number | null;
   chunkMs: number | null;
   storeMs: number | null;
+  webViewMs: number | null;
 }
 
 export interface PerfSamplesRepository {
@@ -69,6 +70,7 @@ export function createPerfSamplesRepository(
           phase_load_ms: sample.loadMs,
           phase_chunk_ms: sample.chunkMs,
           phase_store_ms: sample.storeMs,
+          phase_webview_ms: sample.webViewMs,
         })
         .abortSignal(AbortSignal.timeout(PERF_SAMPLE_WRITE_TIMEOUT_MS));
 

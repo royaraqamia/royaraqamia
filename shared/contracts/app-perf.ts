@@ -28,6 +28,12 @@ export const AppPerfPlatformSchema = z.enum(APP_PERF_PLATFORMS);
  * - `chunkMs`: -> the selected app's surface chunk resolved.
  * - `storeMs`: -> the Local Store finished opening.
  *
+ * And the shell's one interior mark, which divides `bootMs`:
+ *
+ * - `webViewMs`: the process fork -> the WebView began loading the document. The
+ *   rest of `bootMs` is the request and first byte, so the gap is measured in
+ *   field data instead of assumed to be Android start-up.
+ *
  * Every field is optional so a web launch can carry the two it has, and the
  * object is only sent when at least one is known.
  */
@@ -38,6 +44,7 @@ export const AppPerfLaunchPhasesSchema = z
     loadMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
     chunkMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
     storeMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+    webViewMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
   })
   .refine((phases) => Object.keys(phases).length > 0, {
     message: 'a launch that reports phases reports at least one',
