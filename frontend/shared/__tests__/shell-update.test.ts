@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { requestAppUpdate, requestAppUpdateOffer } from '@/frontend/shared/shell-update';
-import type { ShellManifest } from '@/frontend/shared/shell-update';
+import {
+  requestAppUpdate,
+  requestAppUpdateOffer,
+  type ShellManifest,
+} from '@/frontend/shared/shell-update';
 
 /**
  * The page's view of the shell's update channel (ADR-0043, ADR-0280): a token in
