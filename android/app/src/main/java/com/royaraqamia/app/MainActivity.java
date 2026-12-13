@@ -130,6 +130,16 @@ public class MainActivity extends BridgeActivity {
         // The voice note's background microphone is the same shape: the page
         // owns the UI, the shell owns the capture while the WebView is paused.
         registerPlugin(ChatRecorderPlugin.class);
+        // The launch document's start has to be seen before `super.onCreate`:
+        // that call builds the bridge and begins the load, so a listener added
+        // afterwards never hears about it (#1639).
+        bridgeBuilder.addWebViewListener(
+                new WebViewListener() {
+                    @Override
+                    public void onPageStarted(WebView view) {
+                        if (pageStartedAtMs == null) pageStartedAtMs = System.currentTimeMillis();
+                    }
+                });
         // The splash is the launcher's now (#647): `ShellActivity` installs it,
         // because the app's first drawn frame is the shell's rather than this
         // document's. A second splash here would be a frame of the platform between

@@ -87,8 +87,10 @@ slow phone.
 - The shell's interface is installed after Capacitor has started the load, so
   the page's first `boot` and the WebView's `onPageStarted` are both earlier than
   it: the page re-sends its zero point with the record, and the activity replays
-  the callback it kept. Without that, a launch from the field reported
-  `chunk`/`store` and no shell half at all.
+  the callback it kept — and it keeps it from a listener added to Capacitor's
+  builder before `super.onCreate`, because a listener added afterwards never
+  hears the launch document at all. Without that, a launch from the field
+  reported `chunk`/`store` and no shell half.
 - A page that asks for its phases after the WebView has moved to another
   document gets none, and its launch reports the total without the split. That
   is deliberate: eleven launches from 1.9.0 showed one span of −569 ms and one
