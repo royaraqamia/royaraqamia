@@ -2,15 +2,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
 import { useEffect } from 'react';
 
+interface SessionStub {
+  chatUnread: { messages: number; conversations: number } | null;
+  chatUnreadFor: string | null;
+  /** Optional: the cases that do not care about the check name only the counts. */
+  isLoading?: boolean;
+}
+
 const mocks = vi.hoisted(() => ({
   totals: vi.fn(),
   subscribe: vi.fn((_options: unknown) => () => {}),
   onChange: vi.fn(),
   session: {
-    value: {
-      chatUnread: null as { messages: number; conversations: number } | null,
-      chatUnreadFor: null as string | null,
-    },
+    value: { chatUnread: null, chatUnreadFor: null } as SessionStub,
   },
 }));
 
@@ -27,6 +31,12 @@ import {
   useChatUnreadConversations,
 } from '@/frontend/state/chats/use-chat-unread-count';
 import { publishChatBadge } from '@/frontend/state/chats/unread-badge';
+import { readBadgeCount, writeBadgeCount } from '@/frontend/shared/badge-counts-local';
+import {
+  clearPersistedIdentity,
+  persistIdentity,
+  userIdentity,
+} from '@/frontend/shared/local-store/identity';
 
 let seen = 0;
 
@@ -48,6 +58,7 @@ function bootAnswered(conversations = 3) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
   // The published badge is module state: a list a previous test mounted must
   // not be the number this one reads (#2262).
   publishChatBadge(null, null);
@@ -152,5 +163,59 @@ describe('useChatUnreadConversations', () => {
 
     expect(mocks.totals).not.toHaveBeenCalled();
     expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
+  it('paints the account’s last number before the session answers (#2404)', () => {
+    mocks.session.value = { chatUnread: null, chatUnreadFor: null, isLoading: true };
+    persistIdentity(userIdentity('u-1'));
+    writeBadgeCount('u-1', 'chat', 5);
+
+    render(<Harness enabled={false} />);
+
+    expect(seen).toBe(5);
+    expect(mocks.totals).not.toHaveBeenCalled();
+  });
+
+  it('settles the boot’s answer over the stored number and records it', async () => {
+    writeBadgeCount('u-1', 'chat', 5);
+
+    render(<Harness enabled />);
+
+    await waitFor(() => expect(seen).toBe(3));
+    expect(readBadgeCount('u-1', 'chat')).toBe(3);
+  });
+
+  it('keeps the stored number when the aggregate read fails', async () => {
+    mocks.session.value = { chatUnread: null, chatUnreadFor: 'u-1', isLoading: false };
+    writeBadgeCount('u-1', 'chat', 5);
+    mocks.totals.mockRejectedValueOnce(new Error('offline'));
+
+    render(<Harness enabled />);
+    await waitFor(() => expect(mocks.totals).toHaveBeenCalledTimes(1));
+
+    expect(seen).toBe(5);
+  });
+
+  it('reconciles when the tab is brought back to the front', async () => {
+    render(<Harness enabled />);
+    await waitFor(() => expect(mocks.subscribe).toHaveBeenCalledTimes(2));
+
+    mocks.totals.mockResolvedValue({ messages: 9, conversations: 6 });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    await waitFor(() => expect(seen).toBe(6));
+  });
+
+  it('does not paint a signed-out device’s old number', () => {
+    persistIdentity(userIdentity('u-1'));
+    writeBadgeCount('u-1', 'chat', 5);
+    clearPersistedIdentity();
+    mocks.session.value = { chatUnread: null, chatUnreadFor: null, isLoading: false };
+
+    render(<Harness enabled={false} />);
+
+    expect(seen).toBe(0);
   });
 });

@@ -277,6 +277,10 @@ describe('useChatThreads realtime (#2262)', () => {
     });
 
     await renderHook();
+    // The store opens asynchronously and its own first read lands after the
+    // subscription exists: wait for the row it paints, or that read is counted
+    // as the focus's and this test answers two (#2404 CI flake).
+    await waitFor(() => expect(captured?.threads).toHaveLength(1));
     await waitFor(() => expect(api.subscribeToChatList).toHaveBeenCalled());
     const readsBefore = await settledRead();
 

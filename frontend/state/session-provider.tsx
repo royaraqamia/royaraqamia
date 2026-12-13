@@ -25,6 +25,7 @@ import {
   userIdentity,
 } from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
+import { clearBadgeCounts } from '@/frontend/shared/badge-counts-local';
 import {
   clearCachedProfile,
   parseCachedProfile,
@@ -199,6 +200,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             // session, and the expiry sends the page to the login form anyway —
             // the last screens it painted go with the pointer (#495).
             clearCachedProfile(prevSession.user.id);
+            // The badges are chrome, not rows, but they are the last account's
+            // numbers: an expiry is a sign-out the member did not perform, and
+            // the login screen behind it must not wear them.
+            clearBadgeCounts(prevSession.user.id);
             dispatch({ type: 'profileCleared' });
             clearPersistedIdentity();
             clearSnapshots();

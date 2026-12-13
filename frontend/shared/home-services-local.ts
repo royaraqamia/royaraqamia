@@ -30,15 +30,35 @@ function sanitize(value: unknown): HomeServiceKey[] {
   });
 }
 
-export function readGuestHomeServices(): HomeServiceKey[] {
-  if (typeof window === 'undefined') return [];
+/** The raw stored value, so `useSyncExternalStore` gets a stable snapshot. */
+export function readGuestHomeServicesRaw(): string | null {
+  if (typeof window === 'undefined') return null;
 
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? sanitize(JSON.parse(raw)) : [];
+    return window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A guest's stored list; `[]` when there is no copy or the copy is not one.
+ *
+ * The empty list is a real answer for a guest: he has no apps yet, which is
+ * the state a new visitor already sees.
+ */
+export function parseGuestHomeServices(raw: string | null): HomeServiceKey[] {
+  if (!raw) return [];
+
+  try {
+    return sanitize(JSON.parse(raw));
   } catch {
     return [];
   }
+}
+
+export function readGuestHomeServices(): HomeServiceKey[] {
+  return parseGuestHomeServices(readGuestHomeServicesRaw());
 }
 
 export function writeGuestHomeServices(keys: readonly HomeServiceKey[]): boolean {

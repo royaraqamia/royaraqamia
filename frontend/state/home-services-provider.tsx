@@ -15,9 +15,11 @@ import { getHomeServices, replaceHomeServices } from '@/frontend/api/home-servic
 import {
   clearGuestHomeServices,
   parseAccountHomeServices,
+  parseGuestHomeServices,
   readAccountHomeServices,
   readAccountHomeServicesRaw,
   readGuestHomeServices,
+  readGuestHomeServicesRaw,
   writeAccountHomeServices,
   writeGuestHomeServices,
 } from '@/frontend/shared/home-services-local';
@@ -136,6 +138,12 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
     [paintUserId, accountRaw]
   );
 
+  // A guest has no session to wait on: the device's list is the door's answer,
+  // so it is read through the same synchronous store as the account's and
+  // paints on the hydration frame rather than in an effect.
+  const guestRaw = useSyncExternalStore(NO_SUBSCRIBE, readGuestHomeServicesRaw, () => null);
+  const guestOrder = useMemo(() => parseGuestHomeServices(guestRaw), [guestRaw]);
+
   // The first render's answer: the last strip this account painted, the guest's
   // device list, or nothing while a member with no copy is asked.
   const initialOrder =
@@ -143,11 +151,22 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
       ? cachedAccountOrder
       : paintUserId
         ? NO_APPS
-        : sanitize(readGuestHomeServices());
+        : guestOrder;
+
+  // What the first client frame can paint without a read. A member whose
+  // identity pointer is missing is indistinguishable from a guest until the
+  // session answers, so a guest copy paints and the swap effect corrects it —
+  // the account's entry is cleared after the sign-in merge, so only a device
+  // that really used the door as a guest has one.
+  const painted = paintUserId ? cachedAccountOrder : guestOrder.length > 0 ? guestOrder : null;
 
   const [order, setOrder] = useState<readonly HomeServiceKey[]>(initialOrder);
   const [status, setStatus] = useState<HomeServicesStatus>(
-    isLoading || (paintUserId !== null && cachedAccountOrder === null) ? 'loading' : 'ready'
+    paintUserId !== null && cachedAccountOrder === null
+      ? 'loading'
+      : !isLoading || painted !== null
+        ? 'ready'
+        : 'loading'
   );
 
   /** The order the member sees, readable from callbacks without a stale render. */
@@ -178,6 +197,19 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
     }
     setStatus((current) => (current === 'loading' ? 'ready' : current));
   }, [paintUserId, accountRaw, cachedAccountOrder, apply]);
+
+  // The guest's store answers on the commit after hydration, so the refs a
+  // write reads have to catch up with the strip that is already painted. A
+  // member whose session has not answered keeps the guest list until the swap
+  // effect replaces it; the same commit that paints it must let a toggle save
+  // from the list on screen rather than from an empty one.
+  useEffect(() => {
+    if (paintUserId || guestOrder.length === 0) return;
+    if (orderRef.current.length > 0) return;
+    confirmedRef.current = guestOrder;
+    apply(guestOrder);
+    setStatus((current) => (current === 'loading' ? 'ready' : current));
+  }, [paintUserId, guestOrder, apply]);
 
   // A session that resolves to a different account swaps the strip with the
   // namespace: the previous account's order must not stand in for the new one.
@@ -332,19 +364,16 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
 
   const value = useMemo(
     () => ({
-      // The server had no storage and could not paint the cached strip; the
+      // The server had no storage and could not paint the device's strip; the
       // client's first render can, so it does not wait for the seed effect.
-      order: status === 'loading' && cachedAccountOrder !== null ? cachedAccountOrder : order,
-      status:
-        status === 'loading' && cachedAccountOrder !== null
-          ? ('ready' as HomeServicesStatus)
-          : status,
+      order: status === 'loading' && painted !== null ? painted : order,
+      status: status === 'loading' && painted !== null ? ('ready' as HomeServicesStatus) : status,
       reload,
       add,
       remove,
       reorder,
     }),
-    [status, cachedAccountOrder, order, reload, add, remove, reorder]
+    [status, painted, order, reload, add, remove, reorder]
   );
 
   return <HomeServicesContext.Provider value={value}>{children}</HomeServicesContext.Provider>;
