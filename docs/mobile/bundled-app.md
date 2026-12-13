@@ -102,7 +102,8 @@ Two targets, one tree.
 - **Auth.** The bundle has no site cookie jar, so owned reads and the outbox drain authenticate with
   a Bearer token minted by the app: password grant natively, providers through a Custom Tab and the
   `royar://auth` return, refresh token in Keystore-backed storage, one re-authentication on 401. The
-  web keeps cookies and `@supabase/ssr`.
+  Keystore key holder is the one the sensitive-cache decision (#2408) fixes, shared with the bundled
+  read cache. The web keeps cookies and `@supabase/ssr`.
 - **Transport.** `frontend/transport/http.ts` gains a base-URL seam, because every `request()` is
   root-relative today and from `https://localhost` it would address the APK.
 
@@ -134,8 +135,8 @@ Days are sequential for one agent and parallelise across several; the gates are 
 | Phase | Agent-days | Work                                                                                                                                                                                                                           | Gate                                                                                                                                                                               |
 | ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0     | 2          | Instrument the page to report `controller`, `workerStart` and the crossing origin, then measure: is a same-WebView crossing worker-controlled after a cold start, and does `https://localhost` serve with the worker attached? | Both numbers reported to `/api/app-perf` and read on the box; phase 6's crossing decided from them                                                                                 |
-| 1     | 4          | The app target, the manifest, the graph gate, the asset budget, `server.url` unset, and the diagnostics screen (launch spans, the queue, each route's last state)                                                              | A local document commits; the CI job refuses a server-only import; the diagnostics report reaches the server from the phone                                                        |
-| 2     | 5          | The `/` entry: `HomePageContent`, the strip, `HomeAppSurface`, the empty state, the shortener                                                                                                                                  | All ten apps open offline with no network at all                                                                                                                                   |
+| 1     | 4          | The app target, the manifest, the graph gate, the asset budget, `server.url` unset, and the diagnostics screen (launch spans, the queue, each route's last state, and the cache hit/miss and bytes the read cache reports)     | A local document commits; the CI job refuses a server-only import; the diagnostics report reaches the server from the phone                                                        |
+| 2     | 5          | The `/` entry: `HomePageContent`, the strip, `HomeAppSurface`, the empty state, the shortener, and ADR-0270's restore and back semantics                                                                                       | All ten apps open offline with no network at all                                                                                                                                   |
 | 3     | 3          | The ten standalone app routes and their five children, with rates last-seen                                                                                                                                                    | Each opens in airplane mode, cold, with no spinner                                                                                                                                 |
 | 4     | 4          | Chats, community, profiles, notifications                                                                                                                                                                                      | Chat thread paints last-seen and queues a send; community and profile open offline                                                                                                 |
 | 5     | 3          | Account (six), assistant, the two apps routes, the guide, pricing and subscribe                                                                                                                                                | Each opens offline from its device tier                                                                                                                                            |
@@ -165,14 +166,15 @@ the whole point of this shape. The Kotlin ports keep their gate, and stay switch
 
 ## Risks, and what closes each
 
-| Risk                                                 | What closes it                                                                                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| An entry pulls an RSC-only component                 | The CI graph gate from phase 1; the site already separates server loaders from client views, so the fix is a split, not a rewrite    |
-| Supabase cookies do not exist on `https://localhost` | The auth seam in phase 7 — Bearer plus Keystore; the provider case returns through `royar://auth`, a path the shell already handles  |
-| Nothing answers CORS for the local origin            | An origin allowlist derived per origin in `proxy.ts` and the route handlers, not a wildcard                                          |
-| The WebView restores the last remote document        | Cleared or mapped in phase 6, the same finding the spike wrote down                                                                  |
-| Bundled screens change at APK cadence                | ADR-0282's channel: a signed bundle artifact with a floor, a staged rollout and a revert                                             |
-| The launch still boots Chromium                      | Stated, not hidden: 2.6 s to commit and 4.1 s to first mounted measured on the RMX3195. Bundling removes the network, not the engine |
+| Risk                                                 | What closes it                                                                                                                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An entry pulls an RSC-only component                 | The CI graph gate from phase 1; the site already separates server loaders from client views, so the fix is a split, not a rewrite                                  |
+| Supabase cookies do not exist on `https://localhost` | The auth seam in phase 7 — Bearer plus Keystore; the provider case returns through `royar://auth`, a path the shell already handles                                |
+| Nothing answers CORS for the local origin            | An origin allowlist derived per origin in `proxy.ts` and the route handlers, not a wildcard                                                                        |
+| The WebView restores the last remote document        | Cleared or mapped in phase 6, the same finding the spike wrote down                                                                                                |
+| Bundled screens change at APK cadence                | ADR-0282's channel: a signed bundle artifact with a floor, a staged rollout and a revert                                                                           |
+| The launch still boots Chromium                      | Stated, not hidden: 2.6 s to commit and 4.1 s to first mounted measured on the RMX3195. Bundling removes the network, not the engine                               |
+| The client router loses the web's return             | ADR-0270's records are reused (`ViewReturn`, `nav-history`, the device offset): a return restores the position and the selected app, a cold load starts at the top |
 
 ## What this does not decide
 
