@@ -51,6 +51,12 @@ slow phone.
   are reported by every platform, so the split between the chunk and the store
   is a field number rather than a guess. They arrive from the web too, which is
   what makes the shell's after-commit span comparable to the web's.
+- **The selected tab's store opens while its chunk arrives.** Ten launches with
+  the two sub-marks put 869 ms of the after-commit span in the Local Store's
+  open, 384 ms in the chunk and 58 ms in the paint after it. The door knows which
+  tab it will draw before the surface mounts, and the shared connection keeps
+  what it opens, so the surface's own open finds it there instead of paying for
+  it again.
 - **The process span is divided too.** `webViewMs` (the process fork → the
   WebView began loading the document) splits the shell's 0.84 s into the app's
   own start and the document request. Without it, "process" is Android start-up

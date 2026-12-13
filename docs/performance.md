@@ -491,6 +491,18 @@ Eleven cold launches:
 | first frame → owned rows                | the page (hydration + Local Store read)   | 1,022 ms | 2,120 ms             |
 | document starts → owned rows            | —                                         | 2,814 ms | 3,391 ms (p90 4,909) |
 
+Ten of those launches carried the two page marks too, which divides the
+after-commit span itself — 1,358 ms at p50, 1,409 at p75:
+
+| span                                            | p50    | p75      |
+| ----------------------------------------------- | ------ | -------- |
+| first frame → the selected tab's chunk resolved | 384 ms | 488 ms   |
+| chunk resolved → the Local Store opened         | 869 ms | 1,012 ms |
+| store opened → owned rows                       | 58 ms  | —        |
+
+So the wait is the store's own open, not the chunk and not the paint: the door
+now warms the selected tab's store while its chunk is still arriving (#1639).
+
 The same window's web platform prices `content` at p75 **481 ms** over 9,317
 launches of the same documents, so the whole gap is the wrapper: 0.8 s before the
 document exists and a page that pays three to four times the web's work on the
