@@ -46,6 +46,16 @@ describe('the shell launch thread', () => {
     expect(source).toMatch(/phaseAt\("started",\s*pageStartedAtMs\)/);
   });
 
+  it('listens for the launch page start before the bridge is built', () => {
+    // A listener added after `super.onCreate` never hears the launch document,
+    // so the builder carries one whose only job is that instant (#1639).
+    const source = read(MAIN_ACTIVITY);
+    const listener = source.indexOf('bridgeBuilder.addWebViewListener');
+    const superCall = source.indexOf('super.onCreate(savedInstanceState)');
+    expect(listener).toBeGreaterThan(0);
+    expect(listener).toBeLessThan(superCall);
+  });
+
   it('runs the enqueue on a thread of its own', () => {
     const source = read(SCHEDULER);
     const helper = source.slice(source.indexOf('fun ensurePeriodicOffThread'));
