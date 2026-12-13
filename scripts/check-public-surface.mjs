@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -570,7 +570,7 @@ function checkUnbounded(manifest, rows, root, errors) {
     );
   }
 
-  for (const [route, row] of Object.entries(rows)) {
+  for (const route of Object.keys(rows)) {
     if (!existsSync(join(root, route))) continue;
     const kind = bodyKind(route, root);
     const bounded = bodyBounded(route, root);
