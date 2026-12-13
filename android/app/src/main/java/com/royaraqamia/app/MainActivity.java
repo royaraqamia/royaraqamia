@@ -145,7 +145,9 @@ public class MainActivity extends BridgeActivity {
         // `addJavascriptInterface` is a property of the WebView, not of a page, so
         // the interfaces above are only ours while our document is loaded.
         guardShellBridges(getBridge());
-        SyncScheduler.ensurePeriodic(this);
+        // Off the launch thread: WorkManager's own initialisation is main-thread
+        // work the app's start cannot pay for (#1639).
+        SyncScheduler.ensurePeriodicOffThread(this);
         installBackExit();
     }
 
