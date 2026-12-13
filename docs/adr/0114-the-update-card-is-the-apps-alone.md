@@ -18,7 +18,7 @@ announcement, and moving it raised three questions that a port does not usually 
 - **The card says what the release carries.** `latest.json`'s `notes` — the Arabic sentence the
   release train writes for a user ([ADR-0090](0090-the-web-has-no-releases-and-the-shell-ships-weekly.md))
   — is drawn under the version range and the size. Before this the card said only that something
-  existed.
+  existed. _It is not drawn any more: amended 2026-12-13 (#1694), below._
 - **A build below the floor never reaches the document.** Every owned route answers `426` to such a
   build, so handing a destination over produces a screen that refuses everything. The blocking card
   is the honest screen instead, and `ShellActivity.handOver` refuses while it stands.
@@ -27,6 +27,12 @@ announcement, and moving it raised three questions that a port does not usually 
   `RoyShellUpdate.required()` bridge publishes the same number and brings the shell forward, which
   finishes the document on the way. The manifest is re-read at once, because a floor with no
   manifest behind it is a card with nothing to install.
+
+> **Amended 2026-12-13 (#1694, [ADR-0090](0090-the-web-has-no-releases-and-the-shell-ships-weekly.md)'s
+> amendment).** The card no longer draws `notes`. The dialog states that an update exists and what it
+> takes to accept it — the version range and the size — and the notes stay in the GitHub release and
+> in `latest.json` for the tooling that reads them. The reasoning: the release sentence is read where
+> a person can act on it, and a prompt with two buttons is not that place.
 
 ## What this costs
 
