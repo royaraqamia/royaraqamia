@@ -376,13 +376,15 @@ select ok(
 );
 
 -- pg_net is not relocatable, so the exposure would be closed by revoking
--- PUBLIC EXECUTE on its functions (20260917082727 and 20261224000000 try). On
--- the project the extension's functions are owned by `supabase_admin`, and the
--- migration role is neither that owner nor a superuser, so the revoke does not
--- take effect: `pg_proc.proacl` still shows `=X/supabase_admin`
--- (docs/security.md, "Security baseline"). Kept as TODO so a future extension
--- or owner does not look like a pass; the two assertions below guard the path
--- a Data API caller actually has.
+-- PUBLIC EXECUTE on its functions (20260917082727 and 20261224000000 try).
+-- That is not available to this project: the schema and functions are owned by
+-- `supabase_admin`, the migration role is neither that owner nor a superuser,
+-- and Supabase will not run a per-project override — the grants are required
+-- by pg_net's worker and by pg_cron and Database Webhooks, and are reapplied
+-- when the extension is created, on major Postgres upgrades, or when Database
+-- Webhooks are enabled (support SU-594179, 2026-12-13; docs/security.md).
+-- The four checks stay TODO, not passes; the two assertions below guard the
+-- path a Data API caller actually has.
 select todo(
   4,
   'pg_net functions are owned by supabase_admin and still grant PUBLIC EXECUTE (#2445)'
