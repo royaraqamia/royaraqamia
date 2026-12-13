@@ -13,6 +13,7 @@ import { getAdminSupabase, getPublicSupabase } from '@/backend/config/supabase';
 import {
   CERTIFICATE_REPORT_MESSAGES,
   createCertificateVerifier,
+  type CertificateVerificationReport,
 } from '@/backend/services/certificates/certificate-verification';
 import {
   CertificatesService,
@@ -49,6 +50,18 @@ export function createDefaultCertificateVerifier(supabase?: SupabaseClient<Datab
 
 export function verifyCertificateByCode(code: string, ip: string): Promise<VerifyResult> {
   return createDefaultCertificateVerifier().verifyCertificateByCode(code, ip);
+}
+
+/**
+ * The lookup behind the descriptor (#2470): the route's `ip+code` ceilings and
+ * the format check run at the transport seam, so this path only reads the
+ * certificate and reports the outcome the seam turns into one Sentry message.
+ */
+export function lookupVerifiedCertificate(
+  code: string,
+  report: (outcome: CertificateVerificationReport) => void
+): Promise<VerifyResult> {
+  return createDefaultCertificateVerifier().lookupVerified(code, report);
 }
 
 /** Admin client wiring for certificate management endpoints. */

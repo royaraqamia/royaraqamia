@@ -1,13 +1,21 @@
 import { normalizePage, normalizePageSize } from '@/backend/controllers/admin-list';
 import {
   createAdminCertificatesService,
-  verifyCertificateByCode,
+  lookupVerifiedCertificate,
 } from '@/backend/config/certificates';
+import type { RateLimitPolicy } from '@/backend/config/rate-limiter';
 import {
   CertificateCodeFormatError,
   CertificateDuplicateCodeError,
   CertificateValidationError,
 } from '@/backend/services/certificates/certificates-service';
+import {
+  CERTIFICATE_CODE_LIMIT,
+  CERTIFICATE_IP_LIMIT,
+  CERTIFICATE_RATE_LIMITED_ERROR,
+  CERTIFICATE_RATE_WINDOW_MS,
+  type CertificateVerificationReport,
+} from '@/backend/services/certificates/certificate-verification';
 import { withAdminUser } from '@/backend/transport/admin-handler';
 import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
@@ -24,6 +32,31 @@ interface AdminActionResult {
 }
 
 type CertificateInput = CertificateIntakeInput;
+
+export { CERTIFICATE_CODE_FORMAT_ERROR } from '@/backend/services/certificates/certificate-verification';
+export type { CertificateVerificationReport };
+
+/** The certificate verifier's IP ceiling, installed by the route descriptor (#2470). */
+export function certificateVerifyIpPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `verify:${ip}`,
+    limit: CERTIFICATE_IP_LIMIT,
+    windowMs: CERTIFICATE_RATE_WINDOW_MS,
+    message: CERTIFICATE_RATE_LIMITED_ERROR,
+    failClosed: true,
+  };
+}
+
+/** The code-keyed ceiling, above the repository and below format validation. */
+export function certificateVerifyCodePolicy(sanitizedCode: string): RateLimitPolicy {
+  return {
+    key: `verify:${sanitizedCode}`,
+    limit: CERTIFICATE_CODE_LIMIT,
+    windowMs: CERTIFICATE_RATE_WINDOW_MS,
+    message: CERTIFICATE_RATE_LIMITED_ERROR,
+    failClosed: true,
+  };
+}
 
 /**
  * The Certificate domain errors an Admin request may surface. Returning `null`
@@ -113,9 +146,18 @@ export async function deleteCertificate(id: string): Promise<HttpResult> {
   );
 }
 
-export async function verifyCertificate(code: string, ip: string): Promise<HttpResult> {
+/**
+ * The read behind the descriptor: the seam has already run the IP ceiling, the
+ * format check and the code ceiling, so this path cannot be reached without
+ * them. It answers the same 200 bodies the route did before #2470, including
+ * the 500 that separates an outage from "not found".
+ */
+export async function verifyCertificateWithinCeiling(
+  code: string,
+  report: (outcome: CertificateVerificationReport) => void
+): Promise<HttpResult> {
   try {
-    return jsonResult(200, await verifyCertificateByCode(code, ip));
+    return jsonResult(200, await lookupVerifiedCertificate(code, report));
   } catch (error) {
     // A repository failure is a real outage, not "certificate not found".
     if (isRepositoryError(error)) {

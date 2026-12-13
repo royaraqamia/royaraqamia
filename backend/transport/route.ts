@@ -119,8 +119,16 @@ export interface RouteOptions<F extends RouteFacts, Params, Outcome extends Rout
   limiters?: RouteLimiters<F, Outcome>;
   /** Required for `body: 'multipart'`; the default JSON ceiling is 256 KB. */
   bodyMaxBytes?: number;
-  /** The refusal for a spent ceiling. Defaults to the shared 429 envelope. */
-  whenLimited?: (message: string) => HttpResult;
+  /**
+   * The refusal for a spent ceiling. Defaults to the shared 429 envelope. The
+   * stage is passed too, so a route that reports its outcome can say which
+   * ceiling refused (`ip`, `subject` or `code`) without guessing.
+   */
+  whenLimited?: (
+    message: string,
+    report: (outcome: Outcome) => void,
+    limiter: 'ip' | 'subject' | 'code'
+  ) => HttpResult;
   /** Which member door this route uses. A session cookie is the default. */
   door?: 'session' | 'bearer' | 'either';
   /** The verifier for `who: 'token'`; the seam owns the order and the 401. */
@@ -175,15 +183,22 @@ function assertFacts<F extends RouteFacts, Params, Outcome extends RouteOutcome>
   }
 }
 
-async function applyCeiling(
+async function applyCeiling<Outcome extends RouteOutcome>(
   policy: RateLimitPolicy,
-  whenLimited?: (message: string) => HttpResult
+  limiter: 'ip' | 'subject' | 'code',
+  report: (outcome: Outcome) => void,
+  whenLimited?: (
+    message: string,
+    report: (outcome: Outcome) => void,
+    limiter: 'ip' | 'subject' | 'code'
+  ) => HttpResult
 ): Promise<HttpResult | null> {
   const allowed = await checkRateLimit(policy.key, policy.limit, policy.windowMs, {
     failClosed: policy.failClosed,
   });
   if (allowed) return null;
-  return (whenLimited ?? ((message: string) => rateLimited(message)))(policy.message);
+  if (whenLimited) return whenLimited(policy.message, report, limiter);
+  return rateLimited(policy.message);
 }
 
 type StageResult = { ok: true; ip: string; body: unknown } | { ok: false; refusal: HttpResult };
@@ -203,7 +218,7 @@ async function runStages<F extends RouteFacts, Params, Outcome extends RouteOutc
 
   if (facts.limiter === 'ip' || facts.limiter === 'ip+code') {
     if (!options.limiters?.ip) fail('missing limiters.ip');
-    const refused = await applyCeiling(options.limiters.ip(ip), options.whenLimited);
+    const refused = await applyCeiling(options.limiters.ip(ip), 'ip', report, options.whenLimited);
     if (refused) return { ok: false, refusal: refused };
   }
 
@@ -212,6 +227,8 @@ async function runStages<F extends RouteFacts, Params, Outcome extends RouteOutc
     if (!options.limiters?.subject) fail('missing limiters.subject');
     const refused = await applyCeiling(
       options.limiters.subject(identityValue, ip),
+      'subject',
+      report,
       options.whenLimited
     );
     if (refused) return { ok: false, refusal: refused };
@@ -246,7 +263,7 @@ async function runStages<F extends RouteFacts, Params, Outcome extends RouteOutc
     const verdict = options.limiters.code({ body: body as BodyOf<F['body']>, ip, report });
     if (verdict && 'status' in verdict) return { ok: false, refusal: verdict };
     if (verdict) {
-      const refused = await applyCeiling(verdict, options.whenLimited);
+      const refused = await applyCeiling(verdict, 'code', report, options.whenLimited);
       if (refused) return { ok: false, refusal: refused };
     }
   }
