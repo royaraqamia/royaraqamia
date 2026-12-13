@@ -93,14 +93,23 @@ export function readShellPhases(
   }
   if (parsed === null || typeof parsed !== 'object') return null;
 
-  const raw = parsed as { boot?: unknown; committed?: unknown; loaded?: unknown };
+  const raw = parsed as {
+    boot?: unknown;
+    started?: unknown;
+    committed?: unknown;
+    loaded?: unknown;
+  };
   const phase = (value: unknown): number | null =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 
   const boot = phase(raw.boot);
+  const started = phase(raw.started);
   const committed = phase(raw.committed);
   const loaded = phase(raw.loaded);
   if (boot === null || committed === null) return null;
+  // The WebView began loading before the document existed; anything else is
+  // another launch's number (#1639).
+  const webViewMs = started !== null && started <= boot ? started : undefined;
 
   const commitMs = committed - boot;
   if (commitMs < 0) return null;
@@ -110,9 +119,14 @@ export function readShellPhases(
   if (contentMs !== undefined && commitMs > contentMs) return null;
 
   const loadMs = loaded === null ? null : loaded - boot;
-  if (loadMs !== null && loadMs < commitMs) return { bootMs: boot, commitMs };
+  const withWebView = webViewMs === undefined ? {} : { webViewMs };
+  if (loadMs !== null && loadMs < commitMs) {
+    return { bootMs: boot, commitMs, ...withWebView };
+  }
 
-  return loadMs === null ? { bootMs: boot, commitMs } : { bootMs: boot, commitMs, loadMs };
+  return loadMs === null
+    ? { bootMs: boot, commitMs, ...withWebView }
+    : { bootMs: boot, commitMs, loadMs, ...withWebView };
 }
 
 export interface AppPerfMarksDeps {
