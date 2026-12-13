@@ -15,6 +15,8 @@ import {
 import * as Sentry from '@sentry/nextjs';
 
 import { createPlanGate, createUsageService } from '@/backend/config/plans';
+import { ACCOUNT_BLOCKED_SERVER_COPY } from '@/backend/services/chat/account-blocked-copy';
+import { CHAT_THREAD_SERVER_COPY } from '@/backend/services/chat/chat-thread-copy';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { logger } from '@/backend/shared/logger';
 import { planRefusalResult } from '@/backend/middleware/http';
@@ -192,7 +194,7 @@ export async function getChatThread(id: string, withQuota = true): Promise<HttpR
       if (!thread)
         return jsonResult(
           404,
-          { success: false, error: 'المحادثة غير موجودة' },
+          { success: false, error: CHAT_THREAD_SERVER_COPY.notFound },
           { headers: NO_STORE }
         );
       return jsonResult(
@@ -247,7 +249,7 @@ export async function getChatPresence(id: string): Promise<HttpResult> {
       if (!thread)
         return jsonResult(
           404,
-          { success: false, error: 'المحادثة غير موجودة' },
+          { success: false, error: CHAT_THREAD_SERVER_COPY.notFound },
           { headers: NO_STORE }
         );
 
@@ -462,7 +464,7 @@ export async function sendChatMessage(
         { headers: NO_STORE }
       );
     },
-    { mapError: chatFailure('تعذّر إرسال الرسالة') }
+    { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.sendFailed) }
   );
 }
 
@@ -585,7 +587,7 @@ export async function getChatAttachment(
         { headers: NO_STORE }
       );
     },
-    { mapError: chatFailure('تعذّر تجهيز الملف') }
+    { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.downloadFailed) }
   );
 }
 
@@ -611,7 +613,7 @@ export async function getChatAttachments(
       );
       return jsonResult(200, { success: true, files }, { headers: NO_STORE });
     },
-    { mapError: chatFailure('تعذّر تجهيز الملف') }
+    { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.downloadFailed) }
   );
 }
 
@@ -652,7 +654,7 @@ export async function getChatMedia(
       );
       return { status: 302, redirect: url };
     },
-    { mapError: chatFailure('تعذّر تجهيز الملف') }
+    { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.downloadFailed) }
   );
 }
 
@@ -679,7 +681,7 @@ export async function respondToChat(
       await createSupabaseChatService(supabase).respond(userId, id, answer);
       return jsonResult(200, { success: true }, { headers: NO_STORE });
     },
-    { mapError: chatFailure('تعذّر تنفيذ الطلب') }
+    { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.requestFailed) }
   );
 }
 
@@ -851,7 +853,7 @@ export async function unblockChatUser(id: string, headers: Headers): Promise<Htt
       await createSupabaseChatService(supabase).unblock(userId, id);
       return jsonResult(200, { success: true }, { headers: NO_STORE });
     },
-    { mapError: chatFailure('تعذّر إلغاء الحظر') }
+    { mapError: chatFailure(ACCOUNT_BLOCKED_SERVER_COPY.unblockFailed) }
   );
 }
 
@@ -1111,7 +1113,11 @@ export async function streamChatTurnEvents(
     const thread = await chats.getThread(userId, id);
     if (!thread) {
       return toNextResponse(
-        jsonResult(404, { success: false, error: 'المحادثة غير موجودة' }, { headers: NO_STORE })
+        jsonResult(
+          404,
+          { success: false, error: CHAT_THREAD_SERVER_COPY.notFound },
+          { headers: NO_STORE }
+        )
       );
     }
 
@@ -1370,7 +1376,7 @@ export async function stopChatAgentTurn(
     if (!thread) {
       return jsonResult(
         404,
-        { success: false, error: 'المحادثة غير موجودة' },
+        { success: false, error: CHAT_THREAD_SERVER_COPY.notFound },
         { headers: NO_STORE }
       );
     }

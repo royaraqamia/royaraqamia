@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/community/CommunityComposerCopy.kt",
     "object": "CommunityComposerCopy"
   },
+  "server": {
+    "file": "backend/services/community/community-composer-copy.ts",
+    "export": "COMMUNITY_COMPOSER_SERVER_COPY"
+  },
   "notes": {
     "source": "The community composer's own words, in both clients (#924). The site's `PostComposerDialog` in create mode is the reference: its title, its publish control and the pending, published, refused and offline sentences live here so neither client spells them. The body field's label, placeholder, counter and validation sentences stay in `community-editor.json`, because the same composer in edit mode draws them and the two surfaces must not word them twice.",
     "placeholders": "None: every sentence is complete. The editor's `{count}`/`{max}` and `{max}` placeholders belong to `community-editor.json`.",
-    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the dialog does not render or a state the app declares but never draws."
+    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the dialog does not render or a state the app declares but never draws. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "title": "منشور جديد",

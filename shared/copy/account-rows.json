@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountRowsCopy.kt",
     "object": "AccountRowsCopy"
   },
+  "server": {
+    "file": "backend/services/users/account-rows-copy.ts",
+    "export": "ACCOUNT_ROWS_SERVER_COPY"
+  },
   "notes": {
     "source": "The account page's action rows and sign-out, in both clients (#948). The site's `AccountRows` is the reference: a row label and the question before a sign-out are written there first, and the app reads the same source rather than retyping them (ADR-0098). The assistant's page is reached from the launcher and the Chats tab, not from an account row. The `dateCalendar*` keys are the account's one calendar switch: a member chooses Hijri or Gregorian and every date on both clients follows it; a guest sees no switch and reads Hijri.",
     "placeholders": "No key carries a placeholder. The support row's destination is a route, not copy.",
-    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw."
+    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "dateCalendarTitle": "نوع التَّقويم",

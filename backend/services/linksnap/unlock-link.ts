@@ -1,5 +1,6 @@
 import type { ShortLinkRepository } from '@/backend/repositories/linksnap/short-link-repository';
 import type { AnalyticsRepository } from '@/backend/repositories/linksnap/analytics-repository';
+import { LINKSNAP_UNLOCK_SERVER_COPY } from '@/backend/services/linksnap/linksnap-unlock-copy';
 import {
   fireAndForget,
   ShortLinkRedirectError,
@@ -48,10 +49,10 @@ export class UnlockLinkService {
       throw new AppError(`انتهت صلاحية الرمز المختصر /${code}.`, 410);
     }
     if (!link.passwordHash) {
-      throw new AppError('هذا الرَّابط ليس محمياً بكلمة مرور.', 400);
+      throw new AppError(LINKSNAP_UNLOCK_SERVER_COPY.notProtected, 400);
     }
     if (!verifyPassword(password, link.passwordHash)) {
-      throw new AppError('كلمة المرور غير صحيحة.', 401);
+      throw new AppError(LINKSNAP_UNLOCK_SERVER_COPY.wrongPassword, 401);
     }
 
     // The click write and the owner notification are off the unlock path;

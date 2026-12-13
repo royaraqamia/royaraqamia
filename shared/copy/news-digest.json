@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/news/NewsDigestCopy.kt",
     "object": "NewsDigestCopy"
   },
+  "server": {
+    "file": "backend/services/news/news-digest-copy.ts",
+    "export": "NEWS_DIGEST_SERVER_COPY"
+  },
   "notes": {
     "source": "The digest's words, in both clients (#926): the page title, the failure sentence, the saved-copy banner, the empty day, and the card allowance. The site renders them in `NewsBoard.tsx`, the island the app's screen is paired with; the search box keeps its own words because this slice ports the digest and its date filter, not the combobox. The personal/public switch and the own-sources notice are gone with the unified list (ADR-0253).",
     "placeholders": "`emptyRetention` carries `{days}` and the card sentences carry `{shown}` and `{total}`; each client substitutes the same values rather than writing a second sentence.",
-    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `NewsBoard.tsx` does not render."
+    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `NewsBoard.tsx` does not render. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "pageError": "تعذّر تحميل ملخّص الأخبار. جرّب المحاولة مرة أخرى.",

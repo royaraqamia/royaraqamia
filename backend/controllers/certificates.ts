@@ -9,6 +9,7 @@ import {
   CertificateValidationError,
 } from '@/backend/services/certificates/certificates-service';
 import { withAdminUser } from '@/backend/transport/admin-handler';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { isRepositoryError } from '@/backend/shared/repository-error';
 import type { Certificate, CertificateIntakeInput } from '@/shared/contracts/certificates';
@@ -125,7 +126,7 @@ export async function verifyCertificate(code: string, ip: string): Promise<HttpR
     }
     return jsonResult(200, {
       success: false,
-      error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.',
+      error: HTTP_FAILURE_COPY.unexpected,
     });
   }
 }

@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/scan/ScanHistoryCopy.kt",
     "object": "ScanHistoryCopy"
   },
+  "server": {
+    "file": "backend/services/scan-history/scan-history-copy.ts",
+    "export": "SCAN_HISTORY_SERVER_COPY"
+  },
   "notes": {
     "source": "The Scanner's history section (#1430, ADR-0205). Both clients draw the same list from the same route: the heading, the two ways the section can be empty, the clear, and the one line each row says. `ScanHistory.kt` is the app's side of the pair, and `docs/mobile/parity.json` names it.",
     "placeholders": "`{count}` is the number of times a code was read and `{date}` is the Damascus day the server formatted; both clients substitute rather than format, so the two cannot disagree about a row read at 23:50.",
-    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference component does not render."
+    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference component does not render. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "title": "آخر ما مسحت",

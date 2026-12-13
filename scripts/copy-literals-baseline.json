@@ -14,116 +14,10 @@
       "coincidence": "a push headline for a followed member’s new post, not the composer’s heading: the words are the headline every new post gets."
     },
     {
-      "file": "backend/controllers/account-date-calendar.ts",
-      "value": "تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/account-rows.json .dateCalendarError"
-    },
-    {
-      "file": "backend/controllers/certificates.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/controllers/chat.ts",
-      "value": "المحادثة غير موجودة",
-      "owner": "shared/copy/chat-thread.json .notFound"
-    },
-    {
-      "file": "backend/controllers/chat.ts",
-      "value": "تعذّر إرسال الرسالة",
-      "owner": "shared/copy/chat-thread.json .sendFailed"
-    },
-    {
-      "file": "backend/controllers/chat.ts",
-      "value": "تعذّر إلغاء الحظر",
-      "owner": "shared/copy/account-blocked.json .unblockFailed"
-    },
-    {
-      "file": "backend/controllers/chat.ts",
-      "value": "تعذّر تجهيز الملف",
-      "owner": "shared/copy/chat-thread.json .downloadFailed"
-    },
-    {
-      "file": "backend/controllers/chat.ts",
-      "value": "تعذّر تنفيذ الطلب",
-      "owner": "shared/copy/chat-thread.json .requestFailed"
-    },
-    {
-      "file": "backend/controllers/project-requests.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/controllers/rates.ts",
-      "value": "تعذَّر تحميل الأسعار حاليًّا. يُرجى المحاولة لاحقًا.",
-      "owner": "shared/copy/rates-page.json .failureBody"
-    },
-    {
-      "file": "backend/controllers/retainers.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/controllers/scan-history.ts",
-      "value": "تعذّر تحميل سجل المسح.",
-      "owner": "shared/copy/scan-history.json .failed"
-    },
-    {
-      "file": "backend/controllers/spendtrack.ts",
-      "value": "فشل استيراد المصاريف",
-      "owner": "shared/copy/spendtrack-csv.json .failed"
-    },
-    {
-      "file": "backend/controllers/spendtrack.ts",
-      "value": "فشل تصدير المصاريف",
-      "owner": "shared/copy/spendtrack-csv.json .exportFailed"
-    },
-    {
-      "file": "backend/controllers/subscriptions.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/controllers/training.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/loaders/news.ts",
-      "value": "تعذّر تحميل ملخّص الأخبار. جرّب المحاولة مرة أخرى.",
-      "owner": "shared/copy/news-digest.json .pageError"
-    },
-    {
       "file": "backend/loaders/plans.ts",
       "value": "بطاقات الاستذكار",
       "owner": "shared/copy/shell-services.json .cards",
       "coincidence": "a service’s name in the shell’s capability list, not the page’s label."
-    },
-    {
-      "file": "backend/repositories/blogpress/posts.ts",
-      "value": "فشل نشر المنشور",
-      "owner": "shared/copy/community-composer.json .publishFailed"
-    },
-    {
-      "file": "backend/services/certificates/certificate-verification.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/services/chat/chat-agent-action-service.ts",
-      "value": "المحادثة غير موجودة",
-      "owner": "shared/copy/chat-thread.json .notFound"
-    },
-    {
-      "file": "backend/services/chat/chat-agent-service.ts",
-      "value": "المحادثة غير موجودة",
-      "owner": "shared/copy/chat-thread.json .notFound"
     },
     {
       "file": "backend/services/chat/chat-agent-tools.ts",
@@ -138,68 +32,10 @@
       "coincidence": "a Zod message on the assistant’s tool arguments (a booking, a training application, a project request), not the profile card’s name field."
     },
     {
-      "file": "backend/services/chat/chat-agent-tools.ts",
-      "value": "التصنيف مطلوب",
-      "owner": "shared/copy/spendtrack-expense-dialog.json .categoryRequired"
-    },
-    {
-      "file": "backend/services/chat/chat-service.ts",
-      "value": "المحادثة غير موجودة",
-      "owner": "shared/copy/chat-thread.json .notFound"
-    },
-    {
-      "file": "backend/services/chat/chat-service.ts",
-      "value": "تعذّر إرسال الرسالة",
-      "owner": "shared/copy/chat-thread.json .sendFailed"
-    },
-    {
-      "file": "backend/services/chat/chat-service.ts",
-      "value": "تعذّر تجهيز الملف",
-      "owner": "shared/copy/chat-thread.json .downloadFailed"
-    },
-    {
-      "file": "backend/services/chat/chat-turn-start-service.ts",
-      "value": "المحادثة غير موجودة",
-      "owner": "shared/copy/chat-thread.json .notFound"
-    },
-    {
       "file": "backend/services/community/artifact-post-service.ts",
       "value": "منشور جديد",
       "owner": "shared/copy/community-composer.json .title",
       "coincidence": "the fallback title a post carries when the member wrote none, not the composer’s heading."
-    },
-    {
-      "file": "backend/services/linksnap/unlock-link.ts",
-      "value": "كلمة المرور غير صحيحة.",
-      "owner": "shared/copy/linksnap-unlock.json .wrongPassword"
-    },
-    {
-      "file": "backend/services/linksnap/unlock-link.ts",
-      "value": "هذا الرَّابط ليس محمياً بكلمة مرور.",
-      "owner": "shared/copy/linksnap-unlock.json .notProtected"
-    },
-    {
-      "file": "backend/services/spendtrack/spendtrack-service.ts",
-      "value": "التصنيف مطلوب",
-      "owner": "shared/copy/spendtrack-expense-dialog.json .categoryRequired"
-    },
-    {
-      "file": "backend/transport/admin-handler.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/transport/authenticated-handler.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
-    },
-    {
-      "file": "backend/transport/session-handler.ts",
-      "value": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
-      "owner": "shared/copy/verify.json .unexpected",
-      "note": "the generic 500 sentence at nine sites (six handlers and three transport seams); the sweep decides whether they read this source or a generic failure source of their own."
     }
   ]
 }

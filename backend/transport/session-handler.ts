@@ -1,4 +1,5 @@
 import { identity } from '@/backend/config/identity';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import { jsonResult, toNextResponse, type HttpResult } from '@/backend/transport/http-result';
 import {
   handleAuthenticated,
@@ -56,7 +57,7 @@ export async function withAuthenticatedStream(
     return toNextResponse(
       jsonResult(500, {
         success: false,
-        error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.',
+        error: HTTP_FAILURE_COPY.unexpected,
       })
     );
   }

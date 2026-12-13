@@ -114,3 +114,10 @@ being what decides whether the gate looks. The reworded-retype limit stands:
 `--report` prints the rows grouped by file so the area sweeps can take one file
 at a time, and the count in that report is the progress metric, not a claim of
 completeness.
+
+The backlog reached its floor in the same week: the sweep converted the 31 debt
+rows — chat, the nine generic 500 sites (which took their own source,
+`shared/copy/http-failure.json`, rather than the verify page's), spendtrack,
+linksnap and the single-file rows — leaving the six coincidences. The
+maintainability audit runs `--report` every day and quotes its count, so the
+number is published rather than remembered, and a `new` row is a finding.

@@ -2,6 +2,7 @@ import { createSpendtrackService } from '@/backend/config/spendtrack';
 import { createPlanGate } from '@/backend/config/plans';
 import { getAdminSupabase } from '@/backend/config/supabase';
 import { errorResultAt } from '@/backend/middleware/http';
+import { SPENDTRACK_CSV_SERVER_COPY } from '@/backend/services/spendtrack/spendtrack-csv-copy';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
 import {
   jsonResult,
@@ -104,7 +105,7 @@ export async function exportExpenses(query: URLSearchParams): Promise<HttpResult
 
       return jsonResult(200, { content });
     },
-    { mapError: messageError(500, 'فشل تصدير المصاريف') }
+    { mapError: messageError(500, SPENDTRACK_CSV_SERVER_COPY.exportFailed) }
   );
 }
 
@@ -119,7 +120,7 @@ export async function importExpenses(body: Record<string, unknown>): Promise<Htt
       const result = await createSpendtrackService(supabase).importExpensesCsv(userId, content);
       return jsonResult(200, result, { revalidate: SPENDTRACK_LAYOUT_REVALIDATION });
     },
-    { mapError: messageError(500, 'فشل استيراد المصاريف') }
+    { mapError: messageError(500, SPENDTRACK_CSV_SERVER_COPY.failed) }
   );
 }
 

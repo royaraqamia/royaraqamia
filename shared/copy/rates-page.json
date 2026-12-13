@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/rates/RatesPageCopy.kt",
     "object": "RatesPageCopy"
   },
+  "server": {
+    "file": "backend/services/rates/rates-page-copy.ts",
+    "export": "RATES_PAGE_SERVER_COPY"
+  },
   "notes": {
     "source": "The rates page's own words, in both clients (#658): the title, the freshness line the numbers are read with, the stale badge and the sentence a failed load answers. The site's page (`app/rates/page.tsx`) is the reference.",
     "placeholders": "None: the dates next to them are formatted by each client from the board's own fields.",
-    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference page does not render or a state the app declares but does not draw."
+    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference page does not render or a state the app declares but does not draw. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "pageTitle": "أسعار الصَّرف",

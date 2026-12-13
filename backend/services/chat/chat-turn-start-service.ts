@@ -2,6 +2,7 @@ import type { ChatService } from '@/backend/services/chat/chat-service';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import type { ChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
 import type { AgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
+import { CHAT_THREAD_SERVER_COPY } from '@/backend/services/chat/chat-thread-copy';
 import type { Reservation } from '@/backend/services/plans/plan-gate';
 import { UsageLimitReachedError } from '@/backend/services/plans/usage-service';
 import { isTurnCapViolation, isUniqueViolation } from '@/backend/shared/repository-error';
@@ -71,7 +72,7 @@ export class ChatTurnStartService {
     // its first line exists, and the list's projection refuses a chat with no
     // message (ADR-0242). This is the write that creates that message.
     const thread = await this.deps.chats.getThreadForTurn(userId, threadId);
-    if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
+    if (!thread) throw new ChatAgentError(404, CHAT_THREAD_SERVER_COPY.notFound);
     if (thread.kind !== 'agent') {
       throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');
     }

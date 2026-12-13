@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/backend/models/database.types';
+import { COMMUNITY_COMPOSER_SERVER_COPY } from '@/backend/services/community/community-composer-copy';
 import type {
   Post,
   PostSummary,
@@ -573,10 +574,10 @@ export function createPostsRepository(supabase: Client): PostsRepository {
         p_reading_time_minutes: input.content ? estimateReadingTime(input.content) : 0,
       });
 
-      if (error) throw new Error('فشل نشر المنشور');
+      if (error) throw new Error(COMMUNITY_COMPOSER_SERVER_COPY.publishFailed);
 
       const stored = data?.[0];
-      if (!stored) throw new Error('فشل نشر المنشور');
+      if (!stored) throw new Error(COMMUNITY_COMPOSER_SERVER_COPY.publishFailed);
 
       return { id: stored.id, slug: stored.slug };
     },
@@ -653,7 +654,7 @@ export function createPostsRepository(supabase: Client): PostsRepository {
         p_fields: fields as Json,
       });
 
-      if (error || !slug) throw new Error('فشل نشر المنشور');
+      if (error || !slug) throw new Error(COMMUNITY_COMPOSER_SERVER_COPY.publishFailed);
 
       return { slug };
     },
@@ -663,7 +664,7 @@ export function createPostsRepository(supabase: Client): PostsRepository {
         p_post_id: postId,
       });
 
-      if (error || !slug) throw new Error('فشل نشر المنشور');
+      if (error || !slug) throw new Error(COMMUNITY_COMPOSER_SERVER_COPY.publishFailed);
 
       return { slug };
     },

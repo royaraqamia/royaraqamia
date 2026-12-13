@@ -8,6 +8,7 @@ import type { ChatAgentActionService } from '@/backend/services/chat/chat-agent-
 import type { AgentToolGrantService } from '@/backend/services/agent/agent-tool-grant-service';
 import { executeFirstPartyTool } from '@/backend/services/chat/chat-agent-tool-execution';
 import { undoCallFor } from '@/backend/services/chat/chat-agent-undo';
+import { CHAT_THREAD_SERVER_COPY } from '@/backend/services/chat/chat-thread-copy';
 import {
   DocumentReadBusyError,
   DocumentReadError,
@@ -983,7 +984,7 @@ export class ChatAgentService {
     if (!client) throw new ChatAgentError(503, UNAVAILABLE);
 
     const thread = await this.deps.chats.getThread(userId, conversationId);
-    if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
+    if (!thread) throw new ChatAgentError(404, CHAT_THREAD_SERVER_COPY.notFound);
     if (thread.kind !== 'agent') {
       throw new ChatAgentError(400, 'لا يمكن إرسال سؤال إلى هذه المحادثة.');
     }
@@ -1449,7 +1450,7 @@ export class ChatAgentService {
     if (!this.deps.client) throw new ChatAgentError(503, UNAVAILABLE);
 
     const thread = await this.deps.chats.getThread(userId, conversationId);
-    if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
+    if (!thread) throw new ChatAgentError(404, CHAT_THREAD_SERVER_COPY.notFound);
     if (thread.kind !== 'agent') {
       throw new ChatAgentError(400, 'لا يمكن تشغيل مهمة في هذه المحادثة.');
     }

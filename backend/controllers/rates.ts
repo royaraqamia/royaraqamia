@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { createRatesService } from '@/backend/config/rates';
 import { getAdminSupabase } from '@/backend/config/supabase';
+import { RATES_PAGE_SERVER_COPY } from '@/backend/services/rates/rates-page-copy';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { loadRatesBoard } from '@/backend/loaders/rates';
 import { RATES_MUTATION_TAGS } from '@/backend/shared/rates-cache-tags';
@@ -54,11 +55,7 @@ export async function getRatesHealth(): Promise<HttpResult> {
 export async function getRatesBoard(): Promise<HttpResult> {
   const board = await loadRatesBoard();
   if (!board) {
-    return jsonResult(
-      503,
-      { error: 'تعذَّر تحميل الأسعار حاليًّا. يُرجى المحاولة لاحقًا.' },
-      { headers: NO_STORE }
-    );
+    return jsonResult(503, { error: RATES_PAGE_SERVER_COPY.failureBody }, { headers: NO_STORE });
   }
 
   return jsonResult(200, board, { headers: PUBLIC_CACHEABLE });

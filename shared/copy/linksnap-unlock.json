@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapUnlockCopy.kt",
     "object": "LinksnapUnlockCopy"
   },
+  "server": {
+    "file": "backend/services/linksnap/linksnap-unlock-copy.ts",
+    "export": "LINKSNAP_UNLOCK_SERVER_COPY"
+  },
   "notes": {
     "source": "The protected-link page's words, in both clients (#654, #919). The site's `frontend/ui/linksnap/unlock-link-form.tsx` is the reference: the prompt, the password field, the one button, the way back, and the answers the server can give. The code a link carried is drawn as a value, not written into a sentence.",
     "answers": "The server answers the form with a status; both clients read it from the same keys so the app cannot spell a refusal differently from the page. The page's own server strings are longer (they carry the code), and the copy is the sentence both clients draw for the same status.",
-    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw."
+    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "title": "فتح الرَّابط",

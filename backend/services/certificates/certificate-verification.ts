@@ -1,4 +1,5 @@
 import type { CertificatesReader } from '@/backend/repositories/certificates/certificates-repository';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import {
   toPublicCertificate,
   CERT_CODE_REGEX,
@@ -134,7 +135,7 @@ export class CertificateVerifier {
       this.deps.captureException(e, { extra: { source: 'verifyCertificateByCode' } });
       return {
         success: false,
-        error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.',
+        error: HTTP_FAILURE_COPY.unexpected,
       };
     }
   }

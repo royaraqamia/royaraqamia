@@ -1,3 +1,4 @@
+import { CHAT_THREAD_SERVER_COPY } from '@/backend/services/chat/chat-thread-copy';
 import {
   AgentThreadCapError,
   AgentThreadExistsError,
@@ -184,7 +185,7 @@ export function attachmentRefusalSentence(key: AttachmentRefusalKey, fileBytes?:
  * recorded its size, so a replay would fail the same way (the outbox treats
  * 409 as "give up and say so"). It is a failed send, not a cap (#1077), and its
  * sentence is the composer's own fallback rather than an allowance. */
-const UNKNOWN_SIZE_REFUSAL = { status: 409, sentence: 'تعذّر إرسال الرسالة' };
+const UNKNOWN_SIZE_REFUSAL = { status: 409, sentence: CHAT_THREAD_SERVER_COPY.sendFailed };
 
 function toPeer(user: PublicUser | undefined): ChatPeer | null {
   if (!user) return null;
@@ -842,7 +843,7 @@ export class ChatService {
   ): Promise<{ added: number }> {
     const conversation = await this.repo.findConversation(conversationId);
     if (!conversation || conversation.kind !== 'group') {
-      throw new ChatError(404, 'المحادثة غير موجودة');
+      throw new ChatError(404, CHAT_THREAD_SERVER_COPY.notFound);
     }
 
     const participants = await this.repo.findParticipants(conversationId);
@@ -940,7 +941,7 @@ export class ChatService {
   async reopen(userId: string, conversationId: string): Promise<void> {
     const conversation = await this.repo.findConversation(conversationId);
     if (!conversation || conversation.kind !== 'direct') {
-      throw new ChatError(404, 'المحادثة غير موجودة');
+      throw new ChatError(404, CHAT_THREAD_SERVER_COPY.notFound);
     }
     if (conversation.status !== 'declined' && conversation.status !== 'archived') {
       throw new ChatError(409, 'هذه المحادثة ليست مغلقة');
@@ -969,7 +970,7 @@ export class ChatService {
     await this.assertMember(userId, conversationId);
 
     if (!(await this.repo.setThreadArchived(conversationId, archived))) {
-      throw new ChatError(404, 'المحادثة غير موجودة');
+      throw new ChatError(404, CHAT_THREAD_SERVER_COPY.notFound);
     }
   }
 
@@ -1037,13 +1038,13 @@ export class ChatService {
       if (result.attachmentFailure.code === POLICY_REFUSAL_CODE) {
         throw new ChatError(403, 'لا يمكن إرفاق ملف في هذه الرسالة');
       }
-      throw new ChatError(500, 'تعذّر إرسال الرسالة');
+      throw new ChatError(500, CHAT_THREAD_SERVER_COPY.sendFailed);
     }
 
     await this.repo.setLastRead(conversationId, userId, new Date().toISOString());
 
     const [message] = await this.hydrate([result.record]);
-    if (!message) throw new ChatError(500, 'تعذّر إرسال الرسالة');
+    if (!message) throw new ChatError(500, CHAT_THREAD_SERVER_COPY.sendFailed);
     return message;
   }
 
@@ -1157,7 +1158,7 @@ export class ChatService {
       attachment.storagePath,
       inline ? null : attachment.fileName
     );
-    if (!url) throw new ChatError(502, 'تعذّر تجهيز الملف');
+    if (!url) throw new ChatError(502, CHAT_THREAD_SERVER_COPY.downloadFailed);
 
     return {
       url,
@@ -1273,7 +1274,7 @@ export class ChatService {
       throw new ChatError(404, 'الملف غير موجود');
     }
     const url = await this.deps.attachments.signedUrl(storagePath, null);
-    if (!url) throw new ChatError(502, 'تعذّر تجهيز الملف');
+    if (!url) throw new ChatError(502, CHAT_THREAD_SERVER_COPY.downloadFailed);
     return url;
   }
 
