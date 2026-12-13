@@ -1023,12 +1023,16 @@ user natively when a newer APK exists — an `AlertDialog`, at most every six ho
 and the site stays quiet meanwhile, because `MainActivity` appends `RoyaraqamiaShell/<code>` to the
 WebView's user agent and the page compares that with the same manifest.
 
-`/account` carries the same check on demand, for a user who does not want to wait for the next launch:
-`InstallSection` recognises the shell from that user agent token (the bridge is not always injected), reads
-the manifest itself and reports whether a newer APK is published. It installs nothing — the page cannot
-reach `ShellInstaller` — so the message points at the native prompt on the next launch. In a browser the
-same row is where the two installs live: the PWA through the browser's prompt, and the APK through the
-manifest's `apkUrl`.
+`/account` carries the same check as a row, for a user who does not want to wait for the next launch:
+`InstallSection` recognises the shell from that user agent token (the bridge is not always injected) and
+draws the channel's state — installed version, whether anything is available, the size and note of a
+release — from the shared snapshot in `frontend/shared/shell-update.ts` (ADR-0280). It reads when the page
+opens and when the document returns to the foreground, at most once every five minutes, and the read has an
+eight-second deadline. It installs nothing — the page cannot reach `ShellInstaller` — so tapping an
+available release asks the shell for its own dismissable card, and a WebView too old to expose that
+interface keeps the reopen notice. A staged release reads «لا تحديث متاح الآن», never «current»: the page
+does not know the device's cohort. In a browser the same row is where the two installs live: the PWA
+through the browser's prompt, and the APK through the manifest's `apkUrl`.
 
 It is native for a reason worth remembering: the page cannot reach the shell reliably. With
 `server.url` set, Capacitor injects its bridge through a proxy, and on the WebView the app still meets on
