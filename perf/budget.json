@@ -181,6 +181,10 @@
     "/coding/[taskId]": {
       "comment": "Live weight gate (#1662, #1875): the task detail is a per-request shell, so the build gate cannot price it either. The sample is a concrete task id (`/coding/00000000-0000-0000-0000-000000000000`); the 2026-12-11 build measured 255.7 KB gzip JS / 467.7 KB total, and the index `/coding` keeps its own row. The ceiling sits just above that measurement instead of the 266 KB default.",
       "jsGzipKb": 261
+    },
+    "/": {
+      "comment": "The door: the strip and the selected tab's surface (ADR-0151). It rode the default until it carried the store warm map (#1639): the door now names each tab's Local Store opener so the selected one opens while its chunk arrives, and the 2026-12-13 CI build priced this route at 266.8 KB gzip JS against the 266 default. Its own row keeps that 1 KB, plus the usual small headroom, instead of widening the default for every route without a ceiling.",
+      "jsGzipKb": 268
     }
   }
 }
