@@ -77,6 +77,14 @@ A refused archive answers the existing "the document could not be read" sentence
   (`backend/services/images/image-variant-cache.ts`) keyed by source path, width, quality and
   accepted format, so a repeat view is answered without fetching the source or entering the decode
   slot, and the route grants `s-maxage` so a shared cache may keep the variant (#2259).
+- **The MCP context cache.** `backend/services/mcp/token-cache.ts` holds one resolved MCP context —
+  a user-scoped Supabase client, measured at 16.4 KiB — per access token, for five minutes or until
+  the token expires. It is bounded at 500 entries, roughly 8 MiB of the 1 GB heap
+  (`TOKEN_CACHE_MAX_ENTRIES`), evicts least recently used entries past the bound and sweeps expired
+  ones on every write. Rotation drops its predecessor through `invalidateTokenCache`, so the bound
+  covers what that invalidator cannot see: a grant abandoned without a revoke, and an access row the
+  nightly sweep deleted before the client refreshed (#2455). `tokenCacheStats()` rides on the
+  `[memory]` line.
 - **Concurrent paths.** A multipart upload and a document read can overlap; both are capped
   independently. The sum is what the memory graph watches.
 
@@ -98,7 +106,9 @@ The log stream carries the two readings the dashboard graph would give:
   back).
 - `[memory]`, every five minutes: RSS, heap used and total, the heap limit, external memory, native
   buffers (`arrayBuffersMb`, a **breakdown** of external memory, not an extra bucket), `remainderMb`
-  (RSS minus heap total minus external — the part a heap snapshot cannot show) and uptime.
+  (RSS minus heap total minus external — the part a heap snapshot cannot show) and uptime. It also
+  carries `mcpTokenCache`, the MCP context map's `{ entries, maxEntries }`, because that map's size
+  follows connections rather than traffic and the process total cannot separate it from the rest.
 
 A `heapUsedMb` that climbs toward `heapLimitMb` over hours is the leak question answered; one that
 sits flat near the limit through an ordinary day is the plan question. The previous-boot fields need

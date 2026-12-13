@@ -6,9 +6,13 @@ export async function register() {
 
     // ADR-0199: one boot line and a memory sample every five minutes, so a
     // restart can be dated from the log stream instead of an emailed warning.
-    const { noteBoot, startMemoryTrace } = await import('@/backend/shared/runtime-watch');
+    // The MCP context cache is the one map that grows with connections, so its
+    // size rides along on the sample (#2455).
+    const { noteBoot, startMemoryTrace, MEMORY_TRACE_INTERVAL_MS } =
+      await import('@/backend/shared/runtime-watch');
+    const { tokenCacheStats } = await import('@/backend/services/mcp/token-cache');
     await noteBoot();
-    startMemoryTrace();
+    startMemoryTrace(MEMORY_TRACE_INTERVAL_MS, () => ({ mcpTokenCache: tokenCacheStats() }));
   }
 
   if (process.env.NEXT_RUNTIME === 'edge') {
