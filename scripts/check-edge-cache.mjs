@@ -24,6 +24,11 @@ import { pathToFileURL } from 'node:url';
  *   - a private path is never served from the edge, and the feed still says
  *     `private, no-store`.
  *
+ * The APK is discovered from the manifest rather than named here: the version is
+ * in the filename, so the probe has to follow `apkUrl` or it would test a file
+ * that no longer exists. It is the one large binary the edge stores, and it was
+ * silently uncacheable for a while (the bucket's `Set-Cookie`, #2451).
+ *
  * It cannot prove the authenticated case without a member's cookie: a signed-out
  * `/api/me` answers 401, and the account shells answer 200 to everyone because
  * their member data arrives on the client. The header assertions are what carry
@@ -137,7 +142,9 @@ async function probe(base, path, { redirect = 'manual' } = {}) {
     redirect,
     headers: { 'user-agent': 'royaraqamia-edge-check/1' },
   });
-  await response.arrayBuffer().catch(() => {});
+  // The decoder never needs the bytes, and one of the probes is the APK: reading
+  // it would pull ~17 MB twice per run just to throw it away.
+  if (response.body) await response.body.cancel().catch(() => {});
   return {
     path,
     status: response.status,
@@ -212,6 +219,20 @@ export async function main(argv = process.argv.slice(2)) {
     if (!verdict.ok) failures.push(`${image}: ${verdict.reason}`);
   }
 
+  // The signed APK: the one large binary the edge is meant to keep for a year.
+  // The version is in the name, so it is discovered from the manifest the shells
+  // read, never hard-coded.
+  const apk = await findApk(args.base);
+  if (apk) {
+    await probe(args.base, apk);
+    const answer = await probe(args.base, apk);
+    const verdict = publicVerdict(answer);
+    rows.push({ kind: 'apk', path: apk, cache: answer.cache, verdict });
+    if (!verdict.ok) failures.push(`${apk}: ${verdict.reason}`);
+  } else {
+    failures.push('the manifest carried no https apkUrl to check');
+  }
+
   for (const path of PRIVATE_PATHS) {
     const answer = await probe(args.base, path);
     const verdict = privateVerdict(answer);
@@ -258,6 +279,26 @@ async function findOptimizedImage(base) {
   const html = await response.text();
   const src = /\/_next\/image\?[^"'\s]+/.exec(html)?.[0];
   return src ? src.replaceAll('&amp;', '&') : null;
+}
+
+/** The APK the manifest currently names, as a path on this origin. */
+export async function findApk(base) {
+  const response = await fetch(new URL('/android/latest.json', base), {
+    headers: { 'user-agent': 'royaraqamia-edge-check/1' },
+  });
+  if (!response.ok) return null;
+  const manifest = await response.json().catch(() => null);
+  const url = typeof manifest?.apkUrl === 'string' ? manifest.apkUrl : '';
+  // `apkUrl` must be an https download; the path is what is probed, not the host,
+  // because a preview answers the same path through the same rewrite.
+  if (!/^https:\/\//i.test(url)) return null;
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.startsWith('/android/')) return null;
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
 }
 
 async function findStaticAsset(base) {

@@ -15,6 +15,7 @@ import { fireAndForget, type DeferredWork } from '@/backend/shared/deferred-work
 export const APP_ROUTE_SEGMENTS: readonly string[] = [
   'account',
   'admin',
+  'android-download',
   'api',
   'app-info',
   'assistant',

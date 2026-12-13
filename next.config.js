@@ -251,34 +251,32 @@ const nextConfig = {
     // least one country this app has users in, and an update that cannot be
     // downloaded is not an update (ADR-0047).
     //
-    // A rewrite, deliberately, and not a route handler: a function's response body
-    // is capped at 4.5 MB and the APK is ~7.4 MB. This is proxied at the routing
-    // layer instead, so the size does not apply and no function is invoked.
+    // A rewrite still, because the public URL must not move: the manifest a
+    // shell follows names `/android/<version>.apk`, and an installed device
+    // compares against it (ADR-0047). What the rewrite targets changed on
+    // 2026-12-13: it used to point straight at the storage object, and that
+    // object comes back with the bucket's own `Set-Cookie` (`__cf_bm`,
+    // `Domain=supabase.co`) — a response that sets a cookie is never stored by
+    // Cloudflare, so the APK cache rule could not cache a byte and every install
+    // went to Supabase (#2451). It now points at our own streaming route, which
+    // answers with the bytes and this app's headers only, so the edge keeps a
+    // version for a year.
     //
-    // The `:file(.*\.apk)` constraint keeps the rule to the one shape the manifest
-    // names. `/android/latest.json` is a file in `public/`, and filesystem routes
-    // are matched before rewrites, so the manifest is never proxied to the bucket.
-    const storage = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    if (!storage) {
-      // Local builds without Supabase configured still stack up; the APK path is
-      // simply 404 until the env is set, which is louder than a silent proxy to
-      // nowhere.
-      console.warn('NEXT_PUBLIC_SUPABASE_URL is unset: /android/*.apk will not be served');
-    }
-
+    // A handler is affordable here and was not on Vercel: the 4.5 MB function
+    // body cap that chose a rewrite (ADR-0047) belonged to that host, and the
+    // origin runs the app directly. The `:file(.*\.apk)` constraint keeps the
+    // rule to the one shape the manifest names; `/android/latest.json` is a file
+    // in `public/`, and filesystem routes are matched before rewrites, so the
+    // manifest is never proxied.
     return [
       {
         source: '/unlock/:code',
         destination: '/linksnap/unlock/:code',
       },
-      ...(storage
-        ? [
-            {
-              source: '/android/:file(.*\\.apk)',
-              destination: `${storage}/storage/v1/object/public/android/:file`,
-            },
-          ]
-        : []),
+      {
+        source: '/android/:file(.*\\.apk)',
+        destination: '/android-download/:file',
+      },
     ];
   },
   async headers() {
@@ -420,15 +418,14 @@ const nextConfig = {
         source: '/sw-precache.js',
         headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }],
       },
-      // A version's bytes never change, and the filename carries the version, so a
-      // repeat download can be served from the edge without revalidating and
-      // without ever handing out the wrong file. Same pattern as the rewrite in
-      // `rewrites()`; the manifest at `/android/latest.json` is deliberately not
-      // covered — it has to be re-read every time.
-      {
-        source: '/android/:file(.*\\.apk)',
-        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
-      },
+      // A version's bytes never change, and the filename carries the version, so
+      // a repeat download can be served from the edge without revalidating and
+      // without ever handing out the wrong file. Declared on the route that
+      // answers the rewrite (`app/android-download/[file]/route.ts`), not here: a
+      // config rule would add a second `Cache-Control` beside the handler's and
+      // one of the two would be the edge's answer by luck. The manifest at
+      // `/android/latest.json` is deliberately not covered — it has to be
+      // re-read every time.
       {
         source: '/:path*.webp',
         headers: [
