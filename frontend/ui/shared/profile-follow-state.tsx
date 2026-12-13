@@ -81,13 +81,23 @@ function PendingControl() {
  * same button, opening the sign-in prompt), and a member's standing (the server
  * answered, or the button would be a guess). A failed read stays pending: it
  * retries on focus, and an outage is not a state to draw.
+ *
+ * Pending is also the shape of a revalidation. The focus read answers later, and
+ * while it is in flight the previous answer is exactly the pre-write standing
+ * ADR-0255 exists to keep off the screen - another tab's unfollow has happened
+ * and this button still says «إلغاء المتابعة». So the control returns to its
+ * pending frame for that window rather than keep its last answer: the same
+ * reason it stands pending on the first frame, applied to every revalidated one.
  */
 export function ProfileFollowButton({
   username,
   name,
   memberId,
 }: ProfileStandingProps & { name?: string | null }) {
-  const { data, isLoading, isSelf, hasSession } = useProfileStanding({ username, memberId });
+  const { data, isLoading, isRefreshing, isSelf, hasSession } = useProfileStanding({
+    username,
+    memberId,
+  });
 
   if (isLoading) return <PendingControl />;
 
@@ -117,7 +127,7 @@ export function ProfileFollowButton({
     );
   }
 
-  if (!data?.success) return <PendingControl />;
+  if (!data?.success || isRefreshing) return <PendingControl />;
 
   return (
     <FollowButton
@@ -137,11 +147,15 @@ export function ProfileFollowButton({
  * The badge is silence when the pair has nothing to report - the owner's own
  * profile, a blocked pair, or a member who does not follow back - so there is
  * no placeholder to reserve for it.
+ *
+ * It is silent for the same window the button is pending, even when it has a
+ * previous answer: «يتابعك» drawn from a standing the focus read is replacing
+ * would contradict the pending control beside it, and the pair has to agree.
  */
 export function ProfileFollowBadge({ username, memberId }: ProfileStandingProps) {
-  const { data, isSelf, hasSession } = useProfileStanding({ username, memberId });
+  const { data, isRefreshing, isSelf, hasSession } = useProfileStanding({ username, memberId });
 
-  if (!hasSession || isSelf || !data?.success) return null;
+  if (!hasSession || isSelf || isRefreshing || !data?.success) return null;
 
   return <FollowBadge state={data.state} followsYou={Boolean(data.followsYou)} />;
 }

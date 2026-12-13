@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 import type { FollowToggleResponse } from '@/shared/contracts/follows';
 
@@ -61,6 +61,13 @@ function answer(overrides: Partial<FollowToggleResponse> = {}): FollowToggleResp
   };
 }
 
+/** The tab regaining focus, which is what asks the standing read again. */
+async function returnToTab() {
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+}
+
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -116,6 +123,32 @@ describe('ProfileFollowButton', () => {
     expect(mocks.getFollowState).toHaveBeenCalledTimes(2);
   });
 
+  it('follows another tab’s change when the focus read answers', async () => {
+    mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'following' }));
+    render(<ProfileFollowButton username="focus-flip" memberId="m-1" />);
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+
+    // Another tab unfollowed; this one regains focus and the server says so.
+    mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'not_following' }));
+    await returnToTab();
+
+    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(mocks.getFollowState).toHaveBeenCalledTimes(2);
+  });
+
+  it('stands pending while the focus read is in flight, not on its last answer', async () => {
+    mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'following' }));
+    const { container } = render(<ProfileFollowButton username="focus-pending" memberId="m-1" />);
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+
+    // The revalidation never answers: the pre-write button must not stay up.
+    mocks.getFollowState.mockReturnValue(new Promise(() => {}));
+    await returnToTab();
+
+    expect(container.querySelector('[data-visual="profile-follow-pending"]')).not.toBeNull();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('draws the owner as «أنت» without reading a standing', () => {
     render(<ProfileFollowButton username="sara" memberId="u-1" />);
 
@@ -140,6 +173,17 @@ describe('ProfileFollowBadge', () => {
     render(<ProfileFollowBadge username="sara" memberId="m-1" />);
 
     expect(await screen.findByText('يتابعك')).toBeInTheDocument();
+  });
+
+  it('draws nothing while the focus read is in flight', async () => {
+    mocks.getFollowState.mockResolvedValueOnce(answer({ followsYou: true }));
+    render(<ProfileFollowBadge username="badge-refresh" memberId="m-1" />);
+    expect(await screen.findByText('يتابعك')).toBeInTheDocument();
+
+    mocks.getFollowState.mockReturnValue(new Promise(() => {}));
+    await returnToTab();
+
+    expect(screen.queryByText('يتابعك')).not.toBeInTheDocument();
   });
 
   it('draws nothing while the standing is unknown', () => {
