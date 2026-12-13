@@ -10,6 +10,7 @@ import {
 import { replaceSearch } from '@/frontend/shared/replace-search';
 import { SITE_NAME, siteTitle } from '@/frontend/shared/metadata';
 import { useHomeServices } from '@/frontend/state/home-services-provider';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { SERVICES_BY_ROUTE } from '@/frontend/ui/navbar/services-link';
 import { homeTabHref, type HomeServiceKey } from '@/shared/contracts/home-services-catalog';
 
@@ -17,6 +18,7 @@ import { HomeAppSurface } from './home/HomeAppSurface';
 import { HomeEmptyState } from './home/HomeEmptyState';
 import { HomeTabStrip } from './home/HomeTabStrip';
 import { homeWarmth } from './home/home-warmth';
+import { warmSelectedStore } from './home/home-store-warmth';
 import { ShellUpdateBridgeBanner } from './home/shell-update-bridge-banner';
 
 /**
@@ -57,6 +59,7 @@ function tabQuery(key: HomeServiceKey): string {
  */
 export function HomePageContent() {
   const { order, status, reorder } = useHomeServices();
+  const { identity } = useLocalIdentity();
   const [chosen, setChosen] = useState<HomeServiceKey | null>(null);
   const [mounted, setMounted] = useState<readonly HomeServiceKey[]>([]);
 
@@ -108,6 +111,15 @@ export function HomePageContent() {
     const last = readHomeTab();
     if (last) homeWarmth.warmTab(last);
   }, []);
+
+  // The selected tab's Local Store opens while its chunk is still arriving: the
+  // store's open is two thirds of the wait between the document's first frame
+  // and the rows, and the door knows which tab it will draw before the surface
+  // mounts (#1639, ADR-0275).
+  useEffect(() => {
+    if (status === 'loading' || !selected) return;
+    warmSelectedStore(selected, identity);
+  }, [identity, selected, status]);
 
   // The chunks the strip is most likely to need next: the tabs beside the one
   // on screen, then the idle budget belongs to the assistant. `warmTabs` is
