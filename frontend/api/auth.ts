@@ -8,6 +8,7 @@ import {
   readPersistedIdentity,
 } from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
+import { clearBadgeCounts } from '@/frontend/shared/badge-counts-local';
 import { clearCachedProfile } from '@/frontend/shared/session-profile-local';
 
 import { unregisterNativePush } from '@/frontend/api/push-native';
@@ -102,7 +103,12 @@ export async function signOutSession(): Promise<void> {
   // (#493). The rows stay on disk — there is no in-app control that deletes them
   // (ADR-0084), so clearing site data is the only way out.
   const identity = readPersistedIdentity();
-  if (identity) clearCachedProfile(identityUserId(identity));
+  if (identity) {
+    clearCachedProfile(identityUserId(identity));
+    // The badges go with the profile: a count is not a credential, but a
+    // shared device must not show the last account's numbers behind a guest.
+    clearBadgeCounts(identityUserId(identity));
+  }
   clearPersistedIdentity();
   // The last screens go with the pointer (#495): a snapshot is rows a list
   // rendered, so it would paint the account that just left on the next boot.
@@ -132,7 +138,10 @@ export async function logout(): Promise<void> {
   // rows of the account that just left (#493) — and every snapshot with it
   // (#495).
   const identity = readPersistedIdentity();
-  if (identity) clearCachedProfile(identityUserId(identity));
+  if (identity) {
+    clearCachedProfile(identityUserId(identity));
+    clearBadgeCounts(identityUserId(identity));
+  }
   clearPersistedIdentity();
   clearSnapshots();
   // The session is gone server-side: drop account-bearing Cache Storage entries

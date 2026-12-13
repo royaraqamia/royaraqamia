@@ -125,6 +125,17 @@ describe('HomeServicesProvider', () => {
     expect(result.current.order).toEqual(['/notes']);
   });
 
+  it('paints a guest’s strip while the session check is still running (#2404)', () => {
+    sessionSays(null, true);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(['/quran', '/athkar']));
+
+    const { result } = renderProvider();
+
+    expect(result.current.status).toBe('ready');
+    expect(result.current.order).toEqual(['/quran', '/athkar']);
+    expect(getHomeServices).not.toHaveBeenCalled();
+  });
+
   it('adds a guest’s app to the device and to the strip', async () => {
     sessionSays(null);
 

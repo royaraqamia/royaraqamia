@@ -8,10 +8,17 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 
 import { getUnreadCount, subscribeToNotificationChanges } from '@/frontend/api/notifications';
+import { readBadgeCount, writeBadgeCount } from '@/frontend/shared/badge-counts-local';
+import {
+  identityUserId,
+  readPersistedIdentity,
+  subscribeToPersistedIdentity,
+} from '@/frontend/shared/local-store/identity';
 import { useSession } from '@/frontend/state/session-provider';
 import type { Notification } from '@/shared/contracts/notifications';
 
@@ -30,41 +37,81 @@ const NotificationBadgeContext = createContext<NotificationBadgeValue | undefine
 const REFRESH_AFTER_EVENT_MS = 400;
 
 /**
+ * This tab is the only writer of the stored number, so a cross-tab
+ * subscription would be bytes the shell pays for on every route without a
+ * reader. A second tab reconciles on its own mount.
+ */
+const NO_SUBSCRIBE = () => () => {};
+
+/**
  * The shell's notification badge and event stream.
  *
  * The feed itself is the notifications page's business: this provider is
  * mounted by the root layout, so every byte here is in every route's initial
  * JavaScript. It reads the count alone and keeps the shell's Realtime channel
  * open. The page owns its own rows and its own cache.
+ *
+ * The count is also recorded on the device (ADR-0268, #2404), one integer per
+ * account in the badge store, so a reopen paints the number the member last
+ * saw on the first client frame instead of a bell with nothing on it. The seed
+ * is a paint, not a claim: every read settles it, and a failed read keeps the
+ * last number rather than claiming zero.
  */
 export function NotificationProvider({ children }: { children: ReactNode }) {
-  const { user } = useSession();
+  const { user, isLoading } = useSession();
   const userId = user?.id ?? null;
+  // The pointer SessionProvider already keeps, so the bell paints before the
+  // session check answers; the read below still waits for the id.
+  const persisted = useSyncExternalStore(
+    subscribeToPersistedIdentity,
+    readPersistedIdentity,
+    () => null
+  );
+  const paintUserId = userId ?? (isLoading && persisted ? identityUserId(persisted) : null);
+  // Derived during render, not seeded through an effect: an effect paints one
+  // empty frame first, which is the blank bell this removes.
+  const seeded =
+    useSyncExternalStore(
+      NO_SUBSCRIBE,
+      () => (paintUserId ? readBadgeCount(paintUserId, 'notifications') : null),
+      () => null
+    ) ?? 0;
 
-  const [unreadCount, setCount] = useState(0);
+  const [count, setCount] = useState<number | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const setUnreadCount = useCallback((next: number | ((current: number) => number)) => {
-    setCount((current) => Math.max(0, typeof next === 'function' ? next(current) : next));
-  }, []);
+  const setUnreadCount = useCallback(
+    (next: number | ((current: number) => number)) => {
+      setCount((current) => {
+        // The derived seed is the number on screen when no read has landed yet.
+        const base = current ?? seeded;
+        return Math.max(0, typeof next === 'function' ? next(base) : next);
+      });
+    },
+    [seeded]
+  );
 
   const refresh = useCallback(async () => {
     if (!userId) {
-      setCount(0);
+      setCount(null);
       return;
     }
 
     try {
-      setUnreadCount(await getUnreadCount());
+      const next = await getUnreadCount();
+      setCount(next);
+      // The server's answer is the next boot's copy. An optimistic correction
+      // is not written: it is not a count the server confirmed.
+      writeBadgeCount(userId, 'notifications', next);
     } catch {
       // A failed count read keeps the last number; the next event or mount asks
       // again.
     }
-  }, [userId, setUnreadCount]);
+  }, [userId]);
 
   useEffect(() => {
     if (!userId) {
-      setCount(0);
+      setCount(null);
       return;
     }
 
@@ -109,8 +156,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [user, refresh]);
 
   const value = useMemo(
-    () => ({ unreadCount, refresh, setUnreadCount }),
-    [unreadCount, refresh, setUnreadCount]
+    () => ({ unreadCount: count ?? seeded, refresh, setUnreadCount }),
+    [count, seeded, refresh, setUnreadCount]
   );
 
   return (

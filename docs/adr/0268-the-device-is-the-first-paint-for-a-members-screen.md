@@ -237,3 +237,34 @@ next phase now has its second half:
   primary tabs is deliberately not part of this phase: a read nobody gestured
   for is bytes the member did not ask for, and it needs a measured idle budget
   rather than a viewport pass (ADR-0251).
+
+## Amendment (2026-12-13): the shell badges and the guest strip paint from the device
+
+The chrome around the account strip still started from zero on a reopen: the
+guest's strip waited for the session check before the door would draw it, and
+the Chats and notification badges drew nothing until their counts answered
+(#2404).
+
+- **The guest strip is a store, not an effect.** `HomeServicesProvider` keeps
+  the account's entry as above and now reads the guest's list through the same
+  `useSyncExternalStore` shape, with an empty server snapshot and the device's
+  answer on the hydration frame. A member whose identity pointer is missing is
+  indistinguishable from a guest until the check answers, so a device that
+  really used the door as a guest paints its strip and the existing session
+  swap replaces it; the guest entry is cleared after a sign-in merge, so the
+  flash needs both a lost pointer and a stale guest list.
+- **One entry, two integers, for both badges.** `frontend/shared/badge-counts-local.ts`
+  keeps the last Chats and notification counts under the account id, read
+  synchronously. Both providers are root chrome, so the entry is the whole
+  cost: no hook, no snapshot, no IndexedDB tier. The number is derived during
+  render from the persisted identity, so it paints while the session check is
+  still running, and every real answer settles it — `/api/me`'s chat count, the
+  mounted list's own number, the badge's aggregate read, focus and Realtime.
+  An optimistic mark-read is not written: only a count the server confirmed
+  becomes the next boot's copy.
+- **The entry leaves with the profile.** Both sign-out paths and the expiry
+  branch remove it beside the cached profile, so a shared device shows a guest
+  no account's numbers.
+- **The budget rule is unchanged.** The module rides every route, so it is
+  priced by the runtime weight gate like the strip: a ceiling moves only from a
+  CI build-artifact measurement, never from an origin snapshot.
