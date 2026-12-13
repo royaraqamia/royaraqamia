@@ -457,10 +457,11 @@ after a deploy. Read it, then replace the row: the ceilings in the first table d
 not move, only the recorded number does. The table stays the live window; the row
 here is what survives it.
 
-| Read on    | cold open → content        | warm open → content                       | tap → paint      |
-| ---------- | -------------------------- | ----------------------------------------- | ---------------- |
-| 2026-11-19 | 8,631 ms (shell p75, n=47) | 6,620 ms (shell p75, n=9)                 | not yet recorded |
-| 2026-12-12 | 5,660 ms (shell p75, n=75) | 17,899 ms (n=5, the dwell artifact below) | not yet recorded |
+| Read on    | cold open → content                                       | warm open → content                       | tap → paint      |
+| ---------- | --------------------------------------------------------- | ----------------------------------------- | ---------------- |
+| 2026-11-19 | 8,631 ms (shell p75, n=47)                                | 6,620 ms (shell p75, n=9)                 | not yet recorded |
+| 2026-12-12 | 5,660 ms (shell p75, n=75)                                | 17,899 ms (n=5, the dwell artifact below) | not yet recorded |
+| 2026-12-13 | 3,391 ms (shell p75, n=11 on 1.9.0 — see the split below) | —                                         | not yet recorded |
 
 Read from the Render logs API over the seven days to 2026-11-19 (200 records),
 aggregated with `node scripts/perf-field.mjs --file <jsonl>`. Both shell rows
@@ -478,6 +479,25 @@ updates say about every warm row. It predates the fixes that moved the reader's
 and three products' content marks off a server reconcile (#2427, #2430), and it
 predates the shell phase columns (`phase_boot_ms`, `phase_commit_ms`,
 `phase_load_ms`) that let the next row be divided instead of guessed.
+
+The 2026-12-13 row is the first one that can be divided, because 1.9.0 is the
+first build that reports the shell's own phases (`boot`/`commit`/`load`, #2432).
+Eleven cold launches:
+
+| span                                    | owner                                     | p50      | p75                  |
+| --------------------------------------- | ----------------------------------------- | -------- | -------------------- |
+| process fork → document starts          | the shell (Android + Capacitor + WebView) | 805 ms   | 837 ms               |
+| document starts → first committed frame | the WebView's fetch and parse             | 1,135 ms | 1,467 ms             |
+| first frame → owned rows                | the page (hydration + Local Store read)   | 1,022 ms | 2,120 ms             |
+| document starts → owned rows            | —                                         | 2,814 ms | 3,391 ms (p90 4,909) |
+
+The same window's web platform prices `content` at p75 **481 ms** over 9,317
+launches of the same documents, so the whole gap is the wrapper: 0.8 s before the
+document exists and a page that pays three to four times the web's work on the
+WebView's CPU. The budget is the three spans (ADR-0275) — `perf/paint-budget.json`
+carries their ceilings and `npm run perf:shell` gates them — while the 900 ms
+stays the design target it has always been, reported on every run and met by a
+native first screen rather than by a WebView.
 
 **Cost.** One function invocation per launch and per tap, bounded by the limiter,
 and one row per accepted beacon in `perf_samples` (~120 bytes, 60 days). A launch

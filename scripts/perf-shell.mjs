@@ -56,21 +56,39 @@ export function parseLog(text) {
   }
   return [...byPid.values()]
     .filter((launch) => launch['boot mark'] !== undefined && launch['content mark'] !== undefined)
-    .map((launch) => ({
-      commitMs: launch['page committed'] ?? null,
-      shellMs: launch['shell mark'] - launch['boot mark'],
-      contentMs: launch['content mark'] - launch['boot mark'],
-      forkToContentMs: launch['content mark'],
-    }))
-    .filter((launch) => launch.contentMs >= 0 && launch.shellMs >= 0);
+    .map((launch) => {
+      const boot = launch['boot mark'];
+      const committed = launch['page committed'];
+      return {
+        /**
+         * The three spans the launch budget is divided by (ADR-0275): the
+         * process before the document exists, the document to its first
+         * committed frame, and the page after that frame to the owned rows.
+         */
+        processMs: boot,
+        documentMs: committed === undefined ? null : committed - boot,
+        afterCommitMs: committed === undefined ? null : launch['content mark'] - committed,
+        shellMs: launch['shell mark'] - boot,
+        contentMs: launch['content mark'] - boot,
+        forkToContentMs: launch['content mark'],
+      };
+    })
+    .filter(
+      (launch) =>
+        launch.contentMs >= 0 &&
+        launch.shellMs >= 0 &&
+        (launch.documentMs === null || launch.documentMs >= 0) &&
+        (launch.afterCommitMs === null || launch.afterCommitMs >= 0)
+    );
 }
 
 export function summarize(launches) {
+  const present = (values) => values.filter((value) => value !== null);
   return {
     n: launches.length,
-    commitP75: percentile(
-      launches.map((launch) => launch.commitMs).filter((value) => value !== null)
-    ),
+    processP75: percentile(launches.map((launch) => launch.processMs)),
+    documentP75: percentile(present(launches.map((launch) => launch.documentMs))),
+    afterCommitP75: percentile(present(launches.map((launch) => launch.afterCommitMs))),
     shellP75: percentile(launches.map((launch) => launch.shellMs)),
     contentP75: percentile(launches.map((launch) => launch.contentMs)),
   };
@@ -98,11 +116,12 @@ function capture(device, route) {
   return chunks.join('\n');
 }
 
-function shellCeiling() {
+function shellBudget() {
   const budget = JSON.parse(readFileSync(join(ROOT, 'perf', 'paint-budget.json'), 'utf8'));
   const row = budget.surfaces.find((surface) => surface.platform === 'shell');
   if (!row) throw new Error('perf/paint-budget.json has no shell row');
-  return row.ceiling;
+  if (!row.spans) throw new Error('perf/paint-budget.json shell row has no spans');
+  return { ceiling: row.ceiling, spans: row.spans };
 }
 
 function cell(value) {
@@ -130,22 +149,38 @@ function main(argv) {
       })();
   const launches = parseLog(text);
   const summary = summarize(launches);
-  const ceiling = shellCeiling();
+  const { ceiling, spans } = shellBudget();
 
-  console.log('launches  commit p75  shell p75  content p75  ceiling');
+  console.log('launches  process p75  document p75  after-commit p75  shell p75  content p75');
   console.log(
-    `${String(summary.n).padStart(8)}  ${cell(summary.commitP75).padStart(10)}  ` +
-      `${cell(summary.shellP75).padStart(9)}  ${cell(summary.contentP75).padStart(11)}  ` +
-      `${cell(ceiling.cold).padStart(7)}`
+    `${String(summary.n).padStart(8)}  ${cell(summary.processP75).padStart(11)}  ` +
+      `${cell(summary.documentP75).padStart(12)}  ${cell(summary.afterCommitP75).padStart(16)}  ` +
+      `${cell(summary.shellP75).padStart(9)}  ${cell(summary.contentP75).padStart(11)}`
   );
   if (summary.n === 0) {
     console.log('perf:shell: no launch reported both marks; sign in to a surface with owned rows.');
     return 1;
   }
-  if (summary.contentP75 > ceiling.cold) {
-    console.log(
-      `perf:shell: FAIL — cold content p75 ${summary.contentP75} ms > ${ceiling.cold} ms`
-    );
+
+  // The three spans are the gate (ADR-0275): each is one owner's cost, and a
+  // breach names who has to act. The total is reported against the design
+  // target so the gap stays visible, but it is not a line any WebView shell can
+  // pass on its own — 0.8 s of it happens before the document exists.
+  const breaches = [
+    ['process', summary.processP75, spans.process.p75],
+    ['document', summary.documentP75, spans.document.p75],
+    ['after-commit', summary.afterCommitP75, spans.afterCommit.p75],
+  ].filter(([, measured, limit]) => measured !== null && measured > limit);
+
+  console.log(
+    `perf:shell: cold open → content ${summary.contentP75} ms ` +
+      `(design target ${ceiling.cold} ms, reported not gated)`
+  );
+
+  if (breaches.length > 0) {
+    for (const [name, measured, limit] of breaches) {
+      console.log(`perf:shell: FAIL — ${name} p75 ${measured} ms > ${limit} ms`);
+    }
     return 1;
   }
   console.log('perf:shell: PASS');

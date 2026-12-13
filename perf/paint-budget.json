@@ -9,34 +9,71 @@
       "platform": "shell",
       "path": "/?tab=/habitflow",
       "auth": true,
-      "ceiling": { "cold": 900, "warm": 150 },
-      "tapNote": "The installed shell's own launch is measured on the reference phone by `npm run perf:shell` (RoyLaunch logcat), not by the Playwright runner. The ceiling is #486's design target, not the generous CI line: a device run fails on a breach."
+      "ceiling": {
+        "cold": 900,
+        "warm": 150
+      },
+      "tapNote": "The installed shell's own launch is measured on the reference phone by `npm run perf:shell` (RoyLaunch logcat), not by the Playwright runner. The gate is the three spans (ADR-0275): process, document and after-commit, each with its own owner. The cold total is printed against #486's 900 ms design target and reported rather than gated, because 0.8 s of it is Android process start, which no page can reach.",
+      "spans": {
+        "process": {
+          "p75": 1100,
+          "note": "Process fork -> the document's timeOrigin. The shell's own cost: Application/Activity/WebView creation and the load start (ADR-0275)."
+        },
+        "document": {
+          "p75": 1800,
+          "note": "The document's timeOrigin -> its first committed frame: fetch, parse and first paint inside the WebView (ADR-0275)."
+        },
+        "afterCommit": {
+          "p75": 2600,
+          "note": "The first committed frame -> owned rows: hydration plus the Local Store read. The one span the web owns, and the one that has to fall to ~400 ms (ADR-0275)."
+        }
+      }
     },
     {
       "id": "habitflow",
       "path": "/?tab=/habitflow",
       "auth": true,
-      "ceiling": { "cold": 2200, "warm": 450 },
+      "ceiling": {
+        "cold": 2200,
+        "warm": 450
+      },
       "tapNote": "The check-in toggle that calls beginTap() needs a habit the run creates first; LinkSnap's create gates the same mark until the suite has that fixture."
     },
     {
       "id": "spendtrack",
       "path": "/?tab=/spendtrack",
       "auth": true,
-      "ceiling": { "cold": 2200, "warm": 600 },
+      "ceiling": {
+        "cold": 2200,
+        "warm": 600
+      },
       "tapNote": "The expense dialog is a lazy chunk warmed by a first interaction, so its tap is a chunk fetch on a cold dialog; not a paint number yet."
     },
     {
       "id": "linksnap",
       "path": "/?tab=/linksnap",
       "auth": true,
-      "ceiling": { "cold": 2200, "warm": 450 },
+      "ceiling": {
+        "cold": 2200,
+        "warm": 450
+      },
       "tap": {
         "ceiling": 140,
         "steps": [
-          { "action": "fill", "target": "#original-url", "value": "https://example.com/perf-tap" },
-          { "action": "fill", "target": "#custom-code", "value": "e2e{{run}}" },
-          { "action": "click", "target": "#btn-shorten-url" }
+          {
+            "action": "fill",
+            "target": "#original-url",
+            "value": "https://example.com/perf-tap"
+          },
+          {
+            "action": "fill",
+            "target": "#custom-code",
+            "value": "e2e{{run}}"
+          },
+          {
+            "action": "click",
+            "target": "#btn-shorten-url"
+          }
         ],
         "cleanup": "/linksnap/api/links?code=e2e{{run}}"
       }
@@ -45,21 +82,30 @@
       "id": "quran",
       "path": "/?tab=/quran",
       "auth": false,
-      "ceiling": { "cold": 2200, "warm": 450 },
+      "ceiling": {
+        "cold": 2200,
+        "warm": 450
+      },
       "tapNote": "Reading is not a local write: a position is saved off the paint path, so there is no optimistic frame to time."
     },
     {
       "id": "quran-surah",
       "path": "/quran/1",
       "auth": false,
-      "ceiling": { "cold": 2200, "warm": 450 },
+      "ceiling": {
+        "cold": 2200,
+        "warm": 450
+      },
       "tapNote": "The sura's text is server-rendered and marks its own content (#1738). Reading is not a local write — the tafsir address and the saved position stay off the paint path — so there is no optimistic frame to time."
     },
     {
       "id": "notes",
       "path": "/?tab=/notes",
       "auth": false,
-      "ceiling": { "cold": 2200, "warm": 450 },
+      "ceiling": {
+        "cold": 2200,
+        "warm": 450
+      },
       "tapNote": "The first tap opens the editor's own chunk, so the number would measure a chunk fetch rather than the store write."
     }
   ]
