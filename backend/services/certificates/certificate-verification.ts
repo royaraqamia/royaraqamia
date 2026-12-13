@@ -11,12 +11,19 @@ import { isRepositoryError } from '@/backend/shared/repository-error';
 
 export { CERT_CODE_REGEX };
 
-// 20 requests per 60 seconds per IP, 5 per code (anti-enumeration)
-const IP_LIMIT = 20;
-const CODE_LIMIT = 5;
-const WINDOW_MS = 60_000;
+/**
+ * The two ceilings this route owns, exported because the descriptor installs
+ * them (#2470): the seam builds the same policy the service used to.
+ * 20 requests per 60 seconds per IP, 5 per code (anti-enumeration).
+ */
+export const CERTIFICATE_IP_LIMIT = 20;
+export const CERTIFICATE_CODE_LIMIT = 5;
+export const CERTIFICATE_RATE_WINDOW_MS = 60_000;
 
-const RATE_LIMITED_ERROR = 'تم تجاوز الحد المسموح. الرجاء المحاولة بعد دقيقة.';
+export const CERTIFICATE_RATE_LIMITED_ERROR = 'تم تجاوز الحد المسموح. الرجاء المحاولة بعد دقيقة.';
+
+export const CERTIFICATE_CODE_FORMAT_ERROR =
+  'صيغة الرمز غير صالحة. الصِّيغة الصحيحة: COMP-YYYY-XXXXXXXX';
 
 /**
  * The closed set of outcomes the verifier may report (#2452).
@@ -74,6 +81,34 @@ export class CertificateVerifier {
     return this.deps.repository.getCodes();
   }
 
+  /**
+   * The lookup half, without a ceiling: the descriptor has already run both
+   * limits and the format check (#2470), so the HTTP route calls this. The
+   * chat and MCP paths keep `verifyCertificateByCode`, which owns the gate for
+   * callers that are not behind the transport seam.
+   *
+   * The outcome is reported here because only this layer knows whether the code
+   * resolved; the message and tags are the caller's rule (ADR-0276).
+   */
+  async lookupVerified(
+    code: string,
+    report: (outcome: CertificateVerificationReport) => void = this.deps.report
+  ): Promise<VerifyResult> {
+    // Database lookup — uses publishable key, not service role
+    const certificate = await this.deps.repository.getByCode(code);
+
+    if (!certificate) {
+      report({ kind: 'not-found' });
+      return {
+        success: false,
+        error: 'لم يتم العثور على شهادة بهذا الرمز أو أن الرمز غير صالح.',
+      };
+    }
+
+    report({ kind: 'verified' });
+    return { success: true, certificate: toPublicCertificate(certificate) };
+  }
+
   async verifyCertificateByCode(code: string, ip: string): Promise<VerifyResult> {
     try {
       const sanitized = code.trim().toUpperCase();
@@ -83,10 +118,17 @@ export class CertificateVerifier {
       // — was answered, and reported, for a caller who was already over the
       // limit; the limit protected the database but not the reporting.
       if (
-        !(await this.deps.checkRateLimit(`verify:${ip}`, IP_LIMIT, WINDOW_MS, { failClosed: true }))
+        !(await this.deps.checkRateLimit(
+          `verify:${ip}`,
+          CERTIFICATE_IP_LIMIT,
+          CERTIFICATE_RATE_WINDOW_MS,
+          {
+            failClosed: true,
+          }
+        ))
       ) {
         this.deps.report({ kind: 'rate-limited', scope: 'ip' });
-        return { success: false, error: RATE_LIMITED_ERROR, rateLimited: true };
+        return { success: false, error: CERTIFICATE_RATE_LIMITED_ERROR, rateLimited: true };
       }
 
       // Format validation runs below the ceiling and above the code-keyed
@@ -95,36 +137,25 @@ export class CertificateVerifier {
         // Not an incident: a malformed request is answered and forgotten. The
         // report stays so an unusually high count is still visible.
         this.deps.report({ kind: 'invalid-format' });
-        return {
-          success: false,
-          error: 'صيغة الرمز غير صالحة. الصِّيغة الصحيحة: COMP-YYYY-XXXXXXXX',
-        };
+        return { success: false, error: CERTIFICATE_CODE_FORMAT_ERROR };
       }
 
       // Rate limiting - Code level (anti-enumeration)
       if (
-        !(await this.deps.checkRateLimit(`verify:${sanitized}`, CODE_LIMIT, WINDOW_MS, {
-          failClosed: true,
-        }))
+        !(await this.deps.checkRateLimit(
+          `verify:${sanitized}`,
+          CERTIFICATE_CODE_LIMIT,
+          CERTIFICATE_RATE_WINDOW_MS,
+          { failClosed: true }
+        ))
       ) {
         this.deps.report({ kind: 'rate-limited', scope: 'code' });
-        return { success: false, error: RATE_LIMITED_ERROR, rateLimited: true };
+        return { success: false, error: CERTIFICATE_RATE_LIMITED_ERROR, rateLimited: true };
       }
 
-      // Database lookup — uses publishable key, not service role
-      const certificate = await this.deps.repository.getByCode(sanitized);
-
-      if (!certificate) {
-        this.deps.report({ kind: 'not-found' });
-        return {
-          success: false,
-          error: 'لم يتم العثور على شهادة بهذا الرمز أو أن الرمز غير صالح.',
-        };
-      }
-
-      this.deps.report({ kind: 'verified' });
-
-      return { success: true, certificate: toPublicCertificate(certificate) };
+      // `await`, so a repository failure is caught by this try rather than
+      // returned as a rejection past it.
+      return await this.lookupVerified(sanitized);
     } catch (e) {
       // A repository failure already logged and reported at the seam; it must
       // reach the controller as a failure, not masquerade as "not found".

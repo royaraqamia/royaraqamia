@@ -102,3 +102,14 @@ them. `messages` also joined `SENSITIVE_KEY_ROOTS`, so a future call site that
 passes `gen_ai.input.messages` by hand is filtered by the scrubber as well as
 blocked at collection. The cost is real and accepted: a failed assistant call
 now names the operation, not the conversation.
+
+## Amendment — 2026-12-13: the HTTP path reports through the route seam
+
+The certificate route moved behind the descriptor (#2470, ADR-0278). Its two
+ceilings and its format check now run at the transport seam, so the route no
+longer owns a `report` dependency: it declares `telemetry: 'outcome'` and the
+seam sends one message per outcome, tagged `route.outcome` and
+`route.outcome.scope`. The closed union is unchanged — it is the route's type
+parameter, still without a field a code or an address could travel in — and the
+chat and MCP callers keep `verifyCertificateByCode` with the original
+`CERTIFICATE_REPORT_MESSAGES` sink, because they are not behind that seam.

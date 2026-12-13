@@ -25,7 +25,6 @@
       "app/api/app-perf/route.ts",
       "app/api/certificates/[id]/route.ts",
       "app/api/certificates/route.ts",
-      "app/api/certificates/verify/route.ts",
       "app/api/chats/[id]/assistant/route.ts",
       "app/api/chats/[id]/messages/route.ts",
       "app/api/chats/[id]/participants/route.ts",
@@ -387,10 +386,10 @@
     "app/api/certificates/verify/route.ts": {
       "who": "public",
       "limiter": "ip+code",
+      "limiterAt": "backend/transport/route.ts",
       "body": "json",
       "telemetry": "outcome",
-      "telemetryAt": "backend/services/certificates/certificate-verification.ts",
-      "limiterAt": "backend/services/certificates/certificate-verification.ts"
+      "telemetryAt": "backend/transport/route.ts"
     },
     "app/api/chats/[id]/agent-actions/[actionId]/confirm/route.ts": {
       "who": "member",

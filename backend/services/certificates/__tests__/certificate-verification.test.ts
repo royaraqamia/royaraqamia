@@ -239,6 +239,37 @@ describe('Certificate verification service', () => {
     expect(publicCert).not.toHaveProperty('recipient_user_ids');
   });
 
+  it('looks up without a ceiling and reports to the caller that installed one', async () => {
+    const { verifier, repository, checkRateLimit, report } = makeDeps();
+    (repository.getByCode as ReturnType<typeof vi.fn>).mockResolvedValue(sampleCertificate);
+    const seamReport = vi.fn();
+
+    const result = await verifier.lookupVerified(VALID_CODE, seamReport);
+
+    expect(result).toEqual({ success: true, certificate: sampleCertificate });
+    // The descriptor ran both ceilings before this call (#2470).
+    expect(checkRateLimit).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
+    expect(seamReport).toHaveBeenCalledWith({ kind: 'verified' });
+    expectNoCallerInput(seamReport.mock.calls);
+  });
+
+  it('reports not-found through the caller without leaking the code', async () => {
+    const { verifier, repository, checkRateLimit } = makeDeps();
+    (repository.getByCode as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    const seamReport = vi.fn();
+
+    const result = await verifier.lookupVerified(VALID_CODE, seamReport);
+
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringContaining('لم يتم العثور'),
+    });
+    expect(checkRateLimit).not.toHaveBeenCalled();
+    expect(seamReport).toHaveBeenCalledWith({ kind: 'not-found' });
+    expectNoCallerInput(seamReport.mock.calls);
+  });
+
   it('reports unexpected errors and returns a generic message', async () => {
     const { verifier, repository, captureException } = makeDeps();
     const boom = new Error('db down');

@@ -44,7 +44,7 @@ vi.mock('@/backend/config/certificates', () => ({
     update: mockUpdate,
     delete: mockDelete,
   }),
-  verifyCertificateByCode: (...args: unknown[]) => mockVerify(...args),
+  lookupVerifiedCertificate: (...args: unknown[]) => mockVerify(...args),
 }));
 
 import {
@@ -53,7 +53,7 @@ import {
   getCertificateById,
   listCertificates,
   updateCertificate,
-  verifyCertificate,
+  verifyCertificateWithinCeiling,
 } from '@/backend/controllers/certificates';
 import {
   CertificateCodeFormatError,
@@ -367,19 +367,21 @@ describe('deleteCertificate', () => {
   });
 });
 
-describe('verifyCertificate', () => {
+describe('verifyCertificateWithinCeiling', () => {
+  const report = vi.fn();
+
   it('answers 200 with the verification body and never requires a session', async () => {
-    const result = await verifyCertificate('COMP-2026-ABCDEFGH', '1.1.1.1');
+    const result = await verifyCertificateWithinCeiling('COMP-2026-ABCDEFGH', report);
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
-    expect(mockVerify).toHaveBeenCalledWith('COMP-2026-ABCDEFGH', '1.1.1.1');
+    expect(mockVerify).toHaveBeenCalledWith('COMP-2026-ABCDEFGH', report);
     expect(mockGetAuthUser).not.toHaveBeenCalled();
   });
 
   it('answers 200 with a failure body when verification throws', async () => {
     mockVerify.mockRejectedValue(new Error('boom'));
 
-    const result = await verifyCertificate('COMP-2026-ABCDEFGH', '1.1.1.1');
+    const result = await verifyCertificateWithinCeiling('COMP-2026-ABCDEFGH', report);
 
     expect(result).toMatchObject({ status: 200, body: { success: false } });
   });
@@ -389,7 +391,7 @@ describe('verifyCertificate', () => {
       new RepositoryError('certificates.getByCode', new Error('db down'))
     );
 
-    const result = await verifyCertificate('COMP-2026-ABCDEFGH', '1.1.1.1');
+    const result = await verifyCertificateWithinCeiling('COMP-2026-ABCDEFGH', report);
 
     expect(result).toMatchObject({ status: 500, body: { success: false } });
   });
