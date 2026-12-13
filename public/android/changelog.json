@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "1.10.0",
+      "versionCode": 21000,
+      "releasedAt": "2026-12-13",
+      "notes": [
+        "تحسين: تحسينات عامة في الأداء والاستقرار"
+      ]
+    },
+    {
       "version": "1.9.0",
       "versionCode": 20900,
       "releasedAt": "2026-12-13",
