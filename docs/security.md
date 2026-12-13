@@ -37,17 +37,19 @@ reviewed (ADR-0276):
 - **The SDK collects nothing by default.** `backend/config/sentry-telemetry.ts`
   is spread into `sentry.server.config.ts` and `sentry.edge.config.ts` with
   `userInfo`, `cookies`, `httpHeaders`, `urlQueryParams`, `databaseQueryData` and
-  `stackFrameVariables` off and `httpBodies: []`. The request that crashes is
-  often the one carrying the secret — the certificate verifier's code is a POST
-  body — so none of it is collected, and the frame that throws does not carry the
-  code in a local variable either.
+  `stackFrameVariables` off, `httpBodies: []`, and the assistant's `genAI`/`mcp`
+  inputs and outputs off. The request that crashes is often the one carrying the
+  secret — the certificate verifier's code is a POST body — so none of it is
+  collected, the frame that throws does not carry the code in a local variable,
+  and a failed assistant call says which operation failed rather than what the
+  member asked.
 - **Every event is scrubbed on the way out.** `beforeSend` runs
   `scrubTelemetryEvent` (`backend/shared/sentry-scrubber.ts`), which replaces the
   value of any key whose words match `SENSITIVE_KEY_ROOTS` — `code`, `student`,
   `email`, `ip`, `authorization`, `cookie`, `password`, `phone`, `secret`,
-  `token`, `forwarded` — in `extra`, `tags`, `user`, `contexts`, breadcrumb data
-  and the request, and drops an event larger than 64 KB. Matching is deliberately
-  greedy: `statusCode` is filtered too.
+  `token`, `forwarded`, `messages` — in `extra`, `tags`, `user`, `contexts`,
+  breadcrumb data and the request, and drops an event larger than 64 KB. Matching
+  is deliberately greedy: `statusCode` is filtered too.
 
 So a report is a **fixed outcome, never the input**. The certificate verifier is
 the pattern: its telemetry dependency takes a closed union

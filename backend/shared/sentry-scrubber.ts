@@ -34,6 +34,7 @@ export const SENSITIVE_KEY_ROOTS = [
   'email',
   'forwarded',
   'ip',
+  'messages',
   'password',
   'phone',
   'secret',

@@ -87,3 +87,18 @@ different feature.
 - **Keeping the SDK's default request collection and relying on its sensitive
   value filtering.** That filter knows key names; the certificate code is a
   POST body with no name to recognise.
+
+## Amendment — 2026-12-13: the assistant's content capture
+
+The first pass left `genAI`/`mcp` inputs and outputs at their default (on),
+because turning them off trades debugging detail for privacy on a path the
+finding did not name, and that is the owner's call rather than a side effect of
+this one.
+
+It is off, on the owner's decision. A prompt is the same class of data as a code
+— the member's own words, the largest payload the origin can be made to send a
+processor — and an assistant call is exactly the path where an error carries
+them. `messages` also joined `SENSITIVE_KEY_ROOTS`, so a future call site that
+passes `gen_ai.input.messages` by hand is filtered by the scrubber as well as
+blocked at collection. The cost is real and accepted: a failed assistant call
+now names the operation, not the conversation.
