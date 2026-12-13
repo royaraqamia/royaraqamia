@@ -3,6 +3,8 @@ import * as Sentry from '@sentry/nextjs';
 import { runAfter } from '@/backend/config/after';
 import { createDefaultMcpCatalogService } from '@/backend/config/mcp';
 import { McpCatalogError } from '@/backend/services/mcp/marketplace/catalog-service';
+import { MCP_CONNECTION_SERVER_COPY } from '@/backend/services/mcp/marketplace/connection-copy';
+import { MCP_STORE_SERVER_COPY } from '@/backend/services/mcp/marketplace/store-copy';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { logger } from '@/backend/shared/logger';
 import { zodFieldErrors } from '@/backend/shared/zod-field-errors';
@@ -95,7 +97,7 @@ export async function searchMcpCatalog(query: {
 
       return jsonResult(200, { success: true, data: page }, { headers: NO_STORE });
     },
-    { whenFailed: { success: false, error: 'تعذّر تحميل المتجر.' } }
+    { whenFailed: { success: false, error: MCP_STORE_SERVER_COPY.searchFailed } }
   );
 }
 
@@ -117,7 +119,7 @@ export async function listMcpCatalogForAdmin(query: {
       const page = await createDefaultMcpCatalogService().adminList(parsed.data);
       return jsonResult(200, { success: true, data: page }, { headers: NO_STORE });
     },
-    { whenFailed: { success: false, error: 'تعذّر تحميل المتجر.' } }
+    { whenFailed: { success: false, error: MCP_STORE_SERVER_COPY.searchFailed } }
   );
 }
 
@@ -202,6 +204,6 @@ export async function updateMcpCatalogRow(body: unknown): Promise<HttpResult> {
       }
       return jsonResult(200, { success: true }, { headers: NO_STORE });
     },
-    { whenFailed: { success: false, error: 'تعذّر حفظ التغيير.' } }
+    { whenFailed: { success: false, error: MCP_CONNECTION_SERVER_COPY.saveFailed } }
   );
 }

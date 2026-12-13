@@ -97,6 +97,9 @@ Digits are always ASCII (`123`), never Arabic-Indic (`١٢٣`, U+0660–U+0669) 
   the source, `npm run copy:generate` writes the site's module and the app's Kotlin
   object, `npm run check:copy` fails a stale output and `npm run check:parity` fails a
   copy key the reference component does not render ([ADR-0098](adr/0098-a-ported-component-is-a-pair.md))
+- A sentence the server delivers is generated too: the source declares a `server` block,
+  the route imports the generated module, and `npm run check:copy-literals` fails a
+  backend literal that restates one ([ADR-0277](adr/0277-the-server-reads-the-copy-source-too.md))
 - A refusal has one envelope: a 401 answers with `unauthorized()` and a 403 with
   `forbidden()` from `backend/transport/refusal.ts` — one shape
   (`{ success: false, code, error }`), one sentence per condition from

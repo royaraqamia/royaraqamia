@@ -1,4 +1,5 @@
 import { prepareBoundedImage } from '@/backend/services/images/bounded-image';
+import { ACCOUNT_PROFILE_SERVER_COPY } from '@/backend/services/users/profile-copy';
 import {
   AVATAR_MAX_EDGE_PX,
   IMAGE_MAX_PIXELS,
@@ -23,16 +24,16 @@ export class AvatarValidationError extends Error {
 
 export async function prepareAvatarFile(file: File): Promise<File> {
   if (!(AVATAR_ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) {
-    throw new AvatarValidationError('يجب أن يكون الملف صورة صالحة');
+    throw new AvatarValidationError(ACCOUNT_PROFILE_SERVER_COPY.invalidImage);
   }
   if (file.size > AVATAR_MAX_BYTES) {
-    throw new AvatarValidationError('يجب أن تكون الصورة أقل من 5 ميغابايت');
+    throw new AvatarValidationError(ACCOUNT_PROFILE_SERVER_COPY.imageTooLarge);
   }
 
   const prepared = await prepareBoundedImage(file, IMAGE_MAX_PIXELS, AVATAR_MAX_EDGE_PX);
   if (!prepared.accepted) {
     throw new AvatarValidationError(
-      prepared.reason === 'pixels' ? IMAGE_PIXEL_REFUSAL : 'يجب أن يكون الملف صورة صالحة'
+      prepared.reason === 'pixels' ? IMAGE_PIXEL_REFUSAL : ACCOUNT_PROFILE_SERVER_COPY.invalidImage
     );
   }
   return prepared.file;

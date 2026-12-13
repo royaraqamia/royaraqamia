@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/mcp/McpConnectionCopy.kt",
     "object": "McpConnectionCopy"
   },
+  "server": {
+    "file": "backend/services/mcp/marketplace/connection-copy.ts",
+    "export": "MCP_CONNECTION_SERVER_COPY"
+  },
   "notes": {
     "source": "The connection screen's words (#1224, #1256): what the connection reaches, its permission level, its grant (or the key it holds), every tool it advertised, and the disconnect ask. `frontend/ui/mcp/connection-view.tsx` is the reference and `android/.../mcp/ConnectionScreen.kt` draws the same screen, so every label is read on both sides rather than retyped (ADR-0098, ADR-0103). The words this screen shares with the store tab — the retry, cancel, sign-in, permission levels and the disabled badge — live in `shared/copy/mcp-store.json`, because one key has one source.",
     "placeholders": "`{name}` is the connection's own name.",
-    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key the screen does not render, or a state the app declares but does not draw."
+    "gate": "`npm run check:copy` fails a stale generated output, `npm run check:copy-literals` fails a backend literal that restates one of these sentences, and `npm run check:parity` fails a key the screen does not render, or a state the app declares but does not draw."
   },
   "strings": {
     "connectedBanner": "تم ربط التطبيق، وهو مُفعَّل الآن.",

@@ -1,4 +1,5 @@
 import { createDefaultMcpConnectedAppService } from '@/backend/config/mcp';
+import { ACCOUNT_CONNECTED_APPS_SERVER_COPY } from '@/backend/services/mcp/marketplace/connected-apps-copy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { isSameOrigin } from '@/backend/transport/http';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
@@ -24,7 +25,7 @@ export async function listMcpConnectedApps(): Promise<HttpResult> {
       const data = await createDefaultMcpConnectedAppService().list(userId);
       return jsonResult(200, { success: true, data } satisfies McpConnectedAppListResult);
     },
-    { whenFailed: { success: false, error: 'تعذّر تحميل التَّطبيقات المتَّصلة.' } }
+    { whenFailed: { success: false, error: ACCOUNT_CONNECTED_APPS_SERVER_COPY.failed } }
   );
 }
 
@@ -47,7 +48,7 @@ export async function disconnectMcpConnectedApp(
       await createDefaultMcpConnectedAppService().disconnect(userId, clientId);
       return jsonResult(200, { success: true } satisfies McpConnectedAppActionResult);
     },
-    { whenFailed: { success: false, error: 'تعذّر فصل التَّطبيق.' } }
+    { whenFailed: { success: false, error: ACCOUNT_CONNECTED_APPS_SERVER_COPY.disconnectFailed } }
   );
 }
 

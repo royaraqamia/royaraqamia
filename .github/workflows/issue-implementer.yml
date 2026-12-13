@@ -582,7 +582,7 @@ jobs:
 
             Also run the check that owns each generated source you touched or whose input you changed - a stale generated file is the failure mode it exists for:
             - `shared/tokens/**` or `app/tokens.css` -> `npm run check:tokens`
-            - `shared/copy/**` -> `npm run check:copy`
+            - `shared/copy/**` -> `npm run check:copy` and `npm run check:copy-literals`
             - `shared/components/**` -> `npm run check:components`
             - `shared/icons/**` -> `npm run check:vectors`
             - `perf/surfaces.json` -> `npm run check:surfaces`

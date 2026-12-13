@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountProfileCopy.kt",
     "object": "AccountProfileCopy"
   },
+  "server": {
+    "file": "backend/services/users/profile-copy.ts",
+    "export": "ACCOUNT_PROFILE_SERVER_COPY"
+  },
   "notes": {
     "source": "The account profile card and its two dialogs, in both clients (#946). The site's `ProfileEditor` is the reference: the name edit, the avatar replace and remove, their questions and their sentences are written there first, and the app reads the same source rather than retyping them (ADR-0098).",
     "placeholders": "No string here carries a placeholder; the card's name and email are data, not copy.",
-    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw."
+    "gate": "`npm run check:copy` fails a stale generated output, `npm run check:copy-literals` fails a backend literal that restates one of these sentences, and `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw."
   },
   "strings": {
     "editAvatar": "تعديل أو حذف صُورة الحساب",

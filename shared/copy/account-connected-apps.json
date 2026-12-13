@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/connectedapps/ConnectedAppsCopy.kt",
     "object": "ConnectedAppsCopy"
   },
+  "server": {
+    "file": "backend/services/mcp/marketplace/connected-apps-copy.ts",
+    "export": "ACCOUNT_CONNECTED_APPS_SERVER_COPY"
+  },
   "notes": {
     "source": "The connected-apps card's words, in both clients (#657). The site's view (`frontend/ui/account/mcp-connected-apps-view.tsx`) is the reference: every string here was written there first, and moving them into one source is what stops the app retyping them (ADR-0098).",
     "placeholders": "`{name}` is the client's own name, or the generic `appName` when the server sent none; `{date}` is a Hijri day; `{count}` is the number a relative time is made of. Each client substitutes it itself, so the punctuation stays in one place.",
-    "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference view does not render or a state the app declares but does not draw."
+    "gate": "`npm run check:copy` fails a stale output, `npm run check:copy-literals` fails a backend literal that restates one of these sentences, and `npm run check:parity` fails a key the reference view does not render or a state the app declares but does not draw."
   },
   "strings": {
     "pageTitle": "التَّطبيقات المتَّصلة بالـ MCP",

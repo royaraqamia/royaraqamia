@@ -16,6 +16,7 @@ import type {
   SpendtrackExpenseInput,
 } from '@/backend/services/spendtrack/spendtrack-service';
 import type { RecurringExpenseInput } from '@/shared/contracts/spendtrack';
+import { SPENDTRACK_BUDGET_SERVER_COPY } from '@/backend/services/spendtrack/budget-copy';
 
 const SPENDTRACK_LAYOUT_REVALIDATION: RevalidationHint[] = [
   { path: '/spendtrack', type: 'layout' },
@@ -218,7 +219,7 @@ export async function setBudget(body: Record<string, unknown>): Promise<HttpResu
       await service.setBudget(userId, month, amount, categoryId, offlineWriteFields(body));
       return jsonResult(200, { success: true }, { revalidate: SPENDTRACK_LAYOUT_REVALIDATION });
     },
-    { mapError: errorResultAt(400, 'فشل حفظ الميزانية') }
+    { mapError: errorResultAt(400, SPENDTRACK_BUDGET_SERVER_COPY.saveError) }
   );
 }
 
