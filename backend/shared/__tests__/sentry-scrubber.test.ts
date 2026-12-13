@@ -21,6 +21,7 @@ describe('isSensitiveKey', () => {
     'authorization',
     'cookie',
     'cookies',
+    'gen_ai.input.messages',
     'password',
     'phone',
     'secret',

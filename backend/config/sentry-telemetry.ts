@@ -19,6 +19,11 @@ import { scrubTelemetryEvent } from '@/backend/shared/sentry-scrubber';
  * - `stackFrameVariables: false` — the frame that throws in the verifier holds
  *   the code in a local, and a bundle renames that local out of reach of any
  *   key-name filter.
+ * - `genAI` and `mcp` inputs/outputs off — the assistant's prompts and the MCP
+ *   tool arguments are a member's own words. They reach the error tracker as
+ *   `gen_ai.*` attributes when an assistant call fails, and a prompt is the same
+ *   class of data as a certificate code with a larger payload, so the same rule
+ *   applies: the event says which operation failed, never what the member asked.
  *
  * Both runtimes spread this, so the edge and Node gates cannot drift.
  */
@@ -31,6 +36,8 @@ export const telemetryCollection = {
     urlQueryParams: false,
     databaseQueryData: false,
     stackFrameVariables: false,
+    genAI: { inputs: false, outputs: false },
+    mcp: { inputs: false, outputs: false },
   },
   // Returning null is Sentry's "do not send" — an event too large to inspect.
   beforeSend: scrubTelemetryEvent,
