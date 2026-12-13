@@ -110,15 +110,19 @@ retiring the old key:
   relation grants and column grants both; `npm run check:grants` keeps this claim true (#1823,
   #2330). Writes a client must not perform stay behind a SECURITY DEFINER RPC. `pg_net`
   stays in `public` because the extension is not relocatable, but its functions live in the
-  non-exposed `net` schema. The direct `PUBLIC` EXECUTE on them survives on the project: they are
-  owned by `supabase_admin`, and the migration role is neither that owner nor a superuser, so
-  20260917082727 and 20261224000000 could not revoke it (`pg_proc.proacl` still shows
-  `=X/supabase_admin`). The reachable path is closed instead — every `public` function that calls
-  `net.http_*` is SECURITY DEFINER and not executable by a public role, which
-  `supabase/tests/rls_authorization_test.sql` asserts. Closing the direct grant is a one-line run by
-  the extension's owner, or a support request on the hosted project:
-  `revoke execute on all functions in schema net from public;`. PostgREST exposes `public`, not
-  `net`, so this is defence-in-depth rather than an exposed capability (#1741, #2445).
+  non-exposed `net` schema and keep the `PUBLIC` EXECUTE that `pg_net` installs. That grant is
+  platform-owned and cannot be removed per project: `supabase_admin` owns the schema and the
+  functions, the migration role is neither that owner nor a superuser, and Supabase does not grant
+  an override — the grants are required by pg_net's worker and by pg_cron and Database Webhooks, and
+  are reapplied when the extension is created, on major Postgres upgrades, or when Database Webhooks
+  are enabled (support SU-594179, 2026-12-13; 20260917082727 and 20261224000000 attempt the revoke
+  and only warn). The boundary is therefore the reachable one: `net` stays out of the Data API's
+  exposed schemas (the API settings keep it out), every `public` function that calls `net.http_*`
+  is SECURITY DEFINER and not executable by a public role, which
+  `supabase/tests/rls_authorization_test.sql` asserts, and any role holding LOGIN can use `pg_net`
+  while it is installed — including reading queued request headers — so the credential, not the ACL,
+  is what a caller must hold. Do not drop the extension: the cron jobs and Database Webhooks use it
+  (#1741, #2445).
 - Strict TS config (`noUncheckedIndexedAccess`, `noImplicitReturns`, `noUnusedLocals/Parameters`)
 - Keep DB/SDK/3rd-party off the UI boundary
 

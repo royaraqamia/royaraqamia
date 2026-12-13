@@ -287,13 +287,16 @@ are removed when the post that referenced them is tombstoned or its cover change
     functions already live in the non-exposed `net` schema), so an `ALTER EXTENSION ... SET SCHEMA`
     move fails and the issue's proposed relocation is not an option. Moving it would also risk the
     habit-reminder and workflow-dispatch webhooks that call `net.http_post`. 20260917082727 and
-    20261224000000 revoke `EXECUTE` from `public`/`anon`/`authenticated`, but on the hosted project
-    that revoke does not take: the functions are owned by `supabase_admin`, and the migration role
-    is neither that owner nor a superuser (`pg_proc.proacl` still shows `=X/supabase_admin`). No
-    caller reaches them anyway — `net` is not exposed, and all four `public` wrappers are SECURITY
-    DEFINER and closed to `anon`/`authenticated`, which the pgTAP suite asserts. Closing the direct
-    grant needs the extension's owner (`revoke execute on all functions in schema net from public;`),
-    i.e. a support request; a migration that tries it fails silently, which is how the claim drifted.
+    20261224000000 revoke `EXECUTE` from `public`/`anon`/`authenticated`, but that revoke only warns:
+    `supabase_admin` owns the functions and the migration role is neither that owner nor a
+    superuser, and Supabase does not grant a per-project override — the grants are required by
+    pg_net's worker and by pg_cron and Database Webhooks, and return when the extension is created,
+    on a major Postgres upgrade, or when Database Webhooks are enabled (support SU-594179,
+    2026-12-13). The boundary is the reachable one: `net` is not an exposed schema, the four
+    `public` wrappers are SECURITY DEFINER and closed to `anon`/`authenticated` (asserted by the
+    pgTAP suite), and any role with LOGIN can use `pg_net` while installed, so credentials sent
+    through it are the boundary. The extension is used by cron jobs and Database Webhooks, so
+    dropping it is not an option.
   - `authenticated_security_definer_function_executable` — resolved where it mattered:
     - `public.is_admin()` moved to the non-exposed `private` schema (20261011130000), so the
       `/rpc/is_admin` route is gone; the three certificate policies call `private.is_admin()`.
