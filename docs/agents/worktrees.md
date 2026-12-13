@@ -114,17 +114,25 @@ rather than blocked.
 
 ## Clean up
 
-After the pull request is merged, and only when the owner asks. Removing the worktree or the branch
-while the pull request is open takes away the thing it points at.
+A merged pull request's worktree and local branch are removed **as part of reporting the merge**, not
+left for a later chore. Removing either while the pull request is open takes away the thing it points
+at, so the trigger is the owner's "merged", not the push.
+
+The cost is why. A worktree carries its own `node_modules` (about 2.2 GB on this project), and the
+VPS has 30 GB. Two merged worktrees left behind filled the disk and took the machine out; the
+`2139` and `2402` incidents are the same shape. The local branch goes with the worktree: GitHub
+deletes the remote one on merge, so a local copy is only a foot-gun for the next `push`.
 
 ```powershell
-git worktree list              # find them
-git worktree remove <dir>      # remove one (refuses while dirty)
-git worktree prune             # drop records for directories already gone
+git fetch origin --prune          # the merged branch is gone remotely
+git worktree remove <dir>         # removes the directory and its node_modules (refuses while dirty)
+git branch -D <branch>            # -D: the GitHub squash is a different commit, so -d may refuse
+git worktree prune                # drop records for directories already gone
 ```
 
 `worktree_remove` does the same, with force as an explicit opt-in — force only after checking that
-nothing unlanded is in there.
+nothing unlanded is in there. Never remove a worktree whose pull request is still open, and never
+remove one that is not yours (another session may be writing to it).
 
 Cleanup is the last step of landing the work, after the owner merges, not a separate chore: order and
 the surrounding commit/push/pull-request steps are in [landing.md](landing.md).
