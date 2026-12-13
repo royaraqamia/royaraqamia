@@ -45,11 +45,9 @@
       "app/api/coding/tasks/[id]/steps/[stepId]/decide/route.ts",
       "app/api/coding/tasks/route.ts",
       "app/api/coding/workspaces/route.ts",
-      "app/api/community/[slug]/comments/route.ts",
       "app/api/community/[slug]/like/route.ts",
       "app/api/community/comments/[id]/report/route.ts",
       "app/api/community/comments/[id]/route.ts",
-      "app/api/community/engagement/route.ts",
       "app/api/community/members/states/route.ts",
       "app/api/community/posts/[id]/featured/route.ts",
       "app/api/community/posts/[id]/route.ts",
@@ -782,7 +780,7 @@
     "app/api/community/[slug]/comments/route.ts": {
       "who": "public",
       "limiter": "ip",
-      "limiterAt": "app/api/community/[slug]/comments/route.ts",
+      "limiterAt": "backend/transport/route.ts",
       "body": "json",
       "telemetry": "none"
     },
@@ -822,21 +820,21 @@
     "app/api/community/engagement/route.ts": {
       "who": "public",
       "limiter": "ip",
-      "limiterAt": "app/api/community/engagement/route.ts",
+      "limiterAt": "backend/transport/route.ts",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/following/route.ts": {
       "who": "public",
       "limiter": "ip",
-      "limiterAt": "app/api/community/following/route.ts",
+      "limiterAt": "backend/transport/route.ts",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/community/index/route.ts": {
       "who": "public",
       "limiter": "ip",
-      "limiterAt": "app/api/community/index/route.ts",
+      "limiterAt": "backend/transport/route.ts",
       "body": "none",
       "telemetry": "none"
     },
@@ -938,7 +936,7 @@
     "app/api/community/search/route.ts": {
       "who": "public",
       "limiter": "ip",
-      "limiterAt": "app/api/community/search/route.ts",
+      "limiterAt": "backend/transport/route.ts",
       "body": "none",
       "telemetry": "none"
     },

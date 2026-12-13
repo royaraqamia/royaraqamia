@@ -10,7 +10,7 @@ const mockGetCommunityPost = vi.fn();
 const mockGetCommunityMember = vi.fn();
 const mockListMemberFollowStates = vi.fn();
 const mockListMemberPresence = vi.fn();
-const mockCheckRateLimitApi = vi.fn();
+const mockCheckRateLimit = vi.fn();
 const mockGetClientIp = vi.fn((_request: NextRequest) => IP);
 const mockPolicy = vi.fn((ip: string) => ({
   key: `community-search:${ip}`,
@@ -42,12 +42,20 @@ vi.mock('@/backend/controllers/community', () => ({
   listMemberPresence: (...args: unknown[]) => mockListMemberPresence(...args),
 }));
 
-vi.mock('@/backend/middleware/http', () => ({
-  checkRateLimitApi: (config: unknown) => mockCheckRateLimitApi(config),
+vi.mock('@sentry/nextjs', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
 }));
+
+vi.mock('@/backend/config/identity', async () => {
+  const { identityDouble } = await import('@/backend/identity/__tests__/test-double');
+  return identityDouble({ session: async () => ({ user: null, client: null }) });
+});
 
 vi.mock('@/backend/config/rate-limiter', () => ({
   communitySearchRateLimitPolicy: (ip: string) => mockPolicy(ip),
+  communityEngagementRateLimitPolicy: (ip: string) => mockPolicy(ip),
+  checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
 }));
 
 vi.mock('@/backend/transport/http', () => ({
@@ -55,6 +63,11 @@ vi.mock('@/backend/transport/http', () => ({
 }));
 
 vi.mock('@/backend/transport/http-result', () => ({
+  jsonResult: (status: number, body: unknown, options?: { headers?: Record<string, string> }) => ({
+    status,
+    body,
+    headers: options?.headers,
+  }),
   toNextResponse: (result: { status?: number; body?: unknown }) => ({
     status: result.status ?? 200,
     data: result.body,
@@ -83,7 +96,7 @@ function body(res: RouteResponse): Record<string, unknown> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCheckRateLimitApi.mockResolvedValue(null);
+  mockCheckRateLimit.mockResolvedValue(true);
   mockLoadCommunitySearch.mockResolvedValue({ people: [], posts: [] });
   mockLoadCommunityIndex.mockResolvedValue({ posts: [], nextCursor: null });
   mockGetCommunityPost.mockResolvedValue({ status: 200, body: { post: {}, postTags: [] } });
@@ -100,49 +113,60 @@ beforeEach(() => {
 
 describe('GET /api/community/search', () => {
   it('rejects an overlong query with 400 before any database read', async () => {
-    const res = (await searchGET(request({ q: 'أ'.repeat(81) }))) as unknown as RouteResponse;
+    const res = (await searchGET(request({ q: 'أ'.repeat(81) }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
 
     expect(res.status).toBe(400);
     expect(body(res).error).toContain('طويلة جداً');
     expect(mockLoadCommunitySearch).not.toHaveBeenCalled();
-    expect(mockCheckRateLimitApi).not.toHaveBeenCalled();
+  });
+
+  it('refuses at the ceiling before the query is even parsed', async () => {
+    mockCheckRateLimit.mockResolvedValue(false);
+
+    const res = (await searchGET(request({ q: 'أ'.repeat(81) }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
+
+    expect(res.status).toBe(429);
+    expect(mockLoadCommunitySearch).not.toHaveBeenCalled();
   });
 
   it('accepts a query of exactly the maximum length', async () => {
     const query = 'أ'.repeat(80);
 
-    await searchGET(request({ q: query }));
+    await searchGET(request({ q: query }), { params: Promise.resolve({}) });
 
     expect(mockLoadCommunitySearch).toHaveBeenCalledWith(query);
   });
 
   it('trims the query before it reaches the loader', async () => {
-    await searchGET(request({ q: '  ahmad  ' }));
+    await searchGET(request({ q: '  ahmad  ' }), { params: Promise.resolve({}) });
 
     expect(mockLoadCommunitySearch).toHaveBeenCalledWith('ahmad');
   });
 
   it('answers an empty result for a missing or blank query without any I/O', async () => {
     for (const q of [undefined, '', '   ']) {
-      const res = (await searchGET(
-        request(q === undefined ? {} : { q })
-      )) as unknown as RouteResponse;
+      const res = (await searchGET(request(q === undefined ? {} : { q }), {
+        params: Promise.resolve({}),
+      })) as unknown as RouteResponse;
 
       expect(res.status).toBe(200);
       expect(res.data).toEqual({ people: [], posts: [] });
     }
 
     expect(mockLoadCommunitySearch).not.toHaveBeenCalled();
-    expect(mockCheckRateLimitApi).not.toHaveBeenCalled();
+    expect(mockCheckRateLimit).toHaveBeenCalledTimes(3);
   });
 
   it('returns 429 with an Arabic message when the per-IP limit is exhausted', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: RATE_LIMIT_MESSAGE },
-    });
+    mockCheckRateLimit.mockResolvedValue(false);
 
-    const res = (await searchGET(request({ q: 'ahmad' }))) as unknown as RouteResponse;
+    const res = (await searchGET(request({ q: 'ahmad' }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
 
     expect(res.status).toBe(429);
     expect(body(res).error).toBe(RATE_LIMIT_MESSAGE);
@@ -150,15 +174,11 @@ describe('GET /api/community/search', () => {
   });
 
   it('throttles per client IP and fails closed on a limiter outage', async () => {
-    await searchGET(request({ q: 'ahmad' }));
+    await searchGET(request({ q: 'ahmad' }), { params: Promise.resolve({}) });
 
     expect(mockGetClientIp).toHaveBeenCalled();
     expect(mockPolicy).toHaveBeenCalledWith(IP);
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith({
-      key: `community-search:${IP}`,
-      limit: 60,
-      windowMs: 60_000,
-      message: RATE_LIMIT_MESSAGE,
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(`community-search:${IP}`, 60, 60_000, {
       failClosed: true,
     });
   });
@@ -166,7 +186,9 @@ describe('GET /api/community/search', () => {
 
 describe('GET /api/community/index', () => {
   it('rejects an overlong query with 400 before any database read', async () => {
-    const res = (await indexGET(request({ q: 'أ'.repeat(81) }))) as unknown as RouteResponse;
+    const res = (await indexGET(request({ q: 'أ'.repeat(81) }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
 
     expect(res.status).toBe(400);
     expect(body(res).error).toContain('طويلة جداً');
@@ -174,7 +196,9 @@ describe('GET /api/community/index', () => {
   });
 
   it('rejects an overlong cursor with 400 before any database read', async () => {
-    const res = (await indexGET(request({ cursor: 'a'.repeat(201) }))) as unknown as RouteResponse;
+    const res = (await indexGET(request({ cursor: 'a'.repeat(201) }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
 
     expect(res.status).toBe(400);
     expect(body(res).error).toContain('مرجع التصفّح');
@@ -182,30 +206,29 @@ describe('GET /api/community/index', () => {
   });
 
   it('passes the bounded and trimmed query and cursor to the loader', async () => {
-    await indexGET(request({ q: '  ahmad  ', cursor: ' c1 ' }));
+    await indexGET(request({ q: '  ahmad  ', cursor: ' c1 ' }), { params: Promise.resolve({}) });
 
     expect(mockLoadCommunityIndex).toHaveBeenCalledWith('c1', 'ahmad', 9);
   });
 
   it('passes null and an empty query for the unfiltered first page', async () => {
-    await indexGET(request());
+    await indexGET(request(), { params: Promise.resolve({}) });
 
     expect(mockLoadCommunityIndex).toHaveBeenCalledWith(null, '', 9);
   });
 
   it('normalises a blank cursor to the first page', async () => {
-    await indexGET(request({ cursor: '   ' }));
+    await indexGET(request({ cursor: '   ' }), { params: Promise.resolve({}) });
 
     expect(mockLoadCommunityIndex).toHaveBeenCalledWith(null, '', 9);
   });
 
   it('returns 429 with an Arabic message when the per-IP limit is exhausted', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: RATE_LIMIT_MESSAGE },
-    });
+    mockCheckRateLimit.mockResolvedValue(false);
 
-    const res = (await indexGET(request({ q: 'ahmad' }))) as unknown as RouteResponse;
+    const res = (await indexGET(request({ q: 'ahmad' }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
 
     expect(res.status).toBe(429);
     expect(body(res).error).toBe(RATE_LIMIT_MESSAGE);

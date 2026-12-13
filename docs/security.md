@@ -62,10 +62,20 @@ strip it.
 ## Who may call each API route
 
 `security/api-surface.json` carries one row per `app/api/**/route.ts`, and
-`npm run check:public-surface` keeps it true (#2462). A route file is a single
-pass-through line, so the guard, the ceiling and the report live in a controller
-— sometimes four modules deep, inside a service the controller reaches through a
-factory. A row records the decision and names the site that carries it:
+`npm run check:public-surface` keeps it true (#2462).
+
+A migrated route declares its policy once, in a `defineRoute` descriptor
+(`backend/transport/route.ts`), and the seam installs it: the credential door,
+the ceiling, the bounded body read and the closed report all run before the
+handler (#2470, ADR-0278). The check renders that route's row from the
+descriptor (`--write` rewrites it), so the row and the code cannot disagree, and
+a route that still exports a raw `GET`/`POST` fails until it is migrated or
+listed in `security/api-surface-exemptions.json` — a dated list that may only
+shrink.
+
+The rows that remain hand-written describe a controller-owned policy — sometimes
+four modules deep, inside a service the controller reaches through a factory —
+and a row names the site that carries it:
 
 - `who` — `public`, `member`, `admin` or `token`, read from the **weakest**
   exported method: a file whose `GET` is public and whose `POST` is admin is a
@@ -90,9 +100,9 @@ factory. A row records the decision and names the site that carries it:
   or a `captureMessage` with no `extra` bag, ADR-0276), with `telemetryAt`
   naming the module. Today only the certificate verifier does.
 
-A new route lands with its row, and a deleted route drops it. The check runs in
-Code Quality, and `scripts/__tests__/check-public-surface.test.mjs` holds one
-fixture per failure.
+A new route lands with its row (or, once migrated, with the descriptor that
+renders it), and a deleted route drops it. The check runs in Code Quality, and
+`scripts/__tests__/check-public-surface.test.mjs` holds one fixture per failure.
 
 ## GitHub Actions secrets
 

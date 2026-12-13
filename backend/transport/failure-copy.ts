@@ -11,6 +11,7 @@
  */
 export const HTTP_FAILURE_COPY = {
   unexpected: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.',
+  bodyTooLarge: 'حجم الطلب يتجاوز الحد المسموح به. الرجاء إرسال بيانات أقل.',
 } as const;
 
 export type HttpFailureCopyStrings = typeof HTTP_FAILURE_COPY;

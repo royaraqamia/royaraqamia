@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "issue": 2470,
+  "expires": "2027-06-30",
+  "notes": "Every route that still exports a raw GET/POST while #2470's descriptor migration runs. The list may only shrink: a route with a descriptor fails while it is still listed, a group that matches no route fails, and the whole file fails once the date passes. Remove a group in the same pull request that migrates it.",
+  "groups": [
+    {
+      "prefix": "app/api/account/",
+      "reason": "the account routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/admin/",
+      "reason": "the admin console routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/app-failures/",
+      "reason": "the perf beacon routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/app-perf/",
+      "reason": "the perf beacon routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/athkar/",
+      "reason": "the athkar routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/certificates/",
+      "reason": "the certificate management routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/chats/",
+      "reason": "the chat routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/coding/",
+      "reason": "the coding runner routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/community/",
+      "reason": "the remaining community routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/consultation/",
+      "reason": "the consultation routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/cron/",
+      "reason": "the cron routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/internal/",
+      "reason": "the internal agent routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/keyboard/",
+      "reason": "the keyboard IME routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/mcp/",
+      "reason": "the MCP marketplace routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/me/",
+      "reason": "the member profile routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/media/",
+      "reason": "the media routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/news/",
+      "reason": "the news routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/notifications/",
+      "reason": "the notification routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/offline-serve/",
+      "reason": "the offline sync routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/perf/",
+      "reason": "the perf routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/project-requests/",
+      "reason": "the project request routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/push/",
+      "reason": "the push routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/rates/",
+      "reason": "the rate routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/retainers/",
+      "reason": "the retainer routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/scan/",
+      "reason": "the scan routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/subscriptions/",
+      "reason": "the subscription routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/training/",
+      "reason": "the training routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/u/",
+      "reason": "the public profile routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/users/",
+      "reason": "the user routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/api/version/",
+      "reason": "the app update routes have not moved to `defineRoute` yet"
+    }
+  ]
+}

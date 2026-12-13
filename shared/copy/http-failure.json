@@ -11,6 +11,7 @@
     "gate": "`npm run check:copy` fails a stale generated server module, `npm run check:copy-literals` refuses a backend literal that restates one of these sentences, and `npm run check:arabic` holds the spelling."
   },
   "strings": {
-    "unexpected": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى."
+    "unexpected": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.",
+    "bodyTooLarge": "حجم الطلب يتجاوز الحد المسموح به. الرجاء إرسال بيانات أقل."
   }
 }
