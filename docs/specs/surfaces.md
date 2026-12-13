@@ -9,7 +9,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 
 | Surface | Routes | Owner | Offline read | Offline write | Shell | Edge | Verified by | Paint | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `home` | `/` | static | swr | none | pinned | public | `public-offline.spec.ts` |  | #487 |
+| `home` | `/` | static | snapshot | none | pinned | public | `public-offline.spec.ts` |  | #487 |
 | `marketing` | `/pricing`<br>`/privacy`<br>`/security`<br>`/terms`<br>`/app-info` | static | swr | none | precached | public | `public-offline.spec.ts` |  |  |
 | `habitflow` | `/?tab=/habitflow`<br>`/habitflow` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`habitflow-sync-resume.spec.ts` | `paint:habitflow` | #493 |
 | `spendtrack` | `/?tab=/spendtrack`<br>`/spendtrack` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`spendtrack-offline.spec.ts` | `paint:spendtrack` | #493 |
@@ -27,16 +27,16 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `account` | `/account` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
 | `account-links` | `/account/links` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
 | `account-submissions` | `/account/submissions` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
-| `account-plan` | `/account/plan` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
-| `account-connected-apps` | `/account/connected-apps` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
-| `account-blocked` | `/account/blocked` | server | needs-connection | none | swr | private | _ungated_ |  |  |
-| `account-memory` | `/account/memory` | server | needs-connection | none | swr | private | _ungated_ |  | #1428 |
-| `assistant` | `/assistant` | server | needs-connection | none | swr | never | _ungated_ |  |  |
+| `account-plan` | `/account/plan` | server | snapshot | none | precached | private | _ungated_ |  | #493 |
+| `account-connected-apps` | `/account/connected-apps` | server | snapshot | none | precached | private | _ungated_ |  | #493 |
+| `account-blocked` | `/account/blocked` | server | snapshot | none | swr | private | _ungated_ |  |  |
+| `account-memory` | `/account/memory` | server | snapshot | none | swr | private | _ungated_ |  | #1428 |
+| `assistant` | `/assistant` | server | snapshot | none | swr | never | _ungated_ |  |  |
 | `account-faq` | `/account/faq` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
 | `account-news` | `/account/news` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
-| `notifications` | `/notifications` | server | needs-connection | none | swr | private | _ungated_ |  |  |
-| `coding` | `/coding`<br>`/coding/[taskId]` | server | needs-connection | none | swr | private | _ungated_ |  |  |
-| `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | server | needs-connection | none | swr | public (`/chats`, `/chats/start`)<br>private (`/chats/[id]`, `/chats/new`) | _ungated_ |  |  |
+| `notifications` | `/notifications` | server | snapshot | none | swr | private | _ungated_ |  |  |
+| `coding` | `/coding`<br>`/coding/[taskId]` | server | snapshot | none | swr | private | _ungated_ |  |  |
+| `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | server | snapshot | none | swr | public (`/chats`, `/chats/start`)<br>private (`/chats/[id]`, `/chats/new`) | _ungated_ |  |  |
 | `community` | `/community`<br>`/community/following` | server | snapshot | none | swr | public (`/community`)<br>private (`/community/following`) | `public-offline.spec.ts` |  | #555 |
 | `community-post` | `/community/[slug]` | server | snapshot | none | swr | public | `public-offline.spec.ts` |  | #555 |
 | `news` | `/?tab=/news`<br>`/news` | server | snapshot | none | none | public | `public-offline.spec.ts` |  | #555 |
@@ -50,8 +50,8 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `auth` | `/auth/login`<br>`/auth/signup`<br>`/auth/verify-otp`<br>`/auth/reset-password`<br>`/auth/update-password`<br>`/auth/error` | static | needs-connection | none | precached | never | _ungated_ |  | #501 |
 | `mcp-guide` | `/mcp/guide` | static | swr | none | precached | public | _ungated_ |  |  |
 | `mcp-connect` | `/mcp/connect` | server | needs-connection | none | none | never | `public-offline.spec.ts` |  |  |
-| `mcp-apps` | `/mcp/apps` | server | needs-connection | none | none | never | _ungated_ |  | #1224 |
-| `mcp-app-detail` | `/mcp/apps/[id]` | server | needs-connection | none | none | never | _ungated_ |  | #1224 |
+| `mcp-apps` | `/mcp/apps` | server | snapshot | none | none | never | _ungated_ |  | #1224 |
+| `mcp-app-detail` | `/mcp/apps/[id]` | server | snapshot | none | none | never | _ungated_ |  | #1224 |
 | `admin` | `/admin/**` | server | needs-connection | none | none | private | `public-offline.spec.ts` |  |  |
 
 _ungated_ — No paint budget or behaviour spec asserts this row yet — #558 tracks the paint budgets and the owners' issues add the specs.

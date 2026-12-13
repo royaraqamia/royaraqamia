@@ -4,67 +4,35 @@ import type { McpConnectedApp } from '@/shared/contracts/mcp-connected-apps';
 export type DisconnectTarget = McpConnectedApp | 'all' | null;
 
 /**
- * The connected-apps view reads one list and disconnects from it. The read wrote
- * the list, its two failure flags and (on failure) a cleared list together; the
- * confirm flow wrote the target, the busy flag and the action error. One state
- * here keeps those transitions in one place.
+ * The connected-apps view draws a cached list and confirms one disconnect. The
+ * list itself is the read hook's (`useCachedRead`, ADR-0268), so this state
+ * keeps only what the confirm flow owns: the target, the busy flag and the
+ * action error.
  */
 export interface ConnectedAppsState {
-  /** Null until the read answers; the cached list can seed it. */
-  connectedApps: McpConnectedApp[] | null;
-  loadFailed: boolean;
-  /** True when the failure was a request that never reached the server. */
-  loadOffline: boolean;
   actionError: string | null;
   target: DisconnectTarget;
   isDisconnecting: boolean;
 }
 
 export type ConnectedAppsAction =
-  | { type: 'loadStarted' }
-  | { type: 'loadSucceeded'; apps: McpConnectedApp[] }
-  | { type: 'loadFailed'; offline: boolean }
   | { type: 'confirmOpened'; target: Exclude<DisconnectTarget, null> }
   | { type: 'confirmClosed' }
   | { type: 'disconnectStarted' }
   | { type: 'disconnectSettled' }
   | { type: 'disconnectFailed'; error: string };
 
-export function connectedAppsInitialState(cached: McpConnectedApp[] | null): ConnectedAppsState {
-  return {
-    connectedApps: cached,
-    loadFailed: false,
-    loadOffline: false,
-    actionError: null,
-    target: null,
-    isDisconnecting: false,
-  };
-}
+export const connectedAppsInitialState: ConnectedAppsState = {
+  actionError: null,
+  target: null,
+  isDisconnecting: false,
+};
 
 export function connectedAppsReducer(
   state: ConnectedAppsState,
   action: ConnectedAppsAction
 ): ConnectedAppsState {
   switch (action.type) {
-    case 'loadStarted':
-      return { ...state, loadFailed: false, loadOffline: false };
-
-    case 'loadSucceeded':
-      return {
-        ...state,
-        connectedApps: action.apps,
-        loadFailed: false,
-        loadOffline: false,
-      };
-
-    case 'loadFailed':
-      return {
-        ...state,
-        connectedApps: null,
-        loadFailed: true,
-        loadOffline: action.offline,
-      };
-
     case 'confirmOpened':
       return { ...state, target: action.target };
 

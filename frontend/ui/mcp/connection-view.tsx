@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, Loader2, RefreshCw, Unplug } from 'lucide-react';
@@ -20,6 +20,8 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { useSession } from '@/frontend/state/session-provider';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import {
   disconnectMcpConnection,
   getMcpConnection,
@@ -51,12 +53,24 @@ export function McpConnectionView({
   connected: boolean;
 }) {
   const { user, isLoading: sessionLoading } = useSession();
+  const { identity } = useLocalIdentity();
   const router = useRouter();
 
-  const [connection, setConnection] = useState<McpConnectionDetail | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [offline, setOffline] = useState(false);
+  const connectionRead = useCachedRead<McpConnectionDetail>({
+    identity,
+    key: `mcp:connection:${connectionId}`,
+    read: () => getMcpConnection(connectionId),
+    enabled: Boolean(user) && !sessionLoading,
+    sensitive: true,
+  });
+
+  // A connection the server says is gone is not painted from the device: the
+  // copy is the last answer, not a claim that the row still exists.
+  const notFound = connectionRead.error instanceof ApiError && connectionRead.error.status === 404;
+  const connection = notFound ? null : connectionRead.data;
+  const failed = connectionRead.failed && !notFound;
+  const offline = connectionRead.error instanceof ApiError && connectionRead.error.isNetworkError;
+
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyTool, setBusyTool] = useState<string | null>(null);
   const [savingPermission, setSavingPermission] = useState(false);
@@ -70,23 +84,8 @@ export function McpConnectionView({
   const [keySaved, setKeySaved] = useState(false);
 
   const load = useCallback(async () => {
-    setFailed(false);
-    setOffline(false);
-    setNotFound(false);
-    try {
-      setConnection(await getMcpConnection(connectionId));
-    } catch (error) {
-      setConnection(null);
-      setNotFound(error instanceof ApiError && error.status === 404);
-      setOffline(error instanceof ApiError && error.isNetworkError);
-      setFailed(true);
-    }
-  }, [connectionId]);
-
-  useEffect(() => {
-    if (sessionLoading || !user) return;
-    void load();
-  }, [sessionLoading, user, load]);
+    await connectionRead.refresh();
+  }, [connectionRead]);
 
   const changePermission = async (level: McpPermissionLevel) => {
     if (!connection || level === connection.permissionLevel) return;

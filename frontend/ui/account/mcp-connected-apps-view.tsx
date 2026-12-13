@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useReducer } from 'react';
+import { useCallback, useReducer } from 'react';
 import Link from 'next/link';
 import { Plug, Plus, RefreshCw, Unplug } from 'lucide-react';
 
@@ -19,7 +19,8 @@ import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { ApiError } from '@/frontend/transport/http';
 import { useSession } from '@/frontend/state/session-provider';
-import { appsCacheKey, readAppsCache, writeAppsCache } from '@/frontend/ui/apps/apps-cache';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { connectedAppsInitialState, connectedAppsReducer } from './mcp-connected-apps-view.reducer';
 
 /**
@@ -88,31 +89,27 @@ export function McpConnectedAppsView({
 
 function ConnectedAppsBody({ query }: { query: string }) {
   const { user, isLoading } = useSession();
-  const cacheKey = user ? appsCacheKey(user.id, 'inbound') : null;
-  const cached = cacheKey ? readAppsCache<McpConnectedApp[]>(cacheKey) : null;
-  const [
-    { connectedApps, loadFailed, loadOffline, actionError, target, isDisconnecting },
-    dispatch,
-  ] = useReducer(connectedAppsReducer, cached, connectedAppsInitialState);
+  const { identity } = useLocalIdentity();
+  const connectedAppsRead = useCachedRead<McpConnectedApp[]>({
+    identity,
+    key: 'mcp:connected-apps',
+    read: () => getMcpConnectedApps(),
+    enabled: Boolean(user) && !isLoading,
+    sensitive: true,
+    revalidateOn: ['mount', 'focus'],
+  });
+  const connectedApps = connectedAppsRead.data;
+  const loadFailed = connectedAppsRead.failed;
+  const loadOffline =
+    connectedAppsRead.error instanceof ApiError && connectedAppsRead.error.isNetworkError;
+  const [{ actionError, target, isDisconnecting }, dispatch] = useReducer(
+    connectedAppsReducer,
+    connectedAppsInitialState
+  );
 
   const load = useCallback(async () => {
-    dispatch({ type: 'loadStarted' });
-    try {
-      const list = await getMcpConnectedApps();
-      dispatch({ type: 'loadSucceeded', apps: list });
-      if (cacheKey) writeAppsCache(cacheKey, list);
-    } catch (error) {
-      dispatch({
-        type: 'loadFailed',
-        offline: error instanceof ApiError && error.isNetworkError,
-      });
-    }
-  }, [cacheKey]);
-
-  useEffect(() => {
-    if (isLoading || !user) return;
-    void load();
-  }, [isLoading, user, load]);
+    await connectedAppsRead.refresh();
+  }, [connectedAppsRead]);
 
   const confirmDisconnect = async () => {
     if (!target) return;
@@ -134,7 +131,11 @@ function ConnectedAppsBody({ query }: { query: string }) {
       return;
     }
 
-    await load();
+    // The server accepted, so the new copy is known: drop the row here rather
+    // than spending a request to be told the same thing (ADR-0268).
+    connectedAppsRead.setData((current) =>
+      target === 'all' ? [] : current.filter((app) => app.clientId !== target.clientId)
+    );
   };
 
   if (isLoading) {

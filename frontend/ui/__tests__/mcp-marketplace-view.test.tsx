@@ -21,7 +21,7 @@ const session = vi.hoisted(() => ({ useSession: vi.fn() }));
 vi.mock('@/frontend/state/session-provider', () => session);
 
 import { McpMarketplaceView } from '../mcp/marketplace-view';
-import { resetAppsCache } from '@/frontend/ui/apps/apps-cache';
+import { clearMemoryCache } from '@/frontend/state/cached-read/memory';
 import { ApiError } from '@/frontend/transport/http';
 
 const SUPABASE = {
@@ -79,7 +79,8 @@ function pending(): { promise: Promise<typeof CATALOGUE>; release: () => void } 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  resetAppsCache();
+  clearMemoryCache();
+  window.localStorage.clear();
   mocks.getMcpConnections.mockResolvedValue([SUPABASE]);
   mocks.searchMcpCatalog.mockResolvedValue(CATALOGUE);
   session.useSession.mockReturnValue({ user: { id: 'user-1' }, isLoading: false });

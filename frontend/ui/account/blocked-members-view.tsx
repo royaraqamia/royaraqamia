@@ -3,8 +3,9 @@
 import { useCallback, useReducer } from 'react';
 
 import { getBlockedChatMembers, unblockChatUser } from '@/frontend/api/chats';
-import { useGatedRead } from '@/frontend/state/use-gated-read';
+import { useCachedRead } from '@/frontend/state/cached-read';
 import { useSession } from '@/frontend/state/session-provider';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
@@ -29,35 +30,40 @@ function memberName(member: ChatPeer): string {
  * place it can be undone without finding that thread again — a blocked member
  * may not appear anywhere else in the product.
  *
- * The list is account data, so the page is a data-free shell like the rest of
- * `/account` (#448): a guest is pointed at sign-in, and the read runs on the
- * client.
+ * The list is a member read, so it goes through `useCachedRead` (ADR-0268): a
+ * revisit paints the rows the device already has and revalidates behind them,
+ * and the skeleton is reserved for a device with no copy at all. It is
+ * `sensitive` — the rows name people one member chose to block — so the
+ * snapshot tier stays out of it and only the identity's IndexedDB partition
+ * carries the copy across boots.
  *
- * The page's heading lives here rather than in `page.tsx` so the app's screen
- * can draw the same sentence from the same generated copy (ADR-0098).
+ * The page is a data-free shell like the rest of `/account` (#448): the guard
+ * and the read live here, and a guest is pointed at sign-in.
  */
 export function BlockedMembersView() {
   const { user, isLoading: isSessionLoading } = useSession();
+  const { identity } = useLocalIdentity();
   const read = useCallback(() => getBlockedChatMembers(), []);
-  const gated = useGatedRead({
-    user,
-    isSessionLoading,
+  const blocked = useCachedRead<ChatPeer[]>({
+    identity,
+    key: 'account:blocked-members',
     read,
-    fallbackError: BLOCKED_MEMBERS_COPY.loadFailed,
+    enabled: Boolean(user) && !isSessionLoading,
+    sensitive: true,
   });
   const [{ actionError, lifting }, dispatch] = useReducer(
     blockedMembersReducer,
     undefined,
     blockedMembersInitialState
   );
-  const members = gated.data ?? [];
+  const members = blocked.data ?? [];
 
   async function unblock(peer: ChatPeer) {
     dispatch({ type: 'unblockStarted', id: peer.id });
     try {
       await unblockChatUser(peer.id);
       dispatch({ type: 'unblockSucceeded' });
-      gated.setData((current) => current.filter((member) => member.id !== peer.id));
+      blocked.setData((current) => current.filter((member) => member.id !== peer.id));
     } catch (cause) {
       dispatch({
         type: 'unblockFailed',
@@ -100,20 +106,20 @@ export function BlockedMembersView() {
             {BLOCKED_MEMBERS_COPY.signIn}
           </SignInCta>
         </div>
-      ) : gated.isBusy ? (
+      ) : blocked.isLoading ? (
         <LoadingList
           data-visual="blocked-loading"
           label={BLOCKED_MEMBERS_COPY.loadingLabel}
           rows={3}
           showTrailing={false}
         />
-      ) : gated.status === 'error' ? (
+      ) : blocked.failed ? (
         <p
           role="alert"
           data-visual="blocked-error"
           className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
         >
-          {gated.error}
+          {blocked.error?.message || BLOCKED_MEMBERS_COPY.loadFailed}
         </p>
       ) : (
         <>

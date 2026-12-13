@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CodingFailureCode } from '@/shared/contracts/coding-agent';
 import { fileViewerTextFits } from '@/shared/contracts/file-viewer';
 import { decideCodingStep, getCodingTask, type CodingTaskWithUsage } from '@/frontend/api/coding';
+import { useCachedRead } from '@/frontend/state/cached-read';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { ViewerTextLink } from '@/frontend/ui/viewer/viewer-launcher';
 import {
   CODING_FAILURE_LABELS,
@@ -23,11 +25,19 @@ const POLL_MS = 5_000;
  * The detail view is the review desk (ADR-0219): a proposed step is read as a
  * diff and only a person turns it into an edit. While the runner can still move
  * the task, this view pulls its own state every 5 seconds and stops on unmount.
+ *
+ * The task itself is a member read through `useCachedRead` (ADR-0268): the
+ * screen paints the copy the device has and the poll is the refresh that
+ * follows, so a revisit after a route change or a reopen starts from the last
+ * state the member saw rather than a sentence that says it is loading.
  */
 export function CodingTaskDetail({ taskId }: { taskId: string }) {
-  const [task, setTask] = useState<CodingTaskWithUsage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { identity } = useLocalIdentity();
+  const taskRead = useCachedRead<CodingTaskWithUsage>({
+    identity,
+    key: `coding:task:${taskId}`,
+    read: () => getCodingTask(taskId),
+  });
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyStepId, setBusyStepId] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -36,20 +46,13 @@ export function CodingTaskDetail({ taskId }: { taskId: string }) {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      setTask(await getCodingTask(taskId));
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'تعذّر تحميل المهمة.');
+      await taskRead.refresh();
     } finally {
       inFlight.current = false;
-      setLoading(false);
     }
-  }, [taskId]);
+  }, [taskRead]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
+  const task = taskRead.data;
   const active = task ? isCodingTaskActive(task.status) : false;
   useEffect(() => {
     if (!active) return;
@@ -71,8 +74,12 @@ export function CodingTaskDetail({ taskId }: { taskId: string }) {
     }
   };
 
-  if (loading) return <p className="text-sm text-muted-foreground">جاري تحميل المهمة...</p>;
-  if (!task) return <p className="text-sm text-destructive">{error ?? 'تعذّر تحميل المهمة.'}</p>;
+  if (taskRead.isLoading)
+    return <p className="text-sm text-muted-foreground">جاري تحميل المهمة...</p>;
+  if (!task)
+    return (
+      <p className="text-sm text-destructive">{taskRead.error?.message || 'تعذّر تحميل المهمة.'}</p>
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -165,7 +172,6 @@ export function CodingTaskDetail({ taskId }: { taskId: string }) {
           {formatCodingCount(task.outputTokens)}
         </p>
       )}
-      {error && <p className="text-sm text-destructive">{error}</p>}
       {actionError && <p className="text-sm text-destructive">{actionError}</p>}
       {task.failureCode && (
         <p className="text-sm font-bold text-destructive">
