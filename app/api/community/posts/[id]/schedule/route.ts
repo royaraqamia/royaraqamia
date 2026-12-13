@@ -1,10 +1,25 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { schedulePost } from '@/backend/controllers/blogpress';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const body = await req.json().catch(() => null);
-  const result = await schedulePost(id, body);
-  return toNextResponse(result);
+type IdParams = { id: string };
+
+/** The dynamic segment's type, without losing the facts literal's inference. */
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
+
+export const PATCH = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, body }) =>
+      schedulePost(identity, params.id, (body ?? {}) as Record<string, unknown>),
+  }
+);

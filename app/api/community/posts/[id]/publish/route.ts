@@ -1,9 +1,24 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { publishPost } from '@/backend/controllers/blogpress';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
-export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const result = await publishPost(id);
-  return toNextResponse(result);
+type IdParams = { id: string };
+
+/** The dynamic segment's type, without losing the facts literal's inference. */
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
+
+export const POST = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params }) => publishPost(identity, params.id),
+  }
+);

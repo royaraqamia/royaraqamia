@@ -44,19 +44,6 @@
       "app/api/coding/tasks/[id]/steps/[stepId]/decide/route.ts",
       "app/api/coding/tasks/route.ts",
       "app/api/coding/workspaces/route.ts",
-      "app/api/community/[slug]/like/route.ts",
-      "app/api/community/comments/[id]/report/route.ts",
-      "app/api/community/comments/[id]/route.ts",
-      "app/api/community/members/states/route.ts",
-      "app/api/community/posts/[id]/featured/route.ts",
-      "app/api/community/posts/[id]/route.ts",
-      "app/api/community/posts/[id]/save-and-publish/route.ts",
-      "app/api/community/posts/[id]/schedule/route.ts",
-      "app/api/community/posts/bulk/route.ts",
-      "app/api/community/posts/from-artifact/route.ts",
-      "app/api/community/posts/restore/route.ts",
-      "app/api/community/posts/route.ts",
-      "app/api/community/presence/route.ts",
       "app/api/consultation/admin/bookings/[id]/route.ts",
       "app/api/consultation/admin/packages/[id]/route.ts",
       "app/api/consultation/admin/packages/route.ts",
@@ -785,7 +772,7 @@
     },
     "app/api/community/[slug]/like/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/community.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
@@ -804,14 +791,14 @@
     },
     "app/api/community/comments/[id]/report/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/community.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/comments/[id]/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/community.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
@@ -839,7 +826,7 @@
     },
     "app/api/community/media/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "multipart",
       "telemetry": "none"
@@ -858,70 +845,70 @@
     },
     "app/api/community/posts/[id]/featured/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/posts/[id]/publish/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/community/posts/[id]/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/posts/[id]/save-and-publish/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/posts/[id]/schedule/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/posts/[id]/unpublish/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/community/posts/bulk/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/posts/from-artifact/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/posts/restore/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/community/posts/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
@@ -941,7 +928,7 @@
     },
     "app/api/community/sync/route.ts": {
       "who": "member",
-      "whoAt": "backend/controllers/blogpress.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"

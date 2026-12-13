@@ -1,24 +1,21 @@
-import { NextRequest } from 'next/server';
 import { uploadMedia } from '@/backend/controllers/blogpress';
 import { POST_IMAGE_MAX_BYTES } from '@/backend/services/blogpress/media-service';
-import { NO_STORE } from '@/backend/transport/cache-policy';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
-import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport/multipart';
+import { isSameOrigin } from '@/backend/transport/http';
+import { forbidden } from '@/backend/transport/refusal';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  try {
-    const formData = await readMultipartWithin(req, POST_IMAGE_MAX_BYTES);
-    return toNextResponse(await uploadMedia(formData, req.headers));
-  } catch (error) {
-    if (error instanceof MultipartTooLargeError) {
-      return toNextResponse(
-        jsonResult(
-          413,
-          { success: false, error: 'يجب أن يكون الملف أقل من 5 ميغابايت' },
-          { headers: NO_STORE }
-        )
-      );
-    }
-    throw error;
+/**
+ * One image for a post (#1691). The multipart ceiling is the descriptor's; the
+ * same-origin check stays in the handler because it is the request's CSRF
+ * property, not a credential.
+ */
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'multipart', telemetry: 'none' },
+  {
+    bodyMaxBytes: POST_IMAGE_MAX_BYTES,
+    handler: async ({ identity, body, request }) => {
+      if (!isSameOrigin(request.headers)) return forbidden();
+      return uploadMedia(identity, body, request.headers);
+    },
   }
-}
+);

@@ -1,8 +1,10 @@
-import { NextRequest } from 'next/server';
 import { listMemberPage } from '@/backend/controllers/community';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /** The roster's next keyset page, fetched when the reader asks for more. */
-export async function GET(req: NextRequest) {
-  return toNextResponse(await listMemberPage(req.nextUrl.searchParams.get('cursor')));
-}
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => listMemberPage(request.nextUrl.searchParams.get('cursor')),
+  }
+);

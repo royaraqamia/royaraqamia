@@ -83,6 +83,15 @@ import { POST as memberPresencePOST } from '@/app/api/community/presence/route';
 
 type RouteResponse = { status: number; data: unknown };
 
+/** A POST the seam can read: a real body, since the descriptor owns the read. */
+function jsonRequest(payload: unknown): NextRequest {
+  return new Request('https://site.example/api/community/members/states', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  }) as unknown as NextRequest;
+}
+
 function request(params: Record<string, string> = {}): NextRequest {
   return {
     nextUrl: { searchParams: new URLSearchParams(params) },
@@ -287,20 +296,17 @@ describe('GET /api/u/[username]', () => {
 describe('POST /api/community/members/states', () => {
   it('passes the roster ids to the controller as a body', async () => {
     const ids = ['u1', 'u2'];
-    const req = {
-      json: async () => ({ memberIds: ids }),
-    } as unknown as NextRequest;
 
-    const res = (await memberStatesPOST(req)) as unknown as RouteResponse;
+    const res = (await memberStatesPOST(jsonRequest({ memberIds: ids }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
 
     expect(res.status).toBe(200);
     expect(mockListMemberFollowStates).toHaveBeenCalledWith(ids);
   });
 
   it('hands a malformed body to the controller to refuse', async () => {
-    const req = { json: async () => null } as unknown as NextRequest;
-
-    await memberStatesPOST(req);
+    await memberStatesPOST(jsonRequest(null), { params: Promise.resolve({}) });
 
     expect(mockListMemberFollowStates).toHaveBeenCalledWith(undefined);
   });
@@ -309,20 +315,17 @@ describe('POST /api/community/members/states', () => {
 describe('POST /api/community/presence', () => {
   it('passes the visible roster ids to the controller as a body', async () => {
     const ids = ['u1', 'u2'];
-    const req = {
-      json: async () => ({ memberIds: ids }),
-    } as unknown as NextRequest;
 
-    const res = (await memberPresencePOST(req)) as unknown as RouteResponse;
+    const res = (await memberPresencePOST(jsonRequest({ memberIds: ids }), {
+      params: Promise.resolve({}),
+    })) as unknown as RouteResponse;
 
     expect(res.status).toBe(200);
     expect(mockListMemberPresence).toHaveBeenCalledWith(ids);
   });
 
   it('hands a malformed body to the controller to refuse', async () => {
-    const req = { json: async () => null } as unknown as NextRequest;
-
-    await memberPresencePOST(req);
+    await memberPresencePOST(jsonRequest(null), { params: Promise.resolve({}) });
 
     expect(mockListMemberPresence).toHaveBeenCalledWith(undefined);
   });

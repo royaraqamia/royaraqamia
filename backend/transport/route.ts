@@ -5,7 +5,11 @@ import type { NextRequest } from 'next/server';
 import { checkRateLimit, type RateLimitPolicy } from '@/backend/config/rate-limiter';
 import type { Database } from '@/backend/models/database.types';
 import { withAdminUser } from '@/backend/transport/admin-handler';
-import type { BearerIdentity, HandlerPolicy } from '@/backend/transport/authenticated-handler';
+import type {
+  BearerIdentity,
+  HandlerPolicy,
+  SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import { withBearerUser } from '@/backend/transport/bearer-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
@@ -87,12 +91,40 @@ export interface RouteIdentity {
   supabase?: SupabaseClient<Database>;
 }
 
-export interface RouteContext<F extends RouteFacts, Params, Outcome extends RouteOutcome> {
+/**
+ * A door that requires a credential hands the handler one; `public` may still
+ * resolve one itself (the community feed's optional session), so it is nullable
+ * there only. The member door's shape follows `door`, so a session route's
+ * handler receives the scoped client without a cast.
+ */
+export type DoorKind = 'session' | 'bearer' | 'either';
+
+export type RouteIdentityOf<
+  F extends RouteFacts,
+  D extends DoorKind = 'session',
+> = F['who'] extends 'public'
+  ? RouteIdentity | null
+  : F['who'] extends 'token'
+    ? BearerIdentity
+    : F['who'] extends 'admin'
+      ? SessionIdentity
+      : D extends 'session'
+        ? SessionIdentity
+        : D extends 'bearer'
+          ? BearerIdentity
+          : SessionIdentity | BearerIdentity;
+
+export interface RouteContext<
+  F extends RouteFacts,
+  Params,
+  Outcome extends RouteOutcome,
+  D extends DoorKind = 'session',
+> {
   request: NextRequest;
   params: Params;
   ip: string;
-  /** Present for `member`/`admin`/`token`; always null for `public`. */
-  identity: RouteIdentity | null;
+  /** Resolved by the credential door; non-null for every credential but `public`. */
+  identity: RouteIdentityOf<F, D>;
   report: (outcome: Outcome) => void;
   body: BodyOf<F['body']>;
 }
@@ -114,8 +146,13 @@ export interface RouteLimiters<F extends RouteFacts, Outcome extends RouteOutcom
   }) => RateLimitPolicy | HttpResult | null;
 }
 
-export interface RouteOptions<F extends RouteFacts, Params, Outcome extends RouteOutcome> {
-  handler: (context: RouteContext<F, Params, Outcome>) => Promise<HttpResult>;
+export interface RouteOptions<
+  F extends RouteFacts,
+  Params,
+  Outcome extends RouteOutcome,
+  D extends DoorKind = 'session',
+> {
+  handler: (context: RouteContext<F, Params, Outcome, D>) => Promise<HttpResult>;
   limiters?: RouteLimiters<F, Outcome>;
   /** Required for `body: 'multipart'`; the default JSON ceiling is 256 KB. */
   bodyMaxBytes?: number;
@@ -130,7 +167,7 @@ export interface RouteOptions<F extends RouteFacts, Params, Outcome extends Rout
     limiter: 'ip' | 'subject' | 'code'
   ) => HttpResult;
   /** Which member door this route uses. A session cookie is the default. */
-  door?: 'session' | 'bearer' | 'either';
+  door?: D;
   /** The verifier for `who: 'token'`; the seam owns the order and the 401. */
   authenticate?: (request: NextRequest) => Promise<BearerIdentity | null>;
   /** The Sentry level for a reported outcome; `info` by default. */
@@ -143,8 +180,9 @@ export interface StreamRouteOptions<
   F extends RouteFacts,
   Params,
   Outcome extends RouteOutcome,
-> extends Omit<RouteOptions<F, Params, Outcome>, 'handler'> {
-  handler: (context: RouteContext<F, Params, Outcome>) => Promise<Response>;
+  D extends DoorKind = 'session',
+> extends Omit<RouteOptions<F, Params, Outcome, D>, 'handler'> {
+  handler: (context: RouteContext<F, Params, Outcome, D>) => Promise<Response>;
 }
 
 type ParamsInput<Params> = { params: Promise<Params> } | undefined;
@@ -160,9 +198,14 @@ function fail(message: string): never {
 }
 
 /** Incomplete facts fail at module load, which is a build failure, not a 500 at runtime. */
-function assertFacts<F extends RouteFacts, Params, Outcome extends RouteOutcome>(
+function assertFacts<
+  F extends RouteFacts,
+  Params,
+  Outcome extends RouteOutcome,
+  D extends DoorKind,
+>(
   facts: F,
-  options: RouteOptions<F, Params, Outcome> | StreamRouteOptions<F, Params, Outcome>
+  options: RouteOptions<F, Params, Outcome, D> | StreamRouteOptions<F, Params, Outcome, D>
 ): void {
   const limiters = options.limiters ?? {};
   if ((facts.limiter === 'ip' || facts.limiter === 'ip+code') && !limiters.ip) {
@@ -207,9 +250,14 @@ type StageResult = { ok: true; ip: string; body: unknown } | { ok: false; refusa
  * The stages that run before every handler, in the one order that holds:
  * ceiling, body (bounded), second ceiling.
  */
-async function runStages<F extends RouteFacts, Params, Outcome extends RouteOutcome>(
+async function runStages<
+  F extends RouteFacts,
+  Params,
+  Outcome extends RouteOutcome,
+  D extends DoorKind,
+>(
   facts: F,
-  options: RouteOptions<F, Params, Outcome> | StreamRouteOptions<F, Params, Outcome>,
+  options: RouteOptions<F, Params, Outcome, D> | StreamRouteOptions<F, Params, Outcome, D>,
   request: NextRequest,
   identityValue: RouteIdentity | null,
   report: (outcome: Outcome) => void
@@ -316,7 +364,8 @@ export function defineRoute<
   const F extends RouteFacts,
   Params extends Record<string, string> = Record<string, string>,
   Outcome extends RouteOutcome = RouteOutcome,
->(facts: F, options: RouteOptions<F, Params, Outcome>): RouteHandler<Params> {
+  D extends DoorKind = 'session',
+>(facts: F, options: RouteOptions<F, Params, Outcome, D>): RouteHandler<Params> {
   assertFacts(facts, options);
 
   return async (request, context) => {
@@ -330,7 +379,7 @@ export function defineRoute<
         request,
         params,
         ip: stages.ip,
-        identity: identityValue,
+        identity: identityValue as RouteIdentityOf<F, D>,
         report,
         body: stages.body as BodyOf<F['body']>,
       });
@@ -386,7 +435,8 @@ export function defineStreamRoute<
   const F extends RouteFacts,
   Params extends Record<string, string> = Record<string, string>,
   Outcome extends RouteOutcome = RouteOutcome,
->(facts: F, options: StreamRouteOptions<F, Params, Outcome>): RouteHandler<Params> {
+  D extends DoorKind = 'session',
+>(facts: F, options: StreamRouteOptions<F, Params, Outcome, D>): RouteHandler<Params> {
   assertFacts(facts, options);
   if (facts.who !== 'member' && facts.who !== 'public') {
     fail('defineStreamRoute supports who: member or public');
@@ -403,7 +453,7 @@ export function defineStreamRoute<
         request,
         params,
         ip: stages.ip,
-        identity: identityValue,
+        identity: identityValue as RouteIdentityOf<F, D>,
         report,
         body: stages.body as BodyOf<F['body']>,
       });
