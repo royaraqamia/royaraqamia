@@ -59,6 +59,41 @@ branch that reports. New code reports an outcome; a new `captureMessage` that
 passes a member field is filtered at the seam even though nobody remembered to
 strip it.
 
+## Who may call each API route
+
+`security/api-surface.json` carries one row per `app/api/**/route.ts`, and
+`npm run check:public-surface` keeps it true (#2462). A route file is a single
+pass-through line, so the guard, the ceiling and the report live in a controller
+— sometimes four modules deep, inside a service the controller reaches through a
+factory. A row records the decision and names the site that carries it:
+
+- `who` — `public`, `member`, `admin` or `token`, read from the **weakest**
+  exported method: a file whose `GET` is public and whose `POST` is admin is a
+  public surface with an admin door, and reading it as admin would hide it from
+  the public rules. `public` means a guest is answered; a handler that reads an
+  identity and refuses with `unauthorized()` is `member`.
+- `whoAt` — the module that applies the guard, required whenever `who` is not
+  public, and verified to be on the route's import chain.
+- `limiter` — `ip`, `subject`, `ip+code` or `none`, with `limiterAt` naming the
+  module that runs `checkRateLimit*`. The site can be deeper than the controller
+  when a service owns the counter — the certificate verifier's ceiling is an
+  injected dependency — so `limiterAt` is verified on the route's import chain.
+  `none` is a reviewed statement, so the check fails it the moment the handler
+  gains a limiter.
+- `body` — `json`, `multipart` or `none`. A multipart read must go through
+  `readMultipartWithin`, which refuses past a ceiling before it parses. JSON has
+  no such reader yet (#2101), so today's unbounded reads are listed exactly in
+  `unbounded.routes`: the check fails a route that reads a body unbounded
+  without being listed, and an entry that has since become bounded — the list
+  can only shrink.
+- `telemetry` — `outcome` when the handler reports a closed shape (`report({ kind })`,
+  or a `captureMessage` with no `extra` bag, ADR-0276), with `telemetryAt`
+  naming the module. Today only the certificate verifier does.
+
+A new route lands with its row, and a deleted route drops it. The check runs in
+Code Quality, and `scripts/__tests__/check-public-surface.test.mjs` holds one
+fixture per failure.
+
 ## GitHub Actions secrets
 
 Repository secrets, not environment variables. `android-release.yml` is the only workflow that uses the
