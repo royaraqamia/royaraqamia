@@ -607,10 +607,14 @@ function CatalogueRow({
           {MCP_STORE_COPY.manage}
         </Link>
       ) : (
+        /* The row's own action, named by the row: «ربط» alone named all 119
+        catalogue buttons the same, beside a manage link that already carried
+        its name (#2453). */
         <button
           type="button"
           onClick={onConnect}
           disabled={disabled}
+          aria-label={MCP_STORE_COPY.connectAria.replace('{name}', name)}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 max-sm:text-xs font-bold text-primary transition-safe duration-150 ease-out hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:text-sm"
         >
           {connecting ? (

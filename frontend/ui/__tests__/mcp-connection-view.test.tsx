@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { McpConnectionView } from '../mcp/connection-view';
+import { MCP_CONNECTION_COPY } from '../mcp/connection-copy';
 
 /**
  * The one repair a dead grant has (#1227): the apps screen says «أعد الربط» and
@@ -126,5 +127,77 @@ describe('the grant a connection was given (#1230)', () => {
     expect(
       await screen.findByText('لم نسجّل صلاحيات هذا الربط. أعد الربط لتُقرأ من التطبيق.')
     ).toBeInTheDocument();
+  });
+});
+
+/**
+ * #2453: the switches answered to «مُفعَّل» / «مُفعَّلَة» / «مُتوقِّفَة» — the state
+ * `aria-checked` already exposes — so a screen-reader user heard one of two words
+ * for every row and a voice-control user could name none of them.
+ */
+describe('the control names its row (#2453)', () => {
+  const TOOLS = [
+    {
+      name: 'search_ads',
+      description: 'Read competitor adverts',
+      readOnly: true,
+      enabled: true,
+      stale: false,
+    },
+    {
+      name: 'create_advert',
+      description: null,
+      readOnly: false,
+      enabled: false,
+      stale: false,
+    },
+    {
+      name: 'list_campaigns',
+      description: 'List campaigns',
+      readOnly: true,
+      enabled: true,
+      stale: false,
+    },
+  ];
+
+  beforeEach(() => {
+    mocks.getMcpConnection.mockResolvedValue({
+      ...DEAD_GRANT,
+      status: 'active',
+      lastError: null,
+      toolCount: TOOLS.length,
+      tools: TOOLS,
+    });
+  });
+
+  it('names every tool switch after its tool, and by no other name', async () => {
+    render(<McpConnectionView connectionId="connection-1" connected={false} />);
+
+    await screen.findByRole('heading', { level: 1 });
+
+    for (const tool of TOOLS) {
+      expect(screen.getAllByRole('switch', { name: tool.name })).toHaveLength(1);
+    }
+
+    // The state is `aria-checked`; it is not the name, alone or appended.
+    expect(screen.queryByRole('switch', { name: MCP_CONNECTION_COPY.toolEnabled })).toBeNull();
+    expect(screen.queryByRole('switch', { name: MCP_CONNECTION_COPY.toolDisabled })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'search_ads' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    // The visible label is still the tool's own name, not a copy of it.
+    expect(screen.getByText('search_ads')).toBeInTheDocument();
+  });
+
+  it('names the connection switch after the connection, not its state', async () => {
+    render(<McpConnectionView connectionId="connection-1" connected={false} />);
+
+    await screen.findByRole('heading', { level: 1 });
+
+    expect(screen.getByRole('switch', { name: 'Notion' })).toHaveAttribute('aria-checked', 'true');
+    expect(
+      screen.queryByRole('switch', { name: MCP_CONNECTION_COPY.connectionEnabled })
+    ).toBeNull();
   });
 });

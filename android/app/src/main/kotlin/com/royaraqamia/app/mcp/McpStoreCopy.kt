@@ -16,6 +16,7 @@ object McpStoreCopy {
     const val AUTH_BADGE_NONE = "بلا حساب"
     const val CANCEL = "إلغاء"
     const val CONNECT = "ربط"
+    const val CONNECT_ARIA = "ربط {name}"
     const val CONNECT_BLOCKED = "هذا التطبيق موقوف ولا يمكن ربطه."
     const val CONNECT_DENIED = "لم تمنح التطبيق الصلاحية، ولم يُربط."
     const val CONNECT_ERROR = "تعذّر إتمام الربط. حاول من جديد."
