@@ -213,8 +213,9 @@ git -C D:\Projects\royaraqamia branch -d temp/squash
   (step 5a) changes what the pull request carries, so the copy is made again from the final branch:
   the same recipe with `git branch temp/squash <the copy's parent>`, which drops the earlier record of
   this one pull request and nothing else.
-- **The worktree and the branch stay exactly as they are** — the pull request needs the branch, and
-  the worktree is where the next fix is made.
+- **The worktree and the branch stay exactly as they are while the pull request is open** — it needs
+  the branch, and the worktree is where the next fix is made. Once the owner reports the merge, the
+  cleanup below runs as part of that report.
 
 ## 7. After the owner merges (reconciled at the next start)
 
@@ -227,13 +228,15 @@ copy is unpushed work, and that is the one thing here that must stop and be repo
 reset away. If the pull request was closed unmerged, the same rule protects the copy — its `(#N)` is
 not in the merged list, so the reconcile keeps it.
 
-Post-merge machine cleanup — worktree removal, branch deletion, `git worktree prune` — still happens
-only when the owner asks. Removing the worktree or the branch while the pull request is open takes
-away the thing it points at:
+Post-merge machine cleanup is part of reporting the merge, not a later request: remove the worktree
+and delete the local branch. Each worktree carries its own `node_modules` (about 2.2 GB), and two
+merged ones left behind filled this 30 GB VPS. Removing either while the pull request is open takes
+away the thing it points at, so the trigger is the merge, never the push:
 
 ```powershell
-git worktree list              # find them
-git worktree remove <dir>      # remove one (refuses while dirty)
+git fetch origin --prune       # the merged branch is gone remotely
+git worktree remove <dir>      # removes the directory and its node_modules (refuses while dirty)
+git branch -D <branch>         # -D: the GitHub squash is a different commit, so -d may refuse
 git worktree prune             # drop records for directories already gone
 ```
 
