@@ -213,6 +213,20 @@ describe('useChatThreads realtime (#2262)', () => {
     vi.useRealTimers();
   });
 
+  /**
+   * The mount's own read belongs to the baseline, not to the delta (#2476).
+   * Waiting on the subscription alone returns while the store's answer is still
+   * in flight: on a loaded runner that read lands after the snapshot, so the
+   * event's read is counted as two.
+   */
+  async function settledRead() {
+    await waitFor(() => expect(api.getChatThreads).toHaveBeenCalled());
+    // Painted means `refresh` finished: the read is written to the store before
+    // it is dispatched, so a row on screen is the whole chain's end.
+    await waitFor(() => expect(captured?.threads.length).toBeGreaterThan(0));
+    return api.getChatThreads.mock.calls.length;
+  }
+
   it('names the conversations the list holds, sorted, in one binding', async () => {
     api.getChatThreads.mockResolvedValue({
       threads: [
@@ -241,9 +255,9 @@ describe('useChatThreads realtime (#2262)', () => {
 
     await renderHook();
     await waitFor(() => expect(api.subscribeToChatList).toHaveBeenCalled());
+    const before = await settledRead();
 
     const onChange = api.subscribeToChatList.mock.calls.at(-1)![2] as () => void;
-    const before = api.getChatThreads.mock.calls.length;
 
     vi.useFakeTimers();
     act(() => {
@@ -264,7 +278,7 @@ describe('useChatThreads realtime (#2262)', () => {
 
     await renderHook();
     await waitFor(() => expect(api.subscribeToChatList).toHaveBeenCalled());
-    const readsBefore = api.getChatThreads.mock.calls.length;
+    const readsBefore = await settledRead();
 
     vi.useFakeTimers();
     act(() => {
