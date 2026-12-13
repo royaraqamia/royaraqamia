@@ -1,4 +1,5 @@
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { createDefaultTrainingCohortsRepository } from '@/backend/config/training';
 import { NO_STORE, publicEdgeCache } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
@@ -34,8 +35,8 @@ export async function listOpenTrainingCohorts(): Promise<HttpResult> {
   }
 }
 
-export async function listTrainingCohorts(): Promise<HttpResult> {
-  return withAdminUser(
+export async function listTrainingCohorts(_identity: AdminIdentity): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const cohorts = await createDefaultTrainingCohortsRepository().list();
       return jsonResult(200, { cohorts });
@@ -44,8 +45,11 @@ export async function listTrainingCohorts(): Promise<HttpResult> {
   );
 }
 
-export async function createTrainingCohort(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function createTrainingCohort(
+  _identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = TrainingCohortCreateSchema.safeParse(body);
       if (!parsed.success) {
@@ -63,8 +67,12 @@ export async function createTrainingCohort(body: unknown): Promise<HttpResult> {
   );
 }
 
-export async function updateTrainingCohort(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function updateTrainingCohort(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = TrainingCohortUpdateSchema.safeParse(body);
       if (!parsed.success) {

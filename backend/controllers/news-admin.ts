@@ -1,7 +1,8 @@
 import { createDefaultNewsAdminService } from '@/backend/config/news';
 import { AppError, getErrorMessage } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import {
   newsSourceApprovalSchema,
@@ -24,8 +25,11 @@ function adminErrorResponse(error: unknown, log: string): HttpResult {
   });
 }
 
-export async function listNewsSourceRequests(query: { status?: string }): Promise<HttpResult> {
-  return withAdminUser(
+export async function listNewsSourceRequests(
+  _identity: AdminIdentity,
+  query: { status?: string }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = newsSourceRequestListSchema.safeParse(query);
       const requests = await createDefaultNewsAdminService().list(parsed.data?.status ?? null);
@@ -35,9 +39,13 @@ export async function listNewsSourceRequests(query: { status?: string }): Promis
   );
 }
 
-export async function approveNewsSourceRequest(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
-    async (identity) => {
+export async function approveNewsSourceRequest(
+  identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
       const parsed = newsSourceApprovalSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(400, { success: false, error: 'تحقَّق من التصنيف والمنطقة.' });
@@ -54,9 +62,13 @@ export async function approveNewsSourceRequest(id: string, body: unknown): Promi
   );
 }
 
-export async function rejectNewsSourceRequest(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
-    async (identity) => {
+export async function rejectNewsSourceRequest(
+  identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
       const parsed = newsSourceRejectionSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(400, { success: false, error: 'الملاحظة طويلة جدًّا.' });

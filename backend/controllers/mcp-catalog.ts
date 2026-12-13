@@ -8,7 +8,8 @@ import { MCP_STORE_SERVER_COPY } from '@/backend/services/mcp/marketplace/store-
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { logger } from '@/backend/shared/logger';
 import { zodFieldErrors } from '@/backend/shared/zod-field-errors';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
@@ -102,11 +103,11 @@ export async function searchMcpCatalog(query: {
 }
 
 /** The takedown list: every row, including the ones the store hides. */
-export async function listMcpCatalogForAdmin(query: {
-  q?: string | null;
-  cursor?: string | null;
-}): Promise<HttpResult> {
-  return withAdminUser(
+export async function listMcpCatalogForAdmin(
+  _identity: AdminIdentity,
+  query: { q?: string | null; cursor?: string | null }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = McpCatalogSearchQuerySchema.safeParse({
         q: query.q ?? '',
@@ -128,10 +129,11 @@ export async function listMcpCatalogForAdmin(query: {
  * The list never selects the registry's own document: a page of 50 rows would
  * otherwise carry 45 KB of JSON nobody but the picker reads.
  */
-export async function getMcpCatalogRemoteOptions(query: {
-  registryName?: string | null;
-}): Promise<HttpResult> {
-  return withAdminUser(
+export async function getMcpCatalogRemoteOptions(
+  _identity: AdminIdentity,
+  query: { registryName?: string | null }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = McpCatalogProbeSchema.safeParse({
         registryName: query.registryName ?? '',
@@ -150,8 +152,11 @@ export async function getMcpCatalogRemoteOptions(query: {
 }
 
 /** Measure one row now, so an admin does not have to reload the list and hope. */
-export async function probeMcpCatalogRow(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function probeMcpCatalogRow(
+  _identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = McpCatalogProbeSchema.safeParse(body);
       if (!parsed.success) {
@@ -172,9 +177,12 @@ export async function probeMcpCatalogRow(body: unknown): Promise<HttpResult> {
 }
 
 /** Block a row with a reason, undo a block, or correct the Arabic it shows. */
-export async function updateMcpCatalogRow(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
-    async (identity) => {
+export async function updateMcpCatalogRow(
+  identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
       const parsed = McpCatalogAdminUpdateSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(

@@ -1,11 +1,12 @@
-import { type NextRequest } from 'next/server';
-
 import { listNewsSourceRequests } from '@/backend/controllers/news-admin';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(
-    await listNewsSourceRequests({ status: searchParams.get('status') ?? undefined })
-  );
-}
+export const GET = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) =>
+      listNewsSourceRequests(identity, {
+        status: new URL(request.url).searchParams.get('status') ?? undefined,
+      }),
+  }
+);

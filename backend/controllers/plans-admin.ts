@@ -1,7 +1,8 @@
 import { createUsageService } from '@/backend/config/plans';
 import { PlanTargetNotFoundError } from '@/backend/services/plans/usage-service';
 import { zodFieldErrors } from '@/backend/shared/zod-field-errors';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import {
   ActivatePlanSchema,
@@ -15,12 +16,15 @@ import {
  * off-system and an operator is the one who confirms it arrived (ADR-0006,
  * ADR-0075).
  */
-export async function listPlanUsers(query: {
-  search?: string;
-  page?: number | string;
-  pageSize?: number | string;
-}): Promise<HttpResult> {
-  return withAdminUser(
+export async function listPlanUsers(
+  _identity: AdminIdentity,
+  query: {
+    search?: string;
+    page?: number | string;
+    pageSize?: number | string;
+  }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = AdminPlansQuerySchema.safeParse(query);
       if (!parsed.success) {
@@ -41,9 +45,12 @@ export async function listPlanUsers(query: {
   );
 }
 
-export async function activateUserPlan(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
-    async (identity) => {
+export async function activateUserPlan(
+  identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
       const parsed = ActivatePlanSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(400, {
@@ -67,8 +74,8 @@ export async function activateUserPlan(body: unknown): Promise<HttpResult> {
 }
 
 /** A manual $5 Top-Up Pack: turns are credited, the plan itself is unchanged. */
-export async function grantTurnTopup(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function grantTurnTopup(_identity: AdminIdentity, body: unknown): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = GrantTurnTopupSchema.safeParse(body);
       if (!parsed.success) {

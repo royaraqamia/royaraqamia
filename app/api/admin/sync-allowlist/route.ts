@@ -1,12 +1,16 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { syncAdminAllowlist } from '@/backend/controllers/admin-allowlist';
+import { authenticateAdminSync, syncAdminAllowlist } from '@/backend/controllers/admin-allowlist';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  return toNextResponse(
-    await syncAdminAllowlist({
-      authorization: req.headers.get('authorization'),
-      dryRun: req.nextUrl.searchParams.get('dryRun') === '1',
-    })
-  );
-}
+/**
+ * The scheduled allowlist mirror. `ADMIN_SYNC_SECRET` is the token; the
+ * descriptor's token door verifies it before the handler, so the controller is
+ * only the sync.
+ */
+export const POST = defineRoute(
+  { who: 'token', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    authenticate: async (request) => authenticateAdminSync(request.headers.get('authorization')),
+    handler: async ({ request }) =>
+      syncAdminAllowlist({ dryRun: request.nextUrl.searchParams.get('dryRun') === '1' }),
+  }
+);

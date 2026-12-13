@@ -35,13 +35,18 @@ vi.mock('@/backend/config/notifications', async (importOriginal) => {
 });
 
 import { listAdminUsers } from '@/backend/controllers/admin-users';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+
+const IDENTITY = {
+  userId: 'admin-1',
+  userEmail: 'admin@example.com',
+  supabase: {},
+} as unknown as AdminIdentity;
 import { broadcastAnnouncement } from '@/backend/controllers/notifications';
 
 const users = [{ id: 'u-1', name: 'أحمد محمد', email: 'ahmed@example.com', avatar_url: null }];
 
 const ADMIN_SESSION = { user: { id: 'admin-1', email: 'admin@example.com' }, client: {} };
-const NON_ADMIN_SESSION = { user: { id: 'user-2', email: 'user@example.com' }, client: {} };
-const SIGNED_OUT = { user: null, client: {} };
 
 async function readBody<T>(result: Awaited<ReturnType<typeof listAdminUsers>>): Promise<T> {
   if ('redirect' in result) {
@@ -59,42 +64,22 @@ beforeEach(() => {
 });
 
 describe('listAdminUsers', () => {
-  it('answers 401 when signed out and never searches', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await listAdminUsers({ search: '' });
-
-    expect(result.status).toBe(401);
-    expect(mockList).not.toHaveBeenCalled();
-    expect(mockSyncAdminAllowlistMirror).not.toHaveBeenCalled();
-  });
-
-  it('answers 403 for a signed-in non-admin and never searches', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await listAdminUsers({ search: '' });
-
-    expect(result.status).toBe(403);
-    expect(mockList).not.toHaveBeenCalled();
-  });
-
   it('returns matching users from the service', async () => {
-    const result = await listAdminUsers({ search: 'أحمد', limit: 25 });
+    const result = await listAdminUsers(IDENTITY, { search: 'أحمد', limit: 25 });
 
     expect(result.status).toBe(200);
     await expect(readBody<{ users: unknown[] }>(result)).resolves.toEqual({ users });
     expect(mockList).toHaveBeenCalledWith('أحمد', 25);
-    expect(mockSyncAdminAllowlistMirror).toHaveBeenCalledWith(['admin@example.com']);
   });
 
   it('defaults to the schema limit when not provided', async () => {
-    await listAdminUsers({ search: '' });
+    await listAdminUsers(IDENTITY, { search: '' });
 
     expect(mockList).toHaveBeenCalledWith('', 50);
   });
 
   it('returns 400 for an invalid limit', async () => {
-    const result = await listAdminUsers({ search: '', limit: 'abc' });
+    const result = await listAdminUsers(IDENTITY, { search: '', limit: 'abc' });
 
     expect(result.status).toBe(400);
     expect(mockList).not.toHaveBeenCalled();
@@ -103,7 +88,7 @@ describe('listAdminUsers', () => {
   it('answers a readable 500 when the service throws', async () => {
     mockList.mockRejectedValue(new Error('db down'));
 
-    const result = await listAdminUsers({ search: 'x' });
+    const result = await listAdminUsers(IDENTITY, { search: 'x' });
 
     expect(result).toMatchObject({
       status: 500,
@@ -115,33 +100,18 @@ describe('listAdminUsers', () => {
 describe('broadcastAnnouncement', () => {
   const userId = '9f0d8b3e-6b2a-4d4c-9f1e-2c3d4e5f6a7b';
 
-  it('answers 401 when signed out and never broadcasts', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await broadcastAnnouncement({ title: 'إعلان' });
-
-    expect(result.status).toBe(401);
-    expect(mockBroadcaster).not.toHaveBeenCalled();
-  });
-
-  it('answers 403 for a signed-in non-admin and never broadcasts', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await broadcastAnnouncement({ title: 'إعلان' });
-
-    expect(result.status).toBe(403);
-    expect(mockBroadcaster).not.toHaveBeenCalled();
-  });
-
   it('returns 400 for a missing title', async () => {
-    const result = await broadcastAnnouncement({ body: 'نص' });
+    const result = await broadcastAnnouncement(IDENTITY, { body: 'نص' });
 
     expect(result.status).toBe(400);
     expect(mockBroadcaster).not.toHaveBeenCalled();
   });
 
   it('returns 400 for a bad userIds entry', async () => {
-    const result = await broadcastAnnouncement({ title: 'إعلان', userIds: ['not-a-uuid'] });
+    const result = await broadcastAnnouncement(IDENTITY, {
+      title: 'إعلان',
+      userIds: ['not-a-uuid'],
+    });
 
     expect(result.status).toBe(400);
     expect(mockBroadcaster).not.toHaveBeenCalled();
@@ -150,7 +120,7 @@ describe('broadcastAnnouncement', () => {
   it('passes userIds through to the broadcaster', async () => {
     mockBroadcaster.mockResolvedValue(2);
 
-    const result = await broadcastAnnouncement({
+    const result = await broadcastAnnouncement(IDENTITY, {
       title: 'إعلان',
       body: 'نص',
       userIds: [userId],
@@ -168,7 +138,7 @@ describe('broadcastAnnouncement', () => {
   });
 
   it('asks for every user when the selection is empty', async () => {
-    await broadcastAnnouncement({ title: 'إعلان', userIds: [] });
+    await broadcastAnnouncement(IDENTITY, { title: 'إعلان', userIds: [] });
 
     expect(mockBroadcaster).toHaveBeenCalledWith(
       { type: 'system_announcement', title: 'إعلان', body: undefined },
@@ -179,7 +149,7 @@ describe('broadcastAnnouncement', () => {
   it('returns 500 when the broadcaster throws', async () => {
     mockBroadcaster.mockRejectedValue(new Error('boom'));
 
-    const result = await broadcastAnnouncement({ title: 'إعلان' });
+    const result = await broadcastAnnouncement(IDENTITY, { title: 'إعلان' });
 
     expect(result).toMatchObject({
       status: 500,

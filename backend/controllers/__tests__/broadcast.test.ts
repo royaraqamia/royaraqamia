@@ -46,12 +46,17 @@ vi.mock('@/backend/config/rate-limiter', () => ({
 }));
 
 import { broadcastMessage } from '@/backend/controllers/broadcast';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+
+const IDENTITY = {
+  userId: 'admin-1',
+  userEmail: 'admin@example.com',
+  supabase: {},
+} as unknown as AdminIdentity;
 
 const userId = '9f0d8b3e-6b2a-4d4c-9f1e-2c3d4e5f6a7b';
 
 const ADMIN_SESSION = { user: { id: 'admin-1', email: 'admin@example.com' }, client: {} };
-const NON_ADMIN_SESSION = { user: { id: 'user-2', email: 'user@example.com' }, client: {} };
-const SIGNED_OUT = { user: null, client: {} };
 
 async function readBody<T>(result: Awaited<ReturnType<typeof broadcastMessage>>): Promise<T> {
   if ('redirect' in result) {
@@ -70,28 +75,8 @@ beforeEach(() => {
 });
 
 describe('broadcastMessage', () => {
-  it('answers 401 when signed out and never broadcasts', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await broadcastMessage({ title: 'إعلان' });
-
-    expect(result.status).toBe(401);
-    expect(mockBroadcaster).not.toHaveBeenCalled();
-    expect(mockEmailBroadcaster).not.toHaveBeenCalled();
-  });
-
-  it('answers 403 for a signed-in non-admin and never broadcasts', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await broadcastMessage({ title: 'إعلان' });
-
-    expect(result.status).toBe(403);
-    expect(mockBroadcaster).not.toHaveBeenCalled();
-    expect(mockEmailBroadcaster).not.toHaveBeenCalled();
-  });
-
   it('returns 400 for a missing title', async () => {
-    const result = await broadcastMessage({ body: 'نص' });
+    const result = await broadcastMessage(IDENTITY, { body: 'نص' });
 
     expect(result.status).toBe(400);
     expect(mockBroadcaster).not.toHaveBeenCalled();
@@ -99,7 +84,7 @@ describe('broadcastMessage', () => {
   });
 
   it('returns 400 for a bad userIds entry', async () => {
-    const result = await broadcastMessage({ title: 'إعلان', userIds: ['not-a-uuid'] });
+    const result = await broadcastMessage(IDENTITY, { title: 'إعلان', userIds: ['not-a-uuid'] });
 
     expect(result.status).toBe(400);
     expect(mockBroadcaster).not.toHaveBeenCalled();
@@ -108,7 +93,7 @@ describe('broadcastMessage', () => {
   it('sends a notification by default (backward compatible)', async () => {
     mockBroadcaster.mockResolvedValue(2);
 
-    const result = await broadcastMessage({ title: 'إعلان', body: 'نص' });
+    const result = await broadcastMessage(IDENTITY, { title: 'إعلان', body: 'نص' });
 
     expect(result.status).toBe(200);
     await expect(readBody<{ success: boolean; sent: number }>(result)).resolves.toEqual({
@@ -121,13 +106,12 @@ describe('broadcastMessage', () => {
       { audience: 'all' }
     );
     expect(mockEmailBroadcaster).not.toHaveBeenCalled();
-    expect(mockCheckRateLimit).not.toHaveBeenCalled();
   });
 
   it('passes userIds through to the notification broadcaster', async () => {
     mockBroadcaster.mockResolvedValue(1);
 
-    const result = await broadcastMessage({ title: 'إعلان', userIds: [userId] });
+    const result = await broadcastMessage(IDENTITY, { title: 'إعلان', userIds: [userId] });
 
     expect(result.status).toBe(200);
     expect(mockBroadcaster).toHaveBeenCalledWith(
@@ -139,7 +123,7 @@ describe('broadcastMessage', () => {
   it('sends only emails when the notification channel is off', async () => {
     mockEmailBroadcaster.mockResolvedValue(3);
 
-    const result = await broadcastMessage({
+    const result = await broadcastMessage(IDENTITY, {
       title: 'رسالة',
       channels: { notification: false, email: true },
     });
@@ -163,7 +147,7 @@ describe('broadcastMessage', () => {
     mockBroadcaster.mockResolvedValue(2);
     mockEmailBroadcaster.mockResolvedValue(2);
 
-    const result = await broadcastMessage({
+    const result = await broadcastMessage(IDENTITY, {
       title: 'رسالة',
       body: 'محتوى',
       channels: { notification: true, email: true },
@@ -184,27 +168,21 @@ describe('broadcastMessage', () => {
   });
 
   it('passes userIds through to the email broadcaster', async () => {
-    await broadcastMessage({ title: 'رسالة', userIds: [userId], channels: { email: true } });
+    await broadcastMessage(IDENTITY, {
+      title: 'رسالة',
+      userIds: [userId],
+      channels: { email: true },
+    });
 
     expect(mockEmailBroadcaster).toHaveBeenCalledWith({ subject: 'رسالة', body: undefined }, [
       userId,
     ]);
   });
 
-  it('returns 429 when the email rate limit is exceeded', async () => {
-    mockCheckRateLimit.mockResolvedValue(false);
-
-    const result = await broadcastMessage({ title: 'رسالة', channels: { email: true } });
-
-    expect(result.status).toBe(429);
-    expect(mockEmailBroadcaster).not.toHaveBeenCalled();
-    expect(mockBroadcaster).not.toHaveBeenCalled();
-  });
-
   it('returns 500 when the notification broadcaster throws', async () => {
     mockBroadcaster.mockRejectedValue(new Error('boom'));
 
-    const result = await broadcastMessage({ title: 'إعلان' });
+    const result = await broadcastMessage(IDENTITY, { title: 'إعلان' });
 
     expect(result.status).toBe(500);
   });

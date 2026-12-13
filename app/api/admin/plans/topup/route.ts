@@ -1,8 +1,9 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { grantTurnTopup } from '@/backend/controllers/plans-admin';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await grantTurnTopup(body));
-}
+export const POST = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) => grantTurnTopup(identity, body),
+  }
+);
