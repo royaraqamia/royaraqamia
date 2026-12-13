@@ -1,8 +1,8 @@
 {
-  "versionCode": 21000,
-  "versionName": "1.10.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.10.0.apk",
-  "sha256": "943e43e368ab36051f17a77f76ff98b9292f0f8a0a730c61a90ca7a75b875ddc",
+  "versionCode": 21100,
+  "versionName": "1.11.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.11.0.apk",
+  "sha256": "35bfe3dc3406905cac67fe3ffb5e23ec9c2fd13214f23b7f03b63cebc19d1d2c",
   "sizeBytes": 17476444,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
