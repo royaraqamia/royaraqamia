@@ -82,3 +82,35 @@ the 401/403 envelope) compares a backend literal with a copy source.
 - Declaring a source is now cheap and enforced; the remaining 90 sources stay
   undeclared until a sentence of theirs is delivered, which is where the next
   drift would be found.
+
+## Amendment (2026-12-13, [#2467](https://github.com/royaraqamia/royaraqamia/issues/2467))
+
+The declared-source boundary above did not survive its first measurement. A
+declaration is written _after_ somebody notices a drift, so the gate could only
+see sources already noticed: it would have missed the MCP pair again. The scan
+for #2467 found **19 pairs that differ only in combining marks or letter forms**,
+including one sentence at six sites — `verify.json .unexpected`, «حدث خطأ غير
+مُتوقَّع. الرَّجاء المحاولة مرَّة أخرى.» typed without a single mark in
+`certificates`, `project-requests`, `retainers`, `subscriptions`, `training` and
+`certificate-verification` — which no exact-text search can find and which
+`check:arabic` passes on both sides.
+
+So the gate's universe is **every** value in `shared/copy/*.json` that reads as
+a sentence, and matching is on a normalized key: NFKC, no combining marks
+(`U+064B`–`U+0652`, `U+0670`), `أإآٱ` read as `ا`, `ى` as `ي`. The wire's bytes
+are never rewritten; the key exists only to compare.
+
+The known pairs live in `scripts/copy-literals-baseline.json` — 37 rows at the
+amendment — and the list may only shrink: a pair that is not listed fails, and a
+row that no longer matches fails ("stale: delete the row"). `coincidence` rows
+are the other kind and keep their reason (a site name in an email envelope, a
+push headline, a Zod message on a booking schema); `note` rows are backlog whose
+right fix the sweep decides (the six generic 500 sites may belong to a failure
+source of their own rather than to the verify page).
+
+The `server` block keeps its job — `check:copy` renders and compares the backend
+module — and stays what a source adds when its words reach the wire; it stops
+being what decides whether the gate looks. The reworded-retype limit stands:
+`--report` prints the rows grouped by file so the area sweeps can take one file
+at a time, and the count in that report is the progress metric, not a claim of
+completeness.

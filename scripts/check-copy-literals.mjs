@@ -1,35 +1,34 @@
 #!/usr/bin/env node
 /**
- * Requires the sentences a copy source declares for the server to be read from
- * that source's generated module, never typed into a backend file.
+ * Holds every sentence a copy source owns against the backend, repo-wide, with a
+ * debt list that may only shrink.
  *
  * `shared/copy/<surface>.json` is the repository's one source for member-facing
- * words (ADR-0098). It renders the site's module, the app's object and — when a
- * source declares `server` — the server's module, because the sentence a route
- * answers with is the same sentence the screen would draw. The declaration is
- * what makes the third client real: before it, a controller retyped the words
- * and nothing compared them (#2459). The MCP store proved the cost — the plan
- * cap was «تطبيقًا» in the source and «تطبيقاً» on the wire, two bytes apart and
- * identical on screen, on one page, from one refusal, in one session.
+ * words (ADR-0098), and the server is its third client. #2459 gave ten sources a
+ * `server` block and a gate that refused a backend literal restating one of
+ * *their* sentences — and that gate cannot see the next drift, because a
+ * declaration is written after somebody notices one. It missed the six-site
+ * duplicate of `verify.json .unexpected`, spelled without its marks and so
+ * invisible to an exact-text search (#2467).
  *
- * So this gate refuses a whole string literal in `backend/**` that is one of a
- * declared source's sentences, and names the file and key that own it. Three
- * things are out of scope by construction:
+ * So the gate reads every value in `shared/copy/*.json` that reads as a
+ * sentence, compares it with every whole string literal in `backend/**` on a
+ * normalized key, and passes a pair only when
+ * `scripts/copy-literals-baseline.json` lists it. The list may only shrink: a
+ * pair that is not listed fails (new drift), and a row that no longer matches
+ * fails too (stale — it was converted, so delete the row). A row marked
+ * `coincidence` is the exception that stays: the words are the same, the owner
+ * is not, and the reason is written beside it.
  *
- *   - a source with no `server` block has not promised its words reach the
- *     wire; refusing `'رابط'` or `'أخرى'` because some screen also labels a
- *     button with it would refuse a coincidence, not a second source;
- *   - a value shorter than `MIN_SENTENCE` characters or made of one word is a
- *     word two vocabularies may legitimately share (`mcp-store.json .more`),
- *     not a phrase the server delivers — the `EXEMPT` rows below hold the
- *     multi-word coincidences that do reach the wire;
- *   - a template with an interpolation composes a sentence rather than
- *     restating one, so it is left to review.
+ * This is the end of what a text comparison can do. A *reworded* retype — the
+ * plan card's «بيانات اشتراكك» answered as «بيانات الاشتراك» — matches no
+ * value and cannot be caught here; the copy review and `check:parity` are what
+ * find those, and #2459's grep is what found the two that had already drifted.
  *
- * The generated modules themselves are exempt, and so are tests: a test may
- * compare the wire's exact bytes, which is the opposite of retyping them.
+ * Usage:
  *
- * Usage: `npm run check:copy-literals`.
+ *   npm run check:copy-literals              # the gate
+ *   npm run check:copy-literals -- --report  # the rows, as JSON, grouped by file
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -40,44 +39,54 @@ import { sources } from './generate-copy.mjs';
 
 /**
  * A sentence, not a single word: at least ten characters and more than one
- * word. Every refused value is a whole phrase a member reads; a one-word value
+ * word. Every row is a whole phrase a member reads; a one-word value
  * (`mcp-store.json .more`) is a vocabulary choice that unrelated screens and
  * backend code legitimately share, and refusing it would refuse a coincidence.
  */
 export const MIN_SENTENCE = 10;
 
+/** The debt list, keyed by file and normalized sentence. */
+export const BASELINE = 'scripts/copy-literals-baseline.json';
+
 /**
- * A literal that equals a declared sentence and still is not a second copy:
- * the words coincide while the owner does not. Each row names one value in one
- * file and says why, so the exemption cannot widen into a silent hole.
+ * The key two spellings of one sentence share: NFKC, no combining marks
+ * (`U+064B`–`U+0652` and `U+0670`), `أإآٱ` read as `ا`, and `ى` as `ي`. Used for
+ * matching only — the wire's bytes are never rewritten by this gate.
  */
-export const EXEMPT = [
-  {
-    file: 'backend/services/chat/chat-agent-tools.ts',
-    value: 'الاسم مطلوب',
-    reason:
-      'a Zod message on the assistant’s tool arguments (a booking, a training ' +
-      'application, a project request), not the profile card’s sentence: the ' +
-      'words are the same, the field is not.',
-  },
-];
+export function sentenceKey(value) {
+  return value
+    .normalize('NFKC')
+    .replace(/[\u064B-\u0652\u0670]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .trim();
+}
 
-export const isExempt = (file, value) =>
-  EXEMPT.some((row) => row.file === file && row.value === value);
+/** True for a value the gate treats as a sentence rather than a word. */
+export function readsAsSentence(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return trimmed.length >= MIN_SENTENCE && /\s/.test(trimmed);
+}
 
-/** `{ file, key, value }` for every sentence a source declares to the server. */
-export function declaredSources(rows) {
-  const declared = [];
+/**
+ * `key -> { value, owners }` for every sentence any source owns, including the
+ * sources that have not declared a `server` block: the gate's question is
+ * whether the backend restates a source, not whether the source promised it.
+ */
+export function copySentences(rows) {
+  const sentences = new Map();
   for (const { file, source } of rows) {
-    if (!source.server) continue;
     for (const [key, value] of Object.entries(source.strings ?? {})) {
-      if (typeof value !== 'string') continue;
-      if (value.trim().length < MIN_SENTENCE) continue;
-      if (!/\s/.test(value.trim())) continue;
-      declared.push({ file, key, value });
+      if (!readsAsSentence(value)) continue;
+      const at = sentenceKey(value);
+      const entry = sentences.get(at) ?? { value, owners: [] };
+      entry.owners.push(`${file} .${key}`);
+      sentences.set(at, entry);
     }
   }
-  return declared;
+  for (const entry of sentences.values()) entry.owners.sort();
+  return sentences;
 }
 
 /** The generated modules: the owner's own words, never a second copy. */
@@ -87,42 +96,71 @@ export function generatedFiles(rows) {
     .filter((file) => typeof file === 'string' && file.length > 0);
 }
 
-/**
- * `value -> the sources that own it`. A value can belong to two sources by
- * accident (`planPro` is a plan's name in the card and in the usage report), so
- * the message names every owner rather than picking one.
- */
-export function sentenceIndex(declared) {
-  const index = new Map();
-  for (const { file, key, value } of declared) {
-    const owners = index.get(value) ?? [];
-    owners.push(`${file} .${key}`);
-    index.set(value, owners);
-  }
-  return index;
+/** Whole string literals in a source file, with the line each sits on. */
+export function literals(text) {
+  const found = [];
+  const lines = text.split('\n');
+  lines.forEach((line, index) => {
+    const trimmed = line.trimStart();
+    // A comment quoting a sentence is prose about the copy, not a second copy.
+    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;
+    for (const match of line.matchAll(/'([^'\\]*)'|"([^"\\]*)"|`([^`\\]*)`/g)) {
+      const value = match[1] ?? match[2] ?? match[3];
+      if (value === undefined || value.includes('${')) continue;
+      found.push({ line: index + 1, value });
+    }
+  });
+  return found;
 }
 
-/** `{ line, owner, text }` for every declared sentence the file types out. */
-export function violations(text, index, file = '') {
+/**
+ * `{ file, line, value, owner }` for every sentence a file types out. The owner
+ * is the first source that carries the sentence, in source order, so the report
+ * names one file and key rather than a shuffle of the same words.
+ */
+export function violations(text, sentences, file) {
   const found = [];
-  for (const [value, owners] of index) {
-    if (isExempt(file, value)) continue;
-    // The value is one line with no quote (the generator refuses one), so a
-    // delimited match is the whole literal and not a substring of a longer one.
-    // A template with an interpolation composes a sentence rather than
-    // restating one, and the backtick needle only matches when the sentence is
-    // the whole content.
-    for (const delimiter of ["'", '"', '`']) {
-      const needle = `${delimiter}${value}${delimiter}`;
-      let at = text.indexOf(needle);
-      while (at !== -1) {
-        const line = text.slice(0, at).split('\n').length;
-        found.push({ line, owner: owners.join(' / '), text: needle.slice(0, 120) });
-        at = text.indexOf(needle, at + needle.length);
-      }
-    }
+  for (const { line, value } of literals(text)) {
+    const entry = sentences.get(sentenceKey(value));
+    if (!entry) continue;
+    found.push({ file, line, value, owner: entry.owners[0] });
   }
-  return found.sort((left, right) => left.line - right.line);
+  return found;
+}
+
+/** `file -> normalized sentence` is the identity a baseline row stands for. */
+export function rowKey(file, value) {
+  return `${file}\u0000${sentenceKey(value)}`;
+}
+
+/**
+ * Reads the debt list and checks it against the sentences the sources own:
+ * `{ rows, duplicates, staleOwners }`. Duplicate keys and an owner no source
+ * claims are mistakes in the file, not debt.
+ */
+export function baselineRows(baseline, sentences) {
+  const rows = baseline.rows ?? [];
+  const keys = new Set();
+  const duplicates = [];
+  const staleOwners = [];
+  for (const row of rows) {
+    const key = rowKey(row.file, row.value);
+    if (keys.has(key)) duplicates.push(row);
+    keys.add(key);
+    const entry = sentences.get(sentenceKey(row.value));
+    if (!entry || !entry.owners.includes(row.owner)) staleOwners.push(row);
+  }
+  return { rows, duplicates, staleOwners };
+}
+
+/** `{ new, stale, baseline }` for every pair the tree carries. */
+export function audit(offenders, baseline, sentences) {
+  const { rows, duplicates, staleOwners } = baselineRows(baseline, sentences);
+  const listed = new Map(rows.map((row) => [rowKey(row.file, row.value), row]));
+  const fresh = offenders.filter((offender) => !listed.has(rowKey(offender.file, offender.value)));
+  const present = new Set(offenders.map((offender) => rowKey(offender.file, offender.value)));
+  const stale = rows.filter((row) => !present.has(rowKey(row.file, row.value)));
+  return { new: fresh, stale, duplicates, staleOwners, rows };
 }
 
 /** Tracked and untracked-not-ignored TypeScript under the backend root. */
@@ -145,8 +183,8 @@ export function listedFiles(cwd = process.cwd(), exempt = []) {
     .filter((file) => !exempt.includes(file));
 }
 
-/** `{ file, violations }` for every source file that types an owned sentence. */
-export function scan(files, index, cwd = process.cwd()) {
+/** Every pair the tree carries, in source order. */
+export function scan(files, sentences, cwd = process.cwd()) {
   const offenders = [];
   for (const file of files) {
     let text;
@@ -155,33 +193,108 @@ export function scan(files, index, cwd = process.cwd()) {
     } catch {
       continue;
     }
-    const found = violations(text, index, file);
-    if (found.length > 0) offenders.push({ file, violations: found });
+    offenders.push(...violations(text, sentences, file));
   }
   return offenders;
 }
 
-export async function main({ cwd = process.cwd(), log = console.log } = {}) {
+/** The report: one row per pair, in the shape the baseline file holds. */
+export function report(offenders, existing, log = console.log) {
+  const notes = new Map((existing.rows ?? []).map((row) => [rowKey(row.file, row.value), row]));
+  const byFile = new Map();
+  for (const offender of offenders) {
+    const key = rowKey(offender.file, offender.value);
+    const rows = byFile.get(offender.file) ?? new Map();
+    const seen = rows.get(key) ?? { ...offender, occurrences: 0 };
+    seen.occurrences += 1;
+    rows.set(key, seen);
+    byFile.set(offender.file, rows);
+  }
+  let listed = 0;
+  let fresh = 0;
+  for (const [file, rows] of [...byFile].sort(([left], [right]) => left.localeCompare(right))) {
+    log(`${file} (${rows.size})`);
+    for (const { value, owner, line, occurrences } of rows.values()) {
+      const note = notes.get(rowKey(file, value));
+      if (note) listed += 1;
+      else fresh += 1;
+      const count = occurrences > 1 ? `  ×${occurrences}` : '';
+      log(`  ${line}: ${value}${count}`);
+      log(`    ${owner}${note?.coincidence ? ' — coincidence' : ''}`);
+    }
+  }
+  const stale = (existing.rows ?? []).filter(
+    (row) => !offenders.some((o) => rowKey(o.file, o.value) === rowKey(row.file, row.value))
+  ).length;
+  log('');
+  log(`${listed + fresh} pairs: ${listed} listed, ${fresh} new, ${stale} stale.`);
+}
+
+/** The debt list, or an empty one when the file has not been committed yet. */
+export function readBaseline(cwd) {
+  let text;
+  try {
+    text = readFileSync(resolve(cwd, BASELINE), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return { rows: [] };
+    throw error;
+  }
+  const baseline = JSON.parse(text);
+  if (!Array.isArray(baseline.rows)) {
+    throw new Error(`${BASELINE}: "rows" must be an array`);
+  }
+  return baseline;
+}
+
+export async function main({ cwd = process.cwd(), log = console.log, args = [] } = {}) {
   const rows = await sources();
-  const declared = declaredSources(rows);
-  const index = sentenceIndex(declared);
-  const offenders = scan(listedFiles(cwd, generatedFiles(rows)), index, cwd);
-  if (offenders.length === 0) {
-    log('Every sentence a copy source declares for the server is read from its module.');
+  const sentences = copySentences(rows);
+  const baseline = readBaseline(cwd);
+  const offenders = scan(listedFiles(cwd, generatedFiles(rows)), sentences, cwd);
+
+  if (args.includes('--report')) {
+    report(offenders, baseline, log);
     return 0;
   }
 
-  for (const { file, violations: found } of offenders) {
-    for (const { line, owner, text } of found) {
-      log(`${file}:${line}: ${text}`);
-      log(`  owned by ${owner}`);
-    }
+  const { new: fresh, stale, duplicates, staleOwners } = audit(offenders, baseline, sentences);
+  if (
+    fresh.length === 0 &&
+    stale.length === 0 &&
+    duplicates.length === 0 &&
+    staleOwners.length === 0
+  ) {
+    log(
+      `Every copy sentence the server restates is on the debt list; ` +
+        `${baseline.rows.length} rows, none new.`
+    );
+    return 0;
+  }
+
+  for (const { file, line, value, owner } of fresh) {
+    log(`${file}:${line}: ${value}`);
+    log(`  owned by ${owner}`);
+    log(
+      `  add {"file":"${file}","value":"…","owner":"${owner}"} to ${BASELINE}, ` +
+        'or convert it now'
+    );
+  }
+  for (const row of stale) {
+    log(`${BASELINE}: ${row.file} '${row.value}' is stale — no literal matches it.`);
+    log('  It was converted (or reworded): delete the row.');
+  }
+  for (const row of duplicates) {
+    log(`${BASELINE}: ${row.file} '${row.value}' is listed twice.`);
+  }
+  for (const row of staleOwners) {
+    log(`${BASELINE}: ${row.file} '${row.value}' names ${row.owner}, which no source owns now.`);
+    log('  Fix the row: the owner moved, or the sentence changed.');
   }
   log('');
   log('A sentence the server delivers lives in its `shared/copy/<surface>.json`');
-  log('source, under a `server` block; the route imports the generated module.');
-  log('Add the block if the source does not declare one, run `npm run copy:generate`,');
-  log('and read the words from the export instead of typing them here.');
+  log('source; the route imports the generated module, and the source declares a');
+  log('`server` block so `check:copy` holds the module. The debt list exists so');
+  log(`the backlog can be converted one area at a time, never grown: ${BASELINE}.`);
   return 1;
 }
 
@@ -189,5 +302,5 @@ const invokedDirectly =
   process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (invokedDirectly) {
-  process.exitCode = await main();
+  process.exitCode = await main({ args: process.argv.slice(2) });
 }
