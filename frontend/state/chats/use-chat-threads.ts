@@ -64,6 +64,13 @@ export interface ChatThreadsState {
    */
   painted: boolean;
   /**
+   * The list has been read: the network answered, or the device put rows on
+   * screen. An empty store is not an answer on its own — only the read that could
+   * have filled it is — so the empty sentence is reachable only after this is
+   * true, never while the read is still out (#2139).
+   */
+  answered: boolean;
+  /**
    * Why the last read failed, or null when it answered. With a cached list the
    * tab keeps drawing the rows and the reason is kept for the next empty read.
    */
@@ -328,6 +335,7 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
     unreadCount,
     isLoading: !ready && snapshot === null,
     painted: rendered.length > 0,
+    answered: state.readAnswered || rendered.length > 0,
     error,
     nextCursor: state.nextCursor,
     loadMore,

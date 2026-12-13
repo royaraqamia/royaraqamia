@@ -22,6 +22,7 @@ describe('chatThreadsInitialState', () => {
       nextCursor: null,
       readyFor: null,
       error: null,
+      readAnswered: false,
     });
   });
 });
@@ -55,7 +56,18 @@ describe('reading the list', () => {
       nextCursor: null,
       readyFor: IDENTITY,
       error: null,
+      readAnswered: true,
     });
+  });
+
+  it('counts an answer of no rows as the read answering (#2139)', () => {
+    const state = chatThreadsReducer(stateOf({ readyFor: IDENTITY }), {
+      type: 'refreshed',
+      threads: [],
+      nextCursor: null,
+    });
+
+    expect(state.readAnswered).toBe(true);
   });
 
   it('appends a page step behind the rows already on screen', () => {
@@ -89,7 +101,13 @@ describe('turning the surface off', () => {
       { type: 'reset' }
     );
 
-    expect(state).toEqual({ threads: [], nextCursor: null, readyFor: null, error: null });
+    expect(state).toEqual({
+      threads: [],
+      nextCursor: null,
+      readyFor: null,
+      error: null,
+      readAnswered: false,
+    });
   });
 
   it('empties a read that ran while off without forgetting the identity', () => {
@@ -98,6 +116,12 @@ describe('turning the surface off', () => {
       { type: 'cleared' }
     );
 
-    expect(state).toEqual({ threads: [], nextCursor: null, readyFor: OTHER, error: null });
+    expect(state).toEqual({
+      threads: [],
+      nextCursor: null,
+      readyFor: OTHER,
+      error: null,
+      readAnswered: false,
+    });
   });
 });

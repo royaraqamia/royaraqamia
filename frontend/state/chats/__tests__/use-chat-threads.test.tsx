@@ -171,6 +171,7 @@ describe('useChatThreads cache', () => {
 
     expect(captured!.threads[0]?.id).toBe('c-1');
     expect(captured!.painted).toBe(true);
+    expect(captured!.answered).toBe(true);
     expect(captured!.error).toBeTruthy();
     second.unmount();
   });

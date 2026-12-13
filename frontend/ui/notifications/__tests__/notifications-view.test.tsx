@@ -1,17 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { NotificationType, NotificationWithMeta } from '@/shared/contracts/notifications';
+import type { AccountListState } from '@/frontend/state/use-account-list';
 import { NotificationsView } from '../notifications-view';
 
 const { state, mocks } = vi.hoisted(() => {
   return {
     state: {
       user: { id: 'user-1' } as { id: string } | null,
-      sessionLoading: false,
       notifications: [] as NotificationWithMeta[],
       unreadCount: 0,
-      isLoading: false,
-      failed: false,
+      /** Forced screen; null derives one from the rows the test seeded. */
+      screen: null as 'loading' | 'guest' | 'failed' | 'empty' | 'rows' | null,
     },
     mocks: {
       markAsRead: vi.fn(),
@@ -24,15 +24,29 @@ const { state, mocks } = vi.hoisted(() => {
 });
 
 vi.mock('@/frontend/state/session-provider', () => ({
-  useSession: () => ({ user: state.user, isLoading: state.sessionLoading }),
+  useSession: () => ({ user: state.user, isLoading: false }),
 }));
+
+function currentList(): AccountListState<NotificationWithMeta> {
+  const kind = state.screen ?? (state.notifications.length > 0 ? 'rows' : 'empty');
+  switch (kind) {
+    case 'rows':
+      return { screen: 'rows', rows: state.notifications };
+    case 'failed':
+      return { screen: 'failed', error: null };
+    case 'guest':
+      return { screen: 'guest' };
+    case 'empty':
+      return { screen: 'empty' };
+    default:
+      return { screen: 'loading' };
+  }
+}
 
 vi.mock('@/frontend/state/notifications/use-notifications-page', () => ({
   useNotificationsPage: () => ({
-    notifications: state.notifications,
+    list: currentList(),
     unreadCount: state.unreadCount,
-    isLoading: state.isLoading,
-    failed: state.failed,
     markAsRead: mocks.markAsRead,
     markAllAsRead: mocks.markAllAsRead,
     deleteNotification: mocks.deleteNotification,
@@ -71,11 +85,9 @@ function notification(
 beforeEach(() => {
   vi.clearAllMocks();
   state.user = { id: 'user-1' };
-  state.sessionLoading = false;
   state.notifications = [];
   state.unreadCount = 0;
-  state.isLoading = false;
-  state.failed = false;
+  state.screen = null;
 });
 
 describe('NotificationsView is one feed', () => {
@@ -97,16 +109,28 @@ describe('NotificationsView is one feed', () => {
     expect(mocks.useChatThreads).not.toHaveBeenCalled();
   });
 
-  it('paints the loading face while the feed answers', () => {
-    state.isLoading = true;
+  it('paints the loading face while the feed answers, never the empty sentence', () => {
+    state.screen = 'loading';
 
     render(<NotificationsView />);
 
     expect(screen.getByLabelText('جاري التَّحميل...')).toHaveAttribute('aria-busy', 'true');
+    // The read that could fill the list has not answered: "nothing here" would
+    // be a claim it has no evidence for (#2139).
+    expect(screen.queryByText('لا توجد إشعارات')).not.toBeInTheDocument();
+    expect(screen.queryByText('سجِّل الدُّخول لمتابعة إشعاراتك')).not.toBeInTheDocument();
+  });
+
+  it('paints the empty frame only when the list says the read answered empty', () => {
+    state.screen = 'empty';
+
+    render(<NotificationsView />);
+
+    expect(screen.getByText('لا توجد إشعارات')).toBeInTheDocument();
   });
 
   it('offers a retry when the feed failed', () => {
-    state.failed = true;
+    state.screen = 'failed';
 
     render(<NotificationsView />);
     fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
@@ -223,6 +247,7 @@ describe('NotificationsView rows', () => {
 describe('NotificationsView guests', () => {
   it('prompts a signed-out visitor to sign in, and returns them to the page', () => {
     state.user = null;
+    state.screen = 'guest';
 
     render(<NotificationsView />);
 
@@ -231,15 +256,5 @@ describe('NotificationsView guests', () => {
       'href',
       `/auth/login?redirect=${encodeURIComponent('/notifications')}`
     );
-  });
-
-  it('waits for the session before it calls anyone a guest (#2139, #2399)', () => {
-    state.user = null;
-    state.sessionLoading = true;
-
-    render(<NotificationsView />);
-
-    expect(screen.queryByText('سجِّل الدُّخول لمتابعة إشعاراتك')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('جاري التَّحميل...')).toHaveAttribute('aria-busy', 'true');
   });
 });
