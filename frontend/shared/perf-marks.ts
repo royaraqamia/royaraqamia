@@ -276,6 +276,10 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
       reportShellMark(perf, 'content', contentMs);
       // The shell's own clock, when this is the shell: the field record is the
       // only place a launch can be divided without a device (#1639).
+      // The shell installs its interface after Capacitor has started the load,
+      // so the `boot` sent at module init may have been dropped. The bridge takes
+      // the first mark and the origin is the same number either way (#1639).
+      reportShellMark(perf, 'boot', 0);
       const shellPhases = readShellPhases(undefined, perf.timeOrigin, contentMs);
       const phases = {
         ...(shellPhases ?? {}),

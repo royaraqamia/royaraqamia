@@ -80,6 +80,15 @@ public class MainActivity extends BridgeActivity {
 
     /** The launch skeleton, or null once it has been released. */
     private View skeleton;
+    /**
+     * When the WebView began loading the launch document (#1639).
+     *
+     * `onPageStarted` fires inside Capacitor's `super.onCreate`, before the perf
+     * interface is installed, so the callback is kept here and replayed to the
+     * bridge once it exists.
+     */
+    private Long pageStartedAtMs;
+
     /** Whether the skeleton has started leaving; both release paths share it. */
     private boolean skeletonReleased;
 
@@ -138,6 +147,11 @@ public class MainActivity extends BridgeActivity {
         // attribute the gap between the document's commit and owned rows to the
         // document or to the app on the same fork-relative timeline.
         installPerfBridge(getBridge());
+        // The launch document started loading before the bridge existed: replay
+        // the one callback that already fired (#1639).
+        if (perfBridge != null && pageStartedAtMs != null) {
+            perfBridge.phaseAt("started", pageStartedAtMs);
+        }
         // The background drain (ADR-0059): the page signals through the bridge
         // when a flush leaves work behind, and the periodic floor covers what the
         // signal cannot — a shell that was killed before it could ask.
@@ -235,6 +249,7 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageStarted(WebView view) {
                     logLaunch("page started");
+                    pageStartedAtMs = System.currentTimeMillis();
                     // The launch's own half (#1639): the WebView began the load,
                     // before any page code — the split between the app's start
                     // and the document request — and any committed/loaded left

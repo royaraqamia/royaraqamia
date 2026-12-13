@@ -95,13 +95,24 @@ final class ShellPerfBridge {
      * the member saw.
      */
     void phase(String name) {
+        phaseAt(name, System.currentTimeMillis());
+    }
+
+    /**
+     * Records a callback at the instant it happened.
+     *
+     * `onPageStarted` for the launch document fires inside Capacitor's
+     * `super.onCreate`, before this interface exists, so the activity keeps the
+     * timestamp and replays it here once the bridge is installed (#1639).
+     */
+    void phaseAt(String name, long wallClockMs) {
         synchronized (callbacks) {
             if ("started".equals(name)) {
                 callbacks.clear();
                 bootElapsedMs = null;
                 currentOriginMs = 0;
             }
-            if (!callbacks.containsKey(name)) callbacks.put(name, System.currentTimeMillis());
+            if (!callbacks.containsKey(name)) callbacks.put(name, wallClockMs);
         }
     }
 

@@ -84,6 +84,11 @@ slow phone.
 - If native surfaces return, this ADR's span ceilings stay meaningful for the
   document inside the app, and the 900 ms moves to the native screen it was
   always about.
+- The shell's interface is installed after Capacitor has started the load, so
+  the page's first `boot` and the WebView's `onPageStarted` are both earlier than
+  it: the page re-sends its zero point with the record, and the activity replays
+  the callback it kept. Without that, a launch from the field reported
+  `chunk`/`store` and no shell half at all.
 - A page that asks for its phases after the WebView has moved to another
   document gets none, and its launch reports the total without the split. That
   is deliberate: eleven launches from 1.9.0 showed one span of −569 ms and one
