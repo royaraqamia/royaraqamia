@@ -74,3 +74,8 @@ slow phone.
 - If native surfaces return, this ADR's span ceilings stay meaningful for the
   document inside the app, and the 900 ms moves to the native screen it was
   always about.
+- A page that asks for its phases after the WebView has moved to another
+  document gets none, and its launch reports the total without the split. That
+  is deliberate: eleven launches from 1.9.0 showed one span of −569 ms and one
+  "process" span of 111 s, both from pairing one document's boot with another's
+  callback. A missing split is honest; a wrong one is worse than none.

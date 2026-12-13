@@ -48,6 +48,13 @@ final class ShellPerfBridge {
      */
     private Long bootElapsedMs;
 
+    /**
+     * The wall clock of the document these callbacks belong to: the page's
+     * `performance.timeOrigin`, which it also passes back to {@link #phases}.
+     * Zero until a document reports `boot`.
+     */
+    private long currentOriginMs;
+
     ShellPerfBridge(long forkWallClockMs) {
         this.forkWallClockMs = forkWallClockMs;
     }
@@ -70,6 +77,11 @@ final class ShellPerfBridge {
         if ("boot".equals(name)) {
             synchronized (callbacks) {
                 bootElapsedMs = elapsed;
+                currentOriginMs = Math.round(markWallClockMs);
+                // A document that started after these callbacks belong to the
+                // one it replaced: keeping them is how a span went negative in
+                // the field (#1639).
+                callbacks.values().removeIf(at -> at < currentOriginMs);
             }
         }
         Log.d(MainActivity.LAUNCH_TAG, name + " mark at " + elapsed + "ms");
@@ -86,20 +98,28 @@ final class ShellPerfBridge {
             if ("started".equals(name)) {
                 callbacks.clear();
                 bootElapsedMs = null;
+                currentOriginMs = 0;
             }
             if (!callbacks.containsKey(name)) callbacks.put(name, System.currentTimeMillis());
         }
     }
 
     /**
-     * The phases this launch has so far, as elapsed milliseconds from the fork,
-     * as JSON: `{"boot":…,"committed":…,"loaded":…}`. A field the launch has not
-     * reached is left out, so the page sends what it knows and nothing invented.
+     * The phases the document whose `timeOrigin` is `originMs` has so far, as
+     * elapsed milliseconds from the fork, as JSON:
+     * `{"boot":…,"committed":…,"loaded":…}`.
+     *
+     * The document has to name itself because the WebView can already be on its
+     * next document when a page reports: answering for whatever is current gave
+     * a launch another document's `boot`, which is a span from the wrong
+     * document (#1639). A field the document has not reached is left out, so the
+     * page sends what it knows and nothing invented.
      */
     @JavascriptInterface
-    public String phases() {
+    public String phases(double originMs) {
         JSONObject out = new JSONObject();
         synchronized (callbacks) {
+            if (!Double.isFinite(originMs) || Math.round(originMs) != currentOriginMs) return "null";
             try {
                 if (bootElapsedMs != null) out.put("boot", bootElapsedMs);
                 Long committed = callbacks.get("committed");

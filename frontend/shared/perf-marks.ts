@@ -32,8 +32,13 @@ export interface PerformanceLike {
 /** The bridge the installed shell injects; absent on the web and in tests. */
 interface ShellPerfBridge {
   mark(name: 'boot' | 'shell' | 'content', wallClockMs: number): void;
-  /** The shell's page callbacks, as elapsed times from the process fork (#1639). */
-  phases?(): string;
+  /**
+   * The shell's page callbacks for the document whose `timeOrigin` is
+   * `originMs`, as elapsed times from the process fork (#1639). The origin is
+   * required: answering for whatever document the WebView is on pairs one
+   * launch's boot with another's callback.
+   */
+  phases?(originMs: number): string;
 }
 
 /**
@@ -71,13 +76,15 @@ function reportShellMark(
  * the record they always did.
  */
 export function readShellPhases(
-  bridge: { phases?: () => string } | undefined = (
-    globalThis as { RoyShellPerf?: { phases?: () => string } }
-  ).RoyShellPerf
+  bridge: { phases?: (originMs: number) => string } | undefined = (
+    globalThis as { RoyShellPerf?: { phases?: (originMs: number) => string } }
+  ).RoyShellPerf,
+  originMs: number | undefined = globalThis.performance?.timeOrigin,
+  contentMs?: number
 ): AppPerfLaunchPhases | null {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(bridge?.phases?.() ?? 'null');
+    parsed = JSON.parse(bridge?.phases?.(originMs ?? -1) ?? 'null');
   } catch {
     return null;
   }
@@ -94,6 +101,10 @@ export function readShellPhases(
 
   const commitMs = committed - boot;
   if (commitMs < 0) return null;
+  // The rows painted before the document's first committed frame means the two
+  // numbers came from different documents; a launch with a wrong span is worse
+  // than one with none (#1639).
+  if (contentMs !== undefined && commitMs > contentMs) return null;
 
   const loadMs = loaded === null ? null : loaded - boot;
   if (loadMs !== null && loadMs < commitMs) return { bootMs: boot, commitMs };
@@ -219,7 +230,7 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
       reportShellMark(perf, 'content', contentMs);
       // The shell's own clock, when this is the shell: the field record is the
       // only place a launch can be divided without a device (#1639).
-      const phases = readShellPhases();
+      const phases = readShellPhases(undefined, perf.timeOrigin, contentMs);
       remember({
         version: 1,
         kind: 'launch',

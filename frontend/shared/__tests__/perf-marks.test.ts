@@ -20,6 +20,7 @@ function userTiming() {
 
   return {
     perf: {
+      timeOrigin: 1_000,
       mark(name: string) {
         marks.set(name, now);
       },
@@ -316,11 +317,14 @@ describe('app perf marks', () => {
  */
 describe('readShellPhases', () => {
   const bridge = (answer: unknown) => ({
-    phases: () => (typeof answer === 'string' ? answer : JSON.stringify(answer)),
+    phases: (originMs: number) =>
+      originMs === 1_000 ? (typeof answer === 'string' ? answer : JSON.stringify(answer)) : 'null',
   });
+  const ask = (answer: unknown, contentMs?: number) =>
+    readShellPhases(bridge(answer), 1_000, contentMs);
 
   it('turns the fork-relative callbacks into the document’s own clock', () => {
-    expect(readShellPhases(bridge({ boot: 210, committed: 1150, loaded: 2000 }))).toEqual({
+    expect(ask({ boot: 210, committed: 1150, loaded: 2000 })).toEqual({
       bootMs: 210,
       commitMs: 940,
       loadMs: 1790,
@@ -328,19 +332,19 @@ describe('readShellPhases', () => {
   });
 
   it('reports no load phase when the rows painted before load', () => {
-    expect(readShellPhases(bridge({ boot: 210, committed: 1150 }))).toEqual({
+    expect(ask({ boot: 210, committed: 1150 })).toEqual({
       bootMs: 210,
       commitMs: 940,
     });
   });
 
   it('answers nothing for a web launch, a malformed answer or an impossible one', () => {
-    expect(readShellPhases(undefined)).toBeNull();
-    expect(readShellPhases({})).toBeNull();
-    expect(readShellPhases(bridge('{not json'))).toBeNull();
-    expect(readShellPhases(bridge({ committed: 1150 }))).toBeNull();
-    expect(readShellPhases(bridge({ boot: 900, committed: 400 }))).toBeNull();
-    expect(readShellPhases(bridge({ boot: 210, committed: 1150, loaded: 300 }))).toEqual({
+    expect(readShellPhases(undefined, 1_000)).toBeNull();
+    expect(readShellPhases({}, 1_000)).toBeNull();
+    expect(ask('{not json')).toBeNull();
+    expect(ask({ committed: 1150 })).toBeNull();
+    expect(ask({ boot: 900, committed: 400 })).toBeNull();
+    expect(ask({ boot: 210, committed: 1150, loaded: 300 })).toEqual({
       bootMs: 210,
       commitMs: 940,
     });
@@ -351,7 +355,8 @@ describe('readShellPhases', () => {
     const shellSent: AppPerfReport[] = [];
     (globalThis as { RoyShellPerf?: unknown }).RoyShellPerf = {
       mark: () => undefined,
-      phases: () => JSON.stringify({ boot: 210, committed: 1150, loaded: 2000 }),
+      phases: (originMs: number) =>
+        originMs === 1_000 ? JSON.stringify({ boot: 210, committed: 1150, loaded: 2000 }) : 'null',
     };
     try {
       const shellMarks = createAppPerfMarks({
@@ -362,7 +367,10 @@ describe('readShellPhases', () => {
         afterPaint: (run) => run(),
       });
       shellMarks.markBoot();
-      shellTiming.advance(400);
+      // The rows paint after the document's first committed frame, as they do
+      // in the field: a commit later than the content mark is another
+      // document, and `readShellPhases` drops it.
+      shellTiming.advance(1_500);
       shellMarks.markContent();
 
       expect(shellSent[0]).toMatchObject({
