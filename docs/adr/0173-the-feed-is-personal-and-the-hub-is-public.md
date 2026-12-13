@@ -105,3 +105,28 @@ visitor who scrolls past it must not cause a session resolution on a dynamic rou
 owner-only link to the personal feed is gone as well; the tab is the one door. On a phone the
 members strip now sits between the search and the posts, where it is reachable without a long scroll
 past the feed. The native port is unchanged: it draws the feed, not the page's chrome.
+
+## Amendment (2026-12-13, issue #2403): the profile's public half is the document
+
+Decision 7's first sentence is reversed for `/u/[username]`: the profile is **not** rendered for the
+viewer who asked any more. It kept the standing in the first byte, and that made the document one
+person's copy - which ADR-0255 then had to keep out of the client route cache, so every visit paid
+for an RSC render of a page whose public half had not changed.
+
+The document is the same bytes for every visitor now: the member, their published posts, the two
+public counts, the canonical and the JSON-LD. The half that is about the reader left the render -
+the follow control and «يتابعك», the chat door, the owner's links on the counts, and the owner's
+drafts - and is read on the device (`ProfileFollowButton`, `ProfileFollowBadge`, `MemberChatCta`,
+`FollowCountsBar`, `ProfilePostsSection`).
+
+What the first attempt got wrong, and this does not repeat: it painted a **guess** and let the
+layout settle. The control stands pending until the standing read answers
+(`revalidateBeforePaint`), so there is no pre-write button to see and no skeleton mid-header that
+resolves into a different button. The counts stay in the document because they are public data: a
+write's own answer updates them, and a reused document may carry a page-cache window's worth of
+staleness, which is the same trade every public page already makes.
+
+Two limits are accepted. Last seen is no longer suppressed on your own page: the render cannot know
+who is reading it, and the line is the member's public row either way. And a cold visit still gets
+the pending control for the width of one request - the price of a document that is safe to cache,
+paid only on the first visit (ADR-0255's 2026-12-13 amendment covers the cache).

@@ -3,28 +3,36 @@
 import Link from 'next/link';
 import type { FollowCounts } from '@/shared/contracts/follows';
 import { useFollowCounts } from '@/frontend/shared/follow-live';
+import { useSession } from '@/frontend/state/session-provider';
 import { followCountLabel } from './follow-copy';
 
 interface FollowCountsBarProps {
   username: string;
-  /** The server's numbers: this line is part of the document, not a later read. */
+  /** The numbers: the public half of the header, read by the server render. */
   counts: FollowCounts;
-  /** Only the owner's numbers are links; everyone else reads the same figures. */
-  isOwner: boolean;
+  /** Whose numbers these are, so the owner's device can open the lists. */
+  memberId: string;
 }
 
 /**
  * The two numbers under a profile's handle: «3 متابعين · متابَع واحد».
  *
  * Public counts, private lists: a visitor sees the figures and nothing to press,
- * the owner's own numbers open the lists. Which of the two this is decided on the
- * server, because the page is rendered for the viewer who asked.
+ * the owner's own numbers open the lists. Which of the two this is used to be
+ * decided by the server render; the document is public now (ADR-0255's
+ * 2026-12-13 amendment), so the answer comes from the session this device
+ * already holds. Until it resolves the figures are plain text, never a link.
  *
  * After a press the number comes from the write's own answer
  * (`follow-live.ts`), so following someone updates the line without a refresh.
+ * The document's copy can be a page-cache window old; that is the price of a
+ * public half, and the standing read deliberately does not correct it (a read
+ * started before a write can resolve after it).
  */
-export function FollowCountsBar({ username, counts, isOwner }: FollowCountsBarProps) {
+export function FollowCountsBar({ username, counts, memberId }: FollowCountsBarProps) {
   const live = useFollowCounts(username, counts);
+  const { user } = useSession();
+  const isOwner = user?.id === memberId;
 
   const stats: Array<{ key: 'follower' | 'following'; label: string; href: string }> = [
     {
