@@ -195,3 +195,56 @@ describe('the committed outputs', () => {
     expect([...again.entries()]).toEqual([...files.entries()]);
   });
 });
+
+describe('the failure map (ADR-0279, #2477)', () => {
+  const withFailures = {
+    ...source,
+    failures: {
+      webExport: 'PLAN_CARD_FAILURES',
+      route: 'backend/controllers/mcp-marketplace.ts',
+      entries: [{ code: 'plan_limit', sentence: 'planFree' }],
+    },
+  };
+
+  it('emits one table of codes to sentence keys in the site module', () => {
+    expect(validate(withFailures)).toEqual([]);
+    const web = renderWeb(withFailures).contents;
+    expect(web).toContain('export const PLAN_CARD_FAILURES');
+    expect(web).toContain("  plan_limit: 'planFree',");
+  });
+
+  it('refuses a sentence that is not a key of the source', () => {
+    const failures = {
+      ...withFailures.failures,
+      entries: [{ code: 'plan_limit', sentence: 'notAKey' }],
+    };
+    expect(validate({ ...withFailures, failures }).join('\n')).toContain(
+      '"sentence" must name a key of "strings"'
+    );
+  });
+
+  it('refuses a code that is not lower_snake, a duplicate, or a route outside backend', () => {
+    const errors = validate({
+      ...withFailures,
+      failures: {
+        webExport: 'PLAN_CARD_FAILURES',
+        route: 'frontend/thing.ts',
+        entries: [
+          { code: 'PlanLimit', sentence: 'planFree' },
+          { code: 'plan_limit', sentence: 'planFree' },
+          { code: 'plan_limit', sentence: 'planFree' },
+        ],
+      },
+    }).join('\n');
+    expect(errors).toContain('"failures.route" must be a backend controller path');
+    expect(errors).toContain('"code" must be a lower_snake code');
+    expect(errors).toContain('duplicate code "plan_limit"');
+  });
+
+  it('is part of the tree’s own source, and its output is current', async () => {
+    const files = await generate();
+    const store = files.get('frontend/ui/apps/store-copy.ts') ?? '';
+    expect(store).toContain('export const MCP_STORE_FAILURES');
+    expect(store).toContain("  plan_limit: 'connectPlanLimit',");
+  });
+});

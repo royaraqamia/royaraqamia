@@ -115,6 +115,13 @@ jobs:
       - name: Server Copy Comes From Its Source
         run: npm run check:copy-literals
 
+      # A 4xx a screen can act on answers a code, not only a sentence (ADR-0279,
+      # #2477): the store's plan-cap refusal was composed on the wire in words
+      # the copy source had already written, and the member read the route's.
+      # The mapped routes grow by area, one `failures` table at a time.
+      - name: Mapped Failures Carry A Code
+        run: npm run check:failure-codes
+
       # The specialist shortlist is served from a committed artifact built from
       # the roster (#1448): an edited description that nobody re-embedded would
       # route from words that no longer exist, so the hash is a gate.

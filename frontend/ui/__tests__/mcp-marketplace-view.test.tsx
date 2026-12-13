@@ -22,6 +22,7 @@ vi.mock('@/frontend/state/session-provider', () => session);
 
 import { McpMarketplaceView } from '../mcp/marketplace-view';
 import { resetAppsCache } from '@/frontend/ui/apps/apps-cache';
+import { ApiError } from '@/frontend/transport/http';
 
 const SUPABASE = {
   id: 'connection-1',
@@ -262,5 +263,50 @@ describe('linking a row that does not use OAuth (#1269)', () => {
 
     expect(await screen.findByText('أدخل المفتاح أولاً.')).toBeInTheDocument();
     expect(mocks.startMcpConnection).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The refusal's words belong to the copy source, not to the wire (#2477,
+ * ADR-0279).
+ *
+ * The start route used to answer prose and the tab printed it, so a reworded
+ * route was a changed screen. It answers a code now, and the sentence is the one
+ * the source maps that code to — the same sentence a return from the callback
+ * draws for the same failure.
+ */
+describe('a refusal the screen acts on (ADR-0279, #2477)', () => {
+  const PLAN_LIMIT = 'وصلت إلى حدّ التطبيقات في خطتك. افصل تطبيقًا أو ارتقِ بالخطة.';
+
+  async function startRefusal(error: Error) {
+    mocks.searchMcpCatalog.mockResolvedValue({ servers: [CATALOGUE.servers[1]], nextCursor: null });
+    mocks.startMcpConnection.mockRejectedValue(error);
+
+    render(<McpMarketplaceView tab="external" connect={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'ربط Snag' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'متابعة' }));
+  }
+
+  it('draws the source’s sentence for the code the route answered', async () => {
+    await startRefusal(
+      new ApiError('تعذّر بدء الربط: وصلت إلى الحدّ الأقصى في خطتك.', 402, { code: 'plan_limit' })
+    );
+
+    expect(await screen.findByText(PLAN_LIMIT)).toBeInTheDocument();
+    expect(
+      screen.queryByText('تعذّر بدء الربط: وصلت إلى الحدّ الأقصى في خطتك.')
+    ).not.toBeInTheDocument();
+  });
+
+  it('words a start refusal and a callback return the same way', async () => {
+    render(<McpMarketplaceView tab="external" connect="plan_limit" />);
+
+    expect(await screen.findByText(PLAN_LIMIT)).toBeInTheDocument();
+  });
+
+  it('falls back to the server’s prose for a code this build does not map', async () => {
+    await startRefusal(new ApiError('رفض جديد لم تعرفه هذه النسخة.', 400, { code: 'new_code' }));
+
+    expect(await screen.findByText('رفض جديد لم تعرفه هذه النسخة.')).toBeInTheDocument();
   });
 });

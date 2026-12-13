@@ -12,6 +12,7 @@ data class McpConnectionListResult(
     val success: Boolean,
     val data: List<McpConnectionListResultDataItem>? = null,
     val error: String? = null,
+    val code: String? = null,
 )
 
 @Serializable
@@ -56,6 +57,7 @@ data class McpConnectionDetailResult(
     val success: Boolean,
     val data: McpConnectionDetailResultData? = null,
     val error: String? = null,
+    val code: String? = null,
 )
 
 @Serializable
@@ -131,6 +133,7 @@ data class McpConnectionToolUpdate(
 data class McpConnectionActionResult(
     val success: Boolean,
     val error: String? = null,
+    val code: String? = null,
 )
 
 @Serializable
@@ -144,6 +147,7 @@ data class McpStartResultEnvelope(
     val success: Boolean,
     val data: McpStartResultEnvelopeData? = null,
     val error: String? = null,
+    val code: String? = null,
 )
 
 @Serializable

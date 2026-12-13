@@ -637,3 +637,54 @@ describe('a ported surface that stamps time', () => {
     ).toEqual([]);
   });
 });
+
+/**
+ * A failure map is a rendering (#2477, ADR-0279): a sentence the source maps a
+ * code to is drawn when that code arrives, so the component names the generated
+ * table rather than every word. A table nothing reads is still drift.
+ */
+describe('a failure map', () => {
+  const base = JSON.parse(files['shared/copy/plan-card.json']);
+
+  function withFailures(source) {
+    return new Map([['shared/copy/plan-card.json', source]]);
+  }
+
+  const mapped = {
+    ...base,
+    strings: { ...base.strings, planLimit: 'd' },
+    failures: {
+      webExport: 'PLAN_CARD_FAILURES',
+      route: 'backend/controllers/mcp-marketplace.ts',
+      entries: [{ code: 'plan_limit', sentence: 'planLimit' }],
+    },
+  };
+
+  const readingTable = files['web/plan-view.tsx'].replace(
+    '      <p role="alert">{PLAN_CARD_COPY.failed}</p>',
+    [
+      '      <p role="alert">{PLAN_CARD_COPY.failed}</p>',
+      '      <p role="alert">{PLAN_CARD_COPY[PLAN_CARD_FAILURES.plan_limit ?? \'failed\']}</p>',
+    ].join('\n')
+  );
+
+  it('counts a mapped sentence as rendered when the component reads the table', () => {
+    const errors = run({
+      extraFiles: { 'web/plan-view.tsx': readingTable },
+      extraCopies: withFailures(mapped),
+    });
+    expect(errors).toEqual([]);
+  });
+
+  it('fails a mapped sentence the component does not read', () => {
+    const errors = run({ extraCopies: withFailures(mapped) });
+    expect(errors.join('\n')).toContain('does not read PLAN_CARD_FAILURES');
+  });
+
+  it('still fails a sentence no table and no component draws', () => {
+    const errors = run({
+      extraCopies: withFailures({ ...base, strings: { ...base.strings, planLimit: 'd' } }),
+    });
+    expect(errors.join('\n')).toContain('key "planLimit" is not rendered');
+  });
+});

@@ -18,7 +18,7 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { EmptyCard } from '@/frontend/ui/shared/empty-card';
 
 import { appsCacheKey, readAppsCache, writeAppsCache } from './apps-cache';
-import { MCP_STORE_COPY } from './store-copy';
+import { MCP_STORE_COPY, MCP_STORE_FAILURES } from './store-copy';
 
 import type { McpCatalogRow } from '@/shared/contracts/mcp-catalog';
 import type { McpConnection, McpPermissionLevel } from '@/shared/contracts/mcp-marketplace';
@@ -180,7 +180,12 @@ export function StoreTab({ query, connect }: StoreTabProps) {
       // The consent page is a third party's origin; the whole document leaves.
       window.location.assign(started.authorizeUrl);
     } catch (error) {
-      const sentence = error instanceof Error ? error.message : MCP_STORE_COPY.connectFailed;
+      // The server answered a code for a refusal the member can act on, so the
+      // screen's own sentence is drawn; its prose is the fallback for a code
+      // this build does not know (ADR-0279, #2477).
+      const sentence =
+        refusalSentence(error) ??
+        (error instanceof Error ? error.message : MCP_STORE_COPY.connectFailed);
       if (key) setKeyError(sentence);
       else setActionError(sentence);
       setConnectingTo(null);
@@ -428,21 +433,39 @@ export function StoreTab({ query, connect }: StoreTabProps) {
 }
 
 /**
+ * One failure code in this surface's words (ADR-0279, #2477): the map is the
+ * copy source's, so the sentence is the source's, and a code it does not know
+ * answers `null` and leaves the caller its prose fallback.
+ */
+function mcpFailureSentence(code: string | null | undefined): string | null {
+  const sentence = code ? MCP_STORE_FAILURES[code] : undefined;
+  return sentence ? MCP_STORE_COPY[sentence] : null;
+}
+
+/** The code a refusal carried, when the transport read one off the body. */
+function refusalSentence(error: unknown): string | null {
+  return error instanceof ApiError ? mcpFailureSentence(error.code) : null;
+}
+
+/**
  * The callback's failure outcomes, in the member's words. A successful consent
  * never reaches the list: the callback lands on `/mcp/apps/<id>`, which is where
  * the connection is explained (ADR-0155, decision 9).
+ *
+ * Three of these are outcomes the callback writes itself (`denied`, `invalid`,
+ * `signin`); the rest are failure codes, which is why they are resolved through
+ * the source's map first — the start route answers the same codes in `code`, so
+ * one refusal cannot be worded twice (ADR-0279, #2477).
  */
 function ConnectOutcome({ connect }: { connect: string | null }) {
   if (!connect) return null;
 
-  const sentences: Record<string, string> = {
+  const outcomes: Record<string, string> = {
     denied: MCP_STORE_COPY.connectDenied,
     invalid: MCP_STORE_COPY.connectInvalid,
     signin: MCP_STORE_COPY.connectSignin,
-    blocked: MCP_STORE_COPY.connectBlocked,
-    plan_limit: MCP_STORE_COPY.connectPlanLimit,
   };
-  const sentence = sentences[connect] ?? MCP_STORE_COPY.connectError;
+  const sentence = mcpFailureSentence(connect) ?? outcomes[connect] ?? MCP_STORE_COPY.connectError;
 
   return (
     <p

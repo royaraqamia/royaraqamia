@@ -90,6 +90,7 @@
     "check:copy": "node scripts/generate-copy.mjs --check",
     "check:refusals": "node scripts/check-refusals.mjs",
     "check:copy-literals": "node scripts/check-copy-literals.mjs",
+    "check:failure-codes": "node scripts/check-failure-codes.mjs",
     "currency:generate": "node scripts/generate-currency.mjs",
     "check:currency": "node scripts/generate-currency.mjs --check",
     "check:parity": "node scripts/check-parity.mjs",

@@ -23,6 +23,7 @@ import {
   type McpConnectionActionResult,
   type McpConnectionDetailResult,
   type McpConnectionListResult,
+  type McpStartResultEnvelope,
 } from '@/shared/contracts/mcp-marketplace';
 
 /**
@@ -64,7 +65,11 @@ export async function startMcpConnection(headers: Headers, body: string): Promis
       try {
         parsed = StartBodySchema.parse(JSON.parse(body === '' ? '{}' : body));
       } catch {
-        return jsonResult(400, { success: false, error: 'طلب غير صالح' });
+        return jsonResult(400, {
+          success: false,
+          code: 'invalid_request',
+          error: 'طلب غير صالح',
+        });
       }
 
       try {
@@ -81,8 +86,18 @@ export async function startMcpConnection(headers: Headers, body: string): Promis
         );
       } catch (error) {
         if (error instanceof McpConnectError) {
+          /*
+            The service's failure name is the code the screen maps to a
+            sentence (ADR-0279, #2477). `error` travels beside it for the
+            readers that are not a screen — an MCP client, the logs, an older
+            app — so a reworded sentence cannot change what a member reads.
+          */
           const status = error.failure === 'plan_limit' ? 402 : 400;
-          return jsonResult(status, { success: false, error: error.message });
+          return jsonResult(status, {
+            success: false,
+            code: error.failure,
+            error: error.message,
+          } satisfies McpStartResultEnvelope);
         }
         if (error instanceof McpRemoteError) {
           return jsonResult(502, { success: false, error: error.message });
@@ -143,9 +158,20 @@ export async function completeMcpConnection(params: URLSearchParams): Promise<Ht
         if (!(error instanceof McpConnectError)) {
           logger.warn('MCP marketplace: callback failed', { reason, error: String(error) });
         }
+        /*
+          A failure the store tab knows lands in `?connect=` as its code, which
+          is the same word the start route answers in `code` (ADR-0279, #2477);
+          an unknown one lands as `error` and the screen draws its generic
+          sentence. The code used to ride a second `reason` parameter that
+          nothing read, which is how two failing keys of the tab's map stayed
+          dead while a plan-cap refusal showed the generic sentence.
+        */
         return {
           status: 303,
-          redirect: appUrl(MARKETPLACE_PATH, { tab: 'apps', connect: 'error', reason }),
+          redirect: appUrl(MARKETPLACE_PATH, {
+            tab: 'apps',
+            connect: error instanceof McpConnectError ? reason : 'error',
+          }),
         };
       }
     },
@@ -199,7 +225,11 @@ export async function getMcpConnection(connectionId: string): Promise<HttpResult
     async ({ userId }) => {
       const connection = await createDefaultMcpConnectionService().detail(userId, connectionId);
       if (!connection) {
-        return jsonResult(404, { success: false, error: 'هذا التطبيق غير مرتبط بحسابك.' });
+        return jsonResult(404, {
+          success: false,
+          code: 'connection_not_found',
+          error: 'هذا التطبيق غير مرتبط بحسابك.',
+        } satisfies McpConnectionDetailResult);
       }
       return jsonResult(
         200,
@@ -224,7 +254,11 @@ export async function updateMcpConnection(
 
       const parsed = parseBody(McpConnectionUpdateSchema, body);
       if (!parsed) {
-        return jsonResult(400, { success: false, error: 'طلب غير صالح' });
+        return jsonResult(400, {
+          success: false,
+          code: 'invalid_request',
+          error: 'طلب غير صالح',
+        });
       }
 
       const { apiKey, ...patch } = parsed;
@@ -245,6 +279,7 @@ export async function updateMcpConnection(
         if (!updated) {
           return jsonResult(404, {
             success: false,
+            code: 'connection_not_found',
             error: 'هذا التطبيق غير مرتبط بحسابك.',
           } satisfies McpConnectionActionResult);
         }
@@ -261,6 +296,7 @@ export async function updateMcpConnection(
           if (error instanceof McpConnectError) {
             return jsonResult(error.failure === 'unknown_app' ? 404 : 400, {
               success: false,
+              code: error.failure,
               error: error.message,
             } satisfies McpConnectionActionResult);
           }
@@ -290,6 +326,7 @@ export async function disconnectMcpConnection(
       if (!removed) {
         return jsonResult(404, {
           success: false,
+          code: 'connection_not_found',
           error: 'هذا التطبيق غير مرتبط بحسابك.',
         } satisfies McpConnectionActionResult);
       }
@@ -313,7 +350,11 @@ export async function updateMcpConnectionTool(
 
       const parsed = parseBody(McpConnectionToolUpdateSchema, body);
       if (!parsed) {
-        return jsonResult(400, { success: false, error: 'طلب غير صالح' });
+        return jsonResult(400, {
+          success: false,
+          code: 'invalid_request',
+          error: 'طلب غير صالح',
+        });
       }
 
       const result = await createDefaultMcpConnectionService().setTool(
@@ -326,12 +367,14 @@ export async function updateMcpConnectionTool(
       if (result === 'missing') {
         return jsonResult(404, {
           success: false,
+          code: 'connection_not_found',
           error: 'هذا التطبيق غير مرتبط بحسابك.',
         } satisfies McpConnectionActionResult);
       }
       if (result === 'unknown_tool') {
         return jsonResult(404, {
           success: false,
+          code: 'tool_not_found',
           error: 'هذه الأداة لم تعد في التطبيق.',
         } satisfies McpConnectionActionResult);
       }

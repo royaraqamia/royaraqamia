@@ -108,6 +108,12 @@ Digits are always ASCII (`123`), never Arabic-Indic (`١٢٣`, U+0660–U+0669) 
   `shared/copy/http-refusal.json`, and `no-store`. A route never types the body itself:
   `npm run check:refusals` fails an inline 401/403 or a retyped sentence
   ([ADR-0263](adr/0263-the-refusal-has-one-envelope.md))
+- A 4xx failure a member can act on carries a code, and the screen draws its own
+  sentence: the copy source declares `failures: { code: 'copyKey' }`, the component
+  resolves the code through the generated map, and the route's `error` is the fallback
+  for readers that are not a screen. `npm run check:failure-codes` fails a 4xx from a
+  mapped route without a code, and a mapped code no route produces
+  ([ADR-0279](adr/0279-a-failure-carries-a-code-and-the-screen-draws-its-sentence.md))
 - Stylesheets are cut by surface, not by component: `app/global.css` is the
   shell every route loads, and each surface brings its own `app/<surface>/app.css`
   ([performance.md](performance.md#stylesheets-by-surface))

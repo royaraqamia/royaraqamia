@@ -322,6 +322,20 @@ export function validate({
     const strings = copies.get(row.copySource)?.strings ?? {};
     const webExport = row.web?.copyExport;
     const nativeObject = row.native?.copyObject;
+    /**
+     * The failure codes a source maps to sentences (ADR-0279, #2477): the
+     * generated table is the rendering, so a component names the export and the
+     * words arrive with a code instead of being listed one by one.
+     */
+    const failures = copies.get(row.copySource)?.failures;
+    const failureExport = failures?.webExport;
+    const mappedSentences = new Set(
+      Array.isArray(failures?.entries) ? failures.entries.map((entry) => entry.sentence) : []
+    );
+
+    if (failureExport && !webText.includes(failureExport)) {
+      errors.push(`"${id}": ${row.web.component} does not read ${failureExport}`);
+    }
 
     if (webExport && !webText.includes(webExport)) {
       errors.push(`"${id}": ${row.web.component} does not read ${webExport}`);
@@ -362,10 +376,11 @@ export function validate({
 
     // The site is the reference: a string it does not render is copy that only
     // the app reads, which is the drift direction this pair exists to forbid.
+    // A sentence a failure code names counts as rendered by the same rule.
     for (const key of Object.keys(strings)) {
-      if (!webText.includes(`${webExport}.${key}`)) {
-        errors.push(`"${row.copySource}" key "${key}" is not rendered by ${row.web.component}`);
-      }
+      if (webText.includes(`${webExport}.${key}`)) continue;
+      if (mappedSentences.has(key)) continue;
+      errors.push(`"${row.copySource}" key "${key}" is not rendered by ${row.web.component}`);
     }
 
     // Icons are design too: the glyph the site imports is the glyph the app must
