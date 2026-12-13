@@ -350,6 +350,17 @@ const nextConfig = {
         source: '/account/:path*',
         headers: [{ key: 'Cache-Control', value: 'private, max-age=0, must-revalidate' }],
       },
+      // The composer is a prerendered data-free shell, but the address beside it
+      // (`?to=<handle>`) names a person to write to, so it is not a document the
+      // edge mints (ADR-0187's 2026-12-13 amendment; the list and the picker
+      // are). Its own build output would promise `s-maxage`; this is the header
+      // that agrees with the rule instead, and `private` (not `no-store`) is
+      // what lets the device's worker replace its copy (#1985). The thread,
+      // `/chats/[id]`, is `force-dynamic` and already answers for itself.
+      {
+        source: '/chats/new',
+        headers: [{ key: 'Cache-Control', value: 'private, max-age=0, must-revalidate' }],
+      },
       // The homepage is fully static (prerendered at build); let the CDN serve
       // it without re-validating while SWR keeps it fresh in the background.
       {

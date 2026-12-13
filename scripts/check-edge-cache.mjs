@@ -11,6 +11,13 @@ import { pathToFileURL } from 'node:url';
  * reached the 0.1-CPU origin. The rules live in the Cloudflare dashboard
  * (`docs/edge-cache.md`); this script is their regression test.
  *
+ * Which paths a rule should cover is declared once, in `perf/surfaces.json`
+ * (`edge: "public" | "private" | "never"` on each surface row);
+ * `check:surfaces` fails when a public row has no probe below, a probe names a
+ * path no row calls public or private, or a concrete public document is missing
+ * here. Before that gate the dashboard, the document and this list were three
+ * hand-kept copies, and `/chats` was in none of them (#2451).
+ *
  * It asserts two things a rule can get wrong:
  *   - a public path is served from the edge (HIT, or REVALIDATED on the request
  *     that refreshes an expired entry), and
@@ -27,7 +34,14 @@ import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_BASE = 'https://royaraqamia.com';
 
-/** Public, cookie-free documents and the explicit public API reads. */
+/**
+ * Public, cookie-free documents and the explicit public API reads.
+ *
+ * Every document here carries `edge: "public"` on its row in
+ * `perf/surfaces.json`, and `check:surfaces` fails when the two disagree — so a
+ * path the dashboard mints without a probe, or a probe the matrix does not
+ * call public, is a failing command rather than a slow site.
+ */
 export const PUBLIC_PATHS = [
   '/',
   '/terms',
@@ -37,6 +51,14 @@ export const PUBLIC_PATHS = [
   '/app-info',
   '/mcp/guide',
   '/community',
+  '/chats',
+  '/chats/start',
+  '/cards',
+  '/notes',
+  '/habitflow',
+  '/spendtrack',
+  '/news',
+  '/rates',
   '/quran/1',
   '/athkar/evening',
   '/verify',
@@ -57,6 +79,11 @@ export const PRIVATE_PATHS = [
   '/account/news',
   '/account/links',
   '/community/following',
+  // ADR-0244's amendment made the list and the picker public documents; the
+  // thread and the composer did not follow them, and a widened `/chats` rule is
+  // what these two prove did not happen.
+  '/chats/00000000-0000-0000-0000-000000000000',
+  '/chats/new?to=royaraqamia',
   '/admin',
   '/notifications',
   '/api/me',
@@ -65,7 +92,7 @@ export const PRIVATE_PATHS = [
 ];
 
 /** Private surfaces whose document itself must declare `private`/`no-store`. */
-const PERSONALIZED_PREFIXES = ['/account', '/community', '/u/'];
+const PERSONALIZED_PREFIXES = ['/account', '/community', '/chats', '/u/'];
 
 const CACHE_HITS = new Set(['hit', 'revalidated']);
 
