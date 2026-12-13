@@ -12,8 +12,6 @@
       "app/api/admin/agent/console/route.ts",
       "app/api/admin/announcements/route.ts",
       "app/api/admin/broadcast/route.ts",
-      "app/api/admin/chat-reports/[id]/route.ts",
-      "app/api/admin/comment-reports/[id]/route.ts",
       "app/api/admin/mcp/catalog/probe/route.ts",
       "app/api/admin/mcp/catalog/route.ts",
       "app/api/admin/news/source-requests/[id]/route.ts",
@@ -219,35 +217,35 @@
     },
     "app/api/admin/chat-reports/[id]/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/chat-reports-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/chat-reports/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/chat-reports-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/comment-reports/[id]/remove/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/comment-reports-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/comment-reports/[id]/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/comment-reports-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "json",
       "telemetry": "none"
     },
     "app/api/admin/comment-reports/route.ts": {
       "who": "admin",
-      "whoAt": "backend/controllers/comment-reports-admin.ts",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"

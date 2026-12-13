@@ -2,11 +2,18 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 
+import { descriptorFacts } from '../../../scripts/check-public-surface.mjs';
+
 /**
  * The Admin adapter is the only door for Admin surfaces (issue #108): these
  * checks fail loudly if the old bare-error guard returns, if a surface stops
  * wrapping its request in the adapter, or if production code starts
  * string-matching the failure reason instead of using the typed outcome.
+ *
+ * A descriptor route (#2470) satisfies the door with `who: 'admin'`: the seam
+ * runs `withAdminUser` before the handler, so the controller may take the
+ * resolved identity instead of importing the adapter. The route is the claim,
+ * and `descriptorFacts` reads the same literal the surface gate renders.
  */
 
 const ROOT = process.cwd();
@@ -144,6 +151,10 @@ describe('Admin seam contract', () => {
   it('routes Admin surfaces discovered from the route tree through the adapter', () => {
     for (const route of listAdminRoutes()) {
       const routePath = toPosix(relative(ROOT, route));
+      const facts = descriptorFacts(routePath) as unknown as { methods: Array<{ who: string }> };
+      const throughDescriptor = facts.methods.some((method) => method.who === 'admin');
+      if (throughDescriptor) continue;
+
       for (const controller of importedControllers(route)) {
         const controllerPath = toPosix(relative(ROOT, controller));
         if (ADMIN_CONTROLLER_EXEMPTIONS.has(controllerPath)) continue;

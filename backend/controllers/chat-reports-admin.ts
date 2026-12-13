@@ -2,7 +2,8 @@ import { createDefaultChatReportsAdminService } from '@/backend/config/chat-repo
 import { AppError, getErrorMessage } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import {
   ChatReportDecisionSchema,
@@ -31,8 +32,11 @@ function adminErrorResponse(error: unknown, log: string): HttpResult {
   );
 }
 
-export async function listChatReports(query: { status?: string | null }): Promise<HttpResult> {
-  return withAdminUser(
+export async function listChatReports(
+  _identity: AdminIdentity,
+  query: { status?: string | null }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = ChatReportListQuerySchema.safeParse({
         status: query.status ?? undefined,
@@ -56,8 +60,12 @@ export async function listChatReports(query: { status?: string | null }): Promis
   );
 }
 
-export async function decideChatReport(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function decideChatReport(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = ChatReportDecisionSchema.safeParse(body);
       if (!parsed.success) {

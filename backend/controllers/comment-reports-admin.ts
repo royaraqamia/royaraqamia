@@ -2,7 +2,8 @@ import { createDefaultCommentReportsAdminService } from '@/backend/config/commen
 import { AppError, getErrorMessage } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import {
   CommentReportDecisionSchema,
@@ -19,8 +20,11 @@ function fail(error: unknown, log: string): HttpResult {
   );
 }
 
-export async function listCommentReports(query: { status?: string | null }): Promise<HttpResult> {
-  return withAdminUser(
+export async function listCommentReports(
+  _identity: AdminIdentity,
+  query: { status?: string | null }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = CommentReportListQuerySchema.safeParse({ status: query.status ?? undefined });
       if (!parsed.success) {
@@ -44,9 +48,12 @@ export async function listCommentReports(query: { status?: string | null }): Pro
 }
 
 /** The one staff action on a report (ADR-0217 decision 4): remove the comment. */
-export async function removeCommentReport(id: string): Promise<HttpResult> {
-  return withAdminUser(
-    async (identity) => {
+export async function removeCommentReport(
+  identity: AdminIdentity,
+  id: string
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
       const report = await createDefaultCommentReportsAdminService().remove(id, identity.userId);
       if (!report) {
         return jsonResult(
@@ -65,8 +72,12 @@ export async function removeCommentReport(id: string): Promise<HttpResult> {
   );
 }
 
-export async function decideCommentReport(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function decideCommentReport(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = CommentReportDecisionSchema.safeParse(body);
       if (!parsed.success) {
