@@ -21,6 +21,12 @@ import java.io.IOException;
  * that installer can read it, and — when the app is not allowed to install
  * packages at all yet — send the user to the one setting that changes that. From
  * Android 8 that switch is per app, and only the user can flip it.
+ *
+ * The installer is started in this activity's own task, without
+ * `FLAG_ACTIVITY_NEW_TASK` (ADR-0279). That flag is for a `Context` that has no
+ * task of its own; from an `Activity` it only puts the installer in a second
+ * task, which the app can then be raised above — what users reported as the
+ * install prompt opening behind the app until they switched tasks.
  */
 public final class ShellInstaller {
 
@@ -93,7 +99,7 @@ public final class ShellInstaller {
         Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", apk);
         Intent intent = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, PACKAGE_ARCHIVE)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             activity.startActivity(intent);
         } catch (ActivityNotFoundException missing) {
@@ -101,7 +107,7 @@ public final class ShellInstaller {
             // minSdk is 24, and the older spelling is still what older images answer.
             Intent legacy = new Intent(Intent.ACTION_INSTALL_PACKAGE)
                     .setData(uri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             try {
                 activity.startActivity(legacy);
             } catch (ActivityNotFoundException alsoMissing) {

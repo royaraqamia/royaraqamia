@@ -830,6 +830,11 @@ class ShellActivity : ComponentActivity() {
                 // destination back. A card that arrived while the document was open
                 // would otherwise never be seen, and an app that cannot announce an
                 // APK is an app that never updates.
+                //
+                // The destination goes back on `Idle` and nowhere else: an install
+                // with the platform installer is `Installing`, which is answered but
+                // not installed, and opening the document there is what raised the
+                // app over the installer (ADR-0279).
                 LaunchedEffect(update.state) {
                     when (update.state) {
                         is ShellUpdateUiState.Asking -> {

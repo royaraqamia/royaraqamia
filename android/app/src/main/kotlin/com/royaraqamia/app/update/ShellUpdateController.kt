@@ -145,12 +145,24 @@ class ShellUpdateController(
      * restarts the app, so the parked install goes with the process and the card
      * simply comes back. Kept because the restart is the platform's behaviour
      * rather than a contract.
+     *
+     * The return from the platform installer lands here too (ADR-0279). The APK
+     * is with the installer for as long as the person is looking at it, and two
+     * endings bring this activity back: the install replaced the process, in which
+     * case this code is not running at all, or it did not happen — a cancelled
+     * prompt, a refused signature — and the card is drawn again from the newest
+     * answer, because "the installer was opened" is not "the update is installed".
      */
     fun resume() {
-        val card = waitingForPermission ?: return
-        if (!ShellInstaller.canInstall(activity)) return
-        waitingForPermission = null
-        download(card)
+        val parked = waitingForPermission
+        if (parked != null) {
+            if (!ShellInstaller.canInstall(activity)) return
+            waitingForPermission = null
+            download(parked)
+            return
+        }
+        if (state !is ShellUpdateUiState.Installing) return
+        decide()
     }
 
     /** The frame is gone: nothing may start another read or another download. */
@@ -189,8 +201,16 @@ class ShellUpdateController(
 
     private fun publish() {
         // A download in flight is never replaced by an answer that arrived while it
-        // ran: the file being verified is the file named by the card on screen.
-        if (state is ShellUpdateUiState.Downloading) return
+        // ran: the file being verified is the file named by the card on screen. An
+        // install with the platform is the same hold (ADR-0279): the installer owns
+        // the screen, and a card that redrew itself here would ask the frame to come
+        // back over it.
+        if (state is ShellUpdateUiState.Downloading || state is ShellUpdateUiState.Installing) return
+        decide()
+    }
+
+    /** Draws the card the newest answer asks for, and nothing when it asks for nothing. */
+    private fun decide() {
         val card = ShellUpdateDecision.cardFor(status, floor, debug)
         state = if (card == null) ShellUpdateUiState.Idle else ShellUpdateUiState.Asking(card)
     }
@@ -258,7 +278,13 @@ class ShellUpdateController(
                 withContext(Dispatchers.Main) {
                     try {
                         ShellInstaller.offer(activity, apk)
-                        state = ShellUpdateUiState.Idle
+                        // The installer is in front and owns the screen until the
+                        // person answers it, so the frame stops saying anything —
+                        // and, above all, stops handing the destination over
+                        // (ADR-0279). Going straight to `Idle` here is what used to
+                        // open the document in the same frame as the install
+                        // intent, which raised the app over the installer.
+                        state = ShellUpdateUiState.Installing(card)
                     } catch (error: Exception) {
                         // Nothing was installed; the file is fine, opening the
                         // installer on it is what failed.

@@ -1077,9 +1077,11 @@ document is `shell/ShellConfig.kt`, and the one hand-off is `shell/CustomTab.kt`
 **Installing it.** «تنزيل وتثبيت» runs `ShellDownload`, which streams the published APK into `updates/`
 under the app's own internal files directory, hashing as it writes, and renames it into place only when
 the byte count and the `sha256` match what the manifest published. `ShellInstaller` then opens the system
-installer on that file through the existing `FileProvider`. A manifest that does not describe the file —
-no usable hash, or no size — installs nothing at all, a body longer than the manifest described is
-refused at the byte it exceeds it, and a failed verification leaves nothing behind. Internal storage
+installer on that file through the existing `FileProvider`, in the app's own task rather than a second
+one, and the card stays answered-but-open until the app comes back — either the new APK replaced the
+process, or the install did not happen and the card returns (ADR-0279). A manifest that does not describe
+the file — no usable hash, or no size — installs nothing at all, a body longer than the manifest described
+is refused at the byte it exceeds it, and a failed verification leaves nothing behind. Internal storage
 rather than the external files directory, which on API 24–29 another app can write to: that would leave a
 window between verifying the file and installing it.
 

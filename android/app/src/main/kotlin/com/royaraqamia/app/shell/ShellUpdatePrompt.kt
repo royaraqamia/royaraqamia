@@ -82,6 +82,10 @@ fun ShellUpdatePrompt(
         ShellUpdateUiState.Idle -> Unit
         is ShellUpdateUiState.Asking ->
             OfferCard(state = state, onInstall = onInstall, onLater = onLater)
+        is ShellUpdateUiState.Installing ->
+            // The platform installer is the screen in front of this one: the card
+            // has been answered and has nothing left to draw (ADR-0279).
+            Unit
         is ShellUpdateUiState.Downloading ->
             DownloadCard(state = state, onCancel = onCancelDownload)
         is ShellUpdateUiState.Failed ->

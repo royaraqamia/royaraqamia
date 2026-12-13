@@ -59,6 +59,17 @@ sealed interface ShellUpdateUiState {
         val total: Long,
     ) : ShellUpdateUiState
 
+    /**
+     * The verified APK is with the platform installer (ADR-0279).
+     *
+     * The card is answered but the install is not, so the frame keeps the
+     * destination to itself: handing it over here is what raised the app over the
+     * installer and left the install behind it. The state ends one of two ways —
+     * the new APK replaces the process, or [ShellUpdateController.resume] draws the
+     * card again when the app returns without an install.
+     */
+    data class Installing(val card: ShellUpdateCard) : ShellUpdateUiState
+
     /** The download did not end in an install, and the card says why. */
     data class Failed(val card: ShellUpdateCard, val reason: ShellUpdateFailure) :
         ShellUpdateUiState
@@ -89,7 +100,9 @@ val ShellUpdateUiState.dismissable: Boolean
         when (this) {
             is ShellUpdateUiState.Asking -> card is ShellUpdateCard.Offer
             is ShellUpdateUiState.Failed -> true
-            is ShellUpdateUiState.Downloading, ShellUpdateUiState.Idle -> false
+            is ShellUpdateUiState.Installing,
+            is ShellUpdateUiState.Downloading,
+            ShellUpdateUiState.Idle -> false
         }
 
 /**
