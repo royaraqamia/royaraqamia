@@ -1,11 +1,27 @@
-import { toNextResponse } from '@/backend/transport/http-result';
 import { decideCommentReport } from '@/backend/controllers/comment-reports-admin';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
+
+type IdParams = { id: string };
+
+/** The dynamic segment's type, without losing the facts literal's inference. */
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params;
-  const body: unknown = await request.json().catch(() => null);
-  return toNextResponse(await decideCommentReport(id, body));
-}
+export const POST = defineIdRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, body }) => decideCommentReport(identity, params.id, body),
+  }
+);
