@@ -70,7 +70,7 @@
     },
     {
       "surface": "notifications",
-      "reason": "The web change adds a screen-reader-only press label and the icon for the `post_published` type (#1752), and now paints the relative-time line with the opaque --metadata token instead of an alpha composed onto muted-foreground (#1833). The recorded Alerts states seed existing types, so no recorded row draws the new label or glyph; the time keeps its 11px and the contract records boxes, font and radius but not colour, so no recorded number or visible word moves. The type's press and destination are asserted in the notification-target and notifications-view tests.",
+      "reason": "The web change adds a screen-reader-only press label and the icon for the `post_published` type (#1752), and now paints the relative-time line with the opaque --metadata token instead of an alpha composed onto muted-foreground (#1833). The recorded Alerts states seed existing types, so no recorded row draws the new label or glyph; the time keeps its 11px and the contract records boxes, font and radius but not colour, so no recorded number or visible word moves. The type's press and destination are asserted in the notification-target and notifications-view tests. The panel's five states now come from one shared order (#2139); the same JSX, classes, copy, data-visual names and rows render in every recorded state, so no recorded box, word or pixel moves.",
       "issue": "#1833",
       "until": "2026-12-22"
     },

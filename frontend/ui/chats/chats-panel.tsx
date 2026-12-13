@@ -19,6 +19,7 @@ import { useChatThreads, type ChatThreadsState } from '@/frontend/state/chats/us
 import { useChatPresenceList } from '@/frontend/state/chats/use-chat-presence-list';
 import { useAssistantPhase } from '@/frontend/state/chats/assistant-turn';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { accountGate, accountScreen } from '@/frontend/state/account-screen';
 import { useSession } from '@/frontend/state/session-provider';
 import {
   useAssistantIdentities,
@@ -75,14 +76,14 @@ import type { ChatConversationSummary, ChatPresenceState } from '@/shared/contra
 export function ChatsPanel({ chats }: { chats?: ChatThreadsState }) {
   const { user, isLoading } = useSession();
 
-  // The session starts unresolved on the client, and its initial state is
-  // `isLoading: true` with no user. Painting the guest prompt there would flash
-  // "sign in" at a signed-in member on the bar's own destination, so the wait
-  // draws the list's skeleton instead.
-  if (isLoading) {
+  // The session check answers before the guest question (#2139): a member whose
+  // check is still running gets the list's skeleton, never "sign in".
+  const gate = accountGate({ isLoading, userId: user?.id ?? null });
+
+  if (gate === 'loading') {
     return <LoadingList data-local-store-skeleton="" label={CHATS_LIST_COPY.loading} rows={4} />;
   }
-  if (!user) return <ChatsGuest />;
+  if (gate === 'guest') return <ChatsGuest />;
   return chats ? <ChatsPanelView chats={chats} /> : <ChatsPanelConnected />;
 }
 
@@ -113,9 +114,22 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
   // The store is partitioned by identity, resolved before the session answers
   // (#493), so the tab paints the rows this device already holds (#1033).
   const { identity } = useLocalIdentity();
-  const { assistantName, assistantAvatarUrl, assistantVoice } = useSession();
+  const {
+    user,
+    isLoading: isSessionLoading,
+    assistantName,
+    assistantAvatarUrl,
+    assistantVoice,
+  } = useSession();
   const identities = useAssistantIdentities();
-  const { threads, isLoading, painted, error, refresh, respond, nextCursor, loadMore } = chats;
+  const { threads, answered, error, refresh, respond, nextCursor, loadMore } = chats;
+  // The list's own first-paint order (#2139): the session's wait, the read's
+  // failure with nothing to paint, the read's empty answer, then rows. `answered`
+  // is what keeps "no conversations" unreachable while the read is still out.
+  const screen = accountScreen({
+    session: { isLoading: isSessionLoading, userId: user?.id ?? null },
+    read: { data: answered ? threads : null, failed: Boolean(error) && !answered },
+  });
   // The dot comes from the row's own Realtime channel; the list is read once on
   // open and once per page step, never on a timer (#1803). Only the rows in or
   // near the viewport join one (#2262).
@@ -187,7 +201,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
 
   // The failure face is for a tab with nothing to show (#1033): a list the
   // device already holds stays on screen while the read is retried behind it.
-  if (error && !painted) {
+  if (screen === 'failed') {
     return (
       <ReadFailureNotice
         failure={toReadFailure(error, CHATS_LIST_COPY.listError)}
@@ -197,7 +211,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
     );
   }
 
-  if (isLoading) {
+  if (screen === 'loading') {
     return <LoadingList data-local-store-skeleton="" label={CHATS_LIST_COPY.loading} rows={4} />;
   }
 
@@ -318,7 +332,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
             </button>
           ) : null}
         </>
-      ) : pending.length === 0 ? (
+      ) : screen === 'empty' ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card/60 px-4 py-14 text-center shadow-xs">
           <div className="mb-3 rounded-full border border-border/40 bg-muted/60 p-3.5 text-muted-foreground/80 shadow-inner">
             <MessagesSquare size={24} />

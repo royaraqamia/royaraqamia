@@ -76,17 +76,9 @@ const typeIcons: Record<string, React.ReactNode> = {
  * state, and the URL that used to name a tab is a redirect.
  */
 export function NotificationsView() {
-  const { user, isLoading: isSessionLoading } = useSession();
-  const {
-    notifications,
-    unreadCount,
-    isLoading,
-    failed,
-    markAsRead,
-    markAllAsRead,
-    deleteNotification,
-    refresh,
-  } = useNotificationsPage();
+  const { user } = useSession();
+  const { list, unreadCount, markAsRead, markAllAsRead, deleteNotification, refresh } =
+    useNotificationsPage();
 
   // Guests see the page too — the bell is chrome, not a member-only control — and
   // signing in returns them here.
@@ -116,26 +108,21 @@ export function NotificationsView() {
       ) : null}
 
       <section data-visual="notifications-panel" className="mt-4">
-        {/* The session check answers before the guest question: a signed-in
-            reopen must not be told it is signed out while the check runs. */}
-        {isSessionLoading ? (
+        {/* One order owns the panel (#2139): the session's wait, a resolved
+            guest, the read's failure, its empty answer, then rows. A signed-in
+            member is never told the alerts are gone before the read answers. */}
+        {list.screen === 'loading' ? (
           <LoadingList
             data-visual="notifications-loading"
             label={NOTIFICATIONS_COPY.loading}
             rows={4}
           />
-        ) : !user ? (
+        ) : list.screen === 'guest' ? (
           <PanelState icon={<Bell size={24} />} testId="notifications-guest">
             <p className="text-sm font-bold text-foreground">{NOTIFICATIONS_COPY.signInTitle}</p>
             <SignInCta href={loginHref} className="mt-4" />
           </PanelState>
-        ) : isLoading ? (
-          <LoadingList
-            data-visual="notifications-loading"
-            label={NOTIFICATIONS_COPY.loading}
-            rows={4}
-          />
-        ) : failed ? (
+        ) : list.screen === 'failed' ? (
           <PanelState icon={<Bell size={24} />} testId="notifications-failed">
             <p className="text-sm font-bold text-foreground">{NOTIFICATIONS_COPY.listError}</p>
             <button
@@ -146,7 +133,7 @@ export function NotificationsView() {
               {NOTIFICATIONS_COPY.retry}
             </button>
           </PanelState>
-        ) : notifications.length === 0 ? (
+        ) : list.screen === 'empty' ? (
           <PanelState icon={<Bell size={24} />} testId="notifications-empty">
             <p className="text-sm font-bold text-foreground">{NOTIFICATIONS_COPY.emptyTitle}</p>
             <p className="mt-1 text-xs text-muted-foreground/70">{NOTIFICATIONS_COPY.emptyBody}</p>
@@ -156,7 +143,7 @@ export function NotificationsView() {
             data-visual="notifications-list"
             className="divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/70 bg-card/60 shadow-xs"
           >
-            {notifications.map((notification) => (
+            {list.rows.map((notification) => (
               <NotificationRow
                 key={notification.id}
                 notification={notification}

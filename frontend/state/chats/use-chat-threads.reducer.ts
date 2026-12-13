@@ -16,6 +16,11 @@ export interface ChatThreadsData {
   nextCursor: string | null;
   readyFor: LocalIdentity | null;
   error: unknown;
+  /**
+   * The network read answered for this identity, even when the answer was no
+   * rows. The device's store answering is a paint, not a read (#2139).
+   */
+  readAnswered: boolean;
 }
 
 export type ChatThreadsAction =
@@ -33,7 +38,7 @@ export type ChatThreadsAction =
   | { type: 'refreshFailed'; error: unknown };
 
 export function chatThreadsInitialState(): ChatThreadsData {
-  return { threads: [], nextCursor: null, readyFor: null, error: null };
+  return { threads: [], nextCursor: null, readyFor: null, error: null, readAnswered: false };
 }
 
 export function chatThreadsReducer(
@@ -59,6 +64,7 @@ export function chatThreadsReducer(
         threads: action.threads,
         nextCursor: action.nextCursor,
         error: null,
+        readAnswered: true,
       };
 
     case 'appended':

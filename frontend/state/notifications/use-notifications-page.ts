@@ -10,9 +10,9 @@ import {
   subscribeToNotificationChanges,
 } from '@/frontend/api/notifications';
 import { calculateTimeAgo } from '@/frontend/shared/format';
-import { useCachedRead } from '@/frontend/state/cached-read';
 import { useNotificationBadge } from '@/frontend/state/NotificationContext';
 import { useSession } from '@/frontend/state/session-provider';
+import { useAccountList } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { Notification, NotificationWithMeta } from '@/shared/contracts/notifications';
 
@@ -36,17 +36,21 @@ function withMeta(notification: Notification): NotificationWithMeta {
  * The rows live here, where the page can cache them with `useCachedRead`; the
  * shell keeps only the number the bell draws. The page opens its own Realtime
  * channel only while it is open, beside the shell's count channel.
+ *
+ * `list` is the screen's one truth: the session gate, the cached paint and the
+ * read's own state are resolved here, so the view cannot draw the guest prompt
+ * while the session is still out or the empty sentence before the feed answers
+ * (#2139).
  */
 export function useNotificationsPage() {
-  const { user, isLoading: isSessionLoading } = useSession();
+  const { user } = useSession();
   const { identity } = useLocalIdentity();
   const { unreadCount, refresh: refreshBadge, setUnreadCount } = useNotificationBadge();
 
-  const feed = useCachedRead<NotificationWithMeta[]>({
+  const { list, read: feed } = useAccountList<NotificationWithMeta>({
     identity,
     key: 'notifications:list',
     read: async () => (await getNotifications()).map(withMeta),
-    enabled: Boolean(user) && !isSessionLoading,
     // A notification's title and body belong to one member; the identity
     // partition keeps them and the synchronous snapshot stays out of it.
     sensitive: true,
@@ -159,10 +163,8 @@ export function useNotificationsPage() {
   }, [refreshFeed, refreshBadge]);
 
   return {
-    notifications: feed.data ?? NO_NOTIFICATIONS,
+    list,
     unreadCount,
-    isLoading: feed.isLoading,
-    failed: feed.failed,
     markAsRead: handleMarkAsRead,
     markAllAsRead: handleMarkAllAsRead,
     deleteNotification: handleDelete,

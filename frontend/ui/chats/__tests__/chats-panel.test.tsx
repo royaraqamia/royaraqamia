@@ -16,6 +16,8 @@ vi.mock('next/image', () => ({
 
 const hooks = vi.hoisted(() => ({
   threads: [] as ChatConversationSummary[],
+  /** The list has answered; a false value is a read still out (#2139). */
+  answered: true,
   start: vi.fn(),
   respond: vi.fn(),
 }));
@@ -36,6 +38,7 @@ vi.mock('@/frontend/state/chats/use-chat-threads', () => ({
     unreadCount: 0,
     isLoading: false,
     painted: true,
+    answered: hooks.answered,
     error: null,
     nextCursor: null,
     loadMore: vi.fn(),
@@ -174,6 +177,7 @@ const SPECIALIST: ChatConversationSummary = {
 describe('ChatsPanel', () => {
   beforeEach(() => {
     hooks.threads = [];
+    hooks.answered = true;
     hooks.start.mockReset().mockResolvedValue('c-1');
     hooks.respond.mockReset().mockResolvedValue(null);
     api.startAssistantChat.mockReset().mockResolvedValue({ success: true, conversationId: 'a-1' });
@@ -183,6 +187,16 @@ describe('ChatsPanel', () => {
     avatarRenders.clear();
     session.user = { id: 'user-1' };
     session.isLoading = false;
+  });
+
+  it('keeps the skeleton, not the empty sentence, while the list has not answered (#2139)', () => {
+    hooks.threads = [];
+    hooks.answered = false;
+
+    render(<ChatsPanel />);
+
+    expect(screen.getByLabelText('جاري التَّحميل...')).toBeInTheDocument();
+    expect(screen.queryByText('لا توجد محادثات بعد')).not.toBeInTheDocument();
   });
 
   it('draws a thread peer’s picture', () => {
