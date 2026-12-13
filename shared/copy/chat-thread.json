@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatThreadCopy.kt",
     "object": "ChatThreadCopy"
   },
+  "server": {
+    "file": "backend/services/chat/chat-thread-copy.ts",
+    "export": "CHAT_THREAD_SERVER_COPY"
+  },
   "notes": {
     "source": "One open conversation, in both clients (#819): the header and its menu, a group's roster, the two answers to a request, the composer and every state that replaces it, the tombstone and the edited marker, the header's identity and face dialogs, and the confirmations each write asks for. The site renders them in `frontend/ui/chats/chat-thread-view.tsx` and its companion `specialist-identity-dialog.tsx`, which are the app's reference; the accept and decline dialogs and the relative-time words are the list's sentences (`chats-list.json`), so the two screens cannot word one confirmation two ways.",
     "placeholders": "`blockTitle` carries `{title}`, `waitingComposer` carries `{title}`, `blockUser` carries `{username}`, `rosterCount` carries `{count}` and `{max}`, and `downloadFile` and `removeInvitee` carry `{name}`. `lastSeenToday`, `lastSeenYesterday` and `lastSeenOn` carry `{time}`, and `lastSeenOn` also carries `{date}` - both formatted on the device with Latin digits (ADR 0212).",
-    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `chat-thread-view.tsx` does not render, or a state the app's `ChatThreadUiState` declares that the row does not list."
+    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `chat-thread-view.tsx` does not render, or a state the app's `ChatThreadUiState` declares that the row does not list. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "loading": "جاري التَّحميل...",

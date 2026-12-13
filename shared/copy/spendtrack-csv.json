@@ -9,10 +9,14 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCsvCopy.kt",
     "object": "SpendtrackCsvCopy"
   },
+  "server": {
+    "file": "backend/services/spendtrack/spendtrack-csv-copy.ts",
+    "export": "SPENDTRACK_CSV_SERVER_COPY"
+  },
   "notes": {
     "source": "The CSV import and export words, in both clients (#653, #961). The site's dialog is the reference: the columns it names, the rows it promises to skip, the picker, the two answers an import can give, and the file the export hands over. The app shares the file where the page downloads it, and both say so with the same words.",
     "placeholders": "`{count}` is how many rows were imported or skipped.",
-    "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the dialog or the export control does not render."
+    "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the dialog or the export control does not render. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "action": "استيراد",

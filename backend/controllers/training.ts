@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { createStatusGuard, parseAdminListQuery } from '@/backend/controllers/admin-list';
 import { withAdminUser } from '@/backend/transport/admin-handler';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { planRefusalResult } from '@/backend/middleware/http';
@@ -90,7 +91,7 @@ export async function submitTrainingApplication(body: unknown, ip: string): Prom
 
     return jsonResult(500, {
       success: false,
-      error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.',
+      error: HTTP_FAILURE_COPY.unexpected,
     } satisfies ApplicationActionResult);
   }
 }

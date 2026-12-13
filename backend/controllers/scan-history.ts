@@ -1,6 +1,7 @@
 import { createScanHistoryService } from '@/backend/config/scan-history';
 import { scanHistoryRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { checkRateLimitApi } from '@/backend/middleware/http';
+import { SCAN_HISTORY_SERVER_COPY } from '@/backend/services/scan-history/scan-history-copy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
@@ -23,7 +24,7 @@ import {
  */
 
 const INVALID_REQUEST = 'الطلب غير مكتمل.';
-const LIST_FAILED = 'تعذّر تحميل سجل المسح.';
+const LIST_FAILED = SCAN_HISTORY_SERVER_COPY.failed;
 const RECORD_FAILED = 'تعذّر حفظ سجل المسح.';
 const CLEAR_FAILED = 'تعذّر حذف سجل المسح.';
 

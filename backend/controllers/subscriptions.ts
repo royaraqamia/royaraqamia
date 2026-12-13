@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { createStatusGuard, parseAdminListQuery } from '@/backend/controllers/admin-list';
 import { withAdminUser } from '@/backend/transport/admin-handler';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { createDefaultSubscriptionRequestService } from '@/backend/config/subscriptions';
 import {
@@ -82,7 +83,7 @@ export async function submitSubscriptionRequest(body: unknown): Promise<HttpResu
 
         return jsonResult(500, {
           success: false,
-          error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.',
+          error: HTTP_FAILURE_COPY.unexpected,
         } satisfies SubscriptionRequestActionResult);
       }
     },

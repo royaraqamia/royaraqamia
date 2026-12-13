@@ -10,6 +10,7 @@ import {
 } from '@/backend/config/news';
 import { getPublicSupabase } from '@/backend/config/supabase';
 import type { Database } from '@/backend/models/database.types';
+import { NEWS_DIGEST_SERVER_COPY } from '@/backend/services/news/news-digest-copy';
 import { AppError, describeError } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
 import {
@@ -69,7 +70,7 @@ export function parseNewsQuery(params: NewsSearchParams): NewsQuery {
  */
 export class NewsBoardReadError extends AppError {
   constructor(readonly scope: 'shared' | 'personal') {
-    super('تعذّر تحميل ملخّص الأخبار. جرّب المحاولة مرة أخرى.', 503, 'news_board_read_failed');
+    super(NEWS_DIGEST_SERVER_COPY.pageError, 503, 'news_board_read_failed');
     this.name = 'NewsBoardReadError';
   }
 }

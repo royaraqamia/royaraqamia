@@ -1,0 +1,16 @@
+{
+  "surface": "http",
+  "component": "http-failure",
+  "server": {
+    "file": "backend/transport/failure-copy.ts",
+    "export": "HTTP_FAILURE_COPY"
+  },
+  "notes": {
+    "source": "The sentence a transport seam answers with when nothing more specific applies (#2467): an unexpected failure, at the handler that turned it into a 500. It was typed at nine sites — six handlers and the three transport seams — in the same spelling, which is the state every retyped sentence reaches: correct today, one edit away from two versions. The refusal next door has its own source (`http-refusal.json`) for the same reason, and this one is the failure that is neither a 401 nor a 403.",
+    "clients": "Server only: no screen draws this sentence as furniture. Every client renders whatever `error` the API answers, so the page reads the words from the response rather than a copy module of its own.",
+    "gate": "`npm run check:copy` fails a stale generated server module, `npm run check:copy-literals` refuses a backend literal that restates one of these sentences, and `npm run check:arabic` holds the spelling."
+  },
+  "strings": {
+    "unexpected": "حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى."
+  }
+}

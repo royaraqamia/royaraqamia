@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { isRepositoryError } from '@/backend/shared/repository-error';
 import { NO_STORE } from '@/backend/transport/cache-policy';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { forbidden as forbiddenResult, unauthorized } from '@/backend/transport/refusal';
 
@@ -62,7 +63,7 @@ export interface BearerIdentity {
   userEmail: string;
 }
 
-const FAILED_BODY = { success: false, error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.' };
+const FAILED_BODY = { success: false, error: HTTP_FAILURE_COPY.unexpected };
 
 /**
  * An authenticated response belongs to one signed-in identity, so it must not

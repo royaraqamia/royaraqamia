@@ -9,11 +9,15 @@
     "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpenseDialogCopy.kt",
     "object": "SpendtrackExpenseDialogCopy"
   },
+  "server": {
+    "file": "backend/services/spendtrack/spendtrack-expense-dialog-copy.ts",
+    "export": "SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY"
+  },
   "notes": {
     "source": "The expense form's words, in both clients (#653). The site's dialog is the reference: the triggers, the field labels and placeholders, and the save state are what the app's dialog draws, so neither client spells them.",
     "gaps": "The site's split editor is not one of these keys: the app shows the splits an expense carries and re-sends them untouched, but a split editor is a later pair (see the screen's note).",
     "placeholders": "`{symbol}` is the currency symbol the client substitutes.",
-    "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the dialog does not render."
+    "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the dialog does not render. `npm run check:copy-literals` refuses a backend literal that restates one of these sentences."
   },
   "strings": {
     "addAction": "إضافة مصروف",

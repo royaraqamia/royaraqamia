@@ -7,6 +7,7 @@ import type {
   CodingToolsDeps,
 } from '@/backend/services/chat/chat-agent-tools-deps';
 import { colorFromName } from '@/backend/services/spendtrack/spendtrack-csv';
+import { SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY } from '@/backend/services/spendtrack/spendtrack-expense-dialog-copy';
 import type { McpConnection } from '@/shared/contracts/mcp-marketplace';
 import type { McpConnectedApp } from '@/shared/contracts/mcp-connected-apps';
 import { isAdmin as isAdminEmail } from '@/backend/shared/admin-validator';
@@ -354,7 +355,11 @@ const UpdateProfileArgs = z.strictObject({
 
 const RecordExpenseArgs = z.strictObject({
   amount: z.number().positive('المبلغ غير صالح').max(1_000_000_000, 'المبلغ كبير جداً'),
-  category: z.string().trim().min(1, 'التصنيف مطلوب').max(50, 'اسم التصنيف طويل جداً'),
+  category: z
+    .string()
+    .trim()
+    .min(1, SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired)
+    .max(50, 'اسم التصنيف طويل جداً'),
   description: z.string().trim().max(200, 'الوصف طويل جداً').optional(),
   currency: z.string().trim().length(3, 'العملة ثلاثة أحرف').optional(),
   date: z

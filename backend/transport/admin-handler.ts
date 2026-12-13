@@ -7,6 +7,7 @@ import {
   type HandlerPolicy,
   type SessionIdentity,
 } from '@/backend/transport/authenticated-handler';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import type { HttpResult } from '@/backend/transport/http-result';
 import { forbidden as forbiddenRefusal, unauthorized } from '@/backend/transport/refusal';
 
@@ -22,7 +23,7 @@ import { forbidden as forbiddenRefusal, unauthorized } from '@/backend/transport
  */
 export type AdminIdentity = SessionIdentity;
 
-const FAILED_BODY = { success: false, error: 'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.' };
+const FAILED_BODY = { success: false, error: HTTP_FAILURE_COPY.unexpected };
 
 async function resolveAdminIdentity(): Promise<AdminIdentity | AuthFailure> {
   const resolution = await identity.resolveAdmin();

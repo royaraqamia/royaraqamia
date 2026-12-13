@@ -1,4 +1,5 @@
 import { createDateCalendarService } from '@/backend/config/users';
+import { ACCOUNT_ROWS_SERVER_COPY } from '@/backend/services/users/account-rows-copy';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
@@ -15,7 +16,7 @@ import { DateCalendarPatchSchema } from '@/shared/contracts/date-calendar';
  * `no-store` like every other route under `/api/account`.
  */
 const INVALID_REQUEST = 'الطلب غير مكتمل.';
-const FAILED = 'تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى.';
+const FAILED = ACCOUNT_ROWS_SERVER_COPY.dateCalendarError;
 
 export async function saveDateCalendar(
   body: Record<string, unknown>,

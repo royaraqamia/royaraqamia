@@ -5,6 +5,7 @@ import {
   type SpendtrackExpenseInput,
 } from '@/backend/services/spendtrack/spendtrack-service';
 import type { SpendtrackRepository } from '@/backend/repositories/spendtrack/spendtrack-repository';
+import { SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY } from '@/backend/services/spendtrack/spendtrack-expense-dialog-copy';
 
 function makeRepo(overrides: Partial<SpendtrackRepository> = {}) {
   const repository: SpendtrackRepository = {
@@ -548,7 +549,9 @@ describe('SpendtrackService split expense validation', () => {
       'مبلغ غير صالح'
     );
     await expect(service.updateExpense('exp-1', 'u-1', { category_id: '' })).rejects.toThrow(
-      'التصنيف مطلوب'
+      // The dialog's own sentence, by identity: the service used to answer it
+      // without its marks, and the screen drew the marked form (#2467).
+      SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired
     );
     await expect(service.updateExpense('exp-1', 'u-1', { date: '' })).rejects.toThrow(
       'التاريخ مطلوب'

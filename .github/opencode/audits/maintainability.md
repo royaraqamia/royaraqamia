@@ -10,13 +10,22 @@ Load these skills only: `codebase-design`, `code-review`, `code-refactorer`,
 ## Run the cheap gates every day, not only when suspicious
 
 These checks are seconds each and their output is the evidence. Run all of them and record
-pass/fail in `checked`: `check:tokens`, `check:copy`, `check:components`,
+pass/fail in `checked`: `check:tokens`, `check:copy`, `check:copy-literals`, `check:components`,
 `check:vectors`, `check:migrations`,
 `check:digits`, `check:arabic`, `check:runner-permissions`, `check:skills`, `check:env-docs`,
 `check:branch-base`. The parity, plan and screens gates are deliberately absent: the APK
 shows the WebView only, so no native surface is ported or measured. A failing one is a finding with the command and its output; a passing
 one belongs in `checked` as a recorded result. Do not run `npm test` or the whole build to
 make a point — CI already does.
+
+## The copy debt is a number the audit publishes
+
+Run `npm run check:copy-literals -- --report` and quote its last line in `checked`
+(`N pairs: N listed, 0 new, 0 stale.`). The `listed` count is how many sentences the server
+still restates from a screen's copy source (ADR-0277); it may only go down, and the area
+sweeps are what move it. A `new` pair is a finding by itself — the gate fails it, so it can
+only be in the tree if a pull request added it with a row — and a `coincidence` row is
+permanent, with its reason beside it in `scripts/copy-literals-baseline.json`.
 
 ## Structure, in the day's rotating focus
 

@@ -1,4 +1,5 @@
 import type { SpendtrackRepository } from '@/backend/repositories/spendtrack/spendtrack-repository';
+import { SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY } from '@/backend/services/spendtrack/spendtrack-expense-dialog-copy';
 import { logger } from '@/backend/shared/logger';
 import {
   DEFAULT_CURRENCY,
@@ -216,7 +217,7 @@ export class SpendtrackService {
       let error: string | null = null;
       if (!row.date || !isCalendarDate(row.date)) error = 'تاريخ غير صالح';
       else if (isNaN(row.amount) || row.amount <= 0) error = 'مبلغ غير صالح';
-      else if (!row.category.trim()) error = 'التصنيف مطلوب';
+      else if (!row.category.trim()) error = SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired;
       if (error) {
         errors.push({ row: rowNumber, message: error });
         return;
@@ -303,7 +304,7 @@ export class SpendtrackService {
       throw new Error('مبلغ غير صالح');
     }
     if (!input.category_id) {
-      throw new Error('التصنيف مطلوب');
+      throw new Error(SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired);
     }
     if (!input.date) {
       throw new Error('التاريخ مطلوب');
@@ -330,7 +331,7 @@ export class SpendtrackService {
       throw new Error('مبلغ غير صالح');
     }
     if (input.category_id !== undefined && !input.category_id) {
-      throw new Error('التصنيف مطلوب');
+      throw new Error(SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired);
     }
     if (input.date !== undefined && !input.date) {
       throw new Error('التاريخ مطلوب');
@@ -599,7 +600,7 @@ export class SpendtrackService {
       throw new Error('مبلغ غير صالح');
     }
     if (!input.category_id) {
-      throw new Error('التصنيف مطلوب');
+      throw new Error(SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired);
     }
     if (
       !Number.isInteger(input.day_of_month) ||

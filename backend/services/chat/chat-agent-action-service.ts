@@ -9,6 +9,7 @@ import {
   type ChatAgentTool,
   type ChatAgentToolContext,
 } from '@/backend/services/chat/chat-agent-tools';
+import { CHAT_THREAD_SERVER_COPY } from '@/backend/services/chat/chat-thread-copy';
 import type { McpAppToolsService } from '@/backend/services/mcp/marketplace/app-tools-service';
 import type { ChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import { storeGeneratedMedia } from './chat-app-media';
@@ -431,7 +432,7 @@ export class ChatAgentActionService {
   /** A proposal only exists in the assistant's own thread. */
   private async assertAssistantThread(userId: string, conversationId: string): Promise<void> {
     const thread = await this.deps.chats.getThread(userId, conversationId);
-    if (!thread) throw new ChatAgentError(404, 'المحادثة غير موجودة');
+    if (!thread) throw new ChatAgentError(404, CHAT_THREAD_SERVER_COPY.notFound);
     if (thread.kind !== 'agent') throw new ChatAgentError(400, NOT_ASSISTANT_THREAD);
   }
 }
