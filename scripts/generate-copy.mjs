@@ -133,7 +133,52 @@ export function validate(source, file = SOURCE_DIR) {
   }
 
   errors.push(...formatErrors(source.formats, where));
+  errors.push(...failureErrors(source.failures, strings, where));
 
+  return errors;
+}
+
+/**
+ * The code-to-sentence table of ADR 0279 (#2477): a failure the screen can act
+ * on carries a machine code, and the source says which sentence that code draws.
+ *
+ * A sentence here is a key of `strings`, never a literal: one sentence has one
+ * spelling, and a code that named a key the source does not have would render
+ * `undefined` at the moment a member is refused.
+ */
+export function failureErrors(failures, strings, where) {
+  if (failures === undefined) return [];
+  if (!failures || typeof failures !== 'object' || Array.isArray(failures)) {
+    return [`${where}: "failures" must be an object`];
+  }
+  const errors = [];
+  if (!/^[A-Z][A-Z0-9_]*$/.test(failures.webExport ?? '')) {
+    errors.push(`${where}: "failures.webExport" must be an UPPER_SNAKE identifier`);
+  }
+  if (typeof failures.route !== 'string' || !failures.route.startsWith('backend/')) {
+    errors.push(`${where}: "failures.route" must be a backend controller path`);
+  }
+  if (!Array.isArray(failures.entries) || failures.entries.length === 0) {
+    return [...errors, `${where}: "failures.entries" must be a non-empty array`];
+  }
+  const codes = new Set();
+  failures.entries.forEach((row, index) => {
+    const at = `${where}: failures.entries[${index}]`;
+    if (!row || typeof row !== 'object') {
+      errors.push(`${at} is not an object`);
+      return;
+    }
+    if (!/^[a-z][a-z0-9_]*$/.test(row.code ?? '')) {
+      errors.push(`${at}: "code" must be a lower_snake code`);
+    } else if (codes.has(row.code)) {
+      errors.push(`${at}: duplicate code "${row.code}"`);
+    } else {
+      codes.add(row.code);
+    }
+    if (typeof row.sentence !== 'string' || !(row.sentence in strings)) {
+      errors.push(`${at}: "sentence" must name a key of "strings"`);
+    }
+  });
   return errors;
 }
 
@@ -223,6 +268,24 @@ export function renderWeb(source, where = `${SOURCE_DIR}/${source.component}.jso
     );
     for (const { key, label } of formatEntries(source.formats)) {
       lines.push(`  ${key}: '${label.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',`);
+    }
+    lines.push('};', '');
+  }
+
+  if (source.failures) {
+    lines.push(
+      '/**',
+      ' * The refusal codes this surface can answer in its own words (#2477, ADR-0279).',
+      ' * A route answers `{ success: false, code, error }`; the tab draws the sentence',
+      ' * the code names here, so a reworded `error` on the wire reaches a log rather',
+      ' * than a member. An unknown code falls back to that prose.',
+      ' */',
+      `export const ${source.failures.webExport}: Readonly<`,
+      `  Record<string, keyof typeof ${name} | undefined>`,
+      '> = {'
+    );
+    for (const { code, sentence } of source.failures.entries) {
+      lines.push(`  ${code}: '${sentence}',`);
     }
     lines.push('};', '');
   }

@@ -72,3 +72,16 @@ export const MCP_STORE_COPY = {
 } as const;
 
 export type McpStoreCopyStrings = typeof MCP_STORE_COPY;
+
+/**
+ * The refusal codes this surface can answer in its own words (#2477, ADR-0279).
+ * A route answers `{ success: false, code, error }`; the tab draws the sentence
+ * the code names here, so a reworded `error` on the wire reaches a log rather
+ * than a member. An unknown code falls back to that prose.
+ */
+export const MCP_STORE_FAILURES: Readonly<Record<string, keyof typeof MCP_STORE_COPY | undefined>> =
+  {
+    blocked: 'connectBlocked',
+    expired_state: 'connectInvalid',
+    plan_limit: 'connectPlanLimit',
+  };

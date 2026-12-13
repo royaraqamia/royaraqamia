@@ -97,6 +97,7 @@ export const McpConnectionListResultSchema = z.object({
   success: z.boolean(),
   data: z.array(McpConnectionSchema).optional(),
   error: z.string().optional(),
+  code: z.string().optional(),
 });
 
 export type McpConnectionListResult = z.infer<typeof McpConnectionListResultSchema>;
@@ -105,14 +106,22 @@ export const McpConnectionDetailResultSchema = z.object({
   success: z.boolean(),
   data: McpConnectionDetailSchema.optional(),
   error: z.string().optional(),
+  code: z.string().optional(),
 });
 
 export type McpConnectionDetailResult = z.infer<typeof McpConnectionDetailResultSchema>;
 
-/** A disconnect answers only whether it happened, and why not if it did not. */
+/**
+ * A disconnect answers only whether it happened, and why not if it did not.
+ *
+ * `code` is the machine word for that "why" (ADR-0279): a screen that knows the
+ * code draws its own sentence, and `error` stays the prose for readers that are
+ * not a screen.
+ */
 export const McpConnectionActionResultSchema = z.object({
   success: z.boolean(),
   error: z.string().optional(),
+  code: z.string().optional(),
 });
 
 export type McpConnectionActionResult = z.infer<typeof McpConnectionActionResultSchema>;
@@ -178,11 +187,19 @@ export const McpStartResultSchema = z.object({
 
 export type McpStartResult = z.infer<typeof McpStartResultSchema>;
 
-/** The envelope around [McpStartResultSchema], with the refusal's sentence. */
+/**
+ * The envelope around [McpStartResultSchema], with the refusal's sentence and
+ * the code that names it (ADR-0279, #2477).
+ *
+ * `error` stays: an MCP client, a log line and an older build read the prose. The
+ * screen reads `code`, so the sentence a member sees is the one the copy source
+ * wrote, not the one the route happened to compose.
+ */
 export const McpStartResultEnvelopeSchema = z.object({
   success: z.boolean(),
   data: McpStartResultSchema.optional(),
   error: z.string().optional(),
+  code: z.string().optional(),
 });
 
 export type McpStartResultEnvelope = z.infer<typeof McpStartResultEnvelopeSchema>;
