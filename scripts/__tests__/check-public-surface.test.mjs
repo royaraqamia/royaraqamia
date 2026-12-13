@@ -9,11 +9,15 @@ import {
   apiRoutes,
   bodyBounded,
   bodyKind,
+  checkSurface,
+  descriptorFacts,
   handlerParts,
+  renderRow,
   reportsClosedOutcome,
   validate,
   weakestWho,
   whoSite,
+  writeManifest,
 } from '../check-public-surface.mjs';
 
 /** A throwaway tree, so a test never depends on the real one. */
@@ -282,7 +286,7 @@ describe('manifest validation', () => {
 
   it('passes the real tree', () => {
     const raw = readFileSync(MANIFEST, 'utf8');
-    expect(validate({ manifest: JSON.parse(raw), raw })).toEqual([]);
+    expect(checkSurface({ manifest: JSON.parse(raw), raw })).toEqual([]);
   });
 });
 
@@ -300,5 +304,181 @@ describe('handler reach', () => {
     expect(weakestWho('app/api/archive/route.ts', root)).toBe('member');
     expect(whoSite('app/api/archive/route.ts', root)).toBe('backend/controllers/chat.ts');
     expect(handlerParts('app/api/archive/route.ts', root).length).toBeGreaterThan(1);
+  });
+});
+
+describe('route descriptors', () => {
+  const facts = (overrides = {}) => ({
+    who: 'public',
+    limiter: 'none',
+    body: 'none',
+    telemetry: 'none',
+    ...overrides,
+  });
+
+  const descriptor = (method = 'GET', overrides = {}) => {
+    const value = facts(overrides);
+    return (
+      `export const ${method} = defineRoute(\n` +
+      `  { who: '${value.who}', limiter: '${value.limiter}', body: '${value.body}', telemetry: '${value.telemetry}' },\n` +
+      '  { handler: async () => ({ status: 200, body: {} }) }\n' +
+      ');\n'
+    );
+  };
+
+  it('reads the four facts from the literal, before any handler', () => {
+    const root = makeRepo({
+      'app/api/one/route.ts': descriptor('POST', {
+        who: 'member',
+        limiter: 'ip',
+        body: 'json',
+        telemetry: 'outcome',
+      }).replace('  { handler', '  { report: () => {}, handler'),
+    });
+
+    const read = descriptorFacts('app/api/one/route.ts', root);
+
+    expect(read.errors).toEqual([]);
+    expect(read.methods).toEqual([
+      { method: 'POST', who: 'member', limiter: 'ip', body: 'json', telemetry: 'outcome' },
+    ]);
+    expect(read.raw).toEqual([]);
+  });
+
+  it('refuses a fact the gate cannot read, and an unknown fact', () => {
+    const root = makeRepo({
+      'app/api/one/route.ts':
+        "export const GET = defineRoute({ who: WHO, limiter: 'none', body: 'none', telemetry: 'none' }, {});\n",
+      'app/api/two/route.ts':
+        "export const GET = defineRoute({ who: 'public', limiter: 'none', body: 'none', telemetry: 'none', extra: 'x' }, {});\n",
+    });
+
+    expect(descriptorFacts('app/api/one/route.ts', root).errors.join('\n')).toContain(
+      'who must be a string literal'
+    );
+    expect(descriptorFacts('app/api/two/route.ts', root).errors.join('\n')).toContain(
+      "unknown fact 'extra'"
+    );
+  });
+
+  it('renders the weakest credential, the body, the ceiling and the outcome', () => {
+    expect(
+      renderRow([
+        { method: 'GET', who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+        { method: 'POST', who: 'public', limiter: 'ip', body: 'json', telemetry: 'outcome' },
+      ])
+    ).toEqual({
+      who: 'public',
+      limiter: 'ip',
+      limiterAt: 'backend/transport/route.ts',
+      body: 'json',
+      telemetry: 'outcome',
+      telemetryAt: 'backend/transport/route.ts',
+    });
+  });
+
+  it('fails a raw export without a dated exemption, and takes it with one', () => {
+    const root = makeRepo({ 'app/api/one/route.ts': route('  return null;') });
+    const surface = manifest({ 'app/api/one/route.ts': row() });
+
+    const missing = checkSurface({ manifest: surface, repoRoot: root, exemptions: null });
+    expect(missing.some((error) => error.includes('still exports a raw method'))).toBe(true);
+
+    const exempt = checkSurface({
+      manifest: surface,
+      repoRoot: root,
+      exemptions: {
+        issue: 2470,
+        expires: '2027-06-30',
+        groups: [{ prefix: 'app/api/', reason: 'migrating' }],
+      },
+    });
+    expect(exempt).toEqual([]);
+  });
+
+  it('fails an expired exemption and a group that matches no route', () => {
+    const root = makeRepo({ 'app/api/one/route.ts': route('  return null;') });
+    const errors = checkSurface({
+      manifest: manifest({ 'app/api/one/route.ts': row() }),
+      repoRoot: root,
+      today: new Date('2027-07-01'),
+      exemptions: {
+        issue: 2470,
+        expires: '2027-06-30',
+        groups: [
+          { prefix: 'app/api/', reason: 'migrating' },
+          { prefix: 'app/api/gone/', reason: 'stale' },
+        ],
+      },
+    });
+
+    expect(errors.some((error) => error.includes('expired on 2027-06-30'))).toBe(true);
+    expect(errors.some((error) => error.includes("group 'app/api/gone/' matches no route"))).toBe(
+      true
+    );
+  });
+
+  it('fails a descriptor row that is not a fresh render, and write fixes it', () => {
+    const root = makeRepo({
+      'app/api/one/route.ts': descriptor('POST', { limiter: 'ip', body: 'json' }),
+    });
+    const target = join(root, 'security', 'api-surface.json');
+    mkdirSync(join(root, 'security'), { recursive: true });
+    writeFileSync(
+      target,
+      JSON.stringify(
+        manifest({
+          'app/api/one/route.ts': row({ limiter: 'none' }),
+        })
+      )
+    );
+
+    const manifestText = readFileSync(target, 'utf8');
+    const stale = checkSurface({
+      manifest: JSON.parse(manifestText),
+      raw: manifestText,
+      repoRoot: root,
+      exemptions: null,
+    });
+    expect(stale.some((error) => error.includes('disagrees with its descriptor'))).toBe(true);
+
+    writeManifest({ repoRoot: root, manifestPath: target });
+    const written = readFileSync(target, 'utf8');
+    const fixed = checkSurface({
+      manifest: JSON.parse(written),
+      raw: written,
+      repoRoot: root,
+      exemptions: null,
+    });
+    expect(fixed).toEqual([]);
+    expect(JSON.parse(written).routes['app/api/one/route.ts']).toMatchObject({
+      limiter: 'ip',
+      limiterAt: 'backend/transport/route.ts',
+    });
+  });
+
+  it('fails a descriptor route that still reads its own body or applies its own guard', () => {
+    const root = makeRepo({
+      'app/api/one/route.ts':
+        "export const POST = defineRoute({ who: 'member', limiter: 'none', body: 'json', telemetry: 'none' }, {\n" +
+        '  handler: async ({ request }) => request.json(),\n' +
+        '});\n' +
+        'withAuthenticatedUser(async () => ({}));\n',
+    });
+
+    const errors = checkSurface({
+      manifest: manifest({
+        'app/api/one/route.ts': row({
+          who: 'member',
+          whoAt: 'backend/transport/route.ts',
+          body: 'json',
+        }),
+      }),
+      repoRoot: root,
+      exemptions: null,
+    });
+
+    expect(errors.some((error) => error.includes('reads a body directly'))).toBe(true);
+    expect(errors.some((error) => error.includes('applies its own guard'))).toBe(true);
   });
 });

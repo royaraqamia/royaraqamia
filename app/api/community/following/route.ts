@@ -1,10 +1,8 @@
-import { NextResponse, type NextRequest } from 'next/server';
-import { loadFollowingFeed, resolveFollowingSession } from '@/backend/loaders/following-feed';
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { communitySearchRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { getClientIp } from '@/backend/transport/http';
+import { loadFollowingFeed, resolveFollowingSession } from '@/backend/loaders/following-feed';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 import { COMMUNITY_PAGE_SIZE } from '@/app/community/_components/constants';
 import { CommunityIndexQuerySchema } from '@/shared/contracts/community';
 
@@ -17,38 +15,44 @@ import { CommunityIndexQuerySchema } from '@/shared/contracts/community';
  * for. Both clients read this one when a member is signed in, which is what
  * keeps the app's feed and the page's feed the same rows.
  *
- * The query and cursor are bounded here for the same reason the public route
- * bounds them: they are attacker-controlled strings, and the read is a database
- * round trip per request.
+ * `who: 'public'` is the decision, not a gap: a guest may call it and reads the
+ * public rows, and a member's cookie personalizes the same answer. The
+ * descriptor states the credential a caller must have — none — and the handler
+ * states what it does with an identity when one is there (#2470).
+ *
+ * The query and cursor are bounded before the database round trip, for the same
+ * reason the public route bounds them: they are attacker-controlled strings.
  */
-export async function GET(request: NextRequest) {
-  const params = request.nextUrl.searchParams;
-  const parsed = CommunityIndexQuerySchema.safeParse({
-    q: params.get('q') ?? '',
-    cursor: params.get('cursor') || null,
-  });
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: parsed.error.issues[0]?.message ?? 'مرجع التصفّح غير صالح.',
-      },
-      { status: 400, headers: NO_STORE }
-    );
+export const GET = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => communitySearchRateLimitPolicy(ip) },
+    handler: async ({ request }) => {
+      const params = request.nextUrl.searchParams;
+      const parsed = CommunityIndexQuerySchema.safeParse({
+        q: params.get('q') ?? '',
+        cursor: params.get('cursor') || null,
+      });
+      if (!parsed.success) {
+        return jsonResult(
+          400,
+          {
+            success: false,
+            error: parsed.error.issues[0]?.message ?? 'مرجع التصفّح غير صالح.',
+          },
+          { headers: NO_STORE }
+        );
+      }
+
+      const session = await resolveFollowingSession();
+      const { posts, nextCursor, signedIn } = await loadFollowingFeed(
+        session,
+        parsed.data.cursor,
+        parsed.data.q,
+        COMMUNITY_PAGE_SIZE
+      );
+
+      return jsonResult(200, { posts, nextCursor, signedIn }, { headers: NO_STORE });
+    },
   }
-
-  const rateLimited = await checkRateLimitApi({
-    ...communitySearchRateLimitPolicy(getClientIp(request)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
-
-  const session = await resolveFollowingSession();
-  const { posts, nextCursor, signedIn } = await loadFollowingFeed(
-    session,
-    parsed.data.cursor,
-    parsed.data.q,
-    COMMUNITY_PAGE_SIZE
-  );
-
-  return NextResponse.json({ posts, nextCursor, signedIn }, { headers: NO_STORE });
-}
+);

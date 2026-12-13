@@ -1,10 +1,8 @@
-import { NextResponse, type NextRequest } from 'next/server';
-import { loadCommunitySearch } from '@/backend/loaders/community';
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { communitySearchRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { getClientIp } from '@/backend/transport/http';
+import { loadCommunitySearch } from '@/backend/loaders/community';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 import { CommunitySearchQuerySchema } from '@/shared/contracts/community';
 
 /**
@@ -14,31 +12,29 @@ import { CommunitySearchQuerySchema } from '@/shared/contracts/community';
  * (two uncached queries per call) and the caller is throttled per IP. A blank
  * query is the client's "no search" state and answers empty without any I/O.
  */
-export async function GET(request: NextRequest) {
-  const parsed = CommunitySearchQuerySchema.safeParse({
-    q: request.nextUrl.searchParams.get('q') ?? '',
-  });
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: parsed.error.issues[0]?.message ?? 'عبارة البحث غير صالحة.',
-      },
-      { status: 400, headers: NO_STORE }
-    );
+export const GET = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => communitySearchRateLimitPolicy(ip) },
+    handler: async ({ request }) => {
+      const parsed = CommunitySearchQuerySchema.safeParse({
+        q: request.nextUrl.searchParams.get('q') ?? '',
+      });
+      if (!parsed.success) {
+        return jsonResult(
+          400,
+          {
+            success: false,
+            error: parsed.error.issues[0]?.message ?? 'عبارة البحث غير صالحة.',
+          },
+          { headers: NO_STORE }
+        );
+      }
+
+      const query = parsed.data.q;
+      if (!query) return jsonResult(200, { people: [], posts: [] }, { headers: NO_STORE });
+
+      return jsonResult(200, await loadCommunitySearch(query), { headers: NO_STORE });
+    },
   }
-
-  const query = parsed.data.q;
-  if (!query) {
-    return NextResponse.json({ people: [], posts: [] }, { headers: NO_STORE });
-  }
-
-  const rateLimited = await checkRateLimitApi({
-    ...communitySearchRateLimitPolicy(getClientIp(request)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
-
-  const result = await loadCommunitySearch(query);
-
-  return NextResponse.json(result, { headers: NO_STORE });
-}
+);

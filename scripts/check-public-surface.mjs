@@ -1,28 +1,47 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { stripComments } from './check-surfaces.mjs';
 
 /**
- * Who may call each API route, checked against the handler (#2462).
+ * Who may call each API route, and where the policy is installed (#2462, #2470).
  *
- * `security/api-surface.json` is the manifest: one row per `app/api/**\/route.ts`,
- * carrying the four facts a reviewer has to reconstruct by hand today — who may
- * call it, whether a ceiling runs, what the request body is, and whether the
- * handler reports its outcome. Every row also names the module that applies the
- * guard, the ceiling or the report (`whoAt`, `limiterAt`, `telemetryAt`),
- * because those live further than one hop on real routes: the ceiling for
- * `POST /api/certificates/verify` is four modules deep, inside a service the
- * controller reaches through a factory, and `deps.checkRateLimit` is injected.
- * A call graph cannot prove that edge, so the check verifies the part that is
- * deterministic — the named module is on the route's import chain and still
- * applies the symbol — and the row records the decision a person made.
+ * There are two kinds of route file, and the gate treats them differently.
  *
- * Seven questions, all from the working tree, with no build:
+ * **A descriptor route** declares its policy once, as the literal first argument
+ * of `defineRoute` (`backend/transport/route.ts`). The seam installs the
+ * credential door, the ceiling (before the body), the bounded body read and the
+ * closed report, so the four facts in that object are the code's own facts. The
+ * gate parses the literal and renders the row from it; `--write` rewrites
+ * `security/api-surface.json`, and `--check` fails a row that is not a fresh
+ * render. A fact the parser cannot read (behind a variable, not a string
+ * literal) fails, and so does a migrated route that still reads its own body,
+ * applies its own guard or limiter, or reports its own outcome.
  *
- * 1. Does every route file have a row, and does every row name a file that
- *    still exists? A new route lands with its row; a deleted one drops it.
+ * **A legacy route** still exports a raw `GET`/`POST` and is listed in
+ * `security/api-surface-exemptions.json` with a date and a group reason. Its row
+ * is hand-written and verified against the handler by the seven questions below.
+ * The list may only shrink: a migrated route that is still listed fails, a
+ * group that matches no route fails, and the file fails once its expiry passes.
+ *
+ * `security/api-surface.json` is the manifest: one row per
+ * `app/api/**\/route.ts`, carrying who may call it, whether a ceiling runs, what
+ * the request body is, and whether the handler reports its outcome. A legacy row
+ * also names the module that applies the guard, the ceiling or the report
+ * (`whoAt`, `limiterAt`, `telemetryAt`), because those live further than one hop
+ * on real routes: the ceiling for `POST /api/certificates/verify` is four modules
+ * deep, inside a service the controller reaches through a factory, and
+ * `deps.checkRateLimit` is injected. A call graph cannot prove that edge, so the
+ * check verifies the part that is deterministic — the named module is on the
+ * route's import chain and still applies the symbol — and the row records the
+ * decision a person made. A descriptor row needs none of that: the seam runs it.
+ *
+ * The seven legacy questions, all from the working tree, with no build:
+ *
+ * 1. Does every route have a row, and does every row name a file that still
+ *    exists? A new route lands with its row (or its descriptor); a deleted one
+ *    drops it.
  * 2. Does a `public` row really have no identity read? The route's exported
  *    methods are followed into the declarations they call (and those modules'
  *    own helpers), so a row cannot claim public while its controller resolves
@@ -35,16 +54,15 @@ import { stripComments } from './check-surfaces.mjs';
  *    reviewed statement, so drift in either direction fails.
  * 5. Does the declared body match how the file reads it?
  * 6. Does a `json`/`multipart` row bound its read? The multipart reader counts
- *    bytes off the stream; JSON does not yet (#2101), so today's unbounded
- *    reads are a dated ratchet: listed exactly, and an entry that becomes
- *    bounded must come off the list.
+ *    bytes off the stream; a JSON route reads through `readJsonWithin` only once
+ *    it is behind a descriptor, so the remaining unbounded reads are a dated
+ *    ratchet: listed exactly, and an entry that becomes bounded comes off it.
  * 7. Does `telemetry: outcome` name the module that reports a closed outcome
  *    (ADR-0276), and does `none` keep its chain free of one?
  *
  * A duplicate key in the manifest is invisible to `JSON.parse` (last one wins),
  * so the raw text is checked too.
  */
-
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const MANIFEST = join(ROOT, 'security', 'api-surface.json');
 
@@ -562,7 +580,7 @@ function checkRow(route, row, root, errors) {
  * bound, listed exactly. A new one fails; an entry that became bounded fails
  * until it is removed, so the list can only shrink.
  */
-function checkUnbounded(manifest, rows, root, errors) {
+function checkUnbounded(manifest, rows, root, errors, boundedRoutes = new Set()) {
   const listed = new Set(manifest.unbounded?.routes ?? []);
   if (listed.size > 0 && !manifest.unbounded?.issue) {
     errors.push(
@@ -573,7 +591,7 @@ function checkUnbounded(manifest, rows, root, errors) {
   for (const route of Object.keys(rows)) {
     if (!existsSync(join(root, route))) continue;
     const kind = bodyKind(route, root);
-    const bounded = bodyBounded(route, root);
+    const bounded = bodyBounded(route, root) || boundedRoutes.has(route);
     const needsBound = kind === 'json' && !bounded;
 
     if (needsBound && !listed.has(route)) {
@@ -597,7 +615,404 @@ function checkUnbounded(manifest, rows, root, errors) {
   }
 }
 
-export function validate({ manifest, repoRoot = ROOT, routes = apiRoutes(repoRoot), raw = '' }) {
+/**
+ * The descriptor half (#2470).
+ *
+ * A migrated route declares its policy once, in the facts object passed to
+ * `defineRoute`; `security/api-surface.json` is rendered from that literal
+ * rather than verified against heuristics. The gate therefore reads the first
+ * argument only, and refuses a descriptor whose facts are not four string
+ * literals — a policy hidden behind a variable is a row the file cannot state.
+ *
+ * A route is *migrated* when every exported HTTP method is a descriptor. A file
+ * with one descriptor and one raw export is a half-move the manifest cannot
+ * describe, so it fails rather than picking a side.
+ */
+
+/** The module that installs every descriptor's guard, ceiling, body and report. */
+export const SEAM = 'backend/transport/route.ts';
+
+/** Where the migration's dated exemptions live. */
+export const EXEMPTIONS = join(ROOT, 'security', 'api-surface-exemptions.json');
+
+const FACT_KEYS = ['who', 'limiter', 'body', 'telemetry'];
+const WHO_ORDER = { public: 0, token: 1, member: 2, admin: 3 };
+
+const DESCRIPTOR_HEAD =
+  /export\s+const\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s*=\s*(?:define\w*Route)\s*(?:<[^>]*>)?\s*\(/g;
+const RAW_METHOD =
+  /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s*\(/g;
+
+/** The index after a balanced `<...>` starting at `open`. */
+function skipGenerics(text, open) {
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    if (text[index] === '<') depth += 1;
+    else if (text[index] === '>') {
+      depth -= 1;
+      if (depth === 0) return index + 1;
+    }
+  }
+  return text.length;
+}
+
+/** The index of the `}` matching the `{` at `open`, string-aware. */
+function balancedBraces(text, open) {
+  let depth = 0;
+  let quote = null;
+  for (let index = open; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote) {
+      if (char === '\\') index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === '`') quote = char;
+    else if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+/** A top-level object literal's `key: value` pairs, in source order. */
+function topLevelPairs(objectText) {
+  const body = objectText.slice(1, -1);
+  const pairs = [];
+  let depth = 0;
+  let quote = null;
+  let start = 0;
+
+  const push = (chunk) => {
+    const match = chunk.match(/^\s*([\w$]+)\s*:\s*([\s\S]*?)\s*$/);
+    if (match) pairs.push([match[1], match[2]]);
+  };
+
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index];
+    if (quote) {
+      if (char === '\\') index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === '`') quote = char;
+    else if (char === '{' || char === '[' || char === '(') depth += 1;
+    else if (char === '}' || char === ']' || char === ')') depth -= 1;
+    else if (char === ',' && depth === 0) {
+      push(body.slice(start, index));
+      start = index + 1;
+    }
+  }
+  push(body.slice(start));
+  return pairs;
+}
+
+/** A single-quoted or double-quoted string literal, or `null`. */
+function stringLiteral(value) {
+  const match = value.match(/^(['"])([^'"\\]*)\1$/);
+  return match ? match[2] : null;
+}
+
+/**
+ * Every method a route exports, with the facts it declared, plus the raw
+ * exports and any descriptor the parser could not read.
+ */
+export function descriptorFacts(route, root = ROOT) {
+  const text = stripComments(source(route, root));
+  const methods = [];
+  const errors = [];
+
+  for (const head of text.matchAll(DESCRIPTOR_HEAD)) {
+    const method = head[1];
+    let index = head.index + head[0].length;
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    if (text[index] === '<') {
+      index = skipGenerics(text, index);
+      while (index < text.length && /\s/.test(text[index])) index += 1;
+    }
+    if (text[index] !== '{') {
+      errors.push(`${route}: ${method} descriptor's facts must be one object literal`);
+      continue;
+    }
+    const closing = balancedBraces(text, index);
+    if (closing < 0) {
+      errors.push(`${route}: ${method} descriptor's facts object is unbalanced`);
+      continue;
+    }
+
+    const fields = new Map(topLevelPairs(text.slice(index, closing + 1)));
+    const facts = {};
+    let readable = true;
+
+    for (const key of FACT_KEYS) {
+      if (!fields.has(key)) {
+        errors.push(`${route}: ${method} descriptor is missing ${key}`);
+        readable = false;
+        continue;
+      }
+      const literal = stringLiteral(fields.get(key));
+      if (literal === null) {
+        errors.push(
+          `${route}: ${method} ${key} must be a string literal — the manifest is rendered from this object`
+        );
+        readable = false;
+        continue;
+      }
+      facts[key] = literal;
+    }
+    for (const key of fields.keys()) {
+      if (!FACT_KEYS.includes(key)) {
+        errors.push(`${route}: ${method} descriptor carries an unknown fact '${key}'`);
+        readable = false;
+      }
+    }
+    if (!readable) continue;
+
+    if (!WHO.includes(facts.who))
+      errors.push(`${route}: ${method} who must be one of ${WHO.join(', ')}`);
+    if (!LIMITERS.includes(facts.limiter)) {
+      errors.push(`${route}: ${method} limiter must be one of ${LIMITERS.join(', ')}`);
+    }
+    if (!BODIES.includes(facts.body))
+      errors.push(`${route}: ${method} body must be one of ${BODIES.join(', ')}`);
+    if (!TELEMETRY.includes(facts.telemetry)) {
+      errors.push(`${route}: ${method} telemetry must be one of ${TELEMETRY.join(', ')}`);
+    }
+
+    methods.push({ method, ...facts });
+  }
+
+  const raw = [...text.matchAll(RAW_METHOD)].map((match) => match[1]);
+  return { methods, raw, errors };
+}
+
+/** The one row a file's methods render to, in the manifest's own vocabulary. */
+export function renderRow(methods) {
+  const who = methods.reduce(
+    (weakest, method) => (WHO_ORDER[method.who] < WHO_ORDER[weakest] ? method.who : weakest),
+    'admin'
+  );
+  const body = methods.some((method) => method.body === 'multipart')
+    ? 'multipart'
+    : methods.some((method) => method.body === 'json')
+      ? 'json'
+      : 'none';
+  const limited = methods.find((method) => method.limiter !== 'none');
+  const limiter = limited?.limiter ?? 'none';
+  const outcome = methods.some((method) => method.telemetry === 'outcome');
+
+  const row = { who };
+  if (who !== 'public') row.whoAt = SEAM;
+  row.limiter = limiter;
+  if (limiter !== 'none') row.limiterAt = SEAM;
+  row.body = body;
+  row.telemetry = outcome ? 'outcome' : 'none';
+  if (outcome) row.telemetryAt = SEAM;
+  return row;
+}
+
+/** Structural equality, so key order in the manifest does not matter. */
+function sameRow(left, right) {
+  const canonical = (row) =>
+    JSON.stringify(Object.fromEntries(Object.entries(row).sort(([a], [b]) => a.localeCompare(b))));
+  return canonical(left) === canonical(right);
+}
+
+/** The exemptions file, or `null` when a tree has none (the focused tests). */
+export function readExemptions(root = ROOT) {
+  const file = root === ROOT ? EXEMPTIONS : join(root, 'security', 'api-surface-exemptions.json');
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+function matchesExemption(route, exemptions) {
+  if (!exemptions) return false;
+  if (exemptions.routes && route in exemptions.routes) return true;
+  return (exemptions.groups ?? []).some((group) => route.startsWith(group.prefix));
+}
+
+/**
+ * The descriptor rules a rendered row cannot see: the file is thin. A migrated
+ * route that still reads a body directly, applies its own guard or limiter, or
+ * reports its own outcome has moved the policy beside the seam instead of into
+ * it, which is the state this change exists to end.
+ */
+function checkDescriptorSource(route, methods, root, errors) {
+  const text = stripComments(source(route, root));
+
+  if (/\b(?:req|request)\.(?:json|text|formData)\s*\(/.test(text)) {
+    errors.push(
+      `${route}: reads a body directly — a descriptor route must take it from the seam's bounded reader`
+    );
+  }
+  if (
+    /\b(?:withAuthenticatedUser|withAuthenticatedStream|withAdminUser|withBearerUser|withSessionOrBearerUser|withTokenCredential)\s*\(/.test(
+      text
+    )
+  ) {
+    errors.push(`${route}: applies its own guard — who must be the descriptor's`);
+  }
+  if (/\bcheckRateLimit\w*\s*\(/.test(text)) {
+    errors.push(`${route}: applies its own limiter — limiter must be the descriptor's`);
+  }
+  if (/\bcaptureMessage\s*\(/.test(text)) {
+    errors.push(`${route}: reports its own outcome — telemetry must be the descriptor's`);
+  }
+
+  const reports = /\breport\s*\(/.test(text);
+  const outcome = methods.some((method) => method.telemetry === 'outcome');
+  if (outcome && !reports) {
+    errors.push(`${route}: telemetry: outcome with no report(...) call`);
+  }
+  if (!outcome && reports) {
+    errors.push(`${route}: calls report(...) but declares telemetry: none`);
+  }
+}
+
+/**
+ * The whole gate: legacy rows through `validate`, descriptor rows through a
+ * fresh render, and every unmigrated route through a dated exemption. The
+ * exemption list may only shrink — a migrated route that is still listed fails,
+ * which is what forces the entry off the list rather than leaving a stale one.
+ */
+export function checkSurface({
+  manifest,
+  raw = '',
+  repoRoot = ROOT,
+  exemptions = readExemptions(repoRoot),
+  today = new Date(),
+}) {
+  const routes = apiRoutes(repoRoot);
+  const migrated = new Map();
+  const errors = [];
+
+  for (const route of routes) {
+    const facts = descriptorFacts(route, repoRoot);
+    errors.push(...facts.errors);
+    if (facts.methods.length === 0) continue;
+    if (facts.raw.length > 0) {
+      errors.push(
+        `${route}: mixes a descriptor with a raw ${facts.raw[0]} export — move every method behind defineRoute`
+      );
+      continue;
+    }
+    migrated.set(route, facts.methods);
+  }
+
+  errors.push(
+    ...validate({
+      manifest,
+      repoRoot,
+      routes,
+      raw,
+      skipRows: new Set(migrated.keys()),
+      boundedRoutes: new Set(migrated.keys()),
+    })
+  );
+
+  for (const [route, methods] of migrated) {
+    const expected = renderRow(methods);
+    const actual = manifest?.routes?.[route];
+    if (!actual) {
+      errors.push(
+        `${route}: has a descriptor but no row — run npm run check:public-surface -- --write`
+      );
+    } else if (!sameRow(actual, expected)) {
+      errors.push(
+        `${route}: the row disagrees with its descriptor — run npm run check:public-surface -- --write`
+      );
+    }
+    if ((manifest?.unbounded?.routes ?? []).includes(route)) {
+      errors.push(
+        `${route}: its body is bounded by the seam, so it cannot stay on the unbounded ratchet`
+      );
+    }
+    checkDescriptorSource(route, methods, repoRoot, errors);
+  }
+
+  for (const route of routes) {
+    if (migrated.has(route)) {
+      if (exemptions && route in (exemptions.routes ?? {})) {
+        errors.push(`${route}: has a descriptor, so remove its exemption`);
+      }
+      continue;
+    }
+    if (!matchesExemption(route, exemptions)) {
+      errors.push(
+        `${route}: still exports a raw method — move it behind defineRoute, or list it in security/api-surface-exemptions.json (#2470)`
+      );
+    }
+  }
+
+  if (exemptions) {
+    if (!exemptions.issue) {
+      errors.push('security/api-surface-exemptions.json: name the issue the migration belongs to');
+    }
+    if (!exemptions.expires) {
+      errors.push('security/api-surface-exemptions.json: every exemption needs an expiry date');
+    } else if (new Date(exemptions.expires) < today) {
+      errors.push(
+        `security/api-surface-exemptions.json: the exemptions expired on ${exemptions.expires} — migrate or renew`
+      );
+    }
+
+    const exact = exemptions.routes ?? {};
+    for (const route of Object.keys(exact)) {
+      if (!routes.includes(route)) {
+        errors.push(
+          `security/api-surface-exemptions.json: ${route} does not exist — delete the row`
+        );
+      }
+    }
+    for (const group of exemptions.groups ?? []) {
+      if (!group.prefix || !routes.some((route) => route.startsWith(group.prefix))) {
+        errors.push(
+          `security/api-surface-exemptions.json: group '${group.prefix ?? ''}' matches no route — delete it`
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+/** Writes every migrated row from its descriptor, and drops bounded entries. */
+export function writeManifest({ repoRoot = ROOT, manifestPath = MANIFEST } = {}) {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const routes = apiRoutes(repoRoot);
+  const next = {};
+  const migrated = new Set();
+
+  for (const route of routes) {
+    const facts = descriptorFacts(route, repoRoot);
+    if (facts.methods.length > 0 && facts.raw.length === 0) {
+      next[route] = renderRow(facts.methods);
+      migrated.add(route);
+      continue;
+    }
+    if (manifest.routes?.[route]) next[route] = manifest.routes[route];
+  }
+
+  const unbounded = (manifest.unbounded?.routes ?? []).filter((route) => !migrated.has(route));
+  const rendered = {
+    version: manifest.version,
+    unbounded: { issue: manifest.unbounded?.issue, routes: unbounded },
+    routes: next,
+  };
+  writeFileSync(manifestPath, `${JSON.stringify(rendered, null, 2)}\n`);
+  return { routes: Object.keys(next).length, migrated: migrated.size };
+}
+
+export function validate({
+  manifest,
+  repoRoot = ROOT,
+  routes = apiRoutes(repoRoot),
+  raw = '',
+  skipRows = new Set(),
+  boundedRoutes = new Set(),
+}) {
   const errors = [];
   const rows = manifest?.routes;
   if (rows === null || typeof rows !== 'object' || Array.isArray(rows)) {
@@ -626,10 +1041,11 @@ export function validate({ manifest, repoRoot = ROOT, routes = apiRoutes(repoRoo
 
   for (const [route, row] of Object.entries(rows)) {
     if (!existsSync(join(repoRoot, route))) continue;
+    if (skipRows.has(route)) continue;
     checkRow(route, row, repoRoot, errors);
   }
 
-  checkUnbounded(manifest, rows, repoRoot, errors);
+  checkUnbounded(manifest, rows, repoRoot, errors, boundedRoutes);
   return errors;
 }
 
@@ -646,15 +1062,20 @@ function summary(rows) {
   };
 }
 
-export function main() {
+export function main(argv = process.argv.slice(2)) {
   if (!existsSync(MANIFEST)) {
     console.error('✗ security/api-surface.json is missing');
     return 1;
   }
 
+  if (argv.includes('--write')) {
+    const written = writeManifest();
+    console.log(`  ✓ wrote ${written.routes} rows (${written.migrated} rendered from descriptors)`);
+  }
+
   const raw = readFileSync(MANIFEST, 'utf8');
   const manifest = JSON.parse(raw);
-  const errors = validate({ manifest, raw });
+  const errors = checkSurface({ manifest, raw });
 
   if (errors.length > 0) {
     for (const error of errors) console.error(`✗ ${error}`);
