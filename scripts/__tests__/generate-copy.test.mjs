@@ -241,10 +241,33 @@ describe('the failure map (ADR-0279, #2477)', () => {
     expect(errors).toContain('duplicate code "plan_limit"');
   });
 
+  it('emits the same table into the app object when a nativeProperty is declared', () => {
+    const withNative = {
+      ...withFailures,
+      failures: { ...withFailures.failures, nativeProperty: 'FAILURE_SENTENCES' },
+    };
+    expect(validate(withNative)).toEqual([]);
+    const native = renderNative(withNative).contents;
+    expect(native).toContain('val FAILURE_SENTENCES: Map<String, String> =');
+    expect(native).toContain('"plan_limit" to PLAN_FREE,');
+  });
+
+  it('refuses a nativeProperty that is not UPPER_SNAKE', () => {
+    const errors = validate({
+      ...withFailures,
+      failures: { ...withFailures.failures, nativeProperty: 'failureSentences' },
+    }).join('\n');
+    expect(errors).toContain('"failures.nativeProperty" must be an UPPER_SNAKE identifier');
+  });
+
   it('is part of the tree’s own source, and its output is current', async () => {
     const files = await generate();
     const store = files.get('frontend/ui/apps/store-copy.ts') ?? '';
     expect(store).toContain('export const MCP_STORE_FAILURES');
     expect(store).toContain("  plan_limit: 'connectPlanLimit',");
+    const native =
+      files.get('android/app/src/main/kotlin/com/royaraqamia/app/mcp/McpStoreCopy.kt') ?? '';
+    expect(native).toContain('val FAILURE_SENTENCES: Map<String, String> =');
+    expect(native).toContain('"plan_limit" to CONNECT_PLAN_LIMIT,');
   });
 });

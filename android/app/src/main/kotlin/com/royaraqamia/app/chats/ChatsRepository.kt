@@ -7,6 +7,7 @@ import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.sync.SyncPillCopy
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.ContractCodec
+import com.royaraqamia.app.contracts.refusalSentenceOrNull
 import com.royaraqamia.app.contracts.generated.ChatAgentAction
 import com.royaraqamia.app.contracts.generated.ChatAgentActionResponse
 import com.royaraqamia.app.contracts.generated.ChatAgentActionResponseAction
@@ -1041,11 +1042,12 @@ class ChatsRepository(
 /**
  * The sentence a refusal carries (#819).
  *
- * The transport hands a failed request the raw body (`ApiError.Server`), and a
- * chat's refusals are Arabic sentences inside it. The screen draws the server's
- * words rather than a generic line, because a policy that says "you cannot post
- * here" in its own sentence is the answer the member needs; when the body carries
- * none the screen's own copy is the fallback.
+ * The transport hands a failed request the sentence its body carried — the
+ * `error` of the refusal envelope, or the body itself when it was not that
+ * envelope (#2487). The screen draws the server's words rather than a generic
+ * line, because a policy that says "you cannot post here" in its own sentence is
+ * the answer the member needs; when the body carries none the screen's own copy
+ * is the fallback.
  */
 object ChatFailure {
     fun sentenceOf(error: ApiError): String? =
@@ -1062,4 +1064,5 @@ object ChatFailure {
                 parsed["error"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
             }
             .getOrNull()
+            ?: body.refusalSentenceOrNull()
 }

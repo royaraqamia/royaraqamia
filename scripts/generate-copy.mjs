@@ -155,6 +155,12 @@ export function failureErrors(failures, strings, where) {
   if (!/^[A-Z][A-Z0-9_]*$/.test(failures.webExport ?? '')) {
     errors.push(`${where}: "failures.webExport" must be an UPPER_SNAKE identifier`);
   }
+  if (
+    failures.nativeProperty !== undefined &&
+    !/^[A-Z][A-Z0-9_]*$/.test(failures.nativeProperty ?? '')
+  ) {
+    errors.push(`${where}: "failures.nativeProperty" must be an UPPER_SNAKE identifier`);
+  }
   if (typeof failures.route !== 'string' || !failures.route.startsWith('backend/')) {
     errors.push(`${where}: "failures.route" must be a backend controller path`);
   }
@@ -399,6 +405,24 @@ export function renderNative(source, where = `${SOURCE_DIR}/${source.component}.
     );
     for (const { key, label } of formatEntries(source.formats)) {
       lines.push(`            "${key}" to "${label}",`);
+    }
+    lines.push('        )');
+  }
+  if (source.failures?.nativeProperty) {
+    lines.push(
+      '',
+      '    /**',
+      '     * The refusal codes this surface can answer in its own words (#2477,',
+      '     * ADR-0279): the same table the site reads, so the two clients draw one',
+      '     * sentence for one `code`. A code this table does not name falls back to',
+      '     * the sentence the server carried. The values are the constants above,',
+      '     * never a second spelling of the same Arabic.',
+      '     */',
+      `    val ${source.failures.nativeProperty}: Map<String, String> =`,
+      '        mapOf('
+    );
+    for (const { code, sentence } of source.failures.entries) {
+      lines.push(`            "${code}" to ${constantName(sentence)},`);
     }
     lines.push('        )');
   }

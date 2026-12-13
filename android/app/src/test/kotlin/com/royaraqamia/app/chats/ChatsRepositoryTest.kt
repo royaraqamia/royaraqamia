@@ -266,10 +266,7 @@ class ChatsRepositoryTest {
 
         assertTrue("send: $result", result is ApiResult.Failure)
         assertEquals(listOf("c-1/storage-1/report.pdf"), storage.removed)
-        assertEquals(
-            ApiError.Server(403, """{"success":false,"error":"blocked"}"""),
-            (result as ApiResult.Failure).error,
-        )
+        assertEquals(ApiError.Server(403, "blocked"), (result as ApiResult.Failure).error)
     }
 
     private fun composeFile(name: String) =

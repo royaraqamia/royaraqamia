@@ -13,12 +13,15 @@
  * source maps the code to, and `error` stays for the readers that are not a
  * screen — an MCP client, a log, an older build.
  *
- * So this gate refuses two things:
+ * So this gate refuses three things:
  *
  *   1. a 4xx failure body answered by a mapped route without a `code` — the
  *      route the surface's copy source names in `failures.route`;
  *   2. a code a source maps that no backend file produces — a sentence for a
- *      refusal nobody can receive.
+ *      refusal nobody can receive;
+ *   3. a `failures.nativeProperty` the Kotlin file drawing the surface never
+ *      reads — a generated table no screen draws, which is how the app kept
+ *      printing the wire's prose after the site had its own sentence (#2487).
  *
  * 5xx is out of scope: no screen draws it, and the prose is the log's.
  *
@@ -147,6 +150,8 @@ export function mappedSources(cwd = process.cwd()) {
       file: `${COPY_DIR}/${entry}`,
       route: failures.route,
       codes: (failures.entries ?? []).map((row) => row.code),
+      nativeProperty: failures.nativeProperty,
+      nativeObject: source.native?.object,
     });
   }
   return sources;
@@ -186,6 +191,72 @@ export function unproducedCodes(sources, text) {
   return missing;
 }
 
+/** The parity rows that pair a copy source with the Kotlin file drawing it. */
+export function drawingRows(file, cwd = process.cwd()) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(resolve(cwd, 'docs/mobile/parity.json'), 'utf8'));
+  } catch {
+    return [];
+  }
+  return (manifest.components ?? []).filter(
+    (row) => row?.copySource === file && typeof row?.native?.component === 'string'
+  );
+}
+
+/**
+ * A native map is a rendering, not a receipt (#2487).
+ *
+ * The site reads its `failures` export, so a sentence a code names is drawn
+ * there by construction. The app has the same table generated into its copy
+ * object, and a table nothing reads is exactly the shape this issue started
+ * from: `CONNECT_BLOCKED` and `CONNECT_PLAN_LIMIT` were generated, correct, and
+ * invisible while the tab drew the wire's prose. So a source that declares
+ * `nativeProperty` must be read through it by the Kotlin file that draws the
+ * surface, and the pairing lives in `docs/mobile/parity.json` rather than being
+ * guessed from a path.
+ */
+export function nativeViolations(sources, cwd = process.cwd()) {
+  const found = [];
+  for (const source of sources) {
+    if (!source.nativeProperty) continue;
+    if (!source.nativeObject) {
+      found.push({
+        file: source.file,
+        rule: 'native-object-missing',
+        text: '"failures.nativeProperty" is declared but "native.object" is not',
+      });
+      continue;
+    }
+    const rows = drawingRows(source.file, cwd);
+    if (rows.length === 0) {
+      found.push({
+        file: source.file,
+        rule: 'native-drawer-missing',
+        text: `"failures.nativeProperty" is declared but no parity row names the Kotlin file that draws it`,
+      });
+      continue;
+    }
+    const read = `${source.nativeObject}.${source.nativeProperty}`;
+    const drawers = rows.map((row) => row.native.component);
+    const drawn = drawers.some((component) => {
+      try {
+        return readFileSync(resolve(cwd, component), 'utf8').includes(read);
+      } catch {
+        return false;
+      }
+    });
+    if (!drawn) {
+      found.push({
+        file: source.file,
+        rule: 'native-map-unread',
+        text: `"failures.nativeProperty" is ${read}, which ${drawers.join(', ')} does not read`,
+      });
+    }
+  }
+  return found;
+}
+
 export function main({ cwd = process.cwd(), log = console.log } = {}) {
   const sources = mappedSources(cwd);
   let failed = 0;
@@ -215,14 +286,23 @@ export function main({ cwd = process.cwd(), log = console.log } = {}) {
     failed = 1;
   }
 
+  for (const { file, rule, text } of nativeViolations(sources, cwd)) {
+    log(`${file}: ${rule}: ${text}`);
+    failed = 1;
+  }
+
   if (failed === 0) {
-    log('Every mapped 4xx carries a code, and every mapped code has a route.');
+    log(
+      'Every mapped 4xx carries a code, every mapped code has a route, and every native map is drawn.'
+    );
     return 0;
   }
 
   log('');
   log('A 4xx a screen can act on answers `{ success: false, code, error }`, and the');
   log("code is one the surface's copy source maps in `failures` (ADR-0279, #2477).");
+  log('Where the app draws the surface, that map is generated into its copy object and');
+  log('read by the Kotlin file itself (#2487).');
   return 1;
 }
 

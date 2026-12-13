@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.royaraqamia.app.auth.SignInCopy
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
+import com.royaraqamia.app.contracts.refusalSentenceOrNull
 import com.royaraqamia.app.net.Connectivity
 import com.royaraqamia.app.plans.PlanDates
 import com.royaraqamia.app.store.linksnap.LinksnapLinkRow
@@ -954,5 +955,7 @@ private fun serverMessage(error: ApiError.Server): String {
                 Json.parseToJsonElement(error.detail).jsonObject["error"]?.jsonPrimitive?.content
             }
             .getOrNull()
-    return named?.takeIf { it.isNotBlank() } ?: "تعذَّرت العملية. حاول مرَّة أخرى."
+    return named?.takeIf { it.isNotBlank() }
+        ?: error.detail.refusalSentenceOrNull()
+        ?: "تعذَّرت العملية. حاول مرَّة أخرى."
 }

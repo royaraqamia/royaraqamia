@@ -15,6 +15,7 @@
   },
   "failures": {
     "webExport": "MCP_STORE_FAILURES",
+    "nativeProperty": "FAILURE_SENTENCES",
     "route": "backend/controllers/mcp-marketplace.ts",
     "entries": [
       { "code": "blocked", "sentence": "connectBlocked" },
@@ -24,9 +25,9 @@
   },
   "notes": {
     "source": "The store tab of the apps sheet (#1256, ADR-0159, ADR-0162): the member's connections, the curated catalogue it searches, the consent ask before the document leaves for a provider, and the five outcomes of a return from the callback. `frontend/ui/apps/store-tab.tsx` is the reference and `android/.../mcp/MarketplaceTab.kt` draws the same panel, so every label here is read on both sides rather than retyped (ADR-0098, ADR-0103). The store is also the surface that proved the server is a third client: a plan-cap refusal was «تطبيقًا» here and «تطبيقاً» in the connect service, on one page, from one refusal (#2459). The refusals the connect service and the controllers answer with are read from the generated server module for that reason.",
-    "failures": "`failures` is the code-to-sentence map of ADR 0279 (#2477): a route answers `{ success: false, code, error }`, and the tab draws the sentence the code names rather than the `error` the wire carried, falling back to that prose only for a code it does not know. The start route and the callback write the same codes — `blocked`, `expired_state`, `plan_limit` — so the two shapes of one refusal cannot part again. `route` names the controller the gate holds to it.",
+    "failures": "`failures` is the code-to-sentence map of ADR 0279 (#2477): a route answers `{ success: false, code, error }`, and the tab draws the sentence the code names rather than the `error` the wire carried, falling back to that prose only for a code it does not know. The start route and the callback write the same codes — `blocked`, `expired_state`, `plan_limit` — so the two shapes of one refusal cannot part again. `route` names the controller the gate holds to it. `nativeProperty` is the same table in `McpStoreCopy`: the tab reads `failures[code]` rather than the `error` the wire carried, so the app and the site draw one sentence for one refusal (#2487).",
     "placeholders": "`{name}` is the server's own name and `{count}` the number of tools a connection exposes; the caller substitutes both, here and on the page.",
-    "gate": "`npm run check:copy` fails a stale generated output, `npm run check:copy-literals` fails a backend literal that restates one of these sentences, `npm run check:parity` fails a key the store tab does not render, or a state the app declares but does not draw, and `npm run check:failure-codes` fails a 4xx from the mapped route without a code, or a mapped code no route produces."
+    "gate": "`npm run check:copy` fails a stale generated output, `npm run check:copy-literals` fails a backend literal that restates one of these sentences, `npm run check:parity` fails a key the store tab does not render, or a state the app declares but does not draw, and `npm run check:failure-codes` fails a 4xx from the mapped route without a code, or a mapped code no route produces, and fails a `failures` table that declares `nativeProperty` when the Kotlin file that draws the surface does not read it — the two dead constants #2487 started from."
   },
   "strings": {
     "authBadgeApiKey": "يتطلب مفتاحاً",

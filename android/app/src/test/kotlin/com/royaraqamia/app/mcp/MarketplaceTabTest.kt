@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -62,7 +63,13 @@ class MarketplaceTabTest {
             identityKey = { "user-1" },
         )
 
-    private fun store(servers: String, query: String = "", onStart: (String) -> Unit = {}) {
+    private fun store(
+        servers: String,
+        query: String = "",
+        onStart: (String) -> Unit = {},
+        /** The start route's answer; null is the consent page that leaves. */
+        startResponse: HttpResponse? = null,
+    ) {
         val transport =
             RecordingTransport { request ->
                 when {
@@ -70,10 +77,11 @@ class MarketplaceTabTest {
                         HttpResponse(200, """{"success":true,"data":[]}""")
                     request.url.endsWith("/connections/start") -> {
                         onStart(request.body.orEmpty())
-                        HttpResponse(
-                            200,
-                            """{"success":true,"data":{"kind":"authorize","authorizeUrl":"https://provider.test/consent"}}""",
-                        )
+                        startResponse
+                            ?: HttpResponse(
+                                200,
+                                """{"success":true,"data":{"kind":"authorize","authorizeUrl":"https://provider.test/consent"}}""",
+                            )
                     }
                     else -> HttpResponse(200, """{"success":true,"data":{"servers":$servers,"nextCursor":null}}""")
                 }
@@ -218,5 +226,76 @@ class MarketplaceTabTest {
         compose.waitUntil(timeoutMillis = 5_000) { opened != null }
         assertEquals("https://provider.test/consent", opened)
         assertEquals(1, requests)
+    }
+
+    /**
+     * A start refusal is drawn from the copy source's map, not from the sentence
+     * the route composed (ADR-0279, #2487): the plan cap reads the source's
+     * Arabic even though the wire carried the route's own words.
+     */
+    @Test
+    fun `a plan-cap refusal draws the source's sentence, not the route's prose`() {
+        val routeProse = "وصلت إلى حدّ التطبيقات في خطتك على الخادم."
+        store(
+            servers = connectableRow,
+            startResponse =
+                HttpResponse(
+                    402,
+                    """{"success":false,"code":"plan_limit","error":"$routeProse"}""",
+                ),
+        )
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(MarketplaceMetrics.CONNECT).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(MarketplaceMetrics.CONNECT).performClick()
+        compose.onNodeWithTag(MarketplaceMetrics.CONSENT_CONFIRM).performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(MarketplaceMetrics.ACTION_ERROR).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(McpStoreCopy.CONNECT_PLAN_LIMIT).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText(routeProse).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** A code this build does not map falls back to the server's own sentence. */
+    @Test
+    fun `a code the app does not map draws the server's sentence`() {
+        val serverSentence = "تعذّر بدء الربط لأن التطبيق لا يستجيب."
+        store(
+            servers = connectableRow,
+            startResponse =
+                HttpResponse(
+                    400,
+                    """{"success":false,"code":"provider_down","error":"$serverSentence"}""",
+                ),
+        )
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(MarketplaceMetrics.CONNECT).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(MarketplaceMetrics.CONNECT).performClick()
+        compose.onNodeWithTag(MarketplaceMetrics.CONSENT_CONFIRM).performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(MarketplaceMetrics.ACTION_ERROR).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(serverSentence).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText(McpStoreCopy.CONNECT_FAILED).fetchSemanticsNodes().isEmpty())
+    }
+
+    private companion object {
+        /** One row the tab offers a connect pill for, with no scopes to ask about. */
+        val connectableRow =
+            """
+            [{
+              "registryName": "acme/mcp", "title": "Acme", "description": null,
+              "nameAr": null, "iconUrl": null, "verified": true,
+              "featuredRank": null, "connectable": true, "connectableReason": null,
+              "authMode": "none", "probeAuthMode": "none",
+              "publishedAt": null, "requestedScopes": []
+            }]
+            """
+                .trimIndent()
     }
 }
