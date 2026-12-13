@@ -112,6 +112,8 @@ describe('summarize', () => {
         bootMs: null,
         commitMs: null,
         loadMs: null,
+        chunkMs: null,
+        storeMs: null,
         paintMs: null,
       },
       {
@@ -124,6 +126,8 @@ describe('summarize', () => {
         bootMs: null,
         commitMs: null,
         loadMs: null,
+        chunkMs: null,
+        storeMs: null,
         paintMs: null,
       },
       {
@@ -136,6 +140,8 @@ describe('summarize', () => {
         bootMs: null,
         commitMs: null,
         loadMs: null,
+        chunkMs: null,
+        storeMs: null,
         paintMs: null,
       },
       {
@@ -226,6 +232,26 @@ describe('the shell’s own phases (#1639)', () => {
     expect(table).toContain('1100 ms');
   });
 
+  it('carries the page’s sub-marks from a row and reports their p75s (#1639)', () => {
+    const row = rowToRecord({
+      kind: 'launch',
+      platform: 'web',
+      cold: true,
+      shell_ms: 400,
+      content_ms: 900,
+      phase_chunk_ms: 600,
+      phase_store_ms: 700,
+    });
+
+    expect(row).toMatchObject({ chunkMs: 600, storeMs: 700, bootMs: null, commitMs: null });
+
+    const table = formatTable(summarize([row, { ...row, chunkMs: 640, storeMs: 760 }]));
+    expect(table).toContain('chunk p75');
+    expect(table).toContain('store p75');
+    expect(table).toContain('640 ms');
+    expect(table).toContain('760 ms');
+  });
+
   it('reads the phases out of a log line, which is the file input', () => {
     const record = parseRecord(
       line({ ...LAUNCH, phases: { bootMs: 210, commitMs: 940, loadMs: 1790 } })
@@ -271,6 +297,8 @@ describe('rowToRecord', () => {
       bootMs: null,
       commitMs: null,
       loadMs: null,
+      chunkMs: null,
+      storeMs: null,
     });
 
     expect(

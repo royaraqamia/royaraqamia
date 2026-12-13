@@ -125,8 +125,17 @@ function phasesOf(phases) {
   const bootMs = duration(phases.bootMs);
   const commitMs = duration(phases.commitMs);
   const loadMs = duration(phases.loadMs);
-  if (bootMs === null || commitMs === null) return {};
-  return loadMs === null ? { bootMs, commitMs } : { bootMs, commitMs, loadMs };
+  const chunkMs = duration(phases.chunkMs);
+  const storeMs = duration(phases.storeMs);
+  const out = {};
+  if (bootMs !== null && commitMs !== null) {
+    out.bootMs = bootMs;
+    out.commitMs = commitMs;
+    if (loadMs !== null) out.loadMs = loadMs;
+  }
+  if (chunkMs !== null) out.chunkMs = chunkMs;
+  if (storeMs !== null) out.storeMs = storeMs;
+  return out;
 }
 
 /** Nearest-rank percentile: the value at or above which p of the samples sit. */
@@ -157,6 +166,8 @@ export function summarize(records) {
         boot: [],
         commit: [],
         load: [],
+        chunk: [],
+        store: [],
       };
       group.shell.push(record.shellMs);
       group.content.push(record.contentMs);
@@ -164,6 +175,8 @@ export function summarize(records) {
       if (record.commitMs !== null && record.commitMs !== undefined)
         group.commit.push(record.commitMs);
       if (record.loadMs !== null && record.loadMs !== undefined) group.load.push(record.loadMs);
+      if (record.chunkMs !== null && record.chunkMs !== undefined) group.chunk.push(record.chunkMs);
+      if (record.storeMs !== null && record.storeMs !== undefined) group.store.push(record.storeMs);
       launches.set(key, group);
     } else if (record.kind === 'tap') {
       const group = taps.get(record.platform) ?? { platform: record.platform, paint: [] };
@@ -201,6 +214,8 @@ export function summarize(records) {
       bootMs: percentile(group.boot),
       commitMs: percentile(group.commit),
       loadMs: percentile(group.load),
+      chunkMs: percentile(group.chunk),
+      storeMs: percentile(group.store),
       paintMs: null,
     });
   }
@@ -256,6 +271,8 @@ export function formatTable(rows) {
     'commit p75',
     'content p75',
     'load p75',
+    'chunk p75',
+    'store p75',
     'paint p75',
     'lcp p75',
     'cls p75',
@@ -272,6 +289,8 @@ export function formatTable(rows) {
     cell(row.commitMs),
     cell(row.contentMs),
     cell(row.loadMs),
+    cell(row.chunkMs),
+    cell(row.storeMs),
     cell(row.paintMs),
     cell(row.lcpMs),
     row.cls === null || row.cls === undefined ? '—' : row.cls.toFixed(3),
@@ -333,6 +352,8 @@ export function rowToRecord(row) {
       bootMs: duration(row.phase_boot_ms),
       commitMs: duration(row.phase_commit_ms),
       loadMs: duration(row.phase_load_ms),
+      chunkMs: duration(row.phase_chunk_ms),
+      storeMs: duration(row.phase_store_ms),
     };
   }
 
@@ -403,7 +424,7 @@ function supabaseConfig(argv) {
  */
 async function fetchWindow(base, key, sinceIso) {
   const columns =
-    'kind,platform,cold,shell_ms,content_ms,paint_ms,lcp_ms,cls,inp_ms,ttfb_ms,recorded_at,phase_boot_ms,phase_commit_ms,phase_load_ms';
+    'kind,platform,cold,shell_ms,content_ms,paint_ms,lcp_ms,cls,inp_ms,ttfb_ms,recorded_at,phase_boot_ms,phase_commit_ms,phase_load_ms,phase_chunk_ms,phase_store_ms';
   const rows = [];
 
   for (let offset = 0; ; offset += PAGE_SIZE) {

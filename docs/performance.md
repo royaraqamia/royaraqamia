@@ -494,7 +494,10 @@ Eleven cold launches:
 The same window's web platform prices `content` at p75 **481 ms** over 9,317
 launches of the same documents, so the whole gap is the wrapper: 0.8 s before the
 document exists and a page that pays three to four times the web's work on the
-WebView's CPU. The budget is the three spans (ADR-0275) — `perf/paint-budget.json`
+WebView's CPU. The after-commit span now carries two marks of its own — the
+selected app's chunk resolving and the store opening (`phase_chunk_ms`,
+`phase_store_ms`, reported by every platform) — so the next build divides it
+instead of leaving it as one number. The budget is the three spans (ADR-0275) — `perf/paint-budget.json`
 carries their ceilings and `npm run perf:shell` gates them — while the 900 ms
 stays the design target it has always been, reported on every run and met by a
 native first screen rather than by a WebView.

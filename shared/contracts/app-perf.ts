@@ -11,26 +11,37 @@ export type { AppPerfPlatform };
 export const AppPerfPlatformSchema = z.enum(APP_PERF_PLATFORMS);
 
 /**
- * The shell's own half of a launch (#1639).
+ * A launch's phases, all measured from the document's `timeOrigin` except
+ * `bootMs` (#1639).
  *
- * The page's durations run from its own `timeOrigin`; these put the shell's
- * process and the document's callbacks on that same clock, which is what a slow
- * launch has to be divided by:
+ * The shell's half, from its own process and the document's callbacks:
  *
  * - `bootMs`: the process fork -> the document's `timeOrigin`, so the shell's own
  *   cost before any page code runs.
- * - `commitMs`: the document's `timeOrigin` -> its first committed frame.
+ * - `commitMs`: -> the first committed frame.
  * - `loadMs`: -> `load`. Absent when the rows painted before the document
  *   finished, which is the good case.
  *
- * Only the installed shell can report them; the web and the PWA leave the object
- * out and send the record they always did.
+ * The page's own sub-marks inside `commitMs → rows` (ADR-0275's after-commit
+ * span), reported by every platform:
+ *
+ * - `chunkMs`: -> the selected app's surface chunk resolved.
+ * - `storeMs`: -> the Local Store finished opening.
+ *
+ * Every field is optional so a web launch can carry the two it has, and the
+ * object is only sent when at least one is known.
  */
-export const AppPerfLaunchPhasesSchema = z.object({
-  bootMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS),
-  commitMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS),
-  loadMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
-});
+export const AppPerfLaunchPhasesSchema = z
+  .object({
+    bootMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+    commitMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+    loadMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+    chunkMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+    storeMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+  })
+  .refine((phases) => Object.keys(phases).length > 0, {
+    message: 'a launch that reports phases reports at least one',
+  });
 
 export type AppPerfLaunchPhases = z.infer<typeof AppPerfLaunchPhasesSchema>;
 

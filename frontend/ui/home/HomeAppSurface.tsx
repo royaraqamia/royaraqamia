@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import type { ComponentType, ReactNode } from 'react';
 
 import { cn } from '@/frontend/shared/cn';
+import { markSurfaceChunk } from '@/frontend/shared/perf-marks';
 import { HomeMotionRoot } from '@/frontend/ui/home/HomeMotionRoot';
 import type { HomeServiceKey } from '@/shared/contracts/home-services-catalog';
 
@@ -110,45 +111,83 @@ function SurfaceSkeleton({ tab }: { tab: HomeServiceKey }) {
 const loadingFor = (tab: HomeServiceKey) => () => <SurfaceSkeleton tab={tab} />;
 
 const NewsSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/news']().then((module) => ({ default: module.NewsSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/news']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.NewsSurface };
+    }),
   { loading: loadingFor('/news'), ssr: false }
 );
 const RatesSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/rates']().then((module) => ({ default: module.RatesSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/rates']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.RatesSurface };
+    }),
   { loading: loadingFor('/rates'), ssr: false }
 );
 const ScanSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/scan']().then((module) => ({ default: module.ScanSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/scan']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.ScanSurface };
+    }),
   { loading: loadingFor('/scan'), ssr: false }
 );
 const QuranSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/quran']().then((module) => ({ default: module.QuranSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/quran']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.QuranSurface };
+    }),
   { loading: loadingFor('/quran'), ssr: false }
 );
 const AthkarSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/athkar']().then((module) => ({ default: module.AthkarSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/athkar']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.AthkarSurface };
+    }),
   { loading: loadingFor('/athkar'), ssr: false }
 );
 const NotesSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/notes']().then((module) => ({ default: module.NotesSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/notes']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.NotesSurface };
+    }),
   { loading: loadingFor('/notes'), ssr: false }
 );
 const FlashcardsSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/cards']().then((module) => ({ default: module.FlashcardsSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/cards']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.FlashcardsSurface };
+    }),
   { loading: loadingFor('/cards'), ssr: false }
 );
 const HabitflowSurface = dynamic(
   () =>
-    HOME_SURFACE_CHUNKS['/habitflow']().then((module) => ({ default: module.HabitflowSurface })),
+    HOME_SURFACE_CHUNKS['/habitflow']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.HabitflowSurface };
+    }),
   { loading: loadingFor('/habitflow'), ssr: false }
 );
 const SpendtrackSurface = dynamic(
   () =>
-    HOME_SURFACE_CHUNKS['/spendtrack']().then((module) => ({ default: module.SpendtrackSurface })),
+    HOME_SURFACE_CHUNKS['/spendtrack']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.SpendtrackSurface };
+    }),
   { loading: loadingFor('/spendtrack'), ssr: false }
 );
 const LinkSnapSurface = dynamic(
-  () => HOME_SURFACE_CHUNKS['/linksnap']().then((module) => ({ default: module.LinkSnapSurface })),
+  () =>
+    HOME_SURFACE_CHUNKS['/linksnap']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.LinkSnapSurface };
+    }),
   { loading: loadingFor('/linksnap'), ssr: false }
 );
 

@@ -107,6 +107,32 @@ describe('app perf marks', () => {
     ]);
   });
 
+  it('carries the page’s own sub-marks on a launch (#1639)', () => {
+    const web = harness();
+    web.marks.markBoot();
+    web.timing.advance(600);
+    web.marks.markSurfaceChunk();
+    web.timing.advance(100);
+    web.marks.markStoreOpened();
+    web.timing.advance(200);
+    web.marks.markContent();
+
+    expect(web.sent[0]).toMatchObject({
+      platform: 'web',
+      contentMs: 900,
+      phases: { chunkMs: 600, storeMs: 700 },
+    });
+  });
+
+  it('sends no phases when no sub-mark and no shell answered', () => {
+    const web = harness();
+    web.marks.markBoot();
+    web.timing.advance(50);
+    web.marks.markContent();
+
+    expect(web.sent[0]).not.toHaveProperty('phases');
+  });
+
   it('reports both launch marks to the installed shell on its own clock', () => {
     // #1639: the field beacon cannot attribute a slow launch from the Render
     // logs. The shell reads these two marks on a fork-relative timeline instead.

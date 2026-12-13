@@ -46,6 +46,11 @@ slow phone.
 - **The design targets to ratchet towards**: process ≤ 600 ms, document
   ≤ 1,000 ms, after-commit ≤ 400 ms — the last one being the web's own cost on
   a slower CPU, and the only span the page owns.
+- **The after-commit span carries two sub-marks of its own.** `chunkMs` (the
+  selected app's surface chunk resolved) and `storeMs` (the Local Store opened)
+  are reported by every platform, so the split between the chunk and the store
+  is a field number rather than a guess. They arrive from the web too, which is
+  what makes the shell's after-commit span comparable to the web's.
 - **The field is the record.** The three spans are written on every launch
   (`phase_boot_ms`, `phase_commit_ms`, `phase_load_ms`), so the next change is
   priced by the span it touches rather than by a total.

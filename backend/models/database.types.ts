@@ -4521,8 +4521,10 @@ export type Database = {
           lcp_ms: number | null;
           paint_ms: number | null;
           phase_boot_ms: number | null;
+          phase_chunk_ms: number | null;
           phase_commit_ms: number | null;
           phase_load_ms: number | null;
+          phase_store_ms: number | null;
           platform: string | null;
           recorded_at: string;
           shell_ms: number | null;
@@ -4538,8 +4540,10 @@ export type Database = {
           lcp_ms?: number | null;
           paint_ms?: number | null;
           phase_boot_ms?: number | null;
+          phase_chunk_ms?: number | null;
           phase_commit_ms?: number | null;
           phase_load_ms?: number | null;
+          phase_store_ms?: number | null;
           platform?: string | null;
           recorded_at?: string;
           shell_ms?: number | null;
@@ -4555,8 +4559,10 @@ export type Database = {
           lcp_ms?: number | null;
           paint_ms?: number | null;
           phase_boot_ms?: number | null;
+          phase_chunk_ms?: number | null;
           phase_commit_ms?: number | null;
           phase_load_ms?: number | null;
+          phase_store_ms?: number | null;
           platform?: string | null;
           recorded_at?: string;
           shell_ms?: number | null;
