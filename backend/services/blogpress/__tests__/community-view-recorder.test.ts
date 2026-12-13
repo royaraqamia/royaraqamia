@@ -39,10 +39,12 @@ describe('CommunityViewRecorder', () => {
     );
     expect(repository.getPublishedPostBySlug).not.toHaveBeenCalled();
     expect(repository.incrementPostViewCount).not.toHaveBeenCalled();
-    expect(captureMessage).toHaveBeenCalledWith(
-      'Community post view IP rate limit exceeded',
-      expect.any(Object)
-    );
+    // The post is public; the visitor's address is not (#2452).
+    expect(captureMessage).toHaveBeenCalledWith('Community post view IP rate limit exceeded', {
+      level: 'warning',
+      extra: { slug: 'my-post' },
+    });
+    expect(JSON.stringify(captureMessage.mock.calls)).not.toContain('1.2.3.4');
   });
 
   it('rate limits per slug and does not touch the repository when exceeded', async () => {

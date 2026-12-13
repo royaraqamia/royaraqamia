@@ -10,7 +10,10 @@ import { createCertificatesRepository } from '@/backend/repositories/certificate
 export { createCertificatesRepository };
 
 import { getAdminSupabase, getPublicSupabase } from '@/backend/config/supabase';
-import { createCertificateVerifier } from '@/backend/services/certificates/certificate-verification';
+import {
+  CERTIFICATE_REPORT_MESSAGES,
+  createCertificateVerifier,
+} from '@/backend/services/certificates/certificate-verification';
 import {
   CertificatesService,
   type CertificateIssuedNotifier,
@@ -28,7 +31,18 @@ export function createDefaultCertificateVerifier(supabase?: SupabaseClient<Datab
   return createCertificateVerifier({
     repository: createCertificatesRepository(client),
     checkRateLimit,
-    captureMessage: (message, options) => Sentry.captureMessage(message, options),
+    // The verifier hands over an outcome, never its input (#2452): the message
+    // comes from the fixed set, and the kind is a low-cardinality tag. Nothing
+    // the caller sent can reach the error tracker from this route.
+    report: (report) =>
+      Sentry.captureMessage(CERTIFICATE_REPORT_MESSAGES[report.kind], {
+        level:
+          report.kind === 'invalid-format' || report.kind === 'rate-limited' ? 'warning' : 'info',
+        tags: {
+          'certificate.outcome': report.kind,
+          ...(report.kind === 'rate-limited' ? { 'certificate.scope': report.scope } : {}),
+        },
+      }),
     captureException: (error, options) => Sentry.captureException(error, options),
   });
 }

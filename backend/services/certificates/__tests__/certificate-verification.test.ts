@@ -52,6 +52,10 @@ describe('Certificate code format validation', () => {
 // Test the certificate verification service with injected deps
 // ============================================================
 
+const VALID_CODE = 'COMP-2026-A1B2C3D4';
+const VISITOR_IP = '1.2.3.4';
+const STUDENT_NAME = 'أحمد';
+
 function makeDeps(overrides: Partial<CertificateVerifierDeps> = {}) {
   const repository: CertificatesReader = {
     getByCode: vi.fn(),
@@ -62,18 +66,18 @@ function makeDeps(overrides: Partial<CertificateVerifierDeps> = {}) {
   };
 
   const checkRateLimit = vi.fn<CertificateVerifierDeps['checkRateLimit']>(async () => true);
-  const captureMessage = vi.fn<CertificateVerifierDeps['captureMessage']>();
+  const report = vi.fn<CertificateVerifierDeps['report']>();
   const captureException = vi.fn<CertificateVerifierDeps['captureException']>();
 
   return {
     repository,
     checkRateLimit,
-    captureMessage,
+    report,
     captureException,
     verifier: createCertificateVerifier({
       repository,
       checkRateLimit,
-      captureMessage,
+      report,
       captureException,
       ...overrides,
     }),
@@ -82,8 +86,8 @@ function makeDeps(overrides: Partial<CertificateVerifierDeps> = {}) {
 
 const sampleCertificate = {
   id: '1',
-  certificate_code: 'COMP-2026-A1B2C3D4',
-  student_name: 'أحمد',
+  certificate_code: VALID_CODE,
+  student_name: STUDENT_NAME,
   course_name: 'برمجة',
   issue_date: '2026-01-01',
   expiration_date: null,
@@ -91,35 +95,78 @@ const sampleCertificate = {
   created_at: '2026-01-01',
 } as unknown as Certificate;
 
+/** Nothing the caller sent may appear anywhere in a telemetry payload (#2452). */
+function expectNoCallerInput(calls: unknown[]) {
+  const serialised = JSON.stringify(calls);
+  expect(serialised).not.toContain(VALID_CODE);
+  expect(serialised).not.toContain(VISITOR_IP);
+  expect(serialised).not.toContain(STUDENT_NAME);
+}
+
 describe('Certificate verification service', () => {
   it('trims whitespace and uppercases before lookup', async () => {
     const { verifier, repository, checkRateLimit } = makeDeps();
     (repository.getByCode as ReturnType<typeof vi.fn>).mockResolvedValue(sampleCertificate);
 
-    const result = await verifier.verifyCertificateByCode('  comp-2026-a1b2c3d4  ', '1.2.3.4');
+    const result = await verifier.verifyCertificateByCode(
+      `  ${VALID_CODE.toLowerCase()}  `,
+      VISITOR_IP
+    );
 
     expect(result.success).toBe(true);
-    expect(repository.getByCode).toHaveBeenCalledWith('COMP-2026-A1B2C3D4');
+    expect(repository.getByCode).toHaveBeenCalledWith(VALID_CODE);
     expect(checkRateLimit).toHaveBeenCalled();
   });
 
   it('returns format error and skips lookup for invalid codes', async () => {
     const { verifier, repository, checkRateLimit } = makeDeps();
 
-    const result = await verifier.verifyCertificateByCode('NOT-A-CODE', '1.2.3.4');
+    const result = await verifier.verifyCertificateByCode('NOT-A-CODE', VISITOR_IP);
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('صيغة الرمز غير صالحة');
     expect(repository.getByCode).not.toHaveBeenCalled();
-    expect(checkRateLimit).not.toHaveBeenCalled();
+    // The ceiling comes first (#2452): a malformed code is still a request.
+    expect(checkRateLimit).toHaveBeenCalledWith(`verify:${VISITOR_IP}`, 20, 60_000, {
+      failClosed: true,
+    });
+  });
+
+  it('answers a malformed code with the ceiling when the caller is already over it', async () => {
+    const limiter = vi.fn<CertificateVerifierDeps['checkRateLimit']>(
+      async (key: string) => !key.startsWith(`verify:${VISITOR_IP}`)
+    );
+    const { verifier, report } = makeDeps({ checkRateLimit: limiter });
+
+    const result = await verifier.verifyCertificateByCode('NOT-A-CODE', VISITOR_IP);
+
+    expect(result).toEqual({
+      success: false,
+      error: 'تم تجاوز الحد المسموح. الرجاء المحاولة بعد دقيقة.',
+      rateLimited: true,
+    });
+    // One report, the rate limit's; the format branch never runs.
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ kind: 'rate-limited', scope: 'ip' });
+    expect(limiter).toHaveBeenCalledTimes(1);
+    expectNoCallerInput(report.mock.calls);
+  });
+
+  it('does not key the code limiter on a malformed code', async () => {
+    const { verifier, checkRateLimit } = makeDeps();
+
+    await verifier.verifyCertificateByCode('NOT-A-CODE', VISITOR_IP);
+
+    const keys = checkRateLimit.mock.calls.map(([key]) => key);
+    expect(keys).toEqual([`verify:${VISITOR_IP}`]);
   });
 
   it('blocks requests that exceed the IP rate limit', async () => {
-    const { verifier, repository } = makeDeps({
-      checkRateLimit: vi.fn(async (key: string) => !key.startsWith('verify:1.2.3.4')),
+    const { verifier, repository, report } = makeDeps({
+      checkRateLimit: vi.fn(async (key: string) => !key.startsWith(`verify:${VISITOR_IP}`)),
     });
 
-    const result = await verifier.verifyCertificateByCode('COMP-2026-A1B2C3D4', '1.2.3.4');
+    const result = await verifier.verifyCertificateByCode(VALID_CODE, VISITOR_IP);
 
     expect(result).toEqual({
       success: false,
@@ -127,37 +174,52 @@ describe('Certificate verification service', () => {
       rateLimited: true,
     });
     expect(repository.getByCode).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledWith({ kind: 'rate-limited', scope: 'ip' });
   });
 
   it('blocks requests that exceed the code rate limit (anti-enumeration)', async () => {
-    const { verifier, repository } = makeDeps({
-      checkRateLimit: vi.fn(async (key: string) => !key.includes('COMP-2026-A1B2C3D4')),
+    const { verifier, repository, report } = makeDeps({
+      checkRateLimit: vi.fn(async (key: string) => !key.includes(VALID_CODE)),
     });
 
-    const result = await verifier.verifyCertificateByCode('COMP-2026-A1B2C3D4', '9.9.9.9');
+    const result = await verifier.verifyCertificateByCode(VALID_CODE, '9.9.9.9');
 
     expect(result.success).toBe(false);
     expect(result.rateLimited).toBe(true);
     expect(repository.getByCode).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledWith({ kind: 'rate-limited', scope: 'code' });
   });
 
   it('returns not-found error when repository returns null', async () => {
-    const { verifier, repository } = makeDeps();
+    const { verifier, repository, report } = makeDeps();
     (repository.getByCode as ReturnType<typeof vi.fn>).mockResolvedValue(null);
 
-    const result = await verifier.verifyCertificateByCode('COMP-2026-A1B2C3D4', '1.2.3.4');
+    const result = await verifier.verifyCertificateByCode(VALID_CODE, VISITOR_IP);
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('لم يتم العثور');
+    expect(report).toHaveBeenCalledWith({ kind: 'not-found' });
+    expectNoCallerInput(report.mock.calls);
   });
 
   it('returns the certificate on success', async () => {
     const { verifier, repository } = makeDeps();
     (repository.getByCode as ReturnType<typeof vi.fn>).mockResolvedValue(sampleCertificate);
 
-    const result = await verifier.verifyCertificateByCode('COMP-2026-A1B2C3D4', '1.2.3.4');
+    const result = await verifier.verifyCertificateByCode(VALID_CODE, VISITOR_IP);
 
     expect(result).toEqual({ success: true, certificate: sampleCertificate });
+  });
+
+  it('reports the verified outcome without the code, the student or the IP', async () => {
+    const { verifier, repository, report } = makeDeps();
+    (repository.getByCode as ReturnType<typeof vi.fn>).mockResolvedValue(sampleCertificate);
+
+    await verifier.verifyCertificateByCode(VALID_CODE, VISITOR_IP);
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ kind: 'verified' });
+    expectNoCallerInput(report.mock.calls);
   });
 
   it('strips internal recipient fields from the public response', async () => {
@@ -169,7 +231,7 @@ describe('Certificate verification service', () => {
     } as unknown as Certificate;
     (repository.getByCode as ReturnType<typeof vi.fn>).mockResolvedValue(fullCertificate);
 
-    const result = await verifier.verifyCertificateByCode('COMP-2026-A1B2C3D4', '1.2.3.4');
+    const result = await verifier.verifyCertificateByCode(VALID_CODE, VISITOR_IP);
 
     expect(result.success).toBe(true);
     const publicCert = (result as { certificate: PublicCertificate }).certificate;
@@ -182,10 +244,13 @@ describe('Certificate verification service', () => {
     const boom = new Error('db down');
     (repository.getByCode as ReturnType<typeof vi.fn>).mockRejectedValue(boom);
 
-    const result = await verifier.verifyCertificateByCode('COMP-2026-A1B2C3D4', '1.2.3.4');
+    const result = await verifier.verifyCertificateByCode(VALID_CODE, VISITOR_IP);
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('حدث خطأ غير متوقع');
     expect(captureException).toHaveBeenCalledWith(boom, expect.any(Object));
+    // The exception path is the one a caller reaches most cheaply, so it carries
+    // the least: no code, no address.
+    expectNoCallerInput(captureException.mock.calls);
   });
 });

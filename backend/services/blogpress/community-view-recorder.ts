@@ -33,9 +33,11 @@ export class CommunityViewRecorder {
 
   async recordView(slug: string, ip: string): Promise<void> {
     if (!(await this.deps.checkRateLimit(`community-view:${ip}`, IP_LIMIT, WINDOW_MS))) {
+      // The slug is public content; the visitor's address is not (#2452), so the
+      // report names the post and leaves the address out of the error tracker.
       this.deps.captureMessage('Community post view IP rate limit exceeded', {
         level: 'warning',
-        extra: { slug, ip },
+        extra: { slug },
       });
       throw new CommunityPostViewRateLimitError();
     }
@@ -43,7 +45,7 @@ export class CommunityViewRecorder {
     if (!(await this.deps.checkRateLimit(`community-view:${slug}`, SLUG_LIMIT, WINDOW_MS))) {
       this.deps.captureMessage('Community post view slug rate limit exceeded', {
         level: 'warning',
-        extra: { slug, ip },
+        extra: { slug },
       });
       throw new CommunityPostViewRateLimitError();
     }
