@@ -1,6 +1,20 @@
-import type { NextRequest } from 'next/server';
 import { setPostLike } from '@/backend/controllers/community';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
+
+type SlugParams = { slug: string };
+
+/** The dynamic segment's type, without losing the facts literal's inference. */
+function defineSlugRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, SlugParams, RouteOutcome>
+) {
+  return defineRoute<F, SlugParams>(facts, options);
+}
 
 /**
  * One member's like on one post (#1573).
@@ -8,8 +22,9 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * `PUT` because the body carries the state wanted, not a toggle: a retried
  * request settles on the same state instead of flipping it back.
  */
-export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await setPostLike(slug, body));
-}
+export const PUT = defineSlugRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, body }) => setPostLike(identity, params.slug, body),
+  }
+);

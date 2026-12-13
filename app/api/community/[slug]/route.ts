@@ -1,6 +1,20 @@
-import type { NextRequest } from 'next/server';
 import { getCommunityPost } from '@/backend/controllers/community';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
+
+type SlugParams = { slug: string };
+
+/** The dynamic segment's type, without losing the facts literal's inference. */
+function defineSlugRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, SlugParams, RouteOutcome>
+) {
+  return defineRoute<F, SlugParams>(facts, options);
+}
 
 /**
  * One public post, for the app's post screen (#922).
@@ -10,10 +24,7 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * the app draws the post the visitor sees rather than a second interpretation of
  * the row. The slug is validated by the controller before it reaches the loader.
  */
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ slug: string }> }
-) {
-  const { slug } = await params;
-  return toNextResponse(await getCommunityPost(slug));
-}
+export const GET = defineSlugRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ params }) => getCommunityPost(params.slug) }
+);

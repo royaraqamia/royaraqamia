@@ -6,6 +6,11 @@ import { describe, it, expect } from 'vitest';
  * Issue #102: invalidation used to be a second call each route had to remember.
  * It now lives inside `toNextResponse`, so these checks fail loudly if the
  * standalone helper returns or a route goes back to building its own response.
+ *
+ * A descriptor route (#2470) never calls `toNextResponse` itself: its handler
+ * returns an `HttpResult` and `backend/transport/route.ts` converts it. That is
+ * the same property — a handler cannot answer without its invalidation — so the
+ * route may satisfy this check with either form, but never with `NextResponse`.
  */
 
 const ROOT = process.cwd();
@@ -54,9 +59,12 @@ describe('revalidation seam contract', () => {
   it('routes every formerly-invalidating route through the response helper', () => {
     for (const route of REVALIDATING_ROUTES) {
       const source = read(route);
-      expect(source, route).toContain("from '@/backend/transport/http-result'");
-      expect(source, route).toContain('toNextResponse(');
       expect(source, route).not.toMatch(DIRECT_RESPONSE);
+      const throughDescriptor = /define\w*Route\s*[<(]/.test(source);
+      if (!throughDescriptor) {
+        expect(source, route).toContain("from '@/backend/transport/http-result'");
+        expect(source, route).toContain('toNextResponse(');
+      }
     }
   });
 });

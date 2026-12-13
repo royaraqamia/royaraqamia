@@ -1,9 +1,12 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { restorePost } from '@/backend/controllers/blogpress';
+import { CONTENT_BODY_MAX_BYTES } from '@/backend/transport/json-body';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  const result = await restorePost(body);
-  return toNextResponse(result);
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    bodyMaxBytes: CONTENT_BODY_MAX_BYTES,
+    handler: async ({ identity, body }) =>
+      restorePost(identity, (body ?? {}) as Record<string, unknown>),
+  }
+);

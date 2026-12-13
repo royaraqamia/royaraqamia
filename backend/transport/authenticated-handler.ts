@@ -66,6 +66,32 @@ export interface BearerIdentity {
 const FAILED_BODY = { success: false, error: HTTP_FAILURE_COPY.unexpected };
 
 /**
+ * The failure mapping an authenticated handler owns, without the identity half.
+ *
+ * A controller whose guard moved to the route seam (#2470) still maps the
+ * errors its own work raises — a plan refusal is a `402` with the controller's
+ * sentence, not the seam's generic `500`. This is the same catch the seam runs
+ * around a handler, exported so the controller and the seam cannot disagree.
+ */
+export async function mapHandlerError<Result>(
+  run: () => Promise<Result>,
+  policy: HandlerPolicy = {}
+): Promise<Result | HttpResult> {
+  try {
+    return await run();
+  } catch (error) {
+    // A data-access failure is infrastructure, not the client's fault: answer
+    // 5xx so an Offline Sync replay backs off and retries rather than being
+    // marked a permanent failure (ADR-0029).
+    if (isRepositoryError(error)) {
+      return jsonResult(500, policy.whenFailed ?? FAILED_BODY);
+    }
+    Sentry.captureException(error);
+    return policy.mapError?.(error) ?? jsonResult(500, policy.whenFailed ?? FAILED_BODY);
+  }
+}
+
+/**
  * An authenticated response belongs to one signed-in identity, so it must not
  * survive in Cache Storage for the next one. `no-store` wins over any cache
  * header a handler tried to set: the seam owns this property, not the caller.
@@ -99,21 +125,7 @@ export async function handleAuthenticated<Identity>(
     return accountScoped(policy.whenUnauthenticated?.() ?? unauthorized());
   }
 
-  try {
-    return accountScoped(await run(raw as Identity));
-  } catch (error) {
-    // A data-access failure is infrastructure, not the client's fault: answer
-    // 5xx so an Offline Sync replay backs off and retries rather than being
-    // marked a permanent failure (ADR-0029). It is already logged and reported
-    // at the repository seam, so it is not captured again here.
-    if (isRepositoryError(error)) {
-      return accountScoped(jsonResult(500, policy.whenFailed ?? FAILED_BODY));
-    }
-    Sentry.captureException(error);
-    return accountScoped(
-      policy.mapError?.(error) ?? jsonResult(500, policy.whenFailed ?? FAILED_BODY)
-    );
-  }
+  return accountScoped(await mapHandlerError(() => run(raw as Identity), policy));
 }
 
 /**

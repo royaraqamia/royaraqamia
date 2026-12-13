@@ -37,10 +37,6 @@
       "reason": "the coding runner routes have not moved to `defineRoute` yet"
     },
     {
-      "prefix": "app/api/community/",
-      "reason": "the remaining community routes have not moved to `defineRoute` yet"
-    },
-    {
       "prefix": "app/api/consultation/",
       "reason": "the consultation routes have not moved to `defineRoute` yet"
     },

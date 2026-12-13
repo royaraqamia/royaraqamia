@@ -23,7 +23,13 @@ vi.mock('@/backend/config/blogpress', () => ({
 
 import { RepositoryError } from '@/backend/shared/repository-error';
 import { syncBlogpress } from '@/backend/controllers/blogpress';
-import { unauthorized } from '@/backend/transport/refusal';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
+
+const IDENTITY = {
+  userId: 'u-1',
+  userEmail: 'author@b.com',
+  supabase: {},
+} as unknown as SessionIdentity;
 
 describe('blogpress sync controller', () => {
   beforeEach(() => {
@@ -35,23 +41,14 @@ describe('blogpress sync controller', () => {
     mockRepository.listPostsByAuthorIncludingDeleted.mockResolvedValue([]);
   });
 
-  it('answers 401 without a session, like the other owned products', async () => {
-    mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
-
-    const result = await syncBlogpress();
-
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
-    expect(mockRepository.listPostsByAuthorIncludingDeleted).not.toHaveBeenCalled();
-  });
-
   it('returns the whole owned snapshot, scoped to the session user', async () => {
     const post = { id: 'p-1', author_id: 'u-1', slug: 'p-1' };
     mockRepository.listPostsByAuthorIncludingDeleted.mockResolvedValue([post]);
 
-    const result = await syncBlogpress();
+    const result = await syncBlogpress(IDENTITY);
 
     expect(result).toEqual(expect.objectContaining({ status: 200, body: { posts: [post] } }));
-    expect(result).toMatchObject({ headers: { 'Cache-Control': 'no-store' } });
+    // `no-store` is the authenticated seam's, applied by the descriptor.
     expect(mockRepository.listPostsByAuthorIncludingDeleted).toHaveBeenCalledWith('u-1');
   });
 
@@ -60,7 +57,7 @@ describe('blogpress sync controller', () => {
       new RepositoryError('listPostsByAuthorIncludingDeleted', new Error('connection reset'))
     );
 
-    const result = await syncBlogpress();
+    const result = await syncBlogpress(IDENTITY);
 
     expect(result).toEqual(expect.objectContaining({ status: 500 }));
   });

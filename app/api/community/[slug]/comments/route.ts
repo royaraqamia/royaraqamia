@@ -59,9 +59,9 @@ export const GET = defineCommentRoute(
  * byte ceiling instead of a bare `request.json()` (#2101).
  */
 export const POST = defineCommentRoute(
-  { who: 'public', limiter: 'none', body: 'json', telemetry: 'none' },
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
   {
     bodyMaxBytes: CONTENT_BODY_MAX_BYTES,
-    handler: async ({ body, params }) => createPostComment(params.slug, body),
+    handler: async ({ identity, body, params }) => createPostComment(identity, params.slug, body),
   }
 );

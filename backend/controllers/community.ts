@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { NO_STORE, publicEdgeCache } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { identity } from '@/backend/config/identity';
 import { createPostEngagementService, recordCommunityPostView } from '@/backend/config/community';
 import { PostEngagementRefusedError } from '@/backend/services/blogpress/post-engagement-service';
@@ -183,29 +183,41 @@ export async function getPostEngagement(rawBody: unknown): Promise<HttpResult> {
   }
 }
 
+/**
+ * The failure body each write answers when the seam's door has already passed.
+ * The guard moved to the route (#2470); the sentence stays next to the write.
+ */
+export const COMMUNITY_FAILURES = {
+  like: { whenFailed: { success: false, error: 'تعذَّر تحديث الإعجاب.' } },
+  comment: { whenFailed: { success: false, error: 'تعذَّر نشر التعليق.' } },
+  editComment: { whenFailed: { success: false, error: 'تعذَّر تعديل التعليق.' } },
+  removeComment: { whenFailed: { success: false, error: 'تعذَّر حذف التعليق.' } },
+  reportComment: { whenFailed: { success: false, error: 'تعذَّر إرسال الإبلاغ.' } },
+} as const;
+
 /** One member's like, set to the state it asked for rather than toggled. */
-export async function setPostLike(slug: string, rawBody: unknown): Promise<HttpResult> {
+export async function setPostLike(
+  identity: SessionIdentity,
+  slug: string,
+  rawBody: unknown
+): Promise<HttpResult> {
   const parsedSlug = PostSlugSchema.safeParse(slug);
   const parsed = LikePostInputSchema.safeParse(rawBody);
   if (!parsedSlug.success || !parsed.success) {
     return jsonResult(400, { success: false, error: 'طلب غير صالح.' }, { headers: NO_STORE });
   }
 
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      try {
-        const result = await createPostEngagementService().setLike(
-          userId,
-          parsedSlug.data,
-          parsed.data.liked
-        );
-        return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
-      } catch (error) {
-        return engagementFailure(error) ?? unexpectedEngagementFailure();
-      }
-    },
-    { whenFailed: { success: false, error: 'تعذَّر تحديث الإعجاب.' } }
-  );
+  const { userId } = identity;
+  try {
+    const result = await createPostEngagementService().setLike(
+      userId,
+      parsedSlug.data,
+      parsed.data.liked
+    );
+    return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
+  } catch (error) {
+    return engagementFailure(error) ?? unexpectedEngagementFailure();
+  }
 }
 
 /** One keyset page of a post's thread; public, so a reader need not sign in. */
@@ -232,7 +244,11 @@ export async function getPostComments(slug: string, cursor: string | null): Prom
   }
 }
 
-export async function createPostComment(slug: string, rawBody: unknown): Promise<HttpResult> {
+export async function createPostComment(
+  identity: SessionIdentity,
+  slug: string,
+  rawBody: unknown
+): Promise<HttpResult> {
   const parsedSlug = PostSlugSchema.safeParse(slug);
   const parsed = CreateCommentInputSchema.safeParse(rawBody);
   if (!parsedSlug.success || !parsed.success) {
@@ -246,24 +262,24 @@ export async function createPostComment(slug: string, rawBody: unknown): Promise
     );
   }
 
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      try {
-        const result = await createPostEngagementService().comment(
-          userId,
-          parsedSlug.data,
-          parsed.data.body
-        );
-        return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
-      } catch (error) {
-        return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر نشر التعليق.');
-      }
-    },
-    { whenFailed: { success: false, error: 'تعذَّر نشر التعليق.' } }
-  );
+  const { userId } = identity;
+  try {
+    const result = await createPostEngagementService().comment(
+      userId,
+      parsedSlug.data,
+      parsed.data.body
+    );
+    return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
+  } catch (error) {
+    return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر نشر التعليق.');
+  }
 }
 
-export async function editPostComment(id: string, rawBody: unknown): Promise<HttpResult> {
+export async function editPostComment(
+  identity: SessionIdentity,
+  id: string,
+  rawBody: unknown
+): Promise<HttpResult> {
   const parsedId = CommentIdSchema.safeParse(id);
   if (!parsedId.success) {
     return jsonResult(404, { success: false, error: 'التعليق غير موجود.' }, { headers: NO_STORE });
@@ -278,44 +294,43 @@ export async function editPostComment(id: string, rawBody: unknown): Promise<Htt
     );
   }
 
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      try {
-        const result = await createPostEngagementService().editComment(
-          userId,
-          parsedId.data,
-          parsed.data.body
-        );
-        return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
-      } catch (error) {
-        return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر تعديل التعليق.');
-      }
-    },
-    { whenFailed: { success: false, error: 'تعذَّر تعديل التعليق.' } }
-  );
+  const { userId } = identity;
+  try {
+    const result = await createPostEngagementService().editComment(
+      userId,
+      parsedId.data,
+      parsed.data.body
+    );
+    return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
+  } catch (error) {
+    return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر تعديل التعليق.');
+  }
 }
 
-export async function removePostComment(id: string): Promise<HttpResult> {
+export async function removePostComment(
+  identity: SessionIdentity,
+  id: string
+): Promise<HttpResult> {
   const parsedId = CommentIdSchema.safeParse(id);
   if (!parsedId.success) {
     return jsonResult(404, { success: false, error: 'التعليق غير موجود.' }, { headers: NO_STORE });
   }
 
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      try {
-        const result = await createPostEngagementService().deleteComment(userId, parsedId.data);
-        return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
-      } catch (error) {
-        return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر حذف التعليق.');
-      }
-    },
-    { whenFailed: { success: false, error: 'تعذَّر حذف التعليق.' } }
-  );
+  const { userId } = identity;
+  try {
+    const result = await createPostEngagementService().deleteComment(userId, parsedId.data);
+    return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
+  } catch (error) {
+    return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر حذف التعليق.');
+  }
 }
 
 /** File a report; the snapshot and the dedupe both belong to the database. */
-export async function reportPostComment(id: string, rawBody: unknown): Promise<HttpResult> {
+export async function reportPostComment(
+  identity: SessionIdentity,
+  id: string,
+  rawBody: unknown
+): Promise<HttpResult> {
   const parsedId = CommentIdSchema.safeParse(id);
   const parsed = ReportCommentInputSchema.safeParse(rawBody);
   if (!parsedId.success || !parsed.success) {
@@ -326,21 +341,17 @@ export async function reportPostComment(id: string, rawBody: unknown): Promise<H
     );
   }
 
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      try {
-        const result = await createPostEngagementService().reportComment(
-          userId,
-          parsedId.data,
-          parsed.data.reason
-        );
-        return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
-      } catch (error) {
-        return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر إرسال الإبلاغ.');
-      }
-    },
-    { whenFailed: { success: false, error: 'تعذَّر إرسال الإبلاغ.' } }
-  );
+  const { userId } = identity;
+  try {
+    const result = await createPostEngagementService().reportComment(
+      userId,
+      parsedId.data,
+      parsed.data.reason
+    );
+    return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
+  } catch (error) {
+    return engagementFailure(error) ?? unexpectedEngagementFailure('تعذَّر إرسال الإبلاغ.');
+  }
 }
 
 /**

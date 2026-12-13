@@ -31,6 +31,13 @@ import {
   recordPostView,
   removePostComment,
 } from '@/backend/controllers/community';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
+
+const IDENTITY = {
+  userId: 'u-1',
+  userEmail: 'member@b.com',
+  supabase: {},
+} as unknown as SessionIdentity;
 
 describe('community view controller', () => {
   beforeEach(() => {
@@ -285,7 +292,7 @@ describe('community comment controller', () => {
   });
 
   it('answers 404 for a malformed comment id on edit without calling the service', async () => {
-    const result = await editPostComment('not-a-uuid', { body: 'تعليق' });
+    const result = await editPostComment(IDENTITY, 'not-a-uuid', { body: 'تعليق' });
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -297,7 +304,7 @@ describe('community comment controller', () => {
   });
 
   it('answers 404 for a malformed comment id on delete without calling the service', async () => {
-    const result = await removePostComment('not-a-uuid');
+    const result = await removePostComment(IDENTITY, 'not-a-uuid');
 
     expect(result).toEqual(
       expect.objectContaining({

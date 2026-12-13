@@ -19,11 +19,30 @@ import {
   type HttpResult,
   type RevalidationHint,
 } from '@/backend/transport/http-result';
-import { messageError } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import {
+  mapHandlerError,
+  messageError,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import { COMMUNITY_MUTATION_TAGS } from '@/backend/shared/community-cache-tags';
+
+/**
+ * The failure mapping each write answers with. The guard moved to the seam
+ * (#2470); the sentence a refused or failed write answers stays next to the
+ * function that can fail, and `mapHandlerError` applies it.
+ */
+export const BLOGPRESS_FAILURES = {
+  sync: { mapError: messageError(500, 'فشل مزامنة المنشورات') },
+  write: { mapError: errorResult },
+  delete: { mapError: messageError(500, 'فشل حذف المنشور') },
+  restore: { mapError: errorResultAt(500, 'فشل استرجاع المنشور') },
+  unpublish: { mapError: errorResultAt(500, 'فشل إلغاء النَّشر') },
+  schedule: { mapError: messageError(500, 'فشل جدولة المنشور') },
+  featured: { mapError: messageError(500, 'فشل تحديث تثبيت المنشور') },
+  bulk: { mapError: errorResultAt(500, 'فشل تنفيذ الإجراء على المنشورات') },
+} as const;
 
 function postRevalidation(slug: string): RevalidationHint[] {
   return [{ path: `/community/${slug}` }, { path: '/community' }];
@@ -55,62 +74,62 @@ async function removeOrphanedImages(
 
 /**
  * The BlogPress sync endpoint (ADR-0060): the full owned snapshot for the client
- * pull, including tombstones so another device's delete lands here. Answers 401
- * without a session; the pull's callers listen for that on the next open.
+ * pull, including tombstones so another device's delete lands here. The route's
+ * member door answers 401 without a session; the pull's callers listen for that
+ * on the next open.
  */
-export async function syncBlogpress(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const { repository } = createBlogpressPostsModule(supabase);
-      const posts = await repository.listPostsByAuthorIncludingDeleted(userId);
-      return jsonResult(200, { posts });
-    },
-    { mapError: messageError(500, 'فشل مزامنة المنشورات') }
-  );
+export async function syncBlogpress(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const { repository } = createBlogpressPostsModule(supabase);
+    const posts = await repository.listPostsByAuthorIncludingDeleted(userId);
+    return jsonResult(200, { posts });
+  }, BLOGPRESS_FAILURES.sync);
 }
 
-export async function createPost(body?: Record<string, unknown> | null): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      // An offline replay sends the draft it minted locally; an online "new post"
-      // sends nothing and the server mints the id (ADR-0029).
-      let input: PostInput | undefined;
-      if (body && Object.keys(body).length > 0) {
-        const validated = PostSchema.safeParse(body);
-        if (!validated.success) {
-          return jsonResult(200, { errors: validated.error.flatten().fieldErrors });
-        }
-        input = validated.data;
+export async function createPost(
+  identity: SessionIdentity,
+  body?: Record<string, unknown> | null
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    // An offline replay sends the draft it minted locally; an online "new post"
+    // sends nothing and the server mints the id (ADR-0029).
+    let input: PostInput | undefined;
+    if (body && Object.keys(body).length > 0) {
+      const validated = PostSchema.safeParse(body);
+      if (!validated.success) {
+        return jsonResult(200, { errors: validated.error.flatten().fieldErrors });
       }
-      const { posts, repository } = createBlogpressPostsModule(supabase);
-      const plan = createPlanGate();
+      input = validated.data;
+    }
+    const { posts, repository } = createBlogpressPostsModule(supabase);
+    const plan = createPlanGate();
 
-      // A draft takes a draft slot; a post that arrives already published takes
-      // a published slot in the same request (#527). The composer sends the
-      // fields and `status: 'published'`, so it never needs a spare draft slot
-      // and a refused publish writes nothing.
-      if (input?.status === 'published') {
-        await plan.cap(userId, OWNED_ITEMS.communityPublished);
-        const { id, slug } = await posts.createAndPublishPost(userId, input);
-        return jsonResult(
-          200,
-          { id, slug },
-          { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
-        );
-      }
+    // A draft takes a draft slot; a post that arrives already published takes
+    // a published slot in the same request (#527). The composer sends the
+    // fields and `status: 'published'`, so it never needs a spare draft slot
+    // and a refused publish writes nothing.
+    if (input?.status === 'published') {
+      await plan.cap(userId, OWNED_ITEMS.communityPublished);
+      const { id, slug } = await posts.createAndPublishPost(userId, input);
+      return jsonResult(
+        200,
+        { id, slug },
+        { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
+      );
+    }
 
-      // A draft replay whose row is still live already holds its slot; only a
-      // first write or a tombstone revival checks the cap (ADR-0075).
-      const replayKey = input?.clientId ?? input?.id;
-      const replayed = replayKey ? await repository.getPostByClientId(userId, replayKey) : null;
-      if (!replayed || replayed.deleted_at) {
-        await plan.cap(userId, OWNED_ITEMS.communityDrafts);
-      }
-      const { id } = await repository.createPost(userId, input);
-      return jsonResult(200, { id });
-    },
-    { mapError: errorResult }
-  );
+    // A draft replay whose row is still live already holds its slot; only a
+    // first write or a tombstone revival checks the cap (ADR-0075).
+    const replayKey = input?.clientId ?? input?.id;
+    const replayed = replayKey ? await repository.getPostByClientId(userId, replayKey) : null;
+    if (!replayed || replayed.deleted_at) {
+      await plan.cap(userId, OWNED_ITEMS.communityDrafts);
+    }
+    const { id } = await repository.createPost(userId, input);
+    return jsonResult(200, { id });
+  }, BLOGPRESS_FAILURES.write);
 }
 
 /**
@@ -123,318 +142,318 @@ export async function createPost(body?: Record<string, unknown> | null): Promise
  * this write is the tier-2 action it confirmed.
  */
 export async function createPostFromArtifact(
+  identity: SessionIdentity,
   body: Record<string, unknown> | null
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const validated = ArtifactPostDraftSchema.safeParse(body);
-      if (!validated.success) {
-        return jsonResult(400, { error: 'بيانات المادَّة غير صالحة' });
-      }
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const validated = ArtifactPostDraftSchema.safeParse(body);
+    if (!validated.success) {
+      return jsonResult(400, { error: 'بيانات المادَّة غير صالحة' });
+    }
 
-      // A draft takes a draft slot, the same allowance the composer pays. The
-      // gate answers 402 before the write, and the database re-checks under its
-      // own lock so a race cannot take a second slot.
-      await createPlanGate().cap(userId, OWNED_ITEMS.communityDrafts);
+    // A draft takes a draft slot, the same allowance the composer pays. The
+    // gate answers 402 before the write, and the database re-checks under its
+    // own lock so a race cannot take a second slot.
+    await createPlanGate().cap(userId, OWNED_ITEMS.communityDrafts);
 
-      const draft = await createArtifactPostService(supabase).createDraft(
-        userId,
-        validated.data.kind,
-        validated.data.id
-      );
-      return jsonResult(200, draft);
-    },
-    { mapError: errorResult }
-  );
+    const draft = await createArtifactPostService(supabase).createDraft(
+      userId,
+      validated.data.kind,
+      validated.data.id
+    );
+    return jsonResult(200, draft);
+  }, BLOGPRESS_FAILURES.write);
 }
 
-export async function updatePost(id: string, body: Record<string, unknown>): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const validated = PostSchema.safeParse(body);
+export async function updatePost(
+  identity: SessionIdentity,
+  id: string,
+  body: Record<string, unknown>
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const validated = PostSchema.safeParse(body);
 
-      if (!validated.success) {
-        return jsonResult(200, { errors: validated.error.flatten().fieldErrors });
+    if (!validated.success) {
+      return jsonResult(200, { errors: validated.error.flatten().fieldErrors });
+    }
+
+    const { repository } = createBlogpressPostsModule(supabase);
+    const before = await repository.getPostForUser(id, userId);
+    await repository.updatePost(id, userId, validated.data);
+    await removeOrphanedImages(
+      createBlogpressMediaService(supabase),
+      before,
+      { content: validated.data.content, coverImage: validated.data.cover_image },
+      userId
+    );
+
+    return jsonResult(
+      200,
+      { message: 'تمَّ حفظ المنشور' },
+      {
+        revalidate: [...postRevalidation(validated.data.slug), { path: `/blogpress/editor/${id}` }],
+        tags: COMMUNITY_MUTATION_TAGS,
       }
-
-      const { repository } = createBlogpressPostsModule(supabase);
-      const before = await repository.getPostForUser(id, userId);
-      await repository.updatePost(id, userId, validated.data);
-      await removeOrphanedImages(
-        createBlogpressMediaService(supabase),
-        before,
-        { content: validated.data.content, coverImage: validated.data.cover_image },
-        userId
-      );
-
-      return jsonResult(
-        200,
-        { message: 'تمَّ حفظ المنشور' },
-        {
-          revalidate: [
-            ...postRevalidation(validated.data.slug),
-            { path: `/blogpress/editor/${id}` },
-          ],
-          tags: COMMUNITY_MUTATION_TAGS,
-        }
-      );
-    },
-    { mapError: errorResult }
-  );
+    );
+  }, BLOGPRESS_FAILURES.write);
 }
 
 export async function deletePost(
+  identity: SessionIdentity,
   id: string,
   body?: Record<string, unknown> | null
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const { repository } = createBlogpressPostsModule(supabase);
-      // The Outbox delete intent carries the logical write time so the
-      // tombstone keeps write order (ADR-0029); an online delete has none and
-      // the repository stamps it with now.
-      const updatedAt = typeof body?.updatedAt === 'string' ? body.updatedAt : undefined;
-      const before = await repository.getPostForUser(id, userId);
-      const { slug, updatedAt: stamped } = await repository.deletePost(id, userId, updatedAt);
-      await removeOrphanedImages(createBlogpressMediaService(supabase), before, null, userId);
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const { repository } = createBlogpressPostsModule(supabase);
+    // The Outbox delete intent carries the logical write time so the
+    // tombstone keeps write order (ADR-0029); an online delete has none and
+    // the repository stamps it with now.
+    const updatedAt = typeof body?.updatedAt === 'string' ? body.updatedAt : undefined;
+    const before = await repository.getPostForUser(id, userId);
+    const { slug, updatedAt: stamped } = await repository.deletePost(id, userId, updatedAt);
+    await removeOrphanedImages(createBlogpressMediaService(supabase), before, null, userId);
 
-      return jsonResult(
-        200,
-        // The stamp the tombstone carries is the token the undo hands back
-        // (#1518): the client needs no copy of the body to send with it, and a
-        // restore that finds the row moved on can refuse instead of overwriting.
-        { success: true, updatedAt: stamped },
-        {
-          // A replay of an already-tombstoned row resolves without a slug;
-          // there is nothing left to revalidate then.
-          revalidate: slug ? postRevalidation(slug) : [],
-          tags: COMMUNITY_MUTATION_TAGS,
-        }
-      );
-    },
-    { mapError: messageError(500, 'فشل حذف المنشور') }
-  );
-}
-
-export async function restorePost(body: Record<string, unknown>): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const validated = RestorePostSnapshotSchema.safeParse(body);
-      if (!validated.success) {
-        return jsonResult(400, { error: 'بيانات استرجاع المنشور غير صالحة' });
+    return jsonResult(
+      200,
+      // The stamp the tombstone carries is the token the undo hands back
+      // (#1518): the client needs no copy of the body to send with it, and a
+      // restore that finds the row moved on can refuse instead of overwriting.
+      { success: true, updatedAt: stamped },
+      {
+        // A replay of an already-tombstoned row resolves without a slug;
+        // there is nothing left to revalidate then.
+        revalidate: slug ? postRevalidation(slug) : [],
+        tags: COMMUNITY_MUTATION_TAGS,
       }
-
-      const { posts } = createBlogpressPostsModule(supabase);
-      const { slug } = await posts.restorePost(userId, validated.data);
-
-      return jsonResult(
-        200,
-        { success: true, slug },
-        {
-          revalidate: postRevalidation(slug),
-          tags: COMMUNITY_MUTATION_TAGS,
-        }
-      );
-    },
-    { mapError: errorResultAt(500, 'فشل استرجاع المنشور') }
-  );
+    );
+  }, BLOGPRESS_FAILURES.delete);
 }
 
-export async function publishPost(id: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const { posts, repository } = createBlogpressPostsModule(supabase);
-      const plan = createPlanGate();
+export async function restorePost(
+  identity: SessionIdentity,
+  body: Record<string, unknown>
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const validated = RestorePostSnapshotSchema.safeParse(body);
+    if (!validated.success) {
+      return jsonResult(400, { error: 'بيانات استرجاع المنشور غير صالحة' });
+    }
 
-      // An already-published post holds its slot, so re-publishing it (a
-      // double-click, a retry after a timeout, an older client) takes no new one
-      // and must not meet the cap. The RPC counts only the rows that are not
-      // already published; this pre-check mirrors that (#642).
-      const published = await repository.countPostsInStatus([id], userId, 'published');
-      if (published === 0) await plan.cap(userId, OWNED_ITEMS.communityPublished);
+    const { posts } = createBlogpressPostsModule(supabase);
+    const { slug } = await posts.restorePost(userId, validated.data);
 
-      const { slug } = await posts.publishPost(id, userId);
-
-      return jsonResult(
-        200,
-        { success: true },
-        { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
-      );
-    },
-    { mapError: errorResult }
-  );
-}
-
-export async function unpublishPost(id: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const { repository } = createBlogpressPostsModule(supabase);
-      const plan = createPlanGate();
-
-      // Coming back from published takes a drafts slot, the same move
-      // `schedule_post` charges the other way round (#603). A draft or scheduled
-      // post already holds one, so only a published row is measured. The RPC
-      // re-checks under its own lock: this is the 402 nudge, not the
-      // enforcement point.
-      const published = await repository.countPostsInStatus([id], userId, 'published');
-      if (published > 0) await plan.cap(userId, OWNED_ITEMS.communityDrafts, published);
-
-      const { slug } = await repository.unpublishPost(id, userId);
-
-      return jsonResult(
-        200,
-        { success: true },
-        { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
-      );
-    },
-    { mapError: errorResultAt(500, 'فشل إلغاء النَّشر') }
-  );
-}
-
-export async function schedulePost(id: string, body: Record<string, unknown>): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const validated = SchedulePostSchema.safeParse(body);
-      if (!validated.success) return jsonResult(400, { error: 'تاريخ الجدولة غير صالح' });
-
-      const { repository } = createBlogpressPostsModule(supabase);
-      const { slug } = await repository.schedulePost(id, userId, validated.data.publish_at);
-
-      return jsonResult(
-        200,
-        { success: true },
-        {
-          revalidate: postRevalidation(slug),
-          tags: COMMUNITY_MUTATION_TAGS,
-        }
-      );
-    },
-    { mapError: messageError(500, 'فشل جدولة المنشور') }
-  );
-}
-
-export async function setPostFeatured(id: string, featured: boolean): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const { repository } = createBlogpressPostsModule(supabase);
-      await repository.setPostFeatured(id, userId, featured);
-      return jsonResult(200, { success: true }, { revalidate: [{ path: '/community' }] });
-    },
-    { mapError: messageError(500, 'فشل تحديث تثبيت المنشور') }
-  );
-}
-
-export async function bulkPostsAction(body: Record<string, unknown>): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const validated = BulkPostsActionSchema.safeParse(body);
-      if (!validated.success) {
-        return jsonResult(400, { error: 'بيانات الإجراء غير صالحة' });
+    return jsonResult(
+      200,
+      { success: true, slug },
+      {
+        revalidate: postRevalidation(slug),
+        tags: COMMUNITY_MUTATION_TAGS,
       }
+    );
+  }, BLOGPRESS_FAILURES.restore);
+}
 
-      const { action, postIds } = validated.data;
-      const { posts, repository } = createBlogpressPostsModule(supabase);
-      const plan = createPlanGate();
+export async function publishPost(identity: SessionIdentity, id: string): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const { posts, repository } = createBlogpressPostsModule(supabase);
+    const plan = createPlanGate();
 
-      let targets = postIds;
+    // An already-published post holds its slot, so re-publishing it (a
+    // double-click, a retry after a timeout, an older client) takes no new one
+    // and must not meet the cap. The RPC counts only the rows that are not
+    // already published; this pre-check mirrors that (#642).
+    const published = await repository.countPostsInStatus([id], userId, 'published');
+    if (published === 0) await plan.cap(userId, OWNED_ITEMS.communityPublished);
 
-      if (action === 'publish') {
-        const { transitionIds } = await repository.resolveBulkPublishTargets(postIds, userId);
-        if (transitionIds.length === 0) {
-          return jsonResult(
-            200,
-            { success: true, affected: 0 },
-            { revalidate: [], tags: COMMUNITY_MUTATION_TAGS }
-          );
-        }
-        targets = transitionIds;
-        await plan.cap(userId, OWNED_ITEMS.communityPublished, targets.length);
+    const { slug } = await posts.publishPost(id, userId);
+
+    return jsonResult(
+      200,
+      { success: true },
+      { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
+    );
+  }, BLOGPRESS_FAILURES.write);
+}
+
+export async function unpublishPost(identity: SessionIdentity, id: string): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const { repository } = createBlogpressPostsModule(supabase);
+    const plan = createPlanGate();
+
+    // Coming back from published takes a drafts slot, the same move
+    // `schedule_post` charges the other way round (#603). A draft or scheduled
+    // post already holds one, so only a published row is measured. The RPC
+    // re-checks under its own lock: this is the 402 nudge, not the
+    // enforcement point.
+    const published = await repository.countPostsInStatus([id], userId, 'published');
+    if (published > 0) await plan.cap(userId, OWNED_ITEMS.communityDrafts, published);
+
+    const { slug } = await repository.unpublishPost(id, userId);
+
+    return jsonResult(
+      200,
+      { success: true },
+      { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
+    );
+  }, BLOGPRESS_FAILURES.unpublish);
+}
+
+export async function schedulePost(
+  identity: SessionIdentity,
+  id: string,
+  body: Record<string, unknown>
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const validated = SchedulePostSchema.safeParse(body);
+    if (!validated.success) return jsonResult(400, { error: 'تاريخ الجدولة غير صالح' });
+
+    const { repository } = createBlogpressPostsModule(supabase);
+    const { slug } = await repository.schedulePost(id, userId, validated.data.publish_at);
+
+    return jsonResult(
+      200,
+      { success: true },
+      {
+        revalidate: postRevalidation(slug),
+        tags: COMMUNITY_MUTATION_TAGS,
       }
+    );
+  }, BLOGPRESS_FAILURES.schedule);
+}
 
-      if (action === 'unpublish') {
-        // Only the rows that actually leave `published` take a drafts slot: a
-        // draft is a no-op and a scheduled post already holds one (#603). The
-        // RPC enforces the same count; this pre-check is what turns a refusal
-        // into a 402 instead of a 500.
-        const published = await repository.countPostsInStatus(postIds, userId, 'published');
-        if (published > 0) await plan.cap(userId, OWNED_ITEMS.communityDrafts, published);
-      }
+export async function setPostFeatured(
+  identity: SessionIdentity,
+  id: string,
+  featured: boolean
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const { repository } = createBlogpressPostsModule(supabase);
+    await repository.setPostFeatured(id, userId, featured);
+    return jsonResult(200, { success: true }, { revalidate: [{ path: '/community' }] });
+  }, BLOGPRESS_FAILURES.featured);
+}
 
-      const { affected, slugs } = await posts.bulkActionPosts(targets, userId, action);
+export async function bulkPostsAction(
+  identity: SessionIdentity,
+  body: Record<string, unknown>
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const validated = BulkPostsActionSchema.safeParse(body);
+    if (!validated.success) {
+      return jsonResult(400, { error: 'بيانات الإجراء غير صالحة' });
+    }
 
-      if (action === 'publish' || action === 'unpublish') {
+    const { action, postIds } = validated.data;
+    const { posts, repository } = createBlogpressPostsModule(supabase);
+    const plan = createPlanGate();
+
+    let targets = postIds;
+
+    if (action === 'publish') {
+      const { transitionIds } = await repository.resolveBulkPublishTargets(postIds, userId);
+      if (transitionIds.length === 0) {
         return jsonResult(
           200,
-          { success: true, affected },
-          {
-            revalidate: slugs.flatMap((slug) => publishRevalidation(slug)),
-            tags: COMMUNITY_MUTATION_TAGS,
-          }
+          { success: true, affected: 0 },
+          { revalidate: [], tags: COMMUNITY_MUTATION_TAGS }
         );
       }
+      targets = transitionIds;
+      await plan.cap(userId, OWNED_ITEMS.communityPublished, targets.length);
+    }
 
+    if (action === 'unpublish') {
+      // Only the rows that actually leave `published` take a drafts slot: a
+      // draft is a no-op and a scheduled post already holds one (#603). The
+      // RPC enforces the same count; this pre-check is what turns a refusal
+      // into a 402 instead of a 500.
+      const published = await repository.countPostsInStatus(postIds, userId, 'published');
+      if (published > 0) await plan.cap(userId, OWNED_ITEMS.communityDrafts, published);
+    }
+
+    const { affected, slugs } = await posts.bulkActionPosts(targets, userId, action);
+
+    if (action === 'publish' || action === 'unpublish') {
       return jsonResult(
         200,
         { success: true, affected },
         {
-          revalidate: slugs.flatMap((slug) => postRevalidation(slug)),
+          revalidate: slugs.flatMap((slug) => publishRevalidation(slug)),
           tags: COMMUNITY_MUTATION_TAGS,
         }
       );
-    },
-    { mapError: errorResultAt(500, 'فشل تنفيذ الإجراء على المنشورات') }
-  );
+    }
+
+    return jsonResult(
+      200,
+      { success: true, affected },
+      {
+        revalidate: slugs.flatMap((slug) => postRevalidation(slug)),
+        tags: COMMUNITY_MUTATION_TAGS,
+      }
+    );
+  }, BLOGPRESS_FAILURES.bulk);
 }
 
 export async function saveAndPublishPost(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      const validated = PostSchema.safeParse(body);
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    const validated = PostSchema.safeParse(body);
 
-      if (!validated.success) {
-        return jsonResult(200, { errors: validated.error.flatten().fieldErrors });
-      }
+    if (!validated.success) {
+      return jsonResult(200, { errors: validated.error.flatten().fieldErrors });
+    }
 
-      const { posts, repository } = createBlogpressPostsModule(supabase);
-      const plan = createPlanGate();
+    const { posts, repository } = createBlogpressPostsModule(supabase);
+    const plan = createPlanGate();
 
-      // Same as `publishPost`: saving an already-published post again takes no
-      // new published slot, so only a draft or scheduled row is measured (#642).
-      const published = await repository.countPostsInStatus([id], userId, 'published');
-      if (published === 0) await plan.cap(userId, OWNED_ITEMS.communityPublished);
+    // Same as `publishPost`: saving an already-published post again takes no
+    // new published slot, so only a draft or scheduled row is measured (#642).
+    const published = await repository.countPostsInStatus([id], userId, 'published');
+    if (published === 0) await plan.cap(userId, OWNED_ITEMS.communityPublished);
 
-      const before = await repository.getPostForUser(id, userId);
-      const { slug } = await posts.saveAndPublishPost(id, userId, validated.data);
-      await removeOrphanedImages(
-        createBlogpressMediaService(supabase),
-        before,
-        { content: validated.data.content, coverImage: validated.data.cover_image },
-        userId
-      );
+    const before = await repository.getPostForUser(id, userId);
+    const { slug } = await posts.saveAndPublishPost(id, userId, validated.data);
+    await removeOrphanedImages(
+      createBlogpressMediaService(supabase),
+      before,
+      { content: validated.data.content, coverImage: validated.data.cover_image },
+      userId
+    );
 
-      return jsonResult(
-        200,
-        { success: true, slug },
-        { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
-      );
-    },
-    { mapError: errorResult }
-  );
+    return jsonResult(
+      200,
+      { success: true, slug },
+      { revalidate: publishRevalidation(slug), tags: COMMUNITY_MUTATION_TAGS }
+    );
+  }, BLOGPRESS_FAILURES.write);
 }
 
-export async function uploadMedia(formData: FormData, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
+export async function uploadMedia(
+  identity: SessionIdentity,
+  formData: FormData,
+  headers: Headers
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(async () => {
+    if (!isSameOrigin(headers)) {
+      return forbidden();
+    }
 
-      const result = await createBlogpressMediaService(supabase).uploadImage(formData, userId);
-      return jsonResult(200, result);
-    },
-    { mapError: errorResult }
-  );
+    const result = await createBlogpressMediaService(supabase).uploadImage(formData, userId);
+    return jsonResult(200, result);
+  }, BLOGPRESS_FAILURES.write);
 }

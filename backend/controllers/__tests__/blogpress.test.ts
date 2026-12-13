@@ -71,8 +71,15 @@ import {
 } from '@/backend/controllers/blogpress';
 import { AppError } from '@/backend/shared/errors';
 import { OwnedItemCapReachedError } from '@/backend/services/plans/usage-service';
-import { unauthorized, forbidden } from '@/backend/transport/refusal';
+import { forbidden } from '@/backend/transport/refusal';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
+
+const IDENTITY = {
+  userId: 'u-1',
+  userEmail: 'author@b.com',
+  supabase: {},
+} as unknown as SessionIdentity;
 
 const CLIENT_ID = '11111111-1111-7111-8111-111111111111';
 
@@ -107,17 +114,8 @@ describe('blogpress controller', () => {
     planMocks.cap.mockResolvedValue(undefined);
   });
 
-  it('returns 401 when there is no session user', async () => {
-    mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
-
-    const result = await createPost();
-
-    expect(result).toEqual(expect.objectContaining({ status: 401, body: unauthorized().body }));
-    expect(mockRepository.createPost).not.toHaveBeenCalled();
-  });
-
   it('creates a draft through the draft cap, not the publish gate', async () => {
-    const result = await createPost({ slug: 'draft-post', content: 'مسوَّدة' });
+    const result = await createPost(IDENTITY, { slug: 'draft-post', content: 'مسوَّدة' });
 
     expect(mockRepository.createPost).toHaveBeenCalledWith(
       'u-1',
@@ -137,7 +135,7 @@ describe('blogpress controller', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityDrafts, 5, 5)
     );
 
-    const result = await createPost({
+    const result = await createPost(IDENTITY, {
       slug: 'draft-post',
       content: 'مسوَّدة',
       clientId: CLIENT_ID,
@@ -155,7 +153,7 @@ describe('blogpress controller', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityDrafts, 5, 5)
     );
 
-    const result = await createPost({
+    const result = await createPost(IDENTITY, {
       slug: 'draft-post',
       content: 'مسوَّدة',
       clientId: CLIENT_ID,
@@ -166,7 +164,7 @@ describe('blogpress controller', () => {
   });
 
   it('creates and publishes a new post in one request', async () => {
-    const result = await createPost({
+    const result = await createPost(IDENTITY, {
       slug: 'post-abc12345',
       content: 'منشور جديد',
       status: 'published',
@@ -188,7 +186,7 @@ describe('blogpress controller', () => {
   it('writes nothing when the published cap refuses the new post', async () => {
     planMocks.cap.mockRejectedValue(new Error('cap reached'));
 
-    const result = await createPost({
+    const result = await createPost(IDENTITY, {
       slug: 'post-abc12345',
       content: 'منشور جديد',
       status: 'published',
@@ -200,7 +198,7 @@ describe('blogpress controller', () => {
   });
 
   it('passes the session identity into publish', async () => {
-    const result = await publishPost('p-1');
+    const result = await publishPost(IDENTITY, 'p-1');
 
     expect(result).toMatchObject({ status: 200 });
     expect(mockPosts.publishPost).toHaveBeenCalledWith('p-1', 'u-1');
@@ -209,7 +207,7 @@ describe('blogpress controller', () => {
   it('maps a post failure to 500 with the message under the "error" key', async () => {
     mockRepository.updatePost.mockRejectedValue(new Error('فشل حفظ المنشور'));
 
-    const result = await updatePost('p-1', { title: 'عنوان', slug: 'hello' });
+    const result = await updatePost(IDENTITY, 'p-1', { title: 'عنوان', slug: 'hello' });
 
     expect(result).toEqual(
       expect.objectContaining({ status: 500, body: { error: 'فشل حفظ المنشور' } })
@@ -217,7 +215,7 @@ describe('blogpress controller', () => {
   });
 
   it('returns field errors at 200 without calling the module', async () => {
-    const result = await updatePost('p-1', { slug: 123 });
+    const result = await updatePost(IDENTITY, 'p-1', { slug: 123 });
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -229,7 +227,7 @@ describe('blogpress controller', () => {
   });
 
   it('threads the Outbox write time into the delete so the tombstone keeps order', async () => {
-    const result = await deletePost('p-1', { updatedAt: '2026-10-18T09:00:00.000Z' });
+    const result = await deletePost(IDENTITY, 'p-1', { updatedAt: '2026-10-18T09:00:00.000Z' });
 
     expect(mockRepository.deletePost).toHaveBeenCalledWith(
       'p-1',
@@ -246,7 +244,7 @@ describe('blogpress controller', () => {
   it('replays an already-gone delete as success without a revalidation target', async () => {
     mockRepository.deletePost.mockResolvedValue({ slug: null, updatedAt: null });
 
-    const result = await deletePost('p-1', { updatedAt: '2026-10-18T09:00:00.000Z' });
+    const result = await deletePost(IDENTITY, 'p-1', { updatedAt: '2026-10-18T09:00:00.000Z' });
 
     expect(result).toMatchObject({
       status: 200,
@@ -258,7 +256,7 @@ describe('blogpress controller', () => {
   it('maps a delete failure to 500', async () => {
     mockRepository.deletePost.mockRejectedValue(new Error('فشل حذف المنشور'));
 
-    const result = await deletePost('p-1', null);
+    const result = await deletePost(IDENTITY, 'p-1', null);
 
     expect(result).toEqual(
       expect.objectContaining({ status: 500, body: { error: 'فشل حذف المنشور' } })
@@ -266,7 +264,7 @@ describe('blogpress controller', () => {
   });
 
   it('restores with the tombstone handle and its stamp, dropping forged values', async () => {
-    const result = await restorePost({
+    const result = await restorePost(IDENTITY, {
       id: '11111111-1111-4111-8111-111111111111',
       slug: 'hello',
       updatedAt: '2026-10-18T09:00:00.000Z',
@@ -297,7 +295,7 @@ describe('blogpress controller', () => {
   it('maps a restore with no owned tombstone to 404', async () => {
     mockPosts.restorePost.mockRejectedValue(new AppError('المنشور المحذوف غير موجود', 404));
 
-    const result = await restorePost({ slug: 'hello' });
+    const result = await restorePost(IDENTITY, { slug: 'hello' });
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -316,7 +314,7 @@ describe('blogpress controller', () => {
       )
     );
 
-    const result = await restorePost({
+    const result = await restorePost(IDENTITY, {
       id: '11111111-1111-4111-8111-111111111111',
       updatedAt: '2026-10-18T09:00:00.000Z',
     });
@@ -338,7 +336,7 @@ describe('blogpress controller', () => {
       cover_image: 'https://cdn/storage/v1/object/public/post-images/u-1/cover.png',
     });
 
-    const result = await deletePost('p-1');
+    const result = await deletePost(IDENTITY, 'p-1');
 
     expect(result).toMatchObject({ status: 200 });
     expect(mockMedia.deleteOrphanedImages).toHaveBeenCalledWith(
@@ -354,7 +352,7 @@ describe('blogpress controller', () => {
   it('answers 403 for a media upload that is not same-origin', async () => {
     mockMedia.uploadImage.mockResolvedValue({ url: 'https://cdn' });
 
-    const result = await uploadMedia(new FormData(), {
+    const result = await uploadMedia(IDENTITY, new FormData(), {
       get: (name: string) => (name === 'origin' ? 'https://evil.example' : null),
     } as Headers);
 
@@ -365,7 +363,7 @@ describe('blogpress controller', () => {
   it('uploads a same-origin media request', async () => {
     mockMedia.uploadImage.mockResolvedValue({ url: 'https://cdn' });
 
-    const result = await uploadMedia(new FormData(), {
+    const result = await uploadMedia(IDENTITY, new FormData(), {
       get: (name: string) => (name === 'sec-fetch-site' ? 'same-origin' : null),
     } as Headers);
 
@@ -389,7 +387,7 @@ describe('blogpress unpublish', () => {
   it('charges a drafts slot for a post that is published right now', async () => {
     mockRepository.countPostsInStatus.mockResolvedValue(1);
 
-    const result = await unpublishPost('p-1');
+    const result = await unpublishPost(IDENTITY, 'p-1');
 
     expect(mockRepository.countPostsInStatus).toHaveBeenCalledWith(['p-1'], 'u-1', 'published');
     expect(planMocks.cap).toHaveBeenCalledWith('u-1', 'community_drafts', 1);
@@ -398,7 +396,7 @@ describe('blogpress unpublish', () => {
   });
 
   it('takes no slot for a post that is already a draft', async () => {
-    const result = await unpublishPost('p-1');
+    const result = await unpublishPost(IDENTITY, 'p-1');
 
     expect(planMocks.cap).not.toHaveBeenCalled();
     expect(mockRepository.unpublishPost).toHaveBeenCalledWith('p-1', 'u-1');
@@ -411,7 +409,7 @@ describe('blogpress unpublish', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityDrafts, 5, 5)
     );
 
-    const result = await unpublishPost('p-1');
+    const result = await unpublishPost(IDENTITY, 'p-1');
 
     expect(result).toMatchObject({ status: 402, body: { code: 'owned_item_cap' } });
     expect(mockRepository.unpublishPost).not.toHaveBeenCalled();
@@ -441,7 +439,7 @@ describe('blogpress bulk publish', () => {
     mockRepository.countPostsInStatus.mockResolvedValue(1);
     mockPosts.bulkActionPosts.mockResolvedValue({ affected: 1, slugs: ['a'] });
 
-    const result = await bulkPostsAction({ action: 'unpublish', postIds: requested });
+    const result = await bulkPostsAction(IDENTITY, { action: 'unpublish', postIds: requested });
 
     expect(mockRepository.countPostsInStatus).toHaveBeenCalledWith(requested, 'u-1', 'published');
     expect(planMocks.cap).toHaveBeenCalledWith('u-1', 'community_drafts', 1);
@@ -455,7 +453,7 @@ describe('blogpress bulk publish', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityDrafts, 5, 5)
     );
 
-    const result = await bulkPostsAction({ action: 'unpublish', postIds: requested });
+    const result = await bulkPostsAction(IDENTITY, { action: 'unpublish', postIds: requested });
 
     expect(result).toMatchObject({ status: 402, body: { code: 'owned_item_cap' } });
     expect(mockPosts.bulkActionPosts).not.toHaveBeenCalled();
@@ -471,7 +469,7 @@ describe('blogpress bulk publish', () => {
       slugs: ['a', 'b', 'c'],
     });
 
-    const result = await bulkPostsAction({ action: 'publish', postIds: requested });
+    const result = await bulkPostsAction(IDENTITY, { action: 'publish', postIds: requested });
 
     expect(mockRepository.resolveBulkPublishTargets).toHaveBeenCalledWith(requested, 'u-1');
     expect(planMocks.cap).toHaveBeenCalledWith('u-1', 'community_published', 3);
@@ -486,7 +484,7 @@ describe('blogpress bulk publish', () => {
     });
     mockPosts.bulkActionPosts.mockResolvedValue({ affected: 2, slugs: ['a', 'b'] });
 
-    const result = await bulkPostsAction({
+    const result = await bulkPostsAction(IDENTITY, {
       action: 'publish',
       postIds: [P1, P1, P2, P2],
     });
@@ -504,7 +502,7 @@ describe('blogpress bulk publish', () => {
     });
     mockPosts.bulkActionPosts.mockResolvedValue({ affected: 1, slugs: ['a'] });
 
-    const result = await bulkPostsAction({
+    const result = await bulkPostsAction(IDENTITY, {
       action: 'publish',
       postIds: [P1, P6],
     });
@@ -520,7 +518,7 @@ describe('blogpress bulk publish', () => {
       alreadyPublishedIds: [P4, P5],
     });
 
-    const result = await bulkPostsAction({
+    const result = await bulkPostsAction(IDENTITY, {
       action: 'publish',
       postIds: [P4, P5],
     });
@@ -536,7 +534,7 @@ describe('blogpress bulk publish', () => {
       (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
     );
 
-    const result = await bulkPostsAction({ action: 'publish', postIds: tooMany });
+    const result = await bulkPostsAction(IDENTITY, { action: 'publish', postIds: tooMany });
 
     expect(result).toEqual(expect.objectContaining({ status: 400 }));
     expect(mockRepository.resolveBulkPublishTargets).not.toHaveBeenCalled();
@@ -565,7 +563,7 @@ describe('blogpress publish at the published cap', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityPublished, 10, 10)
     );
 
-    const result = await publishPost('p-1');
+    const result = await publishPost(IDENTITY, 'p-1');
 
     expect(mockRepository.countPostsInStatus).toHaveBeenCalledWith(['p-1'], 'u-1', 'published');
     expect(planMocks.cap).not.toHaveBeenCalled();
@@ -578,7 +576,7 @@ describe('blogpress publish at the published cap', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityPublished, 10, 10)
     );
 
-    const result = await publishPost('p-1');
+    const result = await publishPost(IDENTITY, 'p-1');
 
     expect(planMocks.cap).toHaveBeenCalledWith('u-1', 'community_published');
     expect(result).toMatchObject({ status: 402, body: { code: 'owned_item_cap' } });
@@ -591,7 +589,7 @@ describe('blogpress publish at the published cap', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityPublished, 10, 10)
     );
 
-    const result = await saveAndPublishPost('p-1', body);
+    const result = await saveAndPublishPost(IDENTITY, 'p-1', body);
 
     expect(mockRepository.countPostsInStatus).toHaveBeenCalledWith(['p-1'], 'u-1', 'published');
     expect(planMocks.cap).not.toHaveBeenCalled();
@@ -608,7 +606,7 @@ describe('blogpress publish at the published cap', () => {
       new OwnedItemCapReachedError(OWNED_ITEMS.communityPublished, 10, 10)
     );
 
-    const result = await saveAndPublishPost('p-1', body);
+    const result = await saveAndPublishPost(IDENTITY, 'p-1', body);
 
     expect(planMocks.cap).toHaveBeenCalledWith('u-1', 'community_published');
     expect(result).toMatchObject({ status: 402, body: { code: 'owned_item_cap' } });
