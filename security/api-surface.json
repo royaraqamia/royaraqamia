@@ -1397,6 +1397,12 @@
       "body": "none",
       "telemetry": "none"
     },
+    "app/api/plans/catalog/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/project-requests/[id]/route.ts": {
       "who": "admin",
       "whoAt": "backend/controllers/project-requests.ts",

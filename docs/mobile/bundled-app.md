@@ -415,6 +415,44 @@ account and a Google account, with the diagnostics report showing the queue
 drained. The Keystore key holder is the existing session holder; #2408 still
 owns the decision that makes the bundled read cache share it.
 
+### Phase 5 landed (2026-12-14, #2507)
+
+The account area, the assistant, the marketplace and the plans now have documents: `/account`,
+`/account/blocked`, `/account/faq`, `/account/plan`, `/account/links`, `/account/news`, `/assistant`,
+`/mcp/apps`, `/mcp/apps/[id]`, `/mcp/guide`, `/pricing` and `/pricing/subscribe`. The bundle carries
+41 documents.
+
+**The account screens share one frame.** `app-native/screens/account-frame.tsx` draws the account
+layout and footer around the site's own views, so the six account documents and the site lay out the
+same screen. The `/account/submissions` row is gone from `AccountRows` and from the copy source
+(web, server and Kotlin twin, with its retired icon) while the page route stays remote for an old
+bookmark. The `/account` document mounts `PWAProvider` for `InstallSection`, and the update row's
+version line keeps its `data-instrument-secret` marker: seven taps still open `/diagnostics` offline
+from the published APK. `PWAProvider` leaves service-worker registration to phase 9 when its origin
+is the bundle's. Every document now applies the stored appearance through the exported functions in
+`frontend/state/appearance.ts` instead of evaluating the layout's inline script string, which the
+bundle's CSP refused as `unsafe-eval` — the site still paints that script before first paint.
+
+**News reads are the device tier.** `NewsPreferences` and `NewsPrivateSources` read through
+`useCachedRead` (sensitive, IndexedDB) instead of mount effects, and apply a saved or deleted row to
+the cached answer after the server accepts it. `perf/surfaces.json` now records `account-news` as
+`device`.
+
+**One catalogue for the plans.** `GET /api/plans/catalog` serves `loadPlanCatalog()` under the same
+five-minute edge budget as the pages; `/pricing` and `/pricing/subscribe` keep it under the
+`plans:catalog` read. The subscribe document reads the member's own requests through the sensitive
+device tier and draws the same guest and open-request panels as the server page, whose markup moved
+to `subscribe-panels.tsx`. The bundle has no geo request header, so the phone picker falls back to
+the browser's timezone and language.
+
+**Evidence (the box).** All 41 documents build within the raised ceiling of 69.2 MB raw / 18.98 MB
+gzip (measured 68.52 MB / 18.79 MB, 1239 files). Chromium at 393 x 852 x 2.75 in Arabic, with
+`https://localhost` served from `capacitor-web/` and every read to the site refused, opens every
+one of the twelve routes offline: as a guest cold, and as a member after the device tier was seeded
+and reopened with no network. The account screen shows no submissions row; the shell user agent's
+version line carries the instrument marker, and seven taps on it open the diagnostics matrix offline
+with no `/account/submissions` row.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

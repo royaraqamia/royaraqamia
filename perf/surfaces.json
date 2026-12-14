@@ -49,7 +49,9 @@
       "edge": "public",
       "specs": ["e2e/public-offline.spec.ts"],
       "readPolicy": {
-        "tier": "none"
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["app-native/entries/pricing/app.tsx"]
       }
     },
     {
@@ -429,15 +431,19 @@
       "id": "account-news",
       "routes": ["/account/news"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "precached",
       "edge": "private",
       "specs": [],
       "issue": "#493",
       "readPolicy": {
-        "tier": "live",
-        "reason": "Not migrated yet: the preferences and the private source list are read on mount and edited in place, so the copy the member changes has to be the server's."
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": [
+          "frontend/ui/account/news-preferences.tsx",
+          "frontend/ui/account/news-private-sources.tsx"
+        ]
       }
     },
     {
@@ -667,9 +673,11 @@
       "shell": "swr",
       "edge": "never",
       "specs": ["e2e/lead-offline.spec.ts"],
-      "ungated": "The lead forms render per request (getOptionalUser + price), so the document is SWR-cached after a visit rather than precached; the outbox write is the offline promise.",
+      "ungated": "The lead forms render per request (getOptionalUser + price), so the document is SWR-cached after a visit rather than precached; the outbox write is the offline promise. The bundled app's `/pricing/subscribe` document reads its catalogue and open request from the device tier instead (#2507).",
       "readPolicy": {
-        "tier": "none",
+        "tier": "device",
+        "cache": "indexeddb",
+        "reads": ["app-native/entries/pricing-subscribe/app.tsx"],
         "liveReads": {
           "reason": "The application wizard reads the open cohorts when it opens: a cohort list from an earlier visit could offer an intake that has already closed.",
           "modules": ["frontend/ui/training/training-application-wizard.tsx"]

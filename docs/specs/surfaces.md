@@ -33,7 +33,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `account-memory` | `/account/memory` | server | snapshot | none | swr | private | _ungated_ |  | #1428 |
 | `assistant` | `/assistant` | server | snapshot | none | swr | never | _ungated_ |  |  |
 | `account-faq` | `/account/faq` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
-| `account-news` | `/account/news` | server | needs-connection | none | precached | private | _ungated_ |  | #493 |
+| `account-news` | `/account/news` | server | snapshot | none | precached | private | _ungated_ |  | #493 |
 | `notifications` | `/notifications` | server | snapshot | none | swr | private | _ungated_ |  |  |
 | `coding` | `/coding`<br>`/coding/[taskId]` | server | snapshot | none | swr | private | _ungated_ |  |  |
 | `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | server | snapshot | none | swr | public (`/chats`, `/chats/start`)<br>private (`/chats/[id]`, `/chats/new`) | _ungated_ |  |  |

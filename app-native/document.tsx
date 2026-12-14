@@ -2,7 +2,12 @@
 
 import { createRoot } from 'react-dom/client';
 
-import { APPEARANCE_BOOTSTRAP } from '@/frontend/state/appearance';
+import {
+  applyAppearance,
+  readAppearance,
+  resolveAppearance,
+  systemPrefersDark,
+} from '@/frontend/state/appearance';
 
 import { recordRouteState } from './route-state';
 
@@ -19,11 +24,16 @@ import { recordRouteState } from './route-state';
  * record follow the paint instead of delaying it.
  */
 export function mountDocument(node: React.ReactNode, patterns: string | readonly string[]): void {
-  // The layout runs this same string in a `<script>` (ADR-0239); evaluating it
-  // here keeps one spelling of the appearance rule instead of a second copy for
-  // the app target. It is a module constant, never input.
-  // eslint-disable-next-line no-new-func -- a constant, not injected input
-  new Function(APPEARANCE_BOOTSTRAP)();
+  // The layout runs the same rule in an inline `<script>` before the body
+  // exists (ADR-0239). The bundle's CSP forbids `unsafe-eval`, so this applies
+  // the exported functions rather than evaluating that script string; the same
+  // keys and the same writer keep the appearance identical (#2507).
+  try {
+    const storage = typeof window === 'undefined' ? null : window.localStorage;
+    applyAppearance(resolveAppearance(readAppearance(storage), systemPrefersDark()));
+  } catch {
+    // A refused storage keeps the document's dark default.
+  }
 
   const container = document.getElementById('root');
   if (!container) return;

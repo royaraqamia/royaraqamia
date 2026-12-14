@@ -164,6 +164,78 @@
       "kind": "app"
     },
     {
+      "path": "/account",
+      "entry": "account",
+      "why": "The account screen; its profile and allowance paint from the device tier, and the update row keeps the version-line gesture (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/account/blocked",
+      "entry": "account-blocked",
+      "why": "The blocked members, from the sensitive device copy (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/account/faq",
+      "entry": "account-faq",
+      "why": "The public questions and answers, static bytes (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/account/plan",
+      "entry": "account-plan",
+      "why": "The member's plan and activation history, from the device snapshot (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/account/links",
+      "entry": "account-links",
+      "why": "The member's shortened links, from the Local Store (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/account/news",
+      "entry": "account-news",
+      "why": "The source checklist and the member's own feeds, from the sensitive device tier (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/assistant",
+      "entry": "assistant",
+      "why": "The member's assistant home, from its cached identity read (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/mcp/apps",
+      "entry": "mcp-apps",
+      "why": "The marketplace's three tabs, with the tab and outcome read from the address (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/mcp/apps/[id]",
+      "entry": "mcp-app-detail",
+      "why": "One connection's permissions and tools, from the sensitive device copy (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/mcp/guide",
+      "entry": "mcp-guide",
+      "why": "The MCP guide, static bytes whose server URL is the site's canonical origin (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/pricing",
+      "entry": "pricing",
+      "why": "The plan cards, from the device's cached copy of the public catalogue (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
+      "path": "/pricing/subscribe",
+      "entry": "pricing-subscribe",
+      "why": "The paid-plan request form, its open-request state and guest panel, from the device tier (#2507, phase 5).",
+      "kind": "app"
+    },
+    {
       "path": "/auth/login",
       "entry": "auth-login",
       "why": "The site's sign-in card over the shell's native password grant and Custom Tab provider flow (#2509, phase 7).",

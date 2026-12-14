@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useReducer } from 'react';
+import { useReducer } from 'react';
 import { Link2, Trash } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -10,7 +10,9 @@ import {
   getMyNewsPrivateSources,
 } from '@/frontend/api/news';
 import { cn } from '@/frontend/shared/cn';
+import { useCachedRead } from '@/frontend/state/cached-read';
 import { useSession } from '@/frontend/state/session-provider';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { ApiError } from '@/frontend/transport/http';
 import { Badge } from '@/frontend/ui/primitives/badge';
 import { Button } from '@/frontend/ui/primitives/button';
@@ -26,6 +28,7 @@ import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import {
   type NewsOwnedSource,
   type NewsOwnedSourceState,
+  type NewsOwnedSourcesSummary,
   type NewsSourceRequestFailure,
 } from '@/shared/contracts/news';
 
@@ -104,35 +107,27 @@ const REMOVE_COPY: Record<RemoveTone, { title: string; body: string; confirm: st
  */
 export function NewsPrivateSources() {
   const { user } = useSession();
-  const [{ summary, loading, loadError, removing, busyId }, dispatch] = useReducer(
+  const { identity } = useLocalIdentity();
+  const read = useCachedRead<NewsOwnedSourcesSummary>({
+    identity,
+    key: 'account:news-private-sources',
+    read: () => getMyNewsPrivateSources(),
+    enabled: Boolean(user),
+    sensitive: true,
+  });
+  const [{ removing, busyId }, dispatch] = useReducer(
     newsPrivateSourcesReducer,
     undefined,
     newsPrivateSourcesInitialState
   );
 
-  const read = useCallback(async () => {
-    try {
-      dispatch({ type: 'readSucceeded', summary: await getMyNewsPrivateSources() });
-    } catch (error) {
-      dispatch({
-        type: 'readFailed',
-        error: error instanceof ApiError ? error.message : ACCOUNT_NEWS_PRIVATE_COPY.loadFailed,
-      });
-    }
-  }, []);
-
-  const load = useCallback(async () => {
-    dispatch({ type: 'loadStarted' });
-    await read();
-    dispatch({ type: 'loadSettled' });
-  }, [read]);
-
-  useEffect(() => {
-    if (!user) return;
-    void load();
-  }, [user, load]);
-
   if (!user) return null;
+
+  const summary = read.data;
+  const loading = read.isLoading;
+  const loadError =
+    read.failed && !summary ? read.error?.message || ACCOUNT_NEWS_PRIVATE_COPY.loadFailed : null;
+  const load = () => read.refresh();
 
   if (loading) {
     return (
@@ -179,7 +174,7 @@ export function NewsPrivateSources() {
       dispatch({ type: 'removeClosed' });
       // The ceiling counts a pending row, so the list is read back rather than
       // patched: the server already knows what the slot and the rows are now.
-      await read();
+      await read.refresh();
     } catch (error) {
       toast.error(
         error instanceof ApiError ? error.message : ACCOUNT_NEWS_PRIVATE_COPY.removeFailed
@@ -211,7 +206,7 @@ export function NewsPrivateSources() {
         ) : null}
       </div>
 
-      <NewsSourceRequestForm onSubmitted={() => void read()} />
+      <NewsSourceRequestForm onSubmitted={() => void read.refresh()} />
 
       {rows.length === 0 ? (
         <p

@@ -133,9 +133,9 @@ class AccountScreenTest {
         var opened: String? = null
         draw(onOpenRoute = { opened = it })
 
-        compose.onNodeWithTag(AccountTags.row("submissions")).performScrollTo().performClick()
+        compose.onNodeWithTag(AccountTags.row("blocked")).performScrollTo().performClick()
 
-        assertEquals("/account/submissions", opened)
+        assertEquals("/account/blocked", opened)
     }
 
     @Test

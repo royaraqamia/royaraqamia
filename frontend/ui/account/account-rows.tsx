@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   CalendarDays,
-  ClipboardList,
   CircleQuestionMark,
   LogOut,
   MessageCircle,
@@ -129,13 +128,6 @@ export function AccountRows({ onSignOut, children }: AccountRowsProps) {
 
         <AppearanceToggle />
         <DateCalendarToggle signedIn={user !== null} />
-
-        <AccountRow
-          href="/account/submissions"
-          icon={ClipboardList}
-          label={ACCOUNT_ROWS_COPY.submissions}
-          onRequireAuth={setPromptHref}
-        />
 
         <AccountRow
           href="/account/blocked"

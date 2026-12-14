@@ -17,7 +17,6 @@ export const ACCOUNT_ROWS_COPY = {
   dateCalendarSwitchOff: 'التَّقويم الميلادي',
   dateCalendarError: 'تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى.',
   navLabel: 'إجراءات الحساب',
-  submissions: 'طلباتي',
   blocked: 'الأعضاء المحظورون',
   pricing: 'خطط التَّسعير',
   admin: 'الإدارة',

@@ -148,15 +148,6 @@ private fun links(isAdmin: Boolean): List<AccountLink> =
     buildList {
         add(
             AccountLink(
-                id = "submissions",
-                icon = LucideVectors.ClipboardList,
-                label = AccountRowsCopy.SUBMISSIONS,
-                route = "/account/submissions",
-                gated = true,
-            )
-        )
-        add(
-            AccountLink(
                 id = "blocked",
                 icon = LucideVectors.ShieldOff,
                 label = AccountRowsCopy.BLOCKED,

@@ -1,21 +1,27 @@
 'use client';
 
-import { useCallback, useEffect, useReducer } from 'react';
+import { useState } from 'react';
 import { Check, Lock, Newspaper } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { getNewsSourceSelection, saveNewsSourceSelection } from '@/frontend/api/news';
 import { cn } from '@/frontend/shared/cn';
+import { useCachedRead } from '@/frontend/state/cached-read';
 import { useSession } from '@/frontend/state/session-provider';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { Button } from '@/frontend/ui/primitives/button';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { ApiError } from '@/frontend/transport/http';
-import { NEWS_CATEGORIES, type NewsCategory, type NewsRegion } from '@/shared/contracts/news';
+import {
+  NEWS_CATEGORIES,
+  type NewsCategory,
+  type NewsRegion,
+  type NewsSource,
+} from '@/shared/contracts/news';
 
 import { ACCOUNT_NEWS_PREFERENCES_COPY } from './account-news-preferences-copy';
-import { newsPreferencesInitialState, newsPreferencesReducer } from './news-preferences.reducer';
 
 const CATEGORY_LABELS: Record<NewsCategory, string> = {
   tech: ACCOUNT_NEWS_PREFERENCES_COPY.categoryTech,
@@ -42,6 +48,13 @@ function PageHeading() {
   );
 }
 
+function tickedIds(data: { sources: NewsSource[]; selected: string[] }): Set<string> {
+  // "Everything" is stored as an empty list; the picker shows it as all
+  // ticked, because that is what the reader sees on /news.
+  const kept = data.selected.length > 0 ? data.selected : data.sources.map((source) => source.id);
+  return new Set(kept);
+}
+
 /**
  * The reader's source checklist for `/news`.
  *
@@ -51,39 +64,37 @@ function PageHeading() {
  * way a source approved next week is visible without the reader revisiting this
  * page.
  *
+ * The rows are a member read through `useCachedRead` (ADR-0268): the last copy
+ * paints before the server answers, and stays when offline (#2507).
+ *
  * Deliberately not optimistic: the checklist is the whole document, and showing
  * it as saved before the server said so is how a reader loses a preference they
  * clicked.
  */
 export function NewsPreferences() {
   const { user, isLoading: sessionLoading } = useSession();
-  const [{ sources, selected, loading, loadError, saving }, dispatch] = useReducer(
-    newsPreferencesReducer,
-    undefined,
-    newsPreferencesInitialState
-  );
+  const { identity } = useLocalIdentity();
+  const read = useCachedRead<{ sources: NewsSource[]; selected: string[] }>({
+    identity,
+    key: 'account:news-preferences',
+    read: () => getNewsSourceSelection(),
+    enabled: Boolean(user) && !sessionLoading,
+    sensitive: true,
+  });
+  const [edits, setEdits] = useState<{
+    data: { sources: NewsSource[]; selected: string[] };
+    selected: Set<string>;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    dispatch({ type: 'loadStarted' });
-
-    try {
-      const result = await getNewsSourceSelection();
-      // "Everything" is stored as an empty list; the picker shows it as all
-      // ticked, because that is what the reader sees on /news.
-      const kept = result.selected.length > 0 ? result.selected : result.sources.map((s) => s.id);
-      dispatch({ type: 'loadSucceeded', sources: result.sources, selected: kept });
-    } catch (error) {
-      dispatch({
-        type: 'loadFailed',
-        error: error instanceof ApiError ? error.message : ACCOUNT_NEWS_PREFERENCES_COPY.loadFailed,
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    void load();
-  }, [user, load]);
+  const data = read.data;
+  const sources = data?.sources ?? null;
+  const selected =
+    data && edits?.data === data ? edits.selected : data ? tickedIds(data) : new Set<string>();
+  const loading = read.isLoading;
+  const loadError =
+    read.failed && !data ? read.error?.message || ACCOUNT_NEWS_PREFERENCES_COPY.loadFailed : null;
+  const retry = () => void read.refresh();
 
   if (sessionLoading) {
     return (
@@ -124,21 +135,26 @@ export function NewsPreferences() {
   const allSelected = sources !== null && selected.size === sources.length;
 
   const toggle = (id: string) => {
-    dispatch({ type: 'toggled', id });
+    if (!data) return;
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setEdits({ data, selected: next });
   };
 
   const reset = () => {
-    if (sources) dispatch({ type: 'allSelected', ids: sources.map((source) => source.id) });
+    if (sources && data) setEdits({ data, selected: new Set(sources.map((source) => source.id)) });
   };
 
   const save = async () => {
-    if (!sources) return;
-    dispatch({ type: 'saveStarted' });
+    if (!sources || !data) return;
+    setSaving(true);
 
     try {
       // All ticked is "everything", stored as an empty list so sources approved
       // later are included by default.
-      await saveNewsSourceSelection(allSelected ? [] : [...selected]);
+      const result = await saveNewsSourceSelection(allSelected ? [] : [...selected]);
+      read.setData((current) => ({ ...current, selected: result.selected }));
       toast.success(
         allSelected
           ? ACCOUNT_NEWS_PREFERENCES_COPY.savedAll
@@ -149,7 +165,7 @@ export function NewsPreferences() {
         error instanceof ApiError ? error.message : ACCOUNT_NEWS_PREFERENCES_COPY.saveFailed
       );
     } finally {
-      dispatch({ type: 'saveSettled' });
+      setSaving(false);
     }
   };
 
@@ -178,7 +194,7 @@ export function NewsPreferences() {
           {loadError}{' '}
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={retry}
             className="rounded font-bold text-primary underline-offset-4 hover:underline focus-ring"
           >
             {ACCOUNT_NEWS_PREFERENCES_COPY.retry}
