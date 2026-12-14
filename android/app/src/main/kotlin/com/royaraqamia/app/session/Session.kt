@@ -4,6 +4,8 @@ import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.IdentityStorage
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 /**
  * A pair as the auth server minted it, and the account it belongs to.
@@ -74,6 +76,19 @@ class Session(
     /** What a request sends, and the generation it was sent under. */
     data class Attempt(val accessToken: String, val generation: Int)
 
+    /**
+     * The signed-in session as the app shell's WebView bridge needs it (#2509).
+     * It carries no refresh token: that stays sealed in the store and never
+     * crosses into page memory.
+     */
+    data class Snapshot(
+        val accessToken: String,
+        val userId: String,
+        val expiresAt: Long,
+        val generation: Int,
+        val userJson: String?,
+    )
+
     /** Who minted the session the app holds, which decides what a missing cookie means. */
     private enum class Source {
         None,
@@ -100,6 +115,10 @@ class Session(
     @Volatile
     private var source: Source = Source.None
 
+    /** The GoTrue user object of the current pair, as JSON, for the page's `user` shape. */
+    @Volatile
+    private var userJson: String? = null
+
     /**
      * Read once, at construction, so the paint path costs no disk access: a cold
      * launch's first frame asks [storeIdentity], not a preferences file.
@@ -124,6 +143,13 @@ class Session(
 
     /** The token to send, tagged with the generation a 401 will be judged against. */
     fun attempt(): Attempt? = accessToken?.let { Attempt(it, generation) }
+
+    /** The current session for a bridge that must not see the refresh token. */
+    fun snapshot(): Snapshot? {
+        val token = accessToken ?: return null
+        val userId = (identity as? Identity.User)?.id ?: return null
+        return Snapshot(token, userId, accessExpiresAt, generation, userJson)
+    }
 
     /** Adopts the pair a sign-in minted, and makes it survive a restart. */
     suspend fun signIn(pair: TokenPair) {
@@ -213,6 +239,11 @@ class Session(
         accessToken = pair.accessToken
         accessExpiresAt = pair.expiresAt
         this.source = source
+        pair.raw?.let { raw ->
+            runCatching { Json.parseToJsonElement(raw).jsonObject["user"]?.jsonObject?.toString() }
+                .getOrNull()
+                ?.let { userJson = it }
+        }
         store.write(pair.refreshToken)
         val adopted = Identity.of(pair.userId)
         identity = adopted
@@ -269,6 +300,7 @@ class Session(
         identity = null
         remembered = null
         source = Source.None
+        userJson = null
         store.clear()
         identities.clear()
         generation += 1

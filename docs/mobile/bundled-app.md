@@ -375,6 +375,45 @@ the origin each time. The diagnostics panel is opened through `/account`'s
 version line (#2507). The box evidence is the unit and source gates plus the CSP
 and manifest checks over the built bundle.
 
+### Phase 7 landed (2026-12-14, #2509)
+
+The bundle has a credential the shell holds, because `https://localhost` has no
+site cookie jar:
+
+- **Bearer auth seam.** `RoyShellAuth` bridges the WebView to a native
+  [Session](../../android/app/src/main/kotlin/com/royaraqamia/app/session/Session.kt):
+  the password grant is native through GoTrue, the access token is in memory,
+  and the refresh token stays sealed with the Keystore key holder
+  (`rr-session-refresh`) and never crosses into page memory. The page's
+  `frontend/shared/native-auth.ts` holds only the memory state; a 401 on the
+  transport refreshes through one shared native single-flight and replays the
+  request once.
+- **Provider flow.** `SupabaseOAuth` mints a PKCE pair natively and seals the
+  verifier until the return trip. The authorize URL opens in a Custom Tab and
+  `royar://auth/callback` is exchanged natively for the pair; the redirect path
+  is kept and handed to the document. `/auth/login` and `/auth/error` are bundled
+  documents drawn by the site's own components; the other auth routes stay remote
+  until their native/OTP flows exist.
+- **Token-scoped Supabase.** In the bundle `createClient()` builds a
+  `@supabase/supabase-js` client with a custom `accessToken` callback, no cookie
+  session and a 401-retrying fetch wrapper, so Realtime and Storage still run on
+  an RLS-authorized token.
+- **Outbox drain.** `bundle-drain.js` is built beside the documents and loaded
+  when the session resolves and again when the radio returns (or in the headless
+  drain WebView). It runs the service worker's own `DRAINABLE_PRODUCTS`,
+  `drainOutboxes` and sync transports from the bundle origin, so a write queued
+  in airplane mode, kept across a cold process and replayed once after
+  reconnect uses the same endpoints and idempotency keys as the site worker.
+- **CORS and CSP** already answer `https://localhost` with `authorization`
+  allowed; the auth documents and drain script were added to the app target and
+  the recorded budget was raised by 1.22 MB raw / 227 KB gzip for them.
+
+The phone pass is the owner's: queue a write in airplane mode, close the
+process, restore the radio and confirm exactly one server row for a password
+account and a Google account, with the diagnostics report showing the queue
+drained. The Keystore key holder is the existing session holder; #2408 still
+owns the decision that makes the bundled read cache share it.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already
