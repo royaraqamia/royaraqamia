@@ -1,0 +1,10 @@
+/* The migration page's stylesheet (#2514, ADR-0283).
+
+   `/migrate` is drawn only by `frontend/ui/migrate`, and it is one page in the
+   app bundle's phase 10 rather than a surface a member navigates to. The shell's
+   utilities are already on the page (`app/global.css`); this chunk adds the ones
+   the page names, in the same layer order. */
+@import '../surface.css';
+
+@source './';
+@source '../../frontend/ui/migrate';

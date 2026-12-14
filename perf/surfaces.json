@@ -777,6 +777,20 @@
         "tier": "live",
         "reason": "Admin reads are the live moderation record: every row leads to a decision another moderator may already have taken, so the list is asked for per visit rather than painted from the device."
       }
+    },
+    {
+      "id": "migrate",
+      "routes": ["/migrate"],
+      "owner": "static",
+      "read": "swr",
+      "write": "none",
+      "shell": "none",
+      "edge": "public",
+      "specs": ["e2e/device-migration.spec.ts"],
+      "issue": "#2514",
+      "readPolicy": {
+        "tier": "none"
+      }
     }
   ]
 }

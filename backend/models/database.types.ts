@@ -1721,6 +1721,45 @@ export type Database = {
           },
         ];
       };
+      device_migrations: {
+        Row: {
+          bytes: number;
+          confirmed_at: string | null;
+          consumed_at: string | null;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          identity: string;
+          payload: Json;
+          proven: boolean;
+          user_id: string | null;
+        };
+        Insert: {
+          bytes: number;
+          confirmed_at?: string | null;
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          id: string;
+          identity: string;
+          payload: Json;
+          proven?: boolean;
+          user_id?: string | null;
+        };
+        Update: {
+          bytes?: number;
+          confirmed_at?: string | null;
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          identity?: string;
+          payload?: Json;
+          proven?: boolean;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       device_push_tokens: {
         Row: {
           created_at: string;

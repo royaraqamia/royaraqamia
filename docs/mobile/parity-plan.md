@@ -90,6 +90,7 @@ _One decision first: the admin area's security review (#971, ADR-0193). It allow
 _The homepage hosts the nine apps as tabs under the strip (ADR-0146), so it comes after every app it can host: a tab whose app is still the document is a tab that leaves the door. All nine are native now, so the door draws them under its strip and `/` stays the destination._
 
 - [x] **home** `/` — native · #1399
+- [-] **migrate** `/migrate` — document, by design · It reads the old origin's IndexedDB from a WebView still at that origin (#2514, ADR-0283); a native screen could not see another origin's databases, so the document is the deliverable.
 
 ## Release readiness
 
@@ -207,4 +208,4 @@ A component is finished when the surface that draws it is native, or when it bel
 
 ## Where this stands
 
-26 native · 7 to do · 7 document · 4 blocked of 44 surfaces. 4 of 12 release items done.
+26 native · 7 to do · 8 document · 4 blocked of 45 surfaces. 4 of 12 release items done.

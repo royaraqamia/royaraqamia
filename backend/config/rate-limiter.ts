@@ -449,3 +449,20 @@ export function codingPairClaimRateLimitPolicy(ip: string): RateLimitPolicy {
     message: 'محاولات ربط كثيرة من هذا العنوان. انتظر عشر دقائق ثم أعد المحاولة.',
   };
 }
+
+/**
+ * The device migration upload (#2514, ADR-0283): one request per device per
+ * update, retried on a bad connection, so six an hour is room for every retry a
+ * member could make and still caps a script at six data sets from one address.
+ * Fail-closed for the reason the beacons above are: the old origin keeps its
+ * copy, so a refused upload costs a retry, never the rows.
+ */
+export function deviceMigrationRateLimitPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `device-migration:${ip}`,
+    failClosed: true,
+    limit: 6,
+    windowMs: 60 * 60 * 1000,
+    message: 'تم تجاوز حدّ الطلب: نقل بيانات الجهاز محدود بستّ محاولات في الساعة.',
+  };
+}

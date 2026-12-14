@@ -296,6 +296,12 @@
       "phase": "door",
       "state": "native",
       "issue": "#1399"
+    },
+    {
+      "surface": "migrate",
+      "phase": "door",
+      "state": "document",
+      "why": "It reads the old origin's IndexedDB from a WebView still at that origin (#2514, ADR-0283); a native screen could not see another origin's databases, so the document is the deliverable."
     }
   ],
   "release": [

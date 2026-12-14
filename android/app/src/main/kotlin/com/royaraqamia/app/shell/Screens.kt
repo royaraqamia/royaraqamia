@@ -110,6 +110,7 @@ object Screens {
             ScreenRouteRow("/mcp/connect", "mcp-connect", "mcp", null),
             ScreenRouteRow("/mcp/apps", "mcp-apps", "mcp", null),
             ScreenRouteRow("/mcp/apps/[id]", "mcp-app-detail", "mcp", null),
+            ScreenRouteRow("/migrate", "migrate", "migrate", null),
         )
 
     val PREFIXES: List<ScreenPrefixRow> =
