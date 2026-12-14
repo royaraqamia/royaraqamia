@@ -17,7 +17,27 @@ import type { Flashcard, FlashcardGrade, FlashcardState } from '@/shared/contrac
  * review log, never a second scheduler.
  */
 
+/**
+ * `fsrs()` is the FSRS-6 scheduler. ts-fsrs 6 added `DefaultScheduler`, whose
+ * default model is FSRS-7; a dependency bump must not change the intervals a
+ * member's existing cards were scheduled on, so the model stays pinned here
+ * until the product decides to move it (a behaviour change, not an upgrade).
+ */
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: false });
+
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Whole 24-hour days since the previous review, floored like the scheduler's
+ * own elapsed time and never negative. ts-fsrs 6 removed `elapsed_days` from
+ * the card and the log ("derive elapsed time from actual review timestamps"),
+ * so the review row the product stores is derived here instead.
+ */
+function elapsedDays(card: Flashcard, now: Date): number {
+  if (!card.lastReviewedAt) return 0;
+  const since = now.getTime() - new Date(card.lastReviewedAt).getTime();
+  return Math.max(0, Math.floor(since / MS_PER_DAY));
+}
 
 const TO_SCHEDULER_STATE: Record<FlashcardState, State> = {
   new: State.New,
@@ -106,9 +126,6 @@ export function scheduleReview(
     due: card.dueAt ? new Date(card.dueAt) : now,
     stability: card.stability ?? 0,
     difficulty: card.difficulty ?? 0,
-    // Deprecated on the upstream card and recomputed from `last_review`; kept at
-    // zero so a stale stored value cannot influence the interval.
-    elapsed_days: 0,
     scheduled_days: card.scheduledDays,
     learning_steps: card.learningSteps,
     reps: card.reps,
@@ -136,7 +153,7 @@ export function scheduleReview(
       rating,
       stateBefore: card.state,
       stateAfter: FROM_SCHEDULER_STATE[next.state],
-      elapsedDays: log.elapsed_days,
+      elapsedDays: elapsedDays(card, now),
       scheduledDays: log.scheduled_days,
       stability: log.stability,
       difficulty: log.difficulty,
