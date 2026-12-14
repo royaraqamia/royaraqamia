@@ -1,3 +1,5 @@
+'use client';
+
 import { Suspense } from 'react';
 
 import type { PostSummary } from '@/shared/contracts/blogpress';

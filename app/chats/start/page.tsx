@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 
 import { loadCommunityMembers } from '@/backend/loaders/community';
+import { ChatStartPageView } from '@/frontend/ui/chats/chat-start-page-view';
+import { toChatPeer } from '@/frontend/ui/chats/chat-peer';
 import { NEW_CHAT_PICKER_COPY } from '@/frontend/ui/chats/new-chat-picker-copy';
-import { NewChatPickerView } from '@/frontend/ui/chats/new-chat-picker-view';
-import type { ChatPeer } from '@/shared/contracts/chat';
-import type { PublicUser } from '@/shared/contracts/users';
 
 export const metadata: Metadata = {
   title: NEW_CHAT_PICKER_COPY.title,
@@ -42,23 +41,5 @@ export const revalidate = 300;
 export default async function ChatStartPage() {
   const { members } = await loadCommunityMembers();
 
-  return (
-    <main
-      id="main-content"
-      className="flex h-[calc(100dvh-var(--roy-keyboard-cover,0px))] w-full flex-col overflow-hidden pb-0 pt-[var(--roy-safe-top)] sm:mx-auto sm:max-w-3xl sm:p-6"
-    >
-      <NewChatPickerView members={members.map(toChatPeer)} />
-    </main>
-  );
-}
-
-/** The directory row, projected onto the shape the chat doors already speak. */
-function toChatPeer(member: PublicUser): ChatPeer {
-  return {
-    id: member.id,
-    username: member.username,
-    name: member.name,
-    avatarUrl: member.avatar_url,
-    verified: member.verified,
-  };
+  return <ChatStartPageView members={members.map(toChatPeer)} />;
 }

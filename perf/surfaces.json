@@ -500,7 +500,8 @@
         "cache": "snapshot",
         "reads": [
           "frontend/state/chats/use-chat-threads.ts",
-          "frontend/state/chats/use-chat-thread.ts"
+          "frontend/state/chats/use-chat-thread.ts",
+          "app-native/entries/chats-start/app.tsx"
         ],
         "liveReads": {
           "reason": "The partner's identity and avatar, the new-chat preview and the member search belong to the open conversation and the box being typed in, not to the thread list the device keeps; the live channel is what invalidates them.",
@@ -527,13 +528,15 @@
       },
       "specs": ["e2e/public-offline.spec.ts"],
       "issue": "#555",
-      "ungated": "Two documents on one surface (ADR-0173, amended for #2045). `/community` is the cached hub the tab opens and every visitor reads, and the one the feed's snapshot belongs to; `/community/following` is the member's own feed, rendered per request because its answer depends on who is asking, and read live - it keeps no snapshot, since the local store is shared by a device that can be signed in as more than one member. Both documents carry the same shell and client bundle, so the live weight gates price the public hub as the sample for this surface: an anonymous request to the personal URL only measures its guest empty state.",
+      "ungated": "Two documents on one surface (ADR-0173, amended for #2045). `/community` is the cached hub the tab opens and every visitor reads, and the one the feed's snapshot belongs to; `/community/following` is the member's own feed, rendered per request because its answer depends on who is asking, and read live on the page - the shared snapshot store would hand one member's feed to the next, so the page keeps no copy. The app target's document reads it through the identity-partitioned device tier (`useCachedRead`, sensitive), which is cleared when the account changes (#2506). Both documents carry the same shell and client bundle, so the live weight gates price the public hub as the sample for this surface: an anonymous request to the personal URL only measures its guest empty state.",
       "readPolicy": {
         "tier": "device",
         "cache": "snapshot",
         "reads": [
           "app/community/_components/community-index-results.tsx",
-          "app/community/_components/community-roster-states.tsx"
+          "app/community/_components/community-roster-states.tsx",
+          "app-native/entries/community/app.tsx",
+          "app-native/entries/community-following/app.tsx"
         ]
       }
     },
@@ -550,7 +553,10 @@
       "readPolicy": {
         "tier": "device",
         "cache": "snapshot",
-        "reads": ["app/community/[slug]/_components/post-comments.tsx"]
+        "reads": [
+          "app/community/[slug]/_components/post-comments.tsx",
+          "app-native/entries/community-post/app.tsx"
+        ]
       }
     },
     {
@@ -629,7 +635,9 @@
         "cache": "snapshot",
         "reads": [
           "app/u/[username]/_components/profile-posts.tsx",
-          "frontend/ui/shared/profile-follow-state.tsx"
+          "frontend/ui/shared/profile-follow-state.tsx",
+          "app-native/entries/profile/app.tsx",
+          "app-native/screens/follow-list.tsx"
         ]
       }
     },

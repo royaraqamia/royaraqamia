@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PostSummary } from '@/shared/contracts/blogpress';
-import type { PublicUser } from '@/shared/contracts/users';
+import { MemberGenderSchema, type PublicUser } from '@/shared/contracts/users';
+import { FollowCountsSchema } from '@/shared/contracts/follows';
 
 /**
  * The feed card's publisher, as the public route projects it (#658).
@@ -108,6 +109,13 @@ export const CommunityMemberSchema = z.object({
   avatar_url: z.string().nullable(),
   bio: z.string().nullable(),
   verified: z.boolean(),
+  /**
+   * The public presence stamp and the grammar for its sentence (#2506). The
+   * page's header draws both, so the body carries them; additive, because an
+   * app build from before this field keeps decoding the rest.
+   */
+  last_seen_at: z.string().nullable().optional(),
+  gender: MemberGenderSchema.nullable().optional(),
 });
 
 /**
@@ -122,6 +130,8 @@ export const CommunityMemberResponseSchema = z.object({
   member: CommunityMemberSchema,
   posts: z.array(PostSummarySchema),
   nextCursor: z.string().nullable().optional(),
+  /** The two public numbers the profile's header prints (#2506). */
+  counts: FollowCountsSchema.optional(),
 });
 
 export type CommunityMemberResponse = z.infer<typeof CommunityMemberResponseSchema>;

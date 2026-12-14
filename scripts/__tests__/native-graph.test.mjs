@@ -48,7 +48,7 @@ describe('violationsOf', () => {
   });
 
   it('refuses the server layer and the server-only modules', () => {
-    for (const specifier of ['@/backend/services/x', 'next/headers', 'server-only', 'app/page']) {
+    for (const specifier of ['@/backend/services/x', 'next/headers', 'server-only']) {
       expect(
         violationsOf('x.tsx', `import { x } from '${specifier}';`).map((v) => v.rule)
       ).toContain('server-only-module');
@@ -178,6 +178,51 @@ describe('walkNativeGraph', () => {
         rule: 'server-only-module',
       })
     );
+  });
+
+  it('allows a client module under app/ and still refuses what it imports', () => {
+    const client = {
+      'app-native/entries/community/main.tsx': `import { View } from '@/app/community/view';`,
+      'app/community/view.tsx': `'use client';\nexport function View() { return null; }`,
+    };
+    const allowed = walkNativeGraph({
+      entries: ['app-native/entries/community/main.tsx'],
+      root: ROOT,
+      ...tree(client),
+    });
+    expect(allowed.violations).toEqual([]);
+    expect(allowed.files).toContain('app/community/view.tsx');
+
+    const reachesServer = {
+      ...client,
+      'app/community/view.tsx': `'use client';\nimport { db } from '@/backend/db';`,
+      'backend/db.ts': `export const db = 1;`,
+    };
+    const refused = walkNativeGraph({
+      entries: ['app-native/entries/community/main.tsx'],
+      root: ROOT,
+      ...tree(reachesServer),
+    });
+    expect(refused.violations).toContainEqual(
+      expect.objectContaining({ file: 'app/community/view.tsx', rule: 'server-only-module' })
+    );
+  });
+
+  it('refuses a server component under app/ and allows a data module', () => {
+    const files = {
+      'app-native/entries/community/main.tsx': `import { Page } from '@/app/community/page';\nimport { copy } from '@/app/community/copy';`,
+      'app/community/page.tsx': `export function Page() { return null; }`,
+      'app/community/copy.ts': `export const copy = 'x';`,
+    };
+    const result = walkNativeGraph({
+      entries: ['app-native/entries/community/main.tsx'],
+      root: ROOT,
+      ...tree(files),
+    });
+    expect(result.violations).toContainEqual(
+      expect.objectContaining({ file: 'app-native/entries/community/main.tsx' })
+    );
+    expect(result.files).toContain('app/community/copy.ts');
   });
 
   it('stops at a module that does not exist rather than inventing one', () => {

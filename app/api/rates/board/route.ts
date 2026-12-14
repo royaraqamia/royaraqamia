@@ -1,6 +1,4 @@
-import type { NextRequest } from 'next/server';
 import { getRatesBoard } from '@/backend/controllers/rates';
-import { withBundledOrigin } from '@/backend/transport/cors';
 import { toNextResponse } from '@/backend/transport/http-result';
 
 /**
@@ -15,14 +13,14 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * board moves on a daily refresh, so five minutes of staleness is a number the
  * page is already willing to show (ADR-0175).
  *
- * The bundled app's document reads it from `https://localhost`, so the answer
- * names that origin when it is the one asking (#2505, `backend/transport/cors`).
+ * The bundled app's document reads it from `https://localhost`; the crossing is
+ * derived once in `proxy.ts` (#2506, `backend/transport/cors`).
  */
-export async function GET(request: NextRequest) {
+export async function GET() {
   const response = toNextResponse(await getRatesBoard());
   response.headers.set(
     'Cache-Control',
     'public, max-age=0, s-maxage=300, stale-while-revalidate=600'
   );
-  return withBundledOrigin(response, request.headers.get('origin'));
+  return response;
 }

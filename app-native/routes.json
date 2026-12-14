@@ -96,6 +96,72 @@
       "entry": "cards-review",
       "why": "A review sitting is a page of its own (ADR-0266), so it is a document of its own (#2505, phase 3).",
       "kind": "app"
+    },
+    {
+      "path": "/notifications",
+      "entry": "notifications",
+      "why": "The bell's last state, painted from the sensitive device tier (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/chats",
+      "entry": "chats",
+      "why": "The conversation list, painted from the Local Store snapshot (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/chats/[id]",
+      "entry": "chats-thread",
+      "why": "One document for every conversation; the thread paints last-seen rows and a send queues (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/chats/new",
+      "entry": "chats-new",
+      "why": "The near-empty request screen a profile's «راسلني» opens (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/chats/start",
+      "entry": "chats-start",
+      "why": "The two doors a conversation starts from, its roster from the public device tier (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/community",
+      "entry": "community",
+      "why": "The public hub, painted from the public snapshot and revalidated behind it (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/community/following",
+      "entry": "community-following",
+      "why": "The member's own feed, from the identity-partitioned device tier (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/community/[slug]",
+      "entry": "community-post",
+      "why": "One document for every published post, its body and comments from the device (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/u/[username]",
+      "entry": "profile",
+      "why": "One document for every member, from the profile's own public read (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/u/[username]/followers",
+      "entry": "profile-followers",
+      "why": "The caller's own follower list, from the private device read (#2506, phase 4).",
+      "kind": "app"
+    },
+    {
+      "path": "/u/[username]/following",
+      "entry": "profile-following",
+      "why": "The caller's own following list, from the private device read (#2506, phase 4).",
+      "kind": "app"
     }
   ],
 

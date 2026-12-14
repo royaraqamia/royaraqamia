@@ -1,13 +1,10 @@
 import type { Metadata } from 'next';
 import { loadCommunityIndex, loadCommunityMembers } from '@/backend/loaders/community';
-import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
-import { ComposeFab } from './_components/compose-fab';
-import { COMMUNITY_PAGE_SIZE } from './_components/constants';
-import { CommunityHubBody } from './_components/community-hub-body';
-import { CommunityTabs } from './_components/community-tabs';
 import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { postExcerpt } from '@/shared/reading-time';
 import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
+import { CommunityHubPageView } from './_components/community-hub-page';
+import { COMMUNITY_PAGE_SIZE } from './_components/constants';
 
 /**
  * The public hub: the door the Community tab opens, and the one document every
@@ -23,6 +20,10 @@ import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
  * per-viewer feed lives at `/community/following`. On a phone the body draws the
  * roster between the search and the posts, where it is reachable without a long
  * scroll past the feed.
+ *
+ * The screen itself is `CommunityHubPageView`, the same component the app
+ * target's `/community` document renders (#2506); this page owns the two loads
+ * and the route's cache.
  */
 export const revalidate = 300;
 
@@ -38,6 +39,8 @@ export default async function CommunityPage() {
     loadCommunityMembers(),
   ]);
 
+  // Structured data is the document's, not the screen's: the app target draws
+  // the same view and has no crawler to describe.
   const origin = getCanonicalOrigin();
   const listSchema = {
     '@context': 'https://schema.org',
@@ -52,25 +55,14 @@ export default async function CommunityPage() {
   };
 
   return (
-    <div className="min-h-screen text-foreground selection:bg-primary/30 selection:text-white pb-24">
+    <>
       <SeoJsonLd value={listSchema} />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 relative z-10">
-        <div className="text-center flex flex-col items-center">
-          <SectionTitle as="h1">
-            <SectionTitleHighlight>المجتمع</SectionTitleHighlight>
-          </SectionTitle>
-        </div>
-
-        <CommunityTabs active="all" />
-        <CommunityHubBody
-          posts={posts}
-          nextCursor={nextCursor}
-          members={membersPage.members}
-          membersNextCursor={membersPage.nextCursor}
-        />
-      </div>
-
-      <ComposeFab />
-    </div>
+      <CommunityHubPageView
+        posts={posts}
+        nextCursor={nextCursor}
+        members={membersPage.members}
+        membersNextCursor={membersPage.nextCursor}
+      />
+    </>
   );
 }
