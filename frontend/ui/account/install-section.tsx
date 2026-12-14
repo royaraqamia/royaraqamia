@@ -15,6 +15,11 @@ import {
 
 import { cn } from '@/frontend/shared/cn';
 import { installChannelFor, type InstallChannel } from '@/frontend/shared/install-target';
+import {
+  openInstrument,
+  registerInstrumentTap,
+  isInstrumentGestureTarget,
+} from '@/frontend/shared/instrument-gesture';
 import { isNativeApp } from '@/frontend/shared/native-shell';
 import {
   checkShellUpdate,
@@ -220,7 +225,17 @@ export function InstallSection() {
       <div className="flex flex-col">
         <button
           type="button"
-          onClick={() => void runCheck()}
+          onClick={(event) => {
+            // Seven taps on the version line open the diagnostics instrument
+            // (#2530). It has no label and no row of its own: the release APK
+            // carries the instrument so the phone can be measured, and this is
+            // the only way in. Anywhere else the row does what it says.
+            if (isInstrumentGestureTarget(event.target)) {
+              if (registerInstrumentTap()) openInstrument();
+              return;
+            }
+            void runCheck();
+          }}
           disabled={checking}
           aria-busy={checking}
           className={cn(rowClasses, checking && 'opacity-70')}
@@ -233,7 +248,10 @@ export function InstallSection() {
             <span className="min-w-0">
               <span className="block truncate">التَّحقُّق من وجود تحديث</span>
               {(versionLine || statusLine) && (
-                <span className="mt-0.5 block text-[11px] font-normal leading-relaxed text-muted-foreground">
+                <span
+                  data-instrument-secret=""
+                  className="mt-0.5 block text-[11px] font-normal leading-relaxed text-muted-foreground"
+                >
                   {versionLine}
                   {versionLine && statusLine ? ' · ' : ''}
                   {statusLine}

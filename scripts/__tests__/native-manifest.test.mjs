@@ -16,7 +16,7 @@ const redirects = new Set(['/habitflow']);
 function manifest(overrides = {}) {
   return {
     version: 1,
-    documents: [{ path: '/', entry: 'diagnostics', why: 'the instrument' }],
+    documents: [{ path: '/', entry: 'diagnostics', kind: 'app', why: 'the instrument' }],
     bundled: [
       { pattern: '/', draws: '/' },
       { pattern: '/news', draws: '/news' },
@@ -82,8 +82,8 @@ describe('checkManifest', () => {
     const problems = checkManifest({
       manifest: manifest({
         documents: [
-          { path: '/', entry: 'diagnostics', why: 'the instrument' },
-          { path: '/admin', entry: 'admin', why: 'no' },
+          { path: '/', entry: 'diagnostics', kind: 'app', why: 'the instrument' },
+          { path: '/admin', entry: 'admin', kind: 'app', why: 'no' },
         ],
       }),
       appRouteSet: new Set([...appRouteSet, '/privacy']),
