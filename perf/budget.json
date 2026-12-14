@@ -17,6 +17,7 @@
     "/quran",
     "/quran/1",
     "/quran/2",
+    "/quran/page/604",
     "/rates",
     "/spendtrack"
   ],
@@ -85,6 +86,12 @@
     "/notes": {
       "comment": "#2153 made `/notes` a crawlable document instead of a redirect to `/?tab=/notes`. The 2026-12-02 build artifact measures 266.2 KB gzip JS across 19 chunks; the ceiling is 268, a few percent above that artifact rather than an origin snapshot. perf:check prices it from the build. The 2026-12-07 build measured 268.4 after the bar's fourth slot (ADR-0244), so the ceiling moves to 270 — still the same few percent, priced from the artifact. Raised from 270 to 277 for the page-level chat audio player (ADR-0254): the 2026-12-08 CI build priced this route at 275.7 KB gzip JS. Raised from 277 to 280 for the view return (ADR-0270): the root layout now mounts a client component that records a tab destination's scroll offset and restores it on a return, and the 2026-12-12 CI build priced this route at 278.7 KB gzip JS. Raised from 280 to 281 for the chrome badges' first paint (#2404, ADR-0268): the Chats and notification counts and the guest strip now paint from a small per-account entry read by the root providers, and the 2026-12-13 build prices this route at 280.3 KB gzip JS. Raised from 281 to 283 for the update channel's shared state machine (ADR-0280): the 2026-12-13 CI build priced this route at 281.2 KB gzip JS. Raised for the bundled auth seam (#2509): the shell carries the native session bridge and Bearer transport on every route, and the 2026-12-14 CI build priced this route at 283.4 KB gzip JS.",
       "jsGzipKb": 285
+    },
+    "/quran/page/[page]": {
+      "comment": "The Mushaf's printed-page reader, among its two keyed siblings (#2521). `perf/surfaces.json` publishes both samples (/quran/page/1 and /quran/page/604); the live origin measured 2026-12-14 page/1 at html 12.7 / js 260.0 / fonts 249.1 / total 566.6 KB and page/604 at html 13.6 / js 260.0 / fonts 249.1 / total 567.5 KB. The six faces are the reader's, so fontsGzipKb matches `/quran` (251); totalGzipKb holds the heavier sample with small headroom, and htmlGzipKb the heavier HTML sample. The blocking `perf:check` gate prices `/quran/page/604` from the build artifact.",
+      "fontsGzipKb": 251,
+      "htmlGzipKb": 15,
+      "totalGzipKb": 571
     },
     "/quran": {
       "comment": "#2153 made the Quran index a crawlable document instead of a redirect to `/?tab=/quran`. The 2026-12-02 build artifact measures 560.4 KB total gzip and 249.1 KB fonts across six faces; the `/quran/[surah]` pattern keeps its own 637/250 ceilings, so this index gets its own pair at 563/251 rather than inheriting the reader's heaviest sample. perf:check prices it from the build. The 2026-12-07 build measured 563.2 after the bar's fourth slot (ADR-0244), so the total ceiling moves to 565. Raised from 565 to 572 for the page-level chat audio player (ADR-0254): the 2026-12-08 CI build priced this route at 570.6 KB total gzip. Raised from 572 to 574 for the voice preview's local player (#2363): the static chat composer moved the same shared chunk by a fraction, and the 2026-12-11 CI build priced this route at 572.4 KB total gzip. Raised from 574 to 575 for the printed page's shared context (ADR-0266): the 2026-12-11 CI build priced the index at 574.2 KB total gzip. Raised from 575 to 577 for the view return (ADR-0270): the root layout now mounts a client component that records a tab destination's scroll offset and restores it on a return, and the 2026-12-12 CI build priced this route at 575.4 KB total gzip. Raised from 577 to 578 for the chrome badges' first paint (#2404, ADR-0268): the Chats and notification counts and the guest strip now paint from a small per-account entry read by the root providers, and the 2026-12-13 build prices this route at 577.1 KB total gzip. Raised from 578 to 579 for the bundled document's launch fields (#2503, ADR-0284): `workerStart`, `localOrigin` and the read cache's first paint ride the shared shell every route compiles, and the 2026-12-14 build artifact priced this metric at 578.0 KB, within a few hundred bytes of the ceiling. Raised for the bundled auth seam (#2509): the shell carries the native session bridge and Bearer transport on every route, and the 2026-12-14 CI build priced this route at 579.5 KB total.",
@@ -164,9 +171,23 @@
       "comment": "Live weight gate (#1662): 272.2 KB gzip JS on 2026-11-22. Concrete sample for the profile surface and its follower/following routes.",
       "jsGzipKb": 274
     },
+    "/linksnap/unlock/[code]": {
+      "comment": "The password-gated shared-link form, a per-request document priced by the live audit through `/linksnap/unlock/invalid` (#2521). Measured on the deployed origin 2026-12-14: html 11.3, js 219.9, fonts 162.8, total 442.6 KB. The row gives the pattern its own ceiling instead of inheriting `default`.",
+      "fontsGzipKb": 164,
+      "htmlGzipKb": 12,
+      "jsGzipKb": 222,
+      "totalGzipKb": 445
+    },
     "/verify": {
       "comment": "Live weight gate (#1662): 295.6 KB gzip JS on 2026-11-22.",
       "jsGzipKb": 297
+    },
+    "/verify/[code]": {
+      "comment": "A certificate lookup, priced through the unknown-code sample `/verify/invalid` by the live audit (#2521). Measured on the deployed origin 2026-12-14: html 11.5, js 270.9, fonts 162.8, total 492.6 KB. Without its own row it fell to `default` and was 2.9 KB over the 268 KB JS ceiling; the row keys its document-class ceilings from that measurement.",
+      "fontsGzipKb": 164,
+      "htmlGzipKb": 12,
+      "jsGzipKb": 273,
+      "totalGzipKb": 495
     },
     "/chats/[id]": {
       "comment": "The thread, a per-request shell (ADR-0244's 2026-12-08 amendment), so the build artifact has no HTML and `perf:check` cannot price it (#1875). The daily live audit prices `perf/surfaces.json`'s sample `/chats/00000000-0000-0000-0000-000000000000`; on 2026-12-11 this build's origin measured 488.7 KB gzip JS / 708.2 KB total, against the 266/560 default the thread had been silently over. It is heavier than `/chats/new` (261.5 KB) because the thread draws the frame, the message list and the composer its first screen needs, so this ceiling is its own and not the new-chat page's. Its own lazy chunks are priced by `perf/runtime-weight.json`'s `/chats/[id]` row. Lower it as the thread's client graph is trimmed.",

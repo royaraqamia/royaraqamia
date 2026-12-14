@@ -109,6 +109,11 @@ tickets measure their wins against.
   A live route that redirects is checked against the ceiling of the document it
   actually serves, not the one it was requested at.
   Route keys are normalized, so `community`, `/community` and `/community/` all match the same route.
+  Every dynamic pattern in `perf/surfaces.json` and every concrete
+  `weightSamples` path must resolve to a key under `routes` — the pattern itself
+  or its exact sample path. `default` is a fallback for a metric a route does
+  not constrain, not a ceiling for a document class; `npm run check:surfaces`
+  fails a pattern that resolves to nothing (#2521).
 - A route key may also be a dynamic pattern such as `/quran/[surah]`. It expands
   through `perf/surfaces.json`'s `weightSamples` to the concrete paths the gate
   prices, so every published sample of that pattern is held to one ceiling.

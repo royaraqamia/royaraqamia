@@ -187,6 +187,45 @@ describe('matrix validation', () => {
     expect(empty.some((error) => error.includes('weightSamples'))).toBe(true);
   });
 
+  it('demands a budget routes row for every weight sample pattern (#2521)', () => {
+    const root = makeRepo({
+      'app/post/[slug]/page.tsx': '',
+      'perf/budget.json': JSON.stringify({
+        default: { fontsGzipKb: 170 },
+        routes: {},
+      }),
+    });
+    const matrix = {
+      weightSamples: { '/post/[slug]': ['/post/first', '/post/last'] },
+      surfaces: [surface({ routes: ['/post/[slug]'] })],
+    };
+    const routes = ['/post/[slug]'];
+
+    const missing = validate({ matrix, repoRoot: root, routes });
+    expect(
+      missing.some(
+        (error) =>
+          error.includes('/post/[slug]') &&
+          error.includes('/post/first') &&
+          error.includes('/post/last') &&
+          error.includes('default is a fallback')
+      )
+    ).toBe(true);
+
+    writeFileSync(
+      join(root, 'perf', 'budget.json'),
+      JSON.stringify({ default: {}, routes: { '/post/first': { jsGzipKb: 200 } } })
+    );
+    const partial = validate({ matrix, repoRoot: root, routes });
+    expect(partial.some((error) => error.includes('/post/last'))).toBe(true);
+
+    writeFileSync(
+      join(root, 'perf', 'budget.json'),
+      JSON.stringify({ default: {}, routes: { '/post/[slug]': { jsGzipKb: 200 } } })
+    );
+    expect(validate({ matrix, repoRoot: root, routes })).toEqual([]);
+  });
+
   it('fails a sample that is a static sibling page, and takes a marked sample page (#1875)', () => {
     const root = makeRepo({
       'app/post/[slug]/page.tsx': '',
