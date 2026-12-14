@@ -3,6 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type UserConfig } from 'vite';
 
+import { injectNativeCsp, nativeCsp, nativeDocumentBase } from './app-native/native-csp';
+
 /**
  * The app target (#2503, ADR-0281): the same `frontend/ui/**` tree compiled a
  * second time, as documents the APK carries, into `capacitor-web/`.
@@ -67,9 +69,22 @@ export function documentOutDir(routePath: string): string {
 export function nativeDocumentConfig(entry: string, routePath: string): UserConfig {
   return {
     root: path.join(ROOT, 'app-native', 'entries', entry),
-    // Assets are addressed relatively so `https://localhost/<path>/index.html`
-    // resolves them beside itself, on every document.
-    base: './',
+    plugins: [
+      {
+        // The bundle's document has no response headers to carry a policy
+        // (#2508), so its own CSP rides a meta tag derived from the site's
+        // `buildCsp` with both origins named (ADR-0281).
+        name: 'native-csp',
+        transformIndexHtml(html) {
+          return injectNativeCsp(html, nativeCsp(siteOrigin()));
+        },
+      },
+    ],
+    // Assets are addressed from the document's own directory, absolutely: the
+    // shell's clean route address (`/news`, `/quran/2`) is not the document's
+    // directory, so a relative `./assets` would resolve beside the route
+    // instead of beside the document (#2508).
+    base: nativeDocumentBase(routePath),
     publicDir: false,
     define: {
       __NATIVE_SITE_ORIGIN__: JSON.stringify(siteOrigin()),

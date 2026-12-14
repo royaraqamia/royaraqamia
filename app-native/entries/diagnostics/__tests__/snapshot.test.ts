@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readLaunchFacts, readMarks } from '../snapshot';
+import { readLaunchFacts, readMarks, readNavigationOrigins } from '../snapshot';
 
 describe('readLaunchFacts', () => {
   it('reports the navigation entry’s worker start, with 0 meaning none answered', () => {
@@ -42,6 +42,26 @@ describe('readLaunchFacts', () => {
   it('compares the document origin as an origin, not as a prefix', () => {
     expect(readLaunchFacts(null, 'https://localhost.evil.example', []).localOrigin).toBe(false);
     expect(readLaunchFacts(null, 'https://localhost/', []).localOrigin).toBe(true);
+  });
+});
+
+describe('readNavigationOrigins', () => {
+  it('keeps the shell’s order and every origin it recorded', () => {
+    expect(
+      readNavigationOrigins(
+        JSON.stringify(['https://localhost', 'https://royaraqamia.com', 'https://localhost']),
+        'https://localhost'
+      )
+    ).toEqual(['https://localhost', 'https://royaraqamia.com', 'https://localhost']);
+  });
+
+  it('falls back to the current origin when the bridge is absent or corrupt', () => {
+    expect(readNavigationOrigins(null, 'https://localhost')).toEqual(['https://localhost']);
+    expect(readNavigationOrigins('{not json', 'https://localhost')).toEqual(['https://localhost']);
+    expect(readNavigationOrigins('[]', 'https://royaraqamia.com')).toEqual([
+      'https://royaraqamia.com',
+    ]);
+    expect(readNavigationOrigins('[1, "", "https://localhost"]')).toEqual(['https://localhost']);
   });
 });
 

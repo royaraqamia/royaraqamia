@@ -328,6 +328,53 @@ raw / 8.7 MB gzip to the measured build below, deliberately: the eleven document
 provider stack, and the post document alone carries Markdown and the syntax highlighter. The ceiling
 is now 974 files, 51.8 MB raw / 14.45 MB gzip (measured: 51.2 MB raw / 14.29 MB gzip).
 
+### Phase 6 landed (2026-12-14, #2508)
+
+The shell's crossings, Back, deep links and restore now use the two origins the
+bundle and the site live on (ADR-0284's conservative crossing):
+
+- **Deep links split by ownership.** `MainActivity.webUrlFor` reads the route
+  manifest `native:build` packages beside the documents (`capacitor-web/routes.json`,
+  copied from `app-native/routes.json`): an owned route whose document this APK
+  carries opens its bundled document — static, dynamic `?__route=`, or the door's
+  `?tab=` — and a remote route, or one whose document is not in this build, stays
+  on `https://royaraqamia.com`. The `royar://auth` return keeps the live callback.
+- **Back returns to the bundled route.** `bundledRootFor` remembers the last
+  bundled document committed, so a crossing from `/habitflow` to `/community`
+  comes back to `/habitflow`; a cold start on a remote link falls back to the
+  bundled root, and the replaced history entry is cleared so a second Back cannot
+  step into the site. A WebView that still has the bundled entry uses its own
+  history first. The shell's `WebViewClient` also maps a clean local route
+  (`/news`, `/quran/2`) back to its built document for reload/Back and for the
+  plain anchors a bundled screen still uses; documents address their assets from
+  their own directory (`base: '/news/'`), so the clean address keeps loading the
+  right chunks. A clean local path with no built document crosses to the live
+  origin.
+- **Restore lands on the bundle.** The WebView no longer saves its view state
+  (`setSaveEnabled(false)`), a restored activity drops the saved view hierarchy
+  before the bridge is built and does not replay its old launch intent, so
+  reopening after a remote page starts on the bundled root instead of replaying
+  the site document.
+- **CSP and CORS derive per origin.** `shared/contracts/csp.cjs` builds the policy
+  from the document's origin and the live site origin; `vite.native.config.ts`
+  injects the bundle's policy as a meta tag in every built document, while
+  `next.config.js` keeps the site header from the same function. The CORS
+  allowlist and preflight lives only in `proxy.ts` / `backend/transport/cors.ts`;
+  the beacon route no longer carries a second copy.
+- **The on-device report names each navigation's origin.** The shell records the
+  origin (`https://localhost` or `https://royaraqamia.com`) of every committed
+  main-frame navigation in a bounded device log and exposes it through
+  `RoyShellPerf.navigationOrigins()`. The diagnostics screen and its shared text
+  list them; the stored launch beacon keeps its boolean `localOrigin` and no
+  hostname or page (ADR-0284).
+
+The phone pass is the owner's: back from `/community` lands on the bundled route,
+a link to `/habitflow` opens the bundle, a link to `/community` opens the page,
+a reopen after a remote page lands on the bundle, and the on-device report names
+the origin each time. The diagnostics panel is opened through `/account`'s
+version line (#2507). The box evidence is the unit and source gates plus the CSP
+and manifest checks over the built bundle.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

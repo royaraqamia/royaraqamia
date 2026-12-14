@@ -19,8 +19,9 @@
  * - `/` stays `/` (the door's document is the root `index.html`).
  *
  * The rewrite is `history.replaceState`, so it costs no request: the document is
- * already in the WebView. Phase 6 owns what a reload or a restore does with a
- * route address.
+ * already in the WebView. The shell clears the WebView's last-document restore
+ * (#2508), so a reopen starts on the bundled root rather than a stale remote
+ * address.
  */
 
 /** The query parameter the shell uses to name the route a dynamic document serves. */
@@ -86,7 +87,7 @@ export function adoptRoute(
       window.history.replaceState(window.history.state, '', target);
     } catch {
       // A WebView that refuses the rewrite still draws the document; only the
-      // address is wrong, and phase 6 owns the addresses it restores.
+      // address is wrong, and the shell clears the restored address (#2508).
     }
   }
   return route;

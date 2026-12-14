@@ -15,11 +15,14 @@ import { readRouteStates, type NativeRouteState } from '../../route-state';
 /**
  * Everything the diagnostics screen draws, collected in one place: the launch's
  * own spans, the read cache's first paint and durable usage, the outbox depth,
- * and every bundled route's last state.
+ * every bundled route's last state, and the origin of each navigation the shell
+ * recorded (#2508).
  *
  * The beacon only ever carries the aggregate half (the launch report's fields);
- * the route list and the outbox names stay on the screen, because the contract
- * promises no page and no member in a permanent table (ADR-0284).
+ * the route list, the outbox names and the navigation origins stay on the
+ * screen, because the contract promises no page and no member in a permanent
+ * table (ADR-0284). The owner's #2508 correction makes this on-device report
+ * the place that names each navigation's origin.
  */
 
 const manifest = manifestJson as NativeManifest;
@@ -68,6 +71,37 @@ export interface DiagnosticsSnapshot {
   cache: CacheFacts;
   outbox: OutboxDepth;
   routes: RouteFacts[];
+  /** The origin of each navigation the shell recorded, oldest first (#2508). */
+  navigationOrigins: string[];
+}
+
+/** The shell bridge method that carries the navigation-origin log (#2508). */
+interface ShellNavigationBridge {
+  navigationOrigins?: () => string;
+}
+
+/**
+ * The stored navigation origins, or the current document's own origin when the
+ * shell bridge is absent (the browser, a test) — corrupt JSON is not evidence.
+ */
+export function readNavigationOrigins(
+  raw: string | null | undefined,
+  fallbackOrigin?: string
+): string[] {
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const origins = parsed.filter(
+          (value): value is string => typeof value === 'string' && value.trim().length > 0
+        );
+        if (origins.length > 0) return origins;
+      }
+    } catch {
+      // Fall through to the current document's origin rather than throwing.
+    }
+  }
+  return fallbackOrigin ? [fallbackOrigin] : [];
 }
 
 /** The slice of `Performance` this module reads, so a test can hand in one. */
@@ -167,6 +201,8 @@ export interface CollectDeps {
   storage?: Storage | null;
   /** Overrides the document's own paint time; a test states it instead of waiting. */
   paintedMs?: number;
+  /** Overrides the shell bridge's navigation log; a test states it instead. */
+  navigationLog?: () => string;
 }
 
 /**
@@ -189,6 +225,16 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
     readOutboxDepth(deps.factory),
   ]);
   const recorded = readRouteStates(storage);
+  let rawOrigins: string | null;
+  try {
+    rawOrigins = deps.navigationLog
+      ? deps.navigationLog()
+      : ((
+          globalThis as { RoyShellPerf?: ShellNavigationBridge }
+        ).RoyShellPerf?.navigationOrigins?.() ?? null);
+  } catch {
+    rawOrigins = null;
+  }
 
   return {
     collectedAt: now(),
@@ -214,5 +260,6 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
         at: record?.at ?? null,
       };
     }),
+    navigationOrigins: readNavigationOrigins(rawOrigins, origin),
   };
 }

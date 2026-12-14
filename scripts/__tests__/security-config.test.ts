@@ -11,8 +11,10 @@ const requireCjs = createRequire(import.meta.url);
 
 /** `shared/contracts/csp.cjs` — the one place the policy is built (#2391). */
 type CspModule = {
+  SITE_ORIGIN: string;
+  BUNDLED_ORIGIN: string;
   IMAGE_HOSTS: readonly string[];
-  buildCsp: (options?: { development?: boolean }) => string;
+  buildCsp: (options?: { development?: boolean; origin?: string; siteOrigin?: string }) => string;
   directiveSources: (policy: string, name: string) => string[];
   disallowedSources: (policy: string) => string[];
 };
@@ -125,6 +127,29 @@ describe('security configuration', () => {
     expect(read('next.config.js')).not.toContain('api.royaraqamia.com');
   });
 
+  it('derives the bundle policy from the two origins, not a copied site template', () => {
+    // #2508, ADR-0281: the bundle is served from https://localhost while its
+    // reads address the live site. A copied site policy says 'self' and would
+    // refuse every API call, so this policy names both origins in the
+    // directives that leave the document, while the site's own header stays
+    // the canonical one.
+    const site = csp.buildCsp({ development: false });
+    const bundle = csp.buildCsp({
+      development: false,
+      origin: csp.BUNDLED_ORIGIN,
+      siteOrigin: csp.SITE_ORIGIN ?? 'https://royaraqamia.com',
+    });
+    expect(bundle).not.toBe(site);
+    expect(csp.disallowedSources(bundle)).toEqual([]);
+    for (const origin of [csp.BUNDLED_ORIGIN, 'https://royaraqamia.com']) {
+      expect(csp.directiveSources(bundle, 'connect-src')).toContain(origin);
+    }
+    expect(csp.directiveSources(site, 'connect-src')).not.toContain(csp.BUNDLED_ORIGIN);
+    expect(csp.directiveSources(bundle, 'img-src')).toContain('https://royaraqamia.com');
+    expect(csp.directiveSources(bundle, 'media-src')).toContain('https://royaraqamia.com');
+    expect(csp.directiveSources(bundle, 'form-action')).toContain('https://royaraqamia.com');
+  });
+
   it('names exactly the image hosts images.remotePatterns fetches', async () => {
     // One list, two readers: a CSP source and a `remotePattern` name the same
     // host, and the old policy named every https host because they were two
@@ -172,6 +197,15 @@ describe('security configuration', () => {
   it('does not allow CORS wildcard with credentials', () => {
     const config = read('next.config.js');
     expect(config).not.toContain('Access-Control-Allow-Origin');
+  });
+
+  it('derives the bundled CORS allowlist once, in the proxy transport', () => {
+    // #2508: the route that used to carry its own allowlist now rides the
+    // proxy's derivation (`backend/transport/cors.ts`), so every API answer
+    // names the same origin with the same headers.
+    const route = read('app/api/app-perf/route.ts');
+    expect(route).not.toContain('Access-Control-Allow-Origin');
+    expect(route).not.toContain('OPTIONS');
   });
 
   it('never lets a shared cache hold the personal feed', () => {

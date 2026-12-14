@@ -55,8 +55,33 @@ final class ShellPerfBridge {
      */
     private long currentOriginMs;
 
+    /** Where the navigation-origin log is read for the diagnostics report (#2508). */
+    interface NavigationSource {
+        String originsJson();
+    }
+
+    private NavigationSource navigationSource;
+
     ShellPerfBridge(long forkWallClockMs) {
         this.forkWallClockMs = forkWallClockMs;
+    }
+
+    /** Supplies the shell's bounded navigation-origin log to the diagnostics page. */
+    void setNavigationSource(NavigationSource source) {
+        this.navigationSource = source;
+    }
+
+    /**
+     * The origin of each navigation the shell has committed, as a JSON array.
+     *
+     * The diagnostics document runs inside the bundle and cannot read the live
+     * origin's storage, so the shell records both origins and hands them here.
+     * The beacon never carries this list (ADR-0284); it stays on the device.
+     */
+    @JavascriptInterface
+    public String navigationOrigins() {
+        NavigationSource source = navigationSource;
+        return source == null ? "[]" : source.originsJson();
     }
 
     /**

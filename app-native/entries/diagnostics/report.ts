@@ -93,10 +93,14 @@ export async function publishReport(
  * with the route list and the outbox depth that the beacon will not store.
  */
 export function reportText(snapshot: DiagnosticsSnapshot): string {
-  const { launch, cache, outbox, routes } = snapshot;
+  const { launch, cache, outbox, routes, navigationOrigins } = snapshot;
   const lines = [
     'تقرير تشخيص التطبيق',
     `الأصل المحلي: ${launch.localOrigin ? `نعم (${BUNDLED_ORIGIN})` : 'لا'}`,
+    'أصول التنقلات:',
+    ...(navigationOrigins.length === 0
+      ? ['- غير مسجل']
+      : navigationOrigins.map((origin) => `- ${origin}`)),
     `بدأ عامل الخدمة: ${launch.workerStart === null ? 'غير متاح' : launch.workerStart}`,
     `إقلاع بارد: ${launch.cold ? 'نعم' : 'لا'} (${launch.transferSize} بايت)`,
     `المستند: ${launch.documentMs} م.ث · الالتزام: ${launch.commitMs} م.ث${

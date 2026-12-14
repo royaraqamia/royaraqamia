@@ -33,6 +33,7 @@ const snapshot: DiagnosticsSnapshot = {
     { pattern: '/', draws: '/', state: 'painted', at: 900 },
     { pattern: '/news', draws: '/news', state: null, at: null },
   ],
+  navigationOrigins: ['https://localhost', 'https://royaraqamia.com', 'https://localhost'],
 };
 
 describe('buildLaunchReport', () => {
@@ -173,5 +174,16 @@ describe('reportText', () => {
     expect(text).toContain('/news: لم تُفتح بعد');
     expect(text).toContain('habitflow__guest: 2');
     expect(text).toContain('بدأ عامل الخدمة: 0');
+  });
+
+  it('names the origin of each navigation on the device report (#2508)', () => {
+    const text = reportText(snapshot);
+    expect(text).toContain('أصول التنقلات:');
+    expect(text).toContain('- https://localhost');
+    expect(text).toContain('- https://royaraqamia.com');
+    // The stored beacon row stays aggregate: no origin string in the payload.
+    const report = buildLaunchReport(launch, cache);
+    expect(JSON.stringify(report)).not.toContain('royaraqamia.com');
+    expect(JSON.stringify(report)).not.toContain('localhost');
   });
 });

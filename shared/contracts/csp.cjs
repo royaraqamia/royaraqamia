@@ -18,11 +18,17 @@
  * assertion by hand-editing a template string.
  *
  * CommonJS on purpose: `next.config.js` is loaded by Node with no build step
- * and `require`s this file, while the test `require`s the same export.
+ * and `require`s this file, while the test `require`s the same export. The app
+ * target's Vite config reads the same export for the bundled documents' meta
+ * CSP (#2508); both origins come from the same parameters rather than a copied
+ * template string.
  */
 
 /** The canonical public origin — the host every page and every absolute URL runs on. */
 const SITE_ORIGIN = 'https://royaraqamia.com';
+
+/** Where the APK serves its bundled documents (ADR-0281). */
+const BUNDLED_ORIGIN = 'https://localhost';
 
 /**
  * The hosts a page may load a picture from.
@@ -66,19 +72,29 @@ const ORIGIN_SOURCE = /^[a-z][a-z0-9+.-]*:\/\/[^\s;]+$/i;
 const asOrigin = (hostname) => `https://${hostname}`;
 
 /**
- * The policy for this build.
+ * The policy for a document served from `origin`.
+ *
+ * The site is served from `siteOrigin` and its own reads are same-origin, so
+ * `'self'` already names it (the canonical origin is still written out because
+ * previews and the production build share this list). The bundle is served
+ * from `https://localhost`, a different origin from the live site (ADR-0281),
+ * so its policy names both `siteOrigin` and the bundle origin in every
+ * directive that leaves the document; deriving it here is what keeps the two
+ * from drifting (#2508).
  *
  * `development` adds only what `next dev` needs — the compiler's `'unsafe-eval'`
  * and its Hot Module Replacement socket on the loopback host. A production
  * build (the image, the APK's WebView, a preview) never carries either.
  */
-function buildCsp({ development = false } = {}) {
+function buildCsp({ development = false, origin = SITE_ORIGIN, siteOrigin = SITE_ORIGIN } = {}) {
+  const bundled = origin === BUNDLED_ORIGIN;
+  const networkOrigins = bundled ? [siteOrigin, origin] : [origin];
   const connect = [
     'connect-src',
     "'self'",
     'blob:',
     'data:',
-    SITE_ORIGIN,
+    ...networkOrigins,
     'https://*.supabase.co',
     // Realtime: `frontend/transport/supabase/client.ts` builds the socket from
     // `NEXT_PUBLIC_SUPABASE_URL` as `wss://<project>.supabase.co/realtime/v1`
@@ -90,6 +106,28 @@ function buildCsp({ development = false } = {}) {
   ];
   if (development) connect.push('ws://localhost:3000', 'ws://127.0.0.1:3000');
 
+  const images = ['img-src', "'self'", 'data:', 'blob:', ...IMAGE_HOSTS.map(asOrigin)];
+  const media = [
+    'media-src',
+    "'self'",
+    'https://audio.royaraqamia.com',
+    'https://*.supabase.co',
+    'blob:',
+  ];
+  if (bundled) {
+    if (!images.includes(siteOrigin)) images.push(siteOrigin);
+    if (!media.includes(siteOrigin)) media.push(siteOrigin);
+  }
+
+  const formAction = [
+    'form-action',
+    "'self'",
+    'https://forms.gle',
+    'http://127.0.0.1:*',
+    'http://localhost:*',
+  ];
+  if (bundled && !formAction.includes(siteOrigin)) formAction.push(siteOrigin);
+
   return (
     [
       "default-src 'self'",
@@ -98,19 +136,13 @@ function buildCsp({ development = false } = {}) {
       }`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
-      ['img-src', "'self'", 'data:', 'blob:', ...IMAGE_HOSTS.map(asOrigin)].join(' '),
-      [
-        'media-src',
-        "'self'",
-        'https://audio.royaraqamia.com',
-        'https://*.supabase.co',
-        'blob:',
-      ].join(' '),
+      images.join(' '),
+      media.join(' '),
       "worker-src 'self' blob:",
       connect.join(' '),
       'frame-src https://challenges.cloudflare.com',
       "base-uri 'self'",
-      "form-action 'self' https://forms.gle http://127.0.0.1:* http://localhost:*",
+      formAction.join(' '),
       "frame-ancestors 'self'",
       'upgrade-insecure-requests',
     ].join('; ') + ';'
@@ -149,6 +181,7 @@ function disallowedSources(policy) {
 
 module.exports = {
   SITE_ORIGIN,
+  BUNDLED_ORIGIN,
   IMAGE_HOSTS,
   CONTENT_SOURCES,
   buildCsp,

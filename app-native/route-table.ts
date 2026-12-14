@@ -14,8 +14,8 @@
  *   the one the site's redirect writes: `/?tab=/linksnap` (ADR-0156).
  *
  * A path no bundled route claims is not this module's business: the shim sends
- * it to the live origin, which is what phase 6's `webUrlFor` will make the same
- * decision with.
+ * it to the live origin, and `MainActivity.webUrlFor` makes the same split for
+ * links arriving from outside the app (#2508).
  */
 
 import manifestJson from './routes.json';
