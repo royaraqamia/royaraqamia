@@ -1,6 +1,6 @@
 {
-  "files": 974,
-  "rawBytes": 51800000,
-  "gzipBytes": 14450000,
-  "why": "The ceiling npm run check:native-budget enforces. Raised in #2506 (phase 4): eleven member-surface documents (notifications, the four chats routes, the three community routes, the profile and its two lists), each compiling the provider stack and its surface's whole graph — chats 6.9 MB raw, community 7.5 MB, profiles 4.5 MB, all of it shipped in the APK whether or not a route opens it. The post document carries Markdown and the syntax highlighter; the rest is the surfaces' existing chunks, not copied markup. The ceiling carries ~1% over the measured build (51.2 MB raw / 14.3 MB gzip) because the public env values are inlined and differ between a local .env and CI, which moves a hashed chunk by a few hundred bytes. Trimming the tail — the emoji, voice and attachment chunks a route imports dynamically — is a later, separate decision; this change records the growth it chose."
+  "files": 1033,
+  "rawBytes": 54900000,
+  "gzipBytes": 15250000,
+  "why": "The ceiling npm run check:native-budget enforces. Raised in #2506 (phase 4) for eleven member-surface documents (51.2 MB raw / 14.29 MB gzip measured), then raised in #2509 (phase 7): the CI build measured 54.30 MB raw / 15.08 MB gzip for the bundle with the auth login/error documents and bundle-drain.js. The ceiling carries the same ~1% headroom over that measured build; the product composition root stays out of every screen chunk by living in that one drain script."
 }

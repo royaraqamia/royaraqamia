@@ -67,3 +67,9 @@ internal data class GoTrueRefreshRequest(
 
 @Serializable
 internal data class GoTruePasswordRequest(val email: String, val password: String)
+
+@Serializable
+internal data class GoTruePkceRequest(
+    @SerialName("auth_code") val authCode: String,
+    @SerialName("code_verifier") val codeVerifier: String,
+)

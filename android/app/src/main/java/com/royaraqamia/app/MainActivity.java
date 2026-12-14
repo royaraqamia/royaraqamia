@@ -29,10 +29,13 @@ import com.getcapacitor.PluginLoadException;
 import com.getcapacitor.PluginManager;
 import com.getcapacitor.WebViewListener;
 import com.royaraqamia.app.shell.BundledRoutes;
+import com.royaraqamia.app.shell.CustomTab;
 import com.royaraqamia.app.shell.DocumentExit;
 import com.royaraqamia.app.shell.NavigationLog;
 import com.royaraqamia.app.shell.ShellActivity;
 import com.royaraqamia.app.session.DocumentForeground;
+import com.royaraqamia.app.session.NativeAuthProvider;
+import com.royaraqamia.app.session.ShellAuthBridge;
 import com.royaraqamia.app.sync.SyncScheduler;
 import com.royaraqamia.app.update.ShellUpdateChannel;
 
@@ -112,6 +115,7 @@ public class MainActivity extends BridgeActivity {
     private ShellKeyboardBridge keyboardBridge;
     private ShellPerfBridge perfBridge;
     private ShellSyncBridge syncBridge;
+    private ShellAuthBridge authBridge;
 
     /** The manifest the APK was built with, read lazily for the deep-link split (#2508). */
     @Nullable
@@ -211,6 +215,10 @@ public class MainActivity extends BridgeActivity {
         // when a flush leaves work behind, and the periodic floor covers what the
         // signal cannot — a shell that was killed before it could ask.
         installSyncBridge(getBridge());
+        // The bundled document's session (#2509): a native password grant and
+        // Keystore-backed refresh token, exposed as memory-only state to the
+        // page. Its provider flow returns through `royar://auth`.
+        installAuthBridge(getBridge());
         // `addJavascriptInterface` is a property of the WebView, not of a page, so
         // the interfaces above are only ours while our document is loaded.
         guardShellBridges(getBridge());
@@ -765,6 +773,31 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
+     * Exposes `RoyShellAuth` to the bundled document (#2509).
+     *
+     * The bridge answers asynchronously through `window.__royaAuthCallback` so a
+     * network grant never blocks the WebView bridge thread. Custom Tab opening
+     * is posted to the main thread, and callback scripts are evaluated on the
+     * WebView's own thread.
+     */
+    private void installAuthBridge(@Nullable Bridge bridge) {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+
+        authBridge = new ShellAuthBridge(
+            NativeAuthProvider.get(this),
+            url -> {
+                runOnUiThread(() -> CustomTab.INSTANCE.open(this, url));
+            },
+            script -> {
+                WebView target = getBridge() != null ? getBridge().getWebView() : null;
+                if (target != null) target.post(() -> target.evaluateJavascript(script, null));
+            }
+        );
+        webView.addJavascriptInterface(authBridge, ShellAuthBridge.NAME);
+    }
+
+    /**
      * Exposes `RoyShellUpdate.required()` and `.offer()` to the page (#503).
      *
      * An owned API below the supported floor answers `426`; the page's transport
@@ -840,6 +873,7 @@ public class MainActivity extends BridgeActivity {
             webView.removeJavascriptInterface(ShellKeyboardBridge.NAME);
             webView.removeJavascriptInterface(ShellPerfBridge.NAME);
             webView.removeJavascriptInterface(ShellSyncBridge.NAME);
+            webView.removeJavascriptInterface(ShellAuthBridge.NAME);
             return;
         }
 
@@ -854,6 +888,9 @@ public class MainActivity extends BridgeActivity {
         }
         if (syncBridge != null) {
             webView.addJavascriptInterface(syncBridge, ShellSyncBridge.NAME);
+        }
+        if (authBridge != null) {
+            webView.addJavascriptInterface(authBridge, ShellAuthBridge.NAME);
         }
     }
 
@@ -964,6 +1001,10 @@ public class MainActivity extends BridgeActivity {
         // A page that is gone is not in front, whatever order `onPause` arrived
         // in (#1194): the shell must be free to rotate the session again.
         DocumentForeground.set(false);
+        if (authBridge != null) {
+            authBridge.close();
+            authBridge = null;
+        }
         super.onDestroy();
     }
 

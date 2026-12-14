@@ -14,6 +14,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { isReleaseBuild, releaseRefusals } from './lib/native-release.mjs';
+import { buildNativeDrain } from './build-native-drain.mjs';
 import { existsSync, readdirSync, readFileSync, rmSync, cpSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,7 +80,7 @@ function copyAssets(root) {
   );
 }
 
-function main() {
+async function main() {
   const manifest = readManifest();
   if (!Array.isArray(manifest.documents) || manifest.documents.length === 0) {
     throw new Error('app-native/routes.json names no documents to build');
@@ -106,6 +107,7 @@ function main() {
   clean(ROOT);
   for (const document of manifest.documents) buildDocument(ROOT, document.entry);
   copyAssets(ROOT);
+  await buildNativeDrain(ROOT);
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-native-budget.mjs')], {
     cwd: ROOT,
@@ -113,4 +115,9 @@ function main() {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`native build: ${error.message}`);
+    process.exit(1);
+  });
+}

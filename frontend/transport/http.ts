@@ -7,6 +7,11 @@
 import { APP_UPDATE_REQUIRED_STATUS } from '@/shared/app-update';
 import { isBundledOrigin } from '@/shared/contracts/app-native';
 import { getCanonicalOrigin } from '@/frontend/shared/constants';
+import {
+  nativeAuthAccessToken,
+  nativeAuthGeneration,
+  nativeAuthRefresh,
+} from '@/frontend/shared/native-auth';
 import { requestAppUpdate } from '@/frontend/shared/shell-update';
 
 const NETWORK_ERROR_MESSAGE = 'تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.';
@@ -136,6 +141,60 @@ export interface RequestResult<T> {
  * store); this is the other half of the redaction rule, so a surface that reads
  * through this seam cannot write an answer the server marked `no-store`.
  */
+async function fetchOrNetworkError(input: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (cause) {
+    // A caller's own `AbortController` is not a failed read: the search that
+    // aborted it has already been replaced, and drawing «تعذّر الاتصال» for a
+    // term nobody is asking about would be a lie. It travels as itself, and
+    // only a genuine transport failure becomes the Arabic network error.
+    if (isAbortError(cause)) throw cause;
+    throw new ApiError(NETWORK_ERROR_MESSAGE, undefined, { cause });
+  }
+}
+
+/**
+ * The bundled document's credential (#2509): a Bearer header from the shell's
+ * in-memory access token, with one refresh and retry on a 401.
+ *
+ * `seenGeneration` is captured before the request went out. Several requests
+ * that all meet an expired token therefore share one refresh: the native
+ * session answers the others with the newer token without spending the refresh
+ * token again, and the JS seam shares the in-flight promise as well. A request
+ * that already carried a caller-supplied Authorization header is left alone.
+ */
+async function fetchWithBundleAuth(
+  url: string,
+  options: RequestInit,
+  headers: Headers
+): Promise<Response> {
+  const bundled = typeof location !== 'undefined' && isBundledOrigin(location.origin);
+  let bearer: string | null = null;
+  let generation = 0;
+
+  if (bundled && !headers.has('Authorization')) {
+    bearer = nativeAuthAccessToken();
+    if (bearer) {
+      generation = nativeAuthGeneration();
+      headers.set('Authorization', `Bearer ${bearer}`);
+    }
+  }
+
+  let res = await fetchOrNetworkError(url, { ...options, headers });
+
+  if (res.status === 401 && bundled && bearer) {
+    const refreshed = await nativeAuthRefresh(generation);
+    if (refreshed.ok && refreshed.state.accessToken) {
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set('Authorization', `Bearer ${refreshed.state.accessToken}`);
+      res = await fetchOrNetworkError(url, { ...options, headers: retryHeaders });
+    }
+  }
+
+  return res;
+}
+
 export async function requestWithMeta<T>(
   url: string,
   options: RequestInit = {}
@@ -145,18 +204,7 @@ export async function requestWithMeta<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  let res: Response;
-  try {
-    res = await fetch(transportUrl(url), { ...options, headers });
-  } catch (cause) {
-    // A caller's own `AbortController` is not a failed read: the search that
-    // aborted it has already been replaced, and drawing «تعذّر الاتصال» for a
-    // term nobody is asking about would be a lie. It travels as itself, and
-    // only a genuine transport failure becomes the Arabic network error.
-    if (isAbortError(cause)) throw cause;
-    throw new ApiError(NETWORK_ERROR_MESSAGE, undefined, { cause });
-  }
-
+  const res = await fetchWithBundleAuth(transportUrl(url), options, headers);
   const data = await res.json().catch(() => ({}));
 
   if (res.status === APP_UPDATE_REQUIRED_STATUS) {

@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import { AuthCard } from '@/frontend/ui/auth/AuthCard';
 import { HeroCtaButton, HeroCtaSheen } from '@/frontend/ui/shared/hero-cta-button';

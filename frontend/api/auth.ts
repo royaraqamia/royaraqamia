@@ -10,6 +10,16 @@ import {
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
 import { clearBadgeCounts } from '@/frontend/shared/badge-counts-local';
 import { clearCachedProfile } from '@/frontend/shared/session-profile-local';
+import {
+  isBundledRuntime,
+  nativeAuthRestore,
+  nativeAuthSignIn,
+  nativeAuthSignInWithProvider,
+  nativeAuthSignOut,
+  subscribeToNativeAuth,
+  type NativeAuthState,
+} from '@/frontend/shared/native-auth';
+import { safeRedirect } from '@/shared/safe-redirect';
 
 import { unregisterNativePush } from '@/frontend/api/push-native';
 import { releasePushSubscription } from '@/frontend/api/push';
@@ -41,7 +51,34 @@ function authFailure(error: unknown, fallback: string): AuthFailure {
   };
 }
 
+/**
+ * The Supabase session shape the app's providers expect, built from the
+ * shell's native state (#2509). The refresh token is deliberately blank: the
+ * page never receives it, and native code is the only writer of the chain.
+ */
+function sessionFromNativeState(state: NativeAuthState): Session | null {
+  if (!state.signedIn || !state.accessToken) return null;
+  const user = (state.user ?? { id: state.userId ?? '' }) as unknown as User;
+  if (!user.id) return null;
+  return {
+    access_token: state.accessToken,
+    refresh_token: '',
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: state.expiresAt || Math.floor(Date.now() / 1000) + 3600,
+    user,
+  } as Session;
+}
+
 export async function getSession(): Promise<Session | null> {
+  if (isBundledRuntime()) {
+    const restored = await nativeAuthRestore();
+    if (!restored.ok) {
+      throw new Error(restored.message ?? 'تعذّر استعادة الجلسة. تحقَّق من اتصالك ثم أعد المحاولة.');
+    }
+    return sessionFromNativeState(restored.state);
+  }
+
   const client = await createClient();
   const {
     data: { session },
@@ -50,6 +87,12 @@ export async function getSession(): Promise<Session | null> {
 }
 
 export function subscribeToSessionChanges(listener: SessionChangeListener): () => void {
+  if (isBundledRuntime()) {
+    return subscribeToNativeAuth((state) => {
+      listener(sessionFromNativeState(state));
+    });
+  }
+
   let unsubscribe: (() => void) | null = null;
 
   createClient()
@@ -96,8 +139,12 @@ export async function signOutSession(): Promise<void> {
   // session still authorizes the DELETE; see `logout()`.
   await unregisterNativePush();
   await releasePushSubscription();
-  const client = await createClient();
-  await client.auth.signOut();
+  if (isBundledRuntime()) {
+    await nativeAuthSignOut();
+  } else {
+    const client = await createClient();
+    await client.auth.signOut();
+  }
   // A sign-out is a decision, not a failed check: the pointer to this account's
   // Local Store goes before the purge, so the next paint is the guest namespace
   // (#493). The rows stay on disk — there is no in-app control that deletes them
@@ -129,7 +176,12 @@ export async function logout(): Promise<void> {
   await unregisterNativePush();
   await releasePushSubscription();
   try {
-    await request('/auth/api/logout', { method: 'POST' });
+    if (isBundledRuntime()) {
+      const signedOut = await nativeAuthSignOut();
+      if (!signedOut.ok) throw new Error('فشل تسجيل الخروج');
+    } else {
+      await request('/auth/api/logout', { method: 'POST' });
+    }
   } catch {
     throw new Error('فشل تسجيل الخروج');
   }
@@ -160,6 +212,24 @@ export async function login(data: {
   | { ok: true; needsOtp: true; redirectUrl: string }
   | AuthFailure
 > {
+  if (isBundledRuntime()) {
+    const result = await nativeAuthSignIn(data.email, data.password);
+    if (result.ok && result.state.signedIn) {
+      return { ok: true, redirectUrl: safeRedirect(data.redirectTo) };
+    }
+    if (result.reason === 'refused') {
+      return { ok: false, message: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', offline: false };
+    }
+    if (result.reason === 'unreachable' || result.reason === 'unavailable') {
+      return {
+        ok: false,
+        message: 'تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.',
+        offline: true,
+      };
+    }
+    return { ok: false, message: result.message ?? 'فشل تسجيل الدُّخول', offline: false };
+  }
+
   try {
     const res = await request<{ redirectUrl: string; needsOtp?: boolean }>('/auth/api/login', {
       method: 'POST',
@@ -261,6 +331,19 @@ export async function updatePassword(data: {
 }
 
 export async function signInWithGoogle(redirectTo?: string): Promise<void> {
+  if (isBundledRuntime()) {
+    const result = await nativeAuthSignInWithProvider('google', redirectTo ?? null);
+    if (!result.ok) {
+      const message =
+        result.reason === 'unreachable'
+          ? 'لم نتمكَّن من الوصول إلى Google. تحقَّق من اتِّصالك ثم أعد المحاولة.'
+          : 'حدث خطأ أثناء الاتِّصال بـ Google. يُرجَى المحاولة لاحقًا.';
+      const error = new ApiError(message, result.reason === 'unreachable' ? undefined : 500);
+      throw error;
+    }
+    return;
+  }
+
   // The callback the server mints has to match the handoff this document can
   // actually perform: a `royar://` return is only useful when the Browser
   // plugin is here to open it. Asking for it on a document the bridge never

@@ -162,6 +162,18 @@
       "entry": "profile-following",
       "why": "The caller's own following list, from the private device read (#2506, phase 4).",
       "kind": "app"
+    },
+    {
+      "path": "/auth/login",
+      "entry": "auth-login",
+      "why": "The site's sign-in card over the shell's native password grant and Custom Tab provider flow (#2509, phase 7).",
+      "kind": "app"
+    },
+    {
+      "path": "/auth/error",
+      "entry": "auth-error",
+      "why": "The failed provider return page, beside the bundled login (#2509, phase 7).",
+      "kind": "app"
     }
   ],
 

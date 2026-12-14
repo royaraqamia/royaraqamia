@@ -13,6 +13,8 @@ import {
 import { usePathname, useRouter } from 'next/navigation';
 import { hasBrowserSessionToken } from '@/frontend/transport/supabase/client';
 import { warmRealtimeSocket } from '@/frontend/transport/supabase/warm';
+import { isBundledRuntime } from '@/frontend/shared/native-auth';
+import { runBundleOutboxDrain } from '@/frontend/shared/local-store/bundle-drain-client';
 import { purgeServiceWorkerCaches } from '@/frontend/shared/cache-maintenance';
 import { refreshPlanLimits, clearPlanLimits } from '@/frontend/shared/plans/plan-limits';
 import {
@@ -160,8 +162,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | null = null;
+    const bundled = isBundledRuntime();
+    let onOnline: (() => void) | null = null;
 
-    if (!hasBrowserSessionToken()) {
+    if (!bundled && !hasBrowserSessionToken()) {
       // No cookie: the browser is not holding a session at all. Nothing to
       // check, so the boot identity is already the answer.
       rememberResolvedIdentity(null);
@@ -173,19 +177,30 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       .then(({ getSession, subscribeToSessionChanges }) => {
         if (!active) return;
 
-        getSession()
-          .then((session) => {
-            if (!active) return;
-            dispatch({ type: 'resolved', session });
-            prevSessionRef.current = session;
-            rememberResolvedIdentity(session?.user ?? null);
-          })
-          .catch(() => {
-            // A check that could not answer is not a sign-out: leave the
-            // remembered identity alone so its rows stay on screen (ADR-0031),
-            // and stop reporting "still loading" so nothing waits on it.
-            if (active) dispatch({ type: 'loadFailed' });
-          });
+        const resolve = () => {
+          getSession()
+            .then((session) => {
+              if (!active) return;
+              dispatch({ type: 'resolved', session });
+              prevSessionRef.current = session;
+              rememberResolvedIdentity(session?.user ?? null);
+            })
+            .catch(() => {
+              // A check that could not answer is not a sign-out: leave the
+              // remembered identity alone so its rows stay on screen (ADR-0031),
+              // and stop reporting "still loading" so nothing waits on it.
+              if (active) dispatch({ type: 'loadFailed' });
+            });
+        };
+
+        resolve();
+
+        if (bundled) {
+          // A launch with no radio restored nothing; the Keystore refresh token
+          // is still there, so the first moment the network returns retries.
+          onOnline = resolve;
+          window.addEventListener('online', onOnline);
+        }
 
         unsubscribe = subscribeToSessionChanges((session) => {
           if (!active) return;
@@ -241,6 +256,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
       unsubscribe?.();
+      if (onOnline) window.removeEventListener('online', onOnline);
     };
   }, [router]);
 
@@ -382,6 +398,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // opens nothing. Deferred and idempotent — see `warmRealtimeSocket`.
   useEffect(() => {
     if (userId) warmRealtimeSocket();
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    // The bundle's cold-start drain (#2509): a write queued while offline and
+    // left over process death replays through the worker's own product
+    // registry, with the shell's Bearer token, as soon as the session is known
+    // and again when the radio returns.
+    const drain = () => {
+      void runBundleOutboxDrain();
+    };
+    drain();
+    window.addEventListener('online', drain);
+    return () => window.removeEventListener('online', drain);
   }, [userId]);
 
   useEffect(() => {

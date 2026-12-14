@@ -76,6 +76,9 @@ import com.royaraqamia.app.linksnap.LinksnapRoutes
 import com.royaraqamia.app.linksnap.LinksnapShortenerScreen
 import com.royaraqamia.app.linksnap.LinksnapUnlockScreen
 import com.royaraqamia.app.net.Connectivity
+import com.royaraqamia.app.session.NativeAuthOutcome
+import com.royaraqamia.app.session.NativeAuthProvider
+import com.royaraqamia.app.session.ProviderCompletion
 import com.royaraqamia.app.plans.PlanScreen
 import com.royaraqamia.app.profile.ProfileRoutes
 import com.royaraqamia.app.profile.ProfileScreen
@@ -143,6 +146,13 @@ class ShellActivity : ComponentActivity() {
 
     /** One resolver for the whole app, so the preload and the composition share a cache. */
     private val fonts: FontFamily.Resolver by lazy { createFontFamilyResolver(this) }
+
+    /**
+     * A `royar://auth/callback` that launched the activity cold (#2509): the
+     * PKCE exchange has to finish before the document is handed over, so it is
+     * kept until the first frame can run it.
+     */
+    private var pendingAuthCallback: String? = null
 
     /** Whether the restored session answered, which decides what the frame holds. */
     private var signedIn by mutableStateOf(false)
@@ -298,8 +308,12 @@ class ShellActivity : ComponentActivity() {
             fonts.preload(RoyFonts.digits)
         }
 
+        val launchData = intent?.data
+        pendingAuthCallback =
+            launchData?.toString()?.takeIf { isNativeAuthCallback(launchData) }
         val launch =
-            DeepLink.targetOf(intent?.data?.toString()) ?: Routes.HOME
+            if (pendingAuthCallback != null) Routes.HOME
+            else DeepLink.targetOf(launchData?.toString()) ?: Routes.HOME
         stack = ShellBackStack(launch)
         // The door is native now, so `/?tab=/<app>` stays the door and selects
         // its tab (ADR-0151): the query is a view, not a route to push.
@@ -773,6 +787,12 @@ class ShellActivity : ComponentActivity() {
                     // ports held off that surface is the plain one above, still
                     // the app's own colour rather than the platform's.
                     withFrameNanos { }
+                    val callback = pendingAuthCallback
+                    pendingAuthCallback = null
+                    if (callback != null) {
+                        completeNativeAuth(callback)
+                        return@LaunchedEffect
+                    }
                     // No native screen is drawn while the ports are held off, so
                     // there is nothing to wait for: the document opens on this
                     // frame before the session and the config read. Both still
@@ -789,7 +809,11 @@ class ShellActivity : ComponentActivity() {
                         async(Dispatchers.IO) {
                             ShellConfig.read(ShellConfig.configUrl(BuildConfig.SITE_URL))
                         }
-                    signedIn = graph.start()
+                    signedIn =
+                        withContext(Dispatchers.IO) {
+                            NativeAuthProvider.get(this@ShellActivity).restore() is
+                                NativeAuthOutcome.SignedIn
+                        }
                     BrowserEscape.publish(
                         withTimeoutOrNull(CONFIG_WAIT_MS) { escapeHatch.await() } ?: emptySet()
                     )
@@ -925,6 +949,11 @@ class ShellActivity : ComponentActivity() {
         // `setIntent` keeps `getIntent()` in step, the way the WebView shell does:
         // a configuration change recreates the activity from this intent.
         setIntent(intent)
+        if (isNativeAuthCallback(intent.data)) {
+            val callback = intent.data?.toString() ?: return
+            lifecycleScope.launch { completeNativeAuth(callback) }
+            return
+        }
         val target = DeepLink.targetOf(intent.data?.toString()) ?: return
         // The escape hatch (#661): a switched surface opens in the system browser
         // and the frame stays where the member was, so closing the tab returns to
@@ -976,6 +1005,40 @@ class ShellActivity : ComponentActivity() {
         update.resume()
     }
 
+    /** Whether a URI is the provider flow's `royar://auth/callback` return (#2509). */
+    private fun isNativeAuthCallback(uri: Uri?): Boolean {
+        if (uri == null) return false
+        return uri.scheme.equals("royar", ignoreCase = true) &&
+            uri.host.equals("auth", ignoreCase = true) &&
+            uri.path == "/callback"
+    }
+
+    /**
+     * Finishes the Custom Tab provider return (#2509): exchanges the code with
+     * the sealed PKCE verifier, then hands the document over at the redirect the
+     * flow recorded. A failed exchange lands on the site's auth-error card.
+     */
+    private suspend fun completeNativeAuth(callbackUri: String) {
+        val completion =
+            withContext(Dispatchers.IO) {
+                NativeAuthProvider.get(this@ShellActivity).completeProvider(callbackUri)
+            }
+        val target =
+            when (completion) {
+                is ProviderCompletion.SignedIn -> completion.redirectTo ?: Routes.HOME
+                // No native flow was waiting (an older document or the live
+                // site's own callback): keep the previous hand-over so the
+                // site's cookie exchange still runs in the WebView.
+                ProviderCompletion.NoPending ->
+                    DeepLink.targetOf(callbackUri) ?: "/auth/error"
+                else -> "/auth/error"
+            }
+        signedIn = completion is ProviderCompletion.SignedIn
+        stack.reset(target)
+        current = stack.route
+        handOver()
+    }
+
     /**
      * Adopts the document's session and paints what it says (#1194): the session
      * itself, the bell's count and, through `LaunchedEffect(signedIn)`, the
@@ -983,7 +1046,10 @@ class ShellActivity : ComponentActivity() {
      */
     private suspend fun refreshSession() {
         val wasSignedIn = signedIn
-        signedIn = graph.syncDocumentSession()
+        signedIn =
+            withContext(Dispatchers.IO) {
+                NativeAuthProvider.get(this@ShellActivity).restore() is NativeAuthOutcome.SignedIn
+            }
         if (signedIn) {
             refreshUnreadCount()
             // The sign-in that just completed is what opens a door a guest had
