@@ -1043,6 +1043,22 @@
       "body": "none",
       "telemetry": "none"
     },
+    "app/api/device/migration/confirm/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/transport/route.ts",
+      "body": "json",
+      "telemetry": "outcome",
+      "telemetryAt": "backend/transport/route.ts"
+    },
+    "app/api/device/migration/pull/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/transport/route.ts",
+      "body": "json",
+      "telemetry": "outcome",
+      "telemetryAt": "backend/transport/route.ts"
+    },
     "app/api/device/migration/route.ts": {
       "who": "public",
       "limiter": "ip",

@@ -7,33 +7,46 @@ import {
   readPersistedIdentity,
   type LocalIdentity,
 } from '@/frontend/shared/local-store/identity';
+import { deleteIdentityData } from '@/frontend/shared/local-store/migration-delete';
 import {
   DeviceEnumerationUnavailableError,
   DeviceMigrationTooLargeError,
   exportIdentityData,
   type DeviceMigrationExport,
 } from '@/frontend/shared/local-store/migration-export';
-import type { DeviceMigrationPayload } from '@/shared/contracts/device-migration';
+import type {
+  DeviceMigrationConfirmResult,
+  DeviceMigrationPayload,
+} from '@/shared/contracts/device-migration';
 
 /**
  * `/migrate` runs at the old origin, inside the installed app's WebView
- * (#2514, ADR-0283). It is the only document that can still see
- * `royaraqamia.com`'s IndexedDB, so it reads what the server cannot
- * reconstruct — the outbox that had not drained, a guest's rows, and the local
- * composer drafts — and uploads one copy per identity.
+ * (#2514, ADR-0283). It has two jobs, decided by the query string:
+ *
+ * - no `?done=`: read what the server cannot reconstruct — the outbox that had
+ *   not drained, a guest's rows, the local composer drafts — and upload one
+ *   copy per identity.
+ * - `?done=<id>`: the bundle pulled that copy. Ask the server whether it really
+ *   did, delete the old origin's databases only when it says yes, then record
+ *   the confirmation. This is the only place anything is deleted.
  *
  * One copy per identity, not one copy: a guest's rows must arrive without the
- * account that happens to install the app, so the guest upload carries no
- * user id and is claimed at the first sign-in. The account's copy is marked
- * proven only when the session cookie on this origin says the same account.
- *
- * Nothing is deleted here. The old origin keeps its copy until the bundle's
- * pull confirms (phase 10), because until then it is also the rollback's
- * safety net. The page says what moved and what did not; the app reads the
- * migration ids out of this document.
+ * account that happens to install the app, so the guest upload carries no user
+ * id and is claimed at the first sign-in. The account's copy is proven by the
+ * session cookie on this origin.
  */
 
-type Phase = 'preparing' | 'ready' | 'uploading' | 'done' | 'failed' | 'unsupported' | 'too-large';
+type Phase =
+  | 'preparing'
+  | 'ready'
+  | 'uploading'
+  | 'done'
+  | 'failed'
+  | 'unsupported'
+  | 'too-large'
+  | 'checking'
+  | 'not-consumed'
+  | 'cleaned';
 
 interface Prepared {
   identity: LocalIdentity;
@@ -42,6 +55,7 @@ interface Prepared {
 
 const STORAGE_PREFIX = 'royaraqamia:device-migration:';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const USER_IDENTITY = /^user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * The migration id this device already used for one identity. Keeping it in
@@ -59,6 +73,12 @@ function migrationIdFor(identity: LocalIdentity): string {
   } catch {
     return crypto.randomUUID();
   }
+}
+
+function toIdentity(value: string | null): LocalIdentity | null {
+  if (value === GUEST_IDENTITY) return value;
+  if (value && USER_IDENTITY.test(value)) return value as LocalIdentity;
+  return null;
 }
 
 async function prepare(): Promise<Prepared[]> {
@@ -83,6 +103,25 @@ async function upload(payload: DeviceMigrationPayload): Promise<void> {
   if (!response.ok) throw new Error(`upload answered ${response.status}`);
 }
 
+/** Asks whether the bundle pulled, and deletes only when the server confirms. */
+async function finish(migrationId: string): Promise<Phase> {
+  const response = await fetch('/api/device/migration/confirm', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ version: 1, migrationId }),
+  });
+  if (!response.ok) throw new Error(`confirm answered ${response.status}`);
+
+  const result = (await response.json()) as DeviceMigrationConfirmResult;
+  if (!result.consumed) return 'not-consumed';
+
+  const identity = toIdentity(result.identity);
+  if (!identity) throw new Error('the server returned an unknown identity');
+
+  await deleteIdentityData({ identity });
+  return 'cleaned';
+}
+
 function identityLabel(identity: LocalIdentity): string {
   return identity === GUEST_IDENTITY ? 'الزَّائر' : 'الحساب';
 }
@@ -93,6 +132,7 @@ export function MigratePageClient() {
   const [bytes, setBytes] = useState(0);
   const [records, setRecords] = useState(0);
   const [message, setMessage] = useState('');
+  const [doneId, setDoneId] = useState<string | null>(null);
 
   const start = useCallback(async () => {
     setPhase('uploading');
@@ -104,10 +144,32 @@ export function MigratePageClient() {
     }
   }, [prepared]);
 
+  const retryFinish = useCallback(async (id: string) => {
+    setPhase('checking');
+    try {
+      setPhase(await finish(id));
+    } catch {
+      setPhase('failed');
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
+    const done = new URLSearchParams(window.location.search).get('done');
 
     void (async () => {
+      if (done) {
+        setDoneId(done);
+        setPhase('checking');
+        try {
+          const next = await finish(done);
+          if (!cancelled) setPhase(next);
+        } catch {
+          if (!cancelled) setPhase('failed');
+        }
+        return;
+      }
+
       try {
         const entries = await prepare();
         if (cancelled) return;
@@ -154,21 +216,28 @@ export function MigratePageClient() {
       >
         {phase === 'preparing' && 'جاري فحص بيانات الجهاز…'}
         {phase === 'ready' &&
-          `جاهز لنقل ${records} سجلًّا (${Math.ceil(bytes / 1024)} كيلوبايت) من ${prepared.length === 2 ? 'الحساب والزَّائر' : identityLabel(prepared[0]?.identity ?? GUEST_IDENTITY)}.`}
+          `جاهز لنقل ${records} سجل (${Math.ceil(bytes / 1024)} كيلوبايت) من ${prepared.length === 2 ? 'الحساب والزَّائر' : identityLabel(prepared[0]?.identity ?? GUEST_IDENTITY)}.`}
         {phase === 'uploading' && 'جاري رفع النُّسخة…'}
         {phase === 'done' &&
-          'تم. أكمل من التَّطبيق: سيقرأ النُّسخة بعد التَّحديث ويزيلها من هذا الأصل بعد التَّأكيد.'}
+          'تم. أكمل من التَّطبيق: سيقرأ النُّسخة بعد التَّحديث، ثم افتح هذه الصَّفحة من جديد لتحذف نسخة هذا الأصل.'}
         {phase === 'failed' && 'تعذَّر إتمام النَّقل. تحقَّق من الاتِّصال ثم أعد المحاولة.'}
         {phase === 'unsupported' &&
           'هذا المتصفِّح لا يستطيع قراءة قاعدة البيانات المحلِّيَّة. افتح الصَّفحة من التَّطبيق.'}
         {phase === 'too-large' &&
           `حجم البيانات أكبر من الحدّ المسموح (${message} بايت). أبلغ الدَّعم بهذا الرَّقم.`}
+        {phase === 'checking' && 'جاري التَّحقُّق من وصول النُّسخة…'}
+        {phase === 'not-consumed' &&
+          'لم يكتمل نقل البيانات إلى التَّطبيق بعد. افتح التَّطبيق ليقرأ النُّسخة ثم عُد إلى هذه الصَّفحة.'}
+        {phase === 'cleaned' &&
+          'تم حذف نسخة هذا الأصل بعد وصول البيانات إلى التَّطبيق. لم يبقَ على الجهاز ما يحملها.'}
       </div>
 
-      <p className="text-xs leading-6 text-zinc-500 dark:text-zinc-400">
-        لا تُنقل المرفقات والوسائط (الصُّور والتَّسجيلات الصَّوتيَّة)؛ أعد إرسالها من التَّطبيق بعد التَّحديث.
-        ولا يُحذف شيء من هذا الأصل قبل أن يؤكِّد التَّطبيق وصول النُّسخة.
-      </p>
+      {!['checking', 'cleaned', 'not-consumed'].includes(phase) && (
+        <p className="text-xs leading-6 text-zinc-500 dark:text-zinc-400">
+          لا تُنقل المرفقات والوسائط (الصُّور والتَّسجيلات الصَّوتيَّة)؛ أعد إرسالها من التَّطبيق بعد التَّحديث.
+          ولا يُحذف شيء من هذا الأصل قبل أن يؤكِّد التَّطبيق وصول النُّسخة.
+        </p>
+      )}
 
       {phase === 'ready' && (
         <button
@@ -184,7 +253,7 @@ export function MigratePageClient() {
       {phase === 'failed' && (
         <button
           type="button"
-          onClick={() => void start()}
+          onClick={() => (doneId ? void retryFinish(doneId) : void start())}
           data-testid="migrate-retry"
           className="rounded-xl border border-zinc-300 px-5 py-3 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
         >

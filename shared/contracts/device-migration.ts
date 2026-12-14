@@ -125,6 +125,44 @@ export interface DeviceMigrationUploadResult {
   expiresAt: string;
 }
 
+/**
+ * The body both follow-ups take: the id the page keeps on the device, so a
+ * pull, a retry and the confirmation all name the same migration.
+ */
+export const DeviceMigrationAccessSchema = z
+  .object({
+    version: z.literal(DEVICE_MIGRATION_VERSION),
+    migrationId: z.uuid(),
+  })
+  .strict();
+
+export type DeviceMigrationAccess = z.infer<typeof DeviceMigrationAccessSchema>;
+
+/**
+ * What a pull answers. The payload comes back as it was uploaded, so the
+ * restore writes the same records the page read; `expiresAt` is what the
+ * bundle shows in the diagnostics row when a pull never lands.
+ */
+export interface DeviceMigrationPullResult {
+  success: true;
+  migrationId: string;
+  identity: string;
+  expiresAt: string;
+  payload: DeviceMigrationPayload;
+}
+
+/**
+ * What the confirmation answers. `consumed` is the safety property the page
+ * keys on: it deletes the old origin's databases only after the bundle has
+ * pulled the copy, and never on its own.
+ */
+export interface DeviceMigrationConfirmResult {
+  success: true;
+  consumed: boolean;
+  /** The identity whose databases the page may delete, or null when unknown. */
+  identity: string | null;
+}
+
 /** The row count of one upload, for the page's summary and the server's log. */
 export function countDeviceMigrationRecords(payload: DeviceMigrationUpload): number {
   return payload.databases.reduce(

@@ -65,7 +65,7 @@ export interface DeviceMigrationExport {
 type DatabaseInfo = { name?: string };
 
 /** The databases this origin holds, filtered to the Local Store's names. */
-async function localStoreDatabases(
+export async function identityDatabases(
   factory: IDBFactory,
   identity: LocalIdentity
 ): Promise<string[]> {
@@ -145,7 +145,7 @@ export async function exportIdentityData(options: {
   const databases: DeviceMigrationDatabase[] = [];
   let records = 0;
 
-  for (const name of await localStoreDatabases(factory, identity)) {
+  for (const name of await identityDatabases(factory, identity)) {
     const product = productOf(name);
     if (product === null) continue;
 

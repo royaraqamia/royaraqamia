@@ -78,3 +78,74 @@ test('a fresh install has nothing to send and never calls the endpoint', async (
   await expect(page.getByTestId('migrate-start')).toHaveCount(0);
   expect(called).toBe(false);
 });
+
+/** Seeds a guest database and returns a helper that says whether it is there. */
+async function seedGuestDatabase(page: Page, name = 'habitflow__guest'): Promise<void> {
+  await page.evaluate(
+    (database) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open(database, 1);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore('habits', { keyPath: 'id' });
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const transaction = db.transaction('habits', 'readwrite');
+          transaction.objectStore('habits').put({ id: 'h1', updatedAt: 1 });
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    name
+  );
+}
+
+async function databaseNames(page: Page): Promise<string[]> {
+  return page.evaluate(async () => (await indexedDB.databases()).map((row) => row.name ?? ''));
+}
+
+test('?done= keeps the old copy until the bundle has pulled', async ({ page }) => {
+  await page.route('**/api/device/migration/confirm', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, consumed: false, identity: 'guest' }),
+    })
+  );
+
+  await page.goto('/migrate');
+  await seedGuestDatabase(page);
+  await page.goto('/migrate?done=3f0c5c1e-9a5e-4c3e-8b0b-2f6f2b0c9a11');
+
+  await expect(page.getByTestId('migrate-status')).toContainText('لم يكتمل نقل البيانات');
+  expect(await databaseNames(page)).toContain('habitflow__guest');
+});
+
+test('?done= deletes the old origin copy only after the server confirms', async ({ page }) => {
+  const confirmations: Array<Record<string, unknown>> = [];
+  await page.route('**/api/device/migration/confirm', async (route) => {
+    confirmations.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, consumed: true, identity: 'guest' }),
+    });
+  });
+
+  await page.goto('/migrate');
+  await seedGuestDatabase(page);
+  await seedGuestDatabase(page, 'notes__guest');
+  await page.goto('/migrate?done=3f0c5c1e-9a5e-4c3e-8b0b-2f6f2b0c9a11');
+
+  await expect(page.getByTestId('migrate-status')).toContainText('تم حذف نسخة هذا الأصل');
+  expect(await databaseNames(page)).not.toContain('habitflow__guest');
+  expect(await databaseNames(page)).not.toContain('notes__guest');
+  expect(confirmations[0]).toMatchObject({
+    version: 1,
+    migrationId: '3f0c5c1e-9a5e-4c3e-8b0b-2f6f2b0c9a11',
+  });
+});
