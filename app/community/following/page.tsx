@@ -1,19 +1,9 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
 import { loadCommunityMembers } from '@/backend/loaders/community';
 import { loadFollowingFeed, resolveFollowingSession } from '@/backend/loaders/following-feed';
 import { createFollowsService } from '@/backend/config/follows';
-import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
-import { CommunityIndexResults } from '../_components/community-index-results';
-import { CommunityRosterStatesProvider } from '../_components/community-roster-states';
-import { CommunitySearch } from '../_components/community-search';
-import { CommunityTabs } from '../_components/community-tabs';
-import {
-  ResponsiveCommunityMembersPanel,
-  ResponsiveCommunityMembersStrip,
-} from '../_components/community-members-responsive';
-import { ComposeFab } from '../_components/compose-fab';
 import { COMMUNITY_PAGE_SIZE } from '../_components/constants';
+import { CommunityFollowingPageView } from '../_components/community-following-page';
 import { CommunityIndexQuerySchema } from '@/shared/contracts/community';
 
 /**
@@ -25,6 +15,8 @@ import { CommunityIndexQuerySchema } from '@/shared/contracts/community';
  * Rendered per request, never cached: the answer is who the caller follows, and
  * `loadFollowingFeed` resolves the session and reads `following_feed` as the
  * caller through RLS. `noindex` keeps the crawler on the hub's canonical URL.
+ * The app target draws the same `CommunityFollowingPageView` from its
+ * identity-partitioned device tier (#2506).
  */
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +45,7 @@ export default async function CommunityFollowingPage({
   const query = parsed.success ? parsed.data.q : '';
   const cursor = parsed.success ? parsed.data.cursor : null;
 
-  const [{ posts, nextCursor, signedIn }, membersPage] = await Promise.all([
+  const [feed, membersPage] = await Promise.all([
     loadFollowingFeed(session, cursor, query, COMMUNITY_PAGE_SIZE),
     loadCommunityMembers(),
   ]);
@@ -74,92 +66,15 @@ export default async function CommunityFollowingPage({
         ])
       : [undefined, 0];
 
-  // Three empty feeds, three sentences: a guest has no follows yet by
-  // definition, a member with none has to be shown where to find people, and a
-  // member who follows people whose posts are not published yet is "nothing new"
-  // rather than "nobody".
-  const emptyKind = !signedIn ? 'guest' : followingCount === 0 ? 'no-follows' : 'none';
-
   return (
-    <div className="min-h-screen text-foreground selection:bg-primary/30 selection:text-white pb-24">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 relative z-10">
-        <div className="text-center flex flex-col items-center">
-          <SectionTitle as="h1">
-            <SectionTitleHighlight>المجتمع</SectionTitleHighlight>
-          </SectionTitle>
-        </div>
-
-        <CommunityTabs active="following" />
-
-        {/* Both steps of the two-column pair are variants, never a base utility
-            plus a variant: whichever surface's stylesheet was appended last wins
-            a contest on a base class (ADR-0132). */}
-        <CommunityRosterStatesProvider members={members} states={rosterStates}>
-          <div className="grid items-start max-lg:grid-cols-1 max-lg:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
-            <div className="min-w-0">
-              <Suspense
-                fallback={
-                  <div
-                    className="mx-auto mb-8 h-11 w-full max-w-xl rounded-xl bg-muted/20 animate-pulse sm:mb-10"
-                    aria-hidden="true"
-                  />
-                }
-              >
-                <div className="mx-auto mb-8 w-full max-w-xl sm:mb-10">
-                  <CommunitySearch />
-                </div>
-              </Suspense>
-
-              <ResponsiveCommunityMembersStrip
-                members={members}
-                states={rosterStates}
-                signInReturnTo="/community/following"
-                nextCursor={membersPage.nextCursor}
-              />
-
-              <Suspense
-                fallback={
-                  <div className="mx-auto flex w-full max-w-xl flex-col gap-6" aria-hidden="true">
-                    {Array.from({ length: 6 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="rounded-3xl border border-border bg-muted/20 overflow-hidden animate-pulse"
-                      >
-                        <div className="aspect-16/10 w-full bg-muted/60" />
-                        <div className="p-6 sm:p-7 space-y-3">
-                          <div className="h-5 w-3/4 rounded-full bg-muted/70" />
-                          <div className="h-3.5 w-full rounded-full bg-muted/50" />
-                          <div className="h-3.5 w-2/3 rounded-full bg-muted/50" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                }
-              >
-                <CommunityIndexResults
-                  initialPosts={posts}
-                  initialNextCursor={nextCursor}
-                  initialQuery={query}
-                  initialCursor={cursor}
-                  source="following"
-                  emptyKind={emptyKind}
-                />
-              </Suspense>
-            </div>
-
-            {/* `max-lg:hidden`, never `hidden lg:block`: a variant can only be
-              outranked by another variant (ADR-0132). */}
-            <ResponsiveCommunityMembersPanel
-              members={members}
-              states={rosterStates}
-              signInReturnTo="/community/following"
-              nextCursor={membersPage.nextCursor}
-            />
-          </div>
-        </CommunityRosterStatesProvider>
-      </div>
-
-      <ComposeFab />
-    </div>
+    <CommunityFollowingPageView
+      feed={feed}
+      followingCount={followingCount}
+      members={members}
+      membersNextCursor={membersPage.nextCursor}
+      states={rosterStates}
+      query={query}
+      cursor={cursor}
+    />
   );
 }

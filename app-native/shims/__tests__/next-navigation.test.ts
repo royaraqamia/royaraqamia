@@ -62,10 +62,17 @@ describe('targetOf', () => {
     });
   });
 
-  it('keeps a remote route on the live origin from another document', () => {
+  it('keeps an unbuilt or remote route on the live origin from another document', () => {
+    expect(targetOf('/pricing', INSTRUMENT)).toEqual({
+      kind: 'cross',
+      url: 'https://royaraqamia.com/pricing',
+    });
+  });
+
+  it('opens a phase-4 document the bundle holds', () => {
     expect(targetOf('/community', INSTRUMENT)).toEqual({
       kind: 'cross',
-      url: 'https://royaraqamia.com/community',
+      url: 'https://localhost/community/index.html',
     });
   });
 });

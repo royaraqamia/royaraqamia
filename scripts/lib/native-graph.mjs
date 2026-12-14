@@ -25,8 +25,18 @@ export const SERVER_ONLY_SPECIFIERS = [
   'next/og',
 ];
 
-/** Path prefixes that belong to the server side of this repository. */
-export const SERVER_ONLY_PREFIXES = ['backend/', 'app/'];
+/**
+ * Path prefixes that belong to the server side of this repository.
+ *
+ * `backend/` is always a door: it is the layer that reads the database and the
+ * request. `app/` is not decided by its path — a module there is a server
+ * component unless it declares `'use client'`, and the walker reads that
+ * declaration (see {@link isAppServerModule}). Phase 3 could keep the prefix
+ * absolute because it only imported `frontend/ui/**`; the member surfaces of
+ * phase 4 share their views with pages whose client components already live
+ * under `app/`, and a client module is not a server door (#2506).
+ */
+export const SERVER_ONLY_PREFIXES = ['backend/'];
 
 /**
  * Generated build constants (version strings) that a server module and a client
@@ -132,6 +142,27 @@ function isServerAction(source) {
 /** A stylesheet carries no runtime: `app/<surface>/app.css` is not a server door. */
 function isStylesheet(specifier) {
   return /\.css$/.test(specifier);
+}
+
+/**
+ * Whether a module under `app/` is the server side of the App Router.
+ *
+ * A `.tsx` file there is a server component unless its first statement is the
+ * `'use client'` directive: Next compiles it for the request, so a bundle that
+ * imported it would carry a door. A `.ts` file holds no JSX and no component —
+ * a copy table, a reducer, a constants module — and its own imports are still
+ * walked, so a server module it reached would be refused at that hop. A `.tsx`
+ * that declares the directive is a client module wherever it sits; the walker
+ * descends into it and checks everything it imports.
+ */
+export function isAppServerModule(file, source) {
+  if (!file.startsWith('app/')) return false;
+  if (!file.endsWith('.tsx')) return false;
+  const withoutComments = (source ?? '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^(?:\s*\/\/[^\n]*\n)+/, '')
+    .trimStart();
+  return !/^['"]use client['"]/.test(withoutComments);
 }
 
 /**
@@ -251,7 +282,8 @@ export function walkNativeGraph({ entries, root, read, exists }) {
       // and `@/backend/`, so the resolved path is what the rule reads here.
       if (
         !GENERATED_CONSTANTS.includes(relative.replace(/\.(?:ts|tsx|js|jsx|mjs)$/, '')) &&
-        SERVER_ONLY_PREFIXES.some((prefix) => relative.startsWith(prefix))
+        (SERVER_ONLY_PREFIXES.some((prefix) => relative.startsWith(prefix)) ||
+          isAppServerModule(relative, read(relative)))
       ) {
         violations.push({
           rule: RULES.serverModule,

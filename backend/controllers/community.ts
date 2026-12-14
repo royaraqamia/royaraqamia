@@ -125,6 +125,11 @@ export async function getCommunityMember(username: string): Promise<HttpResult> 
     }
 
     const { member, posts, nextCursor } = page;
+    // The two numbers are public (an aggregate over the follow graph), so the
+    // profile body carries them: the page renders the same read, and the app
+    // target's document paints the header without a second request (#2506).
+    const counts = await createFollowsService().countsOf(member.id);
+
     return jsonResult(
       200,
       {
@@ -135,9 +140,12 @@ export async function getCommunityMember(username: string): Promise<HttpResult> 
           avatar_url: member.avatar_url,
           bio: member.bio,
           verified: member.verified,
+          last_seen_at: member.last_seen_at ?? null,
+          gender: member.gender ?? null,
         },
         posts,
         nextCursor,
+        counts,
       },
       { headers: publicEdgeCache(60) }
     );

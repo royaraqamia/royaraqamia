@@ -11,7 +11,6 @@ import { newsBoardRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { applyNewsCardLimit, resolveNewsCardCap } from '@/backend/services/news/card-limit';
 import { getClientIp } from '@/backend/transport/http';
 import { NO_STORE, PUBLIC_CACHEABLE } from '@/backend/transport/cache-policy';
-import { withBundledOrigin } from '@/backend/transport/cors';
 import { toNextResponse } from '@/backend/transport/http-result';
 import type { NewsBoard } from '@/shared/contracts/news';
 
@@ -44,7 +43,6 @@ import type { NewsBoard } from '@/shared/contracts/news';
  * where an empty 200 would have replaced it (#620).
  */
 export async function GET(request: NextRequest) {
-  const origin = request.headers.get('origin');
   const params = request.nextUrl.searchParams;
   const query = parseNewsQuery({
     q: params.get('q') ?? undefined,
@@ -55,7 +53,7 @@ export async function GET(request: NextRequest) {
   const rateLimited = await checkRateLimitApi({
     ...newsBoardRateLimitPolicy(getClientIp(request)),
   });
-  if (rateLimited) return withBundledOrigin(toNextResponse(rateLimited), origin);
+  if (rateLimited) return toNextResponse(rateLimited);
 
   const viewer = await resolveViewer();
   let board: NewsBoard;
@@ -63,12 +61,9 @@ export async function GET(request: NextRequest) {
     board = await loadNewsBoard({ q: query.q, category: query.category, date: query.date }, viewer);
   } catch (error) {
     if (error instanceof NewsBoardReadError) {
-      return withBundledOrigin(
-        NextResponse.json<{ success: false; error: string }>(
-          { success: false, error: error.message },
-          { status: 503, headers: NO_STORE }
-        ),
-        origin
+      return NextResponse.json<{ success: false; error: string }>(
+        { success: false, error: error.message },
+        { status: 503, headers: NO_STORE }
       );
     }
     throw error;
@@ -79,12 +74,9 @@ export async function GET(request: NextRequest) {
   const cap = await resolveNewsCardCap(viewer?.userId ?? null);
   const answered = applyNewsCardLimit(board, cap, viewer === null);
 
-  return withBundledOrigin(
-    NextResponse.json<{ board: NewsBoard }>(
-      { board: answered },
-      { headers: answered.readerScoped || answered.cards !== null ? NO_STORE : PUBLIC_CACHEABLE }
-    ),
-    origin
+  return NextResponse.json<{ board: NewsBoard }>(
+    { board: answered },
+    { headers: answered.readerScoped || answered.cards !== null ? NO_STORE : PUBLIC_CACHEABLE }
   );
 }
 

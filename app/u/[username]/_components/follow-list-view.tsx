@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import { Users } from 'lucide-react';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';

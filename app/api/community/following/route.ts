@@ -1,4 +1,5 @@
 import { communitySearchRateLimitPolicy } from '@/backend/config/rate-limiter';
+import { createFollowsService } from '@/backend/config/follows';
 import { loadFollowingFeed, resolveFollowingSession } from '@/backend/loaders/following-feed';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult } from '@/backend/transport/http-result';
@@ -52,7 +53,21 @@ export const GET = defineRoute(
         COMMUNITY_PAGE_SIZE
       );
 
-      return jsonResult(200, { posts, nextCursor, signedIn }, { headers: NO_STORE });
+      // The empty feed's sentence differs between a member who follows nobody
+      // and one whose followees published nothing, and the app target has no
+      // server render to compute it from (#2506). The page reads the same count
+      // through the same service; the number rides the answer it belongs to.
+      const followingCount = session
+        ? await createFollowsService()
+            .countsOf(session.userId)
+            .then((counts) => counts.following)
+        : 0;
+
+      return jsonResult(
+        200,
+        { posts, nextCursor, signedIn, followingCount },
+        { headers: NO_STORE }
+      );
     },
   }
 );

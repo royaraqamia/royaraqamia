@@ -111,6 +111,7 @@ data class CommunityMemberResponse(
     val member: CommunityMemberResponseMember,
     val posts: List<CommunityMemberResponsePostsItem>,
     val nextCursor: String? = null,
+    val counts: CommunityMemberResponseCounts? = null,
 )
 
 @Serializable
@@ -121,7 +122,15 @@ data class CommunityMemberResponseMember(
     val avatar_url: String?,
     val bio: String?,
     val verified: Boolean,
+    val last_seen_at: String? = null,
+    val gender: CommunityMemberResponseMemberGender? = null,
 )
+
+@Serializable
+enum class CommunityMemberResponseMemberGender {
+    @SerialName("masculine") MASCULINE,
+    @SerialName("feminine") FEMININE,
+}
 
 @Serializable
 data class CommunityMemberResponsePostsItem(
@@ -158,6 +167,12 @@ data class CommunityMemberResponsePostsItemAuthor(
     val username: String,
     val name: String?,
     val avatar_url: String?,
+)
+
+@Serializable
+data class CommunityMemberResponseCounts(
+    val followers: Long,
+    val following: Long,
 )
 
 @Serializable

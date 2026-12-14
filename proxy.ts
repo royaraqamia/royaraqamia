@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 
 import { withAppUpdateGate } from '@/backend/middleware/app-update';
 import { updateSession } from '@/backend/middleware/session';
+import { bundledPreflight, withBundledCors } from '@/backend/transport/cors';
 
 /**
  * Edge middleware: the app-update gate, then the session.
@@ -12,14 +13,27 @@ import { updateSession } from '@/backend/middleware/session';
  * server prop now (`backend/transport/geo.ts`). A response that carries
  * `Set-Cookie` is never stored by a shared cache, so a cookie written here would
  * cost the document its cacheability (ADR-0176).
+ *
+ * The bundled origin's crossing is derived here (#2506): the app target's
+ * documents answer `https://localhost`, so their reads and writes address the
+ * site cross-origin. One check on the request's `Origin` makes every API answer
+ * readable by that one caller, and answers the preflight a JSON write sends —
+ * the plan's "derived per origin, not copied" (ADR-0281), instead of a wrapper
+ * per handler that each new screen has to remember.
  */
 export async function proxy(request: NextRequest) {
+  // A preflight carries no credentials and asks nothing the gate or the session
+  // decides: answer it before either, or a below-floor shell's write would be
+  // refused as `426` before the browser ever sent it.
+  const preflight = bundledPreflight(request);
+  if (preflight) return preflight;
+
   // Before the session: an app below the supported floor must not spend a
   // Supabase call on an answer the server will refuse anyway (#503).
   const updateRequired = withAppUpdateGate(request);
-  if (updateRequired) return updateRequired;
+  if (updateRequired) return withBundledCors(request, updateRequired);
 
-  return updateSession(request);
+  return withBundledCors(request, await updateSession(request));
 }
 
 export const config = {

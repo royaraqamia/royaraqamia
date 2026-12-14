@@ -1,5 +1,6 @@
 import './app.css';
 import type { Metadata } from 'next';
+import { ProfileFrame } from './_components/profile-frame';
 
 export const metadata: Metadata = {
   title: {
@@ -10,11 +11,5 @@ export const metadata: Metadata = {
 };
 
 export default function MemberLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-dvh text-foreground flex flex-col">
-      <main id="main-content" className="flex-1 container mx-auto px-4 sm:px-6 pt-6 pb-10 sm:pb-14">
-        {children}
-      </main>
-    </div>
-  );
+  return <ProfileFrame>{children}</ProfileFrame>;
 }

@@ -53,8 +53,8 @@ describe('bundleUrlFor', () => {
 
   it('answers null for a path the bundle does not hold or has not built yet', () => {
     expect(bundleUrlFor('/admin', ORIGIN)).toBeNull();
-    // Bundled by the plan, but phase 4/5 has not built its document yet.
-    expect(bundleUrlFor('/chats', ORIGIN)).toBeNull();
+    // Bundled by the plan, but phase 5 has not built its document yet.
+    expect(bundleUrlFor('/account', ORIGIN)).toBeNull();
   });
 });
 
@@ -87,5 +87,35 @@ describe('the phase 3 documents', () => {
   it('the manifest names exactly one document per bundled pattern', () => {
     const paths = manifest.documents.map((document) => document.path);
     expect(new Set(paths).size).toBe(paths.length);
+  });
+});
+
+describe('the phase 4 documents', () => {
+  const phase = [
+    '/notifications',
+    '/chats',
+    '/chats/[id]',
+    '/chats/new',
+    '/chats/start',
+    '/community',
+    '/community/following',
+    '/community/[slug]',
+    '/u/[username]',
+    '/u/[username]/followers',
+    '/u/[username]/following',
+  ];
+
+  it('each name a document in the manifest', () => {
+    for (const pattern of phase) {
+      const route = matchBundledRoute(pattern.replace(/\[[^\]]+\]/g, 'sample'));
+      expect(route?.pattern, pattern).toBe(pattern);
+      expect(documentFor(route!), pattern).not.toBeNull();
+    }
+  });
+
+  it('a dynamic member route opens its document with the real path', () => {
+    expect(bundleUrlFor('/u/sara/followers', ORIGIN)).toBe(
+      `${ORIGIN}/u/[username]/followers/index.html?__route=%2Fu%2Fsara%2Ffollowers`
+    );
   });
 });

@@ -1,3 +1,5 @@
+'use client';
+
 import { relativeTimeParts, type RelativeTimeParts } from '@/shared/relative-time';
 import { POST_TIME_COPY } from './post-time-copy';
 

@@ -4,6 +4,7 @@ import { CommunityPostViewRateLimitError } from '@/backend/services/blogpress/co
 const mockRecordCommunityPostView = vi.fn();
 const mockLoadCommunityPost = vi.fn();
 const mockLoadCommunityMember = vi.fn();
+const mockCountsOf = vi.fn();
 const mockCreatePostEngagementService = vi.fn();
 const mockGetOptionalUser = vi.fn();
 
@@ -21,6 +22,10 @@ vi.mock('@/backend/config/community', () => ({
 vi.mock('@/backend/loaders/community', () => ({
   loadCommunityPost: (...args: unknown[]) => mockLoadCommunityPost(...args),
   loadCommunityMember: (...args: unknown[]) => mockLoadCommunityMember(...args),
+}));
+
+vi.mock('@/backend/config/follows', () => ({
+  createFollowsService: () => ({ countsOf: (...args: unknown[]) => mockCountsOf(...args) }),
 }));
 
 import {
@@ -193,9 +198,10 @@ describe('community member controller', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCountsOf.mockResolvedValue({ followers: 2, following: 3 });
   });
 
-  it('answers the member and their first page without the hidden flag', async () => {
+  it('answers the member, their first page and the public counts', async () => {
     mockLoadCommunityMember.mockResolvedValue({
       member,
       posts: [post],
@@ -215,13 +221,17 @@ describe('community member controller', () => {
             avatar_url: null,
             bio: 'كاتب',
             verified: true,
+            last_seen_at: null,
+            gender: null,
           },
           posts: [post],
           nextCursor: null,
+          counts: { followers: 2, following: 3 },
         },
       })
     );
     expect(mockLoadCommunityMember).toHaveBeenCalledWith('ahmad');
+    expect(mockCountsOf).toHaveBeenCalledWith('u-1');
   });
 
   it('decodes a percent-encoded Arabic handle before the read', async () => {

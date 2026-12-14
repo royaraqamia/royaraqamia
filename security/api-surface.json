@@ -1147,6 +1147,13 @@
       "body": "none",
       "telemetry": "none"
     },
+    "app/api/me/follows/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/me/gender/route.ts": {
       "who": "member",
       "whoAt": "backend/controllers/profile.ts",

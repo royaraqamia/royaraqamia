@@ -272,6 +272,62 @@ the box proves each paints offline, the phone pass waits for that navigation. An
 the documents read as a guest until phase 7's Bearer token, which is why a per-account read that needs
 the session still asks the network.
 
+### Phase 4 landed (2026-12-14, #2506)
+
+The member loop has documents: `/notifications`, `/chats`, `/chats/[id]`, `/chats/new`, `/chats/start`,
+`/community`, `/community/following`, `/community/[slug]`, `/u/[username]`, `/u/[username]/followers`
+and `/u/[username]/following`. The bundle now carries 27 documents.
+
+**One view, two renderers.** These routes are server-rendered pages, and the app target has no RSC,
+so the page's screen moved into a component both targets mount: `ChatsPageView`,
+`ChatThreadPageView`, `NewChatPageView`, `ChatStartPageView`, `CommunityHubPageView`,
+`CommunityFollowingPageView`, `CommunityPostView`, `ProfileView` and the frames
+(`CommunityFrame`, `ProfileFrame`). The page keeps its loader, metadata, `generateStaticParams` and
+`notFound`; the document keeps a device read of the same answer. Nothing was retyped for the app, so
+the two cannot disagree about the screen. `Profile` and the post page use `SeoJsonLd`, which is inert
+in a WebView; it is part of the shared view so the site does not lose it. The post's Markdown body is
+`CommunityPostBody`: the page renders it in its server render and the document renders it on the
+device, and the shell takes either as a prop — so the web page does not ship ReactMarkdown and the
+syntax highlighter for a body it already rendered, while both still draw one implementation.
+
+**The reads are the device tier.** The hub paints its public snapshot; a post paints the copy its
+comments already kept; `/community/following`, the profile and the two follow lists use
+`useCachedRead` (sensitive where the answer is one member's), which the identity registry closes on an
+account change. A guest paints the same three empty sentences the page's server render computes,
+because `/api/community/following` now carries `followingCount` — the page and the API read the same
+`createFollowsService().countsOf` answer.
+
+**One read had no endpoint, and one was narrower than the screen.** The profile already had
+`GET /api/u/[username]` for the app's profile port, and it now carries the two public numbers and the
+presence stamp the header draws — additive fields in `CommunityMemberSchema`, so an app build from
+before them keeps decoding. The follow lists had only a server loader that resolved the session
+itself, so `GET /api/me/follows` is new: the private list, `no-store`, with `door: 'either'` because
+phase 7's Bearer token is how the bundle will authenticate it. `listOwnFollows` is the loader's list
+read without the session, so the page and the API share one query.
+
+**The crossing is derived once.** Phase 3 wrapped the three reads one document made; this phase adds
+four surfaces and every endpoint they touch. `proxy.ts` now decides from the request's `Origin`:
+the bundle's origin gets the header on every `/api/**` answer, and an `OPTIONS` preflight is answered
+there before the update gate and the session, with `authorization` and `content-type` allowed and no
+credentials (`backend/transport/cors.ts`). Phase 7's drain is a JSON POST, and it cannot cross
+without that. The three per-handler wrappers are gone; the CSP and the document policy stay phase 6's.
+
+**The graph gate reads the directive.** A module under `app/` was refused by its path, which was true
+while the entries only imported `frontend/ui/**`. A `'use client'` module there is not a server door —
+Next compiles it for the browser — so the gate now refuses a `.tsx` under `app/` only when it is a
+server component (no `'use client'`), walks into the client ones, and still refuses every
+`backend/**` import, cookie read, `searchParams` prop and Server Action. A `.ts` module there holds no
+JSX and no component, and its own imports are walked at the next hop.
+
+**What this does not prove, and should not claim.** The phone pass and the gate's "a queued send
+survives a cold start" need phase 6's navigation and phase 7's Bearer token: until then the bundle
+reads as a guest, so a member's send cannot be queued and drained from the APK. The evidence here is
+the box: every one of the 27 documents builds within the asset budget, and the eleven new ones paint
+their device tier with both origins refused. The bundle budget was raised from 734 files / 31.1 MB
+raw / 8.7 MB gzip to the measured build below, deliberately: the eleven documents each compile the
+provider stack, and the post document alone carries Markdown and the syntax highlighter. The ceiling
+is now 974 files, 51.8 MB raw / 14.45 MB gzip (measured: 51.2 MB raw / 14.29 MB gzip).
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

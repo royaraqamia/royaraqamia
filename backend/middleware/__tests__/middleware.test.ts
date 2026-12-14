@@ -56,6 +56,7 @@ const { cookieSetMock } = vi.hoisted(() => ({ cookieSetMock: vi.fn() }));
 vi.mock('next/server', () => ({
   NextResponse: {
     next: vi.fn(() => ({
+      headers: new Headers(),
       cookies: { set: cookieSetMock },
     })),
     redirect: vi.fn((url: string | URL | { pathname: string; searchParams: URLSearchParams }) => {
@@ -120,6 +121,33 @@ beforeEach(() => {
 });
 
 describe('proxy', () => {
+  it("answers the bundle's preflight before the gate and the session", async () => {
+    mockRequest.method = 'OPTIONS';
+    mockRequest.headers = new Headers({ origin: 'https://localhost' });
+    mockNextUrl.pathname = '/api/chats';
+
+    const { proxy } = await import('@/proxy');
+    const result = await proxy(mockRequest as never);
+
+    expect(result.status).toBe(204);
+    expect(result.headers.get('access-control-allow-origin')).toBe('https://localhost');
+    expect(mockGetSession).not.toHaveBeenCalled();
+  });
+
+  it('makes every API answer readable by the bundle, and only the bundle', async () => {
+    mockRequest.headers = new Headers({ origin: 'https://localhost' });
+    mockNextUrl.pathname = '/api/chats';
+
+    const { proxy } = await import('@/proxy');
+    const allowed = await proxy(mockRequest as never);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('https://localhost');
+    expect(allowed.headers.get('vary')).toContain('Origin');
+
+    mockRequest.headers = new Headers({ origin: 'https://royaraqamia.com' });
+    const site = await proxy(mockRequest as never);
+    expect(site.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
   it('skips remote session calls for anonymous public page requests', async () => {
     const { proxy } = await import('@/proxy');
     await proxy(mockRequest as never);

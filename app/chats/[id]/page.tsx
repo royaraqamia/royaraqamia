@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
 
-import { ChatThreadView } from '@/frontend/ui/chats/chat-thread-view';
-import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
+import { ChatThreadPageView } from '@/frontend/ui/chats/chat-thread-page-view';
 
 export const metadata: Metadata = {
   title: 'محادثة',
@@ -35,19 +33,5 @@ export const dynamic = 'force-dynamic';
 export default async function ChatThreadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  return (
-    <main
-      id="main-content"
-      className="flex h-[calc(100dvh-var(--roy-keyboard-cover,0px))] w-full flex-col overflow-hidden pb-0 pt-[var(--roy-safe-top)] sm:mx-auto sm:max-w-3xl sm:p-6"
-    >
-      <Suspense fallback={<ThreadFallback />}>
-        <ChatThreadView conversationId={id} />
-      </Suspense>
-    </main>
-  );
-}
-
-/** What the route paints while the thread's chunk resolves: the thread's shape. */
-function ThreadFallback() {
-  return <LoadingThread label="جاري التَّحميل..." />;
+  return <ChatThreadPageView conversationId={id} />;
 }

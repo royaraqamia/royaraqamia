@@ -1,6 +1,6 @@
 {
-  "files": 734,
-  "rawBytes": 31500000,
-  "gzipBytes": 8800000,
-  "why": "The ceiling npm run check:native-budget enforces. Raised in #2505 (phase 3): the fourteen route documents (each compiling the provider stack the door already carries, ~1 MB with its CSS), the vendored Quran corpus the reading routes read from the bundle (public/quran: text 1.6 MB, Tafsir 3 MB, search 1.3 MB, recitation manifests 1.7 MB, meta 72 KB), and the fonts both phases name. The ceiling carries ~1% over the measured build because the public env values are inlined and differ between a local .env and CI, which moves a hashed chunk by a few hundred bytes. Source maps were dropped in the same change: they were 107 MB of a 128 MB bundle, ~80% of the bytes, for a debugging aid no release WebView can use. Growth past this is a deliberate change with a reason in the pull request."
+  "files": 974,
+  "rawBytes": 51800000,
+  "gzipBytes": 14450000,
+  "why": "The ceiling npm run check:native-budget enforces. Raised in #2506 (phase 4): eleven member-surface documents (notifications, the four chats routes, the three community routes, the profile and its two lists), each compiling the provider stack and its surface's whole graph — chats 6.9 MB raw, community 7.5 MB, profiles 4.5 MB, all of it shipped in the APK whether or not a route opens it. The post document carries Markdown and the syntax highlighter; the rest is the surfaces' existing chunks, not copied markup. The ceiling carries ~1% over the measured build (51.2 MB raw / 14.3 MB gzip) because the public env values are inlined and differ between a local .env and CI, which moves a hashed chunk by a few hundred bytes. Trimming the tail — the emoji, voice and attachment chunks a route imports dynamically — is a later, separate decision; this change records the growth it chose."
 }

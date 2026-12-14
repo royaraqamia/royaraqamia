@@ -13,6 +13,32 @@ export interface OwnFollowList {
   page: FollowListPage | null;
 }
 
+export interface OwnFollowListPage {
+  /** The caller's own handle. */
+  username: string;
+  page: FollowListPage;
+}
+
+/**
+ * The caller's own list, for a member id already resolved.
+ *
+ * Split from {@link loadOwnFollowList} so the API can answer the identity its
+ * descriptor already authenticated (a session cookie today, a Bearer token from
+ * the bundled app in phase 7) instead of resolving the session a second time.
+ */
+export async function listOwnFollows(
+  memberId: string,
+  kind: 'followers' | 'following',
+  page: number
+): Promise<OwnFollowListPage | null> {
+  const [viewer, list] = await Promise.all([
+    createPublicUsersRepositoryServer().getById(memberId),
+    createFollowsService().list(memberId, memberId, kind, page),
+  ]);
+  if (!viewer) return null;
+  return { username: viewer.username, page: list };
+}
+
 /**
  * The caller's own follower or following list.
  *
@@ -33,10 +59,8 @@ export async function loadOwnFollowList(
   const { user } = await identity.resolveSession();
   if (!user) return { signedIn: false, username: null, page: null };
 
-  const [viewer, list] = await Promise.all([
-    createPublicUsersRepositoryServer().getById(user.id),
-    createFollowsService().list(user.id, user.id, kind, page),
-  ]);
+  const list = await listOwnFollows(user.id, kind, page);
+  if (!list) return { signedIn: false, username: null, page: null };
 
-  return { signedIn: true, username: viewer?.username ?? null, page: list };
+  return { signedIn: true, username: list.username, page: list.page };
 }

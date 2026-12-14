@@ -6,7 +6,6 @@ import { newsSearchRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { resolveNewsCardCap } from '@/backend/services/news/card-limit';
 import { getClientIp } from '@/backend/transport/http';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { withBundledOrigin } from '@/backend/transport/cors';
 import { toNextResponse } from '@/backend/transport/http-result';
 import {
   newsSearchQuerySchema,
@@ -30,20 +29,16 @@ import {
  * comma or quote cannot reach PostgREST as filter syntax.
  */
 export async function GET(request: NextRequest) {
-  const origin = request.headers.get('origin');
   const parsed = newsSearchQuerySchema.safeParse({
     q: request.nextUrl.searchParams.get('q') ?? '',
   });
   if (!parsed.success) {
-    return withBundledOrigin(
-      NextResponse.json(
-        {
-          success: false,
-          error: parsed.error.issues[0]?.message ?? 'عبارة البحث غير صالحة.',
-        },
-        { status: 400, headers: NO_STORE }
-      ),
-      origin
+    return NextResponse.json(
+      {
+        success: false,
+        error: parsed.error.issues[0]?.message ?? 'عبارة البحث غير صالحة.',
+      },
+      { status: 400, headers: NO_STORE }
     );
   }
 
@@ -51,20 +46,20 @@ export async function GET(request: NextRequest) {
   // answer, still without any I/O.
   const query = sanitizeNewsQuery(parsed.data.q);
   if (!query) {
-    return withBundledOrigin(NextResponse.json({ hits: [] }, { headers: NO_STORE }), origin);
+    return NextResponse.json({ hits: [] }, { headers: NO_STORE });
   }
 
   const rateLimited = await checkRateLimitApi({
     ...newsSearchRateLimitPolicy(getClientIp(request)),
   });
-  if (rateLimited) return withBundledOrigin(toNextResponse(rateLimited), origin);
+  if (rateLimited) return toNextResponse(rateLimited);
 
   // An anonymous caller cannot ask the database for their allowance, so the
   // resolver answers the visitor number; an unreadable cap falls back to Free.
   const cap = await resolveNewsCardCap(await resolveViewerId());
   const result: NewsSearchSuggestions = await loadNewsSearch(query, cap);
 
-  return withBundledOrigin(NextResponse.json(result, { headers: NO_STORE }), origin);
+  return NextResponse.json(result, { headers: NO_STORE });
 }
 
 /**
