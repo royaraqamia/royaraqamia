@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { PRIVATE_PATHS, PUBLIC_PATHS } from './check-edge-cache.mjs';
+import { normalizeRoute, resolveBudgetRoutes } from './perf-baseline.mjs';
 
 /**
  * The surface matrix, checked (#561).
@@ -235,6 +236,49 @@ export function dynamicMarker(sources) {
     }
   }
   return null;
+}
+
+/**
+ * The concrete paths `perf/budget.json`'s `routes` keys hold, expanded through
+ * the same `weightSamples` the live gate uses, or `null` when there is no file.
+ */
+export function routeBudgetCoverage(matrix, repoRoot = ROOT) {
+  const path = join(repoRoot, 'perf', 'budget.json');
+  if (!existsSync(path)) return null;
+  try {
+    const file = JSON.parse(readFileSync(path, 'utf8'));
+    return resolveBudgetRoutes(file?.routes ?? {}, matrix.weightSamples ?? {});
+  } catch {
+    // A malformed budget is its own failure; an empty map makes every sample
+    // report the missing row rather than hiding it.
+    return {};
+  }
+}
+
+/**
+ * Every pattern in the matrix and every concrete `weightSamples` path must
+ * resolve to a `routes` row (#2521). `default` is a fallback for a metric a
+ * route does not constrain, not a ceiling for a document class: a pattern that
+ * only reaches `default` gets priced against numbers written for other routes.
+ */
+function checkBudgetCoverage(matrix, routeBudget, errors) {
+  if (!routeBudget) return;
+  const unresolved = [];
+
+  for (const [pattern, value] of Object.entries(matrix.weightSamples ?? {})) {
+    const missing = samplePaths(value)
+      .map(normalizeRoute)
+      .filter((sample) => !routeBudget[sample]);
+    if (missing.length > 0) {
+      unresolved.push(`${pattern} (${missing.join(', ')})`);
+    }
+  }
+
+  if (unresolved.length > 0) {
+    errors.push(
+      `perf/budget.json has no routes row for ${unresolved.join('; ')} — a matrix pattern and every weightSamples path must resolve to its own ceiling, because default is a fallback for an unconstrained metric, not a ceiling for a document class (#2521)`
+    );
+  }
 }
 
 /** The surface ids `perf/paint-budget.json` gates, or `null` when there is no file. */
@@ -499,6 +543,7 @@ export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes(), probe
   }
 
   checkSamplePages(matrix, repoRoot, errors);
+  checkBudgetCoverage(matrix, routeBudgetCoverage(matrix, repoRoot), errors);
   if (probes) checkEdgeProbes(matrix, probes, errors);
 
   return errors;
