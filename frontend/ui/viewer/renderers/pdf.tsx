@@ -25,13 +25,24 @@ export function ViewerPdf({ url, name }: { url: string; name: string }) {
     const node = host.current;
     let cancelled = false;
     let pdfDocument: Awaited<ReturnType<typeof openPdf>> | null = null;
+    let loadingTask: ReturnType<typeof pdfjsGetDocument> | null = null;
     let pdfjs: typeof import('pdfjs-dist') | null = null;
     const renderTasks: { cancel: () => void }[] = [];
+    // The pages this effect appended. The host's own children belong to React
+    // (the loading and unreadable lines), so cleanup removes these and only
+    // these: emptying the host made React's next update throw `removeChild`.
+    const wrappers: HTMLDivElement[] = [];
+
+    function pdfjsGetDocument(documentUrl: string) {
+      if (!pdfjs) throw new Error('pdf worker is missing');
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+      return pdfjs.getDocument({ url: documentUrl });
+    }
 
     async function openPdf() {
       pdfjs = await import('pdfjs-dist');
-      pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-      return pdfjs.getDocument({ url }).promise;
+      loadingTask = pdfjsGetDocument(url);
+      return loadingTask.promise;
     }
 
     async function draw() {
@@ -39,7 +50,7 @@ export function ViewerPdf({ url, name }: { url: string; name: string }) {
       try {
         pdfDocument = await openPdf();
         if (cancelled) {
-          void pdfDocument.destroy();
+          void loadingTask?.destroy();
           return;
         }
 
@@ -77,11 +88,15 @@ export function ViewerPdf({ url, name }: { url: string; name: string }) {
           textLayer.style.setProperty('--scale-factor', String(fit));
           wrapper.appendChild(textLayer);
           node?.appendChild(wrapper);
+          wrappers.push(wrapper);
 
-          const context = canvas.getContext('2d');
-          if (!context) throw new Error('no 2d context');
-          context.scale(dpr, dpr);
-          const task = page.render({ canvasContext: context, viewport });
+          // PDF.js 6 renders onto the canvas itself and takes the device-pixel
+          // ratio as a transform, so the context is never scaled by hand.
+          const task = page.render({
+            canvas,
+            viewport,
+            transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0],
+          });
           renderTasks.push(task);
           await task.promise;
 
@@ -104,8 +119,10 @@ export function ViewerPdf({ url, name }: { url: string; name: string }) {
     return () => {
       cancelled = true;
       for (const task of renderTasks) task.cancel();
-      node?.replaceChildren();
-      if (pdfDocument) void pdfDocument.destroy();
+      for (const wrapper of wrappers) wrapper.remove();
+      // The loading task owns the document and the worker; destroying the
+      // document alone no longer exists in PDF.js 6.
+      if (loadingTask) void loadingTask.destroy();
     };
   }, [url, name]);
 
