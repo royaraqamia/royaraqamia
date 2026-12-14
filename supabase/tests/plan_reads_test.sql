@@ -118,6 +118,10 @@ values
   ('00000000-0000-0000-0000-00000000dd03'::uuid, 'chat.agent.turn', now());
 set local session_replication_role = origin;
 
+-- The fixtures bypassed the usage_events triggers, so the maintained meter is
+-- rebuilt from the ledger the way an operator repair does (#2528).
+select public.rebuild_usage_counters();
+
 select results_eq(
   $$ select member_used, member_cap, project_used, project_limit
        from public.chat_agent_allowance('00000000-0000-0000-0000-00000000dd01'::uuid) $$,

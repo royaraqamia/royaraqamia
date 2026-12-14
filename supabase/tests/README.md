@@ -144,6 +144,16 @@ test here.
 - A sixth turn in a day is refused until a top-up is drawn; two operator grants stack into a
   balance, and the turn that uses one reports it.
 
+`usage_counters_test.sql` (#2528):
+
+- A recorded turn writes the member and project counter rows for both windows, and
+  both agree with the ledger.
+- A duplicate replay changes neither the ledger nor the counters; a release returns
+  both to zero.
+- `chat_agent_allowance` reads the counters and never mentions `usage_events`.
+- `rebuild_usage_counters` repairs a drifted counter from the ledger, and the project
+  cap trigger refuses from the project counter row.
+
 `mcp_catalog_search_test.sql` (#1268):
 
 - A new catalogue row carries its registry title in `search_text`, and a row with no override does
