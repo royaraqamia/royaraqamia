@@ -20,11 +20,26 @@
       },
       "copySource": "shared/copy/scan-history.json",
       "states": [
-        { "name": "SignedOut", "copy": "signedOut" },
-        { "name": "Loading", "copy": "title" },
-        { "name": "Empty", "copy": "empty" },
-        { "name": "Failed", "copy": "failed" },
-        { "name": "Ready", "copy": "title" }
+        {
+          "name": "SignedOut",
+          "copy": "signedOut"
+        },
+        {
+          "name": "Loading",
+          "copy": "title"
+        },
+        {
+          "name": "Empty",
+          "copy": "empty"
+        },
+        {
+          "name": "Failed",
+          "copy": "failed"
+        },
+        {
+          "name": "Ready",
+          "copy": "title"
+        }
       ]
     },
     {
@@ -47,9 +62,18 @@
       },
       "copySource": "shared/copy/scan.json",
       "states": [
-        { "name": "AtRest", "copy": "start" },
-        { "name": "Denied", "copy": "permissionDeniedApp" },
-        { "name": "Result", "copy": "copy" }
+        {
+          "name": "AtRest",
+          "copy": "start"
+        },
+        {
+          "name": "Denied",
+          "copy": "permissionDeniedApp"
+        },
+        {
+          "name": "Result",
+          "copy": "copy"
+        }
       ]
     },
     {
@@ -71,8 +95,14 @@
       },
       "copySource": "shared/copy/notes-editor.json",
       "states": [
-        { "name": "Empty", "copy": "newNote" },
-        { "name": "Painted", "copy": "editorLabel" }
+        {
+          "name": "Empty",
+          "copy": "newNote"
+        },
+        {
+          "name": "Painted",
+          "copy": "editorLabel"
+        }
       ]
     },
     {
@@ -689,7 +719,6 @@
         }
       ]
     },
-
     {
       "id": "spendtrack-budget",
       "surface": "spendtrack",
@@ -1218,7 +1247,7 @@
       "issue": "#922",
       "web": {
         "route": "app/community/[slug]/page.tsx",
-        "component": "app/community/[slug]/page.tsx",
+        "component": "app/community/[slug]/community-post-view.tsx",
         "also": [
           "app/community/_components/post-action-bar.tsx",
           "app/community/_components/post-action-cell.tsx",
@@ -1226,7 +1255,9 @@
           "app/community/[slug]/_components/post-engagement-bar.tsx",
           "app/community/[slug]/_components/post-comments.tsx",
           "app/community/[slug]/_components/post-comment-field.tsx",
-          "app/community/[slug]/_components/post-comment-owner-actions.tsx"
+          "app/community/[slug]/_components/post-comment-owner-actions.tsx",
+          "app/community/[slug]/community-post-view.tsx",
+          "frontend/ui/community/post-body.tsx"
         ],
         "copyModule": "app/community/[slug]/community-post-copy.ts",
         "copyExport": "COMMUNITY_POST_COPY"
@@ -1350,9 +1381,10 @@
       "issue": "#927",
       "web": {
         "route": "app/u/[username]/page.tsx",
-        "component": "app/u/[username]/page.tsx",
+        "component": "app/u/[username]/profile-view.tsx",
         "copyModule": "app/u/[username]/profile-copy.ts",
-        "copyExport": "PROFILE_COPY"
+        "copyExport": "PROFILE_COPY",
+        "also": ["app/u/[username]/profile-view.tsx"]
       },
       "native": {
         "component": "android/app/src/main/kotlin/com/royaraqamia/app/profile/ProfileScreen.kt",

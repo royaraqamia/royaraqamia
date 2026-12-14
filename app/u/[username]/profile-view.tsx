@@ -1,6 +1,9 @@
 'use client';
 
+import { User } from 'lucide-react';
+
 import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
+import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { LAST_SEEN_LABELS } from '@/frontend/ui/chats/last-seen-labels';
 import { LinkifiedText } from '@/frontend/ui/shared/linkified-text';
@@ -28,7 +31,8 @@ import { ProfilePostsSection } from './_components/profile-posts';
 import { PROFILE_COPY } from './profile-copy';
 
 export interface ProfileViewProps {
-  member: ProfileMember;
+  /** Null when the read answered `404`: the app draws the page's not-found face. */
+  member: ProfileMember | null;
   posts: PostSummary[];
   counts: FollowCounts;
 }
@@ -49,6 +53,16 @@ function displayName(member: { name: string | null; username: string }): string 
  * device-tier read (`/api/users/[username]`, ADR-0255, ADR-0268).
  */
 export function ProfileView({ member, posts, counts }: ProfileViewProps) {
+  if (!member) {
+    return (
+      <EmptyState
+        icon={User}
+        title={PROFILE_COPY.notFoundTitle}
+        description={PROFILE_COPY.notFoundBody}
+      />
+    );
+  }
+
   const name = displayName(member);
   return (
     <>

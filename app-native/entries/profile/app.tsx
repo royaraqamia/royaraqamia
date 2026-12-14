@@ -7,7 +7,7 @@ import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-fail
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
-import { request } from '@/frontend/transport/http';
+import { ApiError, request } from '@/frontend/transport/http';
 import type { CommunityMemberResponse } from '@/shared/contracts/community';
 
 /** Handles may be Arabic, so the segment is percent-encoded; accept both. */
@@ -41,9 +41,12 @@ function ProfileScreen({ handle }: { handle: string }) {
   });
 
   if (!profile.data) {
+    const missing = profile.error instanceof ApiError && profile.error.status === 404;
     return (
       <ProfileFrame>
-        {profile.failed ? (
+        {missing ? (
+          <ProfileView member={null} posts={[]} counts={{ followers: 0, following: 0 }} />
+        ) : profile.failed ? (
           <ReadFailureNotice
             failure={toReadFailure(profile.error, READ_FAILURE_COPY.title)}
             onRetry={() => void profile.refresh()}

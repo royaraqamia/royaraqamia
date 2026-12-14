@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { User } from 'lucide-react';
+import { FileText, User } from 'lucide-react';
 
 import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
+import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { ViewerImageLink } from '@/frontend/ui/viewer/viewer-launcher';
 import { markdownImageSources } from '@/frontend/ui/viewer/viewer-item';
 import { PostViews } from '@/frontend/ui/shared/post-views';
@@ -23,7 +24,8 @@ import { PostEngagementBar } from './_components/post-engagement-bar';
 import { PostComments } from './_components/post-comments';
 
 export interface CommunityPostViewProps {
-  post: Post;
+  /** Null when the read answered `404`: the app draws the page's not-found face. */
+  post: Post | null;
   author: PostAuthorSummary | null;
   postTags: PostTag[];
   /**
@@ -32,7 +34,7 @@ export interface CommunityPostViewProps {
    * device. The shell never imports the Markdown pipeline, so the web page does
    * not ship a parser for a body it already rendered (#2506).
    */
-  body: React.ReactNode;
+  body?: React.ReactNode;
 }
 
 /**
@@ -46,6 +48,16 @@ export interface CommunityPostViewProps {
  * words, and this shell is the one implementation of the page around it.
  */
 export function CommunityPostView({ post: p, author, postTags, body }: CommunityPostViewProps) {
+  if (!p) {
+    return (
+      <EmptyState
+        icon={FileText}
+        title={COMMUNITY_POST_COPY.notFoundTitle}
+        description={COMMUNITY_POST_COPY.notFoundBody}
+      />
+    );
+  }
+
   const headings = markdownHeadings(p.content ?? '');
   const postUrl = `${getCanonicalOrigin()}/community/${p.slug}`;
   const hasHeadings = headings.length > 0;

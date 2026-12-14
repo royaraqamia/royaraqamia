@@ -8,7 +8,7 @@ import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-fail
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
-import { request } from '@/frontend/transport/http';
+import { ApiError, request } from '@/frontend/transport/http';
 import { mentionedHandles } from '@/shared/text/linkify';
 import { postExcerpt } from '@/shared/reading-time';
 import type { Post, PostAuthorSummary, PostTag } from '@/shared/contracts/blogpress';
@@ -70,9 +70,15 @@ function CommunityPostScreen({ slug }: { slug: string }) {
   });
 
   if (!read.data) {
+    // A `404` is the page's `notFound()`, not a connection that failed: the app
+    // draws the same sentence the site does, and only a real failure asks the
+    // reader to retry (ADR-0031's three answers kept apart).
+    const missing = read.error instanceof ApiError && read.error.status === 404;
     return (
       <CommunityFrame>
-        {read.failed ? (
+        {missing ? (
+          <CommunityPostView post={null} author={null} postTags={[]} />
+        ) : read.failed ? (
           <ReadFailureNotice
             failure={toReadFailure(read.error, READ_FAILURE_COPY.title)}
             onRetry={() => void read.refresh()}
