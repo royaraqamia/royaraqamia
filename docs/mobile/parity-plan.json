@@ -306,6 +306,13 @@
       "evidence": "failure/FailureReporter.kt plus docs/mobile/crash-reports.md (#667, ADR-0115)"
     },
     {
+      "id": "origin-migration",
+      "title": "The device's Local Store, outbox and guest rows follow the origin change",
+      "state": "open",
+      "issue": "#2514",
+      "why": "The bundle loads `https://localhost` (ADR-0281) while an installed device's IndexedDB, outbox and guest rows stay at `royaraqamia.com`; phase 10 runs the one-time migration, with `/migrate` deployed to the old origin before the update ships."
+    },
+    {
       "id": "cutover",
       "title": "Remove the Capacitor bridge: MainActivity, ShellPlugins, capacitor.config.ts, WebSurface and DocumentCookies",
       "state": "open",
@@ -342,9 +349,9 @@
     {
       "id": "guest-claim",
       "title": "A sign-in claims the guest Local Store's rows",
-      "state": "open",
+      "state": "done",
       "issue": "#1395",
-      "why": "Owed since #768 (ADR-0107): the guest store exists and is empty until a guest can write, and a guest's rows would be stranded at sign-in."
+      "evidence": "claimFrom in seven product stores (flashcards, spendtrack, habitflow, quran, blogpress, linksnap, notes), called from the matching sign-in hook, with the guest rows and its pending outbox re-homed before the guest database is cleared; a test beside each store with #1395's fixture cases."
     },
     {
       "id": "habitflow-form",
