@@ -787,7 +787,7 @@ public class MainActivity extends BridgeActivity {
         authBridge = new ShellAuthBridge(
             NativeAuthProvider.get(this),
             url -> {
-                runOnUiThread(() -> CustomTab.open(this, url));
+                runOnUiThread(() -> CustomTab.INSTANCE.open(this, url));
             },
             script -> {
                 WebView target = getBridge() != null ? getBridge().getWebView() : null;
