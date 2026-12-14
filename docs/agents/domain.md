@@ -49,3 +49,11 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
 > _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+
+## Mark an amended ADR at the head
+
+When a later ADR changes or supersedes an earlier decision, the later ADR owns the new sentence; an
+amended ADR keeps its original body and carries a blockquote directly under its title. The marker
+names the successor with a link (`> **Amended by [ADR 0212](0212-…).**` or `> **Superseded by
+[ADR 0148](0148-…).**`) and states in one sentence what still holds and what changed, so a reader
+who stops at the old record cannot read it as current.

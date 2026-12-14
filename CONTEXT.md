@@ -223,14 +223,24 @@ _Avoid_: QR reader, barcode app, decoder
 
 **Scan**:
 One act of reading one code with the Scanner, from the camera or an image. It is complete the
-moment a payload is read: it is not a lookup, and it stores nothing.
+moment a payload is read: it is not a lookup. When the visitor is signed in, a Scan also records
+a Scan History row; a guest's Scan keeps none.
 _Avoid_: Read, capture, decode, query
 
 **Scan Result**:
 What a Scan produced — the decoded payload together with the type the Scanner detected for it
-(link, email, phone, WiFi, contact, location, one-time password, or plain text). It is
-transient: it lives only in the page, never on the server and never on disk.
+(link, email, phone, WiFi, contact, location, one-time password, or plain text). The payload is
+transient: it lives only in the page and never leaves the device or reaches the server. Only its
+kind, format and one identifying label become a Scan History row (ADR-0205).
 _Avoid_: Output, decoded value, reading
+
+**Scan History**:
+A signed-in member's record of the codes they read (ADR-0205): the kind, the format, one
+identifying label drawn from the non-secret part of the payload (never the payload itself), when
+each code was first and last read, and how often it was seen. It is signed-in only, keeps 90 days
+from the last read and at most 200 rows per member, and is cleared by the member. It is read by
+the assistant's `get_scan_history` tool.
+_Avoid_: Scan log, scan archive, stored payload
 
 ### Exchange Rates
 
