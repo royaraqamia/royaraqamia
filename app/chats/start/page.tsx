@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 
 import { loadCommunityMembers } from '@/backend/loaders/community';
-import { ChatStartPageView, toChatPeer } from '@/frontend/ui/chats/chat-start-page-view';
+import { ChatStartPageView } from '@/frontend/ui/chats/chat-start-page-view';
+import { toChatPeer } from '@/frontend/ui/chats/chat-peer';
 import { NEW_CHAT_PICKER_COPY } from '@/frontend/ui/chats/new-chat-picker-copy';
 
 export const metadata: Metadata = {

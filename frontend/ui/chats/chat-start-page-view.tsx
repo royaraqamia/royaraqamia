@@ -2,18 +2,6 @@
 
 import { NewChatPickerView } from './new-chat-picker-view';
 import type { ChatPeer } from '@/shared/contracts/chat';
-import type { PublicUser } from '@/shared/contracts/users';
-
-/** The directory row, projected onto the shape the chat doors already speak. */
-export function toChatPeer(member: PublicUser): ChatPeer {
-  return {
-    id: member.id,
-    username: member.username,
-    name: member.name,
-    avatarUrl: member.avatar_url,
-    verified: member.verified,
-  };
-}
 
 /**
  * «محادثة جديدة», shared by `app/chats/start/page.tsx` and the app's document

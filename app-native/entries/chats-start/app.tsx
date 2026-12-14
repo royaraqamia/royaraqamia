@@ -3,7 +3,8 @@
 import { useMemo } from 'react';
 
 import { AppProviders } from '../../app-providers';
-import { ChatStartPageView, toChatPeer } from '@/frontend/ui/chats/chat-start-page-view';
+import { ChatStartPageView } from '@/frontend/ui/chats/chat-start-page-view';
+import { toChatPeer } from '@/frontend/ui/chats/chat-peer';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
