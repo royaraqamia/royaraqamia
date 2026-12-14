@@ -13,6 +13,8 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
@@ -20,12 +22,15 @@ import androidx.annotation.Nullable;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginLoadException;
 import com.getcapacitor.PluginManager;
 import com.getcapacitor.WebViewListener;
+import com.royaraqamia.app.shell.BundledRoutes;
 import com.royaraqamia.app.shell.DocumentExit;
+import com.royaraqamia.app.shell.NavigationLog;
 import com.royaraqamia.app.shell.ShellActivity;
 import com.royaraqamia.app.session.DocumentForeground;
 import com.royaraqamia.app.sync.SyncScheduler;
@@ -33,6 +38,7 @@ import com.royaraqamia.app.update.ShellUpdateChannel;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The shell loads the live site from {@code server.url}, so Capacitor does not
@@ -51,7 +57,9 @@ public class MainActivity extends BridgeActivity {
 
     private static final String WEB_HOST = "royaraqamia.com";
     private static final String WEB_ORIGIN = "https://" + WEB_HOST;
+    private static final String BUNDLED_ORIGIN = "https://localhost";
     private static final String REDIRECT_SCHEME = "royar";
+    private static final String VIEW_HIERARCHY_STATE = "android:viewHierarchyState";
 
     /**
      * How long the launch skeleton may hold the screen before the document has
@@ -105,6 +113,26 @@ public class MainActivity extends BridgeActivity {
     private ShellPerfBridge perfBridge;
     private ShellSyncBridge syncBridge;
 
+    /** The manifest the APK was built with, read lazily for the deep-link split (#2508). */
+    @Nullable
+    private BundledRoutes bundledRoutes;
+
+    /**
+     * The last bundled document committed (#2508). Back from a remote crossing
+     * returns here rather than always to the door; the fallback is the root.
+     */
+    @Nullable
+    private String lastBundledUrl;
+
+    /** Whether the bridge's initial load is still inside `onCreate` (#2508). */
+    private boolean creating = true;
+
+    /** Whether this activity is restoring saved state and must not replay an old intent. */
+    private boolean restoring;
+
+    /** Clears the returned-to bundle entry so Back cannot step into the site again. */
+    private boolean clearHistoryOnReturn;
+
     /**
      * The account switch reads Android's chosen and enabled input methods. A
      * settings screen or the picker can change either without resuming this
@@ -121,6 +149,20 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         logLaunch("onCreate");
+        // The WebView's last-document restore is a third way onto the remote
+        // origin (#2508): a task restored after process death must land on the
+        // bundle the APK owns, not replay the site page it last showed. The
+        // WebView also stops saving its state below; dropping the hierarchy
+        // here covers a state saved before that setting took effect, and the
+        // old intent is not replayed so a remote launch link cannot reopen the
+        // site on restore either.
+        restoring = savedInstanceState != null;
+        if (savedInstanceState != null) {
+            savedInstanceState.remove(VIEW_HIERARCHY_STATE);
+        }
+        // Loaded once before the bridge asks for it: the WebView client also
+        // reads it off the main thread while serving a document request (#2508).
+        bundledRoutes = BundledRoutes.load(this);
         // The recitation's bridge (ADR-0086) is this module's own plugin, not an
         // npm package, so it is registered before the bridge is built.
         registerPlugin(QuranPlayerPlugin.class);
@@ -146,8 +188,11 @@ public class MainActivity extends BridgeActivity {
         // the app's own frame and the surface the user asked for.
         super.onCreate(savedInstanceState);
         installWebViewSettings(getBridge());
+        installBundledNavigationClient(getBridge());
         installLaunchSkeleton();
         openFromIntent(getIntent(), false);
+        creating = false;
+        restoring = false;
         // The page reads the shell's version, and the `426` route below needs the
         // bridge that Capacitor has just created.
         announceShellVersion();
@@ -169,6 +214,7 @@ public class MainActivity extends BridgeActivity {
         // `addJavascriptInterface` is a property of the WebView, not of a page, so
         // the interfaces above are only ours while our document is loaded.
         guardShellBridges(getBridge());
+        installNavigationTracking(getBridge());
         // Off the launch thread: WorkManager's own initialisation is main-thread
         // work the app's start cannot pay for (#1639).
         SyncScheduler.ensurePeriodicOffThread(this);
@@ -203,6 +249,180 @@ public class MainActivity extends BridgeActivity {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
         webView.getSettings().setOffscreenPreRaster(true);
+        // No last-document restore (#2508): the framework saves a WebView's
+        // history and current URL in the activity's view state, so an activity
+        // restored after process death came back on the last remote page. The
+        // shell owns the boot destination; a reopened app starts on the bundle.
+        webView.setSaveEnabled(false);
+    }
+
+    /**
+     * Maps every clean local route address back to the bundled document that
+     * draws it (#2508).
+     *
+     * `route.ts` rewrites a document's address to the site's clean route
+     * (`/news`, `/quran/2`) after it mounts, and a plain anchor or a
+     * `window.location.assign` from a bundled screen addresses the same origin
+     * with a clean path. Capacitor's html5 fallback answers such a path with
+     * the door's `index.html` and its relative assets resolve beside the route
+     * instead of the document. The ordinary navigations are rewritten before
+     * they load, and a reload or Back request (which skips URL overrides) is
+     * answered with the mapped asset through the local server.
+     */
+    private void installBundledNavigationClient(@Nullable Bridge bridge) {
+        if (bridge == null) return;
+        WebView webView = bridge.getWebView();
+        if (webView == null) return;
+
+        bridge.setWebViewClient(
+            new BridgeWebViewClient(bridge) {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(
+                    WebView view, WebResourceRequest request
+                ) {
+                    Uri mapped = mappedMainFrameRequest(request);
+                    if (mapped != null) {
+                        return bridge.getLocalServer()
+                            .shouldInterceptRequest(new MappedRequest(request, mapped));
+                    }
+                    return super.shouldInterceptRequest(view, request);
+                }
+
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri target = request.getUrl();
+                    if (isBundledOrigin(target)) {
+                        String mapped = mappedBundledNavigation(target);
+                        if (mapped != null && !mapped.equals(target.toString())) {
+                            view.loadUrl(mapped);
+                            return true;
+                        }
+                        // A clean local path with no bundled document is a
+                        // remote route the bundle does not own: cross to the
+                        // live origin rather than landing on the door.
+                        if (mapped == null && isExtensionlessRoute(target)) {
+                            String live = liveUrlFor(target);
+                            if (live != null) {
+                                view.loadUrl(live);
+                                return true;
+                            }
+                        }
+                    }
+                    return super.shouldOverrideUrlLoading(view, request);
+                }
+            }
+        );
+    }
+
+    /** The mapped asset URL for a main-frame reload/Back to a clean local route. */
+    @Nullable
+    private Uri mappedMainFrameRequest(WebResourceRequest request) {
+        if (!request.isForMainFrame()) return null;
+        Uri url = request.getUrl();
+        if (!isBundledOrigin(url)) return null;
+
+        String path = url.getEncodedPath();
+        if (path == null || path.isEmpty()) path = "/";
+        String mapped = mappedBundledNavigation(url);
+        if (mapped == null) return null;
+        Uri mappedUri = Uri.parse(mapped);
+        if (path.equals(mappedUri.getEncodedPath())) return null;
+        return mappedUri;
+    }
+
+    /** The bundle URL a clean local route opens, or null when the build does not own it. */
+    @Nullable
+    private String mappedBundledNavigation(@Nullable Uri uri) {
+        if (uri == null) return null;
+        String path = uri.getEncodedPath();
+        if (path == null || path.isEmpty()) path = "/";
+        String query = uri.getEncodedQuery();
+        String search = query == null || query.isEmpty() ? "" : "?" + query;
+
+        String mapped = bundledRoutes().documentUrlFor(path, search, BUNDLED_ORIGIN);
+        if (mapped == null) {
+            mapped = bundledRoutes().bundleUrlFor(path, search, BUNDLED_ORIGIN);
+        }
+        if (mapped == null) return null;
+
+        String fragment = uri.getEncodedFragment();
+        return fragment == null || fragment.isEmpty() ? mapped : mapped + "#" + fragment;
+    }
+
+    /** Whether `uri` is the bundled origin this APK serves documents from. */
+    private static boolean isBundledOrigin(@Nullable Uri uri) {
+        return uri != null
+            && "https".equalsIgnoreCase(uri.getScheme())
+            && "localhost".equalsIgnoreCase(uri.getHost());
+    }
+
+    /** Whether a local URL names a clean route rather than an asset or HTML file. */
+    private static boolean isExtensionlessRoute(@Nullable Uri uri) {
+        if (uri == null) return false;
+        String path = uri.getEncodedPath();
+        if (path == null || path.isEmpty()) return false;
+        if (path.startsWith("/_capacitor")) return false;
+        return !isFileLike(path);
+    }
+
+    private static boolean isFileLike(String path) {
+        String last = path.substring(path.lastIndexOf('/') + 1);
+        return last.contains(".");
+    }
+
+    /** The live-origin URL for a local route the bundle does not own. */
+    @Nullable
+    private static String liveUrlFor(@Nullable Uri uri) {
+        if (uri == null) return null;
+        String path = uri.getEncodedPath();
+        if (path == null || path.isEmpty()) path = "/";
+        StringBuilder url = new StringBuilder(WEB_ORIGIN).append(path);
+        String query = uri.getEncodedQuery();
+        if (query != null && !query.isEmpty()) url.append('?').append(query);
+        String fragment = uri.getEncodedFragment();
+        if (fragment != null && !fragment.isEmpty()) url.append('#').append(fragment);
+        return url.toString();
+    }
+
+    /** A request wrapper whose URL is the bundled asset path serving the same document. */
+    private static final class MappedRequest implements WebResourceRequest {
+        private final WebResourceRequest delegate;
+        private final Uri url;
+
+        MappedRequest(WebResourceRequest delegate, Uri url) {
+            this.delegate = delegate;
+            this.url = url;
+        }
+
+        @Override
+        public Uri getUrl() {
+            return url;
+        }
+
+        @Override
+        public boolean isForMainFrame() {
+            return delegate.isForMainFrame();
+        }
+
+        @Override
+        public boolean isRedirect() {
+            return delegate.isRedirect();
+        }
+
+        @Override
+        public boolean hasGesture() {
+            return delegate.hasGesture();
+        }
+
+        @Override
+        public String getMethod() {
+            return delegate.getMethod();
+        }
+
+        @Override
+        public Map<String, String> getRequestHeaders() {
+            return delegate.getRequestHeaders();
+        }
     }
 
     /**
@@ -401,9 +621,12 @@ public class MainActivity extends BridgeActivity {
                     // A bundled shell that has crossed to the live site has no
                     // entry to go back to (issue #500: the remote document
                     // reports `history.length === 1`), so this used to leave the
-                    // app from a remote page. Return to the bundled root instead.
+                    // app from a remote page. Return to the bundled route (#2508)
+                    // and clear the replaced entry, so a second Back cannot step
+                    // into the site again.
                     String bundledRoot = bundledRootFor(bridge, webView);
                     if (bundledRoot != null) {
+                        clearHistoryOnReturn = true;
                         webView.loadUrl(bundledRoot);
                         return;
                     }
@@ -420,14 +643,17 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * The bundled document's root, when the WebView is showing something else of
-     * ours and this build serves one (issue #500).
+     * The bundled document to return to, when the WebView is showing something
+     * else of ours and this build serves one (issue #500, #2508).
+     *
+     * The last bundled document committed is returned to, so a crossing from
+     * `/habitflow` to `/community` comes back to `/habitflow`; a cold start on
+     * a remote deep link has none yet and falls back to the bundled root.
      *
      * Only a build without `server.url` has a bundled document to return to, and
      * only the site's own origin is captured here — anything else (an OAuth page,
      * a link that left the site) keeps the old behaviour of letting the press
-     * leave the app. The remote-URL shell that ships today is unchanged: it sets
-     * `server.url`, so this answers null and `finish()` runs exactly as before.
+     * leave the app.
      */
     @Nullable
     private String bundledRootFor(@Nullable Bridge bridge, @Nullable WebView webView) {
@@ -437,10 +663,68 @@ public class MainActivity extends BridgeActivity {
         String current = webView.getUrl();
         String appUrl = bridge.getAppUrl();
         if (current == null || appUrl == null) return null;
-        if (current.startsWith(appUrl)) return null;
-        if (!current.startsWith(WEB_ORIGIN)) return null;
+        if (sameOrigin(current, appUrl)) return null;
+        if (!sameOrigin(current, WEB_ORIGIN)) return null;
 
+        String last = lastBundledUrl;
+        if (last != null && sameOrigin(last, appUrl)) return last;
         return appUrl.endsWith("/") ? appUrl : appUrl + "/";
+    }
+
+    /**
+     * Records each committed main-frame navigation's origin for the on-device
+     * diagnostics report (#2508), and remembers the last bundled route for Back.
+     *
+     * Only our two origins are recorded: anything else is not a navigation this
+     * shell owns. The origin list never enters the beacon (ADR-0284); the
+     * diagnostics document reads it through `RoyShellPerf.navigationOrigins()`.
+     */
+    private void installNavigationTracking(@Nullable Bridge bridge) {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+
+        bridge.addWebViewListener(
+            new WebViewListener() {
+                @Override
+                public void onPageCommitVisible(WebView view, String url) {
+                    if (url == null || !isOwnDocument(url)) return;
+                    NavigationLog.record(MainActivity.this, url);
+                    if (isBundledDocument(url) && !url.contains("/unavailable.html")) {
+                        lastBundledUrl = url;
+                    }
+                    if (clearHistoryOnReturn && isBundledDocument(url)) {
+                        view.clearHistory();
+                        clearHistoryOnReturn = false;
+                    }
+                }
+            }
+        );
+    }
+
+    /** Whether `url` is on the bundled origin this build serves. */
+    private boolean isBundledDocument(@Nullable String url) {
+        if (url == null) return false;
+        Bridge bridge = getBridge();
+        String appUrl = bridge != null ? bridge.getAppUrl() : null;
+        return appUrl != null && sameOrigin(url, appUrl);
+    }
+
+    /** Whether `url` is the bundled door itself in any of its spellings. */
+    private static boolean isBundleRoot(@Nullable String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+        if (!"localhost".equalsIgnoreCase(uri.getHost())) return false;
+        String path = uri.getPath();
+        return path == null
+                || path.isEmpty()
+                || "/".equals(path)
+                || "/index.html".equals(path);
+    }
+
+    /** The navigation-origin log the diagnostics bridge reads. */
+    private String navigationOriginsJson() {
+        return NavigationLog.read(this);
     }
 
     /**
@@ -456,6 +740,7 @@ public class MainActivity extends BridgeActivity {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
         perfBridge = new ShellPerfBridge(forkWallClockMs());
+        perfBridge.setNavigationSource(this::navigationOriginsJson);
         webView.addJavascriptInterface(perfBridge, ShellPerfBridge.NAME);
     }
 
@@ -770,6 +1055,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void openFromIntent(@Nullable Intent intent, boolean navigating) {
+        if (creating && restoring) return;
         String target = webUrlFor(intent != null ? intent.getData() : null);
         if (target == null) return;
 
@@ -777,9 +1063,11 @@ public class MainActivity extends BridgeActivity {
         if (bridge == null) return;
 
         String current = bridge.getWebView() != null ? bridge.getWebView().getUrl() : null;
-        // On a cold start Capacitor is already loading the site; only override
-        // that when the link points somewhere else.
+        // On a cold start Capacitor is already loading the bundle's root; only
+        // override that when the link points somewhere else. `creating` also
+        // covers the `onNewIntent` Capacitor fires while building the bridge.
         if (target.equals(current)) return;
+        if (creating && (isBundleRoot(target) || target.equals(WEB_ORIGIN + "/"))) return;
         if (!navigating && target.equals(WEB_ORIGIN + "/")) return;
 
         bridge.getWebView().loadUrl(target);
@@ -812,10 +1100,30 @@ public class MainActivity extends BridgeActivity {
             return rewritten.build().toString();
         }
 
-        if ("https".equals(scheme) && WEB_HOST.equals(uri.getHost())) {
+        if ("https".equals(scheme) && WEB_HOST.equalsIgnoreCase(uri.getHost())) {
+            // The deep-link split (#2508): an owned route opens its bundled
+            // document on the local origin; a remote route — or one whose
+            // document this APK does not carry — stays on the live site.
+            String path = uri.getEncodedPath();
+            if (path == null || path.isEmpty()) path = "/";
+            String query = uri.getEncodedQuery();
+            String search = query == null || query.isEmpty() ? "" : "?" + query;
+            String bundled = bundledRoutes().bundleUrlFor(path, search, BUNDLED_ORIGIN);
+            if (bundled != null) {
+                String fragment = uri.getEncodedFragment();
+                return fragment == null || fragment.isEmpty() ? bundled : bundled + "#" + fragment;
+            }
             return uri.toString();
         }
 
         return null;
+    }
+
+    /** The manifest this APK was built with; missing reads as remote-only. */
+    private BundledRoutes bundledRoutes() {
+        if (bundledRoutes == null) {
+            bundledRoutes = BundledRoutes.load(this);
+        }
+        return bundledRoutes;
     }
 }

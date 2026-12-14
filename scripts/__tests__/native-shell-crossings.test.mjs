@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * The shell's half of phase 6 (#2508): the deep-link split, Back to the bundled
+ * route, the cleared WebView restore, and the on-device navigation origins.
+ *
+ * The resolver itself is covered by `BundledRoutesTest.kt` and
+ * `NavigationLogTest.kt`; these assertions keep the Android wiring that asks
+ * those two questions in place.
+ */
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const JAVA_DIR = join(ROOT, 'android', 'app', 'src', 'main', 'java', 'com', 'royaraqamia', 'app');
+const activity = readFileSync(join(JAVA_DIR, 'MainActivity.java'), 'utf8');
+const bridge = readFileSync(join(JAVA_DIR, 'ShellPerfBridge.java'), 'utf8');
+
+describe('the bundled shell crossings (#2508)', () => {
+  it('splits an owned deep link to its bundled document and keeps remote links live', () => {
+    expect(activity).toContain('BundledRoutes.load(this)');
+    expect(activity).toContain('bundledRoutes().bundleUrlFor(path, search, BUNDLED_ORIGIN)');
+    expect(activity).toContain('return uri.toString();');
+    // The same split maps a clean local route back to its document on reload
+    // and Back, and crosses an unowned local route to the live origin.
+    expect(activity).toContain('installBundledNavigationClient(getBridge())');
+    expect(activity).toContain('shouldInterceptRequest');
+    expect(activity).toContain('liveUrlFor(target)');
+  });
+
+  it('returns Back to the last bundled route, then the root', () => {
+    expect(activity).toContain('lastBundledUrl = url;');
+    expect(activity).toContain('if (last != null && sameOrigin(last, appUrl)) return last;');
+    expect(activity).toContain('clearHistoryOnReturn = true;');
+    expect(activity).toContain('view.clearHistory();');
+  });
+
+  it('clears the last-document restore and does not replay an old launch intent', () => {
+    expect(activity).toContain('webView.setSaveEnabled(false);');
+    expect(activity).toContain('savedInstanceState.remove(VIEW_HIERARCHY_STATE);');
+    expect(activity).toContain('restoring = savedInstanceState != null;');
+    expect(activity).toContain('if (creating && restoring) return;');
+  });
+
+  it('records each navigation origin on the device and exposes it to diagnostics', () => {
+    expect(activity).toContain('installNavigationTracking(getBridge())');
+    expect(activity).toContain('NavigationLog.record(MainActivity.this, url);');
+    expect(activity).toContain('perfBridge.setNavigationSource(this::navigationOriginsJson);');
+    expect(bridge).toContain('@JavascriptInterface');
+    expect(bridge).toContain('public String navigationOrigins()');
+  });
+});

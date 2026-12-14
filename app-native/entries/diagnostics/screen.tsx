@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import {
   collectDiagnostics,
   type CacheFacts,
@@ -12,10 +13,11 @@ import { buildLaunchReport, reportText, shareReport, type ShareOutcome } from '.
  * from a phone that has no console, no cable and no computer.
  *
  * It shows the launch's spans beside `workerStart` and `localOrigin`, the read
- * cache's first paint and its durable usage, the outbox depth, and every
- * bundled route's last state. One action sends the report: the aggregate half
- * goes to `/api/app-perf` so it is read back from the box, and the text — the
- * route list included — goes to the share sheet.
+ * cache's first paint and its durable usage, the outbox depth, every bundled
+ * route's last state, and the origin of each navigation the shell recorded
+ * (#2508). One action sends the report: the aggregate half goes to
+ * `/api/app-perf` so it is read back from the box, and the text — the route
+ * list, outbox and navigation origins included — goes to the share sheet.
  */
 
 const TIER_LABEL: Record<string, string> = {
@@ -77,6 +79,26 @@ function LaunchSection({ launch }: { launch: LaunchFacts }) {
           ))}
         </ul>
       ) : null}
+    </section>
+  );
+}
+
+function NavigationSection({ origins }: { origins: string[] }) {
+  return (
+    <section className="card">
+      <h2>أصول التنقلات</h2>
+      {origins.length === 0 ? (
+        <p className="muted">لم تُسجّل أي تنقلات بعد.</p>
+      ) : (
+        <ul className="routes">
+          {origins.map((origin, index) => (
+            <li key={`${origin}-${index}`}>
+              <span dir="ltr">{origin}</span>
+              <span className="muted">{isBundledOrigin(origin) ? 'الحزمة' : 'الموقع'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -188,6 +210,7 @@ export function DiagnosticsScreen() {
       ) : (
         <>
           <LaunchSection launch={snapshot.launch} />
+          <NavigationSection origins={snapshot.navigationOrigins} />
           <CacheSection cache={snapshot.cache} />
           <OutboxSection snapshot={snapshot} />
           <RoutesSection snapshot={snapshot} />
@@ -202,7 +225,7 @@ export function DiagnosticsScreen() {
           <p className="muted small">
             {buildLaunchReport(snapshot.launch, snapshot.cache) === null
               ? 'لا تقرير صالح: لم يُقَس إقلاع هذا المستند.'
-              : 'التقرير المرسل يحمل الإقلاع والذاكرة فقط؛ المسارات والطابور يبقيان على الجهاز.'}
+              : 'التقرير المرسل يحمل الإقلاع والذاكرة فقط؛ المسارات والطابور وأصول التنقلات تبقى على الجهاز.'}
           </p>
         </>
       )}

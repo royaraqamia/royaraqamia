@@ -14,8 +14,8 @@
  *   crossed origins would put a paywall link's page in place of the app;
  * - a different path is a **crossing**. An owned route opens its bundled document
  *   (`route-table.ts` names it); a remote route opens the live origin, which is
- *   the page the shell has always drawn. Phase 6 owns the deep-link split and
- *   what Back does on the return.
+ *   the page the shell has always drawn. The shell's `webUrlFor` makes the same
+ *   split for external links, and Back returns to the bundled route (#2508).
  *
  * `useSyncExternalStore` is what makes a query write re-render the components
  * that read it: `pushState` fires no event of its own.

@@ -67,6 +67,16 @@ function copyAssets(root) {
   const quran = path.join(root, 'public', 'quran');
   if (existsSync(quran))
     cpSync(quran, path.join(root, 'capacitor-web', 'quran'), { recursive: true });
+
+  // The shell's deep-link split reads the same manifest as the web target
+  // (#2508): an owned route opens the bundle document this build emitted, and
+  // a route whose document is not in the APK stays on the live origin. Copied
+  // rather than retyped into Kotlin, so the two sides cannot disagree about
+  // which routes are local.
+  cpSync(
+    path.join(root, 'app-native', 'routes.json'),
+    path.join(root, 'capacitor-web', 'routes.json')
+  );
 }
 
 function main() {
