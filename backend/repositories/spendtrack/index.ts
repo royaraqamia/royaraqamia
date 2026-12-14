@@ -75,11 +75,16 @@ export function createSpendtrackRepository(
     async getDefaultCategories(): Promise<Category[]> {
       // Queried through the admin client by the controller (#449): default rows
       // have no `user_id`, and the user-scoped RLS policy would hide them from a
-      // guest seeding the offered-but-unclaimed dashboard.
+      // guest seeding the offered-but-unclaimed dashboard. The public shape is
+      // explicit and ownerless: `is_default` is server-owned (#2522), and a
+      // guest response never carries a member's `user_id` or `client_id`.
       const { data, error } = (await supabase
         .from('categories')
-        .select('*')
+        .select(
+          'id, name, color_hex, is_default, created_at, updated_at, deleted_at, server_updated_at'
+        )
         .eq('is_default', true)
+        .is('user_id', null)
         .is('deleted_at', null)
         .order('name')) as {
         data: Array<{ color_hex: string; [key: string]: unknown }> | null;
