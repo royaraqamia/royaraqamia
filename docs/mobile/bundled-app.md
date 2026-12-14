@@ -453,6 +453,40 @@ and reopened with no network. The account screen shows no submissions row; the s
 version line carries the instrument marker, and seven taps on it open the diagnostics matrix offline
 with no `/account/submissions` row.
 
+### Phase 8 landed (2026-12-14, #2510)
+
+The three link-reached screens have documents, and the bundle now carries 44:
+`/cards/shared/[token]`, `/linksnap/unlock/[code]` and `/verify/[code]`. Each is
+a dynamic document whose real path comes through `?__route=`.
+
+- **`/cards/shared/[token]`** paints the deck's last-seen public preview from
+  the public snapshot scope, names it as a saved copy with a stale marker, and
+  revalidates live behind it. `GET /cards/api/shares/[token]` answers the same
+  public projection the page reads, under the same per-address ceiling; a live
+  404 (unknown or revoked) clears the copy and draws the missing state, while a
+  connection failure keeps the copy with its marker and a retry.
+  `perf/surfaces.json` records the surface as `device`, cache `snapshot`.
+- **`/linksnap/unlock/[code]`** is the site's `UnlockLinkForm` with nothing
+  about the code cached: the shell opens offline and the submit asks the live
+  `POST /linksnap/api/unlock`, so a refused or unreachable unlock stays honest.
+- **`/verify/[code]`** ships only the shell. `VerifyLiveClient` asks
+  `/api/certificates/verify` on every mount and stores no verdict; offline it
+  draws the unreachable state ("cannot verify now") instead of a verdict, and a
+  revoked or unknown code draws the not-found state. `verifyCertificateAttempt`
+  now reads an HTTP 200 `success: false` body through the new
+  `requestAnswer` transport seam, so its rate-limit and refusal fields survive.
+
+**Evidence (the box).** All 44 documents build within the raised ceiling of
+72.7 MB raw / 19.88 MB gzip (measured 71.96 MB / 19.68 MB, 1287 files).
+Chromium at 393 x 852 x 2.75 in Arabic, with `https://localhost` served from
+`capacitor-web/` and every site read refused on the offline pass: after one
+online visit `/cards/shared/[token]` opens cold with the deck and its «نسخة
+محفوظة» marker, `/linksnap/unlock/[code]` opens its form and refuses the
+unlock, and `/verify/[code]` refuses any verdict (even with a forged cached
+valid snapshot in storage). Online, a revoked/unknown code renders not found
+and never «صالحة ومُعتمَدَة», and the document stores no certificate. The phone
+airplane-mode pass is the owner's.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

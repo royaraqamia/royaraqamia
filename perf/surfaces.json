@@ -212,14 +212,15 @@
       "id": "flashcards-shared",
       "routes": ["/cards/shared/[token]", "/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
       "owner": "server",
-      "read": "needs-connection",
+      "read": "snapshot",
       "write": "none",
       "shell": "none",
       "edge": "never",
       "specs": [],
       "readPolicy": {
-        "tier": "live",
-        "reason": "A shared deck is one token's public preview, rate-limited per address and read per request; a device copy could show a deck its owner has revoked."
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["frontend/ui/flashcards/shared-deck-live.tsx"]
       }
     },
     {

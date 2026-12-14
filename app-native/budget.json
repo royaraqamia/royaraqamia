@@ -1,6 +1,6 @@
 {
-  "files": 1239,
-  "rawBytes": 69200000,
-  "gzipBytes": 18980000,
-  "why": "The ceiling npm run check:native-budget enforces. Raised in #2507 (phase 5) for the twelve account, assistant, apps and plans documents (measured on a fresh install: 68.52 MB raw / 18.79 MB gzip across 1239 files); the ceiling carries the same ~1% headroom over that build. The app target ships the site's own components for every bundled route, so each new document compiles the shared provider stack and stylesheets again."
+  "files": 1287,
+  "rawBytes": 72700000,
+  "gzipBytes": 19880000,
+  "why": "The ceiling npm run check:native-budget enforces. Raised in #2510 (phase 8) for the three link-reached documents (measured on a fresh install: 71.96 MB raw / 19.68 MB gzip across 1287 files); the ceiling carries the same ~1% headroom over that build. The shared-deck, unlock and verify documents each compile the shared provider stack and stylesheets again, and the unlock and verify screens carry their product's copy and motion graph."
 }

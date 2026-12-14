@@ -61,7 +61,7 @@ export function VerifyClient({
   return <CertificateFound certificate={certificate} />;
 }
 
-function NotFoundState({ code }: { code: string }) {
+export function NotFoundState({ code }: { code: string }) {
   const reduce = useReducedMotion() === true;
   return (
     <div
@@ -166,7 +166,7 @@ function NotFoundState({ code }: { code: string }) {
   );
 }
 
-function CertificateFound({ certificate }: { certificate: PublicCertificate }) {
+export function CertificateFound({ certificate }: { certificate: PublicCertificate }) {
   const reduce = useReducedMotion() === true;
   const isExpired = isCertificateExpired(certificate.expiration_date);
   const [copied, setCopied] = useState(false);

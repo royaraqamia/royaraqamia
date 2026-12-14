@@ -4,6 +4,7 @@ import {
   ApiError,
   isResponseKeepable,
   request,
+  requestAnswer,
   requestWithMeta,
   transportUrl,
 } from '@/frontend/transport/http';
@@ -317,5 +318,29 @@ describe('requestWithMeta', () => {
     expect(
       isResponseKeepable({ headers: new Headers({ 'cache-control': 'no-store' }) } as Response)
     ).toBe(false);
+  });
+});
+
+describe('requestAnswer', () => {
+  it('hands a success:false answer over instead of throwing the fields away', async () => {
+    const body = { success: false, error: 'تم تجاوز الحد المسموح.', rateLimited: true };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, body)));
+
+    await expect(requestAnswer('/api/certificates/verify')).resolves.toEqual({
+      data: body,
+      keepable: true,
+    });
+  });
+
+  it('still throws for an HTTP failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse(500, { success: false, error: 'خطأ' }))
+    );
+
+    const error = await captureError(requestAnswer('/api/certificates/verify'));
+
+    expect(error.status).toBe(500);
+    expect(error.message).toBe('خطأ');
   });
 });

@@ -1,5 +1,5 @@
 import type { Certificate, VerifyResult } from '@/shared/contracts/certificates';
-import { ApiError, request } from '@/frontend/transport/http';
+import { ApiError, request, requestAnswer } from '@/frontend/transport/http';
 
 export type AdminCertificate = Certificate;
 
@@ -114,11 +114,11 @@ export type VerifyAttempt = { kind: 'answered'; result: VerifyResult } | { kind:
 
 export async function verifyCertificateAttempt(code: string): Promise<VerifyAttempt> {
   try {
-    const result = await request<VerifyResult>('/api/certificates/verify', {
+    const { data } = await requestAnswer<VerifyResult>('/api/certificates/verify', {
       method: 'POST',
       body: JSON.stringify({ code }),
     });
-    return { kind: 'answered', result };
+    return { kind: 'answered', result: data };
   } catch (error) {
     if (error instanceof ApiError && error.isNetworkError) return { kind: 'unreachable' };
     return { kind: 'answered', result: { success: false } };

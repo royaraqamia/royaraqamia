@@ -195,17 +195,25 @@ async function fetchWithBundleAuth(
   return res;
 }
 
-export async function requestWithMeta<T>(
+interface ResponseEnvelope {
+  success?: boolean;
+  error?: unknown;
+  message?: unknown;
+  code?: unknown;
+  minimumVersionCode?: unknown;
+}
+
+async function performRequest<T>(
   url: string,
-  options: RequestInit = {}
-): Promise<RequestResult<T>> {
+  options: RequestInit
+): Promise<{ res: Response; data: T & ResponseEnvelope; keepable: boolean }> {
   const headers = new Headers(options.headers);
   if (options.body !== undefined && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
   const res = await fetchWithBundleAuth(transportUrl(url), options, headers);
-  const data = await res.json().catch(() => ({}));
+  const data = (await res.json().catch(() => ({}))) as T & ResponseEnvelope;
 
   if (res.status === APP_UPDATE_REQUIRED_STATUS) {
     const minimumVersionCode =
@@ -218,15 +226,43 @@ export async function requestWithMeta<T>(
     throw new ApiError(serverMessage(data) ?? UPDATE_REQUIRED_MESSAGE, res.status);
   }
 
-  if (!res.ok || data?.success === false) {
-    const message = serverMessage(data) ?? REQUEST_ERROR_MESSAGE;
-    throw new ApiError(message, res.status, {
-      code: serverCode(data),
-      retryAfterMs: retryAfterMs(res.headers),
-    });
-  }
+  return { res, data, keepable: isResponseKeepable(res) };
+}
 
-  return { data: data as T, keepable: isResponseKeepable(res) };
+function failureOf(res: Response, data: ResponseEnvelope): ApiError {
+  const message = serverMessage(data) ?? REQUEST_ERROR_MESSAGE;
+  return new ApiError(message, res.status, {
+    code: serverCode(data),
+    retryAfterMs: retryAfterMs(res.headers),
+  });
+}
+
+export async function requestWithMeta<T>(
+  url: string,
+  options: RequestInit = {}
+): Promise<RequestResult<T>> {
+  const { res, data, keepable } = await performRequest<T>(url, options);
+
+  if (!res.ok || data?.success === false) throw failureOf(res, data);
+
+  return { data, keepable };
+}
+
+/**
+ * A response whose `success: false` is a normal answer, not a refusal (#658).
+ *
+ * The certificate verifier answers an unknown code, a malformed code and a
+ * spent allowance as a 200 with `success: false`; the verify screens render
+ * those fields, so the transport must hand the body over instead of throwing
+ * away `rateLimited` and the server's sentence. HTTP failures still throw.
+ */
+export async function requestAnswer<T>(
+  url: string,
+  options: RequestInit = {}
+): Promise<RequestResult<T>> {
+  const { res, data, keepable } = await performRequest<T>(url, options);
+  if (!res.ok) throw failureOf(res, data);
+  return { data, keepable };
 }
 
 export async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
