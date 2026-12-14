@@ -191,6 +191,41 @@ door at `/`, no member-facing screen links to the panel, and the only way in is 
 version line of the update row in `/account`, inside the shell only
 (`frontend/shared/instrument-gesture.ts`). It is shipped, and not shown.
 
+### Phase 2 landed (2026-12-14, #2504)
+
+The door answers `/`: `HomePageContent` in the site's own provider stack — session, home services,
+UI, notifications, the Quran player and chat audio — with the site's `global.css`, the page's
+`landing.css`, the IBM Plex Sans Arabic and Aref Ruqaa faces, and each app's route stylesheet
+arriving with the chunk that draws it. The ten apps are the same lazy boundaries
+`home-surface-chunks.ts` already names, so the strip warms and draws the bundles the surfaces
+already ship; nothing was copied for the app target.
+
+The instrument moved to `/diagnostics` with `"kind": "instrument"`, which is what makes a release
+possible again: `npm run check:native-release` now reports "the door is door; the instrument rides at
+/diagnostics", and `npm run check:native-manifest` accepts an instrument document at a path the
+plan's bundled table does not list — the site serves no `/diagnostics`, and the path is the shell's.
+The panel is still entered only by the seven-tap version-line gesture.
+
+Next's client APIs are answered by `app-native/shims/`, aliased in `vite.native.config.ts` for the
+app target only: `next/link`, `next/dynamic`, `next/image` and `next/navigation`. A write to the same
+path is a query rewrite of this document (ADR-0156); every other path is a crossing to the live
+origin in the same WebView, which is what the shell does today — phase 6 replaces that branch with
+`bundledRootFor`. `npm run check:native-graph` gained three narrow rules so the door could be walked
+at all: a route stylesheet under `app/` runs no code, the generated `app-version`/`asset-version`
+constants are values rather than the backend layer, and the `searchParams` rule refuses the server's
+prop instead of every local named `searchParams` (the client hook is what the shim answers).
+
+`app-native/budget.json` was raised deliberately: 270 files, 21.4 MB raw / 5.7 MB gzip, of which the
+source maps are about 80% of the raw bytes and the fonts 262 KB. The next APK carries it all;
+dropping maps from a release build is a later, separate decision.
+
+Two things this phase does not decide. **Live reads still address `https://localhost`**: the site's
+client code fetches `/api/...` relatively, so inside the shell those requests are local 404s until a
+read tier prefixes the live origin and the origin allowlist in `proxy.ts` and the route handlers
+answers for `https://localhost` — the CORS row in this document's risk table, which is a server
+change and not this one. And **the chrome is phase 6's**: the document draws the door, not the
+navbar, the bottom bar, the player bar or the return records.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

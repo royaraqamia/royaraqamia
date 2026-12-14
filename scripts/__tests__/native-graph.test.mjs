@@ -61,12 +61,49 @@ describe('violationsOf', () => {
     );
   });
 
+  it('allows a route stylesheet under app/, which runs no code', () => {
+    expect(violationsOf('x.tsx', `import '@/app/news/app.css';`)).toEqual([]);
+  });
+
+  it('allows a generated build constant a client module reads', () => {
+    expect(
+      violationsOf('x.tsx', `import { appVersion } from '@/backend/config/generated/app-version';`)
+    ).toEqual([]);
+  });
+
+  it('still refuses the rest of backend/', () => {
+    expect(violationsOf('x.ts', `import { db } from '@/backend/db';`).map((v) => v.rule)).toContain(
+      'server-only-module'
+    );
+  });
+
   it('refuses a searchParams read, in a prop or a destructure', () => {
     expect(
       violationsOf('x.tsx', 'export default function Page({ searchParams }) { return null; }').map(
         (v) => v.rule
       )
     ).toContain('search-params');
+  });
+
+  it('allows the client hook and the URL API’s own searchParams', () => {
+    const source = `
+      const searchParams = useSearchParams();
+      const q = searchParams.get('q');
+      const params = new URLSearchParams(searchParams.toString());
+      const secret = url.searchParams.get('secret');
+      export function X() { return [q, params, secret]; }
+    `;
+    expect(violationsOf('x.tsx', source)).toEqual([]);
+  });
+
+  it('still refuses the server prop beside the client hook', () => {
+    const source = `
+      const searchParams = useSearchParams();
+      export default function Page({ searchParams }: { searchParams: string }) {
+        return searchParams;
+      }
+    `;
+    expect(violationsOf('x.tsx', source).map((v) => v.rule)).toContain('search-params');
   });
 
   it('allows the client-safe next modules and plain React', () => {

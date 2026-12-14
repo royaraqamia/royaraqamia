@@ -129,7 +129,13 @@ export function checkManifest({ manifest, appRouteSet, docPatterns, redirects })
     documentPaths.add(document.path);
     entries.add(document.entry);
     if (document.path !== '/' && !bundledPatterns.includes(document.path)) {
-      problems.push(`${document.path} is built but is not a bundled route`);
+      // The instrument answers a path the shell alone owns (`/diagnostics`): it
+      // is not a member route, the site serves no such page, and the document is
+      // reached only by the version-line gesture (#2504). Every other document
+      // is a page the bundle claims, so it must be in the plan's bundled table.
+      if (document.kind !== 'instrument') {
+        problems.push(`${document.path} is built but is not a bundled route`);
+      }
     }
     if (!document.why) problems.push(`document ${document.path} gives no reason`);
     if (document.kind !== 'app' && document.kind !== 'instrument') {

@@ -93,6 +93,21 @@ describe('checkManifest', () => {
     expect(problems.join('\n')).toContain('/admin is built but is not a bundled route');
   });
 
+  it('accepts an instrument at a path the plan does not list', () => {
+    const problems = checkManifest({
+      manifest: manifest({
+        documents: [
+          { path: '/', entry: 'door', kind: 'app', why: 'the door' },
+          { path: '/diagnostics', entry: 'diagnostics', kind: 'instrument', why: 'the panel' },
+        ],
+      }),
+      appRouteSet: new Set([...appRouteSet, '/privacy']),
+      docPatterns,
+      redirects,
+    });
+    expect(problems).toEqual([]);
+  });
+
   it('refuses a duplicate pattern on both sides of the split', () => {
     const problems = checkManifest({
       manifest: manifest({

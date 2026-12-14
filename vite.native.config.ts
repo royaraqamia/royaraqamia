@@ -32,6 +32,31 @@ export function siteOrigin(): string {
   }
 }
 
+/**
+ * The `NEXT_PUBLIC_*` values Next inlines into every client bundle, inlined here
+ * for the same reason: the site's modules read `process.env`, and the WebView
+ * has no `process`.
+ *
+ * They are public by definition — the anon key the browser already carries and
+ * the origins it already talks to — so a build without them is a build whose
+ * reads cannot answer, not a leak. Everything else stays out by omission.
+ */
+function publicEnv(): Record<string, string> {
+  const names = [
+    'NEXT_PUBLIC_SITE_URL',
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+    'NEXT_PUBLIC_VAPID_PUBLIC_KEY',
+    'NEXT_PUBLIC_TURNSTILE_SITE_KEY',
+    'NEXT_PUBLIC_WHATSAPP_PHONE',
+    'NEXT_PUBLIC_SENTRY_DSN',
+  ];
+  const defined: Record<string, string> = { 'process.env': '({})' };
+  for (const name of names)
+    defined[`process.env.${name}`] = JSON.stringify(process.env[name] ?? '');
+  return defined;
+}
+
 /** Where one document's files land under `capacitor-web/`. */
 export function documentOutDir(routePath: string): string {
   const trimmed = routePath.replace(/^\/+|\/+$/g, '');
@@ -48,13 +73,35 @@ export function nativeDocumentConfig(entry: string, routePath: string): UserConf
     publicDir: false,
     define: {
       __NATIVE_SITE_ORIGIN__: JSON.stringify(siteOrigin()),
+      ...publicEnv(),
     },
     esbuild: {
       jsx: 'automatic',
       target: NATIVE_TARGET,
     },
     resolve: {
-      alias: [{ find: /^@\//, replacement: `${ROOT}/` }],
+      alias: [
+        { find: /^@\//, replacement: `${ROOT}/` },
+        // Next's client APIs, answered by the app target's own shims (#2504):
+        // there is no App Router, no server image optimiser and no Next loader
+        // in the WebView. The rules and the reasons live with the shims.
+        {
+          find: /^next\/link$/,
+          replacement: path.join(ROOT, 'app-native', 'shims', 'next-link.tsx'),
+        },
+        {
+          find: /^next\/dynamic$/,
+          replacement: path.join(ROOT, 'app-native', 'shims', 'next-dynamic.tsx'),
+        },
+        {
+          find: /^next\/image$/,
+          replacement: path.join(ROOT, 'app-native', 'shims', 'next-image.tsx'),
+        },
+        {
+          find: /^next\/navigation$/,
+          replacement: path.join(ROOT, 'app-native', 'shims', 'next-navigation.ts'),
+        },
+      ],
     },
     build: {
       outDir: path.join(ROOT, documentOutDir(routePath)),
