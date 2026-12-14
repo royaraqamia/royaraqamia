@@ -119,8 +119,8 @@
       "totalGzipKb": 535
     },
     "/cards/[deckId]/review": {
-      "comment": "The review session's card body genuinely is Markdown, so the renderer belongs to this route; the deck's static imports still rode along through the shared page module. Priced at the same sample deck the review page prerenders (#2390): the 2026-12-12 build artifact measures 304.4 KB gzip JS / 522.7 KB total, so both ceilings sit just above it. Ratchet when the session's first frame is trimmed. Raised from 311 to 314 for ts-fsrs 6: the 2026-12-14 CI build prices this route at 313.7 KB gzip JS.",
-      "jsGzipKb": 314,
+      "comment": "The review session's card body genuinely is Markdown, so the renderer belongs to this route; the deck's static imports still rode along through the shared page module. Priced at the same sample deck the review page prerenders (#2390): the 2026-12-12 build artifact measures 304.4 KB gzip JS / 522.7 KB total, so both ceilings sit just above it. Ratchet when the session's first frame is trimmed. Raised from 311 to 314 for ts-fsrs 6: the 2026-12-14 CI build prices this route at 313.7 KB gzip JS. Raised from 314 to 315 for the bundled document's launch fields (#2503, ADR-0284): `workerStart`, `localOrigin` and the read cache's first paint ride the shared shell every route compiles, and the 2026-12-14 CI build priced this route at 314.0 KB gzip JS against its 314 ceiling.",
+      "jsGzipKb": 315,
       "totalGzipKb": 533
     },
     "/cards/shared/[token]": {
