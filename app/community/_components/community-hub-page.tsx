@@ -1,9 +1,6 @@
 'use client';
 
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
-import { getCanonicalOrigin } from '@/frontend/shared/constants';
-import { postExcerpt } from '@/shared/reading-time';
-import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 import type { PostSummary } from '@/shared/contracts/blogpress';
 import type { PublicUser } from '@/shared/contracts/users';
 import { ComposeFab } from './compose-fab';
@@ -41,22 +38,8 @@ export function CommunityHubPageView({
   membersNextCursor,
   feedFailure,
 }: CommunityHubPageViewProps) {
-  const origin = getCanonicalOrigin();
-  const listSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'ItemList',
-    url: `${origin}/community`,
-    itemListElement: posts.map((post, index) => ({
-      '@type': 'ListItem',
-      position: index + 1,
-      url: `${origin}/community/${encodeURIComponent(post.slug)}`,
-      name: post.meta_title || postExcerpt(post.content ?? '', '') || 'منشور مجتمع',
-    })),
-  };
-
   return (
     <div className="min-h-screen text-foreground selection:bg-primary/30 selection:text-white pb-24">
-      <SeoJsonLd value={listSchema} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 relative z-10">
         <div className="text-center flex flex-col items-center">
           <SectionTitle as="h1">

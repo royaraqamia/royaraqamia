@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 
 import { CommunityPostBody } from '@/frontend/ui/community/post-body';
+import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { CommunityPostView } from './community-post-view';
 import { loadCommunityPost, loadPublishedPostSlugs } from '@/backend/loaders/community';
 import { postExcerpt } from '@/shared/reading-time';
@@ -70,19 +72,44 @@ export default async function CommunityPostPage(props: { params: Promise<{ slug:
     mentioned.length > 0 ? await createMentionsService().resolve(mentioned) : []
   );
 
+  const excerpt = postExcerpt(post.content, post.meta_desc ?? '');
+  const postUrl = `${getCanonicalOrigin()}/community/${post.slug}`;
+  const postSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.meta_title || excerpt,
+    description: post.meta_desc || excerpt,
+    url: postUrl,
+    mainEntityOfPage: postUrl,
+    datePublished: post.published_at ?? post.created_at,
+    dateModified: post.updated_at,
+    inLanguage: 'ar',
+    author: author
+      ? {
+          '@type': 'Person',
+          name: author.name?.trim() || `@${author.username}`,
+          url: `${getCanonicalOrigin()}/u/${encodeURIComponent(author.username)}`,
+        }
+      : undefined,
+    image: post.cover_image ?? undefined,
+  };
+
   return (
-    <CommunityPostView
-      post={post}
-      author={author}
-      postTags={postTags}
-      body={
-        <CommunityPostBody
-          content={post.content ?? ''}
-          coverImage={post.cover_image}
-          excerpt={postExcerpt(post.content, post.meta_desc ?? '')}
-          mentionHandles={mentionHandles}
-        />
-      }
-    />
+    <>
+      <SeoJsonLd value={postSchema} />
+      <CommunityPostView
+        post={post}
+        author={author}
+        postTags={postTags}
+        body={
+          <CommunityPostBody
+            content={post.content ?? ''}
+            coverImage={post.cover_image}
+            excerpt={excerpt}
+            mentionHandles={mentionHandles}
+          />
+        }
+      />
+    </>
   );
 }

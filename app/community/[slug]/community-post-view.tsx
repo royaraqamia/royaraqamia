@@ -7,7 +7,6 @@ import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
 import { ViewerImageLink } from '@/frontend/ui/viewer/viewer-launcher';
 import { markdownImageSources } from '@/frontend/ui/viewer/viewer-item';
 import { PostViews } from '@/frontend/ui/shared/post-views';
-import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { postExcerpt } from '@/shared/reading-time';
 import { markdownHeadings } from '@/shared/markdown/heading-ids';
@@ -54,29 +53,8 @@ export function CommunityPostView({ post: p, author, postTags, body }: Community
   /** The cover and the body's pictures form one gallery, scoped to this post. */
   const imageSources = markdownImageSources(p.content, p.cover_image, excerpt);
 
-  const postSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: p.meta_title || excerpt,
-    description: p.meta_desc || excerpt,
-    url: postUrl,
-    mainEntityOfPage: postUrl,
-    datePublished: p.published_at ?? p.created_at,
-    dateModified: p.updated_at,
-    inLanguage: 'ar',
-    author: author
-      ? {
-          '@type': 'Person',
-          name: author.name?.trim() || `@${author.username}`,
-          url: `${getCanonicalOrigin()}/u/${encodeURIComponent(author.username)}`,
-        }
-      : undefined,
-    image: p.cover_image ?? undefined,
-  };
-
   return (
     <>
-      <SeoJsonLd value={postSchema} />
       <PostViewTracker slug={p.slug} />
       <CommunityPostScope postId={p.id} />
       <CodeBlockEnhancer />

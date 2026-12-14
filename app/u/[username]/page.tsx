@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { loadCommunityMember } from '@/backend/loaders/community';
 import { createFollowsService } from '@/backend/config/follows';
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
+import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 import { ProfileView } from './profile-view';
 import { PROFILE_COPY } from './profile-copy';
 
@@ -73,5 +75,27 @@ export default async function MemberProfilePage(props: { params: Promise<{ usern
   // anything else about the reader: those are read on the device.
   const counts = await createFollowsService().countsOf(member.id);
 
-  return <ProfileView member={member} posts={posts} counts={counts} />;
+  const name = member.name?.trim() || `@${member.username}`;
+  const profileUrl = `${getCanonicalOrigin()}/u/${encodeURIComponent(member.username)}`;
+  const profileSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    url: profileUrl,
+    inLanguage: 'ar',
+    mainEntity: {
+      '@type': 'Person',
+      name,
+      alternateName: `@${member.username}`,
+      url: profileUrl,
+      image: member.avatar_url ?? undefined,
+      description: member.bio?.trim() || undefined,
+    },
+  };
+
+  return (
+    <>
+      <SeoJsonLd value={profileSchema} />
+      <ProfileView member={member} posts={posts} counts={counts} />
+    </>
+  );
 }

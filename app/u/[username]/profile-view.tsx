@@ -9,8 +9,6 @@ import { ProfileFollowBadge, ProfileFollowButton } from '@/frontend/ui/shared/pr
 import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
 import { PostCard } from '@/app/community/_components/post-card';
 import { MemberChatCta } from '@/app/community/_components/member-chat-cta';
-import { getCanonicalOrigin } from '@/frontend/shared/constants';
-import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 import type { FollowCounts } from '@/shared/contracts/follows';
 import type { PostSummary } from '@/shared/contracts/blogpress';
 import type { MemberGender } from '@/shared/contracts/users';
@@ -52,25 +50,8 @@ function displayName(member: { name: string | null; username: string }): string 
  */
 export function ProfileView({ member, posts, counts }: ProfileViewProps) {
   const name = displayName(member);
-  const profileUrl = `${getCanonicalOrigin()}/u/${encodeURIComponent(member.username)}`;
-  const profileSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'ProfilePage',
-    url: profileUrl,
-    inLanguage: 'ar',
-    mainEntity: {
-      '@type': 'Person',
-      name,
-      alternateName: `@${member.username}`,
-      url: profileUrl,
-      image: member.avatar_url ?? undefined,
-      description: member.bio?.trim() || undefined,
-    },
-  };
-
   return (
     <>
-      <SeoJsonLd value={profileSchema} />
       <div className="mx-auto max-w-4xl">
         <ProfileHeader
           memberId={member.id}

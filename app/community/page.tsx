@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import { loadCommunityIndex, loadCommunityMembers } from '@/backend/loaders/community';
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
+import { postExcerpt } from '@/shared/reading-time';
+import { SeoJsonLd } from '@/frontend/ui/seo/json-ld';
 import { CommunityHubPageView } from './_components/community-hub-page';
 import { COMMUNITY_PAGE_SIZE } from './_components/constants';
 
@@ -36,12 +39,30 @@ export default async function CommunityPage() {
     loadCommunityMembers(),
   ]);
 
+  // Structured data is the document's, not the screen's: the app target draws
+  // the same view and has no crawler to describe.
+  const origin = getCanonicalOrigin();
+  const listSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    url: `${origin}/community`,
+    itemListElement: posts.map((post, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      url: `${origin}/community/${encodeURIComponent(post.slug)}`,
+      name: post.meta_title || postExcerpt(post.content ?? '', '') || 'منشور مجتمع',
+    })),
+  };
+
   return (
-    <CommunityHubPageView
-      posts={posts}
-      nextCursor={nextCursor}
-      members={membersPage.members}
-      membersNextCursor={membersPage.nextCursor}
-    />
+    <>
+      <SeoJsonLd value={listSchema} />
+      <CommunityHubPageView
+        posts={posts}
+        nextCursor={nextCursor}
+        members={membersPage.members}
+        membersNextCursor={membersPage.nextCursor}
+      />
+    </>
   );
 }
