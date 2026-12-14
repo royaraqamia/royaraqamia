@@ -46,18 +46,27 @@ function buildDocument(root, entry) {
 }
 
 /**
- * The faces the documents name (#2504).
+ * The faces and the reading corpus the documents name (#2504, #2505).
  *
  * `app/tokens.css` declares `/fonts/Aref Ruqaa/...` and the surfaces name the
  * Quran and IBM Plex files the same way. The shell serves `capacitor-web/` at
  * `https://localhost/`, so that directory has to hold them or every document
  * paints in a fallback face — the site's typography is part of the screen, not a
  * decoration the bundle may drop.
+ *
+ * `public/quran` is copied for the same reason: the site serves the text, the
+ * boundaries, the Tafsir and the search index from those URLs, and the app
+ * target's documents read them from the bundle (ADR-0057, #2505). One copy, the
+ * same paths, no network.
  */
-function copyFonts(root) {
-  const from = path.join(root, 'public', 'fonts');
-  if (!existsSync(from)) return;
-  cpSync(from, path.join(root, 'capacitor-web', 'fonts'), { recursive: true });
+function copyAssets(root) {
+  const fonts = path.join(root, 'public', 'fonts');
+  if (existsSync(fonts))
+    cpSync(fonts, path.join(root, 'capacitor-web', 'fonts'), { recursive: true });
+
+  const quran = path.join(root, 'public', 'quran');
+  if (existsSync(quran))
+    cpSync(quran, path.join(root, 'capacitor-web', 'quran'), { recursive: true });
 }
 
 function main() {
@@ -86,7 +95,7 @@ function main() {
   // what keeps a document an earlier manifest built from outliving it.
   clean(ROOT);
   for (const document of manifest.documents) buildDocument(ROOT, document.entry);
-  copyFonts(ROOT);
+  copyAssets(ROOT);
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-native-budget.mjs')], {
     cwd: ROOT,

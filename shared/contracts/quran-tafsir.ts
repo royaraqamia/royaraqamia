@@ -88,3 +88,33 @@ export interface SurahTafsirRef {
   licenceUrl: string;
   source: string;
 }
+
+/**
+ * One sura's reference, from the edition's line and the manifest.
+ *
+ * The server reads the two files and the app target fetches them from the
+ * bundle (#2505); both call this, so the URL, the version and the credit a
+ * reader sees are decided once. Null when the edition does not cover the sura,
+ * which is the surface's cue to draw no control rather than a dead one.
+ */
+export function surahTafsirRef(input: {
+  number: number;
+  edition: QuranTafsirEdition | null;
+  manifest: QuranTafsirManifest | null;
+}): SurahTafsirRef | null {
+  const { number, edition, manifest } = input;
+  if (!edition) return null;
+
+  const entry = manifest?.surahs.find((surah) => surah.surah === number);
+  if (!entry) return null;
+
+  return {
+    edition: edition.id,
+    path: `/quran/tafsir/${edition.id}/${String(number).padStart(3, '0')}.json`,
+    version: entry.sha256.slice(0, 8),
+    attribution: entry.attribution ?? edition.attribution,
+    licence: edition.licence,
+    licenceUrl: edition.licenceUrl,
+    source: edition.source,
+  };
+}

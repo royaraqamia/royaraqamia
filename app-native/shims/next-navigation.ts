@@ -1,5 +1,5 @@
 /**
- * `next/navigation` for the app target (#2504).
+ * `next/navigation` for the app target (#2504, #2505).
  *
  * The bundled document is not under Next's router: it is one HTML document the
  * WebView loaded from `https://localhost`, and Vite compiles the same React tree
@@ -7,23 +7,25 @@
  * so a component that reads `usePathname()` keeps working — NewsBoard's filters,
  * the Quran reader's page steps and the strip all do.
  *
- * Navigation is the only behaviour that needs a decision, and this is phase 2's,
- * not phase 6's:
+ * Navigation is two decisions:
  *
  * - a write to the **same path** is a view of the document (ADR-0156), so it
  *   rewrites the query with the History API and keeps the entry — a filter that
  *   crossed origins would put a paywall link's page in place of the app;
- * - any **other path** is a crossing. The bundle holds the door today, so the
- *   page it points at lives on the live origin (`allowNavigation` in
- *   `capacitor.config.ts` is what lets the same WebView open it). Phase 6
- *   replaces this branch with `bundledRootFor`, which opens the documents phases
- *   3-5 add locally.
+ * - a different path is a **crossing**. An owned route opens its bundled document
+ *   (`route-table.ts` names it); a remote route opens the live origin, which is
+ *   the page the shell has always drawn. Phase 6 owns the deep-link split and
+ *   what Back does on the return.
  *
  * `useSyncExternalStore` is what makes a query write re-render the components
  * that read it: `pushState` fires no event of its own.
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
+
+import { isBundledOrigin } from '@/shared/contracts/app-native';
+
+import { bundleUrlFor } from '../route-table';
 
 /** The live origin the bundle's reads address, inlined by the build. */
 const SITE_ORIGIN = typeof __NATIVE_SITE_ORIGIN__ === 'string' ? __NATIVE_SITE_ORIGIN__ : '';
@@ -50,8 +52,15 @@ export function targetOf(
   // The same path is a view of this document (ADR-0156): the query changes and
   // the entry stays.
   if (target.pathname === here.pathname) return { kind: 'local', url: rest };
-  // A different page: the bundle holds the door today, so the live origin is
-  // what holds it. Phase 6 replaces this with `bundledRootFor`.
+
+  // In the bundle, an owned route opens the document that draws it (#2505). On
+  // the site the shim is not used, so this branch is never a second opinion
+  // about a path the live origin already answers.
+  if (isBundledOrigin(here.origin)) {
+    const bundled = bundleUrlFor(target.pathname, here.origin, target.search);
+    if (bundled !== null) return { kind: 'cross', url: bundled };
+  }
+
   return { kind: 'cross', url: `${SITE_ORIGIN}${rest}` };
 }
 

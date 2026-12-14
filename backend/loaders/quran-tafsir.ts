@@ -3,12 +3,13 @@ import 'server-only';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { logger } from '@/backend/shared/logger';
-import type {
-  QuranSurahTafsir,
-  QuranTafsirEdition,
-  QuranTafsirIndex,
-  QuranTafsirManifest,
-  SurahTafsirRef,
+import {
+  surahTafsirRef,
+  type QuranSurahTafsir,
+  type QuranTafsirEdition,
+  type QuranTafsirIndex,
+  type QuranTafsirManifest,
+  type SurahTafsirRef,
 } from '@/shared/contracts/quran-tafsir';
 
 /**
@@ -73,20 +74,7 @@ export async function loadSurahTafsir(number: number): Promise<QuranSurahTafsir 
  */
 export async function loadSurahTafsirRef(number: number): Promise<SurahTafsirRef | null> {
   const [edition, manifest] = await Promise.all([loadTafsirEdition(), loadManifest()]);
-  if (!edition) return null;
-
-  const entry = manifest?.surahs.find((surah) => surah.surah === number);
-  if (!entry) return null;
-
-  return {
-    edition: edition.id,
-    path: `/quran/tafsir/${edition.id}/${String(number).padStart(3, '0')}.json`,
-    version: entry.sha256.slice(0, 8),
-    attribution: entry.attribution ?? edition.attribution,
-    licence: edition.licence,
-    licenceUrl: edition.licenceUrl,
-    source: edition.source,
-  };
+  return surahTafsirRef({ number, edition, manifest });
 }
 
 function tafsirPath(number: number): string {

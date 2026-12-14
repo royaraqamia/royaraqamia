@@ -1,0 +1,39 @@
+/* The Quran reader's two faces, declared the way `next/font/local` declares them
+   on the site (`frontend/ui/quran/font.ts`): the Uthmani Hafs text, and Amiri
+   Quran for the three marks the Uthmani face draws as a rosette (ADR 0067).
+
+   `app/quran/layout.tsx` gets these from the generated font module, whose
+   `@font-face` rules Next emits into that route's CSS. The app target has no
+   Next build to generate them, so the reader would paint in the fallback face —
+   the one thing that makes the Quran screen look like a different app (#2505).
+   The files ride the bundle (`scripts/native-build.mjs` copies `public/fonts`).
+
+   The ranges are the ones ADR 0067 fixes and `shared/contracts/quran-marks.mjs`
+   generates: the Uthmani face claims everything but three codepoints, and Amiri
+   claims exactly those three, so a word never crosses the seam. */
+
+@font-face {
+  font-family: 'KFGQPC HAFS Uthmanic Script';
+  src: url('/fonts/KFGQPC%20HAFS%20Uthmanic%20Script/KFGQPCHAFSUthmanicScript-Regular.woff2')
+    format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: optional;
+  unicode-range: U+0000-06DE, U+06E0-06E2, U+06E4-06EA, U+06EC-10FFFF;
+}
+
+@font-face {
+  font-family: 'Amiri Quran';
+  src: url('/fonts/Amiri%20Quran/AmiriQuran-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+06DF, U+06E3, U+06EB;
+}
+
+/* `.font-quran` (app/quran/quran.css) composes the family from these two
+   variables; on the site the generated classes set them, here the wrapper does. */
+.quran-faces {
+  --font-quran: 'KFGQPC HAFS Uthmanic Script';
+  --font-quran-marks: 'Amiri Quran';
+}

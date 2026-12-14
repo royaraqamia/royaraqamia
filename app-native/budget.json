@@ -1,6 +1,6 @@
 {
-  "files": 270,
-  "rawBytes": 21370547,
-  "gzipBytes": 5700309,
-  "why": "The ceiling npm run check:native-budget enforces. Raised in #2504 (phase 2): the door at / and its ten lazy app chunks, the fonts both documents name (262 KB), and the source maps, which are about 80% of the raw bytes — dropping maps from a release build is a separate decision."
+  "files": 734,
+  "rawBytes": 31500000,
+  "gzipBytes": 8800000,
+  "why": "The ceiling npm run check:native-budget enforces. Raised in #2505 (phase 3): the fourteen route documents (each compiling the provider stack the door already carries, ~1 MB with its CSS), the vendored Quran corpus the reading routes read from the bundle (public/quran: text 1.6 MB, Tafsir 3 MB, search 1.3 MB, recitation manifests 1.7 MB, meta 72 KB), and the fonts both phases name. The ceiling carries ~1% over the measured build because the public env values are inlined and differ between a local .env and CI, which moves a hashed chunk by a few hundred bytes. Source maps were dropped in the same change: they were 107 MB of a 128 MB bundle, ~80% of the bytes, for a debugging aid no release WebView can use. Growth past this is a deliberate change with a reason in the pull request."
 }
