@@ -17,7 +17,6 @@ import { fileURLToPath } from 'node:url';
 import { nextPublicDefines } from './next-public-env.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const ENTRY = path.join(ROOT, 'frontend', 'api', 'native-drain.ts');
 const OUTPUT = path.join(ROOT, 'capacitor-web', 'bundle-drain.js');
 const REACT = /node_modules[\\/]react[\\/]/;
 
