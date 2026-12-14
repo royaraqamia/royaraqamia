@@ -28,6 +28,16 @@ export const SERVER_ONLY_SPECIFIERS = [
 /** Path prefixes that belong to the server side of this repository. */
 export const SERVER_ONLY_PREFIXES = ['backend/', 'app/'];
 
+/**
+ * Generated build constants (version strings) that a server module and a client
+ * module both read. They are values written by a script, not the backend layer:
+ * importing one loads no database, no secret and no request.
+ */
+export const GENERATED_CONSTANTS = [
+  'backend/config/generated/app-version',
+  'backend/config/generated/asset-version',
+];
+
 export const RULES = {
   serverAction: 'server-action',
   serverModule: 'server-only-module',
@@ -119,6 +129,33 @@ function isServerAction(source) {
   return /^['"]use server['"]/.test(withoutComments);
 }
 
+/** A stylesheet carries no runtime: `app/<surface>/app.css` is not a server door. */
+function isStylesheet(specifier) {
+  return /\.css$/.test(specifier);
+}
+
+/**
+ * Whether a module reads the server's `searchParams` prop (#2504).
+ *
+ * Three shapes put the word in a module, and only one of them is a request the
+ * bundled document cannot make:
+ *
+ * - `searchParams:` is a typed prop — the page passing the server's answer in,
+ *   which the document has none of, so it is refused even beside the hook;
+ * - `const searchParams = useSearchParams()` is the client hook the app target's
+ *   shim answers, and every later bare use of it (`searchParams.get('q')`,
+ *   `new URLSearchParams(searchParams.toString())`) belongs to that local;
+ * - `url.searchParams` is the URL API's own, never the server's.
+ *
+ * A page that destructures `{ searchParams }` and never calls the hook is the
+ * door this rule exists to catch.
+ */
+function readsServerSearchParams(prose) {
+  if (/\bsearchParams\s*:/.test(prose)) return true;
+  if (/\buseSearchParams\s*\(/.test(prose)) return false;
+  return /(^|[^.\w])searchParams\b/.test(prose);
+}
+
 /**
  * What is wrong with one module on its own, before its importers are walked.
  * `file` is repository-relative and POSIX-separated.
@@ -136,8 +173,12 @@ export function violationsOf(file, source) {
       found.push({ rule: RULES.serverModule, file, detail: `imports ${specifier}` });
       continue;
     }
-    const normalized = specifier.replace(/^@\//, '');
-    if (SERVER_ONLY_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+    const normalized = specifier.replace(/^@\//, '').replace(/\.(?:ts|tsx|js|jsx|mjs)$/, '');
+    if (
+      !isStylesheet(specifier) &&
+      !GENERATED_CONSTANTS.includes(normalized) &&
+      SERVER_ONLY_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+    ) {
       found.push({ rule: RULES.serverModule, file, detail: `imports ${specifier}` });
     }
   }
@@ -146,7 +187,7 @@ export function violationsOf(file, source) {
     found.push({ rule: RULES.cookieRead, file, detail: 'reads cookies, headers or draft mode' });
   }
 
-  if (/\bsearchParams\b/.test(prose)) {
+  if (readsServerSearchParams(prose)) {
     found.push({ rule: RULES.searchParams, file, detail: 'reads searchParams' });
   }
 
@@ -202,10 +243,16 @@ export function walkNativeGraph({ entries, root, read, exists }) {
         .map((candidate) => path.relative(root, candidate).split(path.sep).join('/'))
         .find((candidate) => exists(candidate));
       if (relative === undefined) continue;
+      // A stylesheet is a document, not a module: it is compiled by the CSS
+      // pipeline and runs no code, so `app/<surface>/app.css` is not a door.
+      if (isStylesheet(relative)) continue;
       // A relative import can reach the server side without ever spelling it:
       // `../../app/page` and `../../backend/db` are the same door as `@/app/`
       // and `@/backend/`, so the resolved path is what the rule reads here.
-      if (SERVER_ONLY_PREFIXES.some((prefix) => relative.startsWith(prefix))) {
+      if (
+        !GENERATED_CONSTANTS.includes(relative.replace(/\.(?:ts|tsx|js|jsx|mjs)$/, '')) &&
+        SERVER_ONLY_PREFIXES.some((prefix) => relative.startsWith(prefix))
+      ) {
         violations.push({
           rule: RULES.serverModule,
           file,

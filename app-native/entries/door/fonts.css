@@ -1,0 +1,29 @@
+/* The UI face, declared the way `next/font/local` declares it on the site
+   (`frontend/shared/fonts.ts`): two files from `public/fonts`, the same
+   `--font-arabic` custom property `app/theme.css` composes `--font-sans` from,
+   and `font-display: swap` so the first frame never waits on a byte.
+
+   The app target has no Next build to generate this, and without it every
+   bundled surface paints in the system face — the one thing that makes a screen
+   in the APK look like a different app (#2504). The files ride the bundle
+   (`scripts/native-build.mjs` copies `public/fonts`). */
+
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  src: url('/fonts/IBM%20Plex%20Sans%20Arabic/IBMPlexSansArabic-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Arabic';
+  src: url('/fonts/IBM%20Plex%20Sans%20Arabic/IBMPlexSansArabic-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-arabic: 'IBM Plex Sans Arabic';
+}

@@ -14,7 +14,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { isReleaseBuild, releaseRefusals } from './lib/native-release.mjs';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, cpSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,6 +45,21 @@ function buildDocument(root, entry) {
   });
 }
 
+/**
+ * The faces the documents name (#2504).
+ *
+ * `app/tokens.css` declares `/fonts/Aref Ruqaa/...` and the surfaces name the
+ * Quran and IBM Plex files the same way. The shell serves `capacitor-web/` at
+ * `https://localhost/`, so that directory has to hold them or every document
+ * paints in a fallback face — the site's typography is part of the screen, not a
+ * decoration the bundle may drop.
+ */
+function copyFonts(root) {
+  const from = path.join(root, 'public', 'fonts');
+  if (!existsSync(from)) return;
+  cpSync(from, path.join(root, 'capacitor-web', 'fonts'), { recursive: true });
+}
+
 function main() {
   const manifest = readManifest();
   if (!Array.isArray(manifest.documents) || manifest.documents.length === 0) {
@@ -54,9 +69,6 @@ function main() {
     throw new Error('capacitor-web/unavailable.html is missing; it is not this build’s to create');
   }
 
-  // A release APK carries the app, never an instrument (#2530). The filter is
-  // what makes that true of the output; the refusal is the second read, so a
-  // manifest that marked the door `instrument` cannot ship by accident.
   // A release APK shows the app at `/`, never the instrument (#2530). The
   // instrument still rides the bundle — the owner's phone is the only place
   // phases 6 to 10 read it — so the door is the whole of this refusal.
@@ -74,6 +86,7 @@ function main() {
   // what keeps a document an earlier manifest built from outliving it.
   clean(ROOT);
   for (const document of manifest.documents) buildDocument(ROOT, document.entry);
+  copyFonts(ROOT);
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-native-budget.mjs')], {
     cwd: ROOT,

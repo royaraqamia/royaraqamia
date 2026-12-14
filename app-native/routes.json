@@ -3,8 +3,14 @@
   "documents": [
     {
       "path": "/",
+      "entry": "door",
+      "why": "The door (ADR-0146): the member's apps as a strip, drawn by the site's own `HomePageContent` (bundled-app.md, phase 2).",
+      "kind": "app"
+    },
+    {
+      "path": "/diagnostics",
       "entry": "diagnostics",
-      "why": "The instrument phases 6 to 10 read; phase 2 replaces this document with the door entry (bundled-app.md, phases 1-2). `kind: instrument` keeps it out of every release build (#2530, `check:native-release`).",
+      "why": "The instrument phases 6 to 10 read on the owner's phone: it rides the bundle, is never the door and is opened only by the version-line gesture (#2530, #2504).",
       "kind": "instrument"
     }
   ],
