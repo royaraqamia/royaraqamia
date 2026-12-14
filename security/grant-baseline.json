@@ -53,7 +53,45 @@
     },
     "categories": {
       "anon": ["SELECT"],
-      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+      "authenticated": ["DELETE", "SELECT"],
+      "columns": {
+        "client_id": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "color_hex": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "created_at": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "deleted_at": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "id": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "name": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "server_updated_at": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "updated_at": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "user_id": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        }
+      }
     },
     "certificates": {
       "anon": [],
