@@ -331,11 +331,10 @@ Install on a device or emulator:
 adb install -r android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Point the shell at a local dev server (an emulator reaches the host on `10.0.2.2`):
-
-```powershell
-$env:CAPACITOR_SERVER_URL = 'http://10.0.2.2:3000'; npm run android:apk
-```
+Since #2503 the shell has no dev-server mode: `server.url` is unset, so the WebView always boots the
+bundle `npm run native:build` produced. To try a change on a device, run `npm run android:apk` (it
+rebuilds the bundle and syncs the native project first). A dev server on the host is no longer a
+proven path — and the bundle's origin is `https://localhost`, so a host URL is not one it accepts.
 
 `versionName`/`versionCode`: both come from `android/shell-version.properties`.
 `shellVersionName` is the semantic name a user reads (`1.1.0`), graded from the release batch;
@@ -648,10 +647,8 @@ cannot manage, or an account behind a server you did not start:
 
 ```powershell
 npx cross-env TURNSTILE_SECRET_KEY= npm run dev   # unconfigured for this process only
-$env:CAPACITOR_SERVER_URL = 'http://localhost:3000'
 npm run android:apk
 adb install -r android\app\build\outputs\apk\debug\app-debug.apk
-adb reverse tcp:3000 tcp:3000
 adb shell am start -n com.royaraqamia.app/.MainActivity
 # sign in, open /habitflow and its add dialog, turn the radio off, save a habit:
 adb shell svc wifi disable; adb shell svc data disable
@@ -1333,8 +1330,8 @@ Ayah that is playing. The shell therefore plays the recitation itself (ADR-0086)
   shade has no controls). The channel is `quran_playback`.
 - The page's controller ships with the web build, so a shell that already carries the service picks up
   controller changes from the site; after that only a native change needs a counter bump.
-- `src/debug/AndroidManifest.xml` allows cleartext so a build pointed at a local dev server
-  (`CAPACITOR_SERVER_URL`) can read that server's manifests; release does not.
+- `src/debug/AndroidManifest.xml` allows cleartext, which was needed by the dev-server mode
+  `CAPACITOR_SERVER_URL` gave the shell; release does not, and the bundle boots `https://localhost`.
 
 `npm run android:test` covers the manifest reader and the store on the JVM. The service, the notification
 and the controller need a device: install the debug APK, play, turn the screen off, swipe the app away,
