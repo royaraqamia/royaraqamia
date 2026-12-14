@@ -524,6 +524,38 @@ see the prompt, install it without a native rebuild, confirm the diagnostics
 screen names it, then stage a bad bundle and see the previous one running on the
 next launch.
 
+### Phase 10's origin migration and skeleton removal landed (2026-12-14, #2512)
+
+The one-time origin migration from [ADR-0283](../adr/0283-the-devices-data-crosses-the-origin-once.md)
+runs inside the bundled app:
+
+- **The old-origin hand-off.** The shell checks for old-origin IndexedDB before the first launch and,
+  only when it exists, opens `royaraqamia.com/migrate?handoff=1` first. The page uploads as before,
+  records its migration ids through `RoyShellMigration`, and returns to `https://localhost`. A fresh
+  install has no directory to find and never opens the page.
+- **The restore.** Every bundled document checks for pending ids before mounting. If there are any it
+  loads `bundle-migrate.js` (built beside `bundle-drain.js` so the ten product schema chains stay out
+  of the screen budget), pulls each identity with the bundle's Bearer token where one is needed,
+  restores the raw records with `put()` through the product migration chains, and confirms the pull.
+  A retry writes the same keys again; nothing duplicates.
+- **The cleanup and the refusals.** Only confirmed ids go back to the old origin as `?done=<ids>&handoff=1`,
+  where the page confirms again and deletes the identity's databases. An unproven member copy stays at
+  the old origin until a sign-in proves it, and is retried on a later launch.
+- **The diagnostics row.** The diagnostics screen and its report carry the migration phase, counts,
+  completion time and last error (`RoyShellMigration`). The recorded bundle budget is 72.55 MB raw /
+  19.82 MB gzip, still under its ceiling.
+- **Skeleton removal.** The launch skeleton, its layout/drawables/colours and the offscreen
+  pre-raster flag are deleted with the phase; the launch timeline callbacks stay for the perf
+  reports.
+
+**Evidence (the box):** the restore/runner/bridge/client tests (including idempotent restore,
+identity refusal, finished-row cleanup and the Android state machine), the native build and the
+`check:native-*` gates, and the six Playwright migration-page tests (upload, fresh install,
+`?done=`, auto hand-off and bridge cleanup). **The phone pass is
+the owner's:** upgrade an installed device with a member row, an undrained outbox write and a guest
+row, confirm each arrives once on `https://localhost`, see the diagnostics migration row, and read
+the server rows back on the box.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

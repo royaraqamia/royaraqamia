@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AppPerfLaunchReportSchema } from '@/shared/contracts/app-perf';
 import type { CacheFacts, DiagnosticsSnapshot, LaunchFacts } from '../snapshot';
-import { buildLaunchReport, publishReport, reportText, shareReport } from '../report';
+import {
+  buildLaunchReport,
+  migrationText,
+  publishReport,
+  reportText,
+  shareReport,
+} from '../report';
 
 const launch: LaunchFacts = {
   workerStart: 0,
@@ -35,6 +41,15 @@ const snapshot: DiagnosticsSnapshot = {
   ],
   navigationOrigins: ['https://localhost', 'https://royaraqamia.com', 'https://localhost'],
   bundle: { version: '1.149.4-abc1234', source: 'installed', pending: null },
+  migration: {
+    phase: 'done',
+    identities: 2,
+    records: 7,
+    bytes: 800,
+    confirmed: 2,
+    completedAt: 1_800_000,
+    error: null,
+  },
 };
 
 describe('buildLaunchReport', () => {
@@ -185,6 +200,20 @@ describe('reportText', () => {
       bundle: { version: '1.149.4-abc1234', source: 'installed', pending: '1.150.0-def5678' },
     });
     expect(pending).toContain('الحزمة المنتظرة: 1.150.0-def5678');
+  });
+
+  it('names the origin migration and its counts on the device report (#2514)', () => {
+    expect(reportText(snapshot)).toContain('نقل بيانات الجهاز: تم النَّقل · 2 نسخة · 7 سجل');
+    expect(migrationText({ ...snapshot.migration, phase: 'awaiting-restore' })).toBe(
+      'بانتظار استعادة بيانات الجهاز · 2 نسخة · 7 سجل'
+    );
+    expect(
+      migrationText({
+        ...snapshot.migration,
+        phase: 'awaiting-cleanup',
+        error: 'نسخة غير مُثبَتة',
+      })
+    ).toContain('نسخة غير مُثبَتة');
   });
 
   it('names the origin of each navigation on the device report (#2508)', () => {

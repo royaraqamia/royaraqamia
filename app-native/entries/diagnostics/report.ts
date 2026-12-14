@@ -3,6 +3,7 @@
 import type { AppPerfLaunchReport } from '@/shared/contracts/app-perf';
 import { APP_PERF_LAUNCH_MAX_MS } from '@/shared/contracts/app-perf-limits';
 import { BUNDLED_ORIGIN } from '@/shared/contracts/app-native';
+import type { DeviceMigrationStatus } from '@/frontend/shared/local-store/migration-bridge';
 import type { CacheFacts, DiagnosticsSnapshot, LaunchFacts } from './snapshot';
 
 /**
@@ -88,12 +89,32 @@ export async function publishReport(
   }
 }
 
+/** The one line the diagnostics screen and its report share for the migration (#2514). */
+export function migrationText(migration: DeviceMigrationStatus): string {
+  const detail =
+    migration.identities > 0 || migration.records > 0
+      ? ` · ${migration.identities} نسخة · ${migration.records} سجل`
+      : '';
+  const base =
+    migration.phase === 'done'
+      ? 'تم النَّقل'
+      : migration.phase === 'uploading'
+        ? 'جاري رفع بيانات الجهاز'
+        : migration.phase === 'awaiting-restore'
+          ? 'بانتظار استعادة بيانات الجهاز'
+          : migration.phase === 'awaiting-cleanup'
+            ? 'بانتظار حذف نسخة الأصل القديم'
+            : 'لم يلزم نقل بيانات الجهاز';
+  const line = `${base}${detail}`;
+  return migration.error === null ? line : `${line} — ${migration.error}`;
+}
+
 /**
  * The text a share sheet carries: the same numbers the screen shows, in Arabic,
  * with the route list and the outbox depth that the beacon will not store.
  */
 export function reportText(snapshot: DiagnosticsSnapshot): string {
-  const { launch, cache, outbox, routes, navigationOrigins, bundle } = snapshot;
+  const { launch, cache, outbox, routes, navigationOrigins, bundle, migration } = snapshot;
   const bundleSource =
     bundle.source === 'installed'
       ? 'مثبتة على الجهاز'
@@ -104,6 +125,7 @@ export function reportText(snapshot: DiagnosticsSnapshot): string {
     'تقرير تشخيص التطبيق',
     `الحزمة العاملة: ${bundle.version ?? 'غير متاح'} (${bundleSource})`,
     ...(bundle.pending === null ? [] : [`الحزمة المنتظرة: ${bundle.pending}`]),
+    `نقل بيانات الجهاز: ${migrationText(migration)}`,
     `الأصل المحلي: ${launch.localOrigin ? `نعم (${BUNDLED_ORIGIN})` : 'لا'}`,
     'أصول التنقلات:',
     ...(navigationOrigins.length === 0

@@ -7,7 +7,13 @@ import {
   type DiagnosticsSnapshot,
   type LaunchFacts,
 } from './snapshot';
-import { buildLaunchReport, reportText, shareReport, type ShareOutcome } from './report';
+import {
+  buildLaunchReport,
+  migrationText,
+  reportText,
+  shareReport,
+  type ShareOutcome,
+} from './report';
 
 /**
  * The diagnostics screen (#2503, phase 1): the instrument phases 6 to 10 read
@@ -106,6 +112,21 @@ function BundleSection({ bundle }: { bundle: BundleFacts }) {
           </>
         )}
       </dl>
+    </section>
+  );
+}
+
+function MigrationSection({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
+  const { migration } = snapshot;
+  return (
+    <section className="card">
+      <h2>نقل بيانات الجهاز</h2>
+      <p className="headline">{migrationText(migration)}</p>
+      {migration.completedAt === null ? null : (
+        <p className="muted" dir="ltr">
+          {new Date(migration.completedAt).toISOString()}
+        </p>
+      )}
     </section>
   );
 }
@@ -238,6 +259,7 @@ export function DiagnosticsScreen() {
         <>
           <LaunchSection launch={snapshot.launch} />
           <BundleSection bundle={snapshot.bundle} />
+          <MigrationSection snapshot={snapshot} />
           <NavigationSection origins={snapshot.navigationOrigins} />
           <CacheSection cache={snapshot.cache} />
           <OutboxSection snapshot={snapshot} />

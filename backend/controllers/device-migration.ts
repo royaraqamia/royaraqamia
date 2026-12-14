@@ -107,7 +107,10 @@ export async function pullDeviceMigration(
  * deleted its copy. It deletes only after `consumed` is true, which is the
  * pull's own mark — never the page's decision.
  */
-export async function confirmDeviceMigration(body: unknown): Promise<HttpResult> {
+export async function confirmDeviceMigration(
+  body: unknown,
+  authorization: string | null = null
+): Promise<HttpResult> {
   const parsed = DeviceMigrationAccessSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(400, {
@@ -117,7 +120,9 @@ export async function confirmDeviceMigration(body: unknown): Promise<HttpResult>
     });
   }
 
-  const { user } = await getOptionalUser();
+  // The bundle confirms its own pull with the Bearer token (#2509); the old
+  // origin's page still presents the session cookie when it cleans up.
+  const user = await resolveBearerOrSessionUser(authorization);
   try {
     const result = await createDeviceMigrationService().confirm({
       migrationId: parsed.data.migrationId,

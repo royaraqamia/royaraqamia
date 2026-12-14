@@ -315,7 +315,7 @@
       "title": "The device's Local Store, outbox and guest rows follow the origin change",
       "state": "open",
       "issue": "#2514",
-      "why": "The bundle loads `https://localhost` (ADR-0281) while an installed device's IndexedDB, outbox and guest rows stay at `royaraqamia.com`; phase 10 runs the one-time migration, with `/migrate` deployed to the old origin before the update ships."
+      "why": "The restore, confirmation and diagnostics row landed in phase 10 (#2512, ADR-0283); the owner's phone upgrade pass (rows arriving once, server rows read back) is the remaining gate."
     },
     {
       "id": "cutover",

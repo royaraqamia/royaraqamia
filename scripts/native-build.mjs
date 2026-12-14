@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { isReleaseBuild, releaseRefusals } from './lib/native-release.mjs';
 import { BUNDLE_MANIFEST, bundleVersionFor } from './lib/android-bundle.mjs';
 import { buildNativeDrain } from './build-native-drain.mjs';
+import { buildNativeMigrate } from './build-native-migrate.mjs';
 import { existsSync, readdirSync, readFileSync, rmSync, cpSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,6 +110,7 @@ async function main() {
   for (const document of manifest.documents) buildDocument(ROOT, document.entry);
   copyAssets(ROOT);
   await buildNativeDrain(ROOT);
+  await buildNativeMigrate(ROOT);
 
   // The built-in bundle's name (#2511, ADR-0282). A phone running the APK's own
   // copy reports this version in diagnostics and is not offered the same bundle

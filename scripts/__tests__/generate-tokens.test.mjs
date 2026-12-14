@@ -438,9 +438,6 @@ const SHELL_COLORS = new Map([
   ['roy_ripple_on_surface', '#1FFFFFFF'],
   ['roy_scrim', '#B3000000'],
   ['roy_launch_background', '#FF0F172A'],
-  ['roy_skeleton_card', '#FF1B2334'],
-  ['roy_skeleton_shape', '#FF2C3A55'],
-  ['roy_skeleton_hairline', '#FF22304A'],
 ]);
 
 describe('renderAndroidColors', () => {
@@ -460,7 +457,7 @@ describe('renderAndroidColors', () => {
     expect(xml.startsWith('<?xml version="1.0" encoding="utf-8"?>')).toBe(true);
     expect(xml).toContain('<resources>');
     expect(xml.trimEnd().endsWith('</resources>')).toBe(true);
-    // `launch-skeleton.test.mjs` reads this entry with a single-line pattern.
+    // `launch-callbacks.test.mjs` reads this entry with a single-line pattern.
     expect(xml).toMatch(/<color name="roy_launch_background">#[0-9A-F]{8}<\/color>/);
   });
 

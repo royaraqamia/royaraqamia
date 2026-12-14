@@ -4,14 +4,15 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * The shell's WebView settings and the launch numbers (#499), held to the two
- * decisions that cannot be seen in a rendered frame: the document is rasterized
- * under the launch skeleton, and the WebView's own HTTP cache is left at the
- * platform's default so a launch document is the worker's or the network's and
- * never a copy the shell kept.
+ * The shell's WebView settings and the launch numbers (#499), held to the
+ * decisions that cannot be seen in a rendered frame: the WebView's own HTTP
+ * cache is left at the platform's default so a launch document is the worker's
+ * or the network's and never a copy the shell kept, and the launch skeleton's
+ * offscreen pre-raster flag went with the skeleton (#2512).
  *
- * Checked as source text, like `launch-skeleton.test.mjs` and `icon-shape.test.mjs`:
- * the shell has no host-side test that can build an Android view.
+ * Checked as source text, like `launch-callbacks.test.mjs` and
+ * `icon-shape.test.mjs`: the shell has no host-side test that can build an
+ * Android view.
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -29,13 +30,13 @@ const PACKAGE_DIR = join(
 
 const activity = readFileSync(join(PACKAGE_DIR, 'MainActivity.java'), 'utf8');
 
-describe('the WebView under the launch skeleton', () => {
-  it('rasterizes offscreen, so the skeleton lifts onto a painted document', () => {
-    // The skeleton is a view *over* the WebView (#498), so the document's frames
-    // until the handover are produced offscreen. Without this the renderer waits
-    // for attach, and the first frame after the skeleton is an unpainted one.
-    expect(activity).toContain('setOffscreenPreRaster(true)');
-    // It has to run once the bridge exists, which is after `super.onCreate`.
+describe('the WebView settings', () => {
+  it('does not carry the skeleton’s offscreen pre-raster flag or drop the save setting', () => {
+    // The skeleton is gone with the bundled document (#2512), and the flag was
+    // only there to rasterize the view under it. The last-document restore stays
+    // cleared (#2508), and the settings run after the bridge exists.
+    expect(activity).not.toContain('setOffscreenPreRaster');
+    expect(activity).toContain('webView.setSaveEnabled(false)');
     expect(activity).toContain('installWebViewSettings(getBridge())');
   });
 
@@ -83,11 +84,11 @@ describe('the launch numbers', () => {
 
   it('mark the document, which is the moment the acceptance is about', () => {
     expect(activity).toContain('logLaunch("page committed")');
-    // In the same listener that releases the skeleton, and after the `about:`
-    // guard, so an empty document's commit is not counted as the site's.
+    // After the `about:` guard, so an empty document's commit is not counted as
+    // the site's.
     const listener = activity.slice(activity.indexOf('onPageCommitVisible'));
-    expect(listener.indexOf('logLaunch("page committed")')).toBeLessThan(
-      listener.indexOf('releaseSkeleton()')
+    expect(listener.indexOf('url.startsWith("about:")')).toBeLessThan(
+      listener.indexOf('logLaunch("page committed")')
     );
   });
 });
