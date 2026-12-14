@@ -34,6 +34,27 @@ describe('targetOf', () => {
     });
   });
 
+  it('opens an owned route’s document inside the bundle (#2505)', () => {
+    expect(targetOf('/news?date=2026-12-14', HERE)).toEqual({
+      kind: 'cross',
+      url: 'https://localhost/news/index.html?date=2026-12-14',
+    });
+  });
+
+  it('gives a dynamic document the route its directory cannot name', () => {
+    expect(targetOf('/quran/2', HERE)).toEqual({
+      kind: 'cross',
+      url: 'https://localhost/quran/[surah]/index.html?__route=%2Fquran%2F2',
+    });
+  });
+
+  it('opens a tab on the door that draws it', () => {
+    expect(targetOf('/linksnap', HERE)).toEqual({
+      kind: 'cross',
+      url: 'https://localhost/index.html?tab=%2Flinksnap',
+    });
+  });
+
   it('crosses to the absolute URL an external link names', () => {
     expect(targetOf('https://example.com/x?y=1', HERE)).toEqual({
       kind: 'cross',
@@ -41,10 +62,10 @@ describe('targetOf', () => {
     });
   });
 
-  it('crosses back to the live origin from the instrument’s own path', () => {
-    expect(targetOf('/news?date=2026-12-14', INSTRUMENT)).toEqual({
+  it('keeps a remote route on the live origin from another document', () => {
+    expect(targetOf('/community', INSTRUMENT)).toEqual({
       kind: 'cross',
-      url: 'https://royaraqamia.com/news?date=2026-12-14',
+      url: 'https://royaraqamia.com/community',
     });
   });
 });

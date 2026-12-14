@@ -580,8 +580,9 @@
       "specs": ["e2e/public-offline.spec.ts"],
       "issue": "#555",
       "readPolicy": {
-        "tier": "live",
-        "reason": "The rates board is a public document the server caches for an hour and revalidates on read; there is no member row for the device to keep."
+        "tier": "device",
+        "cache": "snapshot",
+        "reads": ["frontend/ui/rates/rates-surface.tsx"]
       }
     },
     {

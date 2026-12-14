@@ -226,6 +226,52 @@ answers for `https://localhost` — the CORS row in this document's risk table, 
 change and not this one. And **the chrome is phase 6's**: the document draws the door, not the
 navbar, the bottom bar, the player bar or the return records.
 
+### Phase 3 landed (2026-12-14, #2505)
+
+The ten apps now have documents of their own: fourteen for `/news`, `/rates`, `/scan`, the three
+Quran routes, the two Athkar sittings, HabitFlow, SpendTrack, Notes and the three cards routes, and
+`/linksnap` keeps the door's document because its root is a tab, not a page (the site redirects it to
+`/?tab=/linksnap`). Every document draws the site's own component inside `app/layout.tsx`'s provider
+stack (`app-native/app-providers.tsx`, shared with the door) and its route's frame, layout and
+stylesheet; nothing was copied.
+
+**A document's address is its route.** Vite emits each pattern at its own directory
+(`news/index.html`, `quran/[surah]/index.html`), and `app-native/route-table.ts` turns a path into the
+document that answers it: a static pattern is addressed directly, a tab is `index.html?tab=/pattern`,
+and a dynamic pattern carries the real path in `?__route=` because its directory cannot name a sura or
+a deck. `app-native/route.ts` adopts that route before the first render — one `history.replaceState`,
+no request — so `usePathname`, the Quran reader's sura and every link the page builds read `/quran/2`,
+not a build detail. The `next/navigation` shim's crossing branch now sends an owned route to that
+document and a remote one to the live origin; phase 6 still owns the deep-link split, Back and the
+chrome.
+
+**The reading routes read the bundle.** `scripts/native-build.mjs` copies `public/quran` into
+`capacitor-web/quran`, so the sura, page, Tafsir and search files are the site's URLs answered from the
+APK; `/quran`'s first frame inlines the index, the boundaries and the search manifest the way the
+server's build reads them. The Athkar collections are imported and validated at build time. The page
+assembly itself is now `shared/contracts/quran-page.ts`, called by both the server loader and the
+`/quran/page/[page]` document, and the Tafsir reference is `surahTafsirRef` in the shared contract, so
+there is no second interpretation of either.
+
+**Rates paints its last board.** `RatesSurface` keeps the board in the public snapshot scope, paints a
+copy before it revalidates, and names it stale with the board's own quote date (ADR-0268, #555). That
+made the transport seam real: `frontend/transport/http.ts` prefixes a root-relative read with the site
+origin only when the document is the bundled one, and `/api/rates/board`, `/api/news/board` and
+`/api/news/search` answer that origin through `backend/transport/cors.ts` — the bundled origin and no
+other, no credentials, `Vary: Origin`. The CSP and the derivation for every handler stay phase 6's.
+
+**Source maps left the bundle.** Every document compiles the whole provider stack again, and with
+fourteen more of them the maps were 107 MB of a 128 MB bundle — a release WebView has no inspector,
+and the crash reports the owner reads are the shell's. `app-native/budget.json` is now 734 files,
+31.1 MB raw / 8.7 MB gzip, of which the Quran corpus is 7.3 MB raw; without maps the growth over phase
+2 is the corpus plus about 2.4 MB of documents.
+
+Two things this phase does not decide. **The chrome and the crossings**: the strip's links, Back, a
+deep link and the shell's restore are phase 6's, and they are what open these documents on the phone —
+the box proves each paints offline, the phone pass waits for that navigation. And **the auth seam**:
+the documents read as a guest until phase 7's Bearer token, which is why a per-account read that needs
+the session still asks the network.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

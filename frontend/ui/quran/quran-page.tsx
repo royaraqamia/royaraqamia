@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Fragment } from 'react';
 
-import type { QuranPageContent } from '@/backend/loaders/quran-page';
+import type { QuranPageContent } from '@/shared/contracts/quran-page';
 import { QURAN_SURAH_COPY } from './quran-surah-copy';
 import { QURAN_PAGE_COPY } from './quran-page-copy';
 import { AyahBoundary } from './ayah-boundary';

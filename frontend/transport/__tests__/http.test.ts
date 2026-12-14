@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, isResponseKeepable, request, requestWithMeta } from '@/frontend/transport/http';
+import {
+  ApiError,
+  isResponseKeepable,
+  request,
+  requestWithMeta,
+  transportUrl,
+} from '@/frontend/transport/http';
 
 const NETWORK_MESSAGE = 'تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.';
 const FALLBACK_MESSAGE = 'تعذّر إتمام الطلب. أعد المحاولة.';
@@ -25,6 +31,37 @@ async function captureError(promise: Promise<unknown>): Promise<ApiError> {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('transportUrl', () => {
+  it('leaves a same-origin read alone on the site', () => {
+    expect(transportUrl('/api/rates/board')).toBe('/api/rates/board');
+    expect(transportUrl('/api/news/board?date=2026-12-14')).toBe('/api/news/board?date=2026-12-14');
+  });
+
+  it('addresses the live origin from the bundle (#2505)', () => {
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    expect(transportUrl('/api/rates/board')).toBe('https://royaraqamia.com/api/rates/board');
+  });
+
+  it('never moves an absolute URL or a protocol-relative one', () => {
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    expect(transportUrl('https://example.test/x')).toBe('https://example.test/x');
+    expect(transportUrl('//example.test/x')).toBe('//example.test/x');
+  });
+
+  it('sends the prefixed URL to fetch, so the origin seam is the only change', async () => {
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, { ok: true }));
+    vi.stubGlobal('fetch', fetch);
+
+    await request('/api/rates/board');
+
+    expect(fetch).toHaveBeenCalledWith(
+      'https://royaraqamia.com/api/rates/board',
+      expect.objectContaining({ headers: expect.any(Headers) })
+    );
+  });
 });
 
 describe('request', () => {

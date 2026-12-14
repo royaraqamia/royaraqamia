@@ -10,7 +10,7 @@ import {
 } from '@/frontend/shared/read-cache-telemetry';
 import { readDurableUsage, type ReadCacheUsage } from '@/frontend/state/cached-read/store';
 import { readOutboxDepth, type OutboxDepth } from './outbox';
-import { readRouteStates, type NativeRouteState } from './route-state';
+import { readRouteStates, type NativeRouteState } from '../../route-state';
 
 /**
  * Everything the diagnostics screen draws, collected in one place: the launch's

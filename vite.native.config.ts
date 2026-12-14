@@ -109,7 +109,14 @@ export function nativeDocumentConfig(entry: string, routePath: string): UserConf
       // and is not this build's to delete.
       emptyOutDir: false,
       target: NATIVE_TARGET,
-      sourcemap: true,
+      // No source maps in the bundle (#2505). Every document compiles the whole
+      // provider stack again, so a map is ~80% of the bytes an APK would carry
+      // for a debugging aid nothing on the phone reads: a release WebView has no
+      // inspector (`webContentsDebuggingEnabled` is false in production), and
+      // the crash reports the owner reads are the shell's Kotlin ones. Phase 2
+      // recorded them and deferred the decision; the fourteen documents phase 3
+      // adds are what made it: maps alone were 107 MB of a 128 MB bundle.
+      sourcemap: false,
       rollupOptions: {
         output: {
           entryFileNames: 'assets/[name]-[hash].js',

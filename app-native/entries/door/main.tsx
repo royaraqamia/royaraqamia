@@ -1,29 +1,30 @@
-import { createRoot } from 'react-dom/client';
-
 // The shell's stylesheet and the door's own, in the order the site loads them:
 // `global.css` is `app/layout.tsx`'s, `landing.css` is `app/page.tsx`'s. Each
-// surface brings its route's stylesheet with it (#2504).
-import './fonts.css';
+// standalone route brings its own route stylesheet the same way (#2505).
+import '../../fonts.css';
 import '@/app/global.css';
+import '@/app/toast.css';
 import '@/app/landing.css';
 
-import { APPEARANCE_BOOTSTRAP } from '@/frontend/state/appearance';
+import { mountDocument } from '../../document';
+import { adoptRoute } from '../../route';
 
 import { DoorApp } from './app';
 
 /**
  * The app target's door (#2504, ADR-0146): `/`, the member's apps as a strip.
  *
- * The appearance the member stored is painted before the first frame, exactly
- * as the site does it (ADR-0239) — a light theme must not flash dark on a cold
- * start. No `StrictMode`: the door's effects warm chunks and open stores, and the
- * phone pass measures a single launch, not a double-invoked one.
+ * The address is adopted before the first render so a door opened from a link
+ * (or a document path) reads as the route the site serves (`../../route.ts`).
+ * The tab the address names is recorded too: `/linksnap` is a tab of this
+ * document, not a document of its own, and the diagnostics screen counts routes,
+ * not files (#2505).
  */
-// The layout runs this same string in a `<script>` (ADR-0239); evaluating it here
-// keeps one spelling of the appearance rule instead of a second copy for the app
-// target. It is a module constant, never input.
-// eslint-disable-next-line no-new-func -- a constant, not injected input
-new Function(APPEARANCE_BOOTSTRAP)();
+const route = adoptRoute();
+const query = new URLSearchParams(route.search);
+const tab = query.get('tab');
 
-const container = document.getElementById('root');
-if (container) createRoot(container).render(<DoorApp />);
+mountDocument(
+  <DoorApp />,
+  tab !== null && tab.startsWith('/') && !tab.startsWith('//') ? ['/', tab] : '/'
+);
