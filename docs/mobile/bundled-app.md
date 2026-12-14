@@ -406,7 +406,8 @@ site cookie jar:
   reconnect uses the same endpoints and idempotency keys as the site worker.
 - **CORS and CSP** already answer `https://localhost` with `authorization`
   allowed; the auth documents and drain script were added to the app target and
-  the recorded budget was raised by 1.22 MB raw / 227 KB gzip for them.
+  the recorded budget was raised to 54.9 MB raw / 15.25 MB gzip (the CI build
+  measured 54.30 MB raw / 15.08 MB gzip with them).
 
 The phone pass is the owner's: queue a write in airplane mode, close the
 process, restore the radio and confirm exactly one server row for a password
