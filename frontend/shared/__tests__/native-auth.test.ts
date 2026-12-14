@@ -106,7 +106,7 @@ describe('the native auth seam', () => {
   });
 
   it('shares one refresh across concurrent 401 callers', async () => {
-    const bridge = installBridge((call) =>
+    const bridge = installBridge(() =>
       Promise.resolve({
         ok: true,
         state: { ...SIGNED_IN_STATE, accessToken: 'access-2', generation: 2 },
