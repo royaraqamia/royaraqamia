@@ -6,7 +6,9 @@ import {
   type AppPerfPlatform,
 } from '@/shared/contracts/app-perf-limits';
 import type { AppPerfLaunchPhases, AppPerfReport } from '@/shared/contracts/app-perf';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import { SHELL_USER_AGENT_TOKEN } from '@/frontend/shared/shell-update';
+import { readCacheTelemetry } from '@/frontend/shared/read-cache-telemetry';
 
 /**
  * The three marks and the measures they produce (#487) are declared in
@@ -286,6 +288,12 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
         ...(surfaceChunkMs === null ? {} : { chunkMs: surfaceChunkMs }),
         ...(storeOpenedMs === null ? {} : { storeMs: storeOpenedMs }),
       };
+      // ADR-0284's two answers, beside the spans: whether a worker served the
+      // navigation (`0` when none did) and whether the document came from the
+      // bundle's own origin. Neither names the origin or the page.
+      const navigation = navigationEntry();
+      const workerStart = navigation?.workerStart;
+      const cache = readCacheTelemetry().last;
       remember({
         version: 1,
         kind: 'launch',
@@ -294,6 +302,13 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
         shellMs,
         contentMs,
         ...(Object.keys(phases).length === 0 ? {} : { phases }),
+        ...(typeof workerStart === 'number' && Number.isInteger(workerStart) && workerStart >= 0
+          ? { workerStart }
+          : {}),
+        localOrigin: isBundledOrigin(typeof location === 'undefined' ? undefined : location.origin),
+        // The launch's first paint, when a surface read the cache before the
+        // content mark (#2406). A launch with no cached read reports nothing.
+        ...(cache === null ? {} : { cache: { hit: cache.tier !== 'network', ageMs: cache.ageMs } }),
       });
     });
   }
@@ -420,11 +435,13 @@ function prefersStandalone(): boolean {
   );
 }
 
-function navigationEntry(): { type?: string; transferSize?: number } | null {
+function navigationEntry(): { type?: string; transferSize?: number; workerStart?: number } | null {
   if (typeof performance === 'undefined') return null;
   if (typeof performance.getEntriesByType !== 'function') return null;
   const [entry] = performance.getEntriesByType('navigation');
-  return (entry as { type?: string; transferSize?: number } | undefined) ?? null;
+  return (
+    (entry as { type?: string; transferSize?: number; workerStart?: number } | undefined) ?? null
+  );
 }
 
 function defaultIsOnline(): boolean {

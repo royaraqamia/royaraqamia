@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import {
+  APP_PERF_CACHE_MAX_AGE_MS,
+  APP_PERF_CACHE_MAX_BYTES,
+  APP_PERF_CACHE_MAX_ENTRIES,
   APP_PERF_LAUNCH_MAX_MS,
   APP_PERF_PLATFORMS,
   APP_PERF_TAP_MAX_MS,
@@ -53,6 +56,29 @@ export const AppPerfLaunchPhasesSchema = z
 export type AppPerfLaunchPhases = z.infer<typeof AppPerfLaunchPhasesSchema>;
 
 /**
+ * The read cache's own account of the launch (#2406, #2407): which tier painted
+ * the first copy, how old that copy was, and what the durable tier holds.
+ *
+ * It is aggregate by design. The store's key names a screen and the tier names a
+ * cache, so the payload carries neither — `hit` is the decision, `ageMs` is the
+ * measurement, and the durable numbers are the store's own usage row. A launch
+ * with no cached read at all omits the object rather than reporting a zero it
+ * did not observe.
+ */
+export const AppPerfLaunchCacheSchema = z.object({
+  /** The first paint came from a device tier instead of the network. */
+  hit: z.boolean(),
+  /** How old the painted copy was, in milliseconds. */
+  ageMs: z.number().int().nonnegative().max(APP_PERF_CACHE_MAX_AGE_MS),
+  /** The durable tier's entry count, when the launch could read it. */
+  entries: z.number().int().nonnegative().max(APP_PERF_CACHE_MAX_ENTRIES).optional(),
+  /** The durable tier's bytes, when the launch could read them. */
+  bytes: z.number().int().nonnegative().max(APP_PERF_CACHE_MAX_BYTES).optional(),
+});
+
+export type AppPerfLaunchCache = z.infer<typeof AppPerfLaunchCacheSchema>;
+
+/**
  * The launch and tap beacon (#487) — the field measurement the instant-feel
  * program is judged against. It carries three durations and nothing that could
  * name a person, a page or a session:
@@ -61,6 +87,13 @@ export type AppPerfLaunchPhases = z.infer<typeof AppPerfLaunchPhasesSchema>;
  * - `contentMs`: `boot` → `content`, owned rows painted from the Local Store.
  * - `cold`: whether the document came over the network (cold) or from a cache
  *   (warm). The decision gate in #486 splits its budget on exactly this axis.
+ * - `workerStart`: the navigation entry's own worker start, `0` meaning no
+ *   worker answered (ADR-0284). It is what tells a crossing whether the site's
+ *   worker served it, without naming the origin.
+ * - `localOrigin`: the document came from the bundle's own origin, not the site
+ *   (ADR-0284). A boolean, not a hostname.
+ * - `cache`: the read cache's hit, the painted copy's age and the durable
+ *   store's count and bytes, when the launch observed them (#2406, #2407).
  *
  * Both durations are measured from `performance.timeOrigin`, so "cold open →
  * content" includes the document request, not just the hydration.
@@ -74,6 +107,15 @@ export const AppPerfLaunchReportSchema = z.object({
   contentMs: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS),
   /** Present only when the installed shell reported its own clock (#1639). */
   phases: AppPerfLaunchPhasesSchema.optional(),
+  /**
+   * The navigation entry's `workerStart` (ADR-0284). `0` is the honest answer
+   * for a launch no worker served; absent when the browser has no entry.
+   */
+  workerStart: z.number().int().nonnegative().max(APP_PERF_LAUNCH_MAX_MS).optional(),
+  /** The document came from `https://localhost`, the bundle's own origin (ADR-0284). */
+  localOrigin: z.boolean().optional(),
+  /** The read cache's first paint and its durable usage (#2406, #2407). */
+  cache: AppPerfLaunchCacheSchema.optional(),
 });
 
 export type AppPerfLaunchReport = z.infer<typeof AppPerfLaunchReportSchema>;

@@ -159,6 +159,19 @@ jobs:
       - name: Generated Android Assets Are Current
         run: npm run check:android-assets
 
+      # The app target (#2503): its route list against the plan and the tree, then
+      # the entry graph, then the build itself with the recorded asset ceiling.
+      # The graph gate is the one that keeps the second target from rotting: an
+      # entry that reaches a server-only module fails here, not on a phone.
+      - name: Native Route Manifest
+        run: npm run check:native-manifest
+
+      - name: Native Entry Graph
+        run: npm run check:native-graph
+
+      - name: Native Target Builds Within Budget
+        run: npm run native:build
+
       # `next/font/local` needs literal `unicode-range` values, so the two
       # reader faces are generated from the one mark-codepoint contract; a hand
       # edit would let the ranges and the subset drift apart (issue #1688).

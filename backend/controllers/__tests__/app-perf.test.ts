@@ -55,8 +55,32 @@ describe('recordAppPerf', () => {
       shellMs: 120,
       contentMs: 240,
       phases: null,
+      workerStart: null,
+      localOrigin: null,
+      cache: null,
     });
     expect(mockRecord).toHaveBeenCalledWith(LAUNCH);
+  });
+
+  it('logs the crossing and the read cache beside a launch (#2503, ADR-0284)', async () => {
+    const launch = {
+      ...LAUNCH,
+      workerStart: 0,
+      localOrigin: true,
+      cache: { hit: true, ageMs: 1500 },
+    };
+
+    await recordAppPerf(launch, IP);
+
+    expect(mockInfo).toHaveBeenCalledWith(
+      '[app-perf]',
+      expect.objectContaining({
+        workerStart: 0,
+        localOrigin: true,
+        cache: { hit: true, ageMs: 1500 },
+      })
+    );
+    expect(mockRecord).toHaveBeenCalledWith(launch);
   });
 
   it('writes a tap as one log line with the single duration', async () => {
@@ -109,13 +133,16 @@ describe('recordAppPerf', () => {
     // The schema strips unknown keys, so a stray URL, user or session cannot reach the log.
     const context = mockInfo.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(Object.keys(context).sort()).toEqual([
+      'cache',
       'cold',
       'contentMs',
       'kind',
+      'localOrigin',
       'phases',
       'platform',
       'shellMs',
       'version',
+      'workerStart',
     ]);
   });
 
@@ -130,6 +157,10 @@ describe('recordAppPerf', () => {
       { ...TAP, paintMs: 60_001 },
       { ...TAP, kind: 'launch' },
       { ...LAUNCH, version: 2 },
+      { ...LAUNCH, workerStart: -1 },
+      { ...LAUNCH, localOrigin: 'yes' },
+      { ...LAUNCH, cache: { hit: true, ageMs: -5 } },
+      { ...LAUNCH, cache: { hit: true, ageMs: 30 * 24 * 60 * 60 * 1000 + 1 } },
     ]) {
       const result = await recordAppPerf(body, IP);
       expect(result.status).toBe(400);

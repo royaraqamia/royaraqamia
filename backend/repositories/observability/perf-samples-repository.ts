@@ -37,6 +37,15 @@ export interface PerfSample {
   chunkMs: number | null;
   storeMs: number | null;
   webViewMs: number | null;
+  /** The navigation entry's worker start, `0` meaning no worker answered (ADR-0284). */
+  workerStart: number | null;
+  /** The document came from the bundle's own origin (ADR-0284). */
+  localOrigin: boolean | null;
+  /** The read cache's first paint and its durable usage (#2406, #2407). */
+  cacheHit: boolean | null;
+  cacheAgeMs: number | null;
+  cacheEntries: number | null;
+  cacheBytes: number | null;
 }
 
 export interface PerfSamplesRepository {
@@ -71,6 +80,12 @@ export function createPerfSamplesRepository(
           phase_chunk_ms: sample.chunkMs,
           phase_store_ms: sample.storeMs,
           phase_webview_ms: sample.webViewMs,
+          worker_start: sample.workerStart,
+          local_origin: sample.localOrigin,
+          cache_hit: sample.cacheHit,
+          cache_age_ms: sample.cacheAgeMs,
+          cache_entries: sample.cacheEntries,
+          cache_bytes: sample.cacheBytes,
         })
         .abortSignal(AbortSignal.timeout(PERF_SAMPLE_WRITE_TIMEOUT_MS));
 

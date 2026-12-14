@@ -37,6 +37,12 @@ export function toSample(report: AppPerfReport): PerfSample {
     chunkMs: null,
     storeMs: null,
     webViewMs: null,
+    workerStart: null,
+    localOrigin: null,
+    cacheHit: null,
+    cacheAgeMs: null,
+    cacheEntries: null,
+    cacheBytes: null,
   };
 
   if (report.kind === 'launch') {
@@ -52,6 +58,12 @@ export function toSample(report: AppPerfReport): PerfSample {
       chunkMs: report.phases?.chunkMs ?? null,
       storeMs: report.phases?.storeMs ?? null,
       webViewMs: report.phases?.webViewMs ?? null,
+      workerStart: report.workerStart ?? null,
+      localOrigin: report.localOrigin ?? null,
+      cacheHit: report.cache?.hit ?? null,
+      cacheAgeMs: report.cache?.ageMs ?? null,
+      cacheEntries: report.cache?.entries ?? null,
+      cacheBytes: report.cache?.bytes ?? null,
     };
   }
 

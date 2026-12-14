@@ -1,35 +1,32 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * The Android shell loads the live site over the web instead of bundling a
- * static export: this app is server-rendered (`controller → service →
- * repository`), uses Server Actions, and authenticates with Supabase cookies,
- * none of which survive a `next export`.
+ * The Android shell ships its own document.
  *
- * `CAPACITOR_SERVER_URL` exists so a device can point at a local dev server
- * (an emulator reaches the host on `http://10.0.2.2:3000`). Production is the
- * canonical origin, and `cleartext` is derived rather than hard-coded: this site
- * is HTTPS-only, so shipping mixed content in release would be a regression.
+ * `server.url` is deliberately unset (ADR-0281, phase 1 of
+ * `docs/mobile/bundled-app.md`): the WebView boots `https://localhost`, which
+ * Capacitor serves from `webDir`, so a cold start paints the APK's copy without
+ * asking the network. The document is the app target's build — the same React
+ * tree compiled a second time by `npm run native:build`, which `android:sync`
+ * runs first.
  *
- * NOTE: `server.url` means the native bridge is injected into a *remote*
- * document. Capacitor only does that for origins it knows about, and there is a
- * long-standing upstream bug for origins that are not the configured app URL
- * (ionic-team/capacitor#7454). The bridge probe script left with the native app
- * (ADR-0089); this config is kept for the shell that still ships.
+ * Nothing here points the shell at a dev server any more: a URL that is
+ * configured in this file is a URL the release build loads, and the whole point
+ * of the target is that release has no such URL. Use `npm run native:build` and
+ * a local copy of `capacitor-web/` instead.
+ *
+ * `allowNavigation` stays: a remote route opens in the same WebView as a
+ * crossing, and without the allowlist Capacitor would hand it to the system
+ * browser.
  */
-const serverUrl = process.env.CAPACITOR_SERVER_URL ?? 'https://royaraqamia.com';
 
 const config: CapacitorConfig = {
   appId: 'com.royaraqamia.app',
   appName: 'رؤيَة رقَميَّة',
-  // Deliberately not `public`: with `server.url` set, the WebView never reads
-  // bundled assets, and copying `public/` (~3.6 MB of icons, manifest and the
-  // scanner wasm) into the APK would be dead weight in every install. This
-  // directory holds the one page the CLI requires `webDir` to contain.
+  // The app target's output (`npm run native:build`). `unavailable.html` lives
+  // here too and is not the build's to delete.
   webDir: 'capacitor-web',
   server: {
-    url: serverUrl,
-    cleartext: serverUrl.startsWith('http://'),
     allowNavigation: ['royaraqamia.com', '*.royaraqamia.com'],
     // Capacitor loads this local page from `https://localhost/unavailable.html`
     // when a main-frame navigation fails, and when the installed System WebView

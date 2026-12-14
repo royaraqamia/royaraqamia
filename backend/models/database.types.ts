@@ -4551,6 +4551,10 @@ export type Database = {
       };
       perf_samples: {
         Row: {
+          cache_age_ms: number | null;
+          cache_bytes: number | null;
+          cache_entries: number | null;
+          cache_hit: boolean | null;
           cls: number | null;
           cold: boolean | null;
           content_ms: number | null;
@@ -4558,6 +4562,7 @@ export type Database = {
           inp_ms: number | null;
           kind: string;
           lcp_ms: number | null;
+          local_origin: boolean | null;
           paint_ms: number | null;
           phase_boot_ms: number | null;
           phase_chunk_ms: number | null;
@@ -4569,8 +4574,13 @@ export type Database = {
           recorded_at: string;
           shell_ms: number | null;
           ttfb_ms: number | null;
+          worker_start: number | null;
         };
         Insert: {
+          cache_age_ms?: number | null;
+          cache_bytes?: number | null;
+          cache_entries?: number | null;
+          cache_hit?: boolean | null;
           cls?: number | null;
           cold?: boolean | null;
           content_ms?: number | null;
@@ -4578,6 +4588,7 @@ export type Database = {
           inp_ms?: number | null;
           kind: string;
           lcp_ms?: number | null;
+          local_origin?: boolean | null;
           paint_ms?: number | null;
           phase_boot_ms?: number | null;
           phase_chunk_ms?: number | null;
@@ -4589,8 +4600,13 @@ export type Database = {
           recorded_at?: string;
           shell_ms?: number | null;
           ttfb_ms?: number | null;
+          worker_start?: number | null;
         };
         Update: {
+          cache_age_ms?: number | null;
+          cache_bytes?: number | null;
+          cache_entries?: number | null;
+          cache_hit?: boolean | null;
           cls?: number | null;
           cold?: boolean | null;
           content_ms?: number | null;
@@ -4598,6 +4614,7 @@ export type Database = {
           inp_ms?: number | null;
           kind?: string;
           lcp_ms?: number | null;
+          local_origin?: boolean | null;
           paint_ms?: number | null;
           phase_boot_ms?: number | null;
           phase_chunk_ms?: number | null;
@@ -4609,6 +4626,7 @@ export type Database = {
           recorded_at?: string;
           shell_ms?: number | null;
           ttfb_ms?: number | null;
+          worker_start?: number | null;
         };
         Relationships: [];
       };

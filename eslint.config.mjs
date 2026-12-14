@@ -22,6 +22,10 @@ export default [
       'dist/',
       'playwright-report/',
       'coverage/',
+      // The app target's build output (`npm run native:build`): minified bundles
+      // and source maps under `capacitor-web/`, git-ignored. Its sources are
+      // `app-native/entries/**`, which are linted.
+      'capacitor-web/',
       'scripts/',
       'eslint-rules/',
       '.agents/',

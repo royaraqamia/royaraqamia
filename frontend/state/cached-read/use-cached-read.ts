@@ -10,6 +10,7 @@ import {
   subscribeToMemoryCache,
   writeMemoryEntry,
 } from './memory';
+import { noteCacheMiss, noteCachePaint } from '@/frontend/shared/read-cache-telemetry';
 import {
   DEFAULT_MAX_AGE_MS,
   isAbortError,
@@ -195,6 +196,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       const answer = await request.promise;
       const next: CachedEntry<T> = { data: answer, updatedAt: Date.now() };
       writeCaches(next);
+      noteCachePaint('network', next.updatedAt);
       setNetwork({ key: stateKey, entry: next, error: null, refreshing: false });
     } catch (cause) {
       if (isAbortError(cause)) {
@@ -232,6 +234,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
           if (best && stored.updatedAt <= best.updatedAt) return;
 
           writeMemoryEntry(identity, key, version, stored);
+          noteCachePaint('durable', stored.updatedAt);
           if (!sensitiveRef.current) {
             const trim = snapshotTrimRef.current;
             writeSnapshot(identity, route, stored, {
@@ -248,10 +251,11 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
         .catch(() => undefined);
     }
 
-    const best = newer(
-      readMemoryEntry<T>(identity, key, version),
-      sensitiveRef.current ? null : snapshotRef.current
-    );
+    const memoryCopy = readMemoryEntry<T>(identity, key, version);
+    const best = newer(memoryCopy, sensitiveRef.current ? null : snapshotRef.current);
+    // The first paint's measurement (#2406): which of the two fast tiers held
+    // the copy, and how old it was. The durable upgrade above reports itself.
+    if (best) noteCachePaint(best === memoryCopy ? 'memory' : 'snapshot', best.updatedAt);
     // A warm that filled this read moments before the mount (#2400) already
     // asked the server. The mount paints that answer and does not ask again;
     // the stamp is consumed once, so a later mount in the same document
@@ -270,6 +274,15 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       cancelled = true;
     };
   }, [enabled, identity, key, version, route, stateKey, persist, revalidateBeforePaint, refresh]);
+
+  // One miss per read, not one per render: a skeleton that stays on screen is
+  // still a single launch with nothing to paint.
+  const missedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isLoading || missedRef.current === stateKey) return;
+    missedRef.current = stateKey;
+    noteCacheMiss();
+  }, [isLoading, stateKey]);
 
   const revalidateKey = revalidateOn.join(',');
   useEffect(() => {

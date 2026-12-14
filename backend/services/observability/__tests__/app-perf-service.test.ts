@@ -42,6 +42,12 @@ const empty = {
   chunkMs: null,
   storeMs: null,
   webViewMs: null,
+  workerStart: null,
+  localOrigin: null,
+  cacheHit: null,
+  cacheAgeMs: null,
+  cacheEntries: null,
+  cacheBytes: null,
 };
 
 describe('toSample', () => {
@@ -88,6 +94,31 @@ describe('toSample', () => {
     expect(
       toSample({ ...launch, phases: { bootMs: 800, commitMs: 400, webViewMs: 620 } })
     ).toMatchObject({ webViewMs: 620 });
+  });
+
+  it('carries the crossing and the read cache onto the launch row (#2503, ADR-0284)', () => {
+    expect(
+      toSample({
+        ...launch,
+        workerStart: 0,
+        localOrigin: true,
+        cache: { hit: true, ageMs: 1500, entries: 3, bytes: 4096 },
+      })
+    ).toMatchObject({
+      workerStart: 0,
+      localOrigin: true,
+      cacheHit: true,
+      cacheAgeMs: 1500,
+      cacheEntries: 3,
+      cacheBytes: 4096,
+    });
+  });
+
+  it('leaves the crossing columns null on a launch that did not report them', () => {
+    const row = toSample(launch);
+    expect(row.workerStart).toBeNull();
+    expect(row.localOrigin).toBeNull();
+    expect(row.cacheHit).toBeNull();
   });
 
   it('leaves a load phase the shell never reached null', () => {

@@ -215,7 +215,6 @@
       "phase": "products",
       "state": "native"
     },
-
     {
       "surface": "linksnap",
       "phase": "products",
@@ -336,8 +335,8 @@
       "id": "diagnostics",
       "title": "A diagnostics screen replacing /device",
       "state": "open",
-      "issue": "#1394",
-      "why": "Phase 2 exit (ADR-0084): an APK has no console and no page to inspect."
+      "issue": "#2503",
+      "why": "Phase 1 of `docs/mobile/bundled-app.md` builds it: launch spans, `workerStart`, `localOrigin`, the outbox depth, each route's last state, the read cache's numbers and one report that reaches `/api/app-perf`. The phone pass is the open half."
     },
     {
       "id": "escape-hatch",

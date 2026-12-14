@@ -102,8 +102,17 @@ describe('app perf marks', () => {
     timing.advance(85);
     marks.markContent();
 
+    // jsdom's origin is not the bundle's, so the launch says so (ADR-0284).
     expect(sent).toEqual([
-      { version: 1, kind: 'launch', platform: 'pwa', cold: false, shellMs: 40, contentMs: 125 },
+      {
+        version: 1,
+        kind: 'launch',
+        platform: 'pwa',
+        cold: false,
+        shellMs: 40,
+        contentMs: 125,
+        localOrigin: false,
+      },
     ]);
   });
 
@@ -296,6 +305,9 @@ describe('app perf marks', () => {
       'shellMs',
       'contentMs',
       'paintMs',
+      'workerStart',
+      'localOrigin',
+      'cache',
     ]);
 
     marks.markBoot();

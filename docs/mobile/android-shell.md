@@ -36,6 +36,13 @@ ADR-0088.
 > same screen as the page (`docs/mobile/screens.md` marks the ports `(off)`); the decision and its
 > costs are [ADR-0117](../adr/0117-the-document-is-the-app-until-a-port-is-the-same-screen.md).
 
+> **Since #2503 the shell boots its own document.** `server.url` is unset and `webDir` holds
+> `npm run native:build`'s output, so a cold start paints `https://localhost/` from the APK instead
+> of requesting the site. The remote-URL shape this page measures was the shell up to that change;
+> the bundled target is [bundled-app.md](bundled-app.md) phase 1, and the document grows route by
+> route in phases 2-5. A crossing to a remote route still opens in the same WebView, and every
+> measurement on this page stays the baseline the bundled document has to beat.
+
 ## Prerequisites
 
 | Thing           | Where                                                          | Notes                                                                                                                                                |
@@ -324,11 +331,10 @@ Install on a device or emulator:
 adb install -r android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Point the shell at a local dev server (an emulator reaches the host on `10.0.2.2`):
-
-```powershell
-$env:CAPACITOR_SERVER_URL = 'http://10.0.2.2:3000'; npm run android:apk
-```
+Since #2503 the shell has no dev-server mode: `server.url` is unset, so the WebView always boots the
+bundle `npm run native:build` produced. To try a change on a device, run `npm run android:apk` (it
+rebuilds the bundle and syncs the native project first). A dev server on the host is no longer a
+proven path — and the bundle's origin is `https://localhost`, so a host URL is not one it accepts.
 
 `versionName`/`versionCode`: both come from `android/shell-version.properties`.
 `shellVersionName` is the semantic name a user reads (`1.1.0`), graded from the release batch;
@@ -344,27 +350,27 @@ changes rather than only on the machine that wrote them.
 
 ## What the shell wires up
 
-| Capability                                                       | Where                                                                                                              | State                                                                                                                                                                                              |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| capability                                                       | where                                                                                                              | state                                                                                                                                                                                              |
-| ------------------------------------                             | -----------------------------------------------------                                                              | --------------------------------------------------------------------------------------                                                                                                             |
-| Load the live site (the shipped shape)                           | `capacitor.config.ts` `server.url`                                                                                 | Working — this is still the shell that ships; the bundled shape is [ADR-0088](../adr/0088-the-app-bundles-the-surfaces-whose-rows-are-local.md) and lands as #502/#503                             |
-| Load a bundled document (the bundled target)                     | `server.url` unset, Vite build in `webDir`, `MainActivity.bundledRootFor`                                          | Spike-proven (#500, [two-origin-spike.md](two-origin-spike.md)): `https://localhost/`, Back returns to it, remote surfaces reached by Custom Tab; release APK 15.4 MiB against the shell's 16.1    |
-| Offline / unsupported fallback                                   | `capacitor.config.ts` `server.errorPath`, `android.minWebViewVersion`                                              | Working — a bundled page with retry or update copy (ADR-0067)                                                                                                                                      |
-| Announcing web updates                                           | `frontend/shared/sw-update.ts`                                                                                     | Silent - a document load takes a waiting build and reloads once; no prompt, so there is nothing to show in the shell (ADR-0134)                                                                    |
-| Announcing a new APK                                             | `ShellUpdatePrompt`, `public/android/latest.json`                                                                  | Working — a Compose card in the shell's frame (#652, ADR-0114), and it installs in place (ADR-0044); `/account` re-checks on demand                                                                |
-| Deep links (App Links + `royar://`)                              | manifest intent filters, `MainActivity.webUrlFor`                                                                  | Working                                                                                                                                                                                            |
-| Custom-scheme OAuth return                                       | manifest + `MainActivity`                                                                                          | Working — needs two Supabase allowlist entries (below)                                                                                                                                             |
-| Splash (platform), launch skeleton, status bar, RTL, back button | launch theme, `res/layout/shell_skeleton.xml`, `capacitor.config.ts` plugins, `MainActivity`                       | Working — the splash lifts into the skeleton (ADR-0061, #498); Back walks the WebView's history and closes the app at the root (ADR-0082, below)                                                   |
-| WebView settings                                                 | `MainActivity.installWebViewSettings`                                                                              | offscreen pre-raster on, so the skeleton lifts onto a painted document; `cacheMode` left at `LOAD_DEFAULT` (#499, "What the document costs", above)                                                |
-| Native file save / share                                         | `@capacitor/filesystem`, `@capacitor/share` installed                                                              | Installed, unused by app code yet                                                                                                                                                                  |
-| Biometric lock                                                   | `@capgo/capacitor-native-biometric` installed                                                                      | Installed, unused by app code yet                                                                                                                                                                  |
-| Bluetooth LE + Contacts                                          | plugins installed, **no manifest permissions**                                                                     | Scaffolding only, by decision                                                                                                                                                                      |
-| Push (FCM)                                                       | `@capacitor/push-notifications` + manifest + `google-services.json`                                                | Working — the client config is committed (ADR-0050); the server side needs three Vercel variables, see "Push notifications" below                                                                  |
-| Camera (the Scanner)                                             | manifest `CAMERA` + `frontend/ui/scan/scan-page.tsx`                                                               | Working — declared from `1.0.6` (`20006`); an older shell is told to update (ADR-0053)                                                                                                             |
-| Background drain                                                 | `OutboxDrainWorker`, `SyncScheduler` (native, #651); `SyncFlushWorker` + `public/sync-flush.html` were the shell's | Working — the app replays its own Outbox with the app closed; the drain page remains for shells installed before #651                                                                              |
-| Background wake (FCM)                                            | `SyncMessagingService`, `ShellSyncWake`, `POST /api/push/wake`                                                     | Working — a delivered write wakes the account's other devices with a silent data message; a force-stopped app waits for the floor                                                                  |
-| Battery-exemption prompt                                         | `ShellBatteryPrompt`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`                                                       | Working — a drain that ends with work still owed, or a wake received in the background, asks once with the reason stated; the tap opens the platform's one-tap dialog (ADR-0059's amendment, #381) |
+| Capability                                                       | Where                                                                                                              | State                                                                                                                                                                                                |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| capability                                                       | where                                                                                                              | state                                                                                                                                                                                                |
+| ------------------------------------                             | -----------------------------------------------------                                                              | --------------------------------------------------------------------------------------                                                                                                               |
+| Load the live site (the remote-URL shell)                        | `capacitor.config.ts` `server.url`                                                                                 | Withdrawn in #2503: `server.url` is unset, so the WebView boots the bundle. This row is the shape every measurement above was taken on.                                                              |
+| Load a bundled document (the shipped shape since #2503)          | `server.url` unset, `npm run native:build` into `webDir`, `MainActivity.bundledRootFor`                            | Shipped as phase 1 of [bundled-app.md](bundled-app.md): the APK holds `https://localhost/`, and phases 2-5 grow that document until it is the app. Spike: [two-origin-spike.md](two-origin-spike.md) |
+| Offline / unsupported fallback                                   | `capacitor.config.ts` `server.errorPath`, `android.minWebViewVersion`                                              | Working — a bundled page with retry or update copy (ADR-0067)                                                                                                                                        |
+| Announcing web updates                                           | `frontend/shared/sw-update.ts`                                                                                     | Silent - a document load takes a waiting build and reloads once; no prompt, so there is nothing to show in the shell (ADR-0134)                                                                      |
+| Announcing a new APK                                             | `ShellUpdatePrompt`, `public/android/latest.json`                                                                  | Working — a Compose card in the shell's frame (#652, ADR-0114), and it installs in place (ADR-0044); `/account` re-checks on demand                                                                  |
+| Deep links (App Links + `royar://`)                              | manifest intent filters, `MainActivity.webUrlFor`                                                                  | Working                                                                                                                                                                                              |
+| Custom-scheme OAuth return                                       | manifest + `MainActivity`                                                                                          | Working — needs two Supabase allowlist entries (below)                                                                                                                                               |
+| Splash (platform), launch skeleton, status bar, RTL, back button | launch theme, `res/layout/shell_skeleton.xml`, `capacitor.config.ts` plugins, `MainActivity`                       | Working — the splash lifts into the skeleton (ADR-0061, #498); Back walks the WebView's history and closes the app at the root (ADR-0082, below)                                                     |
+| WebView settings                                                 | `MainActivity.installWebViewSettings`                                                                              | offscreen pre-raster on, so the skeleton lifts onto a painted document; `cacheMode` left at `LOAD_DEFAULT` (#499, "What the document costs", above)                                                  |
+| Native file save / share                                         | `@capacitor/filesystem`, `@capacitor/share` installed                                                              | Installed, unused by app code yet                                                                                                                                                                    |
+| Biometric lock                                                   | `@capgo/capacitor-native-biometric` installed                                                                      | Installed, unused by app code yet                                                                                                                                                                    |
+| Bluetooth LE + Contacts                                          | plugins installed, **no manifest permissions**                                                                     | Scaffolding only, by decision                                                                                                                                                                        |
+| Push (FCM)                                                       | `@capacitor/push-notifications` + manifest + `google-services.json`                                                | Working — the client config is committed (ADR-0050); the server side needs three Vercel variables, see "Push notifications" below                                                                    |
+| Camera (the Scanner)                                             | manifest `CAMERA` + `frontend/ui/scan/scan-page.tsx`                                                               | Working — declared from `1.0.6` (`20006`); an older shell is told to update (ADR-0053)                                                                                                               |
+| Background drain                                                 | `OutboxDrainWorker`, `SyncScheduler` (native, #651); `SyncFlushWorker` + `public/sync-flush.html` were the shell's | Working — the app replays its own Outbox with the app closed; the drain page remains for shells installed before #651                                                                                |
+| Background wake (FCM)                                            | `SyncMessagingService`, `ShellSyncWake`, `POST /api/push/wake`                                                     | Working — a delivered write wakes the account's other devices with a silent data message; a force-stopped app waits for the floor                                                                    |
+| Battery-exemption prompt                                         | `ShellBatteryPrompt`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`                                                       | Working — a drain that ends with work still owed, or a wake received in the background, asks once with the reason stated; the tap opens the platform's one-tap dialog (ADR-0059's amendment, #381)   |
 
 ### What a backup takes off the device
 
@@ -641,10 +647,8 @@ cannot manage, or an account behind a server you did not start:
 
 ```powershell
 npx cross-env TURNSTILE_SECRET_KEY= npm run dev   # unconfigured for this process only
-$env:CAPACITOR_SERVER_URL = 'http://localhost:3000'
 npm run android:apk
 adb install -r android\app\build\outputs\apk\debug\app-debug.apk
-adb reverse tcp:3000 tcp:3000
 adb shell am start -n com.royaraqamia.app/.MainActivity
 # sign in, open /habitflow and its add dialog, turn the radio off, save a habit:
 adb shell svc wifi disable; adb shell svc data disable
@@ -1326,8 +1330,8 @@ Ayah that is playing. The shell therefore plays the recitation itself (ADR-0086)
   shade has no controls). The channel is `quran_playback`.
 - The page's controller ships with the web build, so a shell that already carries the service picks up
   controller changes from the site; after that only a native change needs a counter bump.
-- `src/debug/AndroidManifest.xml` allows cleartext so a build pointed at a local dev server
-  (`CAPACITOR_SERVER_URL`) can read that server's manifests; release does not.
+- `src/debug/AndroidManifest.xml` allows cleartext, which was needed by the dev-server mode
+  `CAPACITOR_SERVER_URL` gave the shell; release does not, and the bundle boots `https://localhost`.
 
 `npm run android:test` covers the manifest reader and the store on the JVM. The service, the notification
 and the controller need a device: install the debug APK, play, turn the screen off, swipe the app away,

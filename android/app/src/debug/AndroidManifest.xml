@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Debug only: a shell pointed at a local dev server (`CAPACITOR_SERVER_URL`) reads
+  Debug only: the dev-server mode (`CAPACITOR_SERVER_URL`, withdrawn in #2503) read
   that server's manifests and cover over http, which the release network policy
   refuses. The release manifest keeps cleartext off.
 -->

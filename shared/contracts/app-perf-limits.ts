@@ -24,6 +24,22 @@ export const APP_PERF_LAUNCH_MAX_MS = 600_000;
 export const APP_PERF_TAP_MAX_MS = 60_000;
 
 /**
+ * The oldest device copy the launch report will describe. The read cache keeps
+ * a copy for 30 days (`DEFAULT_MAX_AGE_MS`), so an age past that is not a copy
+ * the app would paint and the sample is refused rather than stored.
+ */
+export const APP_PERF_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Sanity bounds for the durable cache's own numbers, not its policy: the store
+ * keeps 200 entries and 50 MB per identity (`READ_CACHE_*` in
+ * `frontend/state/cached-read/store.ts`). These are only wide enough to refuse
+ * an impossible number.
+ */
+export const APP_PERF_CACHE_MAX_ENTRIES = 100_000;
+export const APP_PERF_CACHE_MAX_BYTES = 1024 * 1024 * 1024;
+
+/**
  * The three marks the instant-feel program measures (#487), on the User Timing
  * timeline so a profiler trace and a Vercel log line describe the same launch.
  *

@@ -33,6 +33,12 @@ const SAMPLE: PerfSample = {
   chunkMs: 1180,
   storeMs: 1260,
   webViewMs: 620,
+  workerStart: 0,
+  localOrigin: true,
+  cacheHit: true,
+  cacheAgeMs: 1500,
+  cacheEntries: 3,
+  cacheBytes: 4096,
 };
 
 function client(insert: ReturnType<typeof vi.fn>) {
@@ -66,6 +72,12 @@ describe('createPerfSamplesRepository', () => {
       phase_chunk_ms: 1180,
       phase_store_ms: 1260,
       phase_webview_ms: 620,
+      worker_start: 0,
+      local_origin: true,
+      cache_hit: true,
+      cache_age_ms: 1500,
+      cache_entries: 3,
+      cache_bytes: 4096,
     });
   });
 

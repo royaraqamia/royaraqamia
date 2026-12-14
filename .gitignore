@@ -105,6 +105,11 @@ public/pdf.worker.min.mjs
 /android/local.properties
 /android/build/
 /android/app/build/
+
+# The app target's build output (`npm run native:build`). `unavailable.html` is
+# the WebView's own error page and is tracked; everything beside it is generated.
+/capacitor-web/*
+!/capacitor-web/unavailable.html
 /android/app/release/
 /android/app/src/main/assets/public/
 /android/capacitor-cordova-android-plugins/
