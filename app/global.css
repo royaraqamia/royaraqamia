@@ -2361,7 +2361,17 @@ body:has([data-secondary-header]) #main-content {
   max-width: 100%;
 }
 
+/* PDF.js 6 no longer writes a span's font size inline: the span carries the
+   glyph height in --font-height and the layer turns it into pixels through
+   --total-scale-factor. Without these the spans inherit the body's size and
+   the selection drifts off the words it covers. The rules mirror the ones in
+   pdfjs-dist's own pdf_viewer.css. */
 .viewer-text-layer {
+  --total-scale-factor: var(--scale-factor);
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -2378,7 +2388,9 @@ body:has([data-secondary-header]) #main-content {
   white-space: pre;
   color: transparent;
   cursor: text;
-  transform-origin: 0 0;
+  transform-origin: 0% 0%;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
 }
 
 .viewer-text-layer ::selection {
