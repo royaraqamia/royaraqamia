@@ -16,7 +16,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { MotionRoot } from '@/frontend/ui/MotionRoot';
-import { VerifyLiveClient } from '../verify-client';
+import { VerifyLiveClient } from '../verify-live-client';
 
 const CODE = 'COMP-2026-A1B2C3D4';
 const CERTIFICATE = {
