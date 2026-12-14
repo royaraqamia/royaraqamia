@@ -1,5 +1,10 @@
 # The Scanner never talks to our server
 
+> **Amended by [ADR-0205](0205-a-scan-history-keeps-a-summary-not-the-payload.md).** The Scanner
+> still decodes on the device, still calls no server to read a code and still stores no payload;
+> what changed is that a signed-in member's scan now records a summary row (kind, format, one
+> label), so the "no table, no persisted history" claim below no longer holds.
+
 The **Scanner** reads codes on the device and owns no server surface at all: no API route, no
 table, no payload logging, no rate limit, no persisted history. A **Scan** completes entirely in
 the browser and a **Scan Result** is transient — it lives only in the page, never on the server

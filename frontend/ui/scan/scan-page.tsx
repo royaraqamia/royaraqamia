@@ -254,10 +254,10 @@ export function ScanPage() {
 
   /**
    * One scan is one counted action (ADR-0093). It is counted on the device and
-   * reported later, never sent from here: the scanner still speaks to no server
-   * at all (ADR-0034). The device knows the visitor cap and, once the account's
-   * caps are cached, the plan's cap too; a cold signed-in device is let through
-   * and the server answers the truth when the count replays.
+   * reported later, never sent from here. The device knows the visitor cap and,
+   * once the account's caps are cached, the plan's cap too; a cold signed-in
+   * device is let through and the server answers the truth when the count
+   * replays.
    */
   function mayScan(): boolean {
     return canRecordLocalUsage(identityFromUser(user), 'scanner.scan');
