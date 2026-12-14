@@ -65,8 +65,10 @@ Three rows carry a data rule rather than a document rule:
 | Retired forms   | `/hire`, `/request-project`, `/training/apply`, `/consultation/book` | They left the UI in ADR-0148; the bundle never carries a screen nobody can open                                                                                       |
 | Removed         | `/account/submissions`                                               | Its row is hidden with this plan: a visible door to forms that no longer exist is a defect                                                                            |
 
-`/consultation` slots stay live for the same reason `/verify` does: a booking reserves a scarce
+Consultation slots stay live for the same reason `/verify` does: a booking reserves a scarce
 resource, and a stale slot silently collides ([ADR-0031](../adr/0031-server-owned-constraints-stay-online-only.md)).
+There is no `/consultation` page — the form retired in ADR-0148 and `/consultation/book` has no door;
+the slots themselves are the live `/api/consultation/slots` answer, so the bundle carries neither.
 
 ## The build
 
@@ -160,6 +162,21 @@ Days are sequential for one agent and parallelise across several; the gates are 
 Total: **50 agent-days**. Three agents working in parallel, with the owner on the device gates, put
 the calendar at **3-4 weeks**; the gates on phases 6, 7 and 10 are the owner's time, not the
 agents'.
+
+### Phase 1 landed (2026-12-14, #2503)
+
+The target exists: `npm run native:build` compiles `app-native/entries/**` into `capacitor-web/` with
+source maps, `app-native/routes.json` names the 48 bundled patterns against the 14 remote ones,
+`npm run check:native-manifest` holds it to this page and to the routes Next serves,
+`npm run check:native-graph` refuses an entry that reaches a server-only module, a cookie read, a
+`searchParams` read or a Server Action, and `app-native/budget.json` is the asset ceiling. `server.url`
+is unset, so the shell boots its own document (`android-shell.md`).
+
+The first document is the diagnostics screen, because it is the instrument phases 6 to 10 read: the
+launch spans beside `workerStart` and `localOrigin`, the read cache's first paint and durable usage
+(`#2406`, `#2407`), the outbox depth, every bundled route's last state, and one report that reaches
+`/api/app-perf` — with the route list and the outbox names staying on the device, since the beacon's
+contract names no page. Phase 2 replaces that document with the door's entry.
 
 ### Phase 0 is folded into phase 1 (2026-12-14)
 

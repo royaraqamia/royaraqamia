@@ -1,0 +1,6 @@
+{
+  "files": 5,
+  "rawBytes": 1400291,
+  "gzipBytes": 339824,
+  "why": "The ceiling npm run check:native-budget enforces. Raising it is a deliberate change with a reason in the pull request."
+}

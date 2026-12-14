@@ -1,0 +1,173 @@
+/* The diagnostics document's own stylesheet.
+   It is deliberately not the site's: the app target compiles Tailwind in phase
+   2, when the document is the door rather than an instrument. These are the
+   shell's own dark tokens by value, so the screen is legible in the WebView
+   before any of the site's CSS exists. */
+
+:root {
+  color-scheme: dark;
+  --bg: #0f172a;
+  --card: #151f32;
+  --line: #26344c;
+  --text: #eef2f8;
+  --muted: #9aa8bd;
+  --accent: #7fb2ff;
+  --good: #63d29a;
+  --warn: #f2c14e;
+  --bad: #f27b7b;
+  font-family:
+    'Noto Naskh Arabic',
+    'Noto Sans Arabic',
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  padding: 20px 16px 40px;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  color: var(--accent);
+}
+
+p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.8rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+dl > div.pair,
+dl > dt {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.headline {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.marks,
+.routes,
+.stores {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.marks li,
+.routes li,
+.stores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  font-size: 0.9rem;
+}
+
+.state-painted {
+  color: var(--good);
+}
+
+.state-needs-connection {
+  color: var(--warn);
+}
+
+.state-unavailable {
+  color: var(--bad);
+}
+
+button {
+  appearance: none;
+  border: 0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  font: inherit;
+  font-weight: 700;
+  color: #08101f;
+  background: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+.outcome {
+  color: var(--good);
+}
+
+.outcome-failed {
+  color: var(--bad);
+}
+
+.raw summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+pre {
+  margin: 10px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.8rem;
+  color: var(--muted);
+}

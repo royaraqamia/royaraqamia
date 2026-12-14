@@ -253,6 +253,49 @@ export async function removeStoreEntry(
   }
 }
 
+/** What the durable tier holds for one identity, as its usage row records it. */
+export interface ReadCacheUsage {
+  count: number;
+  bytes: number;
+}
+
+/**
+ * The durable tier's count and bytes (#2407). A diagnostic read, not a read
+ * path: it opens nothing that does not already exist, so asking the question
+ * cannot create an empty database and report a zero the device did not have.
+ */
+export async function readDurableUsage(
+  identity: LocalIdentity,
+  factory: IDBFactory | undefined = globalThis.indexedDB
+): Promise<ReadCacheUsage | null> {
+  const idb = factoryOrNull(factory);
+  if (!idb) return null;
+  if (!(await databaseExists(idb, databaseName(identity)))) return { count: 0, bytes: 0 };
+
+  const lease = await leaseFor(identity, idb);
+  try {
+    return await lease.run(async (db) => {
+      const transaction = db.transaction(META, 'readonly');
+      const usage = (await promisifyRequest(transaction.objectStore(META).get(USAGE_KEY))) as
+        UsageRow | undefined;
+      await transactionDone(transaction);
+      return { count: usage?.count ?? 0, bytes: usage?.bytes ?? 0 };
+    }, null);
+  } finally {
+    lease.close();
+  }
+}
+
+async function databaseExists(factory: IDBFactory, name: string): Promise<boolean> {
+  if (typeof factory.databases !== 'function') return true;
+  try {
+    const databases = await factory.databases();
+    return databases.some((database) => database.name === name);
+  } catch {
+    return true;
+  }
+}
+
 /** Empties one identity's durable tier. Its keys are rebuilt by the next read. */
 export async function clearStoreEntries(
   identity: LocalIdentity,

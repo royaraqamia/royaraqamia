@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "documents": [
+    {
+      "path": "/",
+      "entry": "diagnostics",
+      "why": "The instrument phases 6 to 10 read; phase 2 replaces this document with the door entry (bundled-app.md, phases 1-2)."
+    }
+  ],
+  "bundled": [
+    {
+      "pattern": "/",
+      "draws": "/"
+    },
+    {
+      "pattern": "/news",
+      "draws": "/news"
+    },
+    {
+      "pattern": "/rates",
+      "draws": "/rates"
+    },
+    {
+      "pattern": "/scan",
+      "draws": "/scan"
+    },
+    {
+      "pattern": "/quran",
+      "draws": "/quran"
+    },
+    {
+      "pattern": "/quran/[surah]",
+      "draws": "/quran/[surah]"
+    },
+    {
+      "pattern": "/quran/page/[page]",
+      "draws": "/quran/page/[page]"
+    },
+    {
+      "pattern": "/athkar",
+      "draws": "/athkar"
+    },
+    {
+      "pattern": "/athkar/evening",
+      "draws": "/athkar/evening"
+    },
+    {
+      "pattern": "/linksnap",
+      "draws": "/"
+    },
+    {
+      "pattern": "/habitflow",
+      "draws": "/habitflow"
+    },
+    {
+      "pattern": "/spendtrack",
+      "draws": "/spendtrack"
+    },
+    {
+      "pattern": "/notes",
+      "draws": "/notes"
+    },
+    {
+      "pattern": "/cards",
+      "draws": "/cards"
+    },
+    {
+      "pattern": "/cards/[deckId]",
+      "draws": "/cards/[deckId]"
+    },
+    {
+      "pattern": "/cards/[deckId]/review",
+      "draws": "/cards/[deckId]/review"
+    },
+    {
+      "pattern": "/chats",
+      "draws": "/chats"
+    },
+    {
+      "pattern": "/chats/[id]",
+      "draws": "/chats/[id]"
+    },
+    {
+      "pattern": "/chats/new",
+      "draws": "/chats/new"
+    },
+    {
+      "pattern": "/chats/start",
+      "draws": "/chats/start"
+    },
+    {
+      "pattern": "/community",
+      "draws": "/community"
+    },
+    {
+      "pattern": "/community/following",
+      "draws": "/community/following"
+    },
+    {
+      "pattern": "/community/[slug]",
+      "draws": "/community/[slug]"
+    },
+    {
+      "pattern": "/u/[username]",
+      "draws": "/u/[username]"
+    },
+    {
+      "pattern": "/u/[username]/followers",
+      "draws": "/u/[username]/followers"
+    },
+    {
+      "pattern": "/u/[username]/following",
+      "draws": "/u/[username]/following"
+    },
+    {
+      "pattern": "/notifications",
+      "draws": "/notifications"
+    },
+    {
+      "pattern": "/account",
+      "draws": "/account"
+    },
+    {
+      "pattern": "/account/blocked",
+      "draws": "/account/blocked"
+    },
+    {
+      "pattern": "/account/faq",
+      "draws": "/account/faq"
+    },
+    {
+      "pattern": "/account/plan",
+      "draws": "/account/plan"
+    },
+    {
+      "pattern": "/account/links",
+      "draws": "/account/links"
+    },
+    {
+      "pattern": "/account/news",
+      "draws": "/account/news"
+    },
+    {
+      "pattern": "/assistant",
+      "draws": "/assistant"
+    },
+    {
+      "pattern": "/mcp/apps",
+      "draws": "/mcp/apps"
+    },
+    {
+      "pattern": "/mcp/apps/[id]",
+      "draws": "/mcp/apps/[id]"
+    },
+    {
+      "pattern": "/mcp/guide",
+      "draws": "/mcp/guide"
+    },
+    {
+      "pattern": "/pricing",
+      "draws": "/pricing"
+    },
+    {
+      "pattern": "/pricing/subscribe",
+      "draws": "/pricing/subscribe"
+    },
+    {
+      "pattern": "/auth/login",
+      "draws": "/auth/login"
+    },
+    {
+      "pattern": "/auth/signup",
+      "draws": "/auth/signup"
+    },
+    {
+      "pattern": "/auth/verify-otp",
+      "draws": "/auth/verify-otp"
+    },
+    {
+      "pattern": "/auth/reset-password",
+      "draws": "/auth/reset-password"
+    },
+    {
+      "pattern": "/auth/update-password",
+      "draws": "/auth/update-password"
+    },
+    {
+      "pattern": "/auth/error",
+      "draws": "/auth/error"
+    },
+    {
+      "pattern": "/cards/shared/[token]",
+      "draws": "/cards/shared/[token]"
+    },
+    {
+      "pattern": "/linksnap/unlock/[code]",
+      "draws": "/linksnap/unlock/[code]"
+    },
+    {
+      "pattern": "/verify/[code]",
+      "draws": "/verify/[code]"
+    }
+  ],
+  "remote": [
+    {
+      "pattern": "/admin",
+      "why": "Operator: live moderation reads, and a packaged console is readable by anyone who unpacks the APK (ADR-0089)."
+    },
+    {
+      "pattern": "/mcp/connect",
+      "why": "Consent: the code is minted server-side under PKCE, so a packaged copy would be a second consent route (ADR-0178)."
+    },
+    {
+      "pattern": "/privacy",
+      "why": "Legal text frozen in an APK lags a legal change."
+    },
+    {
+      "pattern": "/terms",
+      "why": "Legal text frozen in an APK lags a legal change."
+    },
+    {
+      "pattern": "/security",
+      "why": "Legal text frozen in an APK lags a legal change."
+    },
+    {
+      "pattern": "/app-info",
+      "why": "Legal text frozen in an APK lags a legal change, and it has no product door (ADR-0153)."
+    },
+    {
+      "pattern": "/coding",
+      "why": "No product door: its only reference is a fallback link on one task page."
+    },
+    {
+      "pattern": "/coding/[taskId]",
+      "why": "No product door: its only reference is a fallback link on one task page."
+    },
+    {
+      "pattern": "/hire",
+      "why": "A retired form: it left the UI in ADR-0148."
+    },
+    {
+      "pattern": "/request-project",
+      "why": "A retired form: it left the UI in ADR-0148."
+    },
+    {
+      "pattern": "/training/apply",
+      "why": "A retired form: it left the UI in ADR-0148."
+    },
+    {
+      "pattern": "/consultation/book",
+      "why": "A retired form: it left the UI in ADR-0148."
+    },
+    {
+      "pattern": "/account/submissions",
+      "why": "Removed: a visible door to forms that no longer exist is a defect."
+    },
+    {
+      "pattern": "/migrate",
+      "why": "The origin migration runs once on the old origin before the cutover (ADR-0281); packaging it would migrate the bundle to itself."
+    }
+  ]
+}
