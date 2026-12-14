@@ -466,3 +466,20 @@ export function deviceMigrationRateLimitPolicy(ip: string): RateLimitPolicy {
     message: 'تم تجاوز حدّ الطلب: نقل بيانات الجهاز محدود بستّ محاولات في الساعة.',
   };
 }
+
+/**
+ * The pull and the confirmation (#2514): a bundle on a bad connection retries
+ * the pull until the restore lands, and the page asks once per row. Sixty an
+ * hour covers a retry loop and still bounds an id-guessing script; the id is
+ * 128 random bits, so the ceiling is a floor under the capability, not a
+ * substitute for it.
+ */
+export function deviceMigrationReadRateLimitPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `device-migration-read:${ip}`,
+    failClosed: true,
+    limit: 60,
+    windowMs: 60 * 60 * 1000,
+    message: 'تم تجاوز حدّ الطلب: قراءة نسخة الجهاز محدودة بستّين محاولة في الساعة.',
+  };
+}

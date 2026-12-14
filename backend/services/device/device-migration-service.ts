@@ -1,21 +1,65 @@
-import type { DeviceMigrationsRepository } from '@/backend/repositories/device/device-migrations-repository';
+import type {
+  DeviceMigrationsRepository,
+  StoredDeviceMigration,
+} from '@/backend/repositories/device/device-migrations-repository';
 import {
   DEVICE_MIGRATION_MAX_BYTES,
   DEVICE_MIGRATION_RETENTION_DAYS,
+  type DeviceMigrationConfirmResult,
+  type DeviceMigrationPullResult,
   type DeviceMigrationUpload,
   type DeviceMigrationUploadResult,
 } from '@/shared/contracts/device-migration';
 
 /**
- * Records one identity's device data (#2514, ADR-0283).
+ * Records one identity's device data, and hands it back once (#2514, ADR-0283).
  *
- * The controller has already parsed the envelope and decided whether the
- * session proves the identity; this layer owns the two facts the row carries —
- * its serialised size and its retention — and the one rule the endpoint needs:
- * a payload over the ceiling is refused rather than stored. The page measures
- * the same number before it posts, so this is the server's own check, not a
- * duplicated message.
+ * Three rules live here, and the HTTP layer only maps them:
+ *
+ * - **The identity is the device's, the proof is the session's.** A `user:<id>`
+ *   row is readable only by that session, whether the upload proved it or the
+ *   pull does. A guest row has no account to prove: its 128-bit id is the
+ *   capability, and the claim at first sign-in is the product stores' rule.
+ * - **A pull is repeatable until the confirmation.** The bundle may pull, fail
+ *   to restore, and pull again; the records restore by key, so a second attempt
+ *   is the same rows. The first pull records `consumed_at`, which is what the
+ *   old origin's page waits for before deleting its copy.
+ * - **The confirmation is the only thing that ends the copy.** After it the row
+ *   is unreadable, the old page deletes, and the sweep drops the row.
  */
+
+/** The id names no row (a wrong id, or a prune that already ran). */
+export class DeviceMigrationNotFoundError extends Error {
+  constructor() {
+    super('device migration not found');
+    this.name = 'DeviceMigrationNotFoundError';
+  }
+}
+
+/** The thirty-day window passed; nothing was pulled in time. */
+export class DeviceMigrationExpiredError extends Error {
+  constructor() {
+    super('device migration expired');
+    this.name = 'DeviceMigrationExpiredError';
+  }
+}
+
+/** The bundle confirmed it; the copy is finished and unreadable. */
+export class DeviceMigrationConfirmedError extends Error {
+  constructor() {
+    super('device migration already confirmed');
+    this.name = 'DeviceMigrationConfirmedError';
+  }
+}
+
+/** A `user:` row reached without the session that owns it. */
+export class DeviceMigrationUnprovenError extends Error {
+  constructor() {
+    super('device migration identity is not proven');
+    this.name = 'DeviceMigrationUnprovenError';
+  }
+}
+
 export class DeviceMigrationService {
   constructor(private readonly migrations: DeviceMigrationsRepository) {}
 
@@ -40,5 +84,54 @@ export class DeviceMigrationService {
     });
 
     return { success: true, migrationId: row.id, expiresAt: row.expires_at };
+  }
+
+  /** The copy for one id, if the caller may read it; marks the first pull. */
+  async pull(input: {
+    migrationId: string;
+    userId: string | null;
+  }): Promise<DeviceMigrationPullResult> {
+    const row = await this.load(input.migrationId, input.userId);
+    if (row.confirmedAt) throw new DeviceMigrationConfirmedError();
+
+    await this.migrations.markConsumed(row.id);
+
+    return {
+      success: true,
+      migrationId: row.id,
+      identity: row.identity,
+      expiresAt: row.expiresAt,
+      payload: row.payload,
+    };
+  }
+
+  /**
+   * Says whether the bundle pulled, and records the confirmation when it did.
+   * The page calls this before deleting anything; a confirmed row answers the
+   * same way on a retry, so a page that reloads after deleting is not an error.
+   */
+  async confirm(input: {
+    migrationId: string;
+    userId: string | null;
+  }): Promise<DeviceMigrationConfirmResult> {
+    const row = await this.load(input.migrationId, input.userId);
+    const consumed = row.consumedAt !== null || row.confirmedAt !== null;
+    if (consumed && !row.confirmedAt) await this.migrations.markConfirmed(row.id);
+
+    return { success: true, consumed, identity: row.identity };
+  }
+
+  /** The row, if it exists, has not expired, and the caller owns its identity. */
+  private async load(migrationId: string, userId: string | null): Promise<StoredDeviceMigration> {
+    const row = await this.migrations.findById(migrationId);
+    if (!row) throw new DeviceMigrationNotFoundError();
+    if (new Date(row.expiresAt).getTime() <= Date.now()) throw new DeviceMigrationExpiredError();
+
+    if (row.identity !== 'guest') {
+      const owner = row.identity.slice('user:'.length);
+      if (userId === null || userId !== owner) throw new DeviceMigrationUnprovenError();
+    }
+
+    return row;
   }
 }
