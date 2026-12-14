@@ -119,7 +119,10 @@ class ShellUpdateDecisionTest {
 
     @Test
     fun `a shell below the bundle floor declines it`() {
-        val card = bundleCard(installed = 21099)
+        // Keep the APK at the installed version so only the bundle is under test.
+        val noApkUpdate =
+            BUNDLE_MANIFEST.replace("\"versionCode\": 21100", "\"versionCode\": 21099")
+        val card = bundleCard(installed = 21099, json = noApkUpdate)
 
         assertNull(card)
     }
