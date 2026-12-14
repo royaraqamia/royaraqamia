@@ -34,6 +34,7 @@ const snapshot: DiagnosticsSnapshot = {
     { pattern: '/news', draws: '/news', state: null, at: null },
   ],
   navigationOrigins: ['https://localhost', 'https://royaraqamia.com', 'https://localhost'],
+  bundle: { version: '1.149.4-abc1234', source: 'installed', pending: null },
 };
 
 describe('buildLaunchReport', () => {
@@ -174,6 +175,16 @@ describe('reportText', () => {
     expect(text).toContain('/news: لم تُفتح بعد');
     expect(text).toContain('habitflow__guest: 2');
     expect(text).toContain('بدأ عامل الخدمة: 0');
+  });
+
+  it('names the running bundle on the device report (#2511)', () => {
+    const text = reportText(snapshot);
+    expect(text).toContain('الحزمة العاملة: 1.149.4-abc1234 (مثبتة على الجهاز)');
+    const pending = reportText({
+      ...snapshot,
+      bundle: { version: '1.149.4-abc1234', source: 'installed', pending: '1.150.0-def5678' },
+    });
+    expect(pending).toContain('الحزمة المنتظرة: 1.150.0-def5678');
   });
 
   it('names the origin of each navigation on the device report (#2508)', () => {

@@ -60,7 +60,14 @@ final class ShellPerfBridge {
         String originsJson();
     }
 
+    /** Which bundle the shell is running, read by the diagnostics screen (#2511). */
+    interface BundleSource {
+        String bundleJson();
+    }
+
     private NavigationSource navigationSource;
+    private BundleSource bundleSource;
+    private Runnable bootListener;
 
     ShellPerfBridge(long forkWallClockMs) {
         this.forkWallClockMs = forkWallClockMs;
@@ -69,6 +76,40 @@ final class ShellPerfBridge {
     /** Supplies the shell's bounded navigation-origin log to the diagnostics page. */
     void setNavigationSource(NavigationSource source) {
         this.navigationSource = source;
+    }
+
+    /** Supplies the running bundle's version and origin (#2511). */
+    void setBundleSource(BundleSource source) {
+        this.bundleSource = source;
+    }
+
+    /** Called when the document reports its boot mark, confirming a staged bundle. */
+    void setBootListener(Runnable listener) {
+        this.bootListener = listener;
+    }
+
+    /**
+     * The bundle currently hosting the document, as
+     * `{"version":"…","source":"installed|apk","pending":"…"}`.
+     *
+     * The diagnostics document runs inside the bundle and cannot read the
+     * shell's prefs, so this is how it names the running bundle (#2511).
+     */
+    @JavascriptInterface
+    public String runningBundle() {
+        BundleSource source = bundleSource;
+        return source == null ? "{}" : source.bundleJson();
+    }
+
+    /**
+     * The bundled document mounted and painted its first frame (#2511). A bundle
+     * that never reaches this call is treated as a failed boot on the next
+     * launch and the previous bundle takes over.
+     */
+    @JavascriptInterface
+    public void documentReady() {
+        Runnable listener = bootListener;
+        if (listener != null) listener.run();
     }
 
     /**

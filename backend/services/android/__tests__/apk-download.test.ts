@@ -2,14 +2,19 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   APK_CACHE_CONTROL,
+  APK_CONTENT_TYPE,
+  BUNDLE_CONTENT_TYPE,
   apkDownload,
   apkObjectUrl,
   apkResponseHeaders,
+  androidAssetContentType,
   isApkName,
+  isBundleName,
 } from '@/backend/services/android/apk-download';
 
 const BASE = 'https://example.supabase.co';
 const FILE = 'royaraqamia-1.9.0.apk';
+const BUNDLE = 'app-bundle-1.149.4-abc1234.zip';
 
 function upstream(
   headers: Record<string, string> = {},
@@ -26,6 +31,16 @@ describe('the file the site publishes', () => {
     expect(isApkName('royaraqamia-latest.apk')).toBe(false);
     expect(isApkName('../royaraqamia-1.9.0.apk')).toBe(false);
     expect(isApkName('latest.json')).toBe(false);
+  });
+
+  it('accepts the bundle channel’s versioned zip name and nothing else', () => {
+    expect(isBundleName(BUNDLE)).toBe(true);
+    expect(isBundleName('app-bundle-.zip')).toBe(false);
+    expect(isBundleName('app-bundle-../x.zip')).toBe(false);
+    expect(isBundleName('app-bundle-x.apk')).toBe(false);
+    expect(androidAssetContentType(FILE)).toBe(APK_CONTENT_TYPE);
+    expect(androidAssetContentType(BUNDLE)).toBe(BUNDLE_CONTENT_TYPE);
+    expect(androidAssetContentType('sw.js')).toBeNull();
   });
 
   it('addresses the public object, and only the public object', () => {
@@ -117,6 +132,19 @@ describe('apkDownload', () => {
     );
     expect(response.status).toBe(206);
     expect(response.headers.get('content-range')).toBe('bytes 0-2/3');
+  });
+
+  it('serves a published bundle with its own archive content type', async () => {
+    const fetcher = vi.fn(async () => upstream({ 'content-length': '3' }));
+    const response = await apkDownload({ file: BUNDLE, base: BASE, fetcher });
+
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://example.supabase.co/storage/v1/object/public/android/app-bundle-1.149.4-abc1234.zip',
+      expect.objectContaining({ method: 'GET', cache: 'no-store', credentials: 'omit' })
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe(BUNDLE_CONTENT_TYPE);
+    expect(response.headers.get('cache-control')).toBe(APK_CACHE_CONTROL);
   });
 
   it('does not let a transient bucket failure be remembered for a year', async () => {

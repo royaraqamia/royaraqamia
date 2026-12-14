@@ -93,9 +93,17 @@ export async function publishReport(
  * with the route list and the outbox depth that the beacon will not store.
  */
 export function reportText(snapshot: DiagnosticsSnapshot): string {
-  const { launch, cache, outbox, routes, navigationOrigins } = snapshot;
+  const { launch, cache, outbox, routes, navigationOrigins, bundle } = snapshot;
+  const bundleSource =
+    bundle.source === 'installed'
+      ? 'مثبتة على الجهاز'
+      : bundle.source === 'apk'
+        ? 'نسخة التطبيق المرفقة'
+        : 'غير متاح';
   const lines = [
     'تقرير تشخيص التطبيق',
+    `الحزمة العاملة: ${bundle.version ?? 'غير متاح'} (${bundleSource})`,
+    ...(bundle.pending === null ? [] : [`الحزمة المنتظرة: ${bundle.pending}`]),
     `الأصل المحلي: ${launch.localOrigin ? `نعم (${BUNDLED_ORIGIN})` : 'لا'}`,
     'أصول التنقلات:',
     ...(navigationOrigins.length === 0

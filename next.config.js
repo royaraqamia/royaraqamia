@@ -277,6 +277,12 @@ const nextConfig = {
         source: '/android/:file(.*\\.apk)',
         destination: '/android-download/:file',
       },
+      // The bundle channel's artifact (ADR-0282, #2511) is served by the same
+      // streaming route, so its URL stays on our origin beside the APK.
+      {
+        source: '/android/:file(app-bundle-.*\\.zip)',
+        destination: '/android-download/:file',
+      },
     ];
   },
   async headers() {

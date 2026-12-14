@@ -14,8 +14,9 @@
 
 import { execFileSync } from 'node:child_process';
 import { isReleaseBuild, releaseRefusals } from './lib/native-release.mjs';
+import { BUNDLE_MANIFEST, bundleVersionFor } from './lib/android-bundle.mjs';
 import { buildNativeDrain } from './build-native-drain.mjs';
-import { existsSync, readdirSync, readFileSync, rmSync, cpSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, cpSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -108,6 +109,15 @@ async function main() {
   for (const document of manifest.documents) buildDocument(ROOT, document.entry);
   copyAssets(ROOT);
   await buildNativeDrain(ROOT);
+
+  // The built-in bundle's name (#2511, ADR-0282). A phone running the APK's own
+  // copy reports this version in diagnostics and is not offered the same bundle
+  // from `latest.json`. Packaging rewrites this manifest inside the published zip
+  // with the floor and file hashes while keeping the same version.
+  writeFileSync(
+    path.join(ROOT, 'capacitor-web', BUNDLE_MANIFEST),
+    `${JSON.stringify({ version: bundleVersionFor({ root: ROOT }) }, null, 2)}\n`
+  );
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-native-budget.mjs')], {
     cwd: ROOT,

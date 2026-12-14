@@ -24,6 +24,17 @@ sealed interface ShellUpdateCard {
      * while it stands ([com.royaraqamia.app.shell.ShellActivity.handOver]).
      */
     data class Required(override val status: ShellUpdate.Status) : ShellUpdateCard
+
+    /**
+     * A newer compiled app bundle is published beside the APK (ADR-0282, #2511).
+     * The same card asks the user, and installing it stages the verified bundle
+     * for the next launch — no APK rebuild and no platform installer.
+     */
+    data class BundleOffer(
+        override val status: ShellUpdate.Status,
+        val bundle: ShellUpdate.Bundle,
+        val fromVersion: String? = null,
+    ) : ShellUpdateCard
 }
 
 /**
@@ -98,7 +109,8 @@ val ShellUpdateUiState.holdsFrame: Boolean
 val ShellUpdateUiState.dismissable: Boolean
     get() =
         when (this) {
-            is ShellUpdateUiState.Asking -> card is ShellUpdateCard.Offer
+            is ShellUpdateUiState.Asking ->
+                card is ShellUpdateCard.Offer || card is ShellUpdateCard.BundleOffer
             is ShellUpdateUiState.Failed -> true
             is ShellUpdateUiState.Installing,
             is ShellUpdateUiState.Downloading,
@@ -127,14 +139,38 @@ val ShellUpdateUiState.dismissable: Boolean
  */
 object ShellUpdateDecision {
     @JvmStatic
-    fun cardFor(status: ShellUpdate.Status?, floor: Int, debug: Boolean): ShellUpdateCard? {
+    fun cardFor(status: ShellUpdate.Status?, floor: Int, debug: Boolean): ShellUpdateCard? =
+        cardFor(status, floor, debug, null)
+
+    /**
+     * `installedBundle` is the bundle version the device already runs (or has
+     * staged for the next launch); the same version is not offered again. An APK
+     * floor or offer still wins over a bundle, because the bundle may need a
+     * shell this device does not have yet.
+     */
+    @JvmStatic
+    fun cardFor(
+        status: ShellUpdate.Status?,
+        floor: Int,
+        debug: Boolean,
+        installedBundle: String?,
+    ): ShellUpdateCard? {
         if (status == null) return null
         val merged = status.withMinimumSupportedCode(if (floor > 0) floor else 0)
-        if (!ShellUpdate.isAllowedUpdateUrl(merged.apkUrl, debug)) return null
-        return when {
-            merged.unsupported() -> ShellUpdateCard.Required(merged)
-            merged.updatePending() -> ShellUpdateCard.Offer(merged)
-            else -> null
+        val apkInstallable = ShellUpdate.isAllowedUpdateUrl(merged.apkUrl, debug)
+        if (merged.unsupported()) {
+            return if (apkInstallable) ShellUpdateCard.Required(merged) else null
         }
+        if (apkInstallable && merged.updatePending()) return ShellUpdateCard.Offer(merged)
+
+        val bundle = merged.bundle ?: return null
+        if (bundle.version.isBlank()) return null
+        if (!ShellUpdate.isAllowedBundleUrl(bundle.bundleUrl, debug)) return null
+        if (!ShellUpdate.isUsableSha256(bundle.sha256)) return null
+        if (bundle.sizeBytes <= 0 || bundle.minShellVersionCode <= 0) return null
+        if (merged.installedCode < bundle.minShellVersionCode) return null
+        if (!bundle.rolloutEligible) return null
+        if (installedBundle != null && installedBundle == bundle.version) return null
+        return ShellUpdateCard.BundleOffer(merged, bundle, installedBundle)
     }
 }

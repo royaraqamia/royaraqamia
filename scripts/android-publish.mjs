@@ -231,6 +231,10 @@ export function stampManifest({
     rollout,
     notes: notes ?? previous?.notes ?? '',
     releasedAt,
+    // An APK publish must not erase the bundle channel beside it (ADR-0282,
+    // #2511). The key appears only when a bundle has been published, so the
+    // manifest keeps the shape devices already parse.
+    ...(previous?.bundle ? { bundle: previous.bundle } : {}),
   };
 }
 

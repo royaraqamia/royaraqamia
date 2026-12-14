@@ -1,6 +1,9 @@
 package com.royaraqamia.app.shell
 
 import android.content.Context
+import com.royaraqamia.app.BuildConfig
+import com.royaraqamia.app.ShellBundleStore
+import java.io.File
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -129,9 +132,23 @@ class BundledRoutes private constructor(
             }
         }
 
-        /** Reads the manifest the build put in the APK; missing reads as remote-only. */
+        /**
+         * Reads the active installed bundle's route list when it has one (#2511),
+         * else the manifest the build put in the APK; missing reads as remote-only.
+         */
         @JvmStatic
         fun load(context: Context): BundledRoutes {
+            val active = ShellBundleStore.activeDir(context, BuildConfig.VERSION_CODE)
+            if (active != null) {
+                val file = File(active, "routes.json")
+                if (file.isFile) {
+                    try {
+                        return fromManifest(file.readText())
+                    } catch (_: Exception) {
+                        // fall through to the APK's manifest
+                    }
+                }
+            }
             return try {
                 context.assets.open(ASSET).bufferedReader(Charsets.UTF_8).use { reader ->
                     fromManifest(reader.readText())

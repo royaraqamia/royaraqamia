@@ -53,6 +53,8 @@ public final class ShellUpdate {
         public final int rollout;
         /** Whether this device is inside the staged rollout for this release. */
         public final boolean rolloutEligible;
+        /** The app bundle entry beside the APK, or null when none is published (ADR-0282). */
+        public final Bundle bundle;
 
         Status(
                 int installedCode,
@@ -64,7 +66,8 @@ public final class ShellUpdate {
                 long sizeBytes,
                 String notes,
                 int rollout,
-                boolean rolloutEligible) {
+                boolean rolloutEligible,
+                Bundle bundle) {
             this.installedCode = installedCode;
             this.latestCode = latestCode;
             this.minSupportedCode = minSupportedCode;
@@ -75,6 +78,7 @@ public final class ShellUpdate {
             this.notes = notes;
             this.rollout = rollout;
             this.rolloutEligible = rolloutEligible;
+            this.bundle = bundle;
         }
 
         /**
@@ -108,12 +112,51 @@ public final class ShellUpdate {
                     sizeBytes,
                     notes,
                     rollout,
-                    rolloutEligible);
+                    rolloutEligible,
+                    bundle);
         }
     }
 
     public static Status idle(int installedCode) {
-        return new Status(installedCode, installedCode, 0, "", "", "", 0, "", 100, true);
+        return new Status(installedCode, installedCode, 0, "", "", "", 0, "", 100, true, null);
+    }
+
+    /**
+     * The bundle channel's entry in the same manifest (ADR-0282, #2511).
+     *
+     * Its version names the compiled screens and is independent of the shell's
+     * `versionCode`; `minShellVersionCode` is the lowest shell that may host it,
+     * and a shell below that floor declines it rather than running a document it
+     * cannot host.
+     */
+    public static final class Bundle {
+        public final String version;
+        public final String bundleUrl;
+        public final String sha256;
+        public final long sizeBytes;
+        public final int minShellVersionCode;
+        public final String notes;
+        public final int rollout;
+        public final boolean rolloutEligible;
+
+        public Bundle(
+                String version,
+                String bundleUrl,
+                String sha256,
+                long sizeBytes,
+                int minShellVersionCode,
+                String notes,
+                int rollout,
+                boolean rolloutEligible) {
+            this.version = version;
+            this.bundleUrl = bundleUrl;
+            this.sha256 = sha256;
+            this.sizeBytes = sizeBytes;
+            this.minShellVersionCode = minShellVersionCode;
+            this.notes = notes;
+            this.rollout = rollout;
+            this.rolloutEligible = rolloutEligible;
+        }
     }
 
     /**
@@ -163,8 +206,24 @@ public final class ShellUpdate {
             manifest.optLong("sizeBytes", 0),
             manifest.optString("notes", ""),
             rollout,
-            isRolledOut(deviceSeed, latestCode, rollout)
+            isRolledOut(deviceSeed, latestCode, rollout),
+            parseBundle(manifest.optJSONObject("bundle"), deviceSeed)
         );
+    }
+
+    private static Bundle parseBundle(JSONObject raw, String deviceSeed) {
+        if (raw == null) return null;
+        String version = raw.optString("version", "");
+        int rollout = rolloutOf(raw);
+        return new Bundle(
+                version,
+                raw.optString("bundleUrl", ""),
+                raw.optString("sha256", ""),
+                raw.optLong("sizeBytes", 0),
+                raw.optInt("minShellVersionCode", 0),
+                raw.optString("notes", ""),
+                rollout,
+                isRolledOut(deviceSeed, version, rollout));
     }
 
     /**
@@ -204,6 +263,38 @@ public final class ShellUpdate {
         return rolloutBucket(deviceSeed, versionCode) < rollout;
     }
 
+    /** The bundle version is an opaque string, so its rollout is keyed by the string. */
+    public static int rolloutBucket(String deviceSeed, String version) {
+        String key = (deviceSeed == null ? "" : deviceSeed) + ":" + (version == null ? "" : version);
+        long hash = 0x811c9dc5L;
+        for (int index = 0; index < key.length(); index++) {
+            hash ^= key.charAt(index);
+            hash = (hash * 0x01000193L) & 0xffffffffL;
+        }
+        return (int) (hash % 100L);
+    }
+
+    /** Whether a bundle at this percentage includes this device. */
+    public static boolean isRolledOut(String deviceSeed, String version, int rollout) {
+        if (rollout >= 100) return true;
+        if (rollout <= 0) return false;
+        return rolloutBucket(deviceSeed, version) < rollout;
+    }
+
+    /** Whether a string is a 64-character lowercase/uppercase hex SHA-256. */
+    public static boolean isUsableSha256(String value) {
+        if (value == null || value.length() != 64) return false;
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            boolean hex =
+                    (character >= '0' && character <= '9')
+                            || (character >= 'a' && character <= 'f')
+                            || (character >= 'A' && character <= 'F');
+            if (!hex) return false;
+        }
+        return true;
+    }
+
     /**
      * Whether an update URL may be fetched and handed to the installer. The
      * manifest is ours and served from our own origin, but it is also a document
@@ -227,6 +318,27 @@ public final class ShellUpdate {
             String scheme = parsed.getProtocol();
             if ("https".equals(scheme)) return true;
             return debug && "http".equals(scheme) && isDevelopmentHost(parsed.getHost());
+        } catch (MalformedURLException e) {
+            return false;
+        }
+    }
+
+    /**
+     * A bundle is fetched only from our own site's origins (ADR-0282): the APK
+     * channel has always trusted the manifest's origin, and a bundle names its
+     * own URL, so this second check keeps a third-party host out of the code
+     * path that runs JavaScript inside the app.
+     */
+    public static boolean isAllowedBundleUrl(String url, boolean debug) {
+        if (!isAllowedUpdateUrl(url, debug)) return false;
+        try {
+            URL parsed = new URL(url);
+            String scheme = parsed.getProtocol();
+            if (debug && "http".equals(scheme)) return true;
+            String host = parsed.getHost() == null
+                    ? ""
+                    : parsed.getHost().toLowerCase(Locale.ROOT);
+            return "royaraqamia.com".equals(host) || host.endsWith(".royaraqamia.com");
         } catch (MalformedURLException e) {
             return false;
         }

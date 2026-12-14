@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.royaraqamia.app.BuildConfig
 import com.royaraqamia.app.R
+import com.royaraqamia.app.ShellBundleStore
 import com.royaraqamia.app.ShellDownload
 import com.royaraqamia.app.ShellInstaller
 import com.royaraqamia.app.ShellUpdate
@@ -211,11 +212,23 @@ class ShellUpdateController(
 
     /** Draws the card the newest answer asks for, and nothing when it asks for nothing. */
     private fun decide() {
-        val card = ShellUpdateDecision.cardFor(status, floor, debug)
+        val card =
+            ShellUpdateDecision.cardFor(
+                status,
+                floor,
+                debug,
+                ShellBundleStore.installedForOffer(activity, BuildConfig.VERSION_CODE),
+            )
         state = if (card == null) ShellUpdateUiState.Idle else ShellUpdateUiState.Asking(card)
     }
 
     private fun startInstall(card: ShellUpdateCard) {
+        if (card is ShellUpdateCard.BundleOffer) {
+            // A bundle is app-private files, not an APK: no unknown-sources
+            // permission and no platform installer are involved.
+            download(card)
+            return
+        }
         if (!ShellInstaller.canInstall(activity)) {
             // Android 8 makes this a per-app permission only the user can grant, so
             // the install is parked rather than failed; `resume` picks it up.
@@ -237,6 +250,10 @@ class ShellUpdateController(
      * thread would queue one message per read of the socket instead.
      */
     private fun download(card: ShellUpdateCard) {
+        if (card is ShellUpdateCard.BundleOffer) {
+            downloadBundle(card)
+            return
+        }
         cancelRequested = false
         lastPercent = -1
         state = ShellUpdateUiState.Downloading(card, 0, card.status.sizeBytes)
@@ -291,6 +308,52 @@ class ShellUpdateController(
                         Log.w(TAG, "nothing can install $apk: $error")
                         state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.NoInstaller)
                     }
+                }
+            }
+    }
+
+    /**
+     * The bundle channel's install (ADR-0282, #2511): download with the same
+     * verifier as the APK, extract and verify every file, and stage it for the
+     * next launch. The running bundle is untouched until then; a failed verify
+     * leaves it running and reports the same failure card.
+     */
+    private fun downloadBundle(card: ShellUpdateCard.BundleOffer) {
+        cancelRequested = false
+        lastPercent = -1
+        val bundle = card.bundle
+        state = ShellUpdateUiState.Downloading(card, 0, bundle.sizeBytes)
+
+        downloadJob =
+            scope.launch(Dispatchers.IO) {
+                try {
+                    ShellBundleStore.stage(activity, bundle, BuildConfig.VERSION_CODE) { received, total ->
+                        onProgress(card, received, total)
+                    }
+                } catch (stopped: ShellDownload.Cancelled) {
+                    Log.i(TAG, "the bundle download was cancelled: ${stopped.message}")
+                    withContext(Dispatchers.Main) { state = ShellUpdateUiState.Idle }
+                    return@launch
+                } catch (error: ShellDownload.VerificationFailed) {
+                    Log.w(TAG, "the bundle did not verify: ${error.message}")
+                    withContext(Dispatchers.Main) {
+                        state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.Verify)
+                    }
+                    return@launch
+                } catch (stopped: CancellationException) {
+                    throw stopped
+                } catch (error: Exception) {
+                    Log.w(TAG, "the bundle could not be downloaded: $error")
+                    withContext(Dispatchers.Main) {
+                        state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.Download)
+                    }
+                    return@launch
+                }
+
+                Log.i(TAG, "staged bundle ${bundle.version}")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(activity, R.string.shell_bundle_staged, Toast.LENGTH_LONG).show()
+                    state = ShellUpdateUiState.Idle
                 }
             }
     }
