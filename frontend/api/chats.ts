@@ -527,23 +527,22 @@ interface StoredAssistantTurn {
 
 const DURABLE_TURN_KEY = 'royaraqamia:assistant-turn';
 
-function storedTurns(): Record<string, StoredAssistantTurn> {
-  if (typeof window === 'undefined') return {};
+function storedTurns(): Map<string, StoredAssistantTurn> {
+  if (typeof window === 'undefined') return new Map();
   try {
     const raw = window.localStorage.getItem(DURABLE_TURN_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === 'object'
-      ? (parsed as Record<string, StoredAssistantTurn>)
-      : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return new Map();
+    return new Map(Object.entries(parsed as Record<string, StoredAssistantTurn>));
   } catch {
-    return {};
+    return new Map();
   }
 }
 
-function writeStoredTurns(all: Record<string, StoredAssistantTurn>): void {
+function writeStoredTurns(all: Map<string, StoredAssistantTurn>): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(DURABLE_TURN_KEY, JSON.stringify(all));
+    window.localStorage.setItem(DURABLE_TURN_KEY, JSON.stringify(Object.fromEntries(all)));
   } catch {
     // A full or disabled store must never fail a turn: the thread's own read
     // still shows the stored answer.
@@ -552,17 +551,19 @@ function writeStoredTurns(all: Record<string, StoredAssistantTurn>): void {
 
 /** The turn a reopened thread should tail, if any. */
 export function pendingTurnFor(conversationId: string): StoredAssistantTurn | null {
-  return storedTurns()[conversationId] ?? null;
+  return storedTurns().get(conversationId) ?? null;
 }
 
 function rememberTurn(conversationId: string, turnId: string, after: number): void {
-  writeStoredTurns({ ...storedTurns(), [conversationId]: { turnId, after } });
+  const all = storedTurns();
+  all.set(conversationId, { turnId, after });
+  writeStoredTurns(all);
 }
 
 function forgetTurn(conversationId: string): void {
   const all = storedTurns();
-  if (!(conversationId in all)) return;
-  delete all[conversationId];
+  if (!all.has(conversationId)) return;
+  all.delete(conversationId);
   writeStoredTurns(all);
 }
 
