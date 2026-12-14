@@ -202,6 +202,18 @@ export function walkNativeGraph({ entries, root, read, exists }) {
         .map((candidate) => path.relative(root, candidate).split(path.sep).join('/'))
         .find((candidate) => exists(candidate));
       if (relative === undefined) continue;
+      // A relative import can reach the server side without ever spelling it:
+      // `../../app/page` and `../../backend/db` are the same door as `@/app/`
+      // and `@/backend/`, so the resolved path is what the rule reads here.
+      if (SERVER_ONLY_PREFIXES.some((prefix) => relative.startsWith(prefix))) {
+        violations.push({
+          rule: RULES.serverModule,
+          file,
+          detail: `imports ${specifier} (resolves to ${relative})`,
+          chain: [...chain, file],
+        });
+        continue;
+      }
       queue.push({ file: relative, chain: [...chain, file] });
     }
   }

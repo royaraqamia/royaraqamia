@@ -99,7 +99,8 @@ describe('walkNativeGraph', () => {
       ...tree(files),
     });
 
-    expect(result.files).toContain('backend/db.ts');
+    // The server file is refused at its importer, so the walk does not enter it.
+    expect(result.files).not.toContain('backend/db.ts');
     expect(result.violations).toContainEqual(
       expect.objectContaining({
         file: 'frontend/load.ts',
@@ -122,6 +123,24 @@ describe('walkNativeGraph', () => {
     const result = walkNativeGraph({ entries: ['entry.ts'], root: ROOT, ...tree(files) });
     expect(result.files.sort()).toEqual(['dir/index.tsx', 'entry.ts', 'lib.ts']);
     expect(result.violations).toEqual([]);
+  });
+
+  it('refuses a relative import that resolves into the server layer', () => {
+    const files = {
+      'app-native/entries/diagnostics/main.tsx': `import { x } from '../../../backend/db';`,
+      'backend/db.ts': `export const x = 1;`,
+    };
+    const result = walkNativeGraph({
+      entries: ['app-native/entries/diagnostics/main.tsx'],
+      root: ROOT,
+      ...tree(files),
+    });
+    expect(result.violations).toContainEqual(
+      expect.objectContaining({
+        file: 'app-native/entries/diagnostics/main.tsx',
+        rule: 'server-only-module',
+      })
+    );
   });
 
   it('stops at a module that does not exist rather than inventing one', () => {
