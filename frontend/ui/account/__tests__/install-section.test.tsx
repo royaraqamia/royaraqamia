@@ -227,6 +227,15 @@ describe('InstallSection inside the Android shell', () => {
     expect(check).toHaveTextContent('الإصدار 1.0.7');
   });
 
+  it('keeps the version-line marker the diagnostics gesture taps', async () => {
+    render(<InstallSection />);
+
+    const check = await screen.findByRole('button', { name: /التَّحقُّق من وجود تحديث/ });
+    const marked = check.querySelector('[data-instrument-secret]');
+    expect(marked).not.toBeNull();
+    expect(marked).toHaveTextContent('الإصدار 1.10.0');
+  });
+
   it('offers a check instead of an install', async () => {
     render(<InstallSection />);
 

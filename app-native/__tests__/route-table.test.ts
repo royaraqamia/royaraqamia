@@ -53,8 +53,8 @@ describe('bundleUrlFor', () => {
 
   it('answers null for a path the bundle does not hold or has not built yet', () => {
     expect(bundleUrlFor('/admin', ORIGIN)).toBeNull();
-    // Bundled by the plan, but phase 5 has not built its document yet.
-    expect(bundleUrlFor('/account', ORIGIN)).toBeNull();
+    // Bundled by the plan, but phase 8 has not built its document yet.
+    expect(bundleUrlFor('/verify/abc', ORIGIN)).toBeNull();
   });
 });
 
@@ -117,5 +117,42 @@ describe('the phase 4 documents', () => {
     expect(bundleUrlFor('/u/sara/followers', ORIGIN)).toBe(
       `${ORIGIN}/u/[username]/followers/index.html?__route=%2Fu%2Fsara%2Ffollowers`
     );
+  });
+});
+
+describe('the phase 5 documents', () => {
+  const phase = [
+    '/account',
+    '/account/blocked',
+    '/account/faq',
+    '/account/plan',
+    '/account/links',
+    '/account/news',
+    '/assistant',
+    '/mcp/apps',
+    '/mcp/apps/[id]',
+    '/mcp/guide',
+    '/pricing',
+    '/pricing/subscribe',
+  ];
+
+  it('each name a document in the manifest', () => {
+    for (const pattern of phase) {
+      const route = matchBundledRoute(pattern.replace(/\[[^\]]+\]/g, 'sample'));
+      expect(route?.pattern, pattern).toBe(pattern);
+      expect(documentFor(route!), pattern).not.toBeNull();
+    }
+  });
+
+  it('opens a connection detail with the real path', () => {
+    expect(bundleUrlFor('/mcp/apps/abc', ORIGIN)).toBe(
+      `${ORIGIN}/mcp/apps/[id]/index.html?__route=%2Fmcp%2Fapps%2Fabc`
+    );
+  });
+
+  it('keeps the removed submissions row out of the diagnostics route matrix', () => {
+    const paths = manifest.documents.map((document) => document.path);
+    expect(paths).not.toContain('/account/submissions');
+    expect(manifest.bundled.map((route) => route.pattern)).not.toContain('/account/submissions');
   });
 });

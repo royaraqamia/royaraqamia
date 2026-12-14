@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { usePWA, type PWAState } from '../shared/use-pwa';
 import { IS_DEVELOPMENT } from '@/frontend/shared/constants';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 
 const SW_PATH = '/sw.js';
 
@@ -66,6 +67,10 @@ export function PWAProvider({ children }: PWAProviderProps) {
     if (registered.current) return;
     if (IS_DEVELOPMENT) return;
     if (!('serviceWorker' in navigator)) return;
+    // The bundle's origin is not the site's worker scope: the APK has no /sw.js
+    // yet, and the bundle channel is phase 9's. Registering here would only
+    // fetch a 404 on every bundled launch (#2507).
+    if (location.origin && isBundledOrigin(location.origin)) return;
 
     registered.current = true;
 

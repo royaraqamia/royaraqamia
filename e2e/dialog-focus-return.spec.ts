@@ -124,7 +124,7 @@ async function returnsAfterClose(
 test.describe('account dialogs return focus past the guard traversal', () => {
   test('the guest sign-in prompt returns after Escape, cancel and backdrop', async ({ page }) => {
     await page.goto('/account');
-    const row = page.getByRole('button', { name: 'طلباتي' });
+    const row = page.getByRole('button', { name: 'الأعضاء المحظورون' });
     await expect(row).toBeVisible();
     const dialog = page.getByRole('dialog').filter({ hasText: 'سجِّل الدُّخول للمتابعة' });
 

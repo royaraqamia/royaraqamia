@@ -28,9 +28,9 @@ describe('targetOf', () => {
   });
 
   it('crosses to the live origin for a page the bundle does not hold', () => {
-    expect(targetOf('/pricing', HERE)).toEqual({
+    expect(targetOf('/admin', HERE)).toEqual({
       kind: 'cross',
-      url: 'https://royaraqamia.com/pricing',
+      url: 'https://royaraqamia.com/admin',
     });
   });
 
@@ -63,9 +63,9 @@ describe('targetOf', () => {
   });
 
   it('keeps an unbuilt or remote route on the live origin from another document', () => {
-    expect(targetOf('/pricing', INSTRUMENT)).toEqual({
+    expect(targetOf('/admin', INSTRUMENT)).toEqual({
       kind: 'cross',
-      url: 'https://royaraqamia.com/pricing',
+      url: 'https://royaraqamia.com/admin',
     });
   });
 
@@ -73,6 +73,13 @@ describe('targetOf', () => {
     expect(targetOf('/community', INSTRUMENT)).toEqual({
       kind: 'cross',
       url: 'https://localhost/community/index.html',
+    });
+  });
+
+  it('opens a phase-5 document the bundle holds', () => {
+    expect(targetOf('/pricing', HERE)).toEqual({
+      kind: 'cross',
+      url: 'https://localhost/pricing/index.html',
     });
   });
 });

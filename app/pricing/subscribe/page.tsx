@@ -1,16 +1,15 @@
 import '../../marketing.css';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { Lock } from 'lucide-react';
-
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { loadPlanCatalog } from '@/backend/loaders/plans';
 import { createDefaultSubscriptionRequestService } from '@/backend/config/subscriptions';
 import { geoCountry } from '@/backend/transport/geo';
 import { GeoCountryProvider } from '@/frontend/ui/shared/geo-country';
-import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { SubscribeFlow } from '@/frontend/ui/subscriptions/subscribe-flow';
-import { SubscribePageHeading } from '@/frontend/ui/subscriptions/subscribe-page-heading';
+import {
+  SubscribeGuestPanel,
+  SubscribeOpenRequestPanel,
+} from '@/frontend/ui/subscriptions/subscribe-panels';
 import { SubscribePlanSummary } from '@/frontend/ui/subscriptions/subscribe-plan-summary';
 import { planPriceLabel } from '@/frontend/ui/plans/pricing-view';
 
@@ -44,7 +43,7 @@ export default async function SubscribePage() {
   return (
     <GeoCountryProvider value={country}>
       <main id="main-content" dir="rtl" className="mx-auto max-w-2xl px-4 pt-6 pb-16 md:pb-24">
-        {user ? <MemberSubscribeForm userId={user.id} /> : <GuestPanel />}
+        {user ? <MemberSubscribeForm userId={user.id} /> : <SubscribeGuestPanel />}
       </main>
     </GeoCountryProvider>
   );
@@ -61,23 +60,7 @@ async function MemberSubscribeForm({ userId }: { userId: string }) {
   );
 
   if (open) {
-    return (
-      <section className="rounded-3xl border border-border/60 bg-card/70 p-6 text-center sm:p-8">
-        <SubscribePageHeading />
-        <p className="mt-2 text-sm text-muted-foreground">
-          طلبك قيد المراجعة — سنتواصل معك لتفعيل الخطَّة.
-        </p>
-        <p dir="ltr" className="mt-3 font-mono text-lg font-bold tracking-wide text-foreground">
-          {open.reference_code}
-        </p>
-        <Link
-          href="/account/plan"
-          className="mt-6 inline-flex rounded-xl border border-border/60 px-4 py-2 text-sm font-bold text-foreground transition-colors hover:border-primary/40"
-        >
-          حالة خطَّتي
-        </Link>
-      </section>
-    );
+    return <SubscribeOpenRequestPanel referenceCode={open.reference_code} />;
   }
 
   const price = planPriceLabel(catalog.settings.priceCents, catalog.settings.currency);
@@ -88,20 +71,5 @@ async function MemberSubscribeForm({ userId }: { userId: string }) {
       accountId={userId}
       summary={<SubscribePlanSummary price={price} />}
     />
-  );
-}
-
-function GuestPanel() {
-  return (
-    <section className="flex flex-col items-center gap-3 rounded-3xl border border-border/60 bg-card/70 p-6 text-center sm:p-8">
-      <SubscribePageHeading />
-      <div className="flex size-12 items-center justify-center rounded-full border border-border/40 bg-muted/60 text-muted-foreground/80 shadow-inner">
-        <Lock size={20} aria-hidden="true" />
-      </div>
-      <p className="text-sm leading-7 text-muted-foreground">
-        سجِّل الدُّخول أولًا — الاشتراك يُفعَّل على حسابك.
-      </p>
-      <SignInCta href="/auth/login?redirect=/pricing/subscribe">تسجيل الدُّخول</SignInCta>
-    </section>
   );
 }

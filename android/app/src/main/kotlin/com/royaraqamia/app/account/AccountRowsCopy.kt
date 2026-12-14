@@ -19,7 +19,6 @@ object AccountRowsCopy {
     const val DATE_CALENDAR_SWITCH_OFF = "التَّقويم الميلادي"
     const val DATE_CALENDAR_ERROR = "تعذّر حفظ الإعداد. الرجاء المحاولة مرة أخرى."
     const val NAV_LABEL = "إجراءات الحساب"
-    const val SUBMISSIONS = "طلباتي"
     const val BLOCKED = "الأعضاء المحظورون"
     const val PRICING = "خطط التَّسعير"
     const val ADMIN = "الإدارة"

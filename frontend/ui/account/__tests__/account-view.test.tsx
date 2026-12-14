@@ -98,11 +98,11 @@ describe('AccountView', () => {
     // its own suite.
     expect(screen.queryByText('جميع الحقوق محفوظة')).not.toBeInTheDocument();
 
-    // Gated rows are visible, but as buttons rather than links.
-    for (const label of ['طلباتي', 'الأعضاء المحظورون']) {
-      expect(screen.getByRole('button', { name: new RegExp(label) })).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: new RegExp(label) })).not.toBeInTheDocument();
-    }
+    // Gated rows are visible, but as buttons rather than links. The submissions
+    // row is gone with its retired forms (ADR-0148, #2507).
+    expect(screen.getByRole('button', { name: /الأعضاء المحظورون/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /الأعضاء المحظورون/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('طلباتي')).not.toBeInTheDocument();
 
     // The news and links rows left the page for their app's own FAB (ADR-0153);
     // their routes stay live, only the entry is gone.
@@ -166,10 +166,7 @@ describe('AccountView', () => {
     render(<AccountView />);
 
     expect(screen.getAllByText('user@example.com').length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: /طلباتي/ })).toHaveAttribute(
-      'href',
-      '/account/submissions'
-    );
+    expect(screen.queryByRole('link', { name: /طلباتي/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /الأسئلة الشَّائعة/ })).toHaveAttribute(
       'href',
       '/account/faq'
