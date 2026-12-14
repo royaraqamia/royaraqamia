@@ -31,6 +31,7 @@ export const APP_ROUTE_SEGMENTS: readonly string[] = [
   'linksnap',
   'llms.txt',
   'mcp',
+  'migrate',
   'news',
   'notes',
   'notifications',

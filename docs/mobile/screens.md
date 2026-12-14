@@ -53,3 +53,4 @@ Every surface the site serves, and which client draws it. A screen that exists i
 | `mcp-apps` | `/mcp/apps` | _web only_ | The sheet is the app's apps surface (ADR-0159), and `/mcp/apps` stays the page: a callback, a bookmark and a deep link need an address a sheet cannot carry, so the shell opens it in the document. |
 | `mcp-app-detail` | `/mcp/apps/[id]` | `ConnectionScreen.kt` |  |
 | `admin` | `/admin/**` | `AdminScreen.kt` | #1627 |
+| `migrate` | `/migrate` | _web only_ | The page exists to read the old origin's IndexedDB from a WebView that is already at that origin (#2514, ADR-0283). A native copy could not see another origin's databases, so the document is the deliverable. |

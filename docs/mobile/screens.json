@@ -225,6 +225,11 @@
       "native": "android/app/src/main/kotlin/com/royaraqamia/app/admin/AdminScreen.kt",
       "enabled": true,
       "issue": "#1627"
+    },
+    {
+      "surface": "migrate",
+      "native": null,
+      "reason": "The page exists to read the old origin's IndexedDB from a WebView that is already at that origin (#2514, ADR-0283). A native copy could not see another origin's databases, so the document is the deliverable."
     }
   ]
 }

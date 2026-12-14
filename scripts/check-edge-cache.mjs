@@ -67,6 +67,7 @@ export const PUBLIC_PATHS = [
   '/quran/1',
   '/athkar/evening',
   '/verify',
+  '/migrate',
   '/api/rates/board',
   '/api/community/index',
   '/api/consultation/packages',

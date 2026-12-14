@@ -53,5 +53,6 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `mcp-apps` | `/mcp/apps` | server | snapshot | none | none | never | _ungated_ |  | #1224 |
 | `mcp-app-detail` | `/mcp/apps/[id]` | server | snapshot | none | none | never | _ungated_ |  | #1224 |
 | `admin` | `/admin/**` | server | needs-connection | none | none | private | `public-offline.spec.ts` |  |  |
+| `migrate` | `/migrate` | static | swr | none | none | public | `device-migration.spec.ts` |  | #2514 |
 
 _ungated_ — No paint budget or behaviour spec asserts this row yet — #558 tracks the paint budgets and the owners' issues add the specs.

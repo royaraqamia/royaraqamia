@@ -118,6 +118,7 @@ export const SCREEN_ROUTES: readonly ScreenRouteRow[] = [
   { pattern: '/mcp/connect', surface: 'mcp-connect', product: 'mcp', tab: null },
   { pattern: '/mcp/apps', surface: 'mcp-apps', product: 'mcp', tab: null },
   { pattern: '/mcp/apps/[id]', surface: 'mcp-app-detail', product: 'mcp', tab: null },
+  { pattern: '/migrate', surface: 'migrate', product: 'migrate', tab: null },
 ];
 
 /** A whole subtree one surface owns, such as the admin area. */

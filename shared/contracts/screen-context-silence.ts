@@ -34,6 +34,7 @@ export const SCREEN_CONTEXT_SILENT_SURFACES: Readonly<Record<string, string>> = 
   'mcp-apps': 'The catalogue is public and cached, and a turn reads it through a tool.',
   'mcp-connect': 'An OAuth consent screen: the thing on it is a token.',
   'mcp-guide': 'Documentation: the words are the subject, and a tool reads them.',
+  migrate: 'A hand-off between origins: a migration page has no screen state to cite.',
   notifications: "A list of the member's own events, read through a tool when asked.",
   profile: 'A public profile describes another member, which the eyes never do.',
   verify: 'The verification landing is a form whose field is the credential.',

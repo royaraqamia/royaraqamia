@@ -1043,6 +1043,14 @@
       "body": "none",
       "telemetry": "none"
     },
+    "app/api/device/migration/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/transport/route.ts",
+      "body": "json",
+      "telemetry": "outcome",
+      "telemetryAt": "backend/transport/route.ts"
+    },
     "app/api/internal/agent-turns/run/route.ts": {
       "who": "token",
       "whoAt": "backend/controllers/chat.ts",
