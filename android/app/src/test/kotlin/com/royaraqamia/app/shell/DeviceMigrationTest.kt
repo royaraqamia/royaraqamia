@@ -59,7 +59,11 @@ class DeviceMigrationTest {
             "uploading",
             JSONObject(DeviceMigration.statusJson(context)).getString("phase"),
         )
-        assertNull(DeviceMigration.launchUrl(context, true))
+        // Before the hand-off lands, the next launch retries the old origin.
+        assertEquals(
+            "https://royaraqamia.com/migrate?handoff=1",
+            DeviceMigration.launchUrl(context, true),
+        )
 
         val uploaded = JSONArray().put(entry(first)).put(entry(second, "user:11111111-2222-4333-8444-555555555555"))
         DeviceMigration.handoff(context, uploaded.toString())
