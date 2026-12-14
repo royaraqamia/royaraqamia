@@ -134,6 +134,7 @@
     "check:native-release": "node scripts/check-native-release.mjs",
     "android:sync": "npm run native:build && cap sync android",
     "android:apk": "npm run android:sync && node scripts/android.mjs apk",
+    "android:bundle": "npm run check:native-release && npm run check:android-assets && cross-env NODE_ENV=production npm run native:build && node scripts/android-bundle.mjs",
     "android:release": "npm run check:native-release && npm run check:android-assets && cross-env NODE_ENV=production npm run android:sync && node scripts/android.mjs release",
     "android:aab": "npm run check:native-release && cross-env NODE_ENV=production npm run android:sync && node scripts/android.mjs aab",
     "android:launch": "node scripts/android-launch.mjs",

@@ -222,6 +222,40 @@ public class ShellUpdateTest {
     }
 
     @Test
+    public void theBundleEntryParsesBesideTheApkEntry() throws JSONException {
+        String json =
+                "{\"versionCode\": 21100, \"bundle\": {"
+                        + "\"version\": \"1.149.4-abc1234\", "
+                        + "\"bundleUrl\": \"https://royaraqamia.com/android/app-bundle-1.149.4-abc1234.zip\", "
+                        + "\"sha256\": \"abababababababababababababababababababababababababababababababab\", "
+                        + "\"sizeBytes\": 4096, \"minShellVersionCode\": 21100, "
+                        + "\"rollout\": 100, \"notes\": \"تحديث\"}}";
+
+        ShellUpdate.Status status = ShellUpdate.parse(json, 21100, "device-1");
+
+        assertTrue(status.bundle != null);
+        assertEquals("1.149.4-abc1234", status.bundle.version);
+        assertEquals(21100, status.bundle.minShellVersionCode);
+        assertEquals(4096L, status.bundle.sizeBytes);
+        assertTrue(status.bundle.rolloutEligible);
+    }
+
+    @Test
+    public void aManifestWithoutABundleHasNone() throws JSONException {
+        assertNull(ShellUpdate.parse("{\"versionCode\": 21100}", 21100).bundle);
+    }
+
+    @Test
+    public void aBundleRolloutIsStableAndKeyedByItsVersionString() {
+        int bucket = ShellUpdate.rolloutBucket("device-7", "1.149.4-abc1234");
+        assertTrue(bucket >= 0 && bucket < 100);
+        assertEquals(bucket, ShellUpdate.rolloutBucket("device-7", "1.149.4-abc1234"));
+        assertTrue(ShellUpdate.isRolledOut("device-7", "1.149.4-abc1234", bucket + 1));
+        assertFalse(ShellUpdate.isRolledOut("device-7", "1.149.4-abc1234", 0));
+        assertTrue(ShellUpdate.isRolledOut("device-7", "1.149.4-abc1234", 100));
+    }
+
+    @Test
     public void idleReportsNothingOnEitherAxis() {
         ShellUpdate.Status status = ShellUpdate.idle(7);
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isBundledOrigin } from '@/shared/contracts/app-native';
 import {
   collectDiagnostics,
+  type BundleFacts,
   type CacheFacts,
   type DiagnosticsSnapshot,
   type LaunchFacts,
@@ -79,6 +80,32 @@ function LaunchSection({ launch }: { launch: LaunchFacts }) {
           ))}
         </ul>
       ) : null}
+    </section>
+  );
+}
+
+function BundleSection({ bundle }: { bundle: BundleFacts }) {
+  const source =
+    bundle.source === 'installed'
+      ? 'حزمة مثبَّتة على الجهاز'
+      : bundle.source === 'apk'
+        ? 'نسخة التَّطبيق المرفقة'
+        : 'غير متاح';
+  return (
+    <section className="card">
+      <h2>الحزمة</h2>
+      <dl>
+        <dt>الإصدار العامل</dt>
+        <dd dir="ltr">{bundle.version ?? 'غير متاح'}</dd>
+        <dt>المصدر</dt>
+        <dd>{source}</dd>
+        {bundle.pending === null ? null : (
+          <>
+            <dt>بانتظار التشغيل التالي</dt>
+            <dd dir="ltr">{bundle.pending}</dd>
+          </>
+        )}
+      </dl>
     </section>
   );
 }
@@ -210,6 +237,7 @@ export function DiagnosticsScreen() {
       ) : (
         <>
           <LaunchSection launch={snapshot.launch} />
+          <BundleSection bundle={snapshot.bundle} />
           <NavigationSection origins={snapshot.navigationOrigins} />
           <CacheSection cache={snapshot.cache} />
           <OutboxSection snapshot={snapshot} />
@@ -225,7 +253,7 @@ export function DiagnosticsScreen() {
           <p className="muted small">
             {buildLaunchReport(snapshot.launch, snapshot.cache) === null
               ? 'لا تقرير صالح: لم يُقَس إقلاع هذا المستند.'
-              : 'التقرير المرسل يحمل الإقلاع والذاكرة فقط؛ المسارات والطابور وأصول التنقلات تبقى على الجهاز.'}
+              : 'التقرير المرسل يحمل الإقلاع والذاكرة فقط؛ الحزمة والمسارات والطابور وأصول التنقلات تبقى على الجهاز.'}
           </p>
         </>
       )}

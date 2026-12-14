@@ -51,3 +51,36 @@ describe('the bundled shell crossings (#2508)', () => {
     expect(bridge).toContain('public String navigationOrigins()');
   });
 });
+
+describe('the bundle channel wiring (#2511)', () => {
+  const store = readFileSync(join(JAVA_DIR, 'ShellBundleStore.java'), 'utf8');
+  const document = readFileSync(join(ROOT, 'app-native', 'document.tsx'), 'utf8');
+  const snapshot = readFileSync(
+    join(ROOT, 'app-native', 'entries', 'diagnostics', 'snapshot.ts'),
+    'utf8'
+  );
+  const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'bundle-release.yml'), 'utf8');
+
+  it('boots from the active bundle directory and keeps the APK assets as fallback', () => {
+    expect(activity).toContain('ShellBundleStore.boot(this, BuildConfig.VERSION_CODE)');
+    expect(activity).toContain('new ServerPath(ServerPath.PathType.BASE_PATH');
+    expect(store).toContain('previous');
+    expect(store).toContain('never the live origin');
+    expect(document).toContain('documentReady');
+    expect(document).toContain('notifyReady');
+    expect(bridge).toContain('public void documentReady()');
+  });
+
+  it('lets diagnostics name the running bundle', () => {
+    expect(bridge).toContain('public String runningBundle()');
+    expect(activity).toContain('ShellBundleStore.diagnosticsJson');
+    expect(snapshot).toContain('runningBundle?: () => string');
+    expect(snapshot).toContain('bundle: readBundleFacts(rawBundle)');
+  });
+
+  it('publishes a bundle through its own manual workflow and origin route', () => {
+    expect(workflow).toContain('workflow_dispatch:');
+    expect(workflow).toContain('scripts/android-bundle.mjs');
+    expect(workflow).toContain('public/android/latest.json');
+  });
+});

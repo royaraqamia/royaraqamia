@@ -21,8 +21,14 @@ import 'server-only';
  * the bucket invents would be frozen for a year and served to every device.
  */
 
-/** The only file shape the manifest ever names, and the only one served. */
+/** The only APK file shape the manifest ever names, and the only one served. */
 const APK_NAME = /^royaraqamia-\d+\.\d+\.\d+\.apk$/;
+
+/** The bundle channel's immutable artifact name (ADR-0282, #2511). */
+const BUNDLE_NAME = /^app-bundle-[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.zip$/;
+
+export const APK_CONTENT_TYPE = 'application/vnd.android.package-archive';
+export const BUNDLE_CONTENT_TYPE = 'application/zip';
 
 /**
  * A version's bytes never change and the filename carries the version, so both
@@ -38,6 +44,18 @@ export function isApkName(name: string): boolean {
   return APK_NAME.test(name);
 }
 
+/** `app-bundle-<version>.zip` — the bundle channel's only published shape. */
+export function isBundleName(name: string): boolean {
+  return BUNDLE_NAME.test(name);
+}
+
+/** The content type for an artifact this channel publishes. */
+export function androidAssetContentType(name: string): string | null {
+  if (isApkName(name)) return APK_CONTENT_TYPE;
+  if (isBundleName(name)) return BUNDLE_CONTENT_TYPE;
+  return null;
+}
+
 /** The public object this version's bytes live in. */
 export function apkObjectUrl(base: string, name: string): string {
   return `${base.replace(/\/+$/, '')}/storage/v1/object/public/android/${encodeURIComponent(name)}`;
@@ -48,9 +66,12 @@ export function apkObjectUrl(base: string, name: string): string {
  * policy of our own. Deliberately a whitelist — `set-cookie` and the bucket's
  * `sb-*`/`alt-svc`/`report-to` headers never reach the edge.
  */
-export function apkResponseHeaders(upstream: Headers): Record<string, string> {
+export function apkResponseHeaders(
+  upstream: Headers,
+  contentType: string = APK_CONTENT_TYPE
+): Record<string, string> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/vnd.android.package-archive',
+    'Content-Type': contentType,
     'Cache-Control': APK_CACHE_CONTROL,
     'Accept-Ranges': 'bytes',
     'X-Content-Type-Options': 'nosniff',
@@ -87,7 +108,8 @@ const NOT_FOUND = { status: 404, cacheControl: 'no-store' } as const;
 export async function apkDownload(input: ApkRequest): Promise<Response> {
   const { file, range = null, base, fetcher = fetch, head = false } = input;
 
-  if (!isApkName(file) || !base) {
+  const contentType = androidAssetContentType(file);
+  if (!contentType || !base) {
     return new Response(null, {
       status: NOT_FOUND.status,
       headers: { 'Cache-Control': NOT_FOUND.cacheControl },
@@ -121,6 +143,6 @@ export async function apkDownload(input: ApkRequest): Promise<Response> {
 
   return new Response(head ? null : upstream.body, {
     status: upstream.status,
-    headers: apkResponseHeaders(upstream.headers),
+    headers: apkResponseHeaders(upstream.headers, contentType),
   });
 }

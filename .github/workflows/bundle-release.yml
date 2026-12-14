@@ -1,0 +1,232 @@
+name: 'Bundle Release'
+
+# The app bundle channel (ADR-0282, #2511): a copy change reaches the phone
+# without cutting an APK. Like the shell release this is dispatched by hand, so
+# nobody ships a bundle by accident; the version is the build's own
+# `<package version>-<commit>`, independent of the shell's versionCode.
+#
+# The bytes go to our origin's storage bucket first, are downloaded back and
+# hashed through the public URL, and only then is `public/android/latest.json`
+# committed. A failed run leaves the channel exactly as it was.
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: 'What a user notices, in Arabic (the release note)'
+        required: true
+        type: string
+      min_shell:
+        description: 'Minimum shell versionCode that may run this bundle (blank = current tree)'
+        required: false
+        default: ''
+        type: string
+      rollout:
+        description: 'Staged rollout percentage, 0-100'
+        required: false
+        default: '100'
+        type: string
+      dry_run:
+        description: 'Build and verify locally, but do not upload or commit'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bundle-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the app bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+
+      - name: Setup Build Environment
+        uses: ./.github/actions/setup-environment
+        with:
+          node-version: '24'
+          cache-next: 'false'
+
+      - name: The bundle's door is the app, not the instrument
+        run: npm run check:native-release
+
+      - name: Launcher assets match the PWA mark
+        run: npm run check:android-assets
+
+      - name: Build the app target
+        env:
+          NODE_ENV: production
+        run: npm run native:build
+
+      - name: Pack and stamp the bundle
+        id: publish
+        env:
+          NOTES: ${{ inputs.notes }}
+          MIN_SHELL: ${{ inputs.min_shell }}
+          ROLLOUT: ${{ inputs.rollout }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(--json --notes "$NOTES" --rollout "$ROLLOUT")
+          if [ -n "${MIN_SHELL:-}" ]; then
+            args+=(--min-shell "$MIN_SHELL")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+
+          log="$RUNNER_TEMP/bundle.log"
+          if ! node scripts/android-bundle.mjs "${args[@]}" > "$log" 2>&1; then
+            tail -n 120 "$log"
+            echo "::error title=The bundle publish failed::nothing was uploaded or committed"
+            exit 1
+          fi
+          result=$(tail -n 1 "$log")
+          echo "$result" | jq .
+
+          for key in version bundleUrl sha256 sizeBytes minShellVersionCode rollout asset stagedPath storageBucket; do
+            echo "$key=$(echo "$result" | jq -r ".$key")" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Upload the bundle to storage
+        if: inputs.dry_run != true && github.ref_name == 'main'
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BUCKET: ${{ steps.publish.outputs.storageBucket }}
+          ASSET: ${{ steps.publish.outputs.asset }}
+          STAGED: ${{ steps.publish.outputs.stagedPath }}
+          SHA256: ${{ steps.publish.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          url="https://ievboaylytxgtijconak.supabase.co/storage/v1/object/${BUCKET}/${ASSET}"
+
+          status=$(curl -sS -o "$RUNNER_TEMP/upload.out" -w '%{http_code}' \
+            -X POST "$url" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/zip" \
+            -H "cache-control: max-age=31536000" \
+            -H "x-upsert: false" \
+            --data-binary @"$STAGED" || echo "000")
+          if [ "$status" = "200" ]; then
+            echo "uploaded $ASSET to $BUCKET"
+            exit 0
+          fi
+
+          echo "upload answered $status"
+          head -c 400 "$RUNNER_TEMP/upload.out" || true
+
+          curl -sS -f -o "$RUNNER_TEMP/existing.zip" "$url" || {
+            echo "::error title=The bundle is not in storage::the upload answered $status and downloading it back failed too"
+            exit 1
+          }
+          existing=$(sha256sum "$RUNNER_TEMP/existing.zip" | cut -d' ' -f1)
+          if [ "$existing" != "$SHA256" ]; then
+            echo "::error title=Same version, different bytes in storage::$ASSET holds sha256 $existing, but this run stamped $SHA256. A bundle version is never republished with different bytes."
+            exit 1
+          fi
+          echo "$ASSET in storage is already this build"
+
+      - name: Verify what a device will download
+        if: inputs.dry_run != true && github.ref_name == 'main'
+        env:
+          BUNDLE_URL: ${{ steps.publish.outputs.bundleUrl }}
+          ASSET: ${{ steps.publish.outputs.asset }}
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/verify"; mkdir -p "$RUNNER_TEMP/verify"
+
+          status="000"
+          for attempt in 1 2 3 4 5 6; do
+            status=$(curl -sSL -o "$RUNNER_TEMP/verify/$ASSET" -w '%{http_code}' \
+              --max-time 300 "$BUNDLE_URL" || echo "000")
+            if [ "$status" = "200" ]; then break; fi
+            echo "download attempt $attempt answered $status"
+            if [ "$attempt" = 6 ]; then
+              echo "::error title=The published URL does not serve the bundle::$BUNDLE_URL answered $status. The manifest was NOT committed."
+              exit 1
+            fi
+            sleep 20
+          done
+
+          actual=$(sha256sum "$RUNNER_TEMP/verify/$ASSET" | cut -d' ' -f1)
+          expected=$(jq -r .bundle.sha256 public/android/latest.json)
+          actual_bytes=$(stat -c%s "$RUNNER_TEMP/verify/$ASSET")
+          expected_bytes=$(jq -r .bundle.sizeBytes public/android/latest.json)
+          if [ "$actual" != "$expected" ] || [ "$actual_bytes" != "$expected_bytes" ]; then
+            echo "::error title=The bytes a device fetches are not the published manifest::the manifest was NOT committed"
+            exit 1
+          fi
+          echo "verified $ASSET: $actual_bytes bytes, sha256 $actual"
+
+      - name: Land the bundle manifest
+        if: inputs.dry_run != true && github.ref_name == 'main'
+        env:
+          VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/android/latest.json
+          if git diff --cached --quiet; then
+            echo "the bundle manifest is already on main"
+            exit 0
+          fi
+          git commit -m "chore(android): publish bundle $VERSION"
+          for attempt in 1 2 3 4 5; do
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+              git fetch origin main --unshallow --quiet
+            else
+              git fetch origin main --quiet
+            fi
+            if git -c rebase.autoStash=true rebase origin/main && git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); retrying on top of origin/main"
+            sleep $((attempt * 5))
+          done
+          echo "::error title=Could not land the bundle manifest::origin/main kept moving under this run. The bundle is published; re-run to finish the manifest."
+          exit 1
+
+      - name: Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.publish.outputs.version }}
+          SHA256: ${{ steps.publish.outputs.sha256 }}
+          SIZE: ${{ steps.publish.outputs.sizeBytes }}
+          URL: ${{ steps.publish.outputs.bundleUrl }}
+          MIN_SHELL: ${{ steps.publish.outputs.minShellVersionCode }}
+          ROLLOUT: ${{ steps.publish.outputs.rollout }}
+        run: |
+          {
+            echo "### Bundle release"
+            echo ""
+            if [ -n "${VERSION:-}" ]; then
+              echo "| | |"
+              echo "| --- | --- |"
+              echo "| version | \`$VERSION\` |"
+              echo "| min shell | \`$MIN_SHELL\` |"
+              echo "| rollout | $ROLLOUT% |"
+              echo "| sha256 | \`$SHA256\` |"
+              echo "| size | $SIZE bytes |"
+              echo "| published URL | $URL |"
+            fi
+            if [ "${{ inputs.dry_run }}" = "true" ]; then
+              echo ""
+              echo "**Dry run**: nothing was uploaded or committed."
+            fi
+            if [ "${{ github.ref_name }}" != "main" ]; then
+              echo ""
+              echo "**Ref \`${{ github.ref_name }}\`, not main**: the upload and the commit were skipped."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

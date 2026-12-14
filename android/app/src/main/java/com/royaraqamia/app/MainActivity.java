@@ -27,6 +27,7 @@ import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginLoadException;
 import com.getcapacitor.PluginManager;
+import com.getcapacitor.ServerPath;
 import com.getcapacitor.WebViewListener;
 import com.royaraqamia.app.shell.BundledRoutes;
 import com.royaraqamia.app.shell.CustomTab;
@@ -163,6 +164,17 @@ public class MainActivity extends BridgeActivity {
         restoring = savedInstanceState != null;
         if (savedInstanceState != null) {
             savedInstanceState.remove(VIEW_HIERARCHY_STATE);
+        }
+        // The bundle channel boots from the verified installed bundle when one is
+        // active, and falls back to the APK's own assets on a failed boot — never
+        // to the live origin (#2511, ADR-0282). Resolved before the bridge is
+        // built so Capacitor's local server hosts that directory from the first
+        // request.
+        ShellBundleStore.Installed bootedBundle =
+                ShellBundleStore.boot(this, BuildConfig.VERSION_CODE);
+        if (bootedBundle.dir != null) {
+            bridgeBuilder.setServerPath(
+                    new ServerPath(ServerPath.PathType.BASE_PATH, bootedBundle.dir.getAbsolutePath()));
         }
         // Loaded once before the bridge asks for it: the WebView client also
         // reads it off the main thread while serving a document request (#2508).
@@ -749,6 +761,9 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
         perfBridge = new ShellPerfBridge(forkWallClockMs());
         perfBridge.setNavigationSource(this::navigationOriginsJson);
+        perfBridge.setBundleSource(
+                () -> ShellBundleStore.diagnosticsJson(this, BuildConfig.VERSION_CODE));
+        perfBridge.setBootListener(() -> ShellBundleStore.confirmBoot(this));
         webView.addJavascriptInterface(perfBridge, ShellPerfBridge.NAME);
     }
 

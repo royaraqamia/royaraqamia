@@ -56,4 +56,23 @@ class ShellUpdateUiStateTest {
         assertTrue(asking.holdsFrame)
         assertTrue(asking.dismissable)
     }
+
+    @Test
+    fun `a bundle offer is a dismissable update card`() {
+        val bundle =
+            ShellUpdate.Bundle(
+                "1.149.4-abc1234",
+                "https://royaraqamia.com/android/app-bundle-1.149.4-abc1234.zip",
+                "ab".repeat(32),
+                2048,
+                21100,
+                "تحديث",
+                100,
+                true,
+            )
+        val card = ShellUpdateCard.BundleOffer(status, bundle, "1.148.0-0000000")
+        val asking = ShellUpdateUiState.Asking(card)
+        assertTrue(asking.holdsFrame)
+        assertTrue(asking.dismissable)
+    }
 }

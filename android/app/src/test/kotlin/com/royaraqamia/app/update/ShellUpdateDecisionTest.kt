@@ -108,6 +108,83 @@ class ShellUpdateDecisionTest {
     }
 
     @Test
+    fun `a published bundle is offered when its floor is met and its version is new`() {
+        val card = bundleCard()
+
+        assertTrue(card is ShellUpdateCard.BundleOffer)
+        val offer = card as ShellUpdateCard.BundleOffer
+        assertEquals("1.149.4-abc1234", offer.bundle.version)
+        assertEquals("1.148.0-0000000", offer.fromVersion)
+    }
+
+    @Test
+    fun `a shell below the bundle floor declines it`() {
+        val card = bundleCard(installed = 21099)
+
+        assertNull(card)
+    }
+
+    @Test
+    fun `the running or staged bundle version is not offered again`() {
+        assertNull(bundleCard(installedBundle = "1.149.4-abc1234"))
+        assertTrue(bundleCard(installedBundle = "1.148.0-0000000") is ShellUpdateCard.BundleOffer)
+    }
+
+    @Test
+    fun `a bundle rollout excludes a device outside the cohort`() {
+        val excluded =
+            BUNDLE_MANIFEST.replace(
+                "\"minShellVersionCode\": 21100, \"rollout\": 100",
+                "\"minShellVersionCode\": 21100, \"rollout\": 0",
+            )
+        assertNull(bundleCard(json = excluded))
+    }
+
+    @Test
+    fun `a bundle with a cleartext URL is silence in a release build`() {
+        val dev =
+            BUNDLE_MANIFEST.replace(
+                "https://royaraqamia.com/android/app-bundle-1.149.4-abc1234.zip",
+                "http://10.0.2.2:3000/android/app-bundle-1.149.4-abc1234.zip",
+            )
+        assertNull(bundleCard(json = dev))
+        assertTrue(bundleCard(json = dev, debug = true) is ShellUpdateCard.BundleOffer)
+    }
+
+    @Test
+    fun `a bundle from another origin is never offered`() {
+        val foreign =
+            BUNDLE_MANIFEST.replace(
+                "https://royaraqamia.com/android/app-bundle-1.149.4-abc1234.zip",
+                "https://evil.example/app-bundle-1.149.4-abc1234.zip",
+            )
+        assertNull(bundleCard(json = foreign))
+    }
+
+    @Test
+    fun `a malformed bundle manifest is not offered`() {
+        val bad =
+            BUNDLE_MANIFEST.replace(
+                "abababababababababababababababababababababababababababababababab",
+                "not-a-hash",
+            )
+        assertNull(bundleCard(json = bad))
+    }
+
+    private fun bundleCard(
+        installed: Int = 21100,
+        installedBundle: String? = "1.148.0-0000000",
+        debug: Boolean = false,
+        json: String = BUNDLE_MANIFEST,
+    ): ShellUpdateCard? =
+        ShellUpdateDecision.cardFor(
+            status(json, installed = installed),
+            0,
+            debug,
+            installedBundle,
+        )
+
+    @Test
     fun `nothing has answered yet is silence`() {
         assertNull(ShellUpdateDecision.cardFor(null, 20030, false))
     }
@@ -121,5 +198,17 @@ class ShellUpdateDecisionTest {
                 "\"sha256\": \"f654ea26c65dde3c82aab6c788cd51ae5bd6a30da9cfbbe53aac74edb73d0623\", " +
                 "\"sizeBytes\": 10696865, \"minSupportedVersionCode\": 20000, \"rollout\": 100, " +
                 "\"notes\": \"تحسين: تحسينات عامة\"}"
+
+        const val BUNDLE_MANIFEST =
+            "{\"versionCode\": 21100, \"versionName\": \"1.11.0\", " +
+                "\"apkUrl\": \"https://royaraqamia.com/android/royaraqamia-1.11.0.apk\", " +
+                "\"sha256\": \"f654ea26c65dde3c82aab6c788cd51ae5bd6a30da9cfbbe53aac74edb73d0623\", " +
+                "\"sizeBytes\": 10696865, \"minSupportedVersionCode\": 20000, \"rollout\": 100, " +
+                "\"notes\": \"تحسين: تحسينات عامة\", " +
+                "\"bundle\": {\"version\": \"1.149.4-abc1234\", " +
+                "\"bundleUrl\": \"https://royaraqamia.com/android/app-bundle-1.149.4-abc1234.zip\", " +
+                "\"sha256\": \"abababababababababababababababababababababababababababababababab\", " +
+                "\"sizeBytes\": 2048, \"minShellVersionCode\": 21100, \"rollout\": 100, " +
+                "\"notes\": \"تحديث\"}}"
     }
 }

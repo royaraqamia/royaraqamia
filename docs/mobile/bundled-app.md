@@ -487,6 +487,43 @@ valid snapshot in storage). Online, a revoked/unknown code renders not found
 and never «صالحة ومُعتمَدَة», and the document stores no certificate. The phone
 airplane-mode pass is the owner's.
 
+### Phase 9 landed (2026-12-14, #2511)
+
+The bundle channel from [ADR-0282](../adr/0282-the-bundle-updates-without-a-native-rebuild.md)
+now moves the compiled screens without an APK:
+
+- **The artifact.** `npm run android:bundle` packages `capacitor-web/**` as
+  `app-bundle-<version>.zip` with a `bundle.json` manifest (its version, the
+  minimum shell version code it needs, and every file's SHA-256) and stamps the
+  immutable hash, size, floor, staged rollout and note into
+  `public/android/latest.json` beside the APK entry. The bundle version is the
+  site version plus the commit it was built from, so it moves with each copy
+  change independently of the shell's `versionCode`. The zip is published
+  through the same storage bucket and origin rewrite as the APK, and the manual
+  `Bundle Release` workflow uploads it, re-downloads and hashes it, then commits
+  the manifest.
+- **The native channel.** `ShellBundleStore` downloads with the existing size
+  and SHA-256 verifier, extracts into a staging directory, verifies the manifest
+  and every file hash, and marks the bundle pending. The next launch promotes it
+  and keeps the previous bundle. The bundle's own document signals
+  `RoyShellPerf.documentReady()` after its first painted frame; a bundle that
+  never confirms is deleted on the next launch and the previous bundle (or the
+  APK's own assets) runs again, never the live origin. A shell below the
+  bundle's `minShellVersionCode` declines it, and the manifest's staged rollout
+  uses the same stable device bucket as the shell release.
+- **The prompt and the report.** The existing update card asks before anything
+  downloads, and the same progress/failure states cover the bundle; there is no
+  platform installer for a bundle. The diagnostics screen, share text and
+  `RoyShellPerf.runningBundle()` name the running bundle version and whether it
+  is the installed bundle or the APK's own copy, plus any pending version.
+
+The box evidence is the unit tests for manifest/zip verification, the boot
+revert state machine, the update decision and the origin download route plus the
+native-target and release gates. The phone pass is the owner's: publish a bundle,
+see the prompt, install it without a native rebuild, confirm the diagnostics
+screen names it, then stage a bad bundle and see the previous one running on the
+next launch.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already

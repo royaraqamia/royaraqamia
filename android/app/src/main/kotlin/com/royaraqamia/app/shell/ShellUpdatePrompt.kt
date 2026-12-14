@@ -102,22 +102,30 @@ private fun OfferCard(
 ) {
     val card = state.card
     val required = card is ShellUpdateCard.Required
+    val bundleOffer = card is ShellUpdateCard.BundleOffer
     // A floor has nothing to decline: the site refuses this build's routes, so the
     // card is the way forward rather than a question. An offer can always be put off.
     // The predicate is the same one the activity's back callback reads.
     CardDialog(dismissable = state.dismissable, onDismiss = onLater) {
         Headline(
             stringResource(
-                if (required) R.string.shell_update_required_title else R.string.shell_update_title
+                when {
+                    required -> R.string.shell_update_required_title
+                    bundleOffer -> R.string.shell_bundle_update_title
+                    else -> R.string.shell_update_title
+                }
             )
         )
         Message(
             stringResource(
-                if (required) R.string.shell_update_required_message
-                else R.string.shell_update_message
+                when {
+                    required -> R.string.shell_update_required_message
+                    bundleOffer -> R.string.shell_bundle_update_message
+                    else -> R.string.shell_update_message
+                }
             )
         )
-        Description(status = card.status)
+        Description(card = card)
         PrimaryAction(
             label = stringResource(R.string.shell_update_install),
             onClick = onInstall,
@@ -292,15 +300,41 @@ private fun Message(text: String) {
  * no size is still a card worth showing, while an empty row is not.
  */
 @Composable
-private fun Description(status: ShellUpdate.Status) {
+private fun Description(card: ShellUpdateCard) {
     val type = LocalRoyTypeScale.current
-    val installed = com.royaraqamia.app.BuildConfig.VERSION_NAME
     val parts = buildList {
-        if (installed.isNotEmpty() && status.versionName.isNotEmpty()) {
-            add(stringResource(R.string.shell_update_meta, installed, status.versionName))
-        }
-        if (status.sizeBytes > 0) {
-            add(stringResource(R.string.shell_update_size, ShellUpdate.formatSize(status.sizeBytes)))
+        when (card) {
+            is ShellUpdateCard.BundleOffer -> {
+                val from = card.fromVersion
+                if (!from.isNullOrEmpty()) {
+                    add(stringResource(R.string.shell_update_meta, from, card.bundle.version))
+                } else {
+                    add(card.bundle.version)
+                }
+                if (card.bundle.sizeBytes > 0) {
+                    add(
+                        stringResource(
+                            R.string.shell_update_size,
+                            ShellUpdate.formatSize(card.bundle.sizeBytes),
+                        )
+                    )
+                }
+            }
+            else -> {
+                val installed = com.royaraqamia.app.BuildConfig.VERSION_NAME
+                val status = card.status
+                if (installed.isNotEmpty() && status.versionName.isNotEmpty()) {
+                    add(stringResource(R.string.shell_update_meta, installed, status.versionName))
+                }
+                if (status.sizeBytes > 0) {
+                    add(
+                        stringResource(
+                            R.string.shell_update_size,
+                            ShellUpdate.formatSize(status.sizeBytes),
+                        )
+                    )
+                }
+            }
         }
     }
     if (parts.isEmpty()) return

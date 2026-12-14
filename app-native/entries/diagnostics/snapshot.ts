@@ -65,6 +65,14 @@ export interface RouteFacts {
   at: number | null;
 }
 
+export type BundleSource = 'installed' | 'apk' | 'unknown';
+
+export interface BundleFacts {
+  version: string | null;
+  source: BundleSource;
+  pending: string | null;
+}
+
 export interface DiagnosticsSnapshot {
   collectedAt: number;
   launch: LaunchFacts;
@@ -73,11 +81,17 @@ export interface DiagnosticsSnapshot {
   routes: RouteFacts[];
   /** The origin of each navigation the shell recorded, oldest first (#2508). */
   navigationOrigins: string[];
+  /** Which manifest bundle the shell is running (#2511). */
+  bundle: BundleFacts;
 }
 
-/** The shell bridge method that carries the navigation-origin log (#2508). */
+/** The shell bridge methods the diagnostics screen reads (#2508, #2511). */
 interface ShellNavigationBridge {
   navigationOrigins?: () => string;
+}
+
+interface ShellBundleBridge {
+  runningBundle?: () => string;
 }
 
 /**
@@ -102,6 +116,32 @@ export function readNavigationOrigins(
     }
   }
   return fallbackOrigin ? [fallbackOrigin] : [];
+}
+
+/** Reads the shell's running-bundle answer; absence is unknown, never a guess. */
+export function readBundleFacts(raw: string | null | undefined): BundleFacts {
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        const value = parsed as { version?: unknown; source?: unknown; pending?: unknown };
+        const version =
+          typeof value.version === 'string' && value.version.trim().length > 0
+            ? value.version.trim()
+            : null;
+        const pending =
+          typeof value.pending === 'string' && value.pending.trim().length > 0
+            ? value.pending.trim()
+            : null;
+        const source =
+          value.source === 'installed' || value.source === 'apk' ? value.source : 'unknown';
+        return { version, source, pending };
+      }
+    } catch {
+      // Fall through to the unknown answer rather than throwing the report.
+    }
+  }
+  return { version: null, source: 'unknown', pending: null };
 }
 
 /** The slice of `Performance` this module reads, so a test can hand in one. */
@@ -203,6 +243,8 @@ export interface CollectDeps {
   paintedMs?: number;
   /** Overrides the shell bridge's navigation log; a test states it instead. */
   navigationLog?: () => string;
+  /** Overrides the shell bridge's running-bundle answer; a test states it instead. */
+  bundleInfo?: () => string;
 }
 
 /**
@@ -235,6 +277,15 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
   } catch {
     rawOrigins = null;
   }
+  let rawBundle: string | null;
+  try {
+    rawBundle = deps.bundleInfo
+      ? deps.bundleInfo()
+      : ((globalThis as { RoyShellPerf?: ShellBundleBridge }).RoyShellPerf?.runningBundle?.() ??
+        null);
+  } catch {
+    rawBundle = null;
+  }
 
   return {
     collectedAt: now(),
@@ -261,5 +312,6 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
       };
     }),
     navigationOrigins: readNavigationOrigins(rawOrigins, origin),
+    bundle: readBundleFacts(rawBundle),
   };
 }

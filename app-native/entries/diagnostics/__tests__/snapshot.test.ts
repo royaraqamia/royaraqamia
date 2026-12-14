@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readLaunchFacts, readMarks, readNavigationOrigins } from '../snapshot';
+import { readBundleFacts, readLaunchFacts, readMarks, readNavigationOrigins } from '../snapshot';
 
 describe('readLaunchFacts', () => {
   it('reports the navigation entry’s worker start, with 0 meaning none answered', () => {
@@ -62,6 +62,38 @@ describe('readNavigationOrigins', () => {
       'https://royaraqamia.com',
     ]);
     expect(readNavigationOrigins('[1, "", "https://localhost"]')).toEqual(['https://localhost']);
+  });
+});
+
+describe('readBundleFacts', () => {
+  it('reads the running bundle version, source and pending bundle', () => {
+    expect(
+      readBundleFacts(
+        JSON.stringify({
+          version: '1.149.4-abc1234',
+          source: 'installed',
+          pending: '1.150.0-def5678',
+        })
+      )
+    ).toEqual({
+      version: '1.149.4-abc1234',
+      source: 'installed',
+      pending: '1.150.0-def5678',
+    });
+  });
+
+  it('reports unknown rather than inventing a bundle when the bridge is absent or corrupt', () => {
+    expect(readBundleFacts(null)).toEqual({ version: null, source: 'unknown', pending: null });
+    expect(readBundleFacts('{not json')).toEqual({
+      version: null,
+      source: 'unknown',
+      pending: null,
+    });
+    expect(readBundleFacts(JSON.stringify({ source: 'other' }))).toEqual({
+      version: null,
+      source: 'unknown',
+      pending: null,
+    });
   });
 });
 
