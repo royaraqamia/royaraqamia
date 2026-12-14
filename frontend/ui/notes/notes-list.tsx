@@ -16,6 +16,12 @@ interface NotesListProps {
   query: string;
   onSelect: (id: string) => void;
   onQueryChange: (query: string) => void;
+  /**
+   * The device has no rows and the last pull failed, so the account may not be
+   * empty at all (#2523). The refresh notice is the honest sentence; the empty
+   * invitation would claim an absence this screen cannot prove.
+   */
+  hideEmpty?: boolean;
 }
 
 /**
@@ -53,7 +59,14 @@ function listTimeAgo(iso: string): string {
  * ask a server, so they commit on Enter; this list is already in memory, so the
  * filter runs on every keystroke — the same field, minus a round trip.
  */
-export function NotesList({ notes, selectedId, query, onSelect, onQueryChange }: NotesListProps) {
+export function NotesList({
+  notes,
+  selectedId,
+  query,
+  onSelect,
+  onQueryChange,
+  hideEmpty = false,
+}: NotesListProps) {
   return (
     <section
       aria-label="قائمة الملاحظات"
@@ -89,7 +102,7 @@ export function NotesList({ notes, selectedId, query, onSelect, onQueryChange }:
         </div>
       </div>
 
-      {notes.length === 0 ? (
+      {notes.length === 0 && hideEmpty ? null : notes.length === 0 ? (
         <div
           data-visual="notes-empty"
           className="flex min-h-[40vh] flex-1 flex-col items-center justify-center gap-3 p-8 text-center"

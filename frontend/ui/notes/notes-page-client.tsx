@@ -78,6 +78,8 @@ function NotesContent({ embedded }: { embedded: boolean }) {
     lastError,
     lastFailedType,
     retry,
+    refreshError,
+    retryRefresh,
   } = useNotes();
   const searchParams = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -183,6 +185,8 @@ function NotesContent({ embedded }: { embedded: boolean }) {
             retry,
             lastError,
             lastFailedType,
+            refreshError,
+            retryRefresh,
           }}
         />
       </div>
@@ -196,6 +200,7 @@ function NotesContent({ embedded }: { embedded: boolean }) {
           query={query}
           onSelect={select}
           onQueryChange={setQuery}
+          hideEmpty={refreshError !== null && notes.length === 0}
         />
       )}
 

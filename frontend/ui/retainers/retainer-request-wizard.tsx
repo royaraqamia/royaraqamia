@@ -161,6 +161,8 @@ export function RetainerRequestWizard({
           failed: lead.failed,
           online: lead.online,
           retry: lead.retry,
+          refreshError: null,
+          retryRefresh: () => undefined,
         }}
       />
     );
