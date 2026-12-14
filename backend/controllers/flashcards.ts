@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { createFlashcardsService } from '@/backend/config/flashcards';
+import {
+  createFlashcardsService,
+  createPublicFlashcardsService,
+} from '@/backend/config/flashcards';
 import { createPlanGate } from '@/backend/config/plans';
 import { errorResultAt } from '@/backend/middleware/http';
 import {
@@ -9,8 +12,10 @@ import {
   type ApkgImport,
   type ApkgRejection,
 } from '@/backend/services/flashcards/apkg';
+import { logger } from '@/backend/shared/logger';
 import { decodeSyncCursor, type SyncCursor } from '@/backend/shared/sync-page';
 import { messageError } from '@/backend/transport/authenticated-handler';
+import { NO_STORE, PUBLIC_CACHEABLE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
@@ -406,6 +411,45 @@ export async function revokeDeckShare(token: string): Promise<HttpResult> {
     },
     { mapError: errorResultAt(400, 'تعذّر إلغاء الرابط') }
   );
+}
+
+/**
+ * The public preview behind a share token, for the bundled `/cards/shared/[token]`
+ * document (#2510).
+ *
+ * It is the same snapshot the public page already reads through the publishable
+ * client and a security-definer projection. The IP ceiling runs at the route
+ * descriptor, as it does on the page; this controller only validates the token
+ * and turns the read into a JSON answer. A malformed, unknown or revoked token
+ * is one 404, and an operator sees the cause in the log instead of the caller.
+ */
+export async function getSharedDeckPreview(token: string): Promise<HttpResult> {
+  if (!DECK_SHARE_TOKEN_PATTERN.test(token)) {
+    return jsonResult(
+      404,
+      { success: false, error: 'الرابط غير موجود أو أُلغي.' },
+      { headers: NO_STORE }
+    );
+  }
+
+  try {
+    const preview = await createPublicFlashcardsService().getSharePreview(token);
+    if (!preview) {
+      return jsonResult(
+        404,
+        { success: false, error: 'الرابط غير موجود أو أُلغي.' },
+        { headers: NO_STORE }
+      );
+    }
+    return jsonResult(200, { success: true, preview }, { headers: PUBLIC_CACHEABLE });
+  } catch (error) {
+    logger.error('Failed to read the shared deck preview', { error: String(error) });
+    return jsonResult(
+      500,
+      { success: false, error: 'تعذّر تحميل المجموعة.' },
+      { headers: NO_STORE }
+    );
+  }
 }
 
 /**

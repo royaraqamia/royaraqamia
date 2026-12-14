@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockRequest, MockApiError } = vi.hoisted(() => {
+const { mockRequest, mockRequestAnswer, MockApiError } = vi.hoisted(() => {
   class MockApiError extends Error {
     status?: number;
 
@@ -15,15 +15,16 @@ const { mockRequest, MockApiError } = vi.hoisted(() => {
     }
   }
 
-  return { mockRequest: vi.fn(), MockApiError };
+  return { mockRequest: vi.fn(), mockRequestAnswer: vi.fn(), MockApiError };
 });
 
 vi.mock('@/frontend/transport/http', () => ({
   request: mockRequest,
+  requestAnswer: mockRequestAnswer,
   ApiError: MockApiError,
 }));
 
-import { getCertificateById, getCertificates } from '../certificates';
+import { getCertificateById, getCertificates, verifyCertificateAttempt } from '../certificates';
 
 // The admin console may not show "nothing here" for a request that never
 // arrived (ADR-0031, #368).
@@ -54,5 +55,42 @@ describe('admin certificate reads', () => {
     mockRequest.mockRejectedValue(new MockApiError('الخدمة غير متاحة', 503));
 
     await expect(getCertificateById('abc')).rejects.toBeInstanceOf(MockApiError);
+  });
+});
+
+describe('verifyCertificateAttempt', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('hands a success:false answer to the verifier unchanged, with its rate limit', async () => {
+    const answer = {
+      success: false,
+      error: 'تم تجاوز الحد المسموح.',
+      rateLimited: true,
+    };
+    mockRequestAnswer.mockResolvedValue({ data: answer, keepable: false });
+
+    await expect(verifyCertificateAttempt('COMP-2026-A1B2C3D4')).resolves.toEqual({
+      kind: 'answered',
+      result: answer,
+    });
+  });
+
+  it('keeps a request that never left apart from a server answer', async () => {
+    mockRequestAnswer.mockRejectedValue(new MockApiError('تعذّر الاتصال بالخادم.'));
+
+    await expect(verifyCertificateAttempt('COMP-2026-A1B2C3D4')).resolves.toEqual({
+      kind: 'unreachable',
+    });
+  });
+
+  it('does not call an HTTP failure a verdict about the code', async () => {
+    mockRequestAnswer.mockRejectedValue(new MockApiError('الخدمة غير متاحة', 503));
+
+    await expect(verifyCertificateAttempt('COMP-2026-A1B2C3D4')).resolves.toEqual({
+      kind: 'answered',
+      result: { success: false },
+    });
   });
 });

@@ -246,6 +246,24 @@
       "entry": "auth-error",
       "why": "The failed provider return page, beside the bundled login (#2509, phase 7).",
       "kind": "app"
+    },
+    {
+      "path": "/cards/shared/[token]",
+      "entry": "cards-shared",
+      "why": "The shared deck's last-seen preview with a stale marker, revalidated live (#2510, phase 8).",
+      "kind": "app"
+    },
+    {
+      "path": "/linksnap/unlock/[code]",
+      "entry": "linksnap-unlock",
+      "why": "The protected-link unlock form; the shell is bundled and the unlock stays live (#2510, phase 8).",
+      "kind": "app"
+    },
+    {
+      "path": "/verify/[code]",
+      "entry": "verify-code",
+      "why": "The certificate verification shell; the verdict is always live, never cached (#2510, phase 8).",
+      "kind": "app"
     }
   ],
 

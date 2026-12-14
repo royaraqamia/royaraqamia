@@ -51,10 +51,8 @@ describe('bundleUrlFor', () => {
     expect(bundleUrlFor('/', ORIGIN, '?tab=/quran')).toBe(`${ORIGIN}/index.html?tab=/quran`);
   });
 
-  it('answers null for a path the bundle does not hold or has not built yet', () => {
+  it('answers null for a path the bundle does not hold', () => {
     expect(bundleUrlFor('/admin', ORIGIN)).toBeNull();
-    // Bundled by the plan, but phase 8 has not built its document yet.
-    expect(bundleUrlFor('/verify/abc', ORIGIN)).toBeNull();
   });
 });
 
@@ -154,5 +152,29 @@ describe('the phase 5 documents', () => {
     const paths = manifest.documents.map((document) => document.path);
     expect(paths).not.toContain('/account/submissions');
     expect(manifest.bundled.map((route) => route.pattern)).not.toContain('/account/submissions');
+  });
+});
+
+describe('the phase 8 documents', () => {
+  const phase = ['/cards/shared/[token]', '/linksnap/unlock/[code]', '/verify/[code]'];
+
+  it('each name a document in the manifest', () => {
+    for (const pattern of phase) {
+      const route = matchBundledRoute(pattern.replace(/\[[^\]]+\]/g, 'sample'));
+      expect(route?.pattern, pattern).toBe(pattern);
+      expect(documentFor(route!), pattern).not.toBeNull();
+    }
+  });
+
+  it('opens every link-reached route with the real path', () => {
+    expect(bundleUrlFor('/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ORIGIN)).toBe(
+      `${ORIGIN}/cards/shared/[token]/index.html?__route=%2Fcards%2Fshared%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+    );
+    expect(bundleUrlFor('/linksnap/unlock/secret', ORIGIN)).toBe(
+      `${ORIGIN}/linksnap/unlock/[code]/index.html?__route=%2Flinksnap%2Funlock%2Fsecret`
+    );
+    expect(bundleUrlFor('/verify/COMP-2026-A1B2C3D4', ORIGIN)).toBe(
+      `${ORIGIN}/verify/[code]/index.html?__route=%2Fverify%2FCOMP-2026-A1B2C3D4`
+    );
   });
 });

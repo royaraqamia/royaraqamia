@@ -120,4 +120,8 @@ export const FLASHCARDS_COPY = {
   sharedNotFoundBody: 'هذا الرابط غير صالح، أو أُلغي، أو حُذفت مجموعته.',
   sharedLimitedTitle: 'طلبات كثيرة',
   sharedLimitedBody: 'انتظر دقيقة ثم أعد المحاولة.',
+  sharedLoading: 'جاري تحميل المجموعة…',
+  sharedLoadFailed: 'تعذّر تحميل المجموعة. جرّب مرة أخرى.',
+  sharedStaleBadge: 'نسخة محفوظة',
+  sharedStaleNote: 'هذه آخر نسخة ظهرت من هذا الرابط على هذا الجهاز؛ قد لا تعكس حالته الحالية.',
 } as const;
