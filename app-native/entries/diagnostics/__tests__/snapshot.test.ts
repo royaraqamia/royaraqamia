@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { readBundleFacts, readLaunchFacts, readMarks, readNavigationOrigins } from '../snapshot';
+import {
+  collectDiagnostics,
+  readBundleFacts,
+  readLaunchFacts,
+  readMarks,
+  readNavigationOrigins,
+} from '../snapshot';
 
 describe('readLaunchFacts', () => {
   it('reports the navigation entry’s worker start, with 0 meaning none answered', () => {
@@ -93,6 +99,37 @@ describe('readBundleFacts', () => {
       version: null,
       source: 'unknown',
       pending: null,
+    });
+  });
+});
+
+describe('collectDiagnostics migration facts', () => {
+  it('carries the shell’s migration status into the snapshot (#2514)', async () => {
+    const snapshot = await collectDiagnostics({
+      origin: 'https://localhost',
+      performance: { getEntriesByType: () => [] },
+      storage: null,
+      factory: undefined,
+      migrationInfo: () =>
+        JSON.stringify({
+          phase: 'done',
+          identities: 2,
+          records: 5,
+          bytes: 120,
+          confirmed: 2,
+          completedAt: 1_800_000,
+          error: null,
+        }),
+    });
+
+    expect(snapshot.migration).toEqual({
+      phase: 'done',
+      identities: 2,
+      records: 5,
+      bytes: 120,
+      confirmed: 2,
+      completedAt: 1_800_000,
+      error: null,
     });
   });
 });

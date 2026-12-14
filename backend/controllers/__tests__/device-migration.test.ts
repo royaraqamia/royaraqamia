@@ -179,6 +179,23 @@ describe('pullDeviceMigration', () => {
     expect(mockResolveUser).toHaveBeenCalledWith('Bearer token');
   });
 
+  it('confirms a member row with the bundle’s Bearer token', async () => {
+    mockConfirm.mockResolvedValue({ success: true, consumed: true, identity: `user:${USER_ID}` });
+    mockResolveUser.mockResolvedValue({ id: USER_ID, email: 'member@example.com' });
+
+    const result = await confirmDeviceMigration(
+      { version: 1, migrationId: MIGRATION_ID },
+      'Bearer token'
+    );
+
+    expect(result).toMatchObject({ status: 200, body: { consumed: true } });
+    expect(mockConfirm).toHaveBeenCalledWith({
+      migrationId: MIGRATION_ID,
+      userId: USER_ID,
+    });
+    expect(mockResolveUser).toHaveBeenCalledWith('Bearer token');
+  });
+
   it('refuses an unproven identity with the shared refusal envelope', async () => {
     mockPull.mockRejectedValue(new DeviceMigrationUnprovenError());
 
@@ -209,7 +226,7 @@ describe('pullDeviceMigration', () => {
 describe('confirmDeviceMigration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockOptionalUser.mockResolvedValue({ user: null, client: null });
+    mockResolveUser.mockResolvedValue(null);
   });
 
   it('answers whether the bundle pulled, and with the identity to delete', async () => {

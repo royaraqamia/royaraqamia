@@ -31,13 +31,15 @@ const activity = readFileSync(
 );
 
 describe('the shell interfaces stay on our document', () => {
-  it('guards the four interfaces instead of attaching them for the WebView lifetime', () => {
+  it('guards every interface instead of attaching them for the WebView lifetime', () => {
     expect(activity).toContain('guardShellBridges(getBridge())');
     for (const name of [
       'ShellUpdateBridge',
       'ShellKeyboardBridge',
       'ShellPerfBridge',
       'ShellSyncBridge',
+      'ShellAuthBridge',
+      'ShellMigrationBridge',
     ]) {
       expect(activity).toContain(`removeJavascriptInterface(${name}.NAME)`);
     }
@@ -63,5 +65,6 @@ describe('the shell interfaces stay on our document', () => {
     expect(guard).toContain('addJavascriptInterface(keyboardBridge');
     expect(guard).toContain('addJavascriptInterface(perfBridge');
     expect(guard).toContain('addJavascriptInterface(syncBridge');
+    expect(guard).toContain('addJavascriptInterface(migrationBridge');
   });
 });

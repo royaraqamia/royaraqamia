@@ -1,6 +1,6 @@
 # The device's data crosses the origin once
 
-**Status:** accepted 2026-12-14. Release item [#2514](https://github.com/royaraqamia/royaraqamia/issues/2514), phase 10 of [bundled-app.md](../mobile/bundled-app.md). Related: [ADR-0281](0281-the-android-app-ships-the-bundled-web.md), [ADR-0036](0036-the-android-shell-loads-the-live-site.md).
+**Status:** accepted 2026-12-14; the bundle-side restore landed in phase 10 the same day. Release item [#2514](https://github.com/royaraqamia/royaraqamia/issues/2514), phase 10 of [bundled-app.md](../mobile/bundled-app.md). Related: [ADR-0281](0281-the-android-app-ships-the-bundled-web.md), [ADR-0036](0036-the-android-shell-loads-the-live-site.md).
 
 ## Context
 
@@ -42,11 +42,40 @@ A gate that drains and claims before the update is not enough on its own: Play u
 - A new public surface, `/migrate`, and one public write endpoint, both declared in `perf/surfaces.json`, `security/api-surface.json` and the plan.
 - A guest's content sits on the server for up to thirty days. It is the price of claiming it after a sign-in that has not happened yet; the sweep and the confirmation are what bound it.
 - The migration is a data path with a body ceiling, an IP ceiling and one insert: five megabytes, six attempts an hour, idempotent by id.
-- Phase 10 owes the restore before the app opens a database: the pull, the confirmation and the old origin's deletion are already the seam it calls.
+- Phase 10 landed the restore before the app opens a database (#2512): the shell carries the
+  hand-off between origins, the bundle restores through the products' own schema chains, and the
+  old origin deletes its copy only after the confirmation. The bare device pass remains the owner's.
 - A binary attachment queued before the update is lost with a visible report. That is a limit of this decision, not an oversight.
+
+## Phase 10 landed (2026-12-14, #2512)
+
+The two origins cannot read each other's `localStorage` or IndexedDB, so the shell owns the
+hand-off and the bundle owns the restore:
+
+- **Old-origin check and upload.** On a launch where the WebView's data directory still holds
+  IndexedDB for `royaraqamia.com`, the shell opens `royaraqamia.com/migrate?handoff=1` first (fresh
+  installs have no such directory and never open the page). The page uploads, records the migration
+  ids and their counts through `RoyShellMigration`, and returns to `https://localhost`.
+- **Restore before the first screen.** `app-native/document.tsx` asks the shell for pending ids
+  before mounting; when there are any it loads `bundle-migrate.js` (a separate esbuild script, so the
+  ten products' schema chains never enter a screen's chunk). The script restores through the product
+  migration chains with `put` in one transaction per database, which makes an interrupted retry
+  overwrite the same keys instead of duplicating a write.
+- **Proof and deletion.** Pulling a `user:` copy needs the bundle's Bearer token; an unproven row is
+  left at the old origin and retried on a later launch. Only a confirmed row moves to the cleanup
+  list, and the shell opens `/migrate?done=<ids>&handoff=1`; that page asks `/confirm`, deletes only
+  when `consumed` is true, and records the deletion. Nothing else deletes anything.
+- **Diagnostics and repair.** The diagnostics screen carries a migration row (phase, identities,
+  records, bytes, completion time and the last refusal). A failed or refused restore renders the app
+  and retries on the next launch; a fresh install reports no migration. The launch skeleton and its
+  offscreen pre-raster flag are removed with the phase ([#2512](https://github.com/royaraqamia/royaraqamia/issues/2512)).
+
+The box evidence is the unit tests over the restore, runner, bridge and state machine plus the
+Playwright page spec; the phone upgrade pass (member rows, an undrained outbox and guest rows arrive
+exactly once, server rows read back on the box) is the owner's remaining gate.
 
 ## What this does not decide
 
-- **The pull's credential.** The session cookie proves a member; a guest is pulled by the migration id alone. The bundle's Bearer seam is phase 7's, and the pull reads the same table.
+- **The pull and confirmation's credential.** The session cookie proves a member; a guest is pulled by the migration id alone. The bundle presents its Bearer token to both the pull and the confirmation, while the old page still presents its cookie when it can.
 - **Restore order.** Whether a database restores before or after the first pull is the bundle's boot sequence, not this contract.
 - **A media channel.** If a queued attachment must survive, it needs its own upload with its own ceiling; this decision does not build one.

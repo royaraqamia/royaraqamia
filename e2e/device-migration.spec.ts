@@ -125,6 +125,88 @@ test('?done= keeps the old copy until the bundle has pulled', async ({ page }) =
   expect(await databaseNames(page)).toContain('habitflow__guest');
 });
 
+test('handoff mode uploads automatically and hands the ids to the shell', async ({ page }) => {
+  const uploads: Array<Record<string, unknown>> = [];
+  await page.route('**/api/device/migration', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    uploads.push(body);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        migrationId: body.migrationId,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      }),
+    });
+  });
+  await page.route('https://localhost/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>localhost</title>',
+    })
+  );
+
+  await page.goto('/migrate');
+  await seedGuestStore(page);
+  await page.addInitScript(() => {
+    (window as unknown as { RoyShellMigration: Record<string, unknown> }).RoyShellMigration = {
+      handoff(json: string) {
+        window.name = `handoff:${json}`;
+      },
+      noData() {
+        window.name = 'nodata';
+      },
+      pending: () => '[]',
+      status: () => '{}',
+      restoreResult() {},
+      cleaned() {},
+    };
+  });
+
+  await page.goto('/migrate?handoff=1');
+  await expect(page).toHaveURL('https://localhost/');
+  const handed = await page.evaluate(() => window.name);
+  expect(handed.startsWith('handoff:')).toBe(true);
+  const entries = JSON.parse(handed.slice('handoff:'.length)) as Array<Record<string, unknown>>;
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({ identity: 'guest', records: 1 });
+  expect(uploads).toHaveLength(1);
+});
+
+test('handoff cleanup calls cleaned and returns to the bundle', async ({ page }) => {
+  await page.route('**/api/device/migration/confirm', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, consumed: true, identity: 'guest' }),
+    })
+  );
+  await page.route('https://localhost/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>localhost</title>',
+    })
+  );
+
+  await page.goto('/migrate');
+  await seedGuestDatabase(page);
+  await page.addInitScript(() => {
+    (window as unknown as { RoyShellMigration: Record<string, unknown> }).RoyShellMigration = {
+      cleaned(json: string) {
+        window.name = `cleaned:${json}`;
+      },
+    };
+  });
+
+  const id = '3f0c5c1e-9a5e-4c3e-8b0b-2f6f2b0c9a11';
+  await page.goto(`/migrate?done=${id}&handoff=1`);
+  await expect(page).toHaveURL('https://localhost/');
+  expect(await page.evaluate(() => window.name)).toBe(`cleaned:["${id}"]`);
+});
+
 test('?done= deletes the old origin copy only after the server confirms', async ({ page }) => {
   const confirmations: Array<Record<string, unknown>> = [];
   await page.route('**/api/device/migration/confirm', async (route) => {

@@ -11,8 +11,6 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.View;
-import android.view.ViewGroup;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -31,9 +29,11 @@ import com.getcapacitor.ServerPath;
 import com.getcapacitor.WebViewListener;
 import com.royaraqamia.app.shell.BundledRoutes;
 import com.royaraqamia.app.shell.CustomTab;
+import com.royaraqamia.app.shell.DeviceMigration;
 import com.royaraqamia.app.shell.DocumentExit;
 import com.royaraqamia.app.shell.NavigationLog;
 import com.royaraqamia.app.shell.ShellActivity;
+import com.royaraqamia.app.shell.ShellMigrationBridge;
 import com.royaraqamia.app.session.DocumentForeground;
 import com.royaraqamia.app.session.NativeAuthProvider;
 import com.royaraqamia.app.session.ShellAuthBridge;
@@ -66,22 +66,6 @@ public class MainActivity extends BridgeActivity {
     private static final String VIEW_HIERARCHY_STATE = "android:viewHierarchyState";
 
     /**
-     * How long the launch skeleton may hold the screen before the document has
-     * painted (#498). A dead network must not leave the user looking at
-     * placeholders that never resolve, so the skeleton gives up on its own and
-     * the WebView's own surface — the error page, or the site's offline shell —
-     * takes over.
-     */
-    private static final long SKELETON_CEILING_MS = 2500;
-
-    /**
-     * The skeleton leaves on a fade rather than a cut: a placeholder that
-     * disappears in one frame reads as a flash, and the site's own transitions
-     * are 150-200ms.
-     */
-    private static final long SKELETON_FADE_MS = 150;
-
-    /**
      * The launch line the shell's numbers are read from (#499).
      *
      * These go straight to `Log.d` rather than Capacitor's logger: the logger is
@@ -90,8 +74,6 @@ public class MainActivity extends BridgeActivity {
      */
     static final String LAUNCH_TAG = "RoyLaunch";
 
-    /** The launch skeleton, or null once it has been released. */
-    private View skeleton;
     /**
      * When the WebView began loading the launch document (#1639).
      *
@@ -100,12 +82,6 @@ public class MainActivity extends BridgeActivity {
      * bridge once it exists.
      */
     private Long pageStartedAtMs;
-
-    /** Whether the skeleton has started leaving; both release paths share it. */
-    private boolean skeletonReleased;
-
-    /** The ceiling, kept as one instance so `onDestroy` can unschedule it. */
-    private final Runnable skeletonCeiling = this::releaseSkeleton;
 
     /**
      * The JavaScript interfaces the page may read, kept so the navigation guard
@@ -117,6 +93,7 @@ public class MainActivity extends BridgeActivity {
     private ShellPerfBridge perfBridge;
     private ShellSyncBridge syncBridge;
     private ShellAuthBridge authBridge;
+    private ShellMigrationBridge migrationBridge;
 
     /** The manifest the APK was built with, read lazily for the deep-link split (#2508). */
     @Nullable
@@ -154,6 +131,27 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         logLaunch("onCreate");
+        // The one-time origin migration (#2514, ADR-0283): a device upgrading
+        // from the site origin may still have Local Store rows at
+        // `royaraqamia.com`, and neither origin can read the other's storage.
+        // Decide the first document before Capacitor starts its default load;
+        // if the old page or the cleanup page goes first, stop that default
+        // bundle load so no product database opens before the restore lands.
+        DeviceMigration.beginLaunch(this);
+        final String migrationTarget =
+                DeviceMigration.launchUrl(this, DeviceMigration.hasOldOriginData(this));
+        final boolean[] stopInitialLoad = { migrationTarget != null };
+        if (migrationTarget != null) {
+            bridgeBuilder.addWebViewListener(
+                    new WebViewListener() {
+                        @Override
+                        public void onPageStarted(WebView view) {
+                            if (!stopInitialLoad[0]) return;
+                            stopInitialLoad[0] = false;
+                            view.stopLoading();
+                        }
+                    });
+        }
         // The WebView's last-document restore is a third way onto the remote
         // origin (#2508): a task restored after process death must land on the
         // bundle the APK owns, not replay the site page it last showed. The
@@ -205,8 +203,8 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         installWebViewSettings(getBridge());
         installBundledNavigationClient(getBridge());
-        installLaunchSkeleton();
-        openFromIntent(getIntent(), false);
+        installLaunchCallbacks();
+        openFromIntent(getIntent());
         creating = false;
         restoring = false;
         // The page reads the shell's version, and the `426` route below needs the
@@ -231,10 +229,18 @@ public class MainActivity extends BridgeActivity {
         // Keystore-backed refresh token, exposed as memory-only state to the
         // page. Its provider flow returns through `royar://auth`.
         installAuthBridge(getBridge());
+        // The origin migration's hand-off (#2514): the old page records the
+        // uploaded ids, the bundle reads them, and the cleanup page removes
+        // them only after the server confirmed the pull.
+        installMigrationBridge(getBridge());
         // `addJavascriptInterface` is a property of the WebView, not of a page, so
         // the interfaces above are only ours while our document is loaded.
         guardShellBridges(getBridge());
         installNavigationTracking(getBridge());
+        if (migrationTarget != null) {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null) webView.loadUrl(migrationTarget);
+        }
         // Off the launch thread: WorkManager's own initialisation is main-thread
         // work the app's start cannot pay for (#1639).
         SyncScheduler.ensurePeriodicOffThread(this);
@@ -242,16 +248,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * The one WebView setting the shell owns (#499).
-     *
-     * `setOffscreenPreRaster` is what makes the handover from the launch skeleton
-     * (#498) a frame of the document rather than a frame of nothing. The skeleton is
-     * a view *over* the WebView, so every frame the document produces until the
-     * skeleton leaves is produced offscreen — and without this flag the renderer
-     * waits for the view to be on screen before it rasterizes anything. Measured on
-     * the API 35 emulator the flag changes no commit time (the document is the wait,
-     * not the paint); what it changes is that the first frame the user sees after the
-     * skeleton is already painted.
+     * The WebView settings the shell owns (#499, #2508, #2512).
      *
      * `cacheMode` is deliberately **not** set. It stays at the platform's
      * `LOAD_DEFAULT`, which is the only mode in which the WebView's HTTP cache
@@ -264,11 +261,14 @@ public class MainActivity extends BridgeActivity {
      * `no-store` at the transport (`backend/transport/cache-policy.ts`), which is the
      * seam the issue's third acceptance keeps.
      * `scripts/__tests__/webview-settings.test.mjs` fails if either changes.
+     *
+     * The launch skeleton and its offscreen pre-raster flag are gone (#2512): the
+     * bundled document paints its own first frame, so there is no placeholder layer
+     * to sequence behind. The WebView's last-document restore stays cleared (#2508).
      */
     private void installWebViewSettings(@Nullable Bridge bridge) {
         WebView webView = bridge != null ? bridge.getWebView() : null;
         if (webView == null) return;
-        webView.getSettings().setOffscreenPreRaster(true);
         // No last-document restore (#2508): the framework saves a WebView's
         // history and current URL in the activity's view state, so an activity
         // restored after process death came back on the last remote page. The
@@ -446,52 +446,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Covers the gap between the splash and the document with the app's own
-     * chrome (ADR-0061, #498).
-     *
-     * The skeleton is a view of this activity rather than part of the launch
-     * theme, because the launch theme cannot hold one: `windowSplashScreenBackground`
-     * is a colour attribute, and the one drawable the splash accepts
-     * (`windowSplashScreenAnimatedIcon`) is masked down to a circle two thirds of
-     * the area it is drawn in, at a fixed 288dp/240dp. So the cold start is
-     * sequenced rather than merged — the theme's wordmark for the first frame, this
-     * skeleton for as long as the WebView takes, then the document — and the splash
-     * is left to dismiss on the app's first drawn frame, which is the frame this
-     * skeleton is in.
-     *
-     * That last part is measured, not assumed. #498 asked for a
-     * `setKeepOnScreenCondition { !pageCommitted }`, and on the API 35 emulator that
-     * condition is never read a second time: the splash stays up until the page
-     * commits (a cold launch measured 7.5 seconds of splash) and on a dead network
-     * it would never lift at all. `SplashScreen` polls the condition from a pre-draw
-     * listener on the activity's decor view, and the platform neither traverses nor
-     * draws a window that sits behind its starting surface, so a condition that is
-     * true in the first frame is never asked again. The platform's own dismissal is
-     * already the right edge: it is the first frame the app draws, and this view is
-     * in it.
+     * Records the launch's own page callbacks (#1639, #2508) for the shell's
+     * numbers and the perf bridge. Phase 10 removed the launch skeleton (#2512):
+     * the bundled document is local, and the platform splash lifts straight onto
+     * the shell's frame while this document loads.
      */
-    private void installLaunchSkeleton() {
-        ViewGroup content = findViewById(android.R.id.content);
-        if (content == null) return;
-
-        skeleton = getLayoutInflater().inflate(R.layout.shell_skeleton, content, false);
-        // Placeholders are not content: nothing here may be announced or focused,
-        // and a screen reader that read the card shapes would be reading the app's
-        // own loading state as its interface.
-        skeleton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        content.addView(
-            skeleton,
-            new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        );
-
-        // A launch that never reaches a committed page (radio off, or a document
-        // that fails before its first paint) would otherwise leave the skeleton up
-        // for as long as the user waited; #498 bounds that at 2.5 seconds.
-        skeleton.postDelayed(skeletonCeiling, SKELETON_CEILING_MS);
-
+    private void installLaunchCallbacks() {
         Bridge bridge = getBridge();
         if (bridge == null) return;
         bridge.addWebViewListener(
@@ -516,8 +476,7 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageCommitVisible(WebView view, String url) {
                     // A blank or internal document commits before the site's own
-                    // frame does; releasing on that would put the empty surface back
-                    // for the rest of the load.
+                    // frame does; it is not the launch the sampler measures.
                     if (url == null || url.startsWith("about:")) return;
                     // #499's number: the document's first committed frame, end to
                     // end from the process fork.
@@ -526,7 +485,6 @@ public class MainActivity extends BridgeActivity {
                     // sends it with the launch record, so the seconds between
                     // the shell and the rows can be divided without a device.
                     if (perfBridge != null) perfBridge.phase("committed");
-                    releaseSkeleton();
                     // Deferred, because this callback runs inside the bridge's own
                     // iteration over its listener list — removing the listener here
                     // throws `ConcurrentModificationException`, which is what the API
@@ -535,35 +493,6 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         );
-    }
-
-    /**
-     * Takes the skeleton off the screen — on the document's first committed frame,
-     * or at {@link #SKELETON_CEILING_MS}, whichever comes first. Both paths meet
-     * here so the second is a no-op.
-     */
-    private void releaseSkeleton() {
-        if (skeletonReleased) return;
-        skeletonReleased = true;
-        logLaunch("skeleton released");
-
-        View leaving = skeleton;
-        skeleton = null;
-        if (leaving == null) return;
-
-        leaving
-            .animate()
-            .alpha(0f)
-            .setDuration(SKELETON_FADE_MS)
-            .withEndAction(
-                () -> {
-                    ViewGroup parent = leaving.getParent() instanceof ViewGroup
-                        ? (ViewGroup) leaving.getParent()
-                        : null;
-                    if (parent != null) parent.removeView(leaving);
-                }
-            )
-            .start();
     }
 
     /**
@@ -670,15 +599,14 @@ public class MainActivity extends BridgeActivity {
      * `/habitflow` to `/community` comes back to `/habitflow`; a cold start on
      * a remote deep link has none yet and falls back to the bundled root.
      *
-     * Only a build without `server.url` has a bundled document to return to, and
-     * only the site's own origin is captured here — anything else (an OAuth page,
-     * a link that left the site) keeps the old behaviour of letting the press
-     * leave the app.
+     * This build serves a bundled document (server.url unset, #2503), and only
+     * the site's own origin is captured here — anything else (an OAuth page, a
+     * link that left the site) keeps the old behaviour of letting the press leave
+     * the app.
      */
     @Nullable
     private String bundledRootFor(@Nullable Bridge bridge, @Nullable WebView webView) {
         if (bridge == null || webView == null) return null;
-        if (bridge.getServerUrl() != null) return null;
 
         String current = webView.getUrl();
         String appUrl = bridge.getAppUrl();
@@ -813,6 +741,21 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
+     * Exposes `RoyShellMigration` to our two own origins (#2514).
+     *
+     * The bridge carries migration ids and counts, never a record: the old page
+     * uploads and deletes, the bundle pulls and restores, and the shell keeps
+     * the hand-off between the origins that cannot read each other's storage.
+     */
+    private void installMigrationBridge(@Nullable Bridge bridge) {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+
+        migrationBridge = new ShellMigrationBridge(this);
+        webView.addJavascriptInterface(migrationBridge, ShellMigrationBridge.NAME);
+    }
+
+    /**
      * Exposes `RoyShellUpdate.required()` and `.offer()` to the page (#503).
      *
      * An owned API below the supported floor answers `426`; the page's transport
@@ -889,6 +832,7 @@ public class MainActivity extends BridgeActivity {
             webView.removeJavascriptInterface(ShellPerfBridge.NAME);
             webView.removeJavascriptInterface(ShellSyncBridge.NAME);
             webView.removeJavascriptInterface(ShellAuthBridge.NAME);
+            webView.removeJavascriptInterface(ShellMigrationBridge.NAME);
             return;
         }
 
@@ -906,6 +850,9 @@ public class MainActivity extends BridgeActivity {
         }
         if (authBridge != null) {
             webView.addJavascriptInterface(authBridge, ShellAuthBridge.NAME);
+        }
+        if (migrationBridge != null) {
+            webView.addJavascriptInterface(migrationBridge, ShellMigrationBridge.NAME);
         }
     }
 
@@ -1006,13 +953,6 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
-        // The ceiling is posted on the skeleton itself; an activity that finishes
-        // inside those 2.5 seconds would otherwise keep it, and the callback with
-        // it, alive until the delay expired.
-        if (skeleton != null) {
-            skeleton.removeCallbacks(skeletonCeiling);
-            skeleton.animate().cancel();
-        }
         // A page that is gone is not in front, whatever order `onPause` arrived
         // in (#1194): the shell must be free to rotate the session again.
         DocumentForeground.set(false);
@@ -1107,10 +1047,10 @@ public class MainActivity extends BridgeActivity {
         // `setIntent` keeps getIntent() in step, which is what Capacitor's own
         // App plugin reads when it fires `appUrlOpen`.
         setIntent(intent);
-        openFromIntent(intent, true);
+        openFromIntent(intent);
     }
 
-    private void openFromIntent(@Nullable Intent intent, boolean navigating) {
+    private void openFromIntent(@Nullable Intent intent) {
         if (creating && restoring) return;
         String target = webUrlFor(intent != null ? intent.getData() : null);
         if (target == null) return;
@@ -1123,8 +1063,7 @@ public class MainActivity extends BridgeActivity {
         // override that when the link points somewhere else. `creating` also
         // covers the `onNewIntent` Capacitor fires while building the bridge.
         if (target.equals(current)) return;
-        if (creating && (isBundleRoot(target) || target.equals(WEB_ORIGIN + "/"))) return;
-        if (!navigating && target.equals(WEB_ORIGIN + "/")) return;
+        if (creating && isBundleRoot(target)) return;
 
         bridge.getWebView().loadUrl(target);
     }

@@ -4,6 +4,10 @@ import manifestJson from '../../routes.json';
 import { isBundledOrigin, type NativeManifest } from '@/shared/contracts/app-native';
 import { GUEST_IDENTITY, readPersistedIdentity } from '@/frontend/shared/local-store/identity';
 import {
+  readDeviceMigrationStatus,
+  type DeviceMigrationStatus,
+} from '@/frontend/shared/local-store/migration-bridge';
+import {
   readCacheTelemetry,
   type ReadCachePaint,
   type ReadCacheTier,
@@ -83,6 +87,8 @@ export interface DiagnosticsSnapshot {
   navigationOrigins: string[];
   /** Which manifest bundle the shell is running (#2511). */
   bundle: BundleFacts;
+  /** The one-time origin migration's state (#2514). */
+  migration: DeviceMigrationStatus;
 }
 
 /** The shell bridge methods the diagnostics screen reads (#2508, #2511). */
@@ -92,6 +98,10 @@ interface ShellNavigationBridge {
 
 interface ShellBundleBridge {
   runningBundle?: () => string;
+}
+
+interface ShellMigrationBridge {
+  status?: () => string;
 }
 
 /**
@@ -245,6 +255,8 @@ export interface CollectDeps {
   navigationLog?: () => string;
   /** Overrides the shell bridge's running-bundle answer; a test states it instead. */
   bundleInfo?: () => string;
+  /** Overrides the shell bridge's migration status; a test states it instead. */
+  migrationInfo?: () => string;
 }
 
 /**
@@ -286,6 +298,16 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
   } catch {
     rawBundle = null;
   }
+  let rawMigration: string | null;
+  try {
+    rawMigration = deps.migrationInfo
+      ? deps.migrationInfo()
+      : ((
+          globalThis as { RoyShellMigration?: ShellMigrationBridge }
+        ).RoyShellMigration?.status?.() ?? null);
+  } catch {
+    rawMigration = null;
+  }
 
   return {
     collectedAt: now(),
@@ -313,5 +335,6 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
     }),
     navigationOrigins: readNavigationOrigins(rawOrigins, origin),
     bundle: readBundleFacts(rawBundle),
+    migration: readDeviceMigrationStatus(rawMigration),
   };
 }

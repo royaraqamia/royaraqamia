@@ -127,8 +127,8 @@ draws that natively; `androidx.core:core-splashscreen` draws the same theme belo
 the launcher, `ShellActivity`, calls `installSplashScreen()` before `super.onCreate`. Neither family
 leaves a duration of ours to keep in step with a page — a fixed duration had no relationship to when
 the app's own frame was ready. What the dismissal reveals is that frame. The document a destination
-is handed over to keeps its own skeleton (below), and that is a later, separate transition
-([ADR-0105](../adr/0105-the-shell-launches-and-the-document-is-a-destination.md)).
+is handed over to used to keep its own skeleton; phase 10 removed it once the bundled document
+answered from local storage (#2512, below).
 
 `@drawable/splash_icon` is **generated from the launcher artwork** at `SPLASH_ICON_DP` (288dp)
 rather than being the launcher icon itself, and that difference is the one number worth knowing.
@@ -154,99 +154,21 @@ on 31+, which ignores all of it. The plugin's drawable was handed to `setBackgro
 sizes, 96dp against 160dp. The plugin, its config, its layer-list and its colour file are gone;
 `scripts/__tests__/icon-shape.test.mjs` fails if any of them returns.
 
-### The launch skeleton
+### The launch skeleton (removed in #2512)
 
-Between the splash and the document sits `res/layout/shell_skeleton.xml` (#498, ADR-0061): the site's
-own chrome — the top bar with the wordmark, three card placeholders and the bottom tab bar — drawn in
-the window's `#0f172a` and two slate steps, so a cold start reads as content arriving rather than as a
-splash followed by an empty surface. It is a view of `MainActivity`, not part of the launch theme, and
-that is the one structural thing about it worth knowing: the theme cannot hold it.
-`windowSplashScreenBackground` is a colour attribute, and the one drawable the splash accepts,
-`windowSplashScreenAnimatedIcon`, is masked to a circle two thirds of the area it is drawn in and sized
-by the platform (288dp on `core-splashscreen`, 240dp on Android 12+). So the surfaces are _sequenced_
-instead: the theme's wordmark for the first frame, the skeleton for as long as the WebView takes, then
-the document.
+Between the splash and the document sat `res/layout/shell_skeleton.xml` (#498, ADR-0061): a
+stateless silhouette of the site's chrome drawn over the WebView while the remote document loaded.
+Phase 10 removed it with the launch's offscreen pre-raster flag. The APK now serves the bundled
+document itself (ADR-0281), so there is no network wait to cover with placeholder shapes; the
+platform splash lifts directly onto the shell frame and then the document. The layout, its four
+drawables, their `roy_skeleton_*` colours and the `MainActivity` skeleton path are gone, and
+`scripts/__tests__/launch-callbacks.test.mjs` refuses them returning while keeping the launch
+timeline callbacks below.
 
-`MainActivity` does **not** hold the splash on a condition, and that is the one thing in this section
-that was measured rather than designed. #498 asked for `setKeepOnScreenCondition { !pageCommitted }`;
-on the API 35 emulator the condition is read once and never again, so a cold launch showed **7.5
-seconds of splash** before the page committed — and with the radio off it would never lift at all.
-`SplashScreen` polls the condition from a pre-draw listener on the activity's decor view, and the
-platform neither traverses nor draws a window sitting behind its starting surface, so a condition that
-is true in the first frame is never asked again. The platform's own dismissal is already the right
-edge — it is the first frame the app draws, and the skeleton is in it — so the view is added in
-`onCreate` and the splash lifts into it.
+### What the document costs
 
-The skeleton is then released by the WebView's `onPageCommitVisible` — Capacitor's
-`BridgeWebViewClient` forwards it to the `WebViewListener` registered in `onCreate`, with `about:`
-documents ignored because they commit before the site's own frame — and by a **2.5 s ceiling**, so a
-launch with the radio off lands on the WebView's own surface (the site's cached shell, or
-`unavailable.html`) rather than on a forever skeleton. Both paths run through one method, so they
-cannot both act. The listener removes itself through `view.post`, not inline: the callback runs inside
-the bridge's own iteration over its listener list, and removing it there throws
-`ConcurrentModificationException` — the first commit crashed the app on the emulator with exactly that
-stack, which is why the removal is deferred.
-
-Two things it deliberately does not do. It is stateless: no request, no storage, no bridge call, so
-there is nothing to keep in sync with a deploy and nothing to ship out of band (ADR-0061). And it is
-out of the accessibility tree (`IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`): the shapes say
-nothing, and a screen reader that read them would read placeholders as the app.
-
-Its proportions are the site's, from `frontend/ui/Navbar.tsx` and
-`frontend/ui/navbar/BottomTabBar.tsx`, and they are restated here so a chrome change has one place to
-be compared against:
-
-| Part            | On the site                           | Skeleton             |
-| --------------- | ------------------------------------- | -------------------- |
-| Top bar         | `h-16` (64dp), `lg:h-20` on `lg`      | 64dp                 |
-| Wordmark        | `TopNav.tsx`, `h-8 w-8`               | 32dp disc            |
-| خدماتنا pill    | `NavDropdown` link, centred           | 88 x 32dp pill       |
-| Notice bell     | `TopNav.tsx`, inline-end              | 24dp disc            |
-| Bottom tab bar  | `BottomTabBar.tsx`, `min-h-14` (56dp) | 56dp, hairline above |
-| Tab slots       | `TABS` — home, community, account     | 3, equal             |
-| Tab icon, label | `h-5 w-5`, then an 11px label         | 20dp disc, 36 x 8dp  |
-| Card            | `rounded-xl` card, `px-4` gutter      | 12dp radius, 16dp    |
-
-The tab bar has **three** slots, not the five #498's body guessed: `BottomTabBar` renders the three
-primary routes, and the secondary entries moved into the top bar's `خدماتنا` menu (#277).
-
-Measured on the API 35 emulator, one cold launch per width, `wm density 160` (so 1dp is 1px) and the
-skeleton read out of `adb shell screencap`:
-
-| Width | Card row              | Card (gutter each side) | Top bar band | Tab bar         |
-| ----- | --------------------- | ----------------------- | ------------ | --------------- |
-| 320px | 80dp tall, 12dp apart | 288px (16px)            | 32dp         | 56dp + 1dp line |
-| 375px | 80dp tall, 12dp apart | 343px (16px)            | 32dp         | 56dp + 1dp line |
-| 428px | 80dp tall, 12dp apart | 396px (16px)            | 32dp         | 56dp + 1dp line |
-
-The same three frames put the 32dp wordmark at the **right** (inline-start in the RTL the root forces),
-the 88dp `خدماتنا` pill at 116–203px on the 320px frame — centred to the half pixel — and the 24dp
-bell at the left, at every width. The AVD's 33px display cutout sits above the bar, so the first card's
-top edge lands at 113px rather than 104px on the narrowest frame; nothing in the layout depends on it.
-
-What the four launches showed (taken with the document as the launcher, before #647):
-
-| Launch                                                     | Screen                                                                                                                                         |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cold, site reachable                                       | launch-theme icon, then the skeleton, then the document — no frame between two of them that is not `#0f172a`                                   |
-| Cold, server that accepts the connection and never answers | launch-theme icon, then the skeleton, then the shell's own `#0f172a` at 2.5 s after `onCreate` — the ceiling — with no splash or skeleton left |
-
-Two defects came out of these runs and are fixed in `MainActivity`: the keep-on-screen condition that
-never lifted (above), and a `ConcurrentModificationException` on the first commit, from removing the
-`WebViewListener` inside the bridge's own iteration over its listener list.
-
-`scripts/__tests__/launch-skeleton.test.mjs` holds the load-bearing pieces: the colour equality with
-the document's own window, the proportions above, the absence of a keep-on-screen condition, the
-commit release with its `about:` guard and deferred listener removal, and the ceiling.
-
-### What the document costs, under the skeleton
-
-`MainActivity.installWebViewSettings` sets one thing on the WebView (#499):
-`setOffscreenPreRaster(true)`. The skeleton is a view **over** the WebView, so every frame the document
-produces until the handover is produced offscreen, and without the flag the renderer waits for attach
-before it rasterizes — the first frame after the skeleton would be an unpainted one. It changes no
-commit time (the document is the wait, not the paint), which is why the numbers below are about the
-document rather than about painting.
+`MainActivity.installWebViewSettings` no longer sets `setOffscreenPreRaster(true)`: the flag existed
+only to rasterize the document under the launch skeleton, and both left with phase 10 (#2512).
 
 `cacheMode` is deliberately **not** set; it stays at the platform's `LOAD_DEFAULT`. The issue's premise
 was that the WebView's own HTTP cache could become a second, unsupervised document cache, and on this
@@ -286,7 +208,7 @@ That is what #499's **< 300 ms warm start** needs and cannot get from this shell
 holds locally. The WebView's own HTTP cache is not it — that is the cache the issue exists to keep out
 of the document's path — and a worker cannot answer a navigation that Chrome does not route to it. The
 bundled surfaces (#500, #502–#504) are that document; until they exist, the launch is a network round
-trip and the skeleton is what covers it (ADR-0061). What #500 has built so far — the bundled
+trip and the skeleton used to cover it (ADR-0061; removed in #2512). What #500 has built so far — the bundled
 HabitFlow entry, the `next/*` stubs, the two crossing mechanisms, and the findings that block
 promoting it — is [two-origin-spike.md](two-origin-spike.md).
 
@@ -298,14 +220,14 @@ process builds one WebView rather than two. Both measured inside the noise on th
 interleaved cold rounds each, baseline against warm: process → commit **5.10 s vs 5.02 s** median,
 `onCreate` → commit **3.95 s vs 3.54 s**, individual launches scattering 3.6–11.5 s because the document
 is the wait. What it does change is where the WebView's construction lands: in front of the activity's
-inflation, which delays the skeleton `#498` had just added. It is not in this shell; a machine with a
-cold Chromium start worth moving, or a bundled launch document, would have to show it winning first.
+inflation, which delayed the launch skeleton `#498` had just added. It is not in this shell; a
+machine with a cold Chromium start worth moving, or a bundled launch document, would have to show it
+winning first. Phase 10 now has that bundled document and removed the skeleton (#2512).
 
 Two things stay from that experiment, because the measurements above are read through them: the
-`RoyLaunch` lines (`onCreate`, the bridge's first commit, the skeleton's release), and
-`scripts/__tests__/webview-settings.test.mjs`, which holds the rasterization flag, the absence of a cache
-mode, and the fact that the commit line is logged inside the listener that releases the skeleton, after
-the `about:` guard.
+`RoyLaunch` lines (`onCreate`, the bridge's first commit and the document's commit), and
+`scripts/__tests__/webview-settings.test.mjs`, which holds the absence of a cache mode and the
+`about:` guard before the commit line.
 
 **The page's own marks now join them (#1639).** The field beacon reports `shellMs`
 and `contentMs` from `performance.timeOrigin`, but those lines live in the Render
@@ -350,27 +272,27 @@ changes rather than only on the machine that wrote them.
 
 ## What the shell wires up
 
-| Capability                                                       | Where                                                                                                              | State                                                                                                                                                                                                |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| capability                                                       | where                                                                                                              | state                                                                                                                                                                                                |
-| ------------------------------------                             | -----------------------------------------------------                                                              | --------------------------------------------------------------------------------------                                                                                                               |
-| Load the live site (the remote-URL shell)                        | `capacitor.config.ts` `server.url`                                                                                 | Withdrawn in #2503: `server.url` is unset, so the WebView boots the bundle. This row is the shape every measurement above was taken on.                                                              |
-| Load a bundled document (the shipped shape since #2503)          | `server.url` unset, `npm run native:build` into `webDir`, `MainActivity.bundledRootFor`                            | Shipped as phase 1 of [bundled-app.md](bundled-app.md): the APK holds `https://localhost/`, and phases 2-5 grow that document until it is the app. Spike: [two-origin-spike.md](two-origin-spike.md) |
-| Offline / unsupported fallback                                   | `capacitor.config.ts` `server.errorPath`, `android.minWebViewVersion`                                              | Working — a bundled page with retry or update copy (ADR-0067)                                                                                                                                        |
-| Announcing web updates                                           | `frontend/shared/sw-update.ts`                                                                                     | Silent - a document load takes a waiting build and reloads once; no prompt, so there is nothing to show in the shell (ADR-0134)                                                                      |
-| Announcing a new APK                                             | `ShellUpdatePrompt`, `public/android/latest.json`                                                                  | Working — a Compose card in the shell's frame (#652, ADR-0114), and it installs in place (ADR-0044); `/account` re-checks on demand                                                                  |
-| Deep links (App Links + `royar://`)                              | manifest intent filters, `MainActivity.webUrlFor`                                                                  | Working                                                                                                                                                                                              |
-| Custom-scheme OAuth return                                       | manifest + `MainActivity`                                                                                          | Working — needs two Supabase allowlist entries (below)                                                                                                                                               |
-| Splash (platform), launch skeleton, status bar, RTL, back button | launch theme, `res/layout/shell_skeleton.xml`, `capacitor.config.ts` plugins, `MainActivity`                       | Working — the splash lifts into the skeleton (ADR-0061, #498); Back walks the WebView's history and closes the app at the root (ADR-0082, below)                                                     |
-| WebView settings                                                 | `MainActivity.installWebViewSettings`                                                                              | offscreen pre-raster on, so the skeleton lifts onto a painted document; `cacheMode` left at `LOAD_DEFAULT` (#499, "What the document costs", above)                                                  |
-| Native file save / share                                         | `@capacitor/filesystem`, `@capacitor/share` installed                                                              | Installed, unused by app code yet                                                                                                                                                                    |
-| Biometric lock                                                   | `@capgo/capacitor-native-biometric` installed                                                                      | Installed, unused by app code yet                                                                                                                                                                    |
-| Bluetooth LE + Contacts                                          | plugins installed, **no manifest permissions**                                                                     | Scaffolding only, by decision                                                                                                                                                                        |
-| Push (FCM)                                                       | `@capacitor/push-notifications` + manifest + `google-services.json`                                                | Working — the client config is committed (ADR-0050); the server side needs three Vercel variables, see "Push notifications" below                                                                    |
-| Camera (the Scanner)                                             | manifest `CAMERA` + `frontend/ui/scan/scan-page.tsx`                                                               | Working — declared from `1.0.6` (`20006`); an older shell is told to update (ADR-0053)                                                                                                               |
-| Background drain                                                 | `OutboxDrainWorker`, `SyncScheduler` (native, #651); `SyncFlushWorker` + `public/sync-flush.html` were the shell's | Working — the app replays its own Outbox with the app closed; the drain page remains for shells installed before #651                                                                                |
-| Background wake (FCM)                                            | `SyncMessagingService`, `ShellSyncWake`, `POST /api/push/wake`                                                     | Working — a delivered write wakes the account's other devices with a silent data message; a force-stopped app waits for the floor                                                                    |
-| Battery-exemption prompt                                         | `ShellBatteryPrompt`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`                                                       | Working — a drain that ends with work still owed, or a wake received in the background, asks once with the reason stated; the tap opens the platform's one-tap dialog (ADR-0059's amendment, #381)   |
+| Capability                                              | Where                                                                                                              | State                                                                                                                                                                                                |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| capability                                              | where                                                                                                              | state                                                                                                                                                                                                |
+| ------------------------------------                    | -----------------------------------------------------                                                              | --------------------------------------------------------------------------------------                                                                                                               |
+| Load the live site (the remote-URL shell)               | `capacitor.config.ts` `server.url`                                                                                 | Withdrawn in #2503: `server.url` is unset, so the WebView boots the bundle. This row is the shape every measurement above was taken on.                                                              |
+| Load a bundled document (the shipped shape since #2503) | `server.url` unset, `npm run native:build` into `webDir`, `MainActivity.bundledRootFor`                            | Shipped as phase 1 of [bundled-app.md](bundled-app.md): the APK holds `https://localhost/`, and phases 2-5 grow that document until it is the app. Spike: [two-origin-spike.md](two-origin-spike.md) |
+| Offline / unsupported fallback                          | `capacitor.config.ts` `server.errorPath`, `android.minWebViewVersion`                                              | Working — a bundled page with retry or update copy (ADR-0067)                                                                                                                                        |
+| Announcing web updates                                  | `frontend/shared/sw-update.ts`                                                                                     | Silent - a document load takes a waiting build and reloads once; no prompt, so there is nothing to show in the shell (ADR-0134)                                                                      |
+| Announcing a new APK                                    | `ShellUpdatePrompt`, `public/android/latest.json`                                                                  | Working — a Compose card in the shell's frame (#652, ADR-0114), and it installs in place (ADR-0044); `/account` re-checks on demand                                                                  |
+| Deep links (App Links + `royar://`)                     | manifest intent filters, `MainActivity.webUrlFor`                                                                  | Working                                                                                                                                                                                              |
+| Custom-scheme OAuth return                              | manifest + `MainActivity`                                                                                          | Working — needs two Supabase allowlist entries (below)                                                                                                                                               |
+| Splash (platform), status bar, RTL, back button         | launch theme, `capacitor.config.ts` plugins, `MainActivity`                                                        | Working — the splash lifts onto the shell frame; the launch skeleton was removed in phase 10 (#2512); Back walks the WebView's history and closes the app at the root (ADR-0082, below)              |
+| WebView settings                                        | `MainActivity.installWebViewSettings`                                                                              | `cacheMode` left at `LOAD_DEFAULT` (#499, "What the document costs", above); last-document restore cleared (#2508); offscreen pre-raster left with the skeleton (#2512)                              |
+| Native file save / share                                | `@capacitor/filesystem`, `@capacitor/share` installed                                                              | Installed, unused by app code yet                                                                                                                                                                    |
+| Biometric lock                                          | `@capgo/capacitor-native-biometric` installed                                                                      | Installed, unused by app code yet                                                                                                                                                                    |
+| Bluetooth LE + Contacts                                 | plugins installed, **no manifest permissions**                                                                     | Scaffolding only, by decision                                                                                                                                                                        |
+| Push (FCM)                                              | `@capacitor/push-notifications` + manifest + `google-services.json`                                                | Working — the client config is committed (ADR-0050); the server side needs three Vercel variables, see "Push notifications" below                                                                    |
+| Camera (the Scanner)                                    | manifest `CAMERA` + `frontend/ui/scan/scan-page.tsx`                                                               | Working — declared from `1.0.6` (`20006`); an older shell is told to update (ADR-0053)                                                                                                               |
+| Background drain                                        | `OutboxDrainWorker`, `SyncScheduler` (native, #651); `SyncFlushWorker` + `public/sync-flush.html` were the shell's | Working — the app replays its own Outbox with the app closed; the drain page remains for shells installed before #651                                                                                |
+| Background wake (FCM)                                   | `SyncMessagingService`, `ShellSyncWake`, `POST /api/push/wake`                                                     | Working — a delivered write wakes the account's other devices with a silent data message; a force-stopped app waits for the floor                                                                    |
+| Battery-exemption prompt                                | `ShellBatteryPrompt`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`                                                       | Working — a drain that ends with work still owed, or a wake received in the background, asks once with the reason stated; the tap opens the platform's one-tap dialog (ADR-0059's amendment, #381)   |
 
 ### What a backup takes off the device
 

@@ -9,6 +9,7 @@ import {
   systemPrefersDark,
 } from '@/frontend/state/appearance';
 
+import { runBundleDeviceMigration } from '@/frontend/shared/local-store/bundle-migrate-client';
 import { recordRouteState } from './route-state';
 
 /**
@@ -38,35 +39,51 @@ export function mountDocument(node: React.ReactNode, patterns: string | readonly
   const container = document.getElementById('root');
   if (!container) return;
 
-  // No `StrictMode`: the documents warm chunks and open stores, and the phone
-  // pass measures a single launch, not a double-invoked one.
-  createRoot(container).render(node);
+  const boot = () => {
+    // No `StrictMode`: the documents warm chunks and open stores, and the phone
+    // pass measures a single launch, not a double-invoked one.
+    createRoot(container).render(node);
 
-  const recorded = typeof patterns === 'string' ? [patterns] : patterns;
-  const notifyReady = (attempt = 0): void => {
-    // The shell confirms a newly activated bundle only after the document has
-    // painted a frame (#2511). A bundle that never gets here reverts on the
-    // next launch to the previous bundle, never to the live origin. The shell
-    // installs its bridge during onCreate, so retry briefly if the first frame
-    // beat it.
-    try {
-      const bridge = (globalThis as { RoyShellPerf?: { documentReady?: () => void } }).RoyShellPerf;
-      if (typeof bridge?.documentReady === 'function') {
-        bridge.documentReady();
+    const recorded = typeof patterns === 'string' ? [patterns] : patterns;
+    const notifyReady = (attempt = 0): void => {
+      // The shell confirms a newly activated bundle only after the document has
+      // painted a frame (#2511). A bundle that never gets here reverts on the
+      // next launch to the previous bundle, never to the live origin. The shell
+      // installs its bridge during onCreate, so retry briefly if the first frame
+      // beat it.
+      try {
+        const bridge = (globalThis as { RoyShellPerf?: { documentReady?: () => void } })
+          .RoyShellPerf;
+        if (typeof bridge?.documentReady === 'function') {
+          bridge.documentReady();
+          return;
+        }
+      } catch {
+        // Confirmation is the shell's bookkeeping; a missing bridge is not an error.
         return;
       }
-    } catch {
-      // Confirmation is the shell's bookkeeping; a missing bridge is not an error.
-      return;
-    }
-    if (attempt < 50 && typeof setTimeout === 'function') {
-      setTimeout(() => notifyReady(attempt + 1), 100);
-    }
+      if (attempt < 50 && typeof setTimeout === 'function') {
+        setTimeout(() => notifyReady(attempt + 1), 100);
+      }
+    };
+    const record = () => {
+      for (const pattern of recorded) recordRouteState(pattern, 'painted');
+      notifyReady();
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(record);
+    else record();
   };
-  const record = () => {
-    for (const pattern of recorded) recordRouteState(pattern, 'painted');
-    notifyReady();
-  };
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(record);
-  else record();
+
+  // #2514: a device upgraded from the old origin has one restore waiting. Let
+  // it write the Local Store before the first screen opens any product
+  // database; when it navigates on to the old origin's cleanup, this document
+  // is leaving and must not paint.
+  const migration = runBundleDeviceMigration();
+  if (migration) {
+    void migration.then((navigating) => {
+      if (!navigating) boot();
+    });
+    return;
+  }
+  boot();
 }

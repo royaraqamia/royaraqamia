@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { BUNDLED_ORIGIN } from '@/shared/contracts/app-native';
 import {
   GUEST_IDENTITY,
   readPersistedIdentity,
@@ -14,6 +15,12 @@ import {
   exportIdentityData,
   type DeviceMigrationExport,
 } from '@/frontend/shared/local-store/migration-export';
+import { deviceMigrationBridge } from '@/frontend/shared/local-store/migration-bridge';
+import {
+  hasNativeAuthBridge,
+  nativeAuthAccessToken,
+  nativeAuthRestore,
+} from '@/frontend/shared/native-auth';
 import type {
   DeviceMigrationConfirmResult,
   DeviceMigrationPayload,
@@ -26,14 +33,19 @@ import type {
  * - no `?done=`: read what the server cannot reconstruct — the outbox that had
  *   not drained, a guest's rows, the local composer drafts — and upload one
  *   copy per identity.
- * - `?done=<id>`: the bundle pulled that copy. Ask the server whether it really
- *   did, delete the old origin's databases only when it says yes, then record
- *   the confirmation. This is the only place anything is deleted.
+ * - `?done=<id>[,<id>]`: the bundle pulled those copies. Ask the server whether
+ *   it really did, delete the old origin's databases only when it says yes,
+ *   then record the confirmation. This is the only place anything is deleted.
  *
  * One copy per identity, not one copy: a guest's rows must arrive without the
  * account that happens to install the app, so the guest upload carries no user
  * id and is claimed at the first sign-in. The account's copy is proven by the
  * session cookie on this origin.
+ *
+ * With `?handoff=1` inside the shell's own WebView the page hands the uploaded
+ * ids to the native bridge and returns to `https://localhost`; the bundle then
+ * pulls and restores them, and sends the page back here with `?done=` + the
+ * confirmed ids so the old copy is deleted only after the pull confirmed.
  */
 
 type Phase =
@@ -54,8 +66,8 @@ interface Prepared {
 }
 
 const STORAGE_PREFIX = 'royaraqamia:device-migration:';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const USER_IDENTITY = /^user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const USER_IDENTITY = /^user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The migration id this device already used for one identity. Keeping it in
@@ -81,6 +93,14 @@ function toIdentity(value: string | null): LocalIdentity | null {
   return null;
 }
 
+function doneIdsOf(search: string): string[] {
+  const raw = new URLSearchParams(search).get('done') ?? '';
+  return raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => UUID.test(value));
+}
+
 async function prepare(): Promise<Prepared[]> {
   const remembered = readPersistedIdentity();
   const identities: LocalIdentity[] =
@@ -103,22 +123,50 @@ async function upload(payload: DeviceMigrationPayload): Promise<void> {
   if (!response.ok) throw new Error(`upload answered ${response.status}`);
 }
 
-/** Asks whether the bundle pulled, and deletes only when the server confirms. */
-async function finish(migrationId: string): Promise<Phase> {
+async function confirm(migrationId: string): Promise<DeviceMigrationConfirmResult> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (hasNativeAuthBridge()) {
+    // A member whose old-origin cookie has expired can still prove the account
+    // through the shell's native session, which the bundle has already restored.
+    try {
+      await nativeAuthRestore();
+    } catch {
+      // Fall through to the cookie; the server refuses an unproven row.
+    }
+    const token = nativeAuthAccessToken();
+    if (token) headers.authorization = `Bearer ${token}`;
+  }
   const response = await fetch('/api/device/migration/confirm', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers,
     body: JSON.stringify({ version: 1, migrationId }),
   });
   if (!response.ok) throw new Error(`confirm answered ${response.status}`);
+  return (await response.json()) as DeviceMigrationConfirmResult;
+}
 
-  const result = (await response.json()) as DeviceMigrationConfirmResult;
-  if (!result.consumed) return 'not-consumed';
+/** Asks whether the bundle pulled every copy, then deletes each confirmed identity. */
+async function finish(migrationIds: readonly string[], handoff: boolean): Promise<Phase> {
+  const identities: LocalIdentity[] = [];
+  for (const migrationId of migrationIds) {
+    const result = await confirm(migrationId);
+    if (!result.consumed) return 'not-consumed';
+    const identity = toIdentity(result.identity);
+    if (!identity) throw new Error('the server returned an unknown identity');
+    identities.push(identity);
+  }
 
-  const identity = toIdentity(result.identity);
-  if (!identity) throw new Error('the server returned an unknown identity');
+  for (const identity of new Set(identities)) {
+    await deleteIdentityData({ identity });
+  }
 
-  await deleteIdentityData({ identity });
+  if (handoff) {
+    const bridge = deviceMigrationBridge();
+    if (bridge?.cleaned) {
+      bridge.cleaned(JSON.stringify(migrationIds));
+      if (typeof window !== 'undefined') window.location.replace(`${BUNDLED_ORIGIN}/`);
+    }
+  }
   return 'cleaned';
 }
 
@@ -132,37 +180,61 @@ export function MigratePageClient() {
   const [bytes, setBytes] = useState(0);
   const [records, setRecords] = useState(0);
   const [message, setMessage] = useState('');
-  const [doneId, setDoneId] = useState<string | null>(null);
+  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [handoff, setHandoff] = useState(false);
 
   const start = useCallback(async () => {
     setPhase('uploading');
     try {
       for (const entry of prepared) await upload(entry.data.payload);
+      const bridge = handoff ? deviceMigrationBridge() : undefined;
+      if (bridge?.handoff) {
+        bridge.handoff(
+          JSON.stringify(
+            prepared.map((entry) => ({
+              migrationId: entry.data.payload.migrationId,
+              identity: entry.identity,
+              records: entry.data.records,
+              bytes: entry.data.bytes,
+            }))
+          )
+        );
+        setPhase('done');
+        window.location.replace(`${BUNDLED_ORIGIN}/`);
+        return;
+      }
       setPhase('done');
     } catch {
       setPhase('failed');
     }
-  }, [prepared]);
+  }, [prepared, handoff]);
 
-  const retryFinish = useCallback(async (id: string) => {
-    setPhase('checking');
-    try {
-      setPhase(await finish(id));
-    } catch {
-      setPhase('failed');
-    }
-  }, []);
+  const retryFinish = useCallback(
+    async (ids: readonly string[]) => {
+      setPhase('checking');
+      try {
+        setPhase(await finish(ids, handoff));
+      } catch {
+        setPhase('failed');
+      }
+    },
+    [handoff]
+  );
 
   useEffect(() => {
     let cancelled = false;
-    const done = new URLSearchParams(window.location.search).get('done');
+    const search = window.location.search;
+    const params = new URLSearchParams(search);
+    const ids = doneIdsOf(search);
+    const shellHandoff = params.get('handoff') === '1' && deviceMigrationBridge() !== undefined;
+    setHandoff(shellHandoff);
 
     void (async () => {
-      if (done) {
-        setDoneId(done);
+      if (ids.length > 0) {
+        setDoneIds(ids);
         setPhase('checking');
         try {
-          const next = await finish(done);
+          const next = await finish(ids, shellHandoff);
           if (!cancelled) setPhase(next);
         } catch {
           if (!cancelled) setPhase('failed');
@@ -177,6 +249,11 @@ export function MigratePageClient() {
         setRecords(entries.reduce((total, entry) => total + entry.data.records, 0));
         setBytes(entries.reduce((total, entry) => total + entry.data.bytes, 0));
         setPhase(entries.length === 0 ? 'done' : 'ready');
+        if (entries.length === 0 && shellHandoff) {
+          const bridge = deviceMigrationBridge();
+          bridge?.noData?.();
+          window.location.replace(`${BUNDLED_ORIGIN}/`);
+        }
       } catch (error) {
         if (cancelled) return;
         if (error instanceof DeviceEnumerationUnavailableError) setPhase('unsupported');
@@ -194,6 +271,12 @@ export function MigratePageClient() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (phase === 'ready' && handoff && deviceMigrationBridge() !== undefined) {
+      void start();
+    }
+  }, [phase, handoff, start]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-6 px-5 py-10">
@@ -253,7 +336,7 @@ export function MigratePageClient() {
       {phase === 'failed' && (
         <button
           type="button"
-          onClick={() => (doneId ? void retryFinish(doneId) : void start())}
+          onClick={() => (doneIds.length > 0 ? void retryFinish(doneIds) : void start())}
           data-testid="migrate-retry"
           className="rounded-xl border border-zinc-300 px-5 py-3 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
         >
