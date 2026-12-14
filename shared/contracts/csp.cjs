@@ -71,6 +71,9 @@ const ORIGIN_SOURCE = /^[a-z][a-z0-9+.-]*:\/\/[^\s;]+$/i;
 /** `https://` plus a hostname, the spelling every image host takes. */
 const asOrigin = (hostname) => `https://${hostname}`;
 
+/** One occurrence of each source, in its first-seen order. */
+const unique = (values) => [...new Set(values)];
+
 /**
  * The policy for a document served from `origin`.
  *
@@ -106,27 +109,31 @@ function buildCsp({ development = false, origin = SITE_ORIGIN, siteOrigin = SITE
   ];
   if (development) connect.push('ws://localhost:3000', 'ws://127.0.0.1:3000');
 
-  const images = ['img-src', "'self'", 'data:', 'blob:', ...IMAGE_HOSTS.map(asOrigin)];
+  const extraOrigin = bundled ? [siteOrigin] : [];
+  const images = [
+    'img-src',
+    ...unique(["'self'", 'data:', 'blob:', ...IMAGE_HOSTS.map(asOrigin), ...extraOrigin]),
+  ];
   const media = [
     'media-src',
-    "'self'",
-    'https://audio.royaraqamia.com',
-    'https://*.supabase.co',
-    'blob:',
+    ...unique([
+      "'self'",
+      'https://audio.royaraqamia.com',
+      'https://*.supabase.co',
+      'blob:',
+      ...extraOrigin,
+    ]),
   ];
-  if (bundled) {
-    if (!images.includes(siteOrigin)) images.push(siteOrigin);
-    if (!media.includes(siteOrigin)) media.push(siteOrigin);
-  }
-
   const formAction = [
     'form-action',
-    "'self'",
-    'https://forms.gle',
-    'http://127.0.0.1:*',
-    'http://localhost:*',
+    ...unique([
+      "'self'",
+      'https://forms.gle',
+      'http://127.0.0.1:*',
+      'http://localhost:*',
+      ...extraOrigin,
+    ]),
   ];
-  if (bundled && !formAction.includes(siteOrigin)) formAction.push(siteOrigin);
 
   return (
     [
