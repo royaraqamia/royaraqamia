@@ -107,6 +107,8 @@ export function SubscribeForm({ onSubmitted, defaultName, accountId }: Subscribe
           failed: lead.failed,
           online: lead.online,
           retry: lead.retry,
+          refreshError: null,
+          retryRefresh: () => undefined,
         }}
       />
     );

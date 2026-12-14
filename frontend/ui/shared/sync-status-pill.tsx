@@ -26,10 +26,14 @@ export interface SyncPillStatus {
    * failed write: nothing is queued, nothing is lost, and the rows on screen may
    * simply be older than the account's. It gets its own state so the copy can say
    * which of the two happened.
+   *
+   * Required so a surface that pulls cannot omit the pair and paint a false
+   * "up to date" / empty state (#2523): a page without a pull supplies `null`,
+   * one with a pull supplies the hook's own value and retry.
    */
-  refreshError?: string | null;
+  refreshError: string | null;
   /** Re-runs the pull that failed — supplied by the hook that made the request. */
-  retryRefresh?: () => void;
+  retryRefresh: () => void;
 }
 
 /**
