@@ -299,8 +299,9 @@ because `/api/community/following` now carries `followingCount` — the page and
 
 **One read had no endpoint, and one was narrower than the screen.** The profile already had
 `GET /api/u/[username]` for the app's profile port, and it now carries the two public numbers and the
-presence stamp the header draws — additive fields in `CommunityMemberSchema`, so an app build from
-before them keeps decoding. The follow lists had only a server loader that resolved the session
+presence stamp the header draws — the stamp as additive fields in `CommunityMemberSchema`, so an app
+build from before them keeps decoding, and the counts as an extra beside it, since the shared schema
+is what the Kotlin ports decode and nothing on the site reads them from that body. The follow lists had only a server loader that resolved the session
 itself, so `GET /api/me/follows` is new: the private list, `no-store`, with `door: 'either'` because
 phase 7's Bearer token is how the bundle will authenticate it. `listOwnFollows` is the loader's list
 read without the session, so the page and the API share one query.

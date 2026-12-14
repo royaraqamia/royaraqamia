@@ -111,7 +111,6 @@ data class CommunityMemberResponse(
     val member: CommunityMemberResponseMember,
     val posts: List<CommunityMemberResponsePostsItem>,
     val nextCursor: String? = null,
-    val counts: CommunityMemberResponseCounts? = null,
 )
 
 @Serializable
@@ -167,12 +166,6 @@ data class CommunityMemberResponsePostsItemAuthor(
     val username: String,
     val name: String?,
     val avatar_url: String?,
-)
-
-@Serializable
-data class CommunityMemberResponseCounts(
-    val followers: Long,
-    val following: Long,
 )
 
 @Serializable

@@ -9,6 +9,7 @@ import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { request } from '@/frontend/transport/http';
 import type { CommunityMemberResponse } from '@/shared/contracts/community';
+import type { FollowCounts } from '@/shared/contracts/follows';
 
 /** Handles may be Arabic, so the segment is percent-encoded; accept both. */
 function decodeHandle(value: string): string {
@@ -19,8 +20,16 @@ function decodeHandle(value: string): string {
   }
 }
 
-function readProfile(handle: string, signal?: AbortSignal): Promise<CommunityMemberResponse> {
-  return request<CommunityMemberResponse>(`/api/u/${encodeURIComponent(handle)}`, { signal });
+/**
+ * The route's body plus the two public numbers. `counts` is read here rather
+ * than added to `CommunityMemberResponseSchema`: the shared contract is what the
+ * Kotlin ports decode, and an optional field there is weight the site's own
+ * routes do not read. The app's screen is the one caller (#2506).
+ */
+type ProfileAnswer = CommunityMemberResponse & { counts?: FollowCounts };
+
+function readProfile(handle: string, signal?: AbortSignal): Promise<ProfileAnswer> {
+  return request<ProfileAnswer>(`/api/u/${encodeURIComponent(handle)}`, { signal });
 }
 
 /** `/u/[username]`: the site's profile, fed by the device tier (#2506). */
@@ -34,7 +43,7 @@ export function ProfileDocument({ handle }: { handle: string }) {
 
 function ProfileScreen({ handle }: { handle: string }) {
   const { identity } = useLocalIdentity();
-  const profile = useCachedRead<CommunityMemberResponse>({
+  const profile = useCachedRead<ProfileAnswer>({
     identity,
     key: `profile:${handle}`,
     read: (signal) => readProfile(handle, signal),
