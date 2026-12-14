@@ -4,7 +4,8 @@
     {
       "path": "/",
       "entry": "diagnostics",
-      "why": "The instrument phases 6 to 10 read; phase 2 replaces this document with the door entry (bundled-app.md, phases 1-2)."
+      "why": "The instrument phases 6 to 10 read; phase 2 replaces this document with the door entry (bundled-app.md, phases 1-2). `kind: instrument` keeps it out of every release build (#2530, `check:native-release`).",
+      "kind": "instrument"
     }
   ],
   "bundled": [

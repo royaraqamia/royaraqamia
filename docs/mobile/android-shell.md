@@ -1196,7 +1196,12 @@ first weeks — one per commit — is not how an app ships.
 3. **The shell's JVM tests**, so nothing lands on main without them.
 4. **The build and the stamp** — `npm run android:publish --json`, signing the release APK with the
    keystore from repository secrets and writing the file's real `versionCode`, size and SHA-256 into
-   `public/android/latest.json`. Before it builds, the run asks the bucket whether this version's file
+   `public/android/latest.json`. A release opens on the app, never on the instrument
+   (#2503/#2530): `npm run check:native-release` refuses an instrument at `/` and a bundle that lost
+   the instrument the phone's gates read. The panel rides the release APK but is never linked; the
+   only way in is seven taps on the version line of `/account`'s update row, inside the shell. Until
+   phase 2 builds the door, a cut stops before Gradle instead of shipping the panel. Before it
+   builds, the run asks the bucket whether this version's file
    is already there: if it is, those bytes are adopted and stamped instead, because a rebuild is not
    byte-identical (ADR-0069).
 5. **The uploads** — the APK goes to the Supabase Storage bucket first, because that is where the site

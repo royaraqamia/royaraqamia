@@ -127,15 +127,15 @@ The owner has no computer. The instruments are this repository on the VPS and th
 read `npm run perf:shell` does, and it rules out an emulator: the box has about 2 GB of RAM. What
 replaces each:
 
-| Instrument                             | Where it runs     | What it proves                                                                    |
-| -------------------------------------- | ----------------- | --------------------------------------------------------------------------------- |
-| Playwright                             | the box           | the web half: CSP, CORS preflight, the transport, redirects, the page's behaviour |
-| Vitest and the `check:*` gates         | the box           | the contract, the tree and the generated evidence                                 |
-| Robolectric, `npm run android:test`    | the box           | the Compose shell's screens at 393 x 852                                          |
-| The app's diagnostics screen           | the phone         | launch spans, the last drain, each route's last state, and one shared report      |
-| `/api/app-perf` and the failure report | phone to server   | the numbers behind the diagnostics, read from the box with the Supabase CLI       |
-| The published APK and bundle           | site to the phone | install and update, dispatched from the GitHub web UI                             |
-| Airplane mode and screenshots          | the phone         | the cold-start, offline and revert passes                                         |
+| Instrument                             | Where it runs     | What it proves                                                                                                                                                             |
+| -------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Playwright                             | the box           | the web half: CSP, CORS preflight, the transport, redirects, the page's behaviour                                                                                          |
+| Vitest and the `check:*` gates         | the box           | the contract, the tree and the generated evidence                                                                                                                          |
+| Robolectric, `npm run android:test`    | the box           | the Compose shell's screens at 393 x 852                                                                                                                                   |
+| The app's diagnostics screen           | the phone         | launch spans, the last drain, each route's last state, and one shared report — on the published APK, opened by the version-line gesture; the owner installs no debug build |
+| `/api/app-perf` and the failure report | phone to server   | the numbers behind the diagnostics, read from the box with the Supabase CLI                                                                                                |
+| The published APK and bundle           | site to the phone | install and update, dispatched from the GitHub web UI                                                                                                                      |
+| Airplane mode and screenshots          | the phone         | the cold-start, offline and revert passes                                                                                                                                  |
 
 The rule for every phase below: a gate is either VPS-runnable or phone-runnable. A gate that would
 need a cable is cancelled, not deferred. The diagnostics screen is therefore not a release nicety —
@@ -178,6 +178,19 @@ launch spans beside `workerStart` and `localOrigin`, the read cache's first pain
 `/api/app-perf` — with the route list and the outbox names staying on the device, since the beacon's
 contract names no page. Phase 2 replaces that document with the door's entry.
 
+That document answers `/` today, so a release now would open it for every member.
+`npm run check:native-release` refuses exactly that — an instrument at `/`, or no app document at
+all — and `android:release`, `android:aab`, `android:publish` and the release workflow (before
+Gradle) run it.
+
+The instrument itself stays in the release bundle. The owner has no computer and installs no debug
+build, so the phone that holds the published APK is the only place phases 6 to 10 can read it — a
+release without it cannot be measured, and `check:native-release` refuses that too. What makes it
+safe is that no member is ever shown it: phase 2 moves the panel to `/diagnostics` and builds the
+door at `/`, no member-facing screen links to the panel, and the only way in is seven taps on the
+version line of the update row in `/account`, inside the shell only
+(`frontend/shared/instrument-gesture.ts`). It is shipped, and not shown.
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already
@@ -205,16 +218,17 @@ the whole point of this shape. The Kotlin ports keep their gate, and stay switch
 
 ## Risks, and what closes each
 
-| Risk                                                 | What closes it                                                                                                                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| An entry pulls an RSC-only component                 | The CI graph gate from phase 1; the site already separates server loaders from client views, so the fix is a split, not a rewrite                                  |
-| Supabase cookies do not exist on `https://localhost` | The auth seam in phase 7 — Bearer plus Keystore; the provider case returns through `royar://auth`, a path the shell already handles                                |
-| Nothing answers CORS for the local origin            | An origin allowlist derived per origin in `proxy.ts` and the route handlers, not a wildcard                                                                        |
-| The WebView restores the last remote document        | Cleared or mapped in phase 6, the same finding the spike wrote down                                                                                                |
-| Bundled screens change at APK cadence                | ADR-0282's channel: a signed bundle artifact with a floor, a staged rollout and a revert                                                                           |
-| The launch still boots Chromium                      | Stated, not hidden: 2.6 s to commit and 4.1 s to first mounted measured on the RMX3195. Bundling removes the network, not the engine                               |
-| The client router loses the web's return             | ADR-0270's records are reused (`ViewReturn`, `nav-history`, the device offset): a return restores the position and the selected app, a cold load starts at the top |
-| The update strands a queued write or a guest's rows  | The origin migration (#2514) runs before the cutover is offered; the old origin's copy is kept until the pull confirms                                             |
+| Risk                                                 | What closes it                                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An entry pulls an RSC-only component                 | The CI graph gate from phase 1; the site already separates server loaders from client views, so the fix is a split, not a rewrite                                                                                                                                                |
+| The instrument reaches members                       | It rides the release bundle (the phone's gates read it there) but is never the door and never linked: `check:native-release` refuses an instrument at `/`, it answers `/diagnostics`, and the only entrance is the unlabelled version-line gesture, active inside the shell only |
+| Supabase cookies do not exist on `https://localhost` | The auth seam in phase 7 — Bearer plus Keystore; the provider case returns through `royar://auth`, a path the shell already handles                                                                                                                                              |
+| Nothing answers CORS for the local origin            | An origin allowlist derived per origin in `proxy.ts` and the route handlers, not a wildcard                                                                                                                                                                                      |
+| The WebView restores the last remote document        | Cleared or mapped in phase 6, the same finding the spike wrote down                                                                                                                                                                                                              |
+| Bundled screens change at APK cadence                | ADR-0282's channel: a signed bundle artifact with a floor, a staged rollout and a revert                                                                                                                                                                                         |
+| The launch still boots Chromium                      | Stated, not hidden: 2.6 s to commit and 4.1 s to first mounted measured on the RMX3195. Bundling removes the network, not the engine                                                                                                                                             |
+| The client router loses the web's return             | ADR-0270's records are reused (`ViewReturn`, `nav-history`, the device offset): a return restores the position and the selected app, a cold load starts at the top                                                                                                               |
+| The update strands a queued write or a guest's rows  | The origin migration (#2514) runs before the cutover is offered; the old origin's copy is kept until the pull confirms                                                                                                                                                           |
 
 ## What this does not decide
 

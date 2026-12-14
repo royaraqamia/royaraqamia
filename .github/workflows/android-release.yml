@@ -159,6 +159,15 @@ jobs:
           node-version: '24'
           cache-next: 'false'
 
+      # A cut is the one moment the app's own document reaches members. The app
+      # target's release gate refuses a bundle whose `/` is the diagnostics
+      # instrument (#2503, #2530): until phase 2 builds the door, a cut would put
+      # an internal screen in front of every member. `android:publish` runs the
+      # same check; this one fails before Gradle spends minutes on the build.
+      - name: The bundle's door is the app, not the instrument
+        if: steps.plan.outputs.release == 'true'
+        run: npm run check:native-release
+
       # `android:release` checks this too, but a cut must not spend a Gradle build
       # on a launcher that is older than the site's mark (#1790): `cap sync` never
       # regenerates these, so the drift would survive into an APK indefinitely.

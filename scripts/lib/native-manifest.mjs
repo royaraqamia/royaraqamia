@@ -132,6 +132,11 @@ export function checkManifest({ manifest, appRouteSet, docPatterns, redirects })
       problems.push(`${document.path} is built but is not a bundled route`);
     }
     if (!document.why) problems.push(`document ${document.path} gives no reason`);
+    if (document.kind !== 'app' && document.kind !== 'instrument') {
+      problems.push(
+        `document ${document.path} names kind ${String(document.kind)}, expected app or instrument`
+      );
+    }
   }
 
   return problems;

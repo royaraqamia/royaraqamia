@@ -51,6 +51,12 @@ export interface NativeDocument {
   path: string;
   /** The directory under `app-native/entries/` that holds its `index.html`. */
   entry: string;
+  /**
+   * What the document is. `instrument` is a screen for the owner's device
+   * passes, never one a release opens for members: `check:native-release`
+   * refuses a bundle whose `/` is an instrument. Phase 2 turns `/` into `app`.
+   */
+  kind: 'app' | 'instrument';
   why: string;
 }
 
