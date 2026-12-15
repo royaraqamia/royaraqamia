@@ -1,6 +1,6 @@
 {
   "files": 1722,
-  "rawBytes": 77360852,
-  "gzipBytes": 21495758,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the cross-tab read-cache channel (#2405, ADR-0268): the root home-services provider now subscribes to the small channel module on every bundled document and syncs the account strip across tabs, so the CI release build measures 77,360,852 raw / 21,495,758 gzip across 1,722 files (+108,670 raw / +42,179 gzip over the previous ceiling)."
+  "rawBytes": 77377455,
+  "gzipBytes": 21507089,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the cross-tab read-cache channel (#2405, ADR-0268): the root home-services provider now subscribes to the small channel module on every bundled document and syncs the account strip across tabs. #2564 recorded its local build's 77,360,852 raw / 21,495,758 gzip, but the Bundle Release dispatch inlines the production Turnstile, VAPID and Sentry public values a local build leaves empty, so the dispatch build measures 77,377,455 raw / 21,507,089 gzip across 1,722 files (+125,273 raw / +53,510 gzip over the previous ceiling: 108,670 / 42,179 from the channel and 16,603 / 11,331 from the deployment's public values)."
 }
