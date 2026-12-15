@@ -1,21 +1,11 @@
 {
-  "versionCode": 21301,
-  "versionName": "1.13.1",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.13.1.apk",
-  "sha256": "441a6a6855087c90ef29740e2ee6fbf0ac377e3a8740b72d851ec4d5a412fdf5",
-  "sizeBytes": 39391601,
+  "versionCode": 21302,
+  "versionName": "1.13.2",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.13.2.apk",
+  "sha256": "0954c4da6d905e3a977663ed3c6b01ab03a1076c2b39bd12bb0992d4633ffc25",
+  "sizeBytes": 39392625,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: عرض أحدث الشاشات في التطبيق بعد تحديث النسخة",
-  "releasedAt": "2026-12-15",
-  "bundle": {
-    "version": "1.149.4-9dbeedee54802b3a",
-    "bundleUrl": "https://royaraqamia.com/android/app-bundle-1.149.4-9dbeedee54802b3a.zip",
-    "sha256": "b622702813d61ddc0e7cddeaaac61ad7cebdda574f0e10c1c515f204c8ec1f1f",
-    "sizeBytes": 21799170,
-    "minShellVersionCode": 21300,
-    "rollout": 100,
-    "notes": "تحسين: تحسينات عامة في الأداء والاستقرار",
-    "releasedAt": "2026-12-15"
-  }
+  "notes": "إصلاح: فتح المحادثات والمجتمع من الشريط السفلي يعرض الشاشة الصحيحة",
+  "releasedAt": "2026-12-15"
 }
