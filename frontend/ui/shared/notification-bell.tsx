@@ -9,6 +9,7 @@ import { cn } from '@/frontend/shared/cn';
 import { useNotificationBadge } from '@/frontend/state/NotificationContext';
 
 import { NOTIFICATION_BELL_COPY } from './notification-bell-copy';
+import { UnreadBadge } from './unread-badge';
 
 /**
  * The shell's notification control: a link to `/notifications`, never a panel.
@@ -57,9 +58,10 @@ export const NotificationBell = memo(function NotificationBell() {
         className="text-foreground/90 transition-transform duration-200 group-hover:scale-110"
       />
       {unreadCount > 0 && (
-        <span className="absolute -top-0.5 -inset-e-0.5 flex min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-xs shadow-rose-500/40 ring-2 ring-background animate-in zoom-in-50">
-          {unreadCount > 99 ? '99+' : unreadCount}
-        </span>
+        <UnreadBadge
+          count={unreadCount}
+          className="absolute -top-0.5 -inset-e-0.5 animate-in zoom-in-50"
+        />
       )}
     </Link>
   );

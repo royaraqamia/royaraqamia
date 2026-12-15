@@ -44,6 +44,8 @@ object DesignTokens {
         const val infoForeground: Long = 0xFFFFFFFF
         const val selected: Long = 0xFF7B56E1
         const val selectedForeground: Long = 0xFFFFFFFF
+        const val unreadBadge: Long = 0xFFD0113D
+        const val unreadBadgeForeground: Long = 0xFFFFFFFF
         const val accentIndigo: Long = 0xFF6467F2
         const val accentIndigoForeground: Long = 0xFFFFFFFF
         const val accentPurple: Long = 0xFF6130E8

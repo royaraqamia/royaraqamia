@@ -59,6 +59,14 @@ describe('BottomTabBar', () => {
     expect(screen.getByRole('link', { name: /المجتمع/ })).not.toHaveTextContent('4');
   });
 
+  it('caps a long conversation count at 99+ while keeping the full count for readers', () => {
+    mockConversations.mockReturnValue(120);
+    render(<BottomTabBar />);
+    const chats = screen.getByRole('link', { name: /المحادثات/ });
+    expect(chats.querySelector('[data-unread-badge]')).toHaveTextContent('99+');
+    expect(chats.querySelector('.sr-only')).toHaveTextContent('120');
+  });
+
   it('keeps Home lit inside an app the homepage opened', () => {
     mockPathname.mockReturnValue('/quran');
     render(<BottomTabBar />);

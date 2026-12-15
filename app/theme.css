@@ -40,6 +40,10 @@
   --color-accent-purple-foreground: hsl(var(--accent-purple-foreground));
   --color-selected: hsl(var(--selected));
   --color-selected-foreground: hsl(var(--selected-foreground));
+  /* The unread-count badge's fill and label: one declared AA pair shared by the
+     notification bell and the bottom bar's Chats tab in both themes (#2548). */
+  --color-unread-badge: hsl(var(--unread-badge));
+  --color-unread-badge-foreground: hsl(var(--unread-badge-foreground));
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

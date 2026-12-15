@@ -96,6 +96,16 @@
      */
     --selected: 256 70% 61%;
     --selected-foreground: 0 0% 100%;
+    /*
+       The unread-count badge's fill on the shell's notification bell and the
+       bottom bar's Chats tab: 346 85% 44% is rgb(208,17,61), 5.48:1 with white
+       --unread-badge-foreground at 10px bold, and 346 80% 42% is 6.10:1 in light.
+       Replaces the undeclared white-on-rose-500 pair that measured 3.73:1 (#2548).
+       Both themes declare the pair in fillPairs/lightFillPairs so it cannot drop
+       under 4.5:1.
+     */
+    --unread-badge: 346 85% 44%;
+    --unread-badge-foreground: 0 0% 100%;
     --accent-indigo: 239 84% 67%;
     --accent-indigo-foreground: 0 0% 100%;
     --accent-purple: 256 80% 55%;
@@ -228,6 +238,7 @@
     --warning:32 95% 27%;
     --warning-foreground:0 0% 100%;
     --info:199 85% 35%;
+    --unread-badge:346 80% 42%;
     --accent-indigo:239 70% 50%;
     --accent-purple:256 70% 45%;
   }

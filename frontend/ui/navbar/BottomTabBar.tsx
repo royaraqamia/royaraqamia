@@ -9,6 +9,7 @@ import { cn } from '@/frontend/shared/cn';
 import { markTabReturn } from '@/frontend/shared/view-return-local';
 import { useSession } from '@/frontend/state/session-provider';
 import { useChatUnreadConversations } from '@/frontend/state/chats/use-chat-unread-count';
+import { UnreadBadge } from '../shared/unread-badge';
 import { BOTTOM_TAB_BAR_COPY } from './bottom-tab-bar-copy';
 import { isAppRoot, isPrimaryRoute, TAB_ROUTES, type TabRoute } from './route-kind';
 
@@ -233,12 +234,11 @@ function PrimaryTabBar() {
                     aria-hidden="true"
                   />
                   {badge > 0 && (
-                    <span
+                    <UnreadBadge
+                      count={badge}
                       aria-hidden="true"
-                      className="absolute -top-1.5 -end-2 flex min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-xs shadow-rose-500/40 ring-2 ring-background"
-                    >
-                      {badge > 99 ? '99+' : badge}
-                    </span>
+                      className="absolute -top-1.5 -end-2"
+                    />
                   )}
                 </span>
                 <span>{tab.label}</span>
