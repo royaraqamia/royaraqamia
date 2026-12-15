@@ -147,6 +147,12 @@ public class MainActivity extends BridgeActivity {
                         @Override
                         public void onPageStarted(WebView view) {
                             if (!stopInitialLoad[0]) return;
+                            // Only the bundle root is the load this flag exists
+                            // to abandon. The migration page is a remote URL,
+                            // and a start callback can arrive after `onCreate`
+                            // has already asked for it; stopping by count alone
+                            // would stop that page and leave the app blank.
+                            if (!isBundleRoot(view.getUrl())) return;
                             stopInitialLoad[0] = false;
                             view.stopLoading();
                         }
@@ -239,7 +245,17 @@ public class MainActivity extends BridgeActivity {
         installNavigationTracking(getBridge());
         if (migrationTarget != null) {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-            if (webView != null) webView.loadUrl(migrationTarget);
+            if (webView != null) {
+                // The default bundle load may not have reached `onPageStarted`
+                // yet. Stop it here as well, before the remote migration page
+                // starts, so the first document after the update is never the
+                // bundle opening a store before the restore lands.
+                if (stopInitialLoad[0]) {
+                    stopInitialLoad[0] = false;
+                    webView.stopLoading();
+                }
+                webView.loadUrl(migrationTarget);
+            }
         }
         // Off the launch thread: WorkManager's own initialisation is main-thread
         // work the app's start cannot pay for (#1639).

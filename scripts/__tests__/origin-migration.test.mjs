@@ -29,6 +29,15 @@ describe('the origin migration wiring', () => {
     expect(activity).toContain('ShellMigrationBridge.NAME');
   });
 
+  it('stops only the bundle root before opening the old origin', () => {
+    // A race on a real phone: the default bundle load's `onPageStarted` can
+    // arrive after `onCreate` has already asked for the migration page. A
+    // count-only guard stopped that page instead and left the app blank.
+    expect(activity).toContain('if (!isBundleRoot(view.getUrl())) return;');
+    expect(activity).toContain('if (stopInitialLoad[0]) {');
+    expect(activity).toContain('webView.loadUrl(migrationTarget);');
+  });
+
   it('restores before any bundled document mounts', () => {
     expect(document).toContain('runBundleDeviceMigration()');
     expect(document).toContain('if (!navigating) boot();');
