@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { env } from '@/backend/config/env';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 
 /**
  * The origin sits behind Cloudflare (ADR-0174). Every request the edge forwards
@@ -51,12 +52,15 @@ export function getClientIp(req: NextRequest): string {
  * CSRF guard for browser-driven POST endpoints: a cross-site form/JS POST
  * carries the victim's session cookie, so without this an attacker could forge
  * state-changing requests under the victim's session. Only accept requests that
- * are provably same-origin.
+ * are provably same-origin or come from the bundled app's own `https://localhost`
+ * document, which has no cookie jar and authenticates every call with a Bearer
+ * token. The bundle origin is the one origin the CORS seam already permits.
  */
 export function isSameOrigin(headers: Headers): boolean {
   if (headers.get('sec-fetch-site') === 'same-origin') return true;
   const origin = headers.get('origin');
   if (!origin) return false;
+  if (isBundledOrigin(origin)) return true;
   try {
     return new URL(origin).origin === new URL(env.origin).origin;
   } catch {

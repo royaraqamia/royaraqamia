@@ -27,6 +27,10 @@ describe('the bundled shell crossings (#2508)', () => {
     expect(activity).toContain('installBundledNavigationClient(getBridge())');
     expect(activity).toContain('shouldInterceptRequest');
     expect(activity).toContain('liveUrlFor(target)');
+    // A clean bundled route is served through the request interceptor rather
+    // than a re-entrant `loadUrl` from inside the navigation callback.
+    expect(activity).toContain('Let the WebView request the clean route');
+    expect(activity).not.toContain('view.loadUrl(mapped);');
   });
 
   it('returns Back to the last bundled route, then the root', () => {

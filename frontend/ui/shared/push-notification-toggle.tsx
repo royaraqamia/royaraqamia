@@ -192,7 +192,7 @@ export function PushNotificationToggle({ onRequireAuth }: { onRequireAuth: () =>
         const result = await registerNativePush();
         if (result === 'registered') setState({ kind: 'enabled' });
         else if (result === 'denied') setState({ kind: 'denied' });
-        else setState({ kind: 'disabled' });
+        else setState({ kind: 'failed' });
         return;
       }
 

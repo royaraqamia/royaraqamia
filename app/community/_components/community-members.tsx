@@ -7,6 +7,7 @@ import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
 import { FollowButton } from '@/frontend/ui/shared/follow-button';
 import { FOLLOW_BUTTON_COPY } from '@/frontend/ui/shared/follow-button-copy';
 import { useSession } from '@/frontend/state/session-provider';
+import { request } from '@/frontend/transport/http';
 import { useRosterViewerStates } from './community-roster-states';
 import type { PublicUser } from '@/shared/contracts/users';
 import type { FollowState } from '@/shared/contracts/follows';
@@ -57,15 +58,11 @@ function MembersLoadMore({
     setLoading(true);
     setFailed(false);
     try {
-      const response = await fetch(
-        `/api/community/members?cursor=${encodeURIComponent(nextCursor!)}`
-      );
-      if (!response.ok) throw new Error('member page failed');
-      const page = (await response.json()) as {
+      const page = await request<{
         members: PublicUser[];
         states: Record<string, FollowState> | null;
         nextCursor: string | null;
-      };
+      }>(`/api/community/members?cursor=${encodeURIComponent(nextCursor!)}`);
       onAppend(page);
     } catch {
       setFailed(true);

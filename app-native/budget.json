@@ -1,6 +1,6 @@
 {
-  "files": 1721,
-  "rawBytes": 77079640,
-  "gzipBytes": 21365158,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the bundle network fix (#2558) together with the chat/block changes merged just after it (#2557, #2556), which grew the bundled web graph from 77,068,758 / 21,356,858 to 77,079,640 / 21,365,158 across 1721 files."
+  "files": 1722,
+  "rawBytes": 77240910,
+  "gzipBytes": 21445016,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the bundled follow-up: the assistant door now rides every document (as a lightweight launcher opening /chats/new, not the 600 KB web panel chunk), the navbar logo is shipped beside the documents, and every document paints a visible status while the origin migration runs (+161,270 raw / +79,858 gzip across 1,722 files)."
 }

@@ -29,4 +29,18 @@ describe('the bundled shell chrome', () => {
       expect(providers).toContain(`<${name}`);
     }
   });
+
+  it('mounts the assistant launcher and ships the navbar logo in the bundle', () => {
+    expect(providers).toContain("from './native-assistant-launcher'");
+    expect(providers).toContain('<NativeAssistantLauncher />');
+    const launcher = readFileSync(
+      join(ROOT, 'app-native', 'native-assistant-launcher.tsx'),
+      'utf8'
+    );
+    expect(launcher).toContain("router.push('/chats/new')");
+    expect(launcher).not.toContain('assistant-panel');
+    const build = readFileSync(join(ROOT, 'scripts', 'native-build.mjs'), 'utf8');
+    expect(build).toContain("path.join(root, 'public', 'logo.webp')");
+    expect(build).toContain("path.join(root, 'capacitor-web', 'logo.webp')");
+  });
 });

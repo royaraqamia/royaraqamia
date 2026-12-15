@@ -329,14 +329,19 @@ public class MainActivity extends BridgeActivity {
                     Uri target = request.getUrl();
                     if (isBundledOrigin(target)) {
                         String mapped = mappedBundledNavigation(target);
-                        if (mapped != null && !mapped.equals(target.toString())) {
-                            view.loadUrl(mapped);
-                            return true;
+                        if (mapped != null) {
+                            // Let the WebView request the clean route; the
+                            // local server's interceptor maps it to the
+                            // document. Re-entering `loadUrl` from inside a
+                            // JS-initiated same-origin navigation (the login
+                            // redirect, logout, migration cleanup) raced the
+                            // WebView and left a blank screen until reopen.
+                            return false;
                         }
                         // A clean local path with no bundled document is a
                         // remote route the bundle does not own: cross to the
                         // live origin rather than landing on the door.
-                        if (mapped == null && isExtensionlessRoute(target)) {
+                        if (isExtensionlessRoute(target)) {
                             String live = liveUrlFor(target);
                             if (live != null) {
                                 view.loadUrl(live);
