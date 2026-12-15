@@ -14,7 +14,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(22);
+select plan(35);
 
 set local session_replication_role = replica;
 
@@ -37,6 +37,15 @@ values
   ('00000000-0000-0000-0000-0000000d0206', 'direct', 'declined', '00000000-0000-0000-0000-0000000d0101'),
   ('00000000-0000-0000-0000-0000000d0207', 'direct', 'active', '00000000-0000-0000-0000-0000000d0101');
 
+insert into public.chat_conversations (id, kind, status, created_by, archived_at)
+values (
+  '00000000-0000-0000-0000-0000000d0208',
+  'direct',
+  'active',
+  '00000000-0000-0000-0000-0000000d0101',
+  '2026-01-02 00:00:00+00'
+);
+
 insert into public.chat_participants (conversation_id, user_id, role, status, last_read_at)
 values
   ('00000000-0000-0000-0000-0000000d0201', '00000000-0000-0000-0000-0000000d0101', 'owner', 'active', '2026-01-01 12:00:00+00'),
@@ -52,7 +61,9 @@ values
   ('00000000-0000-0000-0000-0000000d0206', '00000000-0000-0000-0000-0000000d0101', 'owner', 'active', null),
   ('00000000-0000-0000-0000-0000000d0206', '00000000-0000-0000-0000-0000000d0102', 'member', 'active', null),
   ('00000000-0000-0000-0000-0000000d0207', '00000000-0000-0000-0000-0000000d0101', 'owner', 'left', null),
-  ('00000000-0000-0000-0000-0000000d0207', '00000000-0000-0000-0000-0000000d0102', 'member', 'active', null);
+  ('00000000-0000-0000-0000-0000000d0207', '00000000-0000-0000-0000-0000000d0102', 'member', 'active', null),
+  ('00000000-0000-0000-0000-0000000d0208', '00000000-0000-0000-0000-0000000d0101', 'owner', 'active', null),
+  ('00000000-0000-0000-0000-0000000d0208', '00000000-0000-0000-0000-0000000d0102', 'member', 'active', null);
 
 -- c1: one counted new message, plus old, at-watermark, deleted, own and agent
 -- messages that must not count. c2: null watermark counts every non-deleted
@@ -73,7 +84,8 @@ values
   ('00000000-0000-0000-0000-0000000d0311', '00000000-0000-0000-0000-0000000d0204', '00000000-0000-0000-0000-0000000d0102', 'user', 'invited', '2026-01-01 13:00:00+00', null),
   ('00000000-0000-0000-0000-0000000d0312', '00000000-0000-0000-0000-0000000d0205', '00000000-0000-0000-0000-0000000d0102', 'user', 'declined participant', '2026-01-01 13:00:00+00', null),
   ('00000000-0000-0000-0000-0000000d0313', '00000000-0000-0000-0000-0000000d0206', '00000000-0000-0000-0000-0000000d0102', 'user', 'inactive conversation', '2026-01-01 13:00:00+00', null),
-  ('00000000-0000-0000-0000-0000000d0314', '00000000-0000-0000-0000-0000000d0207', '00000000-0000-0000-0000-0000000d0102', 'user', 'left participant', '2026-01-01 13:00:00+00', null);
+  ('00000000-0000-0000-0000-0000000d0314', '00000000-0000-0000-0000-0000000d0207', '00000000-0000-0000-0000-0000000d0102', 'user', 'left participant', '2026-01-01 13:00:00+00', null),
+  ('00000000-0000-0000-0000-0000000d0315', '00000000-0000-0000-0000-0000000d0208', '00000000-0000-0000-0000-0000000d0102', 'user', 'archived unread', '2026-01-01 13:00:00+00', null);
 
 set local session_replication_role = origin;
 
@@ -178,6 +190,52 @@ select is(
 );
 
 -- ---------------------------------------------------------------------------
+-- The remaining unread readers (#2550)
+-- ---------------------------------------------------------------------------
+
+select is(
+  public.chat_unread_count(),
+  3,
+  'the legacy unread total agrees with the badge aggregate'
+);
+
+select is(
+  (select unread_count from public.get_chat_thread('00000000-0000-0000-0000-0000000d0201')),
+  2,
+  'the thread header counts unread after the watermark'
+);
+
+select is(
+  (select unread_count from public.get_chat_thread('00000000-0000-0000-0000-0000000d0202')),
+  1,
+  'the thread header counts all unread when the watermark is null'
+);
+
+select is(
+  (select unread_count from public.get_chat_thread('00000000-0000-0000-0000-0000000d0203')),
+  0,
+  'a requested participant reads zero unread in the thread header'
+);
+
+select is(
+  (select count(*)::integer from public.get_chat_thread('00000000-0000-0000-0000-0000000d0208')),
+  0,
+  'the thread header hides an archived thread'
+);
+
+select is(
+  (select count(*)::integer from public.list_archived_chat_threads(20)),
+  1,
+  'the archive list returns only the archived thread'
+);
+
+select is(
+  (select unread_count from public.list_archived_chat_threads(20) where id = '00000000-0000-0000-0000-0000000d0208'),
+  1,
+  'the archived row carries the same bounded unread count'
+);
+
+-- ---------------------------------------------------------------------------
 -- Grants and the retired per-thread helper
 -- ---------------------------------------------------------------------------
 
@@ -222,6 +280,40 @@ select ok(
 select ok(
   to_regprocedure('public.chat_thread_unread(uuid, timestamptz)') is null,
   'the per-thread SECURITY DEFINER helper is retired'
+);
+
+select ok(
+  has_function_privilege('authenticated', 'public.get_chat_thread(uuid)', 'execute'),
+  'a member can execute the thread header read'
+);
+
+select ok(
+  has_function_privilege(
+    'authenticated',
+    'public.list_archived_chat_threads(integer)',
+    'execute'
+  ),
+  'a member can execute the archive list'
+);
+
+select ok(
+  has_function_privilege('authenticated', 'public.chat_unread_count()', 'execute'),
+  'a member can execute the legacy unread total'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.get_chat_thread(uuid)', 'execute'),
+  'anon cannot execute the thread header read'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.list_archived_chat_threads(integer)', 'execute'),
+  'anon cannot execute the archive list'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.chat_unread_count()', 'execute'),
+  'anon cannot execute the legacy unread total'
 );
 
 -- ---------------------------------------------------------------------------
