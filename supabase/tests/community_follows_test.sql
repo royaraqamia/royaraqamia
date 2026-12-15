@@ -91,27 +91,6 @@ values (
   true
 );
 
--- One post per side of the block so the comment write gate is exercised in
--- both directions.
-insert into public.posts (id, author_id, slug, status, published_at, community_visible)
-values
-  (
-    '00000000-0000-0000-0000-00000000f202',
-    '00000000-0000-0000-0000-00000000f103',
-    'ff-blocked-post',
-    'published',
-    now(),
-    true
-  ),
-  (
-    '00000000-0000-0000-0000-00000000f203',
-    '00000000-0000-0000-0000-00000000f101',
-    'ff-viewer-post',
-    'published',
-    now(),
-    true
-  );
-
 set local session_replication_role = origin;
 
 -- ---------------------------------------------------------------------------
@@ -358,6 +337,32 @@ select is(
 );
 
 reset role;
+
+-- One post per side of the block so the comment write gate is exercised in
+-- both directions. Seeded after the feed assertions: the viewer's own post
+-- would otherwise appear in their personal feed.
+set local session_replication_role = replica;
+
+insert into public.posts (id, author_id, slug, status, published_at, community_visible)
+values
+  (
+    '00000000-0000-0000-0000-00000000f202',
+    '00000000-0000-0000-0000-00000000f103',
+    'ff-blocked-post',
+    'published',
+    now(),
+    true
+  ),
+  (
+    '00000000-0000-0000-0000-00000000f203',
+    '00000000-0000-0000-0000-00000000f101',
+    'ff-viewer-post',
+    'published',
+    now(),
+    true
+  );
+
+set local session_replication_role = origin;
 
 -- ---------------------------------------------------------------------------
 -- The refusals live in the one writer
