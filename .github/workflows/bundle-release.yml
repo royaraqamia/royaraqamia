@@ -45,6 +45,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    # The native target reads the same public build values the site inlines.
+    # Without them `publicEnv()` defines them as empty strings and the bundle
+    # ships with no Supabase URL or key (and no Turnstile/VAPID keys).
+    env:
+      NEXT_PUBLIC_SITE_URL: https://royaraqamia.com
+      PUBLIC_ORIGIN: https://royaraqamia.com
+      NEXT_PUBLIC_WHATSAPP_PHONE: '963968478904'
+      NEXT_PUBLIC_SUPABASE_URL: https://ievboaylytxgtijconak.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_S6OJdmRtfmL_trKAY1ypqQ_WZYRjVK2
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY || secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY || secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+      NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN || secrets.NEXT_PUBLIC_SENTRY_DSN }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

@@ -29,7 +29,7 @@ export const BUNDLED_ALLOWED_METHODS = 'GET, HEAD, POST, PUT, PATCH, DELETE, OPT
  * The headers those requests may carry. `authorization` is phase 7's Bearer
  * token; `content-type` is every JSON body the app already sends.
  */
-export const BUNDLED_ALLOWED_HEADERS = 'authorization, content-type';
+export const BUNDLED_ALLOWED_HEADERS = 'authorization, content-type, last-event-id';
 
 /** How long a browser may cache the preflight answer. */
 export const BUNDLED_PREFLIGHT_MAX_AGE_SECONDS = '600';

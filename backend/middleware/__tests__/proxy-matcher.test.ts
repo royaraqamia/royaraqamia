@@ -43,6 +43,7 @@ const CASES: Array<[pathname: string, runs: boolean]> = [
   ['/auth/login', true],
   ['/api/community/search', true],
   ['/api/version', true],
+  ['/android/latest.json', true],
   ['/account', true],
   ['/u/royaraqamia', true],
   ['/verify/COMP-2026-C8F2GBLZ', true],

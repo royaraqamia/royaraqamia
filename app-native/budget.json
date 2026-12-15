@@ -1,6 +1,6 @@
 {
   "files": 1721,
-  "rawBytes": 77061637,
-  "gzipBytes": 21352966,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the unread-badge AA contrast fix (#2548): both chrome badges now render the shared UnreadBadge on the declared --unread-badge pair instead of two copied rose-500 class strings, so the bundled shell carries the primitive and its utilities; the build measures 77,061,637 raw / 21,352,966 gzip across 1721 files, up from 77,045,655 / 21,350,433."
+  "rawBytes": 77068758,
+  "gzipBytes": 21356858,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the bundle network fix: the native build now receives the same public site/Supabase/WhatsApp values the site inlines (the earlier build defined them as empty strings); the login bridge call keeps its receiver; root-relative fetches in bundled screens cross to the live origin with the bundle's Bearer token; and the account update row reads /android/latest.json cross-origin. The build measures 77068758 raw / 21356858 gzip across 1721 files, up from 77061637 / 21352966."
 }

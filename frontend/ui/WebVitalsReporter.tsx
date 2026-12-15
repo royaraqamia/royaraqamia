@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 
 import { detectAppPerfPlatform } from '@/frontend/shared/perf-marks';
+import { transportUrl } from '@/frontend/transport/transport-url';
 
 const REPORT_PATH = '/api/app-perf';
 const MAX_MS = 60_000;
@@ -90,7 +91,7 @@ export function WebVitalsReporter() {
         inpMs: Math.min(MAX_MS, Math.round(metrics.inpMs)),
         ttfbMs: Math.min(MAX_MS, Math.round(metrics.ttfbMs)),
       });
-      void fetch(REPORT_PATH, {
+      void fetch(transportUrl(REPORT_PATH), {
         method: 'POST',
         credentials: 'omit',
         keepalive: true,

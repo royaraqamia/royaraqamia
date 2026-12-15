@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ApiError,
+  fetchAuthorized,
   isResponseKeepable,
   request,
   requestAnswer,
@@ -61,6 +62,21 @@ describe('transportUrl', () => {
     expect(fetch).toHaveBeenCalledWith(
       'https://royaraqamia.com/api/rates/board',
       expect.objectContaining({ headers: expect.any(Headers) })
+    );
+  });
+});
+
+describe('fetchAuthorized', () => {
+  it('moves a root-relative read to the live origin from the bundle', async () => {
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetch);
+
+    await fetchAuthorized('/api/chats/1/assistant', { method: 'POST' });
+
+    expect(fetch).toHaveBeenCalledWith(
+      'https://royaraqamia.com/api/chats/1/assistant',
+      expect.objectContaining({ method: 'POST' })
     );
   });
 });

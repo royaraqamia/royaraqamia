@@ -86,4 +86,19 @@ describe('the bundle channel wiring (#2511)', () => {
     expect(workflow).toContain('Content-Type: application/octet-stream');
     expect(workflow).not.toContain('Content-Type: application/zip');
   });
+
+  it('gives both native builds the public site and Supabase values', () => {
+    const shellRelease = readFileSync(
+      join(ROOT, '.github', 'workflows', 'android-release.yml'),
+      'utf8'
+    );
+    for (const file of [workflow, shellRelease]) {
+      expect(file).toContain('NEXT_PUBLIC_SITE_URL: https://royaraqamia.com');
+      expect(file).toContain('NEXT_PUBLIC_SUPABASE_URL: https://ievboaylytxgtijconak.supabase.co');
+      expect(file).toContain(
+        'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_S6OJdmRtfmL_trKAY1ypqQ_WZYRjVK2'
+      );
+      expect(file).toContain('NEXT_PUBLIC_WHATSAPP_PHONE:');
+    }
+  });
 });

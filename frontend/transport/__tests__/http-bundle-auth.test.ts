@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, request } from '@/frontend/transport/http';
+import { ApiError, fetchAuthorized, request } from '@/frontend/transport/http';
 import { resetNativeAuthForTests } from '@/frontend/shared/native-auth';
 
 const STATE = {
@@ -65,6 +65,20 @@ describe('the bundled transport credential (#2509)', () => {
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://royaraqamia.com/api/me');
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer access-1');
+  });
+
+  it('carries the same token and live origin on a raw fetch for streaming callers', async () => {
+    installBridge(() => Promise.resolve({ ok: false, state: STATE }));
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetch);
+
+    await fetchAuthorized('/api/chats/1/turns/t/events', { headers: { 'Last-Event-ID': '4' } });
+
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://royaraqamia.com/api/chats/1/turns/t/events');
+    const headers = new Headers(init.headers);
+    expect(headers.get('authorization')).toBe('Bearer access-1');
+    expect(headers.get('last-event-id')).toBe('4');
   });
 
   it('renews once across concurrent 401s and retries each request with the new token', async () => {

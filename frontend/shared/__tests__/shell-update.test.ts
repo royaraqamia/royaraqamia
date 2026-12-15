@@ -203,6 +203,25 @@ describe('readShellManifest', () => {
     expect(result).toEqual({ ok: true, manifest: manifestOf() });
   });
 
+  it('reads the manifest on the live origin from the bundle', async () => {
+    const { readShellManifest } = await loadModule();
+    const raw = vi.fn(async (_path: string, _init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => manifestOf(),
+    }));
+    const fetchImpl = raw as unknown as typeof fetch;
+
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    try {
+      const result = await readShellManifest({ fetchImpl });
+      expect(result.ok).toBe(true);
+      expect(raw.mock.calls[0]?.[0]).toBe('https://royaraqamia.com/android/latest.json');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps only an https download target', async () => {
     const { readShellManifest } = await loadModule();
 

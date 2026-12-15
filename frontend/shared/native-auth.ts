@@ -254,7 +254,6 @@ function callNative(
   }
 
   installCallbacks();
-  const call = bridgeObject.call;
   const id = `roya-auth-${++requestSequence}`;
   return new Promise<NativeAuthResult>((resolve) => {
     caches.set(id, (raw) => {
@@ -266,7 +265,10 @@ function callNative(
       resolve(result);
     });
     try {
-      call(id, method, JSON.stringify(payload));
+      // Call on the bridge object itself: extracting the method loses its
+      // receiver, and Android WebView refuses a Java bridge method invoked on a
+      // non-injected object ("Illegal invocation").
+      bridgeObject.call!(id, method, JSON.stringify(payload));
     } catch {
       caches.delete(id);
       resolve({

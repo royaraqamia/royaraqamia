@@ -1,4 +1,5 @@
 import type { FollowToggleResponse } from '@/shared/contracts/follows';
+import { fetchAuthorized } from '@/frontend/transport/http';
 
 /**
  * The follow routes, as the profile draws them.
@@ -26,7 +27,7 @@ function handlePath(username: string): string {
 }
 
 export async function followMember(username: string): Promise<FollowToggleResponse> {
-  const response = await fetch(handlePath(username), { method: 'POST' });
+  const response = await fetchAuthorized(handlePath(username), { method: 'POST' });
   return readBody(response);
 }
 
@@ -39,12 +40,12 @@ export async function followMember(username: string): Promise<FollowToggleRespon
  * that is about the person looking at it.
  */
 export async function getFollowState(username: string): Promise<FollowToggleResponse> {
-  const response = await fetch(handlePath(username), { cache: 'no-store' });
+  const response = await fetchAuthorized(handlePath(username), { cache: 'no-store' });
   return readBody(response);
 }
 
 export async function unfollowMember(username: string): Promise<FollowToggleResponse> {
-  const response = await fetch(handlePath(username), { method: 'DELETE' });
+  const response = await fetchAuthorized(handlePath(username), { method: 'DELETE' });
   return readBody(response);
 }
 
@@ -58,5 +59,5 @@ export async function unfollowMember(username: string): Promise<FollowToggleResp
  * fetch.
  */
 export async function unblockMember(userId: string): Promise<void> {
-  await fetch(`/api/chats/blocks/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+  await fetchAuthorized(`/api/chats/blocks/${encodeURIComponent(userId)}`, { method: 'DELETE' });
 }

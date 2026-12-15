@@ -6,13 +6,16 @@
  */
 import { APP_UPDATE_REQUIRED_STATUS } from '@/shared/app-update';
 import { isBundledOrigin } from '@/shared/contracts/app-native';
-import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import {
   nativeAuthAccessToken,
   nativeAuthGeneration,
   nativeAuthRefresh,
 } from '@/frontend/shared/native-auth';
 import { requestAppUpdate } from '@/frontend/shared/shell-update';
+
+import { transportUrl } from './transport-url';
+
+export { transportUrl };
 
 const NETWORK_ERROR_MESSAGE = 'تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.';
 const REQUEST_ERROR_MESSAGE = 'تعذّر إتمام الطلب. أعد المحاولة.';
@@ -49,22 +52,6 @@ export class ApiError extends Error {
   get isNetworkError(): boolean {
     return this.status === undefined;
   }
-}
-
-/**
- * Where a root-relative read is sent from the bundle (#2505).
- *
- * Every `request()` is root-relative because the site is the document's origin.
- * In the app target the document's origin is `https://localhost` — the APK's own
- * files — so a relative `/api/...` would address the bundle and 404. The live
- * origin is prefixed for exactly that document; on the site, on a dev server and
- * in a test, the URL is left alone, so this seam cannot rewrite a same-origin
- * read it was not asked to move (ADR-0281).
- */
-export function transportUrl(url: string): string {
-  if (!url.startsWith('/') || url.startsWith('//')) return url;
-  if (typeof location === 'undefined' || !isBundledOrigin(location.origin)) return url;
-  return `${getCanonicalOrigin()}${url}`;
 }
 
 function isAbortError(cause: unknown): boolean {
@@ -193,6 +180,21 @@ async function fetchWithBundleAuth(
   }
 
   return res;
+}
+
+/**
+ * A raw fetch for callers that need the Response itself rather than a parsed
+ * JSON body: streaming turns, uploads and downloads. A root-relative URL is
+ * sent to the live origin from the bundle and carries the bundled Bearer token
+ * with the same one-shot 401 refresh as `request()`. Outside the bundle it is
+ * the ordinary fetch of the caller's URL, leaving the site unchanged.
+ */
+export async function fetchAuthorized(input: string, options: RequestInit = {}): Promise<Response> {
+  if (typeof location === 'undefined' || !isBundledOrigin(location.origin)) {
+    return fetch(input, options);
+  }
+  const headers = new Headers(options.headers);
+  return fetchWithBundleAuth(transportUrl(input), options, headers);
 }
 
 interface ResponseEnvelope {
