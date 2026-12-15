@@ -50,9 +50,13 @@ function segmentsMatch(pattern: readonly string[], path: readonly string[]): boo
  * A dynamic pattern can never be an exact match (`[surah]` is not a real
  * segment), so the order only matters for keeping a literal path that sits
  * beside a pattern with the same depth from losing to it.
+ *
+ * A document or asset address is never a clean route: `/chats/index.html` must
+ * not match the sibling `/chats/[id]` pattern with `index.html` as the id.
  */
 export function matchBundledRoute(pathname: string): NativeBundledRoute | null {
   const path = pathname.split('/').filter((segment) => segment !== '');
+  if (path[path.length - 1]?.includes('.')) return null;
   const exact = BUNDLED.find(
     (route) => route.pattern === pathname || (path.length === 0 && route.pattern === '/')
   );
