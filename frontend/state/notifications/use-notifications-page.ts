@@ -45,10 +45,7 @@ function withMeta(notification: Notification): NotificationWithMeta {
 export function useNotificationsPage() {
   const session = useSession();
   const { user } = session;
-  const hasLiveSession =
-    typeof (session as { hasLiveSession?: unknown }).hasLiveSession === 'boolean'
-      ? (session as { hasLiveSession: boolean }).hasLiveSession
-      : Boolean(user);
+  const hasLiveSession = session.hasLiveSession ?? Boolean(user);
   const { identity } = useLocalIdentity();
   const { unreadCount, refresh: refreshBadge, setUnreadCount } = useNotificationBadge();
 

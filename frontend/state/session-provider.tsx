@@ -481,14 +481,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const rememberedUserId = identityUserId(persistedIdentity ?? GUEST_IDENTITY);
   const unconfirmedUserId =
     !state.isLoading && state.user === null && rememberedUserId !== null ? rememberedUserId : null;
-  const presentedUser = useMemo(
-    () => state.user ?? (unconfirmedUserId ? ({ id: unconfirmedUserId } as User) : null),
-    [state.user, unconfirmedUserId]
-  );
-
-  const value = useMemo(
-    () => ({
-      user: presentedUser,
+  const value = useMemo(() => {
+    const user = state.user ?? (unconfirmedUserId ? ({ id: unconfirmedUserId } as User) : null);
+    return {
+      user,
       session: state.session,
       isLoading: state.isLoading,
       isAdmin: state.isAdmin,
@@ -511,18 +507,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       signOut,
       refreshProfile,
       refreshAssistantIdentity,
-    }),
-    [
-      state,
-      presentedUser,
-      unconfirmedUserId,
-      paintedProfile,
-      signOut,
-      refreshProfile,
-      chooseDateCalendar,
-      refreshAssistantIdentity,
-    ]
-  );
+    };
+  }, [
+    state,
+    unconfirmedUserId,
+    paintedProfile,
+    signOut,
+    refreshProfile,
+    chooseDateCalendar,
+    refreshAssistantIdentity,
+  ]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

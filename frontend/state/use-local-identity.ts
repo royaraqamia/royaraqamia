@@ -74,12 +74,9 @@ export function useLocalIdentity(): LocalIdentityState {
   const session = useSession();
   const { user, isLoading } = session;
   // SessionProvider may expose a remembered paint user while the network cannot
-  // confirm the session. Only a live session is a credential; tests that mock
-  // `useSession` without the flag keep the old `user !== null` reading.
-  const hasLiveSession =
-    typeof (session as { hasLiveSession?: unknown }).hasLiveSession === 'boolean'
-      ? (session as { hasLiveSession: boolean }).hasLiveSession
-      : user !== null;
+  // confirm the session. Only a live session is a credential; a mock without
+  // the flag keeps the old `user !== null` reading.
+  const hasLiveSession = session.hasLiveSession ?? user !== null;
 
   // `useSyncExternalStore` rather than `useState(initializer)`: the server
   // render has no storage, so an initializer would answer `null` on the

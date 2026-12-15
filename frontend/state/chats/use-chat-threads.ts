@@ -97,10 +97,7 @@ export interface ChatThreadsState {
 export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatThreadsState {
   const session = useSession();
   const { user } = session;
-  const hasLiveSession =
-    typeof (session as { hasLiveSession?: unknown }).hasLiveSession === 'boolean'
-      ? (session as { hasLiveSession: boolean }).hasLiveSession
-      : Boolean(user);
+  const hasLiveSession = session.hasLiveSession ?? Boolean(user);
   const [state, dispatch] = useReducer(chatThreadsReducer, undefined, chatThreadsInitialState);
   const { threads, readyFor, error } = state;
   const storeRef = useRef<ChatsLocalStore | null>(null);
