@@ -36,7 +36,7 @@ function makeService(overrides: Record<string, unknown> = {}) {
     listFollowerIds: vi.fn().mockResolvedValue({ ids: [], total: 0 }),
     listFollowingIds: vi.fn().mockResolvedValue({ ids: [], total: 0 }),
     followingAmong: vi.fn().mockResolvedValue([]),
-    blockedAmong: vi.fn().mockResolvedValue({ blockedByViewer: [], blockedViewer: [] }),
+    blockedAmong: vi.fn().mockResolvedValue([]),
     isBlockedEitherWay: vi.fn().mockResolvedValue(false),
     ...overrides,
   };
