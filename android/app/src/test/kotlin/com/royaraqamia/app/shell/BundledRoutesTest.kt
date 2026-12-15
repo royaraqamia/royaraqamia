@@ -14,11 +14,19 @@ class BundledRoutesTest {
             { "path": "/", "entry": "door" },
             { "path": "/diagnostics", "entry": "diagnostics" },
             { "path": "/news", "entry": "news" },
+            { "path": "/chats", "entry": "chats" },
+            { "path": "/chats/[id]", "entry": "chats-thread" },
+            { "path": "/community", "entry": "community" },
+            { "path": "/community/[slug]", "entry": "community-post" },
             { "path": "/quran/[surah]", "entry": "quran-surah" }
           ],
           "bundled": [
             { "pattern": "/", "draws": "/" },
             { "pattern": "/news", "draws": "/news" },
+            { "pattern": "/chats", "draws": "/chats" },
+            { "pattern": "/chats/[id]", "draws": "/chats/[id]" },
+            { "pattern": "/community", "draws": "/community" },
+            { "pattern": "/community/[slug]", "draws": "/community/[slug]" },
             { "pattern": "/quran/[surah]", "draws": "/quran/[surah]" },
             { "pattern": "/linksnap", "draws": "/" },
             { "pattern": "/account", "draws": "/account" }
@@ -75,6 +83,18 @@ class BundledRoutesTest {
     fun `an asset or document address is not remapped as a clean route`() {
         assertNull(routes.bundleUrlFor("/news/index.html", "", "https://localhost"))
         assertNull(routes.bundleUrlFor("/news/assets/index.js", "", "https://localhost"))
+        assertNull(routes.match("/chats/index.html"))
+        assertNull(routes.bundleUrlFor("/chats/index.html", "", "https://localhost"))
+        assertNull(routes.match("/community/index.html"))
+        assertNull(routes.bundleUrlFor("/community/index.html", "", "https://localhost"))
+        assertEquals(
+            "https://localhost/chats/index.html",
+            routes.bundleUrlFor("/chats", "", "https://localhost"),
+        )
+        assertEquals(
+            "https://localhost/chats/[id]/index.html?__route=%2Fchats%2Fabc",
+            routes.bundleUrlFor("/chats/abc", "", "https://localhost"),
+        )
     }
 
     @Test

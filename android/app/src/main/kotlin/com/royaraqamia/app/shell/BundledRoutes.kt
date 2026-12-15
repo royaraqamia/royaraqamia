@@ -30,9 +30,16 @@ class BundledRoutes private constructor(
 ) {
     data class Route(val pattern: String, val draws: String)
 
-    /** The bundled route a pathname names, exact first and dynamic second. */
+    /**
+     * The bundled route a pathname names, exact first and dynamic second.
+     *
+     * A document or asset address is never a clean route: `/chats/index.html`
+     * must not match the sibling `/chats/[id]` pattern with `index.html` as
+     * the id.
+     */
     fun match(pathname: String): Route? {
         val path = pathname.split('/').filter { it.isNotEmpty() }
+        if (path.lastOrNull()?.contains('.') == true) return null
         routes.firstOrNull { it.pattern == pathname || (path.isEmpty() && it.pattern == "/") }?.let {
             return it
         }

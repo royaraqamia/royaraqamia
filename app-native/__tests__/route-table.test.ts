@@ -23,6 +23,14 @@ describe('matchBundledRoute', () => {
     expect(matchBundledRoute('/quran/2/3')).toBeNull();
     expect(matchBundledRoute('/cards/abc/review/again')).toBeNull();
   });
+
+  it('does not match a document or asset address as a dynamic route', () => {
+    expect(matchBundledRoute('/chats/index.html')).toBeNull();
+    expect(matchBundledRoute('/community/index.html')).toBeNull();
+    expect(matchBundledRoute('/quran/index.html')).toBeNull();
+    expect(matchBundledRoute('/cards/index.html')).toBeNull();
+    expect(matchBundledRoute('/mcp/apps/index.html')).toBeNull();
+  });
 });
 
 describe('bundleUrlFor', () => {
@@ -53,6 +61,12 @@ describe('bundleUrlFor', () => {
 
   it('answers null for a path the bundle does not hold', () => {
     expect(bundleUrlFor('/admin', ORIGIN)).toBeNull();
+  });
+
+  it('does not remap a document address through a sibling dynamic route', () => {
+    expect(bundleUrlFor('/chats/index.html', ORIGIN)).toBeNull();
+    expect(bundleUrlFor('/community/index.html', ORIGIN)).toBeNull();
+    expect(bundleUrlFor('/mcp/apps/index.html', ORIGIN)).toBeNull();
   });
 });
 
