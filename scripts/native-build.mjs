@@ -124,7 +124,11 @@ async function main() {
   // with the floor and file hashes while keeping the same version.
   writeFileSync(
     path.join(ROOT, 'capacitor-web', BUNDLE_MANIFEST),
-    `${JSON.stringify({ version: bundleVersionFor({ root: ROOT }) }, null, 2)}\n`
+    `${JSON.stringify(
+      { version: bundleVersionFor({ root: ROOT, dir: path.join(ROOT, 'capacitor-web') }) },
+      null,
+      2
+    )}\n`
   );
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'check-native-budget.mjs')], {

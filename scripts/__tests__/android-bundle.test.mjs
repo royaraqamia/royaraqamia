@@ -48,14 +48,22 @@ function entry(overrides = {}) {
 
 describe('bundle versions and names', () => {
   it('names the artifact and URL from the independent bundle version', () => {
-    expect(bundleVersionFor({ packageVersion: '1.149.4', commit: 'abc1234' })).toBe(
-      '1.149.4-abc1234'
-    );
-    expect(bundleFileName('1.149.4-abc1234')).toBe('app-bundle-1.149.4-abc1234.zip');
-    expect(bundleUrlFor('1.149.4-abc1234')).toBe(
-      'https://royaraqamia.com/android/app-bundle-1.149.4-abc1234.zip'
-    );
+    const dir = fixtureDir();
+    const version = bundleVersionFor({ packageVersion: '1.149.4', dir });
+    expect(version).toMatch(/^1\.149\.4-[0-9a-f]{16}$/);
+    expect(bundleVersionFor({ packageVersion: '1.149.4', dir })).toBe(version);
+    expect(bundleFileName(version)).toBe(`app-bundle-${version}.zip`);
+    expect(bundleUrlFor(version)).toBe(`https://royaraqamia.com/android/app-bundle-${version}.zip`);
     expect(() => bundleFileName('../escape')).toThrow(/bundle version/);
+  });
+
+  it('keeps the same version when only the bundle manifest bookkeeping changes', () => {
+    const dir = fixtureDir();
+    const before = bundleVersionFor({ packageVersion: '1.149.4', dir });
+    writeFileSync(join(dir, 'bundle.json'), '{"version":"1.149.4-old"}\n');
+    expect(bundleVersionFor({ packageVersion: '1.149.4', dir })).toBe(before);
+    writeFileSync(join(dir, 'assets', 'app-1.js'), 'console.log("two")');
+    expect(bundleVersionFor({ packageVersion: '1.149.4', dir })).not.toBe(before);
   });
 
   it('refuses unsafe archive paths', () => {
@@ -183,7 +191,8 @@ describe('the latest.json bundle entry', () => {
     );
   });
 
-  it('keeps an existing bundle entry when an APK publish stamps the manifest', () => {
+  it('keeps a bundle entry only when it matches the APK built-in bundle', () => {
+    const bundle = stampBundleEntry(entry());
     const previous = {
       versionCode: 21100,
       versionName: '1.11.0',
@@ -194,7 +203,7 @@ describe('the latest.json bundle entry', () => {
       rollout: 100,
       notes: '',
       releasedAt: '2026-12-13',
-      bundle: stampBundleEntry(entry()),
+      bundle,
     };
     const next = stampManifest({
       previous,
@@ -205,12 +214,61 @@ describe('the latest.json bundle entry', () => {
       sizeBytes: 101,
       releasedAt: '2026-12-14',
       minSupportedVersionCode: 20000,
+      embeddedBundleVersion: bundle.version,
     });
-    expect(next.bundle).toEqual(previous.bundle);
+    expect(next.bundle).toEqual(bundle);
+
+    const stale = stampManifest({
+      previous,
+      versionCode: 21101,
+      versionName: '1.11.1',
+      apkUrl: previous.apkUrl,
+      sha256: GOOD_SHA,
+      sizeBytes: 101,
+      releasedAt: '2026-12-14',
+      minSupportedVersionCode: 20000,
+      embeddedBundleVersion: '1.149.4-ffffffffffffffff',
+    });
+    expect(stale.bundle).toBeUndefined();
   });
 });
 
 describe('the bundle publish script', () => {
+  it('derives the default version from the compiled content, not a typed commit', async () => {
+    const dir = fixtureDir();
+    const scratch = mkdtempSync(join(tmpdir(), 'android-bundle-publish-'));
+    const manifestPath = join(scratch, 'latest.json');
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({ versionCode: 21100, versionName: '1.11.0', apkUrl: 'https://x.test/a.apk' })
+    );
+    const expected = bundleVersionFor({ root: process.cwd(), dir });
+    const summary = await bundleMain({
+      argv: [
+        '--json',
+        '--notes',
+        'ميزة: تحديث للشاشات',
+        '--dir',
+        dir,
+        '--manifest',
+        manifestPath,
+        '--staging-dir',
+        join(scratch, 'out'),
+        '--min-shell',
+        '21100',
+        '--released-at',
+        '2026-12-14',
+        '--shell-version-code',
+        '21100',
+      ],
+      root: process.cwd(),
+      log: () => {},
+    });
+
+    expect(summary.version).toBe(expected);
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8')).bundle.version).toBe(expected);
+  });
+
   it('writes the archive and stamps latest.json with its real hash and size', async () => {
     const dir = fixtureDir();
     const scratch = mkdtempSync(join(tmpdir(), 'android-bundle-publish-'));

@@ -45,6 +45,7 @@ public final class ShellBundleStore {
     static final String KEY_PREVIOUS = "previous";
     static final String KEY_PENDING = "pending";
     static final String KEY_UNCONFIRMED = "unconfirmed";
+    static final String KEY_SHELL = "shell";
     static final String DIR = "bundles";
     public static final String MANIFEST = "bundle.json";
 
@@ -140,6 +141,28 @@ public final class ShellBundleStore {
             }
         }
         return state;
+    }
+
+    /**
+     * A bundle belongs to the APK that staged it. An APK upgrade already carries
+     * a newer built-in bundle in its assets, so keeping an older downloaded bundle
+     * would hide it until a newer bundle happens to download; a legacy prefs
+     * record with no shell marker is treated as belonging to an older shell.
+     */
+    static boolean staleShell(Integer recordedShell, int shellVersionCode, State stored) {
+        if (recordedShell == null) {
+            return stored != null
+                    && (stored.active != null || stored.previous != null || stored.pending != null);
+        }
+        return recordedShell != shellVersionCode;
+    }
+
+    private static State readState(SharedPreferences prefs) {
+        return new State(
+                prefs.getString(KEY_ACTIVE, null),
+                prefs.getString(KEY_PREVIOUS, null),
+                prefs.getString(KEY_PENDING, null),
+                prefs.getBoolean(KEY_UNCONFIRMED, false));
     }
 
     static String safeDirName(String version) {
@@ -422,10 +445,21 @@ public final class ShellBundleStore {
                             + bundle.minShellVersionCode);
         }
         SharedPreferences prefs = prefs(context);
+        File filesDir = context.getFilesDir();
+        State stored = readState(prefs);
+        Integer recordedShell = prefs.contains(KEY_SHELL) ? prefs.getInt(KEY_SHELL, 0) : null;
+        if (staleShell(recordedShell, shellVersionCode, stored)) {
+            deleteRecursively(new File(filesDir, DIR));
+            prefs.edit()
+                    .remove(KEY_ACTIVE)
+                    .remove(KEY_PREVIOUS)
+                    .remove(KEY_PENDING)
+                    .remove(KEY_UNCONFIRMED)
+                    .apply();
+        }
         if (bundle.version.equals(prefs.getString(KEY_PENDING, null))) {
             return bundle.version;
         }
-        File filesDir = context.getFilesDir();
         File bundlesRoot = new File(filesDir, DIR);
         File downloads = new File(bundlesRoot, "downloads");
         if (!downloads.isDirectory() && !downloads.mkdirs()) {
@@ -450,7 +484,10 @@ public final class ShellBundleStore {
         if (oldPending != null && !oldPending.equals(bundle.version)) {
             deleteRecursively(versionDir(filesDir, oldPending));
         }
-        prefs.edit().putString(KEY_PENDING, bundle.version).apply();
+        prefs.edit()
+                .putString(KEY_PENDING, bundle.version)
+                .putInt(KEY_SHELL, shellVersionCode)
+                .apply();
         return bundle.version;
     }
 
@@ -458,44 +495,59 @@ public final class ShellBundleStore {
     public static Installed boot(Context context, int shellVersionCode) {
         SharedPreferences prefs = prefs(context);
         File filesDir = context.getFilesDir();
-        State before = new State(
-                prefs.getString(KEY_ACTIVE, null),
-                prefs.getString(KEY_PREVIOUS, null),
-                prefs.getString(KEY_PENDING, null),
-                prefs.getBoolean(KEY_UNCONFIRMED, false));
+        State stored = readState(prefs);
+        Integer recordedShell = prefs.contains(KEY_SHELL) ? prefs.getInt(KEY_SHELL, 0) : null;
+        boolean staleShell = staleShell(recordedShell, shellVersionCode, stored);
 
+        State before = staleShell ? new State(null, null, null, false) : stored;
         State after = advance(before, version -> validInstalled(filesDir, version, shellVersionCode));
 
-        // Delete the directories the transition abandoned: the failed bundle, an
-        // invalid pending archive, and a previous bundle that was replaced.
-        if (before.unconfirmed && before.active != null && !same(before.active, after.active)) {
-            Log.w(TAG, "bundle " + before.active + " did not confirm its boot; reverting");
-            deleteRecursively(versionDir(filesDir, before.active));
-        } else if (before.active != null
-                && !same(before.active, after.active)
-                && !same(before.active, after.previous)) {
-            deleteRecursively(versionDir(filesDir, before.active));
+        if (staleShell) {
+            // The APK now owns the built-in bundle; drop every bundle the previous
+            // shell installed, staged, or downloaded.
+            deleteRecursively(new File(filesDir, DIR));
+        } else {
+            // Delete the directories the transition abandoned: the failed bundle, an
+            // invalid pending archive, and a previous bundle that was replaced.
+            if (before.unconfirmed && before.active != null && !same(before.active, after.active)) {
+                Log.w(TAG, "bundle " + before.active + " did not confirm its boot; reverting");
+                deleteRecursively(versionDir(filesDir, before.active));
+            } else if (before.active != null
+                    && !same(before.active, after.active)
+                    && !same(before.active, after.previous)) {
+                deleteRecursively(versionDir(filesDir, before.active));
+            }
+            if (before.pending != null
+                    && after.pending == null
+                    && !same(before.pending, after.active)) {
+                deleteRecursively(versionDir(filesDir, before.pending));
+            }
+            if (before.previous != null
+                    && !same(before.previous, after.previous)
+                    && !same(before.previous, after.active)
+                    && !same(before.previous, after.pending)) {
+                deleteRecursively(versionDir(filesDir, before.previous));
+            }
         }
-        if (before.pending != null && after.pending == null && !same(before.pending, after.active)) {
-            deleteRecursively(versionDir(filesDir, before.pending));
-        }
-        if (before.previous != null
-                && !same(before.previous, after.previous)
-                && !same(before.previous, after.active)
-                && !same(before.previous, after.pending)) {
-            deleteRecursively(versionDir(filesDir, before.previous));
-        }
-        if (!same(before.active, after.active)
+        SharedPreferences.Editor editor = prefs.edit();
+        if (staleShell) {
+            editor.remove(KEY_ACTIVE)
+                    .remove(KEY_PREVIOUS)
+                    .remove(KEY_PENDING)
+                    .remove(KEY_UNCONFIRMED);
+        } else if (!same(before.active, after.active)
                 || !same(before.previous, after.previous)
                 || !same(before.pending, after.pending)
                 || before.unconfirmed != after.unconfirmed) {
-            prefs.edit()
-                    .putString(KEY_ACTIVE, after.active)
+            editor.putString(KEY_ACTIVE, after.active)
                     .putString(KEY_PREVIOUS, after.previous)
                     .putString(KEY_PENDING, after.pending)
-                    .putBoolean(KEY_UNCONFIRMED, after.unconfirmed)
-                    .apply();
+                    .putBoolean(KEY_UNCONFIRMED, after.unconfirmed);
         }
+        if (!prefs.contains(KEY_SHELL) || prefs.getInt(KEY_SHELL, 0) != shellVersionCode) {
+            editor.putInt(KEY_SHELL, shellVersionCode);
+        }
+        editor.apply();
 
         if (after.active != null && validInstalled(filesDir, after.active, shellVersionCode)) {
             return new Installed(
@@ -516,13 +568,17 @@ public final class ShellBundleStore {
     /** The bundle currently running, without changing any state. */
     public static Installed current(Context context, int shellVersionCode) {
         SharedPreferences prefs = prefs(context);
-        String active = prefs.getString(KEY_ACTIVE, null);
-        String pending = prefs.getString(KEY_PENDING, null);
-        File filesDir = context.getFilesDir();
-        if (active != null && validInstalled(filesDir, active, shellVersionCode)) {
-            return new Installed(versionDir(filesDir, active), active, "installed", pending);
+        State stored = readState(prefs);
+        Integer recordedShell = prefs.contains(KEY_SHELL) ? prefs.getInt(KEY_SHELL, 0) : null;
+        if (staleShell(recordedShell, shellVersionCode, stored)) {
+            return new Installed(null, null, "apk", null);
         }
-        return new Installed(null, null, "apk", pending);
+        File filesDir = context.getFilesDir();
+        if (stored.active != null && validInstalled(filesDir, stored.active, shellVersionCode)) {
+            return new Installed(
+                    versionDir(filesDir, stored.active), stored.active, "installed", stored.pending);
+        }
+        return new Installed(null, null, "apk", stored.pending);
     }
 
     /** The directory of the active installed bundle, or null for the APK's own assets. */
@@ -539,8 +595,12 @@ public final class ShellBundleStore {
     /** The version the device already has, including a staged bundle, for offer decisions. */
     public static String installedForOffer(Context context, int shellVersionCode) {
         SharedPreferences prefs = prefs(context);
-        String pending = prefs.getString(KEY_PENDING, null);
-        if (pending != null && safeDirName(pending) != null) return pending;
+        State stored = readState(prefs);
+        Integer recordedShell = prefs.contains(KEY_SHELL) ? prefs.getInt(KEY_SHELL, 0) : null;
+        if (staleShell(recordedShell, shellVersionCode, stored)) {
+            return builtInVersion(context);
+        }
+        if (stored.pending != null && safeDirName(stored.pending) != null) return stored.pending;
         Installed running = current(context, shellVersionCode);
         if (running.version != null) return running.version;
         return builtInVersion(context);

@@ -242,4 +242,8 @@ jobs:
               echo ""
               echo "**Ref \`${{ github.ref_name }}\`, not main**: the upload and the commit were skipped."
             fi
+            if [ -n "${VERSION:-}" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "${{ github.ref_name }}" = "main" ]; then
+              echo ""
+              echo "**Next**: dispatch \`Publish origin image\` so the site serves the new \`latest.json\`; until that deploy finishes devices still read the previous manifest."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
