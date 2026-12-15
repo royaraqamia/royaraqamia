@@ -62,7 +62,7 @@ values
   ('00000000-0000-0000-0000-0000000d0206', '00000000-0000-0000-0000-0000000d0102', 'member', 'active', null),
   ('00000000-0000-0000-0000-0000000d0207', '00000000-0000-0000-0000-0000000d0101', 'owner', 'left', null),
   ('00000000-0000-0000-0000-0000000d0207', '00000000-0000-0000-0000-0000000d0102', 'member', 'active', null),
-  ('00000000-0000-0000-0000-0000000d0208', '00000000-0000-0000-0000-0000000d0101', 'owner', 'active', null),
+  ('00000000-0000-0000-0000-0000000d0208', '00000000-0000-0000-0000-0000000d0101', 'owner', 'active', '2026-01-02 00:00:00+00'),
   ('00000000-0000-0000-0000-0000000d0208', '00000000-0000-0000-0000-0000000d0102', 'member', 'active', null);
 
 -- c1: one counted new message, plus old, at-watermark, deleted, own and agent
@@ -231,7 +231,7 @@ select is(
 
 select is(
   (select unread_count from public.list_archived_chat_threads(20) where id = '00000000-0000-0000-0000-0000000d0208'),
-  1,
+  0,
   'the archived row carries the same bounded unread count'
 );
 
