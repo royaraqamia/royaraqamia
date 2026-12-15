@@ -34,30 +34,36 @@ export async function getMe(): Promise<HttpResult> {
   let dateCalendar: DateCalendar = DEFAULT_DATE_CALENDAR;
   let chatUnread: { messages: number; conversations: number } | null = null;
   if (user) {
-    try {
-      const profile = await createServerUserProfileRepository().getById(user.id);
-      name = profile?.name?.trim() ? profile.name : null;
-      avatarUrl = profile?.avatar_url?.trim() ? profile.avatar_url : null;
-      username = profile?.username?.trim() ? profile.username : null;
-      bio = profile?.bio?.trim() ? profile.bio : null;
-      gender = profile?.gender ?? null;
-    } catch {
-      name = null;
-      avatarUrl = null;
-      username = null;
-      bio = null;
-      gender = null;
-    }
-    dateCalendar = await createDateCalendarService().read(user.id);
+    // The profile, calendar and badge are independent reads; the shell boot
+    // should pay the slowest one, not their sum (#2547).
+    const [profile, calendar, unread] = await Promise.all([
+      (async () => {
+        try {
+          return await createServerUserProfileRepository().getById(user.id);
+        } catch {
+          return null;
+        }
+      })(),
+      createDateCalendarService().read(user.id),
+      client
+        ? (async () => {
+            try {
+              return await createChatUnreadReader(client).read();
+            } catch {
+              // A count that could not be read is not "nothing unread".
+              return null;
+            }
+          })()
+        : Promise.resolve(null),
+    ]);
 
-    if (client) {
-      try {
-        chatUnread = await createChatUnreadReader(client).read();
-      } catch {
-        // A count that could not be read is not "nothing unread".
-        chatUnread = null;
-      }
-    }
+    name = profile?.name?.trim() ? profile.name : null;
+    avatarUrl = profile?.avatar_url?.trim() ? profile.avatar_url : null;
+    username = profile?.username?.trim() ? profile.username : null;
+    bio = profile?.bio?.trim() ? profile.bio : null;
+    gender = profile?.gender ?? null;
+    dateCalendar = calendar;
+    chatUnread = unread;
   }
 
   return jsonResult(
