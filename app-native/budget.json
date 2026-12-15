@@ -1,6 +1,6 @@
 {
   "files": 1721,
-  "rawBytes": 77068758,
-  "gzipBytes": 21356858,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the bundle network fix: the native build now receives the same public site/Supabase/WhatsApp values the site inlines (the earlier build defined them as empty strings); the login bridge call keeps its receiver; root-relative fetches in bundled screens cross to the live origin with the bundle's Bearer token; and the account update row reads /android/latest.json cross-origin. The build measures 77068758 raw / 21356858 gzip across 1721 files, up from 77061637 / 21352966."
+  "rawBytes": 77079640,
+  "gzipBytes": 21365158,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the bundle network fix (#2558) together with the chat/block changes merged just after it (#2557, #2556), which grew the bundled web graph from 77,068,758 / 21,356,858 to 77,079,640 / 21,365,158 across 1721 files."
 }
