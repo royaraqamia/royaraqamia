@@ -273,6 +273,40 @@ describe('the metadata line', () => {
   });
 });
 
+describe('the unread badge pair', () => {
+  it('is declared at AA for normal text in both themes', () => {
+    for (const palette of [
+      ['dark', tokens.color],
+      ['light', tokens.colorLight],
+    ]) {
+      const [theme, colors] = palette;
+      expect(
+        contrastRatio(colors['unread-badge'], colors['unread-badge-foreground']),
+        theme
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const pairs of [tokens.fillPairs, tokens.lightFillPairs]) {
+      expect(pairs).toContainEqual({
+        fill: 'unread-badge',
+        foreground: 'unread-badge-foreground',
+        minContrast: 4.5,
+      });
+    }
+  });
+
+  it('is generated for both clients, not just the stylesheet', () => {
+    const seen = declarations(renderCss(tokens));
+    expect(seen.get('--unread-badge')).toBe(tokens.color['unread-badge']);
+    expect(seen.get('--unread-badge-foreground')).toBe(tokens.color['unread-badge-foreground']);
+    expect(renderKotlin(tokens)).toContain(
+      `const val unreadBadge: Long = ${hslToArgb(tokens.color['unread-badge'])}`
+    );
+    expect(renderThemeColors(tokens)).toContain(
+      'val unreadBadge = Color(DesignTokens.Colors.unreadBadge.toInt())'
+    );
+  });
+});
+
 describe('renderCss', () => {
   const css = renderCss(tokens);
 

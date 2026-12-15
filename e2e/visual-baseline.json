@@ -32,6 +32,8 @@
     "--info-foreground": "rgb(255, 255, 255)",
     "--selected": "rgb(123, 86, 225)",
     "--selected-foreground": "rgb(255, 255, 255)",
+    "--unread-badge": "rgb(208, 17, 61)",
+    "--unread-badge-foreground": "rgb(255, 255, 255)",
     "--accent-indigo": "rgb(100, 103, 242)",
     "--accent-indigo-foreground": "rgb(255, 255, 255)",
     "--accent-purple": "rgb(97, 48, 232)",

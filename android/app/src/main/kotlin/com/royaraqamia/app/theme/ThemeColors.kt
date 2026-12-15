@@ -46,6 +46,8 @@ object RoyColors {
     val infoForeground = Color(DesignTokens.Colors.infoForeground.toInt())
     val selected = Color(DesignTokens.Colors.selected.toInt())
     val selectedForeground = Color(DesignTokens.Colors.selectedForeground.toInt())
+    val unreadBadge = Color(DesignTokens.Colors.unreadBadge.toInt())
+    val unreadBadgeForeground = Color(DesignTokens.Colors.unreadBadgeForeground.toInt())
     val accentIndigo = Color(DesignTokens.Colors.accentIndigo.toInt())
     val accentIndigoForeground = Color(DesignTokens.Colors.accentIndigoForeground.toInt())
     val accentPurple = Color(DesignTokens.Colors.accentPurple.toInt())

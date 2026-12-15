@@ -100,8 +100,8 @@
     },
     {
       "surface": "home",
-      "reason": "The web change hides the strip's arrange control only when the strip holds a single app (#2361); the two-app state the mode was drawn for keeps the same button, classes, draft and live region. The visual capture seeds the fixture's two apps (`VISUAL_HOME_SERVICES`), so the recorded `strip` state still draws the arrange pill and neither the contract numbers nor the raster can move.",
-      "issue": "#2361",
+      "reason": "Two web changes do not touch any recorded home capture: hiding the strip's arrange control only when the strip holds a single app (#2361) leaves the two-app state with the same button, classes, draft and live region, and the shell's unread badges now paint the declared --unread-badge pair (#2548) in the top bar and bottom tab bar. The home states measure and capture only the app strip, the services sheet and the empty card, excluding both bars, so no recorded box, colour, word or pixel contains either change.",
+      "issue": "#2548",
       "until": "2026-12-31"
     },
     {
