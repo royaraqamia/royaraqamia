@@ -7,13 +7,12 @@
  * what `public/android/latest.json` carries beside the APK entry.
  *
  * The bundle version is independent of the shell's `versionCode`. It is the site
- * version plus the commit the document was built from, so a copy fix merged on
- * `main` produces a new bundle and a new version without an APK release, while a
- * shell built from the same tree carries the same version as its built-in copy
- * and is not offered an identical bundle.
+ * version plus a hash of the compiled `capacitor-web/**` content, so a copy fix
+ * merged on `main` produces a new bundle and a new version without an APK release,
+ * while a shell built from the same content carries the same version as its
+ * built-in copy even when only bookkeeping commits separate the two builds.
  */
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -66,19 +65,6 @@ export function sha256File(file) {
   return sha256Buffer(readFileSync(file));
 }
 
-function gitShortCommit(root, runGit) {
-  try {
-    if (runGit) return String(runGit(['rev-parse', '--short=7', 'HEAD'], root) ?? '').trim();
-    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    return '';
-  }
-}
-
 export function readPackageVersion(root = process.cwd()) {
   try {
     const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
@@ -88,21 +74,35 @@ export function readPackageVersion(root = process.cwd()) {
   }
 }
 
+/** The content identity of a built bundle: paths and bytes, excluding `bundle.json`. */
+export function bundleContentHash({ dir }) {
+  if (!existsSync(dir)) {
+    throw new Error(`${dir} has no built app target to name a bundle from`);
+  }
+  const hash = createHash('sha256');
+  for (const relative of bundleFiles(dir)) {
+    if (relative === BUNDLE_MANIFEST) continue;
+    hash.update(`${relative}\0`);
+    hash.update(readFileSync(path.join(dir, relative)));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
 /**
- * The version of the bundle built from this tree: `<packageVersion>-<short sha>`.
- * Both halves are stable for a commit, and the commit half moves on every copy
- * change even when the package version has not been cut yet.
+ * The version of the bundle built from this directory: `<packageVersion>-<content>`.
+ * The content half moves only when the compiled app changes, not when a commit
+ * merely updates a manifest, so an APK built after a bundle publish carries the
+ * same built-in version the manifest already names.
  */
 export function bundleVersionFor({
   root = process.cwd(),
+  dir = path.join(root, 'capacitor-web'),
   packageVersion = readPackageVersion(root),
-  commit = gitShortCommit(root),
 } = {}) {
   const base = String(packageVersion ?? '').trim() || '0.0.0';
-  const suffix = String(commit ?? '')
-    .trim()
-    .replace(/[^A-Za-z0-9.-]/g, '');
-  return validateBundleVersion(suffix ? `${base}-${suffix}` : base);
+  const suffix = bundleContentHash({ dir }).slice(0, 16);
+  return validateBundleVersion(`${base}-${suffix}`);
 }
 
 /** Whether an archive path is a relative path with no traversal or absolute root. */

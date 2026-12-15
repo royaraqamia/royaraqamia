@@ -183,6 +183,7 @@ export function stampManifest({
   releasedAt,
   minSupportedVersionCode,
   rollout = 100,
+  embeddedBundleVersion,
 }) {
   if (!/^https:\/\/\S+$/.test(apkUrl ?? '')) {
     throw new Error(`apkUrl must be an https URL, got ${JSON.stringify(apkUrl)}`);
@@ -231,11 +232,30 @@ export function stampManifest({
     rollout,
     notes: notes ?? previous?.notes ?? '',
     releasedAt,
-    // An APK publish must not erase the bundle channel beside it (ADR-0282,
-    // #2511). The key appears only when a bundle has been published, so the
-    // manifest keeps the shape devices already parse.
-    ...(previous?.bundle ? { bundle: previous.bundle } : {}),
+    // The APK's built-in bundle is what this shell will run first. Keeping a
+    // bundle entry that names different content would make the new shell offer
+    // and install an older bundle over its own assets; keep the channel only
+    // when the published bundle is exactly the built-in one (ADR-0282, #2511).
+    ...(previous?.bundle &&
+    (embeddedBundleVersion === undefined || previous.bundle.version === embeddedBundleVersion)
+      ? { bundle: previous.bundle }
+      : {}),
   };
+}
+
+/**
+ * The built-in bundle version of the app target this checkout builds. The APK
+ * release workflow runs `native:build` before publishing, so this file is the
+ * exact version the APK's assets carry. A manual `--apk` stamp without a built
+ * tree leaves the value undefined and keeps the previous entry.
+ */
+export function readEmbeddedBundleVersion(root = ROOT) {
+  const manifest = join(root, 'capacitor-web', 'bundle.json');
+  if (!existsSync(manifest)) return undefined;
+  const parsed = JSON.parse(readFileSync(manifest, 'utf8').replace(/^\uFEFF/, ''));
+  const version = typeof parsed?.version === 'string' ? parsed.version.trim() : '';
+  if (!version) throw new Error(`${manifest} names no bundle version`);
+  return version;
 }
 
 /**
@@ -543,6 +563,7 @@ export function main({ argv = process.argv.slice(2), log = console.log } = {}) {
     }),
     minSupportedVersionCode: min,
     rollout,
+    embeddedBundleVersion: valueOf('--embedded-bundle-version') ?? readEmbeddedBundleVersion(ROOT),
   });
 
   const asset = shellAssetName(manifest.versionName);

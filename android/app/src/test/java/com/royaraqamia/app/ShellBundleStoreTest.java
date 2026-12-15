@@ -100,6 +100,16 @@ public class ShellBundleStoreTest {
     }
 
     @Test
+    public void aBundleFromAnotherShellIsStaleAfterTheApkUpgrade() {
+        ShellBundleStore.State installed =
+            new ShellBundleStore.State("old", null, "pending", false);
+        assertTrue(ShellBundleStore.staleShell(21201, 21300, installed));
+        assertFalse(ShellBundleStore.staleShell(21300, 21300, installed));
+        assertTrue(ShellBundleStore.staleShell(null, 21300, installed));
+        assertFalse(ShellBundleStore.staleShell(null, 21300, new ShellBundleStore.State(null, null, null, false)));
+    }
+
+    @Test
     public void theManifestMustFitTheInstalledShellAndDeclareItsFiles() throws Exception {
         String json =
             "{\"version\":\"1.149.4-abc1234\",\"minShellVersionCode\":21100,"

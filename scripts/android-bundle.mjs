@@ -4,21 +4,21 @@
  *
  * `capacitor-web/**` is zipped as `app-bundle-<version>.zip` with its own
  * `bundle.json` manifest, its hash and size recorded in
- * `public/android/latest.json` beside the APK entry. The bytes are immutable
- * and served from our own origin, so a rollback republishes an earlier entry
- * rather than rewriting a version.
+ * `public/android/latest.json` beside the APK entry. The version is the site
+ * version plus a content hash of the compiled app. The bytes are immutable and
+ * served from our own origin, so a rollback republishes an earlier entry rather
+ * than rewriting a version.
  *
  * Usage:
  *   node scripts/android-bundle.mjs --notes "…"
  *   node scripts/android-bundle.mjs --version 1.149.4-abc1234 --min-shell 21100 --rollout 10 --json
  *   node scripts/android-bundle.mjs --dry-run
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  BUNDLE_MANIFEST,
   BUNDLE_STORAGE_BUCKET,
   bundleFileName,
   bundleUrlFor,
@@ -73,17 +73,10 @@ export async function main({
         )
       : Number(valueOf(argv, '--shell-version-code'));
 
-  let version = valueOf(argv, '--version');
-  if (!version) {
-    const builtManifest = path.join(dir, BUNDLE_MANIFEST);
-    if (existsSync(builtManifest)) {
-      const existing = readJson(builtManifest);
-      if (typeof existing?.version === 'string' && existing.version.trim()) {
-        version = existing.version.trim();
-      }
-    }
-  }
-  version = version ? validateBundleVersion(version) : bundleVersionFor({ root });
+  const requestedVersion = valueOf(argv, '--version');
+  const version = requestedVersion
+    ? validateBundleVersion(requestedVersion)
+    : bundleVersionFor({ root, dir });
 
   const minShell =
     valueOf(argv, '--min-shell') === undefined ? shellCode : Number(valueOf(argv, '--min-shell'));

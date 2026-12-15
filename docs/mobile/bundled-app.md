@@ -497,11 +497,15 @@ now moves the compiled screens without an APK:
   minimum shell version code it needs, and every file's SHA-256) and stamps the
   immutable hash, size, floor, staged rollout and note into
   `public/android/latest.json` beside the APK entry. The bundle version is the
-  site version plus the commit it was built from, so it moves with each copy
-  change independently of the shell's `versionCode`. The zip is published
-  through the same storage bucket and origin rewrite as the APK, and the manual
+  site version plus a content hash of the compiled app, so it moves with each
+  copy change independently of the shell's `versionCode` and stays the same
+  across bookkeeping-only commits. An APK cut keeps the published bundle entry
+  only when its version matches the APK's built-in `bundle.json`, so a new shell
+  never offers an older bundle over its own assets; an APK upgrade also drops
+  any bundle installed by the previous shell. The zip is published through the
+  same storage bucket and origin rewrite as the APK, and the manual
   `Bundle Release` workflow uploads it, re-downloads and hashes it, then commits
-  the manifest.
+  the manifest (which the site serves only after `Publish origin image`).
 - **The native channel.** `ShellBundleStore` downloads with the existing size
   and SHA-256 verifier, extracts into a staging directory, verifies the manifest
   and every file hash, and marks the bundle pending. The next launch promotes it
