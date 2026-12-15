@@ -1,6 +1,14 @@
 {
   "releases": [
     {
+      "version": "1.13.1",
+      "versionCode": 21301,
+      "releasedAt": "2026-12-15",
+      "notes": [
+        "إصلاح: عرض أحدث الشاشات في التطبيق بعد تحديث النسخة"
+      ]
+    },
+    {
       "version": "1.13.0",
       "versionCode": 21300,
       "releasedAt": "2026-12-15",
