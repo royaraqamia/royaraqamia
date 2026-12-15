@@ -22,7 +22,7 @@ import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import type { VisualSpec } from '@/shared/contracts/visual';
 import type { TeamSpecialist, TeamThreadStart } from '@/shared/contracts/team';
 import { loadTeamCatalogue } from '@/frontend/state/specialist-catalogue-cache';
-import { ApiError, request } from '@/frontend/transport/http';
+import { ApiError, fetchAuthorized, request } from '@/frontend/transport/http';
 import {
   joinBroadcastChannel,
   subscribeToPostgresChanges,
@@ -591,7 +591,7 @@ export async function startChatAgentTurn(
 ): Promise<{ turnId: string; message?: ChatMessage }> {
   let response: Response;
   try {
-    response = await fetch(`/api/chats/${id}/assistant`, {
+    response = await fetchAuthorized(`/api/chats/${id}/assistant`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       ...(signal ? { signal } : {}),
@@ -657,7 +657,7 @@ export async function subscribeChatAgentTurn(
   const url = `/api/chats/${id}/turns/${turnId}/events${after > 0 ? `?after=${after}` : ''}`;
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchAuthorized(url, {
       headers: after > 0 ? { 'Last-Event-ID': String(after) } : {},
       ...(options.signal ? { signal: options.signal } : {}),
     });
@@ -726,7 +726,9 @@ export async function resumePendingChatAgentTurn(
 
 /** The member's stop: a closed tab is not one, so this is its own route. */
 export async function stopChatAgentTurn(id: string, turnId: string): Promise<void> {
-  await fetch(`/api/chats/${id}/turns/${turnId}/stop`, { method: 'POST' }).catch(() => undefined);
+  await fetchAuthorized(`/api/chats/${id}/turns/${turnId}/stop`, { method: 'POST' }).catch(
+    () => undefined
+  );
   forgetTurn(id);
 }
 

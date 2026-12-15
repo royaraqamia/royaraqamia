@@ -48,6 +48,7 @@ describe('bundled CORS', () => {
     expect(response?.headers.get('access-control-allow-methods')).toContain('POST');
     expect(response?.headers.get('access-control-allow-headers')).toContain('authorization');
     expect(response?.headers.get('access-control-allow-headers')).toContain('content-type');
+    expect(response?.headers.get('access-control-allow-headers')).toContain('last-event-id');
     expect(response?.headers.get('vary')).toContain('Origin');
   });
 

@@ -45,6 +45,9 @@ export const config = {
   // `/account`, `/auth/*` carry no extension; the API layer authenticates
   // itself with `withAuthenticatedUser`).
   matcher: [
+    // The bundle reads this manifest cross-origin for the account update row;
+    // the generic JSON exclusion below would otherwise leave it without CORS.
+    '/android/latest.json',
     '/((?!_next/static|_next/image|monitoring|favicon\\.ico|manifest\\.json|sw\\.js|sw-version\\.js|sw-push-config\\.js|sw-routing\\.js|design-system/|\\.well-known/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|css|js|mjs|map|json|txt|xml|woff|woff2|ttf|otf|mp4|webmanifest)$).*)',
   ],
 };

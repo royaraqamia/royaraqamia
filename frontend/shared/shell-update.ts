@@ -4,6 +4,7 @@ import {
   shellVersionFromUserAgent,
   shellVersionNameFromUserAgent,
 } from '@/shared/app-update';
+import { transportUrl } from '@/frontend/transport/transport-url';
 import { logger } from './logger';
 
 /**
@@ -211,7 +212,7 @@ export async function readShellManifest({
   try {
     // Never from a cache: a stale manifest would keep the page quiet about an
     // update the shell is not actually offering.
-    const response = await fetchImpl(manifestPath, {
+    const response = await fetchImpl(transportUrl(manifestPath), {
       cache: 'no-store',
       ...(controller ? { signal: controller.signal } : {}),
     });

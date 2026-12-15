@@ -3,6 +3,7 @@
 import '@/app/athkar/app.css';
 import { useCallback, useEffect, useState } from 'react';
 
+import { fetchAuthorized } from '@/frontend/transport/http';
 import { HOME_COPY } from '@/frontend/ui/home/home-copy';
 import type { AthkarCollection, AthkarPeriod } from '@/shared/contracts/athkar';
 
@@ -32,7 +33,7 @@ export function AthkarSurface() {
     let active = true;
     setRead({ kind: 'loading' });
 
-    fetch('/api/athkar', { credentials: 'same-origin' })
+    fetchAuthorized('/api/athkar', { credentials: 'same-origin' })
       .then(async (response) => {
         if (!response.ok) throw new Error(`athkar responded ${response.status}`);
         return (await response.json()) as AthkarCollections;

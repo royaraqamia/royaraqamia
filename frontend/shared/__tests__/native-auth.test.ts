@@ -32,9 +32,12 @@ function installBridge(responder: Responder, initial: unknown = { signedIn: fals
     fn?.(id, typeof result === 'string' ? result : JSON.stringify(result));
   };
 
-  (globalThis as { RoyShellAuth?: unknown }).RoyShellAuth = {
+  const bridge = {
     state: () => JSON.stringify(state),
-    call: (id: string, method: string, payload: string) => {
+    call: function (this: unknown, id: string, method: string, payload: string) {
+      // Android WebView rejects a Java bridge method invoked on a receiver
+      // other than the injected object ("Illegal invocation").
+      if (this !== bridge) throw new TypeError('Illegal invocation');
       const call = { id, method, payload: JSON.parse(payload) as Record<string, unknown> };
       calls.push(call);
       const apply = (resolved: unknown) => {
@@ -55,6 +58,7 @@ function installBridge(responder: Responder, initial: unknown = { signedIn: fals
       }
     },
   };
+  (globalThis as { RoyShellAuth?: unknown }).RoyShellAuth = bridge;
 
   return {
     calls,

@@ -8,6 +8,7 @@ import {
 import type { AppPerfLaunchPhases, AppPerfReport } from '@/shared/contracts/app-perf';
 import { isBundledOrigin } from '@/shared/contracts/app-native';
 import { SHELL_USER_AGENT_TOKEN } from '@/frontend/shared/shell-update';
+import { transportUrl } from '@/frontend/transport/transport-url';
 import { readCacheTelemetry } from '@/frontend/shared/read-cache-telemetry';
 
 /**
@@ -210,7 +211,7 @@ export function createAppPerfMarks(deps: AppPerfMarksDeps = {}): AppPerfMarks {
     if (!online()) return;
     const fetchImpl = deps.fetchImpl ?? defaultFetch;
     (deps.defer ?? defaultDefer)(() => {
-      void fetchImpl(REPORT_PATH, {
+      void fetchImpl(transportUrl(REPORT_PATH), {
         method: 'POST',
         credentials: 'omit',
         keepalive: true,

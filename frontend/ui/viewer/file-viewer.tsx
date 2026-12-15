@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, Forward, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 
+import { fetchAuthorized } from '@/frontend/transport/http';
+
 import {
   Dialog,
   DialogContent,
@@ -156,7 +158,7 @@ export function FileViewer({
     }
     const controller = new AbortController();
     const path = `/api/chats/${encodeURIComponent(item.conversationId)}/attachments/${encodeURIComponent(item.id)}/text`;
-    void fetch(path, { signal: controller.signal })
+    void fetchAuthorized(path, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('document read failed');
         const body = (await response.json()) as DocumentTextResponse;

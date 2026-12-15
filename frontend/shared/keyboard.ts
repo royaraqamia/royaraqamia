@@ -1,4 +1,5 @@
 import { logger } from '@/frontend/shared/logger';
+import { fetchAuthorized } from '@/frontend/transport/http';
 
 /**
  * The account page's view of Android's input-method state (ADR-0219).
@@ -111,7 +112,7 @@ export async function enableKeyboardRewrite(): Promise<boolean> {
   const keyboard = bridge();
   if (typeof keyboard?.storeRewriteCredential !== 'function') return false;
   try {
-    const response = await fetch('/api/keyboard/credential', {
+    const response = await fetchAuthorized('/api/keyboard/credential', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ consent: true }),
