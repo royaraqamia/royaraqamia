@@ -30,6 +30,7 @@ import {
 } from '@/frontend/shared/local-store/identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { HOME_SERVICE_ROUTES, type HomeServiceKey } from '@/shared/contracts/home-services-catalog';
+import { publishReadCache, subscribeToReadCache } from './cached-read/channel';
 
 /** Where the read stands. The strip only cares whether it has an answer. */
 export type HomeServicesStatus = 'loading' | 'ready' | 'failed';
@@ -54,9 +55,8 @@ interface HomeServicesContextValue {
 const NO_APPS: readonly HomeServiceKey[] = [];
 
 /**
- * The account strip is written only by this provider, so a cross-tab
- * subscription would be bytes the shell pays for on every route without a
- * reader. A second tab reconciles on its next mount through the server read.
+ * The strip is re-read on hydration and when the read-cache channel announces
+ * a sibling tab's write, so the local storage subscription has no work of its own.
  */
 const NO_SUBSCRIBE = () => () => {};
 
@@ -247,6 +247,7 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
           if (result.success) {
             next = sanitize(result.data ?? next);
             clearGuestHomeServices();
+            publishReadCache({ type: 'home-services', userId: null });
           }
         }
 
@@ -254,6 +255,7 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
         confirmedRef.current = next;
         apply(next);
         writeAccountHomeServices(userId, next);
+        publishReadCache({ type: 'home-services', userId });
         setStatus('ready');
       } catch {
         if (active && !active()) return;
@@ -286,6 +288,41 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
     };
   }, [isLoading, load]);
 
+  // A sibling tab's strip write and a sign-out purge arrive on the read-cache
+  // channel: the account strip is refreshed without waiting for a remount.
+  useEffect(() => {
+    return subscribeToReadCache((message) => {
+      if (message.type === 'home-services') {
+        if (message.userId === null) {
+          if (paintUserId) return;
+          const guest = sanitize(readGuestHomeServices());
+          confirmedRef.current = guest;
+          apply(guest);
+          setStatus('ready');
+          return;
+        }
+        if (message.userId !== userId) return;
+        const cached = readAccountHomeServices(message.userId);
+        if (cached === null) return;
+        confirmedRef.current = cached;
+        apply(cached);
+        setStatus('ready');
+        return;
+      }
+      if (message.type === 'purge') {
+        const purgedUserId = message.identity ? identityUserId(message.identity) : null;
+        if (message.identity === null || (purgedUserId !== null && purgedUserId === paintUserId)) {
+          confirmedRef.current = NO_APPS;
+          apply(NO_APPS);
+          setStatus('ready');
+        }
+        void import('./cached-read/purge')
+          .then(({ purgeReadCache }) => purgeReadCache(message.identity))
+          .catch(() => undefined);
+      }
+    });
+  }, [apply, paintUserId, userId]);
+
   const reload = useCallback(async () => {
     if (orderRef.current.length === 0) setStatus('loading');
     await load();
@@ -303,6 +340,7 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
           return 'تعذَّر حفظ تطبيقاتك على هذا الجهاز.';
         }
         confirmedRef.current = target;
+        publishReadCache({ type: 'home-services', userId: null });
         return null;
       }
 
@@ -319,6 +357,7 @@ export function HomeServicesProvider({ children }: { children: React.ReactNode }
         const landed = sanitize(result.data ?? target);
         confirmedRef.current = landed;
         writeAccountHomeServices(userId, landed);
+        publishReadCache({ type: 'home-services', userId });
         if (orderRef.current === target) apply(landed);
         return null;
       });

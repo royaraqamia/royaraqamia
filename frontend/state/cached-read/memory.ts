@@ -17,6 +17,7 @@ interface MemoryRow<T> extends CachedEntry<T> {
 const entries = new Map<string, MemoryRow<unknown>>();
 const listeners = new Set<() => void>();
 let revision = 0;
+let purgeEpoch = 0;
 
 function groupKey(identity: LocalIdentity, key: string): string {
   return `${identity}\u0000${key}`;
@@ -68,8 +69,31 @@ export function subscribeToMemoryCache(listener: () => void): () => void {
   };
 }
 
+/**
+ * A counter bumped whenever an identity is purged, so an in-flight read that
+ * started before the sign-out cannot paint the account back into the cache.
+ */
+export function getMemoryPurgeEpoch(): number {
+  return purgeEpoch;
+}
+
+/** Forgets one identity's in-memory entries: the sign-out and cross-tab purge. */
+export function clearMemoryIdentity(identity: LocalIdentity): void {
+  const prefix = `${identity}\u0000`;
+  let changed = false;
+  for (const key of [...entries.keys()]) {
+    if (key.startsWith(prefix)) {
+      entries.delete(key);
+      changed = true;
+    }
+  }
+  purgeEpoch += 1;
+  if (changed) notify();
+}
+
 /** Forgets every in-memory entry. The sign-out purge and tests use it. */
 export function clearMemoryCache(): void {
+  purgeEpoch += 1;
   if (entries.size === 0) return;
   entries.clear();
   notify();

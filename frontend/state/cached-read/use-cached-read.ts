@@ -2,8 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
-import { removeSnapshot, useSnapshot, writeSnapshot } from '@/frontend/shared/local-store/snapshot';
 import {
+  readSnapshot,
+  removeSnapshot,
+  useSnapshot,
+  writeSnapshot,
+} from '@/frontend/shared/local-store/snapshot';
+import { publishReadCache, subscribeToReadCache } from './channel';
+import {
+  clearMemoryCache,
+  clearMemoryIdentity,
+  getMemoryPurgeEpoch,
   getMemoryRevision,
   readMemoryEntry,
   removeMemoryEntry,
@@ -153,37 +162,50 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
   // double-invoked effect does not consume a warm twice (and refetch).
   const handoffRef = useRef<{ key: string; value: boolean } | null>(null);
 
+  const writeSnapshotEntry = useCallback(
+    (next: CachedEntry<T>) => {
+      if (sensitiveRef.current) return;
+      const trim = snapshotTrimRef.current;
+      writeSnapshot(identity, route, next, {
+        version,
+        trim: trim
+          ? (stored: CachedEntry<T>) => {
+              const data = trim(stored.data);
+              return data === null ? null : { ...stored, data };
+            }
+          : undefined,
+      });
+    },
+    [identity, route, version]
+  );
+
   const writeCaches = useCallback(
     (next: CachedEntry<T>) => {
       writeMemoryEntry(identity, key, version, next);
+      writeSnapshotEntry(next);
 
-      if (!sensitiveRef.current) {
-        const trim = snapshotTrimRef.current;
-        writeSnapshot(identity, route, next, {
-          version,
-          trim: trim
-            ? (stored: CachedEntry<T>) => {
-                const data = trim(stored.data);
-                return data === null ? null : { ...stored, data };
-              }
-            : undefined,
-        });
-      }
+      const announce = () =>
+        publishReadCache({ type: 'invalidate', identity, key, updatedAt: next.updatedAt });
 
       if (persistRef.current) {
         // The durable tier must never hold a paint back: a write is bookkeeping,
-        // and a refused one leaves the two faster tiers as the copies.
+        // and a refused one leaves the two faster tiers as the copies. The
+        // sibling tab is told once the durable copy exists, so it can re-read it.
         void storeModule()
           .then(({ writeStoreEntry }) => writeStoreEntry(identity, key, version, next))
-          .catch(() => undefined);
+          .catch(() => undefined)
+          .then(announce);
+      } else {
+        announce();
       }
     },
-    [identity, key, version, route]
+    [identity, key, version, writeSnapshotEntry]
   );
 
   const refresh = useCallback(async () => {
     if (!enabledRef.current) return;
 
+    const epoch = getMemoryPurgeEpoch();
     setNetwork((previous) =>
       previous.key === stateKey ? { ...previous, refreshing: true, error: null } : previous
     );
@@ -194,11 +216,13 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       // for the same rows again.
       const request = startSharedRead(stateKey, readRef.current);
       const answer = await request.promise;
+      if (epoch !== getMemoryPurgeEpoch()) return;
       const next: CachedEntry<T> = { data: answer, updatedAt: Date.now() };
       writeCaches(next);
       noteCachePaint('network', next.updatedAt);
       setNetwork({ key: stateKey, entry: next, error: null, refreshing: false });
     } catch (cause) {
+      if (epoch !== getMemoryPurgeEpoch()) return;
       if (isAbortError(cause)) {
         // Another surface cancelled the shared request (a warm whose gesture
         // was abandoned). That is not this surface's failure.
@@ -223,10 +247,11 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     let cancelled = false;
 
     if (persistRef.current && !revalidateBeforePaint) {
+      const epoch = getMemoryPurgeEpoch();
       void storeModule()
         .then(({ readStoreEntry }) => readStoreEntry<T>(identity, key, version, maxAgeRef.current))
         .then((stored) => {
-          if (cancelled || !stored) return;
+          if (cancelled || epoch !== getMemoryPurgeEpoch() || !stored) return;
           const best = newer(
             readMemoryEntry<T>(identity, key, version),
             sensitiveRef.current ? null : snapshotRef.current
@@ -309,6 +334,81 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     };
   }, [enabled, revalidateKey, refresh]);
 
+  // Another tab's write or forget reaches the shared durable tier; only a
+  // message stamped newer than this tab's copy is worth a read or a repaint.
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeToReadCache((message) => {
+      if (message.type === 'purge') {
+        if (message.identity !== null && message.identity !== identity) return;
+        if (message.identity) clearMemoryIdentity(message.identity);
+        else clearMemoryCache();
+        removeSnapshot(identity, route);
+        if (active) setNetwork({ key: stateKey, entry: null, error: null, refreshing: false });
+        return;
+      }
+      if (message.type !== 'invalidate') return;
+      if (message.identity !== identity || message.key !== key) return;
+
+      const localNow = () =>
+        newer(
+          readMemoryEntry<T>(identity, key, version),
+          sensitiveRef.current ? null : snapshotRef.current
+        );
+      const first = localNow();
+      if (first && first.updatedAt > message.updatedAt) return;
+
+      const epoch = getMemoryPurgeEpoch();
+      void (async () => {
+        let stored: CachedEntry<T> | null = null;
+        if (persistRef.current) {
+          try {
+            const { readStoreEntry } = await storeModule();
+            stored = await readStoreEntry<T>(identity, key, version, maxAgeRef.current);
+          } catch {
+            stored = null;
+          }
+        }
+        if (epoch !== getMemoryPurgeEpoch()) return;
+
+        const local = localNow();
+        if (local && local.updatedAt > message.updatedAt) return;
+        if (stored) {
+          if (!local || stored.updatedAt > local.updatedAt) {
+            writeMemoryEntry(identity, key, version, stored);
+            writeSnapshotEntry(stored);
+          }
+          return;
+        }
+
+        if (!sensitiveRef.current) {
+          const snap = readSnapshot<CachedEntry<T>>(identity, route, version);
+          if (snap && (!local || snap.updatedAt > local.updatedAt)) {
+            writeMemoryEntry(identity, key, version, snap);
+            return;
+          }
+        }
+
+        // The durable copy is gone (a forget): drop the stale tiers and re-read
+        // if this surface is still visible.
+        removeMemoryEntry(identity, key);
+        if (!sensitiveRef.current) removeSnapshot(identity, route);
+        if (!active) return;
+        setNetwork((previous) =>
+          previous.key === stateKey &&
+          (previous.entry === null || previous.entry.updatedAt <= message.updatedAt)
+            ? { key: stateKey, entry: null, error: null, refreshing: false }
+            : previous
+        );
+        if (enabledRef.current) void refresh();
+      })();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [identity, key, version, route, stateKey, refresh, writeSnapshotEntry]);
+
   const setData = useCallback(
     (update: T | ((previous: T) => T)) => {
       const base = newer(
@@ -327,6 +427,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
   );
 
   const invalidate = useCallback(async () => {
+    const stamp = Date.now();
     removeMemoryEntry(identity, key);
     removeSnapshot(identity, route);
     if (persistRef.current) {
@@ -340,6 +441,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
         // replace it.
       }
     }
+    publishReadCache({ type: 'invalidate', identity, key, updatedAt: stamp });
 
     setNetwork({ key: stateKey, entry: null, error: null, refreshing: false });
     await refresh();
