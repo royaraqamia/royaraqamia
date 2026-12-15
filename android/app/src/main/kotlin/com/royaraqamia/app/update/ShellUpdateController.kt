@@ -46,6 +46,7 @@ class ShellUpdateController(
     private val scope: CoroutineScope,
     private val debug: Boolean = BuildConfig.DEBUG,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val reopen: () -> Unit = {},
 ) {
     /** What the frame draws, if anything. */
     var state: ShellUpdateUiState by mutableStateOf(ShellUpdateUiState.Idle)
@@ -189,6 +190,22 @@ class ShellUpdateController(
         state = ShellUpdateUiState.Idle
     }
 
+    /** The background worker finished staging a bundle; show the ready card. */
+    fun onBundleStaged() {
+        if (state is ShellUpdateUiState.Idle &&
+            ShellBundleStore.pendingVersion(activity) != null
+        ) {
+            state = ShellUpdateUiState.BundleReady
+        }
+    }
+
+    /** «إعادة فتح التَّطبيق»: restart on the staged bundle at the current route. */
+    fun reopenNow() {
+        if (state !is ShellUpdateUiState.BundleReady) return
+        state = ShellUpdateUiState.Idle
+        reopen()
+    }
+
     /**
      * «إلغاء»: the only way out of a download in progress (ADR-0054).
      *
@@ -206,27 +223,35 @@ class ShellUpdateController(
         // install with the platform is the same hold (ADR-0279): the installer owns
         // the screen, and a card that redrew itself here would ask the frame to come
         // back over it.
-        if (state is ShellUpdateUiState.Downloading || state is ShellUpdateUiState.Installing) return
+        if (state is ShellUpdateUiState.Downloading ||
+            state is ShellUpdateUiState.Installing ||
+            state is ShellUpdateUiState.BundleReady
+        ) {
+            return
+        }
         decide()
     }
 
-    /** Draws the card the newest answer asks for, and nothing when it asks for nothing. */
+    /** Draws the APK card the newest answer asks for, and starts a bundle silently. */
     private fun decide() {
-        val card =
-            ShellUpdateDecision.cardFor(
-                status,
-                floor,
-                debug,
-                ShellBundleStore.installedForOffer(activity, BuildConfig.VERSION_CODE),
-            )
+        val installedBundle = ShellBundleStore.installedForOffer(activity, BuildConfig.VERSION_CODE)
+        val card = ShellUpdateDecision.cardFor(status, floor, debug, installedBundle)
+        if (card is ShellUpdateCard.BundleOffer) {
+            BundleUpdateScheduler.stageSoonOffThread(activity)
+            state = ShellUpdateUiState.Idle
+            return
+        }
+        if (card !is ShellUpdateCard.Required) {
+            val bundle = ShellUpdateDecision.bundleFor(status, floor, debug, installedBundle)
+            if (bundle != null) BundleUpdateScheduler.stageSoonOffThread(activity)
+        }
         state = if (card == null) ShellUpdateUiState.Idle else ShellUpdateUiState.Asking(card)
     }
 
     private fun startInstall(card: ShellUpdateCard) {
         if (card is ShellUpdateCard.BundleOffer) {
-            // A bundle is app-private files, not an APK: no unknown-sources
-            // permission and no platform installer are involved.
-            download(card)
+            BundleUpdateScheduler.stageSoonOffThread(activity)
+            state = ShellUpdateUiState.Idle
             return
         }
         if (!ShellInstaller.canInstall(activity)) {
@@ -251,7 +276,8 @@ class ShellUpdateController(
      */
     private fun download(card: ShellUpdateCard) {
         if (card is ShellUpdateCard.BundleOffer) {
-            downloadBundle(card)
+            BundleUpdateScheduler.stageSoonOffThread(activity)
+            state = ShellUpdateUiState.Idle
             return
         }
         cancelRequested = false
@@ -308,52 +334,6 @@ class ShellUpdateController(
                         Log.w(TAG, "nothing can install $apk: $error")
                         state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.NoInstaller)
                     }
-                }
-            }
-    }
-
-    /**
-     * The bundle channel's install (ADR-0282, #2511): download with the same
-     * verifier as the APK, extract and verify every file, and stage it for the
-     * next launch. The running bundle is untouched until then; a failed verify
-     * leaves it running and reports the same failure card.
-     */
-    private fun downloadBundle(card: ShellUpdateCard.BundleOffer) {
-        cancelRequested = false
-        lastPercent = -1
-        val bundle = card.bundle
-        state = ShellUpdateUiState.Downloading(card, 0, bundle.sizeBytes)
-
-        downloadJob =
-            scope.launch(Dispatchers.IO) {
-                try {
-                    ShellBundleStore.stage(activity, bundle, BuildConfig.VERSION_CODE) { received, total ->
-                        onProgress(card, received, total)
-                    }
-                } catch (stopped: ShellDownload.Cancelled) {
-                    Log.i(TAG, "the bundle download was cancelled: ${stopped.message}")
-                    withContext(Dispatchers.Main) { state = ShellUpdateUiState.Idle }
-                    return@launch
-                } catch (error: ShellDownload.VerificationFailed) {
-                    Log.w(TAG, "the bundle did not verify: ${error.message}")
-                    withContext(Dispatchers.Main) {
-                        state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.Verify)
-                    }
-                    return@launch
-                } catch (stopped: CancellationException) {
-                    throw stopped
-                } catch (error: Exception) {
-                    Log.w(TAG, "the bundle could not be downloaded: $error")
-                    withContext(Dispatchers.Main) {
-                        state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.Download)
-                    }
-                    return@launch
-                }
-
-                Log.i(TAG, "staged bundle ${bundle.version}")
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(activity, R.string.shell_bundle_staged, Toast.LENGTH_LONG).show()
-                    state = ShellUpdateUiState.Idle
                 }
             }
     }

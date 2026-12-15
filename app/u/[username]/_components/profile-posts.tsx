@@ -6,6 +6,7 @@ import { FileText } from 'lucide-react';
 import { getOwnUnpublishedPosts } from '@/frontend/api/blogpress';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { identityUserId } from '@/frontend/shared/local-store/identity';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import type { Post } from '@/shared/contracts/blogpress';
 import { OwnUnpublishedPosts } from './own-unpublished-posts';
@@ -48,14 +49,16 @@ export function ProfilePostsSection({
   /** The published cards, rendered by the server. */
   children: ReactNode;
 }) {
-  const { identity, sessionUserId, hasSession } = useLocalIdentity();
-  const isOwner = hasSession && sessionUserId === memberId;
+  const { identity, sessionUserId, hasSession, isUnconfirmed } = useLocalIdentity();
+  const viewerId = sessionUserId ?? (isUnconfirmed ? identityUserId(identity) : null);
+  const isOwner = viewerId !== null && viewerId === memberId;
+  const canReadDrafts = hasSession || isUnconfirmed;
 
   const drafts = useCachedRead<Post[]>({
     identity,
     key: 'own-unpublished-posts',
     read: getOwnUnpublishedPosts,
-    enabled: isOwner,
+    enabled: isOwner && canReadDrafts,
     sensitive: true,
     revalidateOn: ['mount', 'focus'],
   });

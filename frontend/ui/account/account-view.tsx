@@ -23,8 +23,16 @@ function AccountSkeleton() {
 }
 
 export function AccountView() {
-  const { user, isLoading, profileName, profileAvatarUrl, profileBio, profileGender, signOut } =
-    useSession();
+  const {
+    user,
+    isLoading,
+    isUnconfirmed,
+    profileName,
+    profileAvatarUrl,
+    profileBio,
+    profileGender,
+    signOut,
+  } = useSession();
 
   const metadata = user?.user_metadata ?? {};
   const metadataName =
@@ -48,9 +56,9 @@ export function AccountView() {
     return <AccountSkeleton />;
   }
 
-  // Without a session the rows stay read-only: the copy is a paint, not a
-  // credential, and every write still needs the cookie (ADR-0031, #2399).
-  const readOnly = !user;
+  // Without a live session the rows stay read-only: the copy is a paint, not a
+  // credential, and every write still needs the live session (ADR-0031, #2399).
+  const readOnly = !user || Boolean(isUnconfirmed);
   const signedIn = Boolean(user);
 
   return (
@@ -75,8 +83,8 @@ export function AccountView() {
         />
       )}
 
-      {/* Public handle editor — signed-in members only */}
-      {user && <UsernameEditor />}
+      {/* Public handle editor — confirmed signed-in members only */}
+      {user && !isUnconfirmed && <UsernameEditor />}
 
       {/* The allowance is the account's own data, so the card draws nothing at
           all for a visitor — `/pricing` is where a guest learns what it offers. */}

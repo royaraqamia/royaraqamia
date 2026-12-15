@@ -1,5 +1,6 @@
 import {
   NEWS_CATEGORIES,
+  sanitizeNewsQuery,
   type NewsBoard,
   type NewsCategory,
   type NewsDay,
@@ -58,6 +59,72 @@ export function toNewsDigestSnapshot(board: NewsBoard, capturedAt: string): News
     search: board.search,
     hasAnyDigest: board.hasAnyDigest,
     categories,
+  };
+}
+
+/**
+ * A local answer for a filter or search the reader changed offline.
+ *
+ * The cached digest is already on the device, so a category, day or search term
+ * that this copy can answer is filtered here instead of making the reader wait
+ * on a request that cannot leave. A day this copy does not hold answers null,
+ * which keeps the page's named failure state rather than showing another day's
+ * stories under the requested date.
+ */
+export function offlineNewsView(
+  snapshot: NewsDigestSnapshot,
+  query: { q: string; category: NewsCategory | null; date: string | null }
+): NewsDigestSnapshot | null {
+  const datedStories = snapshot.day
+    ? snapshot.day.stories.map((story) => ({
+        story,
+        digestDate: snapshot.day!.digest.date,
+      }))
+    : (snapshot.search?.hits ?? []).map((hit) => ({
+        story: hit,
+        digestDate: hit.digestDate,
+      }));
+
+  const baseDate = snapshot.day?.digest.date ?? datedStories[0]?.digestDate ?? null;
+  if (query.date && query.date !== baseDate) return null;
+
+  const term = sanitizeNewsQuery(query.q).toLowerCase();
+  const matchingCategory = query.category
+    ? datedStories.filter(({ story }) => story.category === query.category)
+    : datedStories;
+
+  if (term) {
+    const seen = new Set<string>();
+    const hits = matchingCategory
+      .filter(({ story }) => {
+        if (seen.has(story.id)) return false;
+        seen.add(story.id);
+        const haystack = `${story.headline} ${story.summary}`.toLowerCase();
+        return haystack.includes(term);
+      })
+      .map(({ story, digestDate }) => ({ ...story, digestDate }));
+
+    return {
+      ...snapshot,
+      day: null,
+      search: {
+        query: query.q,
+        category: query.category,
+        hits,
+        truncated: false,
+      },
+      categories: uniqueCategories(hits.map((hit) => hit.category)),
+    };
+  }
+
+  if (!snapshot.day) return query.category ? null : snapshot;
+
+  const stories = matchingCategory.map(({ story }) => story);
+  return {
+    ...snapshot,
+    day: { ...snapshot.day, stories },
+    search: null,
+    categories: uniqueCategories(stories.map((story) => story.category)),
   };
 }
 

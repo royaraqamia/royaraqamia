@@ -3,7 +3,7 @@
 import { AppProviders } from '../../app-providers';
 import { PLAN_CATALOG_KEY, readPlanCatalog } from '../../plan-catalog';
 import { useCachedRead } from '@/frontend/state/cached-read';
-import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { PricingView } from '@/frontend/ui/plans/pricing-view';
@@ -21,7 +21,7 @@ export function PricingDocument() {
 }
 
 function PricingScreen() {
-  const { identity } = useLocalIdentity();
+  const identity = GUEST_IDENTITY;
   const catalog = useCachedRead<PlanCatalog>({
     identity,
     key: PLAN_CATALOG_KEY,

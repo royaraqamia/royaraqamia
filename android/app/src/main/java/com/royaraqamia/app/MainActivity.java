@@ -38,6 +38,8 @@ import com.royaraqamia.app.session.DocumentForeground;
 import com.royaraqamia.app.session.NativeAuthProvider;
 import com.royaraqamia.app.session.ShellAuthBridge;
 import com.royaraqamia.app.sync.SyncScheduler;
+import com.royaraqamia.app.update.BundleUpdateNotifier;
+import com.royaraqamia.app.update.BundleUpdateScheduler;
 import com.royaraqamia.app.update.ShellUpdateChannel;
 
 import java.util.ArrayList;
@@ -260,6 +262,8 @@ public class MainActivity extends BridgeActivity {
         // Off the launch thread: WorkManager's own initialisation is main-thread
         // work the app's start cannot pay for (#1639).
         SyncScheduler.ensurePeriodicOffThread(this);
+        BundleUpdateScheduler.INSTANCE.stageSoonOffThread(this);
+        BundleUpdateNotifier.INSTANCE.cancel(this);
         installBackExit();
     }
 

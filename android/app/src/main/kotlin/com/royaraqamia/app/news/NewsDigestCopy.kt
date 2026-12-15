@@ -13,8 +13,6 @@ package com.royaraqamia.app.news
  */
 object NewsDigestCopy {
     const val PAGE_ERROR = "تعذّر تحميل ملخّص الأخبار. جرّب المحاولة مرة أخرى."
-    const val STALE_MESSAGE = "هذه نسخة محفوظة من المُلخَّص. لا يمكن تحديثه أو تغيير المرشّحات بلا اتصال."
-    const val STALE_CAPTURED = "هذه نسخة محفوظة من المُلخَّص كما ظهر في {time}. لا يمكن تحديثه أو تغيير المرشّحات بلا اتصال."
     const val EMPTY_TITLE = "لا يوجد مُلخَّص لهذا اليوم"
     const val EMPTY_RETENTION = "قد يكون هذا اليوم خارج مدة الاحتفاظ ({days} أيام) أو لم يُنشَر فيه مُلخَّص بعد."
     const val EMPTY_FIRST = "لم يُنشَر أي مُلخَّص بعد. يُنشَر المُلخَّص كل صباح بعد السَّاعة السَّادسة بتوقيت دمشق."

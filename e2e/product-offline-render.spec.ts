@@ -43,13 +43,9 @@ async function expectNoStoreSkeleton(page: Page) {
   await expect(page.locator('[data-local-store-skeleton]')).toHaveCount(0);
 }
 
-/** The product pill's offline state: the connection is named, not implied. */
-async function expectOfflinePill(page: Page) {
-  // The pill's states carry `data-sync-status`, so this asks which state is on
-  // screen instead of matching its Arabic label: the label is generated copy
-  // (`shared/copy/sync-status-pill.json`, #649), and it was rewritten from
-  // «غير متَّصل» to «غير متصل» while this helper kept the old spelling.
-  await expect(page.locator('[data-sync-status="offline"]').first()).toBeVisible();
+/** Offline is silent now: no «غير متصل» pill appears. */
+async function expectNoOfflinePill(page: Page) {
+  await expect(page.locator('[data-sync-status="offline"]')).toHaveCount(0);
 }
 
 test('HabitFlow reloads offline and keeps the habit written with the radio off', async ({
@@ -72,7 +68,7 @@ test('HabitFlow reloads offline and keeps the habit written with the radio off',
   await page.locator('#input-add-habit-name').fill(name);
   await page.locator('#btn-submit-add-habit').click();
   await expect(page.getByText(name)).toBeVisible();
-  await expectOfflinePill(page);
+  await expectNoOfflinePill(page);
 
   // The reload is the drill: the cached document paints the same rows.
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -175,13 +171,13 @@ test('LinkSnap reloads offline and reports the link it queued', async ({ browser
   await page.locator('#original-url').fill(url);
   await page.locator('#custom-code').fill(code);
   await page.locator('#btn-shorten-url').click();
-  await expectOfflinePill(page);
+  await expectNoOfflinePill(page);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'اختصار الرَّوابط' })).toBeVisible();
   await expect(page.locator('#original-url')).toBeVisible();
   await expectNoStoreSkeleton(page);
-  await expectOfflinePill(page);
+  await expectNoOfflinePill(page);
   await expectNoOfflineNotice(page);
 
   // Clean up so the suite is idempotent (the queued create flushes on reconnect).
@@ -324,7 +320,7 @@ test('Notes reloads offline and keeps the note written with the radio off', asyn
   await expect(page.getByRole('heading', { name: 'الملاحظة' })).toBeVisible();
   await expect(page.locator('#note-body')).toContainText(marker);
   await expectNoStoreSkeleton(page);
-  await expectOfflinePill(page);
+  await expectNoOfflinePill(page);
   await expectNoOfflineNotice(page);
 
   // Clean up so the suite is idempotent.

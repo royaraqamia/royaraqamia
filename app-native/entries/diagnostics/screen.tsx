@@ -101,16 +101,8 @@ function BundleSection({ bundle }: { bundle: BundleFacts }) {
     <section className="card">
       <h2>الحزمة</h2>
       <dl>
-        <dt>الإصدار العامل</dt>
-        <dd dir="ltr">{bundle.version ?? 'غير متاح'}</dd>
         <dt>المصدر</dt>
         <dd>{source}</dd>
-        {bundle.pending === null ? null : (
-          <>
-            <dt>بانتظار التشغيل التالي</dt>
-            <dd dir="ltr">{bundle.pending}</dd>
-          </>
-        )}
       </dl>
     </section>
   );

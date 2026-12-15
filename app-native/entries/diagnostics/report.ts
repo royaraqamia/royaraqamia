@@ -123,8 +123,7 @@ export function reportText(snapshot: DiagnosticsSnapshot): string {
         : 'غير متاح';
   const lines = [
     'تقرير تشخيص التطبيق',
-    `الحزمة العاملة: ${bundle.version ?? 'غير متاح'} (${bundleSource})`,
-    ...(bundle.pending === null ? [] : [`الحزمة المنتظرة: ${bundle.pending}`]),
+    `مصدر الحزمة: ${bundleSource}`,
     `نقل بيانات الجهاز: ${migrationText(migration)}`,
     `الأصل المحلي: ${launch.localOrigin ? `نعم (${BUNDLED_ORIGIN})` : 'لا'}`,
     'أصول التنقلات:',

@@ -95,7 +95,9 @@ export interface ChatThreadsState {
  * an event means "pull again".
  */
 export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatThreadsState {
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = session;
+  const hasLiveSession = session.hasLiveSession ?? Boolean(user);
   const [state, dispatch] = useReducer(chatThreadsReducer, undefined, chatThreadsInitialState);
   const { threads, readyFor, error } = state;
   const storeRef = useRef<ChatsLocalStore | null>(null);
@@ -279,11 +281,11 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
   useEffect(() => () => refreshSoon.cancel(), [refreshSoon]);
 
   useEffect(() => {
-    if (!enabled || !user) return;
+    if (!enabled || !hasLiveSession || !user) return;
     return subscribeToChatList(user.id, conversationKey ? conversationKey.split(',') : [], () =>
       refreshSoon.schedule()
     );
-  }, [enabled, user, conversationKey, refreshSoon]);
+  }, [enabled, hasLiveSession, user, conversationKey, refreshSoon]);
 
   /**
    * The binding names the threads the list holds, so a thread past the page it

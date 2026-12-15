@@ -1,8 +1,11 @@
 package com.royaraqamia.app.shell
 
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,6 +29,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
@@ -99,6 +103,8 @@ import com.royaraqamia.app.store.blogpress.BlogpressPostRow
 import com.royaraqamia.app.sync.SyncScheduler
 import com.royaraqamia.app.theme.RoyFonts
 import com.royaraqamia.app.theme.RoyaraqamiaTheme
+import com.royaraqamia.app.update.BundleUpdateNotifier
+import com.royaraqamia.app.update.BundleUpdateScheduler
 import com.royaraqamia.app.update.ShellUpdateChannel
 import com.royaraqamia.app.update.ShellUpdateController
 import com.royaraqamia.app.update.ShellUpdateUiState
@@ -258,6 +264,20 @@ class ShellActivity : ComponentActivity() {
     /** The radio-returns trigger for the Outbox (#650); closed with the activity. */
     private var networkWatch: java.io.Closeable? = null
 
+    /** The background worker's "bundle is staged" signal, while this frame lives. */
+    private val bundleStagedReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != BundleUpdateNotifier.ACTION_STAGED) return
+                if (update.state !is ShellUpdateUiState.Idle) return
+                update.onBundleStaged()
+                if (update.state is ShellUpdateUiState.BundleReady) {
+                    cardShown = true
+                    bringFrameForward()
+                }
+            }
+        }
+
     /**
      * The last route the escape hatch opened (#661).
      *
@@ -322,7 +342,18 @@ class ShellActivity : ComponentActivity() {
         homeDoorAddressed = Routes.appTabOf(launch) != null
         current = stack.route
         graph = AppGraph.create(this, BuildConfig.SITE_URL, BuildConfig.SUPABASE_AUTH_URL, BuildConfig.SUPABASE_ANON_KEY)
-        update = ShellUpdateController(this, BuildConfig.SITE_URL, lifecycleScope)
+        update =
+            ShellUpdateController(this, BuildConfig.SITE_URL, lifecycleScope) {
+                reopenWithPendingBundle()
+            }
+        BundleUpdateNotifier.cancel(this)
+        ContextCompat.registerReceiver(
+            this,
+            bundleStagedReceiver,
+            IntentFilter(BundleUpdateNotifier.ACTION_STAGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        BundleUpdateScheduler.stageSoonOffThread(this)
 
         // The homepage's apps (#1194): the sheet's picker reads and writes them.
         // The controller is the shell's, so the record survives the sheet closing
@@ -861,7 +892,8 @@ class ShellActivity : ComponentActivity() {
                 // app over the installer (ADR-0279).
                 LaunchedEffect(update.state) {
                     when (update.state) {
-                        is ShellUpdateUiState.Asking -> {
+                        is ShellUpdateUiState.Asking,
+                        ShellUpdateUiState.BundleReady -> {
                             cardShown = true
                             bringFrameForward()
                         }
@@ -880,6 +912,7 @@ class ShellActivity : ComponentActivity() {
                     onRetry = update::retry,
                     onLater = update::decline,
                     onCancelDownload = update::cancelDownload,
+                    onReopen = update::reopenNow,
                 )
 
                 if (assistantOpen) {
@@ -1081,8 +1114,19 @@ class ShellActivity : ComponentActivity() {
     override fun onDestroy() {
         networkWatch?.close()
         networkWatch = null
+        runCatching { unregisterReceiver(bundleStagedReceiver) }
         update.shutdown()
         super.onDestroy()
+    }
+
+    /** Relaunches the task on the staged bundle, returning to the current route. */
+    private fun reopenWithPendingBundle() {
+        val target = DeepLink.webUrl(stack.current)
+        val intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse(target), this, ShellActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        startActivity(intent)
+        finish()
     }
 
     /**

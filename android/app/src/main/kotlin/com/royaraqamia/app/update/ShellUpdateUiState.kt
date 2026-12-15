@@ -27,8 +27,8 @@ sealed interface ShellUpdateCard {
 
     /**
      * A newer compiled app bundle is published beside the APK (ADR-0282, #2511).
-     * The same card asks the user, and installing it stages the verified bundle
-     * for the next launch — no APK rebuild and no platform installer.
+     * It is staged silently in the background; the ready card asks only what to
+     * do once it is done, and there is no platform installer.
      */
     data class BundleOffer(
         override val status: ShellUpdate.Status,
@@ -62,6 +62,12 @@ sealed interface ShellUpdateUiState {
 
     /** A card is up, waiting on the user. */
     data class Asking(val card: ShellUpdateCard) : ShellUpdateUiState
+
+    /**
+     * The background bundle download finished and verified. The card asks only
+     * whether to reopen now or keep it for the next launch; no version is shown.
+     */
+    data object BundleReady : ShellUpdateUiState
 
     /** The APK is arriving; [total] is the size the manifest published. */
     data class Downloading(
@@ -111,6 +117,7 @@ val ShellUpdateUiState.dismissable: Boolean
         when (this) {
             is ShellUpdateUiState.Asking ->
                 card is ShellUpdateCard.Offer || card is ShellUpdateCard.BundleOffer
+            ShellUpdateUiState.BundleReady -> true
             is ShellUpdateUiState.Failed -> true
             is ShellUpdateUiState.Installing,
             is ShellUpdateUiState.Downloading,
@@ -163,6 +170,32 @@ object ShellUpdateDecision {
         }
         if (apkInstallable && merged.updatePending()) return ShellUpdateCard.Offer(merged)
 
+        return bundleOfferFor(merged, debug, installedBundle)
+    }
+
+    /**
+     * The bundle eligible for a silent background download, independent of an
+     * optional APK offer. A below-floor shell still declines it: the blocking
+     * APK card owns that device, and a bundle cannot outrun its shell floor.
+     */
+    @JvmStatic
+    fun bundleFor(
+        status: ShellUpdate.Status?,
+        floor: Int,
+        debug: Boolean,
+        installedBundle: String?,
+    ): ShellUpdateCard.BundleOffer? {
+        if (status == null) return null
+        val merged = status.withMinimumSupportedCode(if (floor > 0) floor else 0)
+        if (merged.unsupported()) return null
+        return bundleOfferFor(merged, debug, installedBundle)
+    }
+
+    private fun bundleOfferFor(
+        merged: ShellUpdate.Status,
+        debug: Boolean,
+        installedBundle: String?,
+    ): ShellUpdateCard.BundleOffer? {
         val bundle = merged.bundle ?: return null
         if (bundle.version.isBlank()) return null
         if (!ShellUpdate.isAllowedBundleUrl(bundle.bundleUrl, debug)) return null

@@ -2,6 +2,7 @@ package com.royaraqamia.app.session
 
 import android.content.Context
 import com.royaraqamia.app.BuildConfig
+import com.royaraqamia.app.net.Connectivity
 
 /**
  * The process's one [NativeAuth] (#2509): the WebView bridge, the activity that
@@ -44,6 +45,7 @@ object NativeAuthProvider {
                     store = store,
                     oauth = SupabaseOAuth(BuildConfig.SUPABASE_AUTH_URL, BuildConfig.SUPABASE_ANON_KEY),
                     pendingStore = pending,
+                    online = { Connectivity.isOnline(app) },
                 )
             instance = auth
             return auth

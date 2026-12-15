@@ -118,6 +118,34 @@ class ShellUpdateDecisionTest {
     }
 
     @Test
+    fun `the background bundle offer is eligible even beside an APK offer`() {
+        val withNewerApk =
+            BUNDLE_MANIFEST.replace("\"versionCode\": 21100", "\"versionCode\": 21101")
+                .replace("\"versionName\": \"1.11.0\"", "\"versionName\": \"1.11.1\"")
+        val card =
+            ShellUpdateDecision.bundleFor(
+                status(withNewerApk, installed = 21100),
+                0,
+                false,
+                "1.148.0-0000000",
+            )
+        assertTrue(card is ShellUpdateCard.BundleOffer)
+    }
+
+    @Test
+    fun `a below-floor shell gets no silent bundle`() {
+        val lower = BUNDLE_MANIFEST.replace("\"minSupportedVersionCode\": 20000", "\"minSupportedVersionCode\": 21101")
+        assertNull(
+            ShellUpdateDecision.bundleFor(
+                status(lower, installed = 21100),
+                0,
+                false,
+                "1.148.0-0000000",
+            )
+        )
+    }
+
+    @Test
     fun `a shell below the bundle floor declines it`() {
         // Keep the APK at the installed version so only the bundle is under test.
         val noApkUpdate =

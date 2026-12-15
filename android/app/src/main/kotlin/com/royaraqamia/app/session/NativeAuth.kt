@@ -37,6 +37,7 @@ class NativeAuth(
     private val store: TokenStore,
     private val oauth: SupabaseOAuth,
     private val pendingStore: TokenStore? = null,
+    private val online: () -> Boolean = { true },
 ) {
     private var fallbackPending: String? = null
 
@@ -45,6 +46,9 @@ class NativeAuth(
         // then the drain script) must not spend a refresh token for nothing.
         session.snapshot()?.let { return NativeAuthOutcome.SignedIn(it) }
         val hadToken = store.read() != null
+        // No radio is known before the socket: an offline launch must paint the
+        // remembered store at once rather than spend a connect timeout in refresh.
+        if (hadToken && !online()) return NativeAuthOutcome.Unreachable(session.snapshot())
         val ok = session.start()
         val snapshot = session.snapshot()
         if (ok && snapshot != null) return NativeAuthOutcome.SignedIn(snapshot)

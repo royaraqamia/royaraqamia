@@ -43,7 +43,9 @@ function withMeta(notification: Notification): NotificationWithMeta {
  * (#2139).
  */
 export function useNotificationsPage() {
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = session;
+  const hasLiveSession = session.hasLiveSession ?? Boolean(user);
   const { identity } = useLocalIdentity();
   const { unreadCount, refresh: refreshBadge, setUnreadCount } = useNotificationBadge();
 
@@ -96,7 +98,7 @@ export function useNotificationsPage() {
   );
 
   useEffect(() => {
-    if (!user) return;
+    if (!hasLiveSession || !user) return;
 
     return subscribeToNotificationChanges(
       user.id,
@@ -115,7 +117,7 @@ export function useNotificationsPage() {
       // badge's channel.
       'notifications_feed'
     );
-  }, [user, apply]);
+  }, [hasLiveSession, user, apply]);
 
   const handleMarkAsRead = useCallback(
     async (id: string) => {

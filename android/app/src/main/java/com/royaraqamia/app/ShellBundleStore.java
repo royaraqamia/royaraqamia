@@ -406,7 +406,7 @@ public final class ShellBundleStore {
      * Downloads, verifies and stages a bundle for the next launch. The current
      * bundle keeps running until then; a failure leaves it untouched.
      */
-    public static String stage(
+    public static synchronized String stage(
             Context context,
             ShellUpdate.Bundle bundle,
             int shellVersionCode,
@@ -420,6 +420,10 @@ public final class ShellBundleStore {
             throw new ShellDownload.VerificationFailed(
                     "this shell (" + shellVersionCode + ") is below the bundle floor "
                             + bundle.minShellVersionCode);
+        }
+        SharedPreferences prefs = prefs(context);
+        if (bundle.version.equals(prefs.getString(KEY_PENDING, null))) {
+            return bundle.version;
         }
         File filesDir = context.getFilesDir();
         File bundlesRoot = new File(filesDir, DIR);
@@ -442,7 +446,6 @@ public final class ShellBundleStore {
             deleteRecursively(verifiedArchive);
         }
 
-        SharedPreferences prefs = prefs(context);
         String oldPending = prefs.getString(KEY_PENDING, null);
         if (oldPending != null && !oldPending.equals(bundle.version)) {
             deleteRecursively(versionDir(filesDir, oldPending));
@@ -525,6 +528,12 @@ public final class ShellBundleStore {
     /** The directory of the active installed bundle, or null for the APK's own assets. */
     public static File activeDir(Context context, int shellVersionCode) {
         return current(context, shellVersionCode).dir;
+    }
+
+    /** The staged bundle waiting for the next launch, or null when none is staged. */
+    public static String pendingVersion(Context context) {
+        String pending = prefs(context).getString(KEY_PENDING, null);
+        return pending != null && safeDirName(pending) != null ? pending : null;
     }
 
     /** The version the device already has, including a staged bundle, for offer decisions. */

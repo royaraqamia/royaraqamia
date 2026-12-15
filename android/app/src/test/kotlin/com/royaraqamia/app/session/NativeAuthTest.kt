@@ -28,6 +28,7 @@ class NativeAuthTest {
         pending: TokenStore = MemoryTokenStore(),
         transport: RecordingTransport =
             RecordingTransport { HttpResponse(200, sessionJson) },
+        online: () -> Boolean = { true },
     ): NativeAuth =
         NativeAuth(
             session =
@@ -40,6 +41,7 @@ class NativeAuthTest {
             store = store,
             oauth = SupabaseOAuth(authUrl, anonKey, transport),
             pendingStore = pending,
+            online = online,
         )
 
     @Test
@@ -94,6 +96,19 @@ class NativeAuthTest {
 
         assertTrue(outcome is NativeAuthOutcome.Unreachable)
         assertEquals("refresh-1", store.read())
+    }
+
+    @Test
+    fun `an offline launch keeps the token without trying the network`() = runBlocking {
+        val store = MemoryTokenStore("refresh-1")
+        val transport = RecordingTransport { throw AssertionError("offline restore must not call the network") }
+        val auth = auth(store = store, transport = transport, online = { false })
+
+        val outcome = auth.restore()
+
+        assertTrue(outcome is NativeAuthOutcome.Unreachable)
+        assertEquals("refresh-1", store.read())
+        assertTrue(transport.requests.isEmpty())
     }
 
     @Test

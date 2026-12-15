@@ -71,7 +71,12 @@ function serverIdentity(): LocalIdentity | null {
 }
 
 export function useLocalIdentity(): LocalIdentityState {
-  const { user, isLoading } = useSession();
+  const session = useSession();
+  const { user, isLoading } = session;
+  // SessionProvider may expose a remembered paint user while the network cannot
+  // confirm the session. Only a live session is a credential; a mock without
+  // the flag keeps the old `user !== null` reading.
+  const hasLiveSession = session.hasLiveSession ?? user !== null;
 
   // `useSyncExternalStore` rather than `useState(initializer)`: the server
   // render has no storage, so an initializer would answer `null` on the
@@ -85,7 +90,7 @@ export function useLocalIdentity(): LocalIdentityState {
     serverIdentity
   );
 
-  const sessionIdentity = user ? userIdentity(user.id) : null;
+  const sessionIdentity = hasLiveSession && user ? userIdentity(user.id) : null;
   const identity = sessionIdentity ?? persisted ?? GUEST_IDENTITY;
 
   // An identity change is the one thing that closes a store (#494): the
@@ -102,10 +107,10 @@ export function useLocalIdentity(): LocalIdentityState {
 
   return {
     identity,
-    sessionUserId: user?.id ?? null,
-    hasSession: user !== null,
+    sessionUserId: hasLiveSession ? (user?.id ?? null) : null,
+    hasSession: hasLiveSession,
     isLoading,
     isUnconfirmed:
-      !isLoading && !sessionIdentity && persisted !== null && persisted !== GUEST_IDENTITY,
+      !isLoading && !hasLiveSession && persisted !== null && persisted !== GUEST_IDENTITY,
   };
 }

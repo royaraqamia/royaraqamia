@@ -10,6 +10,7 @@ import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-fail
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { request } from '@/frontend/transport/http';
 import type { PublicUser } from '@/shared/contracts/users';
 
@@ -49,7 +50,7 @@ function CommunityFollowingScreen() {
     revalidateOn: ['mount', 'focus', 'online'],
   });
   const roster = useCachedRead<MembersPage>({
-    identity,
+    identity: GUEST_IDENTITY,
     key: 'community:members:following',
     read: readMembers,
   });

@@ -7,7 +7,7 @@ import type { IndexData } from '@/app/community/_components/community-index-resu
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
-import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { request } from '@/frontend/transport/http';
 import type { PublicUser } from '@/shared/contracts/users';
 
@@ -34,7 +34,9 @@ export function CommunityDocument() {
 }
 
 function CommunityScreen() {
-  const { identity } = useLocalIdentity();
+  // Public reads are shared across accounts: signing in must not hide the
+  // public hub's last cached copy behind an empty account partition.
+  const identity = GUEST_IDENTITY;
   const index = useCachedRead<IndexData>({
     identity,
     key: 'community:index:first',

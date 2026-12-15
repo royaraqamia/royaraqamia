@@ -40,14 +40,14 @@ describe('SyncStatusPill', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('persists the offline state even with nothing queued', () => {
-    render(<SyncStatusPill status={state({ online: false })} />);
-    expect(screen.getByText(SYNC_PILL_COPY.offline)).toBeInTheDocument();
+  it('stays silent while offline with nothing queued', () => {
+    const { container } = render(<SyncStatusPill status={state({ online: false })} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the pending count while offline', () => {
-    render(<SyncStatusPill status={state({ online: false, pending: 3 })} />);
-    expect(screen.getByText(withCount(SYNC_PILL_COPY.offlinePending, 3))).toBeInTheDocument();
+  it('stays silent while offline even with writes queued', () => {
+    const { container } = render(<SyncStatusPill status={state({ online: false, pending: 3 })} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('shows a retry action on permanent failure and calls it', () => {
@@ -121,20 +121,25 @@ describe('SyncStatusPill', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it('says the queue is full while offline too: a write is refused either way', () => {
-    render(<SyncStatusPill status={state({ online: false, pending: MAX_PENDING })} />);
+  it('hides the queue-full claim while offline too', () => {
+    const { container } = render(
+      <SyncStatusPill status={state({ online: false, pending: MAX_PENDING })} />
+    );
 
-    expect(screen.getByText(SYNC_PILL_COPY.offline)).toBeInTheDocument();
-    expect(screen.getByText(SYNC_PILL_COPY.full)).toBeInTheDocument();
-    expect(screen.queryByText(withCount(SYNC_PILL_COPY.offlinePending, MAX_PENDING))).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows offline rather than a refresh failure: the connection is the cause', () => {
-    render(
+  it('shows nothing rather than a refresh failure while offline', () => {
+    const { container } = render(
       <SyncStatusPill status={state({ online: false, refreshError: 'sync responded 500' })} />
     );
 
-    expect(screen.getByText(SYNC_PILL_COPY.offline)).toBeInTheDocument();
-    expect(screen.queryByText(SYNC_PILL_COPY.refreshFailed)).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('still surfaces a rejected write when offline: the server refused it', () => {
+    render(<SyncStatusPill status={state({ online: false, failed: 2 })} />);
+
+    expect(screen.getByText(withCount(SYNC_PILL_COPY.failed, 2))).toBeInTheDocument();
   });
 });

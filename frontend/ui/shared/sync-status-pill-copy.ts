@@ -10,8 +10,6 @@
  * A `{name}` is a placeholder the caller substitutes, not a format string.
  */
 export const SYNC_PILL_COPY = {
-  offline: 'غير متصل',
-  offlinePending: '{count} بانتظار المزامنة',
   refreshFailed: 'تعذر التحديث — تحقق من الاتصال',
   syncing: 'جاري المزامنة...',
   failed: 'فشل المزامنة ({count}) — إعادة المحاولة',

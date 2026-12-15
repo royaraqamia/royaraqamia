@@ -219,7 +219,7 @@ fun LinksnapScreen(
             return
         }
         if (!Connectivity.isOnline(context)) {
-            pill = SyncPillState.Offline(repository.outboxStatus().pending)
+            pill = null
             return
         }
         pill = SyncPillState.Syncing
