@@ -542,8 +542,12 @@ runs inside the bundled app:
   where the page confirms again and deletes the identity's databases. An unproven member copy stays at
   the old origin until a sign-in proves it, and is retried on a later launch.
 - **The diagnostics row.** The diagnostics screen and its report carry the migration phase, counts,
-  completion time and last error (`RoyShellMigration`). The recorded bundle budget is 72.55 MB raw /
-  19.82 MB gzip, still under its ceiling.
+  completion time and last error (`RoyShellMigration`).
+- **The shell chrome.** Every bundled document mounts the site's top nav, bottom tab bar and
+  secondary back header (`Navbar`, `BottomTabBar`, `SecondaryHeader`, `NavHistoryTracker`,
+  `ViewReturn`, `RouteChangeFocus`) from `AppProviders`, so a member can reach `الحساب` and sign in.
+  The recorded bundle budget is now 77.04 MB raw / 21.35 MB gzip across 1721 files, raised
+  deliberately for the duplicated chrome.
 - **Skeleton removal.** The launch skeleton, its layout/drawables/colours and the offscreen
   pre-raster flag are deleted with the phase; the launch timeline callbacks stay for the perf
   reports.

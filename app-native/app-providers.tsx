@@ -10,20 +10,25 @@ import { NotificationProvider } from '@/frontend/state/NotificationContext';
 import { QuranPlayerProvider } from '@/frontend/state/quran/player-context';
 import { SessionProvider } from '@/frontend/state/session-provider';
 import { UIProvider } from '@/frontend/state/UIContext';
+import { Navbar } from '@/frontend/ui/Navbar';
+import { BottomTabBar } from '@/frontend/ui/navbar/BottomTabBar';
+import { NavHistoryTracker } from '@/frontend/ui/navbar/NavHistoryTracker';
+import { SecondaryHeader } from '@/frontend/ui/navbar/SecondaryHeader';
+import { ViewReturn } from '@/frontend/ui/navbar/ViewReturn';
+import { RouteChangeFocus } from '@/frontend/ui/RouteChangeFocus';
 import { ErrorBoundary } from '@/frontend/ui/shared/error-boundary';
 import { RoyaToaster } from '@/frontend/ui/shared/toaster';
 
 /**
- * The app target's provider stack (#2504, ADR-0146), shared by every document.
+ * The app target's provider stack and chrome (#2504, #2514), shared by every
+ * document.
  *
- * This is `app/layout.tsx`'s stack, deliberately: the door's strip reads
- * `HomeServicesProvider`, which reads the session, and every surface reads the
- * same contexts it reads on the site. Dropping one would not fail to compile —
- * it would paint a screen whose apps believe they are somewhere else.
- *
- * What is *not* here is the chrome: the navbar, the bottom bar, the player bar,
- * the assistant launcher and the route markers are the shell's, and the shell's
- * chrome is phase 6's. A document draws the screen the issue names.
+ * This is `app/layout.tsx`'s stack and shell chrome, deliberately: the door's
+ * strip reads `HomeServicesProvider`, which reads the session, and every
+ * surface reads the same contexts it reads on the site. The top nav, bottom tab
+ * bar and secondary back header are the shell's, not a page's, so one mount here
+ * puts them on every bundled document exactly as the root layout does on the
+ * site. Without them a bundled screen had no way to reach `الحساب` or sign in.
  */
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
@@ -36,7 +41,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                 <HomeServicesProvider>
                   <UIProvider>
                     <NotificationProvider>
+                      <RouteChangeFocus />
+                      <NavHistoryTracker />
+                      <ViewReturn />
+                      <Navbar reserveSpace />
+                      <SecondaryHeader />
                       {children}
+                      <BottomTabBar />
                       <RoyaToaster />
                     </NotificationProvider>
                   </UIProvider>
