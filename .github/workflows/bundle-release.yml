@@ -114,7 +114,7 @@ jobs:
           status=$(curl -sS -o "$RUNNER_TEMP/upload.out" -w '%{http_code}' \
             -X POST "$url" \
             -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Content-Type: application/zip" \
+            -H "Content-Type: application/octet-stream" \
             -H "cache-control: max-age=31536000" \
             -H "x-upsert: false" \
             --data-binary @"$STAGED" || echo "000")

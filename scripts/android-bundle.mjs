@@ -180,7 +180,7 @@ export async function main({
       `  curl -sS -X POST "$SUPABASE_URL/storage/v1/object/${BUNDLE_STORAGE_BUCKET}/${asset}" \\`
     );
     out('    -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \\');
-    out('    -H "Content-Type: application/zip" \\');
+    out('    -H "Content-Type: application/octet-stream" \\');
     out('    -H "cache-control: max-age=31536000" -H "x-upsert: false" \\');
     out(`    --data-binary @"${stagedPath}"`);
   }
