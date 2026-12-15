@@ -14,33 +14,10 @@
 --
 -- Rollback:
 --   (restore the previous definitions from)
---   supabase/migrations/20261128120000_community_follows.sql (chat_can_write)
 --   supabase/migrations/20261129120000_follow_edge_one_function.sql (follow_edge)
+--   supabase/migrations/20261128120000_community_follows.sql (chat_can_write)
 --   supabase/migrations/20261229000001_comment_write_gate.sql (post_comment_write_gate)
 -- ============================================================
-
-create or replace function private.chat_can_write(
-  p_conversation_id uuid,
-  p_user_id uuid
-)
-returns boolean
-language sql
-stable
-security definer
-set search_path = 'public'
-as $$
-  select private.chat_is_participant(p_conversation_id, p_user_id)
-     and not exists (
-       select 1
-         from public.chat_participants peer
-        where peer.conversation_id = p_conversation_id
-          and peer.user_id <> p_user_id
-          and not private.not_blocked_with(peer.user_id, p_user_id)
-     );
-$$;
-
-revoke all on function private.chat_can_write(uuid, uuid) from public, anon, authenticated;
-grant execute on function private.chat_can_write(uuid, uuid) to authenticated;
 
 create or replace function public.follow_edge(
   p_follower_id uuid,
@@ -137,6 +114,29 @@ $$;
 
 revoke all on function public.follow_edge(uuid, text, boolean) from public, anon, authenticated;
 grant execute on function public.follow_edge(uuid, text, boolean) to service_role;
+
+create or replace function private.chat_can_write(
+  p_conversation_id uuid,
+  p_user_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = 'public'
+as $$
+  select private.chat_is_participant(p_conversation_id, p_user_id)
+     and not exists (
+       select 1
+         from public.chat_participants peer
+        where peer.conversation_id = p_conversation_id
+          and peer.user_id <> p_user_id
+          and not private.not_blocked_with(peer.user_id, p_user_id)
+     );
+$$;
+
+revoke all on function private.chat_can_write(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.chat_can_write(uuid, uuid) to authenticated;
 
 create or replace function public.post_comment_write_gate(p_post_id uuid, p_author_id uuid)
 returns text
