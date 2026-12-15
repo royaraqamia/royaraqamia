@@ -1,6 +1,6 @@
 {
   "files": 1722,
-  "rawBytes": 77240910,
-  "gzipBytes": 21445016,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the bundled follow-up: the assistant door now rides every document (as a lightweight launcher opening /chats/new, not the 600 KB web panel chunk), the navbar logo is shipped beside the documents, and every document paints a visible status while the origin migration runs (+161,270 raw / +79,858 gzip across 1,722 files)."
+  "rawBytes": 77252182,
+  "gzipBytes": 21453579,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the bundled follow-up: the assistant door now rides every document (as a lightweight launcher opening /chats/new, not the 600 KB web panel chunk), the navbar logo is shipped beside the documents, and every document paints a visible status while the origin migration runs. The CI release build measures 77,252,182 raw / 21,453,579 gzip across 1,722 files (the local build without the deployment's public VAPID/Turnstile/Sentry values is 11,272 raw / 8,563 gzip smaller)."
 }
