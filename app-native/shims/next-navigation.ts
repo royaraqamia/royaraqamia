@@ -21,7 +21,7 @@
  * that read it: `pushState` fires no event of its own.
  */
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import { isBundledOrigin } from '@/shared/contracts/app-native';
 
@@ -115,7 +115,14 @@ export function useRouter(): NativeRouter {
   }, []);
   const prefetch = useCallback(() => {}, []);
 
-  return { push, replace, back, forward, refresh, prefetch };
+  // One object for the component's life, as Next's router is. A fresh literal
+  // per render makes `useEffect(..., [router])` re-run on every render; in the
+  // bundle `SessionProvider` checks the session in that effect, so each failed
+  // check rerendered and checked again — a loop that left login buttons dead.
+  return useMemo(
+    () => ({ push, replace, back, forward, refresh, prefetch }),
+    [push, replace, back, forward, refresh, prefetch]
+  );
 }
 
 export function usePathname(): string {

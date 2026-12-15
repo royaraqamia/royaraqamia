@@ -1,6 +1,6 @@
 {
-  "files": 1287,
-  "rawBytes": 72700000,
-  "gzipBytes": 19880000,
-  "why": "The ceiling npm run check:native-budget enforces. Raised in #2510 (phase 8) for the three link-reached documents (measured on a fresh install: 71.96 MB raw / 19.68 MB gzip across 1287 files); the ceiling carries the same ~1% headroom over that build. The shared-deck, unlock and verify documents each compile the shared provider stack and stylesheets again, and the unlock and verify screens carry their product's copy and motion graph."
+  "files": 1721,
+  "rawBytes": 77045655,
+  "gzipBytes": 21350433,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the 1.12.1 follow-up (#2514): every bundled document now mounts the site's top nav, bottom tab bar and secondary back header (Navbar, BottomTabBar, SecondaryHeader, NavHistoryTracker, ViewReturn, RouteChangeFocus) so a member can reach الحساب and sign in, and the useRouter() shim memoizes its returned object so SessionProvider's session effect stays still; the build measures 77,045,655 raw / 21,350,433 gzip across 1721 files, up from 72,553,608 / 19,819,868 without the chrome."
 }
