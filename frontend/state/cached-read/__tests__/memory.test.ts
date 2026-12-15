@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { userIdentity } from '@/frontend/shared/local-store/identity';
 import {
   clearMemoryCache,
+  clearMemoryIdentity,
+  getMemoryPurgeEpoch,
   getMemoryRevision,
   readMemoryEntry,
   removeMemoryEntry,
@@ -51,5 +53,17 @@ describe('the in-memory read cache', () => {
     removeMemoryEntry(IDENTITY, 'screen');
     expect(getMemoryRevision()).toBe(before + 2);
     expect(readMemoryEntry(IDENTITY, 'screen', 1)).toBeNull();
+  });
+
+  it('purges one identity without touching another and bumps the purge epoch', () => {
+    writeMemoryEntry(IDENTITY, 'screen', 1, { data: 'mine', updatedAt: 1 });
+    writeMemoryEntry(userIdentity('other'), 'screen', 1, { data: 'theirs', updatedAt: 1 });
+    const epoch = getMemoryPurgeEpoch();
+
+    clearMemoryIdentity(IDENTITY);
+
+    expect(readMemoryEntry(IDENTITY, 'screen', 1)).toBeNull();
+    expect(readMemoryEntry(userIdentity('other'), 'screen', 1)?.data).toBe('theirs');
+    expect(getMemoryPurgeEpoch()).toBe(epoch + 1);
   });
 });

@@ -1,5 +1,6 @@
 import { writeSnapshot } from '@/frontend/shared/local-store/snapshot';
-import { readMemoryEntry, writeMemoryEntry } from './memory';
+import { publishReadCache } from './channel';
+import { getMemoryPurgeEpoch, readMemoryEntry, writeMemoryEntry } from './memory';
 import {
   isAbortError,
   prefetchFilledAt,
@@ -69,11 +70,12 @@ export function prefetchRead<T>(options: PrefetchReadOptions<T>): PrefetchHandle
   }
 
   const request = startSharedRead(stateKey, read);
+  const epoch = getMemoryPurgeEpoch();
   let aborted = false;
 
   const settled = request.promise.then(
     async (answer) => {
-      if (aborted) return;
+      if (aborted || epoch !== getMemoryPurgeEpoch()) return;
 
       const next: CachedEntry<T> = { data: answer, updatedAt: Date.now() };
 
@@ -109,7 +111,9 @@ export function prefetchRead<T>(options: PrefetchReadOptions<T>): PrefetchHandle
         }
       }
 
+      if (epoch !== getMemoryPurgeEpoch()) return;
       recordPrefetch(stateKey, next.updatedAt);
+      publishReadCache({ type: 'invalidate', identity, key, updatedAt: next.updatedAt });
     },
     (cause) => {
       // A warm nobody is waiting for has no surface to report to. The mount

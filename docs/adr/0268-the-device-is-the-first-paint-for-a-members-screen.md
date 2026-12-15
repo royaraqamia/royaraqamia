@@ -318,3 +318,28 @@ had already moved (#2402).
   `@/frontend/ui/**` to a bounded depth; a read two helpers deep is still
   review's job, which is why the modules are named rather than inferred. It runs
   beside `check:surfaces` on every pull request.
+
+## Amendment (2026-12-15): the read cache is invalidated across tabs
+
+The three tiers were per-document except for the synchronous `localStorage`
+snapshot, so a sensitive read kept in IndexedDB let a second tab paint its old
+memory copy until the next mount, and a sign-out in one tab left another
+painting the account (#2405).
+
+- **One small channel.** `frontend/state/cached-read/channel.ts` owns the
+  `royaraqamia:read-cache` `BroadcastChannel` protocol and opens a channel only
+  while a tab has a subscriber. Messages never carry rows: an invalidation names
+  `{ identity, key, updatedAt }`, and a reader re-reads the durable tier only
+  when that stamp is newer than its own copy before updating memory and, when
+  not sensitive, the snapshot. A purge message clears the identity's memory and
+  snapshots; an account strip message refreshes the root provider's order.
+- **Every tier write announces itself** after the durable write lands (`setData`,
+  a successful network or prefetched read, and `invalidate`'s forget), so a
+  sibling tab updates without a navigation. In-flight reads started before a
+  purge are dropped by a purge epoch rather than painting the account back.
+- **Sign-out and the account strip share the channel.** Both sign-out paths and
+  the session-expiry branch announce the purge after clearing the identity
+  pointer; the receiving tab clears its persisted pointer and drops the strip
+  instead of waiting for a remount. The channel module is the only read-cache
+  module the shell carries; the cache modules stay out of the first JS and load
+  on demand only when a purge arrives.

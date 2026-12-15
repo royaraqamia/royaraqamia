@@ -10,6 +10,7 @@ import {
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
 import { clearBadgeCounts } from '@/frontend/shared/badge-counts-local';
 import { clearCachedProfile } from '@/frontend/shared/session-profile-local';
+import { publishReadCache } from '@/frontend/state/cached-read/channel';
 import {
   isBundledRuntime,
   nativeAuthRestore,
@@ -160,6 +161,7 @@ export async function signOutSession(): Promise<void> {
   // The last screens go with the pointer (#495): a snapshot is rows a list
   // rendered, so it would paint the account that just left on the next boot.
   clearSnapshots();
+  publishReadCache({ type: 'purge', identity });
   // Cache Storage is the one shared surface that could still answer with the
   // previous account's render. IndexedDB is not touched: the Local Store and
   // Outbox survive sign-out by design (ADR-0028).
@@ -196,6 +198,7 @@ export async function logout(): Promise<void> {
   }
   clearPersistedIdentity();
   clearSnapshots();
+  publishReadCache({ type: 'purge', identity });
   // The session is gone server-side: drop account-bearing Cache Storage entries
   // before the redirect, while this document still controls the worker.
   await purgeServiceWorkerCaches();

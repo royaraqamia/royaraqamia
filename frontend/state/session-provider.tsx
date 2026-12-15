@@ -27,6 +27,7 @@ import {
   userIdentity,
 } from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
+import { publishReadCache } from '@/frontend/state/cached-read/channel';
 import { clearBadgeCounts } from '@/frontend/shared/badge-counts-local';
 import {
   clearCachedProfile,
@@ -231,6 +232,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             dispatch({ type: 'profileCleared' });
             clearPersistedIdentity();
             clearSnapshots();
+            publishReadCache({
+              type: 'purge',
+              identity: userIdentity(prevSession.user.id),
+            });
             // An expiry is a sign-out the user did not perform: the cached renders
             // may still belong to the account that just lost its session.
             void purgeServiceWorkerCaches();
