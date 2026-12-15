@@ -4,15 +4,14 @@ import { describe, it, expect } from 'vitest';
 
 /**
  * The Chats badge and the `/chats` list counted a thread's unread with a
- * correlated `count(*)` under a per-row policy call, so every read walked the
- * member's whole message history (#2393). The fix only works if three things
- * stay true: the count passes `last_read_at` to a bounded range, the SELECT
- * policy is a membership set rather than a function call per row, and both
- * reads use the one definition.
+ * correlated `count(*)` under a per-row policy call (#2393), then called a
+ * SECURITY DEFINER helper once per thread (#2547). The current shape is one
+ * set-based LATERAL count over the caller's active participant rows and the
+ * partial unread index, so neither read pays a parse/plan per thread.
  *
  * Behaviour against a live database is not reachable here (there is no local
- * stack and CI does not run `supabase test db`), so this guard reads the
- * migration that holds each latest definition, the way the other migration
+ * stack and CI runs the pgTAP suite in `supabase/tests/`), so this guard reads
+ * the migration that holds each latest definition, the way the other migration
  * tests in this directory do.
  */
 
@@ -46,32 +45,36 @@ const functionBody = (name: string, args: string) =>
     'i'
   );
 
-describe('the chats unread read is a range (#2393)', () => {
+const setBasedCount =
+  /cross\s+join\s+lateral\s*\(\s*select\s+count\(\*\)::integer\s+as\s+unread[\s\S]*?where\s+m\.conversation_id\s*=\s*me\.conversation_id\s+and\s+m\.deleted_at\s+is\s+null\s+and\s+m\.created_at\s*>\s*coalesce\s*\(\s*me\.last_read_at/i;
+
+describe('the chats unread read is one set-based pass (#2547)', () => {
   const helper = latestStatement(
-    functionBody('public.chat_thread_unread', 'p_conversation_id\\s+uuid'),
-    'public.chat_thread_unread'
+    functionBody('public.chat_unread_threads', ''),
+    'public.chat_unread_threads'
   );
 
-  it('counts one thread past the caller’s last read as an index range', () => {
+  it('counts every thread for the caller in one bounded query', () => {
+    expect(helper.sql).toMatch(/language\s+sql/i);
+    expect(helper.sql).toMatch(/stable/i);
     expect(helper.sql).toMatch(/security\s+definer/i);
     expect(helper.sql).toMatch(/set\s+search_path\s*=\s*'public'/i);
-    expect(helper.sql).toMatch(/created_at\s*>\s*coalesce\s*\(\s*p_last_read_at/i);
-    expect(helper.sql).not.toMatch(/last_read_at\s+is\s+null\s+or/i);
-  });
-
-  it('requires live membership, so a definer body cannot leave the member’s threads', () => {
-    expect(helper.sql).toMatch(/p\.user_id\s*=\s*\(\s*select\s+auth\.uid\(\)\s*\)/i);
-    expect(helper.sql).toMatch(/p\.status\s*=\s*'active'/i);
+    expect(helper.sql).toMatch(setBasedCount);
+    expect(helper.sql).toMatch(/me\.user_id\s*=\s*\(\s*select\s+auth\.uid\(\)\s*\)/i);
+    expect(helper.sql).toMatch(/me\.status\s*=\s*'active'/i);
     expect(helper.sql).toMatch(/c\.status\s*=\s*'active'/i);
+    expect(helper.sql).toMatch(
+      /m\.sender_id\s+is\s+distinct\s+from\s+\(\s*select\s+auth\.uid\(\)\s*\)/i
+    );
   });
 
   it('is callable by a member and nobody else', () => {
     const file = read(helper.file);
     expect(file).toMatch(
-      /revoke\s+all\s+on\s+function\s+public\.chat_thread_unread\(uuid, timestamptz\)\s+from\s+public,\s*anon/i
+      /revoke\s+all\s+on\s+function\s+public\.chat_unread_threads\(\)\s+from\s+public,\s*anon/i
     );
     expect(file).toMatch(
-      /grant\s+execute\s+on\s+function\s+public\.chat_thread_unread\(uuid, timestamptz\)\s+to\s+authenticated/i
+      /grant\s+execute\s+on\s+function\s+public\.chat_unread_threads\(\)\s+to\s+authenticated/i
     );
   });
 
@@ -80,10 +83,16 @@ describe('the chats unread read is a range (#2393)', () => {
     'public.chat_unread_totals'
   );
 
-  it('gives the badge the bounded count instead of a correlated walk', () => {
-    expect(totals.sql).toMatch(/public\.chat_thread_unread\(/i);
+  it('gives the badge the same set-based count with no per-thread helper call', () => {
+    expect(totals.sql).not.toMatch(/public\.chat_thread_unread\(/i);
     expect(totals.sql).not.toMatch(/private\.chat_is_participant/i);
-    expect(totals.sql).not.toMatch(/from\s+public\.chat_messages\s+m/i);
+    expect(totals.sql).toMatch(setBasedCount);
+    expect(totals.sql).toMatch(/security\s+definer/i);
+    expect(totals.sql).toMatch(/set\s+search_path\s*=\s*'public'/i);
+    expect(totals.sql).toMatch(/coalesce\s*\(\s*sum\(u\.unread\),\s*0\)::integer/i);
+    expect(totals.sql).toMatch(
+      /count\(\*\)\s+filter\s*\(\s*where\s+u\.unread\s*>\s*0\s*\)::integer/i
+    );
   });
 
   const list = latestStatement(
@@ -91,9 +100,25 @@ describe('the chats unread read is a range (#2393)', () => {
     'public.list_chat_threads'
   );
 
-  it('gives each list row the same count, so the badge and the row agree', () => {
-    expect(list.sql).toMatch(/public\.chat_thread_unread\(\s*c\.id\s*,\s*me\.last_read_at\s*\)/i);
+  it('gives each list row the same count from one join to the set-based read', () => {
+    expect(list.sql).not.toMatch(/public\.chat_thread_unread\(/i);
     expect(list.sql).not.toMatch(/private\.chat_is_participant/i);
+    expect(list.sql).toMatch(
+      /left\s+join\s+public\.chat_unread_threads\(\)\s+unread_counts\s+on\s+unread_counts\.conversation_id\s*=\s*c\.id/i
+    );
+    expect(list.sql).toMatch(/coalesce\s*\(\s*unread_counts\.unread,\s*0\s*\)/i);
+  });
+
+  it('retires the per-thread helper it replaces', () => {
+    const file = migrationFiles
+      .filter((entry) =>
+        /drop\s+function\s+if\s+exists\s+public\.chat_thread_unread\s*\(/i.test(read(entry))
+      )
+      .at(-1);
+    expect(file, 'no migration drops public.chat_thread_unread').toBeDefined();
+    expect(readFileSync(resolve(migrationsDir, file!), 'utf8')).toMatch(
+      /--\s*@safety-replace:\s*public\.chat_thread_unread\(uuid, timestamptz\)\s*->\s*public\.chat_unread_threads\(\)/i
+    );
   });
 });
 
