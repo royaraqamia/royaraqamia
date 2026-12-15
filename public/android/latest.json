@@ -1,12 +1,12 @@
 {
-  "versionCode": 21201,
-  "versionName": "1.12.1",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.12.1.apk",
-  "sha256": "4f32396a164f0e067ee970202400fec8c356ecb003e4227670613b39546ca613",
-  "sizeBytes": 37606771,
+  "versionCode": 21300,
+  "versionName": "1.13.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.13.0.apk",
+  "sha256": "5a829cff89fc8fe9f0b1a9e700c0cb44309e249bc57babe59537c316153f1eb6",
+  "sizeBytes": 39325856,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: لم يعد التطبيق يبقى على شاشة فارغة عند أول تشغيل بعد التحديث",
+  "notes": "إصلاح: عادت أشرطة التنقل العلوية والسفلية إلى التطبيق بعد التحديث",
   "releasedAt": "2026-12-15",
   "bundle": {
     "version": "1.149.4-f0bd434",
