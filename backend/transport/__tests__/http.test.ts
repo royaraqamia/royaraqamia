@@ -71,8 +71,13 @@ describe('isSameOrigin', () => {
     expect(isSameOrigin(makeHeaders({ origin: 'https://royaraqamia.com' }))).toBe(true);
   });
 
+  it('accepts the bundled app origin, which has no cookie jar and authenticates with Bearer', () => {
+    expect(isSameOrigin(makeHeaders({ origin: 'https://localhost' }))).toBe(true);
+  });
+
   it('rejects a cross-site origin', () => {
     expect(isSameOrigin(makeHeaders({ origin: 'https://evil.example' }))).toBe(false);
+    expect(isSameOrigin(makeHeaders({ origin: 'https://localhost.evil.example' }))).toBe(false);
     expect(isSameOrigin(makeHeaders({ 'sec-fetch-site': 'cross-site' }))).toBe(false);
   });
 

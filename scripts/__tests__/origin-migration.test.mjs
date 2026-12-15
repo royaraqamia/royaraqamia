@@ -38,9 +38,11 @@ describe('the origin migration wiring', () => {
     expect(activity).toContain('webView.loadUrl(migrationTarget);');
   });
 
-  it('restores before any bundled document mounts', () => {
+  it('restores before any bundled document mounts, with a visible status meanwhile', () => {
     expect(document).toContain('runBundleDeviceMigration()');
     expect(document).toContain('if (!navigating) boot();');
+    expect(document).toContain('showMigrationStatus(container)');
+    expect(document).toContain('نقل بيانات الجهاز');
     expect(runner).toContain('/api/device/migration/pull');
     expect(runner).toContain('/api/device/migration/confirm');
     expect(entry).toContain('/migrate?done=');

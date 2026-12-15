@@ -66,26 +66,60 @@ export function hasNativePushToken(): boolean {
 
 /**
  * Resolves with the token from the plugin's `registration` event, or `null` when
- * FCM reports an error or never answers. The listeners are registered before
- * `register()` is called — the event can fire in the same tick.
+ * FCM reports an error or never answers. The listeners are awaited before
+ * `register()` is called — the event can fire in the same tick — and removed
+ * once the attempt settles, so retries do not stack listeners.
  */
 function waitForToken(push: PushNotificationsPlugin): Promise<string | null> {
   return new Promise((resolve) => {
     let settled = false;
+    const handles: PluginListenerHandle[] = [];
+
+    const removeHandle = (handle: PluginListenerHandle | undefined | null) => {
+      if (!handle || typeof handle !== 'object') return;
+      try {
+        const result = handle.remove?.();
+        if (result && typeof (result as Promise<void>).catch === 'function') {
+          void (result as Promise<void>).catch(() => undefined);
+        }
+      } catch {
+        // A listener that cannot be removed is harmless once it has settled.
+      }
+    };
+
     const finish = (value: string | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      for (const handle of handles.splice(0)) removeHandle(handle);
       resolve(value);
     };
     const timer = setTimeout(() => finish(null), REGISTRATION_TIMEOUT_MS);
 
-    void push.addListener?.('registration', (payload) => {
-      const token = payload?.value;
-      finish(typeof token === 'string' && token.length > 0 ? token : null);
+    const listen = (event: string, callback: (payload: PushNotificationPayload) => void) => {
+      if (typeof push.addListener !== 'function') return Promise.resolve();
+      return Promise.resolve(push.addListener(event, callback))
+        .then((handle) => {
+          if (settled) removeHandle(handle);
+          else handles.push(handle);
+        })
+        .catch(() => finish(null));
+    };
+
+    void Promise.all([
+      listen('registration', (payload) => {
+        const token = payload?.value;
+        finish(typeof token === 'string' && token.length > 0 ? token : null);
+      }),
+      listen('registrationError', () => finish(null)),
+    ]).then(() => {
+      if (settled) return;
+      try {
+        void Promise.resolve(push.register?.()).catch(() => finish(null));
+      } catch {
+        finish(null);
+      }
     });
-    void push.addListener?.('registrationError', () => finish(null));
-    void push.register?.();
   });
 }
 

@@ -13,6 +13,46 @@ import { runBundleDeviceMigration } from '@/frontend/shared/local-store/bundle-m
 import { recordRouteState } from './route-state';
 
 /**
+ * The visible status a bundled document paints while the one-time origin
+ * migration is running. Without it the root stays empty during the pull and
+ * the cleanup hand-off, which reads as a blank app on the phone.
+ */
+function showMigrationStatus(container: HTMLElement): void {
+  container.replaceChildren();
+  const main = document.createElement('main');
+  main.setAttribute('role', 'status');
+  main.setAttribute('aria-live', 'polite');
+  main.dir = 'rtl';
+  main.style.minHeight = '100dvh';
+  main.style.display = 'flex';
+  main.style.flexDirection = 'column';
+  main.style.alignItems = 'center';
+  main.style.justifyContent = 'center';
+  main.style.gap = '10px';
+  main.style.padding = '24px';
+  main.style.textAlign = 'center';
+  main.style.backgroundColor = 'var(--background, #0f172a)';
+  main.style.color = 'var(--foreground, #e2e8f0)';
+  main.style.fontFamily = 'var(--font-arabic, system-ui, sans-serif)';
+
+  const title = document.createElement('p');
+  title.textContent = 'نقل بيانات الجهاز';
+  title.style.margin = '0';
+  title.style.fontSize = '18px';
+  title.style.fontWeight = '700';
+
+  const body = document.createElement('p');
+  body.textContent = 'جاري نقل بياناتك إلى التَّطبيق. يُرجى إبقاء التَّطبيق مفتوحًا حتَّى يكتمل النَّقل.';
+  body.style.margin = '0';
+  body.style.fontSize = '14px';
+  body.style.lineHeight = '1.8';
+  body.style.opacity = '0.8';
+
+  main.append(title, body);
+  container.append(main);
+}
+
+/**
  * What every bundled document does before it draws (#2505).
  *
  * The appearance the member stored is painted before the first frame, exactly as
@@ -40,6 +80,7 @@ export function mountDocument(node: React.ReactNode, patterns: string | readonly
   if (!container) return;
 
   const boot = () => {
+    container.replaceChildren();
     // No `StrictMode`: the documents warm chunks and open stores, and the phone
     // pass measures a single launch, not a double-invoked one.
     createRoot(container).render(node);
@@ -80,6 +121,7 @@ export function mountDocument(node: React.ReactNode, patterns: string | readonly
   // is leaving and must not paint.
   const migration = runBundleDeviceMigration();
   if (migration) {
+    showMigrationStatus(container);
     void migration.then((navigating) => {
       if (!navigating) boot();
     });

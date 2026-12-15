@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 
+import { fetchAuthorized } from '@/frontend/transport/http';
+
 interface PostViewTrackerProps {
   slug: string;
 }
@@ -17,7 +19,7 @@ export function PostViewTracker({ slug }: PostViewTrackerProps) {
   useEffect(() => {
     if (counted.current) return;
     counted.current = true;
-    fetch(`/api/community/${slug}/view`, { method: 'POST' }).catch(() => undefined);
+    fetchAuthorized(`/api/community/${slug}/view`, { method: 'POST' }).catch(() => undefined);
   }, [slug]);
 
   return null;

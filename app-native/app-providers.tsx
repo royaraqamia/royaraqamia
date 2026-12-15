@@ -18,6 +18,7 @@ import { ViewReturn } from '@/frontend/ui/navbar/ViewReturn';
 import { RouteChangeFocus } from '@/frontend/ui/RouteChangeFocus';
 import { ErrorBoundary } from '@/frontend/ui/shared/error-boundary';
 import { RoyaToaster } from '@/frontend/ui/shared/toaster';
+import { NativeAssistantLauncher } from './native-assistant-launcher';
 
 /**
  * The app target's provider stack and chrome (#2504, #2514), shared by every
@@ -48,6 +49,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                       <SecondaryHeader />
                       {children}
                       <BottomTabBar />
+                      <NativeAssistantLauncher />
                       <RoyaToaster />
                     </NotificationProvider>
                   </UIProvider>

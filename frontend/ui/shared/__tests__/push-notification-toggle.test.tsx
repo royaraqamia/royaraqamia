@@ -242,6 +242,17 @@ describe('PushNotificationToggle inside the native shell', () => {
     });
   });
 
+  it('shows a failure message when native registration fails', async () => {
+    nativeMocks.registerNativePush.mockResolvedValue('failed');
+    render(<PushNotificationToggle onRequireAuth={() => {}} />);
+    fireEvent.click(await screen.findByRole('switch'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/تعذَّر تفعيل الإشعارات/)).toBeTruthy();
+    });
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  });
+
   it('shows the native blocked message when the permission is refused', async () => {
     nativeMocks.registerNativePush.mockResolvedValue('denied');
     render(<PushNotificationToggle onRequireAuth={() => {}} />);

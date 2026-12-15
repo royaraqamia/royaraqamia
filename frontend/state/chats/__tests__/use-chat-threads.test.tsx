@@ -176,6 +176,22 @@ describe('useChatThreads cache', () => {
     second.unmount();
   });
 
+  it('falls back to the network read when the Local Store cannot open', async () => {
+    api.getChatThreads.mockReset().mockResolvedValue({
+      threads: [thread('c-1', minutesAgo(5))],
+      nextCursor: null,
+    });
+    const open = vi.spyOn(ChatsLocalStore, 'open').mockRejectedValue(new Error('blocked'));
+    try {
+      render(<Harness />);
+      await waitFor(() => expect(captured?.threads).toHaveLength(1));
+      expect(captured?.answered).toBe(true);
+      expect(api.getChatThreads).toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it('keeps the list in the device store, newest first', async () => {
     const older = thread('c-old', '2026-10-01T10:00:00.000Z');
     const newer = thread('c-new', '2026-11-01T10:00:00.000Z');

@@ -197,7 +197,10 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
         // A store that cannot open is a cache that is not there, not a broken
         // tab: the read below is still what the member came for.
         logger.error('Failed to open the Chats Local Store', { error: String(cause) });
-        if (!cancelled) dispatch({ type: 'storeAnswered', identity });
+        if (!cancelled) {
+          dispatch({ type: 'storeAnswered', identity });
+          void refresh();
+        }
       });
 
     return () => {

@@ -124,6 +124,18 @@ describe('registerNativePush', () => {
     expect(mockSetDisabled).toHaveBeenCalledWith(false);
   });
 
+  it('removes the registration listeners once the attempt settles', async () => {
+    const { plugin } = installBridge({ registerEmits: { value: 'fcm-token-1' } });
+    const { registerNativePush } = await loadModule();
+
+    await registerNativePush();
+
+    const handles = await Promise.all(
+      plugin.addListener.mock.results.map((result) => result.value)
+    );
+    for (const handle of handles) expect(handle.remove).toHaveBeenCalledTimes(1);
+  });
+
   it('reports the ios platform when the shell runs on iOS', async () => {
     installBridge({ platform: 'ios', registerEmits: { value: 'fcm-token-ios' } });
     const { registerNativePush } = await loadModule();

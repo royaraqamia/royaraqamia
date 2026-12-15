@@ -71,6 +71,12 @@ function copyAssets(root) {
   if (existsSync(quran))
     cpSync(quran, path.join(root, 'capacitor-web', 'quran'), { recursive: true });
 
+  // The top nav's brand mark is a root-relative public asset on the site; the
+  // bundled document draws the same Navbar, so the file has to be beside the
+  // documents or every screen shows a broken image.
+  const logo = path.join(root, 'public', 'logo.webp');
+  if (existsSync(logo)) cpSync(logo, path.join(root, 'capacitor-web', 'logo.webp'));
+
   // The shell's deep-link split reads the same manifest as the web target
   // (#2508): an owned route opens the bundle document this build emitted, and
   // a route whose document is not in the APK stays on the live origin. Copied

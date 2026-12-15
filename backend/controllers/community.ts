@@ -368,7 +368,9 @@ export async function reportPostComment(
  * control drawn from the first page's snapshot must not guess at the new ones.
  */
 export async function listMemberPage(cursor: string | null): Promise<HttpResult> {
-  if (!cursor || !isMemberCursor(cursor)) {
+  // No cursor is the first page, which is what the bundled hub and picker read;
+  // a supplied cursor still has to be one of our opaque keyset cursors.
+  if (cursor !== null && !isMemberCursor(cursor)) {
     return jsonResult(
       400,
       { success: false, error: 'معرِّف الصفحة غير صالح.' },
