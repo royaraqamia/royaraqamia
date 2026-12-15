@@ -48,6 +48,14 @@ const functionBody = (name: string, args: string) =>
 const setBasedCount =
   /cross\s+join\s+lateral\s*\(\s*select\s+count\(\*\)::integer\s+as\s+unread[\s\S]*?where\s+m\.conversation_id\s*=\s*me\.conversation_id\s+and\s+m\.deleted_at\s+is\s+null\s+and\s+m\.created_at\s*>\s*coalesce\s*\(\s*me\.last_read_at/i;
 
+const boundedLateralCount =
+  /lateral\s*\(\s*select\s+count\(\*\)::integer\s+as\s+unread[\s\S]*?where\s+m\.conversation_id\s*=\s*(?:me\.conversation_id|c\.id)\s+and\s+m\.deleted_at\s+is\s+null\s+and\s+m\.created_at\s*>\s*coalesce\s*\(\s*me\.last_read_at,\s*'-infinity'::timestamptz\s*\)/i;
+
+const oldWatermark = /me\.last_read_at\s+is\s+null\s+or\s+m\.created_at\s*>\s*me\.last_read_at/i;
+
+const oldCorrelatedCount =
+  /select\s+count\(\*\)::integer\s+from\s+public\.chat_messages\s+m\s+where\s+m\.conversation_id\s*=\s*(?:c\.id|me\.conversation_id)\s+and\s+m\.deleted_at\s+is\s+null\s+and\s+m\.sender_id\s+is\s+distinct\s+from\s+me\.user_id/i;
+
 describe('the chats unread read is one set-based pass (#2547)', () => {
   const helper = latestStatement(
     functionBody('public.chat_unread_threads', ''),
@@ -119,6 +127,85 @@ describe('the chats unread read is one set-based pass (#2547)', () => {
     expect(readFileSync(resolve(migrationsDir, file!), 'utf8')).toMatch(
       /--\s*@safety-replace:\s*public\.chat_thread_unread\(uuid, timestamptz\)\s*->\s*public\.chat_unread_threads\(\)/i
     );
+  });
+});
+
+describe('every public unread reader counts in the index range (#2550)', () => {
+  const readers = [
+    ['public.chat_unread_totals', ''],
+    ['public.list_chat_threads', ''],
+    ['public.get_chat_thread', 'p_conversation_id uuid'],
+    ['public.list_archived_chat_threads', 'p_limit integer default 100'],
+    ['public.chat_unread_count', ''],
+  ] as const;
+
+  for (const [name, args] of readers) {
+    it(`${name} has no correlated chat_messages count`, () => {
+      const { sql } = latestStatement(functionBody(name, args), name);
+
+      expect(sql).not.toMatch(oldCorrelatedCount);
+      expect(sql).not.toMatch(oldWatermark);
+      if (name === 'public.list_chat_threads') {
+        expect(sql).toMatch(/left\s+join\s+public\.chat_unread_threads\(\)/i);
+      } else {
+        expect(sql).toMatch(
+          /m\.created_at\s*>\s*coalesce\s*\(\s*me\.last_read_at,\s*'-infinity'::timestamptz\s*\)/i
+        );
+      }
+      expect(sql).toMatch(
+        name === 'public.chat_unread_totals' ? /security\s+definer/i : /security\s+invoker/i
+      );
+      expect(sql).toMatch(/set\s+search_path\s*=\s*'public'/i);
+    });
+  }
+
+  it('keeps the shared set-based helper', () => {
+    const drops = migrationFiles.filter((entry) =>
+      /drop\s+function\s+if\s+exists\s+public\.chat_unread_threads\s*\(/i.test(read(entry))
+    );
+    expect(drops).toEqual([]);
+  });
+
+  it('keeps the list on the shared set-based helper', () => {
+    const list = latestStatement(
+      functionBody('public.list_chat_threads', ''),
+      'public.list_chat_threads'
+    );
+    expect(list.sql).toMatch(
+      /left\s+join\s+public\.chat_unread_threads\(\)\s+unread_counts\s+on\s+unread_counts\.conversation_id\s*=\s*c\.id/i
+    );
+  });
+
+  it('gives the thread header, archive list and legacy total one bounded lateral each', () => {
+    for (const [name, args] of [
+      ['public.get_chat_thread', 'p_conversation_id uuid'],
+      ['public.list_archived_chat_threads', 'p_limit integer default 100'],
+      ['public.chat_unread_count', ''],
+    ] as const) {
+      const { sql } = latestStatement(functionBody(name, args), name);
+      expect(sql, name).toMatch(boundedLateralCount);
+    }
+  });
+
+  it('keeps execute off anon and public on the three readers #2550 replaces', () => {
+    for (const [name, args, signature] of [
+      ['public.get_chat_thread', 'p_conversation_id uuid', 'public.get_chat_thread(uuid)'],
+      [
+        'public.list_archived_chat_threads',
+        'p_limit integer default 100',
+        'public.list_archived_chat_threads(integer)',
+      ],
+      ['public.chat_unread_count', '', 'public.chat_unread_count()'],
+    ] as const) {
+      const { file } = latestStatement(functionBody(name, args), name);
+      const escaped = signature.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect(read(file), signature).toMatch(
+        new RegExp(`revoke\\s+all\\s+on\\s+function\\s+${escaped}\\s+from\\s+public,\\s*anon`, 'i')
+      );
+      expect(read(file), signature).toMatch(
+        new RegExp(`grant\\s+execute\\s+on\\s+function\\s+${escaped}\\s+to\\s+authenticated`, 'i')
+      );
+    }
   });
 });
 
