@@ -1,3 +1,4 @@
+import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // The build inlines this; the test names the same origin before the module
@@ -7,10 +8,19 @@ vi.hoisted(() => {
     'https://royaraqamia.com';
 });
 
-import { targetOf } from '../next-navigation';
+import { targetOf, useRouter } from '../next-navigation';
 
 const HERE = { origin: 'https://localhost', pathname: '/' };
 const INSTRUMENT = { origin: 'https://localhost', pathname: '/diagnostics' };
+
+describe('useRouter', () => {
+  it('keeps the same object across renders so effect dependencies stay still', () => {
+    const { result, rerender } = renderHook(() => useRouter());
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+  });
+});
 
 describe('targetOf', () => {
   it('rewrites the query of this document and keeps the path', () => {
