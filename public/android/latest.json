@@ -1,11 +1,11 @@
 {
-  "versionCode": 21200,
-  "versionName": "1.12.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.12.0.apk",
-  "sha256": "ac586d365982bc31602a4654396e895bc09f7217c810cb0b0f61d5021ff1e426",
-  "sizeBytes": 37623155,
+  "versionCode": 21201,
+  "versionName": "1.12.1",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.12.1.apk",
+  "sha256": "4f32396a164f0e067ee970202400fec8c356ecb003e4227670613b39546ca613",
+  "sizeBytes": 37606771,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "ميزة: تسجيل الدخول داخل التطبيق ومزامنة الكتابات المعلَّقة بعد عودة الاتصال.",
+  "notes": "إصلاح: لم يعد التطبيق يبقى على شاشة فارغة عند أول تشغيل بعد التحديث",
   "releasedAt": "2026-12-15"
 }
