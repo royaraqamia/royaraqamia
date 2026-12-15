@@ -9,13 +9,13 @@
   "notes": "إصلاح: لم يعد التطبيق يبقى على شاشة فارغة عند أول تشغيل بعد التحديث",
   "releasedAt": "2026-12-15",
   "bundle": {
-    "version": "1.149.4-443aa5e",
-    "bundleUrl": "https://royaraqamia.com/android/app-bundle-1.149.4-443aa5e.zip",
-    "sha256": "e7c89677a552d6134576795b553b29be0d2d7c5f2a15f809b1725000db2c8e23",
-    "sizeBytes": 21647370,
+    "version": "1.149.4-c592345",
+    "bundleUrl": "https://royaraqamia.com/android/app-bundle-1.149.4-c592345.zip",
+    "sha256": "8894aa810bb22ecacf60d27e24b477c418bb17838a1313f59a4e2a15bc50e874",
+    "sizeBytes": 21734715,
     "minShellVersionCode": 21201,
     "rollout": 100,
-    "notes": "إصلاح: عاد تسجيل الدخول واتصال التطبيق بالإنترنت بعد التحديث",
+    "notes": "إصلاح: عاد زر المساعد نور وشعار التطبيق، وعملت الإشعارات والمحادثات والمجتمع، وظهرت شاشة نقل بيانات الجهاز بعد التحديث",
     "releasedAt": "2026-12-15"
   }
 }
