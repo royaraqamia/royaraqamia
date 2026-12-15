@@ -82,5 +82,8 @@ describe('the bundle channel wiring (#2511)', () => {
     expect(workflow).toContain('workflow_dispatch:');
     expect(workflow).toContain('scripts/android-bundle.mjs');
     expect(workflow).toContain('public/android/latest.json');
+    // The android bucket allows the APK MIME and octet-stream, not application/zip.
+    expect(workflow).toContain('Content-Type: application/octet-stream');
+    expect(workflow).not.toContain('Content-Type: application/zip');
   });
 });
