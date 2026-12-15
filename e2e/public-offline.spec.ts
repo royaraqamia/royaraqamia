@@ -551,9 +551,9 @@ test('the news digest paints from its snapshot with the radio off', async ({
   await expect(page.locator('#main-content .animate-pulse')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /العودة للرئيسية/ })).toHaveCount(0);
 
-  // Stale is named, not hidden: the snapshot's own line says the digest is a
-  // saved copy and when it was taken.
-  await expect(page.getByText(/هذه نسخة محفوظة من المُلخَّص/)).toBeVisible();
+  // The digest's offline banner is gone; the cached rows are the whole screen.
+  await expect(page.getByText(/هذه نسخة محفوظة من المُلخَّص/)).toHaveCount(0);
+  await expect(page.getByText('يتطلَّب الاتصال بالإنترنت')).toHaveCount(0);
 
   await context.close();
 });

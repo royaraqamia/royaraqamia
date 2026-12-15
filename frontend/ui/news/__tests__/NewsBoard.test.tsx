@@ -200,13 +200,15 @@ describe('NewsBoard snapshots', () => {
 
     render(<NewsBoard />);
 
-    // The rows are there before the failed read settles, and stay after it.
+    // The rows are there before the failed read settles, and stay after it —
+    // with no offline banner over them.
     expect(screen.getByText('خبر الأمس')).toBeTruthy();
-    await expect(screen.findAllByText(/هذه نسخة محفوظة من المُلخَّص/)).resolves.not.toHaveLength(0);
+    expect(screen.queryByText('يتطلَّب الاتصال بالإنترنت')).toBeNull();
+    expect(screen.queryByText(/نسخة محفوظة/)).toBeNull();
     await waitFor(() => expect(screen.getByText('خبر الأمس')).toBeTruthy());
   });
 
-  it('disables the filters a snapshot cannot answer', async () => {
+  it('keeps the filters usable on a saved digest', async () => {
     window.localStorage.setItem(
       'royaraqamia:snapshot:public:/news',
       JSON.stringify({
@@ -252,9 +254,78 @@ describe('NewsBoard snapshots', () => {
     render(<NewsBoard />);
 
     const search = screen.getByRole('combobox') as HTMLInputElement;
-    expect(search.disabled).toBe(true);
+    expect(search.disabled).toBe(false);
     const chips = screen.getAllByRole('button');
-    expect(chips.some((chip) => (chip as HTMLButtonElement).disabled)).toBe(true);
+    expect(chips.some((chip) => (chip as HTMLButtonElement).disabled)).toBe(false);
+  });
+
+  it('filters and searches the cached digest locally when the network cannot answer', async () => {
+    window.localStorage.setItem(
+      'royaraqamia:snapshot:public:/news',
+      JSON.stringify({
+        v: 1,
+        route: '/news',
+        data: {
+          capturedAt: '2026-10-25T07:00:00.000Z',
+          day: {
+            digest: {
+              id: 'd-0',
+              date: '2026-10-25',
+              title: 'digest',
+              lede: 'lede',
+              storyCount: 2,
+              model: 'model',
+              publishedAt: '2026-10-25T06:00:00.000Z',
+            },
+            stories: [
+              {
+                id: 's-tech',
+                position: 1,
+                category: 'tech',
+                region: 'world',
+                headline: 'خبر تقني',
+                summary: 'ملخّص الخبر',
+                whyItMatters: null,
+                sourceId: 'example',
+                sourceName: 'Example',
+                sourceUrl: 'https://example.com/tech',
+                sourcePublishedAt: null,
+              },
+              {
+                id: 's-politics',
+                position: 2,
+                category: 'politics',
+                region: 'arab',
+                headline: 'خبر سياسي',
+                summary: 'ملخّص آخر',
+                whyItMatters: null,
+                sourceId: 'example',
+                sourceName: 'Example',
+                sourceUrl: 'https://example.com/politics',
+                sourcePublishedAt: null,
+              },
+            ],
+          },
+          dates: ['2026-10-25'],
+          search: null,
+          hasAnyDigest: true,
+          categories: ['tech', 'politics'],
+        },
+      })
+    );
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    navigation.search = `q=${encodeURIComponent('سياسي')}`;
+    const { rerender } = render(<NewsBoard />);
+
+    await expect(screen.findByText('خبر سياسي')).resolves.toBeTruthy();
+    expect(screen.queryByText('خبر تقني')).toBeNull();
+    expect(screen.queryByText('يتطلَّب الاتصال بالإنترنت')).toBeNull();
+
+    navigation.search = 'category=tech';
+    rerender(<NewsBoard />);
+    await expect(screen.findByText('خبر تقني')).resolves.toBeTruthy();
+    expect(screen.queryByText('خبر سياسي')).toBeNull();
   });
 
   it('leaves the stored digest in place when the server cannot read the board', async () => {
@@ -269,7 +340,8 @@ describe('NewsBoard snapshots', () => {
     render(<NewsBoard />);
 
     expect(screen.getByText('خبر اليوم')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'إعادة المحاولة' }).length).toBeGreaterThan(0);
+    // A cached board stays the screen; no stale banner or retry block is drawn.
+    expect(screen.queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull();
     await waitFor(() => expect(readPublicSnapshot<NewsDigestSnapshot>('/news')).toEqual(stored));
   });
 

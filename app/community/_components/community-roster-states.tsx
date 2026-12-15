@@ -38,14 +38,14 @@ function useFetchedStates(
   states: Record<string, FollowState> | undefined,
   skip: boolean
 ): RosterViewerStates {
-  const { identity, hasSession } = useLocalIdentity();
+  const { identity, hasSession, isUnconfirmed } = useLocalIdentity();
   const ids = members.map((member) => member.id).join(',');
 
   const roster = useCachedRead<Record<string, FollowState>>({
     identity,
     key: `community:roster-states:${ids}`,
     read: () => fetchMemberFollowStates(ids.split(',')),
-    enabled: !skip && !states && hasSession && ids !== '',
+    enabled: !skip && !states && (hasSession || isUnconfirmed) && ids !== '',
     persist: false,
   });
   const fetched = roster.data ?? (roster.failed ? EMPTY_STATES : null);

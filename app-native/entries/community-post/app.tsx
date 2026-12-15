@@ -7,7 +7,7 @@ import { CommunityPostBody } from '@/frontend/ui/community/post-body';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
-import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { ApiError, request } from '@/frontend/transport/http';
 import { mentionedHandles } from '@/shared/text/linkify';
 import { postExcerpt } from '@/shared/reading-time';
@@ -62,7 +62,7 @@ export function CommunityPostDocument({ slug }: { slug: string }) {
 }
 
 function CommunityPostScreen({ slug }: { slug: string }) {
-  const { identity } = useLocalIdentity();
+  const identity = GUEST_IDENTITY;
   const read = useCachedRead<PostRead>({
     identity,
     key: `community:post:${slug}`,

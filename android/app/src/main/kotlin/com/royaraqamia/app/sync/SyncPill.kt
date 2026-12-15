@@ -25,8 +25,8 @@ import com.royaraqamia.app.ui.vectors.LucideVectors
  * site's pill is a button in exactly that state, and a failure a user cannot act
  * on is a dead end.
  *
- * Precedence is the site's: failed first (a write that will not go), then
- * offline, then a failed pull, then syncing, then pending.
+ * Precedence is the site's: expired/failed first (a write that will not go),
+ * then a failed pull, then syncing, then pending. Offline draws nothing.
  *
  * A pending count at the store's cap is the site's own sentence (#2446): the
  * queue refuses the next write, so the pill names that instead of the count, in
@@ -43,7 +43,6 @@ fun SyncPill(
     // The glyph the site pairs with each sentence: a cloud off, a warning, a spinner.
     val glyph =
         when (state) {
-            is SyncPillState.Offline -> LucideVectors.CloudOff
             SyncPillState.RefreshFailed -> LucideVectors.TriangleAlert
             SyncPillState.Syncing -> LucideVectors.RefreshCw
             is SyncPillState.Pending ->
@@ -53,7 +52,6 @@ fun SyncPill(
         }
     val label =
         when (state) {
-            is SyncPillState.Offline -> SyncPillCopy.OFFLINE
             SyncPillState.RefreshFailed -> SyncPillCopy.REFRESH_FAILED
             SyncPillState.Syncing -> SyncPillCopy.SYNCING
             is SyncPillState.Pending ->
@@ -61,13 +59,6 @@ fun SyncPill(
             is SyncPillState.Failed -> fill(SyncPillCopy.FAILED, state.count)
             is SyncPillState.Expired -> fill(SyncPillCopy.EXPIRED, state.count)
         }
-    val pendingLabel =
-        (state as? SyncPillState.Offline)
-            ?.takeIf { it.pending > 0 }
-            ?.let {
-                if (isFull(it.pending)) SyncPillCopy.FULL
-                else fill(SyncPillCopy.OFFLINE_PENDING, it.pending)
-            }
 
     val clickable = when (state) {
         is SyncPillState.Failed ->
@@ -103,14 +94,6 @@ fun SyncPill(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 6.dp),
             )
-            pendingLabel?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
         }
     }
 }

@@ -16,12 +16,17 @@ vi.mock('@/frontend/state/session-provider', () => ({
 
 const useSession = vi.mocked(session.useSession);
 
-function sessionSays(user: { id: string } | null, isLoading = false) {
-  // The real context carries a `Session` and profile fields; the hook reads the
-  // user and the flag and nothing else.
+function sessionSays(
+  user: { id: string } | null,
+  isLoading = false,
+  hasLiveSession: boolean = user !== null
+) {
+  // The real context carries a `Session`, profile fields and the live-session
+  // flag; the hook reads those and nothing else.
   useSession.mockReturnValue({
     user,
     isLoading,
+    hasLiveSession,
     session: null,
   } as unknown as ReturnType<typeof session.useSession>);
 }
@@ -84,6 +89,18 @@ describe('useLocalIdentity', () => {
     expect(result.current.isUnconfirmed).toBe(true);
     // The namespace paints rows, but it is not a credential: sync must stay off.
     expect(result.current.hasSession).toBe(false);
+  });
+
+  it('does not treat a remembered paint user as a live credential', () => {
+    persistIdentity(userIdentity('abc'));
+    sessionSays({ id: 'abc' }, false, false);
+
+    const { result } = renderHook(() => useLocalIdentity());
+
+    expect(result.current.identity).toBe('user:abc');
+    expect(result.current.hasSession).toBe(false);
+    expect(result.current.sessionUserId).toBeNull();
+    expect(result.current.isUnconfirmed).toBe(true);
   });
 
   it('paints the guest namespace on a device that never resolved one', () => {

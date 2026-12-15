@@ -8,7 +8,7 @@ import { toChatPeer } from '@/frontend/ui/chats/chat-peer';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
-import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { request } from '@/frontend/transport/http';
 import type { PublicUser } from '@/shared/contracts/users';
 
@@ -31,7 +31,7 @@ export function ChatsStartDocument() {
 }
 
 function ChatStartScreen() {
-  const { identity } = useLocalIdentity();
+  const identity = GUEST_IDENTITY;
   const roster = useCachedRead<PublicUser[]>({
     identity,
     key: 'community:members:chat-start',

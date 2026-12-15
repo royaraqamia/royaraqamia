@@ -1,6 +1,7 @@
 'use client';
 
 import { MessageCta } from '@/frontend/ui/shared/message-cta';
+import { identityUserId } from '@/frontend/shared/local-store/identity';
 import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 
@@ -23,7 +24,8 @@ import { PROFILE_CHAT_COPY } from './profile-chat-copy';
  */
 export function MemberChatCta({ username, memberId }: { username: string; memberId: string }) {
   const { requireSignIn, dialog } = useSignInPrompt();
-  const { sessionUserId, hasSession, isLoading } = useLocalIdentity();
+  const { identity, sessionUserId, hasSession, isUnconfirmed, isLoading } = useLocalIdentity();
+  const viewerId = sessionUserId ?? (isUnconfirmed ? identityUserId(identity) : null);
 
   const chatHref = `/chats/new?to=${encodeURIComponent(username)}`;
 
@@ -37,9 +39,9 @@ export function MemberChatCta({ username, memberId }: { username: string; member
     );
   }
 
-  if (sessionUserId === memberId) return null;
+  if (viewerId === memberId) return null;
 
-  if (!hasSession) {
+  if (!hasSession && !isUnconfirmed) {
     return (
       <>
         <MessageCta label={PROFILE_CHAT_COPY.message} onClick={() => requireSignIn(chatHref)} />

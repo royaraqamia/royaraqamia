@@ -6,6 +6,7 @@ import { getMySubscriptionRequests } from '@/frontend/api/subscriptions';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useSession } from '@/frontend/state/session-provider';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { GeoCountryProvider } from '@/frontend/ui/shared/geo-country';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
@@ -49,7 +50,9 @@ function SubscribeScreen() {
     revalidateOn: ['mount', 'focus'],
   });
   const catalog = useCachedRead<PlanCatalog>({
-    identity,
+    // The catalogue is public: share it across accounts instead of losing it
+    // behind a newly signed-in partition offline.
+    identity: GUEST_IDENTITY,
     key: PLAN_CATALOG_KEY,
     read: readPlanCatalog,
     enabled,

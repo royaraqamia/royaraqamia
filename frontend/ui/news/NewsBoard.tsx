@@ -22,21 +22,21 @@ import {
   newsBoardReadReducer,
 } from '@/frontend/ui/news/news-board.reducer';
 import {
+  offlineNewsView,
   toNewsDigestSnapshot,
   trimNewsSnapshot,
   type NewsDigestSnapshot,
 } from '@/frontend/ui/news/news-snapshot';
 import { newsScreenScope } from '@/frontend/ui/news/news-screen-scope';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
-import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { HeroCtaButton, HeroCtaSheen } from '@/frontend/ui/shared/hero-cta-button';
 import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
-import { formatCapturedAt } from '@/frontend/ui/news/news-format';
 import {
   NEWS_RETENTION_DAYS,
   type NewsBoard as NewsBoardData,
   type NewsCategory,
+  type NewsSearchSuggestion,
 } from '@/shared/contracts/news';
 
 const BOARD_ERROR = NEWS_DIGEST_COPY.pageError;
@@ -78,6 +78,18 @@ export function NewsBoard() {
   const apiUrl = useMemo(() => normaliseSnapshotRoute('/api/news/board', search), [search]);
 
   const snapshot = usePublicSnapshot<NewsDigestSnapshot>(route);
+  // The latest digest is the shared fallback for a filter or search changed
+  // while offline: the exact route's copy wins when this device has visited it,
+  // and otherwise the local filter answers from the latest copy it holds.
+  const baseSnapshot = usePublicSnapshot<NewsDigestSnapshot>('/news');
+  const query = useMemo(
+    () => ({
+      q: searchParams.get('q') ?? '',
+      category: (searchParams.get('category') as NewsCategory | null) ?? null,
+      date: searchParams.get('date') ?? null,
+    }),
+    [searchParams]
+  );
 
   const [state, dispatch] = useReducer(newsBoardReadReducer, undefined, newsBoardReadInitialState);
   const { answer, failure, loading, attempt } = state;
@@ -156,17 +168,44 @@ export function NewsBoard() {
 
   // The live answer replaces the snapshot wholesale; the snapshot is what a
   // cold mount and an unreachable server have to paint.
-  const view = live?.board ?? snapshot;
-  const stale = live === null && snapshot !== null;
-  const cards = live?.cards ?? null;
-  const query = useMemo(
-    () => ({
-      q: searchParams.get('q') ?? '',
-      category: (searchParams.get('category') as NewsCategory | null) ?? null,
-      date: searchParams.get('date') ?? null,
-    }),
-    [searchParams]
+  const offline = useMemo(
+    () => snapshot ?? (baseSnapshot ? offlineNewsView(baseSnapshot, query) : null),
+    [snapshot, baseSnapshot, query]
   );
+  const view = live?.board ?? offline;
+  const showingSnapshot = live === null && view !== null;
+  const cards = live?.cards ?? null;
+  const cachedSuggestions = useMemo<NewsSearchSuggestion[]>(() => {
+    const source = baseSnapshot ?? snapshot;
+    if (!source) return [];
+    const rows: NewsSearchSuggestion[] = [];
+    const seen = new Set<string>();
+    if (source.day) {
+      for (const story of source.day.stories) {
+        if (seen.has(story.id)) continue;
+        seen.add(story.id);
+        rows.push({
+          id: story.id,
+          headline: story.headline,
+          category: story.category,
+          sourceName: story.sourceName,
+          digestDate: source.day.digest.date,
+        });
+      }
+    }
+    for (const hit of source.search?.hits ?? []) {
+      if (seen.has(hit.id)) continue;
+      seen.add(hit.id);
+      rows.push({
+        id: hit.id,
+        headline: hit.headline,
+        category: hit.category,
+        sourceName: hit.sourceName,
+        digestDate: hit.digestDate,
+      });
+    }
+    return rows;
+  }, [baseSnapshot, snapshot]);
 
   // One list, so the route names the whole screen; the query chips are the
   // route provider's own state (ADR-0181, ADR-0253).
@@ -190,26 +229,10 @@ export function NewsBoard() {
   }
 
   const stories = view.day?.stories ?? [];
-  const readOnly = stale;
-  const capturedLabel = formatCapturedAt(view.capturedAt);
 
   return (
     <div className="space-y-4">
-      {readOnly ? (
-        <div className="space-y-2" data-visual="news-stale">
-          <NeedsConnection
-            variant="inline"
-            message={
-              capturedLabel
-                ? NEWS_DIGEST_COPY.staleCaptured.replace('{time}', capturedLabel)
-                : NEWS_DIGEST_COPY.staleMessage
-            }
-            onRetry={retry}
-          />
-        </div>
-      ) : null}
-
-      <NewsSearch query={query.q} category={query.category} disabled={readOnly} />
+      <NewsSearch query={query.q} category={query.category} fallbackHits={cachedSuggestions} />
 
       <NewsFilters
         date={query.date}
@@ -217,7 +240,6 @@ export function NewsBoard() {
         query={query.q}
         dates={view.dates}
         isSearching={view.search !== null}
-        disabled={readOnly}
       />
 
       <div className="mt-8">
@@ -314,12 +336,12 @@ export function NewsBoard() {
         ) : null}
       </div>
 
-      {failure && !readOnly ? (
+      {failure && !showingSnapshot ? (
         <div data-visual="news-unavailable">
           <ReadFailureNotice failure={failure} onRetry={retry} />
         </div>
       ) : null}
-      {loading && !readOnly ? (
+      {loading && !showingSnapshot ? (
         <p className="sr-only" role="status">
           {NEWS_DIGEST_COPY.refreshing}
         </p>

@@ -192,14 +192,16 @@ describe('reportText', () => {
     expect(text).toContain('بدأ عامل الخدمة: 0');
   });
 
-  it('names the running bundle on the device report (#2511)', () => {
+  it('names the bundle source without putting bundle versions in the report (#2511)', () => {
     const text = reportText(snapshot);
-    expect(text).toContain('الحزمة العاملة: 1.149.4-abc1234 (مثبتة على الجهاز)');
+    expect(text).toContain('مصدر الحزمة: مثبتة على الجهاز');
+    expect(text).not.toContain('1.149.4-abc1234');
     const pending = reportText({
       ...snapshot,
       bundle: { version: '1.149.4-abc1234', source: 'installed', pending: '1.150.0-def5678' },
     });
-    expect(pending).toContain('الحزمة المنتظرة: 1.150.0-def5678');
+    expect(pending).not.toContain('1.150.0-def5678');
+    expect(pending).not.toContain('الحزمة المنتظرة');
   });
 
   it('names the origin migration and its counts on the device report (#2514)', () => {

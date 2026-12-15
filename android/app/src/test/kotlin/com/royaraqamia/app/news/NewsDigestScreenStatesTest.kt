@@ -88,15 +88,19 @@ class NewsDigestScreenStatesTest {
     }
 
     @Test
-    fun `a last-seen board says it is a saved copy`() {
+    fun `a saved board maps to the same plain live screen without an offline banner`() {
+        val state =
+            NewsDigestUiState.of(
+                NewsDigestResult.Snapshot(board)
+            )
         compose.setContent {
             RoyaraqamiaTheme {
-                NewsDigestScreen(state = NewsDigestUiState.Snapshot(board))
+                NewsDigestScreen(state = state)
             }
         }
 
-        compose.onNodeWithText(NewsDigestCopy.STALE_MESSAGE).assertExists()
         compose.onNodeWithText("خبر تقني").assertExists()
+        compose.onNodeWithText(NeedsConnectionCopy.TITLE).assertDoesNotExist()
     }
 
     @Test

@@ -71,6 +71,13 @@ interface SessionContextType {
    * `null` when that read carried none.
    */
   chatUnread: { messages: number; conversations: number } | null;
+  /** Whether a live, server-confirmed session exists. */
+  hasLiveSession: boolean;
+  /**
+   * True when the device remembers an account but this boot could not confirm
+   * its session: cached rows still paint read-only, never as a guest.
+   */
+  isUnconfirmed: boolean;
   /** The account the boot read answered for, or `null` before it answers. */
   chatUnreadFor: string | null;
   /** Persist the choice, then publish it to every formatter on this client. */
@@ -104,6 +111,8 @@ const SessionContext = createContext<SessionContextType>({
   dateCalendar: 'hijri',
   chatUnread: null,
   chatUnreadFor: null,
+  hasLiveSession: false,
+  isUnconfirmed: false,
   chooseDateCalendar: async () => {},
   assistantName: ASSISTANT_DEFAULT_NAME,
   assistantVoice: 'feminine',
@@ -463,12 +472,28 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, [userId]);
 
+  /**
+   * A remembered account without a confirmed session is painted as a member so
+   * cached rows keep their owner's screen instead of falling back to the guest
+   * prompt offline. `hasLiveSession` stays false: no network write may treat
+   * this paint namespace as a credential.
+   */
+  const rememberedUserId = identityUserId(persistedIdentity ?? GUEST_IDENTITY);
+  const unconfirmedUserId =
+    !state.isLoading && state.user === null && rememberedUserId !== null ? rememberedUserId : null;
+  const presentedUser = useMemo(
+    () => state.user ?? (unconfirmedUserId ? ({ id: unconfirmedUserId } as User) : null),
+    [state.user, unconfirmedUserId]
+  );
+
   const value = useMemo(
     () => ({
-      user: state.user,
+      user: presentedUser,
       session: state.session,
       isLoading: state.isLoading,
       isAdmin: state.isAdmin,
+      hasLiveSession: state.user !== null,
+      isUnconfirmed: unconfirmedUserId !== null,
       // The profile group belongs to the identity being painted: a late answer
       // for the account that just left is held in state but never rendered.
       profileName: paintedProfile?.name ?? null,
@@ -487,7 +512,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       refreshProfile,
       refreshAssistantIdentity,
     }),
-    [state, paintedProfile, signOut, refreshProfile, chooseDateCalendar, refreshAssistantIdentity]
+    [
+      state,
+      presentedUser,
+      unconfirmedUserId,
+      paintedProfile,
+      signOut,
+      refreshProfile,
+      chooseDateCalendar,
+      refreshAssistantIdentity,
+    ]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

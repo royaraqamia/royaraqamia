@@ -12,8 +12,6 @@ package com.royaraqamia.app.sync
  * A `{name}` is a placeholder the card substitutes, not a format string.
  */
 object SyncPillCopy {
-    const val OFFLINE = "غير متصل"
-    const val OFFLINE_PENDING = "{count} بانتظار المزامنة"
     const val REFRESH_FAILED = "تعذر التحديث — تحقق من الاتصال"
     const val SYNCING = "جاري المزامنة..."
     const val FAILED = "فشل المزامنة ({count}) — إعادة المحاولة"

@@ -74,13 +74,15 @@ function me(patch: Partial<MeResponse> = {}): MeResponse {
 }
 
 function Probe() {
-  const { profileName, isLoading, user } = useSession();
+  const { profileName, isLoading, user, hasLiveSession, isUnconfirmed } = useSession();
 
   return (
     <div>
       <span data-testid="name">{profileName ?? 'none'}</span>
       <span data-testid="user">{user?.id ?? 'none'}</span>
       <span data-testid="loading">{isLoading ? 'loading' : 'settled'}</span>
+      <span data-testid="live">{hasLiveSession ? 'live' : 'not-live'}</span>
+      <span data-testid="unconfirmed">{isUnconfirmed ? 'unconfirmed' : 'confirmed'}</span>
     </div>
   );
 }
@@ -133,15 +135,20 @@ describe('the session profile paints from the device', () => {
     expect(readCachedProfileRaw('u-1')).toContain('الاسم الجديد');
   });
 
-  it('keeps the device copy when the check cannot answer', async () => {
+  it('keeps the device copy and the remembered member when the check cannot answer', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: 'كاتب' });
     mocks.getSession.mockRejectedValue(new Error('offline'));
 
     renderBoot();
 
     await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('settled'));
     expect(screen.getByTestId('name')).toHaveTextContent('أحمد');
+    // The remembered account paints its own screens read-only rather than a
+    // guest prompt; no live credential is invented.
+    expect(screen.getByTestId('user')).toHaveTextContent('u-1');
+    expect(screen.getByTestId('live')).toHaveTextContent('not-live');
+    expect(screen.getByTestId('unconfirmed')).toHaveTextContent('unconfirmed');
   });
 
   it('never paints another account’s profile while the session resolves', async () => {

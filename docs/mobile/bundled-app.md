@@ -511,11 +511,14 @@ now moves the compiled screens without an APK:
   APK's own assets) runs again, never the live origin. A shell below the
   bundle's `minShellVersionCode` declines it, and the manifest's staged rollout
   uses the same stable device bucket as the shell release.
-- **The prompt and the report.** The existing update card asks before anything
-  downloads, and the same progress/failure states cover the bundle; there is no
-  platform installer for a bundle. The diagnostics screen, share text and
-  `RoyShellPerf.runningBundle()` name the running bundle version and whether it
-  is the installed bundle or the APK's own copy, plus any pending version.
+- **The background download and the report.** A bundle is downloaded silently
+  in the background (a WorkManager job with a `CONNECTED` constraint, plus a
+  check when the app opens), verified, and staged for the next launch. Only when
+  it is ready does the app ask: «إعادة فتح التَّطبيق» restarts on the new bundle
+  at the current route, while «لاحقًا» keeps it for the next natural launch. A
+  notification says it is ready when the app is closed. No bundle version is
+  shown in the update card, the diagnostics screen or the share text;
+  `RoyShellPerf.runningBundle()` still carries it for internal diagnostics.
 
 The box evidence is the unit tests for manifest/zip verification, the boot
 revert state machine, the update decision and the origin download route plus the

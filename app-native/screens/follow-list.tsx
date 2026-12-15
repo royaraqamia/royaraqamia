@@ -45,7 +45,7 @@ export function FollowListScreen({
   handle: string;
   page: number;
 }) {
-  const { identity, hasSession, isLoading } = useLocalIdentity();
+  const { identity, hasSession, isUnconfirmed, isLoading } = useLocalIdentity();
   const read = useCallback(
     (signal?: AbortSignal) =>
       request<FollowListAnswer>(`/api/me/follows?kind=${kind}&page=${page}`, { signal }),
@@ -55,13 +55,13 @@ export function FollowListScreen({
     identity,
     key: `follows:${kind}:${page}`,
     read,
-    enabled: hasSession,
+    enabled: !isLoading && (hasSession || isUnconfirmed),
     sensitive: true,
   });
 
   if (isLoading) return null;
 
-  if (!hasSession) {
+  if (!hasSession && !isUnconfirmed) {
     return (
       <EmptyState
         icon={Users}
@@ -78,6 +78,29 @@ export function FollowListScreen({
     );
   }
 
+  if (list.data) {
+    if (list.data.username !== handle) {
+      return (
+        <EmptyState
+          icon={Users}
+          variant="card"
+          title={PROFILE_COPY.notFoundTitle}
+          description={PROFILE_COPY.notFoundBody}
+        />
+      );
+    }
+
+    return (
+      <FollowListView
+        kind={kind}
+        members={list.data.page.members}
+        total={list.data.page.total}
+        page={page}
+        pageSize={FOLLOW_LIST_PAGE_SIZE}
+      />
+    );
+  }
+
   if (list.failed) {
     return (
       <ReadFailureNotice
@@ -87,26 +110,5 @@ export function FollowListScreen({
     );
   }
 
-  if (!list.data) return null;
-
-  if (list.data.username !== handle) {
-    return (
-      <EmptyState
-        icon={Users}
-        variant="card"
-        title={PROFILE_COPY.notFoundTitle}
-        description={PROFILE_COPY.notFoundBody}
-      />
-    );
-  }
-
-  return (
-    <FollowListView
-      kind={kind}
-      members={list.data.page.members}
-      total={list.data.page.total}
-      page={page}
-      pageSize={FOLLOW_LIST_PAGE_SIZE}
-    />
-  );
+  return null;
 }

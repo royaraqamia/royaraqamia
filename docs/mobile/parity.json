@@ -152,10 +152,6 @@
       "copySource": "shared/copy/sync-status-pill.json",
       "states": [
         {
-          "name": "Offline",
-          "copy": "offline"
-        },
-        {
           "name": "RefreshFailed",
           "copy": "refreshFailed"
         },
@@ -2716,10 +2712,6 @@
         {
           "name": "Live",
           "copy": "emptyTitle"
-        },
-        {
-          "name": "Snapshot",
-          "copy": "staleMessage"
         },
         {
           "name": "Unavailable",

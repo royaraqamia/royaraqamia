@@ -3,6 +3,7 @@
 import { getFollowState } from '@/frontend/api/follows';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { identityUserId } from '@/frontend/shared/local-store/identity';
 import { FollowBadge } from './follow-badge';
 import { FollowButton } from './follow-button';
 import type { FollowToggleResponse } from '@/shared/contracts/follows';
@@ -37,8 +38,9 @@ interface ProfileStandingProps {
  * header has to be true again.
  */
 function useProfileStanding({ username, memberId }: ProfileStandingProps) {
-  const { identity, sessionUserId, hasSession, isLoading } = useLocalIdentity();
-  const isSelf = sessionUserId !== null && sessionUserId === memberId;
+  const { identity, sessionUserId, hasSession, isUnconfirmed, isLoading } = useLocalIdentity();
+  const viewerId = sessionUserId ?? (isUnconfirmed ? identityUserId(identity) : null);
+  const isSelf = viewerId !== null && viewerId === memberId;
 
   const standing = useCachedRead<FollowToggleResponse>({
     identity,
@@ -59,7 +61,7 @@ function useProfileStanding({ username, memberId }: ProfileStandingProps) {
   // that started before a write can resolve after it and paint the pre-write
   // figure over the write's own answer. The counts line listens to writes
   // (`follow-live.ts`); the public half stays the public half.
-  return { ...standing, hasSession, isLoading, isSelf };
+  return { ...standing, hasSession, isUnconfirmed, isLoading, isSelf };
 }
 
 /** The pending control: the button's own footprint, with no claim on its state. */
@@ -94,7 +96,7 @@ export function ProfileFollowButton({
   name,
   memberId,
 }: ProfileStandingProps & { name?: string | null }) {
-  const { data, isLoading, isRefreshing, isSelf, hasSession } = useProfileStanding({
+  const { data, isLoading, isRefreshing, isSelf, hasSession, isUnconfirmed } = useProfileStanding({
     username,
     memberId,
   });
@@ -115,6 +117,10 @@ export function ProfileFollowButton({
   }
 
   if (!hasSession) {
+    // A remembered but unconfirmed account keeps its own profile without a
+    // sign-in prompt; another member's control needs the server, so it is
+    // omitted offline rather than guessed.
+    if (isUnconfirmed) return null;
     return (
       <FollowButton
         username={username}

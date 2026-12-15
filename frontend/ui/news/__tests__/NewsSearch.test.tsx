@@ -131,4 +131,14 @@ describe('NewsSearch', () => {
     expect(screen.getByText('يتطلَّب الاتصال بالإنترنت')).toBeInTheDocument();
     expect(screen.queryByText(/لا توجد نتائج/)).not.toBeInTheDocument();
   });
+
+  it('suggests from the cached stories when the request cannot answer', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<NewsSearch query="" category={null} fallbackHits={[hit]} />);
+
+    await typeQuery('اتفاق');
+
+    expect(screen.getByText('اتفاق جديد في الشرق')).toBeInTheDocument();
+    expect(screen.queryByText('يتطلَّب الاتصال بالإنترنت')).not.toBeInTheDocument();
+  });
 });

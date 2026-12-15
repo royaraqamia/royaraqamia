@@ -38,6 +38,7 @@ class ShellUpdateUiStateTest {
         assertTrue(downloading().holdsFrame)
         assertTrue(installing().holdsFrame)
         assertTrue(failed().holdsFrame)
+        assertTrue(ShellUpdateUiState.BundleReady.holdsFrame)
     }
 
     @Test
@@ -47,6 +48,7 @@ class ShellUpdateUiStateTest {
         assertFalse(downloading().dismissable)
         assertFalse(installing().dismissable)
         assertTrue(failed().dismissable)
+        assertTrue(ShellUpdateUiState.BundleReady.dismissable)
         assertFalse(ShellUpdateUiState.Idle.dismissable)
     }
 

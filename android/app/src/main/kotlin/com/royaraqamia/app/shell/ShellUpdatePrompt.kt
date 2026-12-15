@@ -77,9 +77,11 @@ fun ShellUpdatePrompt(
     onRetry: () -> Unit,
     onLater: () -> Unit,
     onCancelDownload: () -> Unit,
+    onReopen: () -> Unit = {},
 ) {
     when (state) {
         ShellUpdateUiState.Idle -> Unit
+        ShellUpdateUiState.BundleReady -> BundleReadyCard(onReopen = onReopen, onLater = onLater)
         is ShellUpdateUiState.Asking ->
             OfferCard(state = state, onInstall = onInstall, onLater = onLater)
         is ShellUpdateUiState.Installing ->
@@ -90,6 +92,17 @@ fun ShellUpdatePrompt(
             DownloadCard(state = state, onCancel = onCancelDownload)
         is ShellUpdateUiState.Failed ->
             FailedCard(state = state, onRetry = onRetry, onLater = onLater)
+    }
+}
+
+/** The verified background bundle: reopen now or keep it for the next launch. */
+@Composable
+private fun BundleReadyCard(onReopen: () -> Unit, onLater: () -> Unit) {
+    CardDialog(dismissable = true, onDismiss = onLater) {
+        Headline(stringResource(R.string.shell_bundle_ready_title))
+        Message(stringResource(R.string.shell_bundle_ready_message))
+        PrimaryAction(label = stringResource(R.string.shell_bundle_reopen), onClick = onReopen)
+        SecondaryAction(label = stringResource(R.string.shell_update_later), onClick = onLater)
     }
 }
 
@@ -305,12 +318,6 @@ private fun Description(card: ShellUpdateCard) {
     val parts = buildList {
         when (card) {
             is ShellUpdateCard.BundleOffer -> {
-                val from = card.fromVersion
-                if (!from.isNullOrEmpty()) {
-                    add(stringResource(R.string.shell_update_meta, from, card.bundle.version))
-                } else {
-                    add(card.bundle.version)
-                }
                 if (card.bundle.sizeBytes > 0) {
                     add(
                         stringResource(

@@ -6,7 +6,7 @@ import { ProfileView } from '@/app/u/[username]/profile-view';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { READ_FAILURE_COPY } from '@/frontend/ui/shared/read-failure-copy';
 import { useCachedRead } from '@/frontend/state/cached-read';
-import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { ApiError, request } from '@/frontend/transport/http';
 import type { CommunityMemberResponse } from '@/shared/contracts/community';
 
@@ -33,7 +33,7 @@ export function ProfileDocument({ handle }: { handle: string }) {
 }
 
 function ProfileScreen({ handle }: { handle: string }) {
-  const { identity } = useLocalIdentity();
+  const identity = GUEST_IDENTITY;
   const profile = useCachedRead<CommunityMemberResponse>({
     identity,
     key: `profile:${handle}`,

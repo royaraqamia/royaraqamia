@@ -53,7 +53,6 @@ object NewsDigestMetrics {
     const val STORY_SOURCE = "news-story-source"
     const val EMPTY = "news-empty"
     const val CARDS = "news-cards"
-    const val STALE = "news-stale"
     const val UNAVAILABLE = "news-unavailable"
 
     /** The page's own box for the title, recorded at 393 CSS px (#1345). */
@@ -92,11 +91,10 @@ object NewsDigestMetrics {
  * and is not part of this slice; the digest never needs a query to answer.
  *
  * Offline is the shared public-surface rule (`docs/specs/offline-first.md`): the
- * last public board this device saw for the same day is painted under the
- * needs-connection line, filters disabled, and the retry is the only control.
- * With nothing kept, the same named state is the whole screen — or the
- * read-failure state when the server refused rather than being unreachable
- * (ADR-0031).
+ * last public board this device saw for the same day paints plainly with its day
+ * filter usable, and no offline banner sits over it. With nothing kept, the same
+ * named state is the whole screen — or the read-failure state when the server
+ * refused rather than being unreachable (ADR-0031).
  *
  * It is switched on: the layout contract and the raster were recorded against
  * the page at 393 x 852 @ 2.75, so the shell draws this screen for `/news`
@@ -205,24 +203,11 @@ private fun NewsDigestContent(
             null -> Loading()
             is NewsDigestUiState.Unavailable ->
                 Unavailable(offline = state.offline, onRetry = onRetry)
-            is NewsDigestUiState.Snapshot ->
-                Body(
-                    board = state.board,
-                    stale = true,
-                    date = date,
-                    onSelectDate = onSelectDate,
-                    onRetry = onRetry,
-                    onOpenUrl = onOpenUrl,
-                    onSignIn = onSignIn,
-                    onSeePlans = onSeePlans,
-                )
             is NewsDigestUiState.Live ->
                 Body(
                     board = state.board,
-                    stale = false,
                     date = date,
                     onSelectDate = onSelectDate,
-                    onRetry = onRetry,
                     onOpenUrl = onOpenUrl,
                     onSignIn = onSignIn,
                     onSeePlans = onSeePlans,
@@ -231,33 +216,21 @@ private fun NewsDigestContent(
     }
 }
 
-/** The saved-copy banner, the day strip, the stories, the allowance. */
+/** The day strip, the stories and the allowance. */
 @Composable
 private fun Body(
     board: NewsBoardResponseBoard,
-    stale: Boolean,
     date: String?,
     onSelectDate: (String?) -> Unit,
-    onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onSignIn: () -> Unit,
     onSeePlans: () -> Unit,
 ) {
-    if (stale) {
-        Box(modifier = Modifier.testTag(NewsDigestMetrics.STALE)) {
-            NeedsConnection(
-                message = NewsDigestCopy.STALE_MESSAGE,
-                state = NeedsConnectionState.Inline,
-                onRetry = onRetry,
-            )
-        }
-    }
-
     if (board.search == null && board.dates.isNotEmpty()) {
         NewsArchiveRow(
             dates = board.dates,
             selected = date,
-            enabled = !stale,
+            enabled = true,
             onSelect = onSelectDate,
         )
     }

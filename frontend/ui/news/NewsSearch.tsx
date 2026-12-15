@@ -13,6 +13,7 @@ import {
   NEWS_RETENTION_DAYS,
   sanitizeNewsQuery,
   type NewsCategory,
+  type NewsSearchSuggestion,
   type NewsSearchSuggestions,
 } from '@/shared/contracts/news';
 import { formatDigestDayShort } from '@/frontend/ui/news/news-format';
@@ -31,6 +32,12 @@ interface NewsSearchProps {
    * is a read and the page has already named the connection.
    */
   disabled?: boolean;
+  /**
+   * The cached stories the box can search when the network cannot answer. A
+   * device with a saved digest keeps its search usable offline instead of
+   * showing a failed suggestion request.
+   */
+  fallbackHits?: readonly NewsSearchSuggestion[];
 }
 
 /**
@@ -44,7 +51,7 @@ interface NewsSearchProps {
  * applies, exactly as it does to every other card. Committing a term drops the
  * selected day, because the search spans every retained day (`NewsFilters`).
  */
-export function NewsSearch({ query, category, disabled = false }: NewsSearchProps) {
+export function NewsSearch({ query, category, disabled = false, fallbackHits }: NewsSearchProps) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -78,10 +85,22 @@ export function NewsSearch({ query, category, disabled = false }: NewsSearchProp
       return;
     }
 
+    const localHits = () => {
+      const term = sanitizeNewsQuery(trimmed).toLowerCase();
+      return (fallbackHits ?? []).filter((hit) => hit.headline.toLowerCase().includes(term));
+    };
+    const canSearchLocally = (fallbackHits?.length ?? 0) > 0;
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
     const controller = new AbortController();
     dispatch({ type: 'errorCleared' });
     const timer = setTimeout(() => {
       dispatch({ type: 'requested' });
+      if (offline && canSearchLocally) {
+        dispatch({ type: 'succeeded', hits: localHits() });
+        dispatch({ type: 'finished' });
+        return;
+      }
       request<NewsSearchSuggestions>(`/api/news/search?q=${encodeURIComponent(trimmed)}`, {
         signal: controller.signal,
       })
@@ -90,6 +109,10 @@ export function NewsSearch({ query, category, disabled = false }: NewsSearchProp
         })
         .catch((failure: unknown) => {
           if (controller.signal.aborted) return;
+          if (canSearchLocally) {
+            dispatch({ type: 'succeeded', hits: localHits() });
+            return;
+          }
           // A failed read is not "no results" (ADR-0031), so the panel names the
           // failure and offers the same request again.
           dispatch({ type: 'failed', error: toReadFailure(failure, SEARCH_ERROR) });
@@ -101,7 +124,7 @@ export function NewsSearch({ query, category, disabled = false }: NewsSearchProp
       clearTimeout(timer);
       controller.abort();
     };
-  }, [value, attempt, disabled]);
+  }, [value, attempt, disabled, fallbackHits]);
 
   // Dismiss on outside pointer down.
   useEffect(() => {

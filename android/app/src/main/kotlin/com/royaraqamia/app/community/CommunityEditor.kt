@@ -180,7 +180,7 @@ fun CommunityEditor(
                 if (Connectivity.isOnline(context)) {
                     SyncPillState.Pending(status.pending)
                 } else {
-                    SyncPillState.Offline(status.pending)
+                    null
                 }
             state =
                 when {

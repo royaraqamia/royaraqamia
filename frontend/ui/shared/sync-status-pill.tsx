@@ -1,6 +1,6 @@
 'use client';
 
-import { TriangleAlert, CloudOff, RefreshCw } from 'lucide-react';
+import { TriangleAlert, RefreshCw } from 'lucide-react';
 import { MAX_PENDING } from '@/frontend/shared/local-store/outbox';
 import { SYNC_PILL_COPY } from './sync-status-pill-copy';
 
@@ -91,26 +91,9 @@ export function SyncStatusPill({ status }: { status: SyncPillStatus }) {
     );
   }
 
-  if (!online) {
-    return (
-      <span
-        role="status"
-        data-sync-status="offline"
-        aria-live="polite"
-        className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-zinc-300/80 dark:border-zinc-700/80 bg-zinc-100/80 dark:bg-zinc-900/70 text-zinc-600 dark:text-zinc-300 max-sm:text-xs sm:text-sm font-bold shadow-sm"
-      >
-        <CloudOff className="w-4 h-4" />
-        <span>{SYNC_PILL_COPY.offline}</span>
-        {pending > 0 && (
-          <span>
-            {full
-              ? SYNC_PILL_COPY.full
-              : SYNC_PILL_COPY.offlinePending.replace('{count}', String(pending))}
-          </span>
-        )}
-      </span>
-    );
-  }
+  // The app stays quiet while the radio is off: cached rows are the screen,
+  // and only a refusal or loss the user must act on earns a pill.
+  if (!online) return null;
 
   if (full) {
     return (

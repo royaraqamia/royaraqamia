@@ -3,6 +3,7 @@ package com.royaraqamia.app
 import android.util.Log
 import com.royaraqamia.app.failure.FailureDelivery
 import com.royaraqamia.app.failure.FailureReporter
+import com.royaraqamia.app.update.BundleUpdateScheduler
 import dev.patrickgold.florisboard.FlorisApplication
 
 /**
@@ -45,6 +46,7 @@ class RoyApplication : FlorisApplication() {
         try {
             FailureReporter.recordExitHistory(this)
             FailureDelivery.ensurePeriodic(this)
+            BundleUpdateScheduler.ensurePeriodic(this)
             // A report queued by the launch that just died is owed by this one.
             // The queue is read first, for the reason the outbox drain reads its
             // own: a process start with nothing to say should not enqueue work.
