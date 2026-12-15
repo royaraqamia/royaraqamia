@@ -1,6 +1,6 @@
 {
   "files": 1722,
-  "rawBytes": 77377464,
-  "gzipBytes": 21507098,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the content-hash bundle version (#2566): bundle.json's version moved from a 7-character commit to a 16-character content hash, adding 9 bytes to the dispatch build (77,377,464 raw / 21,507,098 gzip across 1,722 files). The previous ceiling recorded the cross-tab read-cache channel (#2405, ADR-0268) at the production dispatch measurement of 77,377,455 raw / 21,507,089 gzip."
+  "rawBytes": 77378926,
+  "gzipBytes": 21508129,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the document-address guard in the bundled route table (#2568): every document carries the matcher, so the production Android Release dispatch measured 77,378,926 raw / 21,508,129 gzip across 1,722 files (+1,462 raw / +1,031 gzip over the previous ceiling). The previous ceiling recorded the content-hash bundle version (#2566) at the production dispatch measurement of 77,377,464 raw / 21,507,098 gzip."
 }
