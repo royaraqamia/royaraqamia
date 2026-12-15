@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
 import { createSupabaseChatRepository } from '@/backend/repositories/chat/supabase-chat-repository';
+import { createBlockListRepository } from '@/backend/repositories/blocks/block-list-repository';
 import { createSupabaseChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
 import { createSupabaseAgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
 import { createTurnCeilingAlerter } from '@/backend/config/turn-queue-alert';
@@ -154,7 +155,9 @@ export function createSupabaseChatService(
 
   const attachments = createChatAttachmentStorage(supabase);
 
-  return new ChatService(createSupabaseChatRepository(supabase), {
+  const blocks = createBlockListRepository(supabase);
+
+  return new ChatService(createSupabaseChatRepository(supabase, blocks), {
     users: {
       getById: (id) => users.getById(id),
       getByUsername: (username) => users.getByUsername(username),

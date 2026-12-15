@@ -612,7 +612,7 @@ export class ChatService {
       throw new ChatError(404, 'العضو غير موجود');
     }
 
-    const blocked = await this.repo.findBlockedIds(userId);
+    const blocked = await this.repo.blockedAmong(userId, [peerId]);
     if (blocked.includes(peerId)) {
       throw new ChatError(403, 'أزل الحظر قبل بدء المحادثة');
     }

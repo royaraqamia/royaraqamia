@@ -64,7 +64,7 @@ describe('createFollowsRepository.isBlockedEitherWay', () => {
 });
 
 describe('createFollowsRepository.blockedAmong', () => {
-  it('splits the viewer’s block rows into the two directions', async () => {
+  it('answers both directions as one symmetric list', async () => {
     const repository = createFollowsRepository(
       createBlocksClient([
         { blocker_id: 'viewer', blocked_id: 'target-a' },
@@ -73,10 +73,10 @@ describe('createFollowsRepository.blockedAmong', () => {
       ])
     );
 
-    await expect(repository.blockedAmong('viewer', ['target-a', 'target-b'])).resolves.toEqual({
-      blockedByViewer: ['target-a'],
-      blockedViewer: ['target-b'],
-    });
+    await expect(repository.blockedAmong('viewer', ['target-a', 'target-b'])).resolves.toEqual([
+      'target-a',
+      'target-b',
+    ]);
   });
 });
 

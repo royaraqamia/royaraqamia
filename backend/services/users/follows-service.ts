@@ -182,13 +182,13 @@ export class FollowsService {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return {};
 
-    const [following, blocks] = await Promise.all([
+    const [following, blocked] = await Promise.all([
       this.deps.follows.followingAmong(viewerId, unique),
       this.deps.follows.blockedAmong(viewerId, unique),
     ]);
 
     const followingSet = new Set(following);
-    const blockedSet = new Set([...blocks.blockedByViewer, ...blocks.blockedViewer]);
+    const blockedSet = new Set(blocked);
 
     const states: Record<string, FollowState> = {};
     for (const id of unique) {

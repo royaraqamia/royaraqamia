@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { getAdminSupabase } from '@/backend/config/supabase';
 import { createFollowsRepository } from '@/backend/repositories/users/follows-repository';
+import { createBlockListRepository } from '@/backend/repositories/blocks/block-list-repository';
 import { createPublicUsersRepository } from '@/backend/repositories/users/public-users-repository';
 import { createAdminNotificationProducer } from '@/backend/config/notifications';
 import { checkRateLimit } from '@/backend/config/rate-limiter';
@@ -21,7 +22,7 @@ export function createFollowsService(supabase?: SupabaseClient<Database>): Follo
   const client = supabase ?? getAdminSupabase();
 
   return new FollowsService({
-    follows: createFollowsRepository(client),
+    follows: createFollowsRepository(client, createBlockListRepository(client)),
     users: createPublicUsersRepository(client),
     notify: getNotificationProducer(),
     checkRateLimit: (key, limit, windowMs) =>

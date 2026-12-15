@@ -6,6 +6,10 @@ import {
   isNotFoundError,
   isRangeNotSatisfiableError,
 } from '@/backend/shared/repository-error';
+import {
+  createBlockListRepository,
+  type BlockListRepository,
+} from '@/backend/repositories/blocks/block-list-repository';
 
 /** What one call to `follow_edge` decided. */
 export type FollowEdgeOutcome = 'ok' | 'self' | 'blocked' | 'not_found';
@@ -86,49 +90,14 @@ export interface FollowsRepository {
    * feed it sits beside.
    */
   followingAmong(followerId: string, ids: string[]): Promise<string[]>;
-  /** The blocks between the viewer and `ids`, in both directions, in one read. */
-  blockedAmong(
-    viewerId: string,
-    ids: string[]
-  ): Promise<{ blockedByViewer: string[]; blockedViewer: string[] }>;
+  /** The ids among `ids` blocked with the viewer in either direction, in one read. */
+  blockedAmong(viewerId: string, ids: string[]): Promise<string[]>;
 }
 
-export function createFollowsRepository(supabase: SupabaseClient<Database>): FollowsRepository {
-  // A closure rather than a method: `guardRepositoryMethods` calls each entry as
-  // a bare function, so `this` inside a repository method is not the object.
-  async function blockedAmong(
-    viewerId: string,
-    ids: string[]
-  ): Promise<{ blockedByViewer: string[]; blockedViewer: string[] }> {
-    const unique = [...new Set(ids)].filter((id) => id !== viewerId);
-    if (unique.length === 0) return { blockedByViewer: [], blockedViewer: [] };
-
-    // One read of the viewer's own block rows, split into the two directions.
-    // Both halves are visible to the service role; a policy would only ever
-    // show the caller the rows they wrote, which is why the judgement lives
-    // here and not in RLS.
-    const { data, error } = await supabase
-      .from('blocks')
-      .select('blocker_id, blocked_id')
-      .or(`blocker_id.eq.${viewerId},blocked_id.eq.${viewerId}`);
-
-    if (error) throw error;
-
-    const requested = new Set(unique);
-    const blockedByViewer: string[] = [];
-    const blockedViewer: string[] = [];
-
-    for (const row of data ?? []) {
-      if (row.blocker_id === viewerId && requested.has(row.blocked_id)) {
-        blockedByViewer.push(row.blocked_id);
-      } else if (row.blocked_id === viewerId && requested.has(row.blocker_id)) {
-        blockedViewer.push(row.blocker_id);
-      }
-    }
-
-    return { blockedByViewer, blockedViewer };
-  }
-
+export function createFollowsRepository(
+  supabase: SupabaseClient<Database>,
+  blocks: BlockListRepository = createBlockListRepository(supabase)
+): FollowsRepository {
   /**
    * One page of the graph, and the total behind it.
    *
@@ -251,8 +220,8 @@ export function createFollowsRepository(supabase: SupabaseClient<Database>): Fol
     },
 
     async isBlockedEitherWay(a, b): Promise<boolean> {
-      const { blockedByViewer, blockedViewer } = await blockedAmong(a, [b]);
-      return blockedByViewer.includes(b) || blockedViewer.includes(b);
+      const blocked = await blocks.blockedAmong(a, [b]);
+      return blocked.includes(b);
     },
 
     async followingAmong(followerId, ids): Promise<string[]> {
@@ -269,6 +238,8 @@ export function createFollowsRepository(supabase: SupabaseClient<Database>): Fol
       return (data ?? []).map((row) => row.followee_id);
     },
 
-    blockedAmong,
+    blockedAmong(viewerId, ids): Promise<string[]> {
+      return blocks.blockedAmong(viewerId, ids);
+    },
   });
 }

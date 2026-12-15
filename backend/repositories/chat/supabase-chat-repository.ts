@@ -19,6 +19,10 @@ import {
   type InsertMessageInput,
 } from '@/backend/repositories/chat/chat-repository';
 import { isNotFoundError, repositoryFailure } from '@/backend/shared/repository-error';
+import {
+  createBlockListRepository,
+  type BlockListRepository,
+} from '@/backend/repositories/blocks/block-list-repository';
 import { readChatUnreadTotals } from '@/backend/repositories/chat/supabase-chat-unread';
 import { visualIntrinsicSize, VisualSpecSchema } from '@/shared/contracts/visual';
 import { ChatMediaSchema } from '@/shared/contracts/chat-media';
@@ -161,7 +165,10 @@ function toAttachment(row: AttachmentRow): ChatAttachmentRecord {
  * The chat tables for one signed-in caller. Every query runs on the session's
  * own client, so RLS — not this file — decides which rows exist for it.
  */
-export function createSupabaseChatRepository(supabase: SupabaseClient<Database>): ChatRepository {
+export function createSupabaseChatRepository(
+  supabase: SupabaseClient<Database>,
+  blocks: BlockListRepository = createBlockListRepository(supabase)
+): ChatRepository {
   /**
    * The row a replayed write already made (#1033), or null when the collision
    * was not this writer's. Read through the caller's own RLS, like every other
@@ -743,6 +750,10 @@ export function createSupabaseChatRepository(supabase: SupabaseClient<Database>)
 
       if (error) throw repositoryFailure('chat.findBlockedIds', error);
       return (data ?? []).map((row) => row.blocked_id);
+    },
+
+    async blockedAmong(viewerId, ids) {
+      return blocks.blockedAmong(viewerId, ids);
     },
   };
 }

@@ -93,6 +93,7 @@ function makeRepository(
     blockUser: vi.fn(async () => undefined),
     unblockUser: vi.fn(async () => undefined),
     findBlockedIds: vi.fn(async () => []),
+    blockedAmong: vi.fn(async () => []),
     ...overrides,
   };
 
@@ -139,10 +140,21 @@ describe('ChatService.startDirect', () => {
 
   it('refuses a peer the caller has blocked', async () => {
     const { repository, service } = makeRepository({
-      findBlockedIds: vi.fn(async () => [peerId]),
+      blockedAmong: vi.fn(async () => [peerId]),
     });
 
     await expect(service.startDirect(me, peerId)).rejects.toMatchObject({ status: 403 });
+    expect(repository.blockedAmong).toHaveBeenCalledWith(me, [peerId]);
+    expect(repository.createConversation).not.toHaveBeenCalled();
+  });
+
+  it('refuses a peer who has blocked the caller', async () => {
+    const { repository, service } = makeRepository({
+      blockedAmong: vi.fn(async () => [peerId]),
+    });
+
+    await expect(service.startDirect(me, peerId)).rejects.toMatchObject({ status: 403 });
+    expect(repository.blockedAmong).toHaveBeenCalledWith(me, [peerId]);
     expect(repository.createConversation).not.toHaveBeenCalled();
   });
 

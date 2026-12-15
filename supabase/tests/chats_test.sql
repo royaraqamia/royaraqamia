@@ -15,7 +15,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(14);
+select plan(16);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -255,6 +255,58 @@ select is(
   ),
   true,
   'the other side of the thread is untouched'
+);
+
+-- ---------------------------------------------------------------------------
+-- A block refuses the write in either direction (#2551)
+-- ---------------------------------------------------------------------------
+
+insert into public.blocks (blocker_id, blocked_id)
+values (
+  '00000000-0000-0000-0000-0000000c0101',
+  '00000000-0000-0000-0000-0000000c0102'
+);
+
+set local role authenticated;
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '00000000-0000-0000-0000-0000000c0101')::text,
+  true
+);
+
+select throws_ok(
+  $$
+    insert into public.chat_messages (conversation_id, sender_id, body)
+    values (
+      '00000000-0000-0000-0000-0000000c0201',
+      '00000000-0000-0000-0000-0000000c0101',
+      'رسالة من الحاظر'
+    )
+  $$,
+  '42501',
+  null,
+  'a member who blocked the peer cannot write to them'
+);
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '00000000-0000-0000-0000-0000000c0102')::text,
+  true
+);
+
+select throws_ok(
+  $$
+    insert into public.chat_messages (conversation_id, sender_id, body)
+    values (
+      '00000000-0000-0000-0000-0000000c0201',
+      '00000000-0000-0000-0000-0000000c0102',
+      'رسالة من المحظور'
+    )
+  $$,
+  '42501',
+  null,
+  'a member blocked by the peer cannot write to them'
 );
 
 select * from finish();

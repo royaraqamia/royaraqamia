@@ -16,7 +16,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(29);
+select plan(36);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -60,6 +60,13 @@ values
     'ff-unverified',
     false,
     false
+  ),
+  (
+    '00000000-0000-0000-0000-00000000f106',
+    'ff-blocks-viewer@example.invalid',
+    'ff-blocks-viewer',
+    true,
+    false
   );
 insert into auth.users (id, email, email_confirmed_at)
 select u.id, u.email, now() from public.users u
@@ -68,6 +75,9 @@ select u.id, u.email, now() from public.users u
 -- direction while the block row exists.
 insert into public.blocks (blocker_id, blocked_id)
 values ('00000000-0000-0000-0000-00000000f101', '00000000-0000-0000-0000-00000000f103');
+-- The mirror pair: this member has blocked the viewer.
+insert into public.blocks (blocker_id, blocked_id)
+values ('00000000-0000-0000-0000-00000000f106', '00000000-0000-0000-0000-00000000f101');
 
 -- One published, community-visible post by the member the viewer will follow.
 -- The feed assertion needs a row the view can return.
@@ -82,6 +92,28 @@ values (
 );
 
 set local session_replication_role = origin;
+
+-- ---------------------------------------------------------------------------
+-- The block predicate has one definition in SQL (#2551)
+-- ---------------------------------------------------------------------------
+
+select ok(
+  position('not_blocked_with' in pg_get_functiondef('private.chat_can_write(uuid,uuid)'::regprocedure)) > 0
+  and position('from public.blocks' in pg_get_functiondef('private.chat_can_write(uuid,uuid)'::regprocedure)) = 0,
+  'chat_can_write calls private.not_blocked_with instead of restating the block predicate'
+);
+
+select ok(
+  position('not_blocked_with' in pg_get_functiondef('public.follow_edge(uuid,text,boolean)'::regprocedure)) > 0
+  and position('from public.blocks' in pg_get_functiondef('public.follow_edge(uuid,text,boolean)'::regprocedure)) = 0,
+  'follow_edge calls private.not_blocked_with instead of restating the block predicate'
+);
+
+select ok(
+  position('not_blocked_with' in pg_get_functiondef('public.post_comment_write_gate(uuid,uuid)'::regprocedure)) > 0
+  and position('from public.blocks' in pg_get_functiondef('public.post_comment_write_gate(uuid,uuid)'::regprocedure)) = 0,
+  'post_comment_write_gate calls private.not_blocked_with instead of restating the block predicate'
+);
 
 -- ---------------------------------------------------------------------------
 -- The write privilege is gone, and the read is not
@@ -306,6 +338,32 @@ select is(
 
 reset role;
 
+-- One post per side of the block so the comment write gate is exercised in
+-- both directions. Seeded after the feed assertions: the viewer's own post
+-- would otherwise appear in their personal feed.
+set local session_replication_role = replica;
+
+insert into public.posts (id, author_id, slug, status, published_at, community_visible)
+values
+  (
+    '00000000-0000-0000-0000-00000000f202',
+    '00000000-0000-0000-0000-00000000f103',
+    'ff-blocked-post',
+    'published',
+    now(),
+    true
+  ),
+  (
+    '00000000-0000-0000-0000-00000000f203',
+    '00000000-0000-0000-0000-00000000f101',
+    'ff-viewer-post',
+    'published',
+    now(),
+    true
+  );
+
+set local session_replication_role = origin;
+
 -- ---------------------------------------------------------------------------
 -- The refusals live in the one writer
 -- ---------------------------------------------------------------------------
@@ -349,6 +407,46 @@ select results_eq(
   $$,
   $$ values ('blocked'::text, false) $$,
   'a block in either direction forbids the edge'
+);
+
+select results_eq(
+  $$
+    select outcome, wrote
+      from public.follow_edge(
+        '00000000-0000-0000-0000-00000000f101',
+        'ff-blocks-viewer',
+        true
+      )
+  $$,
+  $$ values ('blocked'::text, false) $$,
+  'the mirror direction of a block forbids the edge too'
+);
+
+select is(
+  public.post_comment_write_gate(
+    '00000000-0000-0000-0000-00000000f202',
+    '00000000-0000-0000-0000-00000000f101'
+  ),
+  'blocked',
+  'a comment writer who blocked the post author is refused'
+);
+
+select is(
+  public.post_comment_write_gate(
+    '00000000-0000-0000-0000-00000000f203',
+    '00000000-0000-0000-0000-00000000f103'
+  ),
+  'blocked',
+  'a comment writer blocked by the post author is refused'
+);
+
+select is(
+  public.post_comment_write_gate(
+    '00000000-0000-0000-0000-00000000f201',
+    '00000000-0000-0000-0000-00000000f101'
+  ),
+  'ok',
+  'an unblocked confirmed writer passes the comment gate'
 );
 
 select results_eq(

@@ -329,4 +329,6 @@ export interface ChatRepository {
   blockUser(blockerId: string, blockedId: string): Promise<void>;
   unblockUser(blockerId: string, blockedId: string): Promise<void>;
   findBlockedIds(blockerId: string): Promise<string[]>;
+  /** The ids among `ids` blocked with the viewer in either direction, in one read. */
+  blockedAmong(viewerId: string, ids: string[]): Promise<string[]>;
 }
