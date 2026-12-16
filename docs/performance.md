@@ -615,6 +615,42 @@ skipped — not failed — when the secrets are absent, so a fork's run gates Qu
 and nothing else; and the workflow already runs `--workers=1` for its own
 reasons, which is the serialisation this gate needs too.
 
+### The cached-read revisit budget
+
+ADR-0268 promises that a screen a device has already painted is painted from the
+device, with a skeleton only when there is no copy at all. The paint gate above
+measures a document launch and a local mutation; the cached-read revisit gate
+measures the missing pair: **tap → cached content** for the four primary tabs
+and the migrated member surfaces.
+
+```bash
+CACHED_REVISIT_E2E=1 npx playwright test e2e/cached-revisit.spec.ts --project=existing-tests --workers=1
+```
+
+The spec visits each surface, leaves it inside the same document, throttles the
+connection to Slow 3G (400 ms RTT, 500 kbps) and taps back. It records two
+things for every sample:
+
+- the time from the tap to the first frame the cached content is on screen;
+- whether the surface's loading skeleton appeared in any frame during that
+  window.
+
+`perf/cached-read-budget.json` holds the rows and the budget: the p95 design
+target on a warm device is **100 ms**, and the CI ceiling is **250 ms** — the
+same generous multiple the paint gate uses, so runner noise does not fail a
+green pull request while a lost memory/snapshot tier or a reintroduced skeleton
+does. The rows in the spec cover the four primary tabs (`/`, `/chats`,
+`/community`, `/account`), the migrated member surfaces (`/notifications`,
+`/assistant`, `/account/memory`, `/account/plan`, `/account/blocked`) and the
+guest states (home strip and notifications). The signed-in rows use the shared
+test account and skip when its secrets are absent.
+
+`scripts/cached-read-budget.ts` holds the p95 and skeleton decisions and is
+unit-tested without a browser. The `E2E: Offline` workflow runs the spec beside
+the paint gate and uploads `cached-revisit.json` as an artifact. The gate adds no
+runtime JavaScript: it reads the DOM the cached read already paints, so routes
+that do not use the read cache pay nothing for it.
+
 **Still ungated.** The `/account` views, `/scan`, and the public
 snapshots (`/community`, `/rates`, `/verify`, `/u/`, `/news`) have no `content`
 mark yet, so nothing measures their paint path; `docs/specs/surfaces.md` shows an
