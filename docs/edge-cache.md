@@ -103,7 +103,7 @@ covered the moment its manifest lands.
 <!-- edge-api:expression:start -->
 
 ```text
-(http.request.method eq "GET" and (http.request.uri.path eq "/api/rates/board" or http.request.uri.path eq "/api/rates/series" or http.request.uri.path eq "/api/community/index" or http.request.uri.path matches "^/api/community/[^/]+$" or http.request.uri.path eq "/api/plans/catalog" or http.request.uri.path eq "/api/consultation/packages" or http.request.uri.path eq "/api/training/cohorts" or http.request.uri.path eq "/api/athkar" or http.request.uri.path eq "/api/version" or http.request.uri.path matches "^/api/u/[^/]+$"))
+(http.request.method eq "GET" and (http.request.uri.path eq "/api/rates/board" or http.request.uri.path eq "/api/rates/series" or http.request.uri.path eq "/api/community/index" or (starts_with(http.request.uri.path, "/api/community/") and not ends_with(http.request.uri.path, "/") and not (substring(http.request.uri.path, 15) contains "/") and not http.request.uri.path in {"/api/community/comments" "/api/community/engagement" "/api/community/following" "/api/community/media" "/api/community/members" "/api/community/posts" "/api/community/presence" "/api/community/search" "/api/community/sync"}) or http.request.uri.path eq "/api/plans/catalog" or http.request.uri.path eq "/api/consultation/packages" or http.request.uri.path eq "/api/training/cohorts" or http.request.uri.path eq "/api/athkar" or http.request.uri.path eq "/api/version" or (starts_with(http.request.uri.path, "/api/u/") and not ends_with(http.request.uri.path, "/") and not (substring(http.request.uri.path, 7) contains "/"))))
 ```
 
 <!-- edge-api:expression:end -->
@@ -131,13 +131,15 @@ its `s-maxage`: it simply is not cached. The reads above opt in explicitly:
 The expression and table are generated from `perf/edge-api.json` by
 `npm run check:surfaces -- --write`; `npm run check:surfaces` fails when a GET route under
 `app/**/route.ts` calls `publicEdgeCache()` without a manifest row and concrete probe, or when
-either block drifts from the manifest (#2570). The post read is matched as one path segment
-(`^/api/community/[^/]+$`), never a `/api/community/` prefix: the single-segment siblings
-(`/api/community/following`, `/api/community/members`, `/api/community/search`,
-`/api/community/sync`) answer `no-store`, so Respect origin TTL bypasses them, and
-`npm run check:edge` probes them on the private side. Rows marked `probe: false` record a read whose
-origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached and `check:edge`
-does not probe it.
+either block drifts from the manifest (#2570). The expression avoids `matches` (which needs a Cloudflare
+Business plan): the post and profile reads use `starts_with`, `not ends_with "/"` and a slash-free
+`substring` to match one path segment, and the post route's `exclude` set names every non-public
+static sibling (`/api/community/comments`, `engagement`, `following`, `media`, `members`, `posts`,
+`presence`, `search`, `sync`) so the rule never widens to a `/api/community/` prefix. The single
+segment siblings answer `no-store`, so Respect origin TTL bypasses them too, and
+`npm run check:edge` probes the private ones on the private side. Rows marked `probe: false` record a
+read whose origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached and
+`check:edge` does not probe it.
 
 `/api/news/board` is deliberately **not** in the list: its body is shaped by the reader's plan
 (visitor one card, Free five, Pro fifty — ADR-0093), so it answers `no-store` and must keep doing so.

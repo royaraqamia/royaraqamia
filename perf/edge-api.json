@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "The explicit public API reads allowed by Rule 4 of the Cloudflare Cache Rules, and the concrete path `npm run check:edge` probes for each (#2570). `route` is the app route pattern; `sample` is one real request that must answer `200` from the edge. `probe: false` records a read whose origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached; it needs a `probeNote`. Every GET route under `app/**/route.ts` that calls `publicEdgeCache()` must have a row here with a probe. The Rule 4 expression and the table in `docs/edge-cache.md` are generated from this file by `npm run check:surfaces -- --write`; `npm run check:surfaces` fails a missing or stale row, a stale document, or a public read with no probe.",
+  "notes": "The explicit public API reads allowed by Rule 4 of the Cloudflare Cache Rules, and the concrete path `npm run check:edge` probes for each (#2570). `route` is the app route pattern; `sample` is one real request that must answer `200` from the edge. A trailing dynamic route names its non-public static siblings in `exclude`; the Free-plan Rule 4 expression uses `starts_with`, `ends_with`, `contains(substring(...))` and that exclusion set instead of `matches` (which needs a Business plan). `probe: false` records a read whose origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached; it needs a `probeNote`. Every GET route under `app/**/route.ts` that calls `publicEdgeCache()` must have a row here with a probe. The Rule 4 expression and the table in `docs/edge-cache.md` are generated from this file by `npm run check:surfaces -- --write`; `npm run check:surfaces` fails a missing or stale row, a stale document, a missing or stale sibling exclusion, or a public read with no probe.",
   "reads": [
     {
       "route": "/api/rates/board",
@@ -25,6 +25,17 @@
     {
       "route": "/api/community/[slug]",
       "sample": "/api/community/post-3",
+      "exclude": [
+        "/api/community/comments",
+        "/api/community/engagement",
+        "/api/community/following",
+        "/api/community/media",
+        "/api/community/members",
+        "/api/community/posts",
+        "/api/community/presence",
+        "/api/community/search",
+        "/api/community/sync"
+      ],
       "who": "the app's post screen (published post only)",
       "sMaxAge": 300
     },

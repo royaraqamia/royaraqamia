@@ -39,16 +39,63 @@ export function edgeApiProbePaths(manifest) {
     .map((read) => read.sample);
 }
 
+const DYNAMIC_SEGMENT = /^\[[^\]]+\]$/;
+
+/** A dynamic route supported by the renderer: one trailing `[param]` segment. */
+function dynamicRouteShape(route) {
+  const segments = route.split('/');
+  const last = segments[segments.length - 1] ?? '';
+  if (!DYNAMIC_SEGMENT.test(last)) return null;
+  if (segments.slice(0, -1).some((segment) => /\[[^\]]+\]/.test(segment))) return null;
+  return { prefix: route.slice(0, route.length - last.length) };
+}
+
+/**
+ * The non-public static siblings a trailing dynamic route needs excluded.
+ *
+ * Cloudflare's `matches` operator needs a Business plan, so the Free-plan
+ * single-segment match is `starts_with` + `not ends_with "/"` + a `substring`
+ * with no slash, plus an explicit `not in` set for the static siblings the
+ * prefix would otherwise catch.
+ */
+function staticSiblingRoutes(route, repoRoot, manifest) {
+  const shape = dynamicRouteShape(route);
+  if (!shape) return [];
+  const parent = route.slice(0, route.lastIndexOf('/'));
+  const parentDir = join(repoRoot, 'app', ...parent.slice(1).split('/').filter(Boolean));
+  if (!existsSync(parentDir)) return [];
+  const publicRoutes = new Set((manifest?.reads ?? []).map((read) => read?.route));
+  return readdirSync(parentDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        !entry.name.startsWith('[') &&
+        !entry.name.startsWith('_') &&
+        !entry.name.startsWith('.') &&
+        !/^\(.*\)$/.test(entry.name) &&
+        !publicRoutes.has(`${parent}/${entry.name}`)
+    )
+    .map((entry) => `${parent}/${entry.name}`)
+    .sort();
+}
+
 /** The Cloudflare Rule 4 expression rendered from the manifest. */
 export function edgeApiExpression(manifest) {
   const clauses = (manifest?.reads ?? []).map((read) => {
     const route = String(read?.route ?? '');
     if (!/\[[^\]]+\]/.test(route)) return `http.request.uri.path eq ${JSON.stringify(route)}`;
-    const pattern = route
-      .split('/')
-      .map((segment) => (/^\[[^\]]+\]$/.test(segment) ? '[^/]+' : escapeRegExp(segment)))
-      .join('/');
-    return `http.request.uri.path matches "^${pattern}$"`;
+    const shape = dynamicRouteShape(route);
+    if (!shape) return `http.request.uri.path eq ${JSON.stringify(route)}`;
+    const parts = [
+      `starts_with(http.request.uri.path, ${JSON.stringify(shape.prefix)})`,
+      'not ends_with(http.request.uri.path, "/")',
+      `not (substring(http.request.uri.path, ${shape.prefix.length}) contains "/")`,
+    ];
+    if (Array.isArray(read.exclude) && read.exclude.length > 0) {
+      const excluded = read.exclude.map((path) => JSON.stringify(path)).join(' ');
+      parts.push(`not http.request.uri.path in {${excluded}}`);
+    }
+    return `(${parts.join(' and ')})`;
   });
   return `(http.request.method eq "GET" and (${clauses.join(' or ')}))`;
 }
@@ -294,6 +341,41 @@ export function validateEdgeApi({ manifest, repoRoot = ROOT, probes = null, docs
       }
     } else if (read.probe !== undefined && read.probe !== true) {
       errors.push(`${where}: probe must be true or false when present`);
+    }
+
+    if (/\[[^\]]+\]/.test(route)) {
+      if (!dynamicRouteShape(route)) {
+        errors.push(`${where}: a dynamic route must end in one [param] segment`);
+      } else {
+        const expected = staticSiblingRoutes(route, repoRoot, manifest);
+        const declared = Array.isArray(read.exclude) ? read.exclude : [];
+        if (read.exclude !== undefined && !Array.isArray(read.exclude)) {
+          errors.push(`${where}: exclude must be an array of sibling paths`);
+        }
+        for (const path of declared) {
+          if (typeof path !== 'string' || !path.startsWith('/api/') || path.includes('?')) {
+            errors.push(`${where}: exclude entry ${JSON.stringify(path)} must be an /api/ path`);
+          }
+        }
+        const unique = [...new Set(declared.filter((path) => typeof path === 'string'))];
+        const missing = expected.filter((path) => !unique.includes(path));
+        const extra = unique.filter((path) => !expected.includes(path));
+        if (missing.length > 0) {
+          errors.push(
+            `${where}: ${route} must exclude its non-public static siblings: ${missing.join(', ')}`
+          );
+        }
+        if (extra.length > 0) {
+          errors.push(
+            `${where}: exclude names ${extra.join(', ')} which is not a non-public static sibling under ${route}`
+          );
+        }
+        if (unique.length !== declared.length) {
+          errors.push(`${where}: exclude has duplicate entries`);
+        }
+      }
+    } else if (read.exclude !== undefined) {
+      errors.push(`${where}: exclude is only for a dynamic route`);
     }
 
     const routeFile = join(repoRoot, 'app', ...route.slice(1).split('/'), 'route.ts');
