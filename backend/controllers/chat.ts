@@ -30,12 +30,12 @@ import { jsonResult, toNextResponse, type HttpResult } from '@/backend/transport
 import { forbidden, unauthorized } from '@/backend/transport/refusal';
 import { assistantOpening } from '@/backend/services/chat/assistant-opening';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
+import { ChatAgentTurnRequestSchema } from '@/backend/services/chat/chat-turn-request';
 import { ChatError } from '@/backend/services/chat/chat-service';
 import { OWNED_ITEMS, USAGE_COUNTERS } from '@/shared/contracts/plans';
 import { ASSISTANT_EVENTS } from '@/shared/contracts/plans.constants';
 import {
   ChatAddParticipantsSchema,
-  ChatAgentTurnSchema,
   ChatMessageEditSchema,
   ChatMessageSendSchema,
   ChatReadSchema,
@@ -1063,7 +1063,7 @@ export async function startChatAgentTurn(
       return forbidden();
     }
 
-    const parsed = ChatAgentTurnSchema.safeParse(body);
+    const parsed = ChatAgentTurnRequestSchema.safeParse(body);
     if (!parsed.success) {
       return jsonResult(
         400,

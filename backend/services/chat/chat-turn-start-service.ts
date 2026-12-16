@@ -12,11 +12,11 @@ import type { TurnCeilingAlerter } from '@/backend/config/turn-queue-alert';
 import {
   allowanceSpentSentence,
   normalizeChatBody,
-  type ChatAgentTurnInput,
   type ChatLocation,
   type ChatMessage,
 } from '@/shared/contracts/chat';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
+import type { ChatAgentTurnRequestInput } from './chat-turn-request';
 
 /** The point as the model reads it: place name when the provider named it, then coordinates. */
 function chatLocationQuestion(location: ChatLocation): string {
@@ -69,7 +69,7 @@ export class ChatTurnStartService {
   async start(
     userId: string,
     conversationId: string,
-    input: ChatAgentTurnInput
+    input: ChatAgentTurnRequestInput
   ): Promise<ChatTurnStartResult> {
     const body = normalizeChatBody(input.body ?? '');
     if (!body && (input.attachments?.length ?? 0) === 0 && !input.location) {

@@ -877,8 +877,6 @@ export const ChatAgentTurnSchema = z
       .array(ChatAttachmentInputSchema)
       .max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX, 'خمسة مرفقات في الرسالة الواحدة')
       .optional(),
-    /** A shared point is an attachment too; the server turns it into context for the turn. */
-    location: ChatLocationInputSchema.optional(),
     /**
      * The page the member is asking from (ADR-0181). It rides with the question
      * rather than a tool call, so the model does not spend a round discovering
@@ -892,13 +890,9 @@ export const ChatAgentTurnSchema = z
      */
     screen: ScreenContextInputSchema.optional(),
   })
-  .refine(
-    (value) =>
-      Boolean(value.body) || (value.attachments?.length ?? 0) > 0 || Boolean(value.location),
-    {
-      message: 'اكتب سؤالك أو أرسل ملفاً',
-    }
-  )
+  .refine((value) => Boolean(value.body) || (value.attachments?.length ?? 0) > 0, {
+    message: 'اكتب سؤالك أو أرسل ملفاً',
+  })
   .refine((value) => chatTurnImages(value.attachments) <= CHAT_AGENT_IMAGES_PER_TURN_MAX, {
     message: 'ثلاث صور في السؤال الواحد',
   })
