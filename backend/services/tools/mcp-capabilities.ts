@@ -1,4 +1,5 @@
 ﻿import { MCP_SERVER_NAME } from '@/backend/services/mcp/constants';
+import { capabilityInputSchemaFor } from '@/backend/services/tools/capability-inputs';
 import type { Capability, CapabilityOwner } from '@/backend/services/tools/registry';
 
 /**
@@ -112,14 +113,18 @@ const ROWS: McpRow[] = [
 
 /** The 42 capabilities the MCP door declares, in registry order. */
 export function mcpCapabilities(): Capability[] {
-  return ROWS.map((row) => ({
-    id: `${row.owner}.${row.name}`,
-    owner: row.owner,
-    kind: row.kind,
-    tier: row.tier,
-    agentName: null,
-    mcpName: publicName(row),
-  }));
+  return ROWS.map((row) => {
+    const id = `${row.owner}.${row.name}`;
+    return {
+      id,
+      owner: row.owner,
+      kind: row.kind,
+      tier: row.tier,
+      agentName: null,
+      mcpName: publicName(row),
+      schema: capabilityInputSchemaFor(id, 'mcp'),
+    };
+  });
 }
 
 /**

@@ -4,16 +4,19 @@ import { z } from 'zod';
  * Shared schema pieces for MCP tools. Mirrors the standalone admin MCP
  * workspace conventions (response_format, pagination, page sizes) so the two
  * servers feel consistent to clients.
+ *
+ * The response-format and page-size definitions now come from the capability
+ * input contracts: a dual-door capability validates both doors from that one
+ * module (ADR-0183, #2574).
  */
 
-export const MAX_PAGE_SIZE = 100;
-export const DEFAULT_PAGE_SIZE = 20;
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  ResponseFormatSchema,
+} from '@/backend/services/tools/capability-inputs';
+export { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, ResponseFormatSchema };
 export const CHARACTER_LIMIT = 25000;
-
-export const ResponseFormatSchema = z
-  .enum(['markdown', 'json'])
-  .default('markdown')
-  .describe("Output format: 'markdown' for human-readable or 'json' for machine-readable");
 
 export const PAGE_SIZE_SCHEMA = z
   .number()

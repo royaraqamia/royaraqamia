@@ -7,7 +7,6 @@ import type {
   CodingToolsDeps,
 } from '@/backend/services/chat/chat-agent-tools-deps';
 import { colorFromName } from '@/backend/services/spendtrack/spendtrack-csv';
-import { SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY } from '@/backend/services/spendtrack/spendtrack-expense-dialog-copy';
 import type { McpConnection } from '@/shared/contracts/mcp-marketplace';
 import type { McpConnectedApp } from '@/shared/contracts/mcp-connected-apps';
 import { isAdmin as isAdminEmail } from '@/backend/shared/admin-validator';
@@ -33,7 +32,6 @@ import { screenContextAnswer } from '@/backend/services/chat/turn-screen';
 import type { CapabilityOwner, ToolTier } from '@/backend/services/tools/registry';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import { toPublicCertificate } from '@/shared/contracts/certificates';
-import { POST_COMMENT_MAX_LENGTH, PostSlugSchema } from '@/shared/contracts/community';
 import { NOTE_BODY_MAX, normalizeNoteBody } from '@/shared/contracts/notes';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
 import {
@@ -105,7 +103,7 @@ import {
   PROJECT_REQUEST_BUDGET_RANGES,
   PROJECT_REQUEST_TIMELINES,
 } from '@/shared/contracts/project-requests';
-import { ProfileBioSchema, ProfileNameSchema } from '@/shared/contracts/users';
+import { ProfileNameSchema } from '@/shared/contracts/users';
 import { whatsappPhoneRegex } from '@/shared/contracts/phone';
 import {
   chatAgentToolIsAdmin,
@@ -125,6 +123,39 @@ import { logger } from '@/backend/shared/logger';
 import { sanitizeVisualSvg, svgElementIds } from '@/backend/services/chat/visual-sanitize';
 import { VISUAL_UNAVAILABLE, VisualRenderSpecSchema } from '@/shared/contracts/visual';
 import { CODING_GITHUB_REQUIRED, CODING_TASK_MODES } from '@/shared/contracts/coding-agent';
+import {
+  CreateCategoryAgentSchema as CreateCategoryArgs,
+  CreateCommentAgentSchema as CreateCommentArgs,
+  CreateExpenseAgentSchema as RecordExpenseArgs,
+  CreateHabitAgentSchema as CreateHabitArgs,
+  CreateLinkAgentSchema as CreateLinkArgs,
+  DeleteCommentAgentSchema as DeleteCommentArgs,
+  DeleteExpenseAgentSchema as DeleteExpenseArgs,
+  DeleteHabitAgentSchema as DeleteHabitArgs,
+  DeleteLinkAgentSchema as DeleteLinkArgs,
+  DeletePostAgentSchema as DeletePostArgs,
+  EditCommentAgentSchema as EditCommentArgs,
+  GetAnalyticsAgentSchema as LinkAnalyticsArgs,
+  GetCertificateAgentSchema as CertificateIdArgs,
+  GetLogsAgentSchema as GetLogsArgs,
+  GetPostAgentSchema as GetPostArgs,
+  GetSummaryAgentSchema as GetSummaryArgs,
+  ListBudgetsAgentSchema as ListBudgetsArgs,
+  ListCommentsAgentSchema as ListCommentsArgs,
+  ListHabitsAgentSchema as ListHabitsArgs,
+  ListLinksAgentSchema as ListLinksArgs,
+  ListPostsAgentSchema as ListPostsArgs,
+  ListTransactionsAgentSchema as ListTransactionsArgs,
+  SetBudgetAgentSchema as SetBudgetArgs,
+  SetLikeAgentSchema as SetLikeArgs,
+  ToggleLogAgentSchema as ToggleLogArgs,
+  UnpublishPostAgentSchema as UnpublishPostArgs,
+  UpdateExpenseAgentSchema as EditExpenseArgs,
+  UpdateHabitAgentSchema as UpdateHabitArgs,
+  UpdateLinkAgentSchema as UpdateLinkArgs,
+  UpdateProfileAgentSchema as UpdateProfileArgs,
+  VerifyCertificateAgentSchema as VerifyCertificateArgs,
+} from '@/backend/services/tools/capability-inputs';
 
 /**
  * The assistant's tools (ADR-0113, #818).
@@ -274,12 +305,6 @@ const CreateReminderArgs = z
     }
   });
 
-const PostStatusArgs = z.strictObject({
-  status: z.enum(['draft', 'published', 'scheduled']).nullish(),
-});
-
-const PostSlugArgs = z.strictObject({ slug: PostSlugSchema });
-
 const ListSpecialistsArgs = z.strictObject({
   division: z.string().trim().min(1).max(40).optional(),
 });
@@ -307,146 +332,11 @@ const PublishDraftArgs = z.strictObject({ post_id: z.string().uuid('معرِّف
 
 // Community's remaining hands (#1433). The model never names an author: the
 // like and the comment are written as context.userId by the shared handler.
-const CertificateIdArgs = z.strictObject({
-  id: z.string().uuid('معرِّف شهادة غير صالح'),
-});
-
-const VerifyCertificateArgs = z.strictObject({
-  code: z
-    .string()
-    .trim()
-    .regex(/^COMP-\d{4}-[A-Z0-9]{8}$/, 'رمز شهادة غير صالح'),
-});
-
-const PostIdArgs = z.strictObject({
-  id: z.string().uuid('معرِّف المنشور غير صالح'),
-  // The card names the post; the handler checks ownership by id.
-  slug: z.string().trim().min(1).max(200).optional(),
-});
-
-const ListCommentsArgs = z.strictObject({
-  slug: PostSlugSchema,
-  cursor: z.string().max(200).optional(),
-});
-
-const SetLikeArgs = z.strictObject({ slug: PostSlugSchema, liked: z.boolean() });
-
-const CommentBody = z
-  .string()
-  .trim()
-  .min(1, 'اكتب تعليقاً أولاً.')
-  .max(POST_COMMENT_MAX_LENGTH, `الحدّ الأقصى ${POST_COMMENT_MAX_LENGTH} حرفًا.`);
-
-const CreateCommentArgs = z.strictObject({ slug: PostSlugSchema, body: CommentBody });
-
-const EditCommentArgs = z.strictObject({ id: z.string().min(1), body: CommentBody });
-
-const DeleteCommentArgs = z.strictObject({
-  id: z.string().min(1),
-  // Only the card reads this: the comment's text names the row the member deletes.
-  body: CommentBody,
-});
-
-const UpdateProfileArgs = z.strictObject({
-  name: ProfileNameSchema.nullable().optional(),
-  bio: ProfileBioSchema.nullable().optional(),
-  avatar_url: z.string().url('رابط صورة غير صالح').nullable().optional(),
-});
-
-const RecordExpenseArgs = z.strictObject({
-  amount: z.number().positive('المبلغ غير صالح').max(1_000_000_000, 'المبلغ كبير جداً'),
-  category: z
-    .string()
-    .trim()
-    .min(1, SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired)
-    .max(50, 'اسم التصنيف طويل جداً'),
-  description: z.string().trim().max(200, 'الوصف طويل جداً').optional(),
-  currency: z.string().trim().length(3, 'العملة ثلاثة أحرف').optional(),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'التاريخ بصيغة YYYY-MM-DD')
-    .optional(),
-});
-
-const EditExpenseArgs = z.strictObject({
-  expense_id: z.string().uuid('معرِّف المصروف غير صالح'),
-  amount: z.number().positive('المبلغ غير صالح').max(1_000_000_000, 'المبلغ كبير جداً').optional(),
-  category: z.string().trim().min(1).max(50).optional(),
-});
-
-const CreateHabitArgs = z.strictObject({
-  name: z.string().trim().min(1, 'اسم العادة مطلوب').max(80, 'الاسم طويل جداً'),
-  frequency: z.enum(['daily', 'weekly']).optional(),
-});
+// Their schemas live once in capability-inputs.ts (#2574).
 
 const HabitReminderArgs = z.strictObject({
   habit_name: z.string().trim().min(1, 'اسم العادة مطلوب').max(80, 'الاسم طويل جداً'),
   reminder_time: ReminderTime.nullable(),
-});
-
-/**
- * The rest of the two products' hands (issue #1432). The argument shapes are the
- * ones the model can name — categories by name, dates as the app writes them —
- * and every object is strict so a member id cannot be passed in from a prompt.
- */
-const ISODate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'التاريخ بصيغة YYYY-MM-DD');
-const ISODateRange = { start: ISODate.optional(), end: ISODate.optional() };
-const Month = z.string().regex(/^\d{4}-\d{2}$/, 'الشهر بصيغة YYYY-MM');
-
-const PageLimit = z.number().int().min(1).max(100);
-
-const ListHabitsArgs = z.strictObject({ limit: PageLimit.optional() });
-
-const GetLogsArgs = z.strictObject({ ...ISODateRange, start: ISODate, end: ISODate });
-
-const UpdateHabitArgs = z.strictObject({
-  id: z.string().trim().min(1, 'معرّف العادة مطلوب').max(80),
-  name: z.string().trim().min(1).max(80).optional(),
-  frequency: z.enum(['daily', 'weekly']).optional(),
-  target: z.number().int().positive().nullable().optional(),
-  target_period: z.enum(['week', 'month']).nullable().optional(),
-  reminder_time: ReminderTime.nullable().optional(),
-  archived: z.boolean().optional(),
-});
-
-const ToggleLogArgs = z.strictObject({
-  habit_id: z.string().trim().min(1, 'معرّف العادة مطلوب').max(80),
-  date: ISODate,
-  completed: z.boolean(),
-});
-
-const DeleteHabitArgs = z.strictObject({
-  id: z.string().trim().min(1, 'معرّف العادة مطلوب').max(80),
-  // The card names the habit; the handler checks this against the row.
-  name: z.string().trim().min(1, 'اسم العادة مطلوب').max(80),
-});
-
-const ListTransactionsArgs = z.strictObject({
-  ...ISODateRange,
-  search: z.string().trim().min(1).max(100).optional(),
-  limit: PageLimit.optional(),
-});
-
-const MonthArgs = z.strictObject({ month: Month.optional() });
-
-const CreateCategoryArgs = z.strictObject({
-  name: z.string().trim().min(1, 'اسم التصنيف مطلوب').max(50, 'اسم التصنيف طويل جداً'),
-  color_hex: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/, 'اللون بصيغة #RRGGBB')
-    .optional(),
-});
-
-const SetBudgetArgs = z.strictObject({
-  month: Month.optional(),
-  amount: z.number().positive('المبلغ غير صالح').max(1_000_000_000, 'المبلغ كبير جداً'),
-  category: z.string().trim().min(1).max(50).optional(),
-});
-
-const DeleteExpenseArgs = z.strictObject({
-  expense_id: z.string().uuid('معرِّف المصروف غير صالح'),
-  // The card names the expense by its description; the handler checks the row.
-  name: z.string().trim().min(1, 'وصف المصروف مطلوب').max(200),
 });
 
 const BookConsultationArgs = z.strictObject({
@@ -571,43 +461,9 @@ const ReadUrlArgs = z.strictObject({
 /**
  * LinkSnap and Notes hands (issue #1431). Every schema is strict: the member's
  * id comes from the session, never from a model-written argument. The LinkSnap
- * arguments mirror the MCP handlers' own shapes so one call serves both doors.
+ * contracts live once in capability-inputs.ts so both doors validate the same
+ * values (#2574).
  */
-const LinkCode = z
-  .string()
-  .trim()
-  .min(1, 'رمز الرابط مطلوب')
-  .max(16, 'رمز الرابط طويل جداً')
-  .regex(/^[A-Za-z0-9_-]+$/, 'رمز الرابط غير صالح');
-
-const LinkUrl = z.string().trim().url('الرابط غير صالح').max(2_000, 'الرابط طويل جداً');
-
-const ListLinksArgs = z.strictObject({
-  limit: z.number().int().min(1).max(100).optional(),
-  offset: z.number().int().min(0).optional(),
-});
-
-const LinkAnalyticsArgs = z.strictObject({
-  code: LinkCode,
-  days: z.number().int().min(1).max(366).optional(),
-});
-
-const CreateLinkArgs = z.strictObject({
-  url: LinkUrl,
-  code: LinkCode.optional(),
-  expires_at: z.string().datetime().optional(),
-  password: z.string().min(1, 'كلمة المرور مطلوبة').max(200).optional(),
-});
-
-const UpdateLinkArgs = z.strictObject({
-  code: LinkCode,
-  new_code: LinkCode.optional(),
-  url: LinkUrl.optional(),
-  expires_at: z.string().datetime().nullable().optional(),
-  password: z.string().min(1).max(200).nullable().optional(),
-});
-
-const DeleteLinkArgs = z.strictObject({ code: LinkCode });
 
 const NoteIdArgs = z.strictObject({
   id: z.string().uuid('معرّف الملاحظة غير صالح'),
@@ -1164,21 +1020,27 @@ const tools: ChatAgentTool[] = [
     capabilityName: 'list_posts',
     tier: 0,
     description: 'منشورات العضو ومسوداته في المجتمع.',
-    schema: PostStatusArgs,
+    schema: ListPostsArgs,
     async run(args, context) {
-      const { status } = PostStatusArgs.parse(args);
+      const input = ListPostsArgs.parse(args);
       const posts = await depsOf(context)
         .posts.createRepository(context.supabase)
         .listPostsByAuthor(context.userId);
-      return posts
-        .filter((post) => !post.deleted_at && (!status || post.status === status))
-        .map((post) => ({
-          id: post.id,
-          slug: post.slug,
-          title: post.meta_title,
-          status: post.status,
-          updated_at: post.updated_at,
-        }));
+      const filtered = posts.filter(
+        (post) => !post.deleted_at && (!input.status || post.status === input.status)
+      );
+      const start = input.offset ?? 0;
+      const page =
+        input.limit === undefined
+          ? filtered.slice(start)
+          : filtered.slice(start, start + input.limit);
+      return page.map((post) => ({
+        id: post.id,
+        slug: post.slug,
+        title: post.meta_title,
+        status: post.status,
+        updated_at: post.updated_at,
+      }));
     },
   },
   {
@@ -1189,12 +1051,15 @@ const tools: ChatAgentTool[] = [
     capabilityName: 'get_post',
     tier: 0,
     description: 'منشور منشور واحد برابطه.',
-    schema: PostSlugArgs,
+    schema: GetPostArgs,
     async run(args, context) {
-      const { slug } = PostSlugArgs.parse(args);
-      const post = await depsOf(context)
-        .posts.createRepository(context.supabase)
-        .getPublishedPostBySlug(slug);
+      const input = GetPostArgs.parse(args);
+      const repo = depsOf(context).posts.createRepository(context.supabase);
+      const post = input.slug
+        ? await repo.getPublishedPostBySlug(input.slug)
+        : input.id
+          ? await repo.getPostForUser(input.id, context.userId)
+          : null;
       if (!post) return { found: false };
       return {
         found: true,
@@ -1311,7 +1176,7 @@ const tools: ChatAgentTool[] = [
       const input = ListHabitsArgs.parse(args);
       return mcpAnswer(
         await listHabitsHandler(
-          { page_size: input.limit ?? 100, offset: 0, format: 'json' },
+          { page_size: input.limit ?? 100, offset: input.offset ?? 0, format: 'json' },
           mcpContext(context, 'habitflow.read')
         ),
         'لم أقرأ قائمة عاداتك.'
@@ -1330,7 +1195,13 @@ const tools: ChatAgentTool[] = [
       const input = GetLogsArgs.parse(args);
       return mcpAnswer(
         await getLogsHandler(
-          { start: input.start, end: input.end, page_size: 100, offset: 0, format: 'json' },
+          {
+            start: input.start,
+            end: input.end,
+            page_size: input.limit ?? 100,
+            offset: input.offset ?? 0,
+            format: 'json',
+          },
           mcpContext(context, 'habitflow.read')
         ),
         'لم أقرأ سجل العادات.'
@@ -1370,7 +1241,7 @@ const tools: ChatAgentTool[] = [
             ...(input.end ? { end: input.end } : {}),
             ...(input.search ? { search: input.search } : {}),
             page_size: input.limit ?? 100,
-            offset: 0,
+            offset: input.offset ?? 0,
             format: 'json',
           },
           mcpContext(context, 'spendtrack.read')
@@ -1386,9 +1257,9 @@ const tools: ChatAgentTool[] = [
     tier: 0,
     description:
       'ملخّص مصروفات شهر: الإجمالي والتفصيل حسب التصنيف والميزانيات ومجاميع الأيام. استخدمه للصورة العامة، واستخدم list_transactions حين يحتاج الجواب عمليات بعينها.',
-    schema: MonthArgs,
+    schema: GetSummaryArgs,
     async run(args, context) {
-      const input = MonthArgs.parse(args);
+      const input = GetSummaryArgs.parse(args);
       return mcpAnswer(
         await getSummaryHandler(
           { ...(input.month ? { month: input.month } : {}), format: 'json' },
@@ -1404,9 +1275,9 @@ const tools: ChatAgentTool[] = [
     product: 'spendtrack',
     tier: 0,
     description: 'ميزانيات العضو لشهر، عامّة أو لتصنيف بعينه. الشهر الافتراضي هو هذا الشهر.',
-    schema: MonthArgs,
+    schema: ListBudgetsArgs,
     async run(args, context) {
-      const input = MonthArgs.parse(args);
+      const input = ListBudgetsArgs.parse(args);
       return mcpAnswer(
         await listBudgetsHandler(
           { ...(input.month ? { month: input.month } : {}), format: 'json' },
@@ -1903,9 +1774,9 @@ const tools: ChatAgentTool[] = [
     capabilityName: 'unpublish_post',
     tier: 1,
     description: 'إعادة منشور نشره العضو إلى المسودات.',
-    schema: PostIdArgs,
+    schema: UnpublishPostArgs,
     async run(args, context) {
-      const input = PostIdArgs.parse(args);
+      const input = UnpublishPostArgs.parse(args);
       return mcpAnswer(
         await unpublishPostHandler(
           { id: input.id, format: 'json' },
@@ -1922,9 +1793,9 @@ const tools: ChatAgentTool[] = [
     capabilityName: 'delete_post',
     tier: 3,
     description: 'حذف منشور يملكه العضو نهائياً.',
-    schema: PostIdArgs,
+    schema: DeletePostArgs,
     async run(args, context) {
-      const input = PostIdArgs.parse(args);
+      const input = DeletePostArgs.parse(args);
       const posts = depsOf(context).posts.createRepository(context.supabase);
       const post = await posts.getPostForUser(input.id, context.userId);
       if (!post) return { error: 'لم أجد هذا المنشور' };
@@ -2051,11 +1922,23 @@ const tools: ChatAgentTool[] = [
     schema: EditExpenseArgs,
     async run(args, context) {
       const input = EditExpenseArgs.parse(args);
-      if (input.amount === undefined && !input.category) {
+      if (
+        input.amount === undefined &&
+        !input.category &&
+        input.date === undefined &&
+        input.description === undefined &&
+        input.currency === undefined
+      ) {
         return { error: 'لم يصل أي تعديل' };
       }
 
-      const update: { amount?: number; category_id?: string } = {};
+      const update: {
+        amount?: number;
+        category_id?: string;
+        date?: string;
+        description?: string | null;
+        currency?: string | null;
+      } = {};
       if (input.amount !== undefined) update.amount = input.amount;
       if (input.category) {
         const categories = await categoriesByName(context);
@@ -2063,6 +1946,9 @@ const tools: ChatAgentTool[] = [
         if (!categoryId) return unknownCategory(input.category, categories);
         update.category_id = categoryId;
       }
+      if (input.date !== undefined) update.date = input.date;
+      if (input.description !== undefined) update.description = input.description;
+      if (input.currency !== undefined) update.currency = input.currency;
 
       await depsOf(context)
         .spendtrack.createService(context.supabase)
@@ -2084,6 +1970,9 @@ const tools: ChatAgentTool[] = [
         .service.createHabit({
           name: input.name,
           ...(input.frequency ? { frequency: input.frequency } : {}),
+          ...(input.target !== undefined ? { target: input.target } : {}),
+          ...(input.target_period !== undefined ? { targetPeriod: input.target_period } : {}),
+          ...(input.reminder_time !== undefined ? { reminderTime: input.reminder_time } : {}),
         });
       return { habit_id: habit.id, name: habit.name };
     },

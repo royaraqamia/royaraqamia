@@ -2,73 +2,32 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpUserContext } from '../session';
 import { mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
+import {
+  CreateCategoryMcpSchema as CreateCategoryInputSchema,
+  CreateExpenseMcpSchema as CreateExpenseInputSchema,
+  DeleteExpenseMcpSchema as DeleteExpenseInputSchema,
+  GetSummaryMcpSchema as GetSummaryInputSchema,
+  ListBudgetsMcpSchema as ListBudgetsInputSchema,
+  ListCategoriesMcpSchema as ListCategoriesInputSchema,
+  ListTransactionsMcpSchema as ListTransactionsInputSchema,
+  SetBudgetMcpSchema as SetBudgetInputSchema,
+  UpdateExpenseMcpSchema as UpdateExpenseInputSchema,
+} from '@/backend/services/tools/capability-inputs';
 import { jsonText, structuredResponse, toolErrorResponse, type ToolResult } from './tool-utils';
 import { requireAnyScope, requireUserId } from './guards';
 import { createSpendtrackRepository, createSpendtrackService } from '@/backend/config/spendtrack';
 import { createPlanGate } from '@/backend/config/plans';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
+import { colorFromName } from '@/backend/services/spendtrack/spendtrack-csv';
 import type { SpendtrackExpenseUpdateInput } from '@/backend/services/spendtrack/spendtrack-service';
-import {
-  buildPaginationMeta,
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
-  ResponseFormatSchema,
-} from './shared';
+import { damascusDateKey } from '@/shared/time';
+import { buildPaginationMeta } from './shared';
 
 /**
  * SpendTrack read tools. All RPCs and queries pass the caller's own user_id
  * on the user-scoped client; the security-definer RPCs self-check
  * auth.uid() = p_user_id, and the table policies scope rows to the user.
  */
-
-const ListTransactionsInputSchema = z
-  .object({
-    start: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional()
-      .describe('Inclusive start date (YYYY-MM-DD)'),
-    end: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional()
-      .describe('Inclusive end date (YYYY-MM-DD)'),
-    search: z.string().min(1).optional().describe('Search in description'),
-    page_size: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_PAGE_SIZE)
-      .default(DEFAULT_PAGE_SIZE)
-      .describe(`Results per page (default ${DEFAULT_PAGE_SIZE})`),
-    offset: z.number().int().min(0).default(0).describe('0-based offset for pagination'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const GetSummaryInputSchema = z
-  .object({
-    month: z
-      .string()
-      .regex(/^\d{4}-\d{2}$/)
-      .optional()
-      .describe('Month to summarize (YYYY-MM, default: current month)'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const ListCategoriesInputSchema = z.object({ format: ResponseFormatSchema }).strict();
-
-const ListBudgetsInputSchema = z
-  .object({
-    month: z
-      .string()
-      .regex(/^\d{4}-\d{2}$/)
-      .optional()
-      .describe('Month for budgets (YYYY-MM, default: current month)'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
 
 type ListTransactionsInput = z.infer<typeof ListTransactionsInputSchema>;
 type GetSummaryInput = z.infer<typeof GetSummaryInputSchema>;
@@ -389,65 +348,6 @@ Examples:
 // Write tools (spendtrack.write)
 // ============================================================
 
-const CreateExpenseInputSchema = z
-  .object({
-    amount: z.number().positive().describe('Expense amount'),
-    category_id: z.string().min(1).describe('Category id'),
-    date: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .describe('Expense date (YYYY-MM-DD)'),
-    description: z.string().min(1).optional().describe('Optional description'),
-    currency: z.string().min(1).optional().describe('Optional currency code'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const UpdateExpenseInputSchema = z
-  .object({
-    id: z.string().min(1).describe('The expense id'),
-    amount: z.number().positive().optional(),
-    category_id: z.string().min(1).optional(),
-    date: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
-    description: z.string().nullable().optional(),
-    currency: z.string().nullable().optional(),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const DeleteExpenseInputSchema = z
-  .object({
-    id: z.string().min(1).describe('The expense id to delete'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const SetBudgetInputSchema = z
-  .object({
-    month: z
-      .string()
-      .regex(/^\d{4}-\d{2}$/)
-      .describe('Budget month (YYYY-MM)'),
-    amount: z.number().positive().describe('Budget amount'),
-    category_id: z.string().min(1).optional().describe('Category id (default: overall budget)'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const CreateCategoryInputSchema = z
-  .object({
-    name: z.string().trim().min(1).max(50).describe('Category name'),
-    color_hex: z
-      .string()
-      .regex(/^#[0-9a-fA-F]{6}$/)
-      .describe('Category color as #RRGGBB'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
 type CreateExpenseInput = z.infer<typeof CreateExpenseInputSchema>;
 type UpdateExpenseInput = z.infer<typeof UpdateExpenseInputSchema>;
 type DeleteExpenseInput = z.infer<typeof DeleteExpenseInputSchema>;
@@ -462,11 +362,12 @@ export async function createExpenseHandler(
     requireAnyScope(ctx, ['spendtrack.write']);
     const userId = requireUserId(ctx, 'Creating an expense');
     const service = createSpendtrackService(ctx.supabase as never);
+    const date = params.date ?? damascusDateKey();
 
     const id = await service.createExpense(userId, {
       amount: params.amount,
       category_id: params.category_id,
-      date: params.date,
+      date,
       description: params.description ?? null,
       currency: params.currency ?? null,
     });
@@ -475,7 +376,7 @@ export async function createExpenseHandler(
     return params.format === 'json'
       ? structuredResponse(jsonText(output), output)
       : structuredResponse(
-          `# Expense Created\n\n${formatAmount(params.amount, params.currency ?? null)} on ${params.date} (\`${id}\`)`,
+          `# Expense Created\n\n${formatAmount(params.amount, params.currency ?? null)} on ${date} (\`${id}\`)`,
           output
         );
   } catch (error) {
@@ -539,16 +440,17 @@ export async function setBudgetHandler(
     requireAnyScope(ctx, ['spendtrack.write']);
     const userId = requireUserId(ctx, 'Setting a budget');
     const service = createSpendtrackService(ctx.supabase as never);
+    const month = params.month ?? damascusDateKey().slice(0, 7);
 
     // An update to an existing month/category is not a new slot, so the create
     // cap only guards the first budget written for a pair â€” the same exemption
     // the HTTP controller makes (#526). The database trigger enforces the rest.
-    const existing = await service.getBudget(userId, params.month, params.category_id ?? null);
+    const existing = await service.getBudget(userId, month, params.category_id ?? null);
     if (!existing) await createPlanGate().cap(userId, OWNED_ITEMS.budgets);
 
-    await service.setBudget(userId, params.month, params.amount, params.category_id ?? null);
+    await service.setBudget(userId, month, params.amount, params.category_id ?? null);
     const output = {
-      month: params.month,
+      month,
       category_id: params.category_id ?? null,
       amount: params.amount,
       message: 'Budget saved.',
@@ -557,7 +459,7 @@ export async function setBudgetHandler(
     return params.format === 'json'
       ? structuredResponse(jsonText(output), output)
       : structuredResponse(
-          `# Budget Saved\n\n${formatAmount(params.amount, null)} for ${params.month}${
+          `# Budget Saved\n\n${formatAmount(params.amount, null)} for ${month}${
             params.category_id ? ` (category \`${params.category_id}\`)` : ' (overall)'
           }.`,
           output
@@ -575,16 +477,14 @@ export async function createCategoryHandler(
     requireAnyScope(ctx, ['spendtrack.write']);
     const userId = requireUserId(ctx, 'Creating a category');
     const service = createSpendtrackService(ctx.supabase as never);
+    const colorHex = params.color_hex ?? colorFromName(params.name);
 
-    await service.createCategory(userId, { name: params.name, colorHex: params.color_hex });
-    const output = { name: params.name, colorHex: params.color_hex, message: 'Category created.' };
+    await service.createCategory(userId, { name: params.name, colorHex });
+    const output = { name: params.name, colorHex, message: 'Category created.' };
 
     return params.format === 'json'
       ? structuredResponse(jsonText(output), output)
-      : structuredResponse(
-          `# Category Created\n\n**${params.name}** (${params.color_hex})`,
-          output
-        );
+      : structuredResponse(`# Category Created\n\n**${params.name}** (${colorHex})`, output);
   } catch (error) {
     return toolErrorResponse(error);
   }

@@ -2,22 +2,19 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpUserContext } from '../session';
 import { mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
+import {
+  GetProfileMcpSchema as GetProfileInputSchema,
+  UpdateProfileMcpSchema as UpdateProfileInputSchema,
+} from '@/backend/services/tools/capability-inputs';
 import { jsonText, structuredResponse, toolErrorResponse, type ToolResult } from './tool-utils';
 import { requireAnyScope, requireUserId } from './guards';
 import { createServerUserProfileRepository } from '@/backend/config/users';
-import { ProfileBioSchema } from '@/shared/contracts/users';
 
 /**
  * Profile read tool. Reads the caller's own row in the `users` table using the
  * user-scoped client; the "Users can view own profile" RLS policy
  * (auth.uid() = id) scopes the result to the caller.
  */
-
-const GetProfileInputSchema = z
-  .object({
-    format: z.enum(['markdown', 'json']).default('markdown').describe('Output format'),
-  })
-  .strict();
 
 type GetProfileInput = z.infer<typeof GetProfileInputSchema>;
 
@@ -95,15 +92,6 @@ Examples:
 // ============================================================
 // Write tool (profile.write)
 // ============================================================
-
-const UpdateProfileInputSchema = z
-  .object({
-    name: z.string().trim().min(1).max(80).nullable().optional().describe('Display name'),
-    avatar_url: z.string().url().nullable().optional().describe('Avatar image URL'),
-    bio: ProfileBioSchema.nullable().optional().describe('Short biography'),
-    format: z.enum(['markdown', 'json']).default('markdown').describe('Output format'),
-  })
-  .strict();
 
 type UpdateProfileInput = z.infer<typeof UpdateProfileInputSchema>;
 

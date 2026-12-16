@@ -2,12 +2,18 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpUserContext } from '../session';
 import { mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
+import {
+  GetCertificateMcpSchema as GetCertificateInputSchema,
+  ListMineCertificatesMcpSchema as ListMineInputSchema,
+  VerifyCertificateMcpSchema as VerifyInputSchema,
+} from '@/backend/services/tools/capability-inputs';
 import { jsonText, structuredResponse, toolErrorResponse, type ToolResult } from './tool-utils';
 import { requireAnyScope, requireUserId, requireAdmin } from './guards';
 import { createCertificatesRepository } from '@/backend/config/certificates';
 import { getPublicSupabase } from '@/backend/config/supabase';
 import { CertificatesService } from '@/backend/services/certificates/certificates-service';
 import { toPublicCertificate } from '@/shared/contracts/certificates';
+import { CERT_CODE_REGEX } from '@/shared/contracts/certificate-code';
 import { formatDate, PAGE_SIZE_SCHEMA } from './shared';
 
 /**
@@ -18,22 +24,6 @@ import { formatDate, PAGE_SIZE_SCHEMA } from './shared';
  * certificates stays user-scoped â€” recipient_user_ids is only visible to the
  * owner under the app's access model.
  */
-
-const VerifyInputSchema = z
-  .object({
-    code: z
-      .string()
-      .regex(/^COMP-\d{4}-[A-Z0-9]{8}$/)
-      .describe('Certificate code, e.g. COMP-2026-A1B2C3D4'),
-    format: z.enum(['markdown', 'json']).default('markdown').describe('Output format'),
-  })
-  .strict();
-
-const ListMineInputSchema = z
-  .object({
-    format: z.enum(['markdown', 'json']).default('markdown').describe('Output format'),
-  })
-  .strict();
 
 type VerifyInput = z.infer<typeof VerifyInputSchema>;
 type ListMineInput = z.infer<typeof ListMineInputSchema>;
@@ -200,7 +190,7 @@ const CreateCertificateInputSchema = z
     recipient_user_ids: USER_IDS_SCHEMA.optional().describe('Optional recipient user ids'),
     custom_code: z
       .string()
-      .regex(/^COMP-\d{4}-[A-Z0-9]{8}$/)
+      .regex(CERT_CODE_REGEX)
       .optional()
       .describe('Optional custom certificate code; auto-generated if omitted'),
     format: z.enum(['markdown', 'json']).default('markdown').describe('Output format'),
@@ -233,13 +223,6 @@ const ListCertificatesInputSchema = z
     page: z.number().int().min(1).default(1).describe('Page number, 1-based'),
     page_size: PAGE_SIZE_SCHEMA,
     search: z.string().trim().optional().describe('Optional search across name, course, code'),
-    format: z.enum(['markdown', 'json']).default('markdown').describe('Output format'),
-  })
-  .strict();
-
-const GetCertificateInputSchema = z
-  .object({
-    id: z.string().min(1).describe('Certificate id'),
     format: z.enum(['markdown', 'json']).default('markdown').describe('Output format'),
   })
   .strict();
