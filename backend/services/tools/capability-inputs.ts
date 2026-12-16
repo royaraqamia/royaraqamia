@@ -4,6 +4,7 @@ import { CERT_CODE_REGEX } from '@/shared/contracts/certificate-code';
 import { MemberClockSchema } from '@/shared/contracts/agent-tasks';
 import { POST_COMMENT_MAX_LENGTH, PostSlugSchema } from '@/shared/contracts/community';
 import { ProfileBioSchema, ProfileNameSchema } from '@/shared/contracts/users';
+import { SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY } from '@/backend/services/spendtrack/spendtrack-expense-dialog-copy';
 
 /**
  * The shared input contracts for every capability both doors declare
@@ -47,12 +48,16 @@ const Month = z.string().regex(/^\d{4}-\d{2}$/, 'الشهر بصيغة YYYY-MM')
 const EntityId = z.string().trim().min(1).max(80);
 
 const Amount = z.number().positive('المبلغ غير صالح').max(1_000_000_000, 'المبلغ كبير جداً');
-const CategoryRef = z.string().trim().min(1, 'التصنيف مطلوب').max(50, 'اسم التصنيف طويل جداً');
+const CategoryRef = z
+  .string()
+  .trim()
+  .min(1, SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY.categoryRequired)
+  .max(50, 'اسم التصنيف طويل جداً');
 const ExpenseDescription = z.string().trim().min(1, 'الوصف مطلوب').max(200, 'الوصف طويل جداً');
 const CurrencyCode = z.string().trim().length(3, 'العملة ثلاثة أحرف');
 const ColorHex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'اللون بصيغة #RRGGBB');
 
-const HabitName = z.string().trim().min(1, 'اسم العادة مطلوب').max(80, 'الاسم طويل جداً');
+const HabitName = z.string().trim().min(1, 'اسم العادة مطلوب').max(80, 'اسم العادة طويل جداً');
 const HabitId = z.string().trim().min(1, 'معرّف العادة مطلوب').max(80);
 const HabitFrequency = z.enum(['daily', 'weekly']);
 const HabitTarget = z.number().int().positive();
