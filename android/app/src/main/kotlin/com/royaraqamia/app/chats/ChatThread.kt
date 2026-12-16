@@ -542,6 +542,7 @@ fun ChatThread(
                     },
                     hasOlder = hasOlder,
                     onLoadOlder = { scope.launch { loadOlder() } },
+                    onOpenLocation = onOpenAttachment,
                     onDownload = { attachmentId ->
                         scope.launch {
                             when (val result = repository.attachmentUrl(conversationId, attachmentId)) {
@@ -671,6 +672,7 @@ private fun ThreadBody(
     onEditSave: () -> Unit,
     onDownload: (String) -> Unit,
     onCopy: (String) -> Unit,
+    onOpenLocation: (String) -> Unit,
     onRespond: (Boolean) -> Unit,
     onWithdraw: () -> Unit,
     onRequest: () -> Unit,
@@ -731,9 +733,7 @@ private fun ThreadBody(
             contentPadding =
                 PaddingValues(horizontal = spacing.elementGapSm, vertical = spacing.elementGapSm),
             onOpenLocation = { latitude, longitude ->
-                onOpenAttachment(
-                    "https://www.google.com/maps/search/?api=1&query=$latitude,$longitude"
-                )
+                onOpenLocation("https://www.google.com/maps/search/?api=1&query=$latitude,$longitude")
             },
         )
 
