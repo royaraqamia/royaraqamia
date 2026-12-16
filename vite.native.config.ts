@@ -3,18 +3,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type UserConfig } from 'vite';
 
-import { injectNativeCsp, nativeCsp, nativeDocumentBase } from './app-native/native-csp';
+import { injectNativeCsp, nativeCsp } from './app-native/native-csp';
 import { injectNativeViewport } from './app-native/native-viewport';
 
 /**
  * The app target (#2503, ADR-0281): the same `frontend/ui/**` tree compiled a
  * second time, as documents the APK carries, into `capacitor-web/`.
  *
- * One document per build, chosen by `NATIVE_DOCUMENT` — the entry name in
- * `app-native/routes.json` — because each document answers a real URL path
- * (`/`, `/news`, …) and Vite's `root` is what decides where the emitted
- * `index.html` lands. `scripts/native-build.mjs` loops the manifest's documents
- * through this config.
+ * Every document is one HTML input in a single Vite build, with its assets in
+ * the shared `capacitor-web/assets/` directory. `scripts/native-build.mjs` moves
+ * each emitted `<entry>/index.html` to the route directory the shell expects
+ * afterwards. One build is what lets the documents share the chunks they have in
+ * common: the assistant panel, the PDF viewer, the markdown/syntax-highlighting
+ * chunks and their CSS were previously emitted once per document (44 copies of
+ * the same bytes, ~17 MB of gzip that pushed the APK past the 50 MB storage
+ * limit).
  *
  * What the target must not do is compile a server module: there is no RSC here,
  * no Server Action and no request object. `scripts/check-native-graph.mjs` is
@@ -60,16 +63,20 @@ function publicEnv(): Record<string, string> {
   return defined;
 }
 
-/** Where one document's files land under `capacitor-web/`. */
-export function documentOutDir(routePath: string): string {
-  const trimmed = routePath.replace(/^\/+|\/+$/g, '');
-  return trimmed.length === 0 ? 'capacitor-web' : path.join('capacitor-web', trimmed);
-}
+/** The Vite config for the app target: every document in one shared build. */
+export function nativeDocumentsConfig(): UserConfig {
+  const manifest = JSON.parse(
+    readFileSync(path.join(ROOT, 'app-native', 'routes.json'), 'utf8')
+  ) as { documents: Array<{ path: string; entry: string }> };
+  const input = Object.fromEntries(
+    manifest.documents.map((document) => [
+      document.entry,
+      path.join(ROOT, 'app-native', 'entries', document.entry, 'index.html'),
+    ])
+  );
 
-/** The Vite config for one document of the app target. */
-export function nativeDocumentConfig(entry: string, routePath: string): UserConfig {
   return {
-    root: path.join(ROOT, 'app-native', 'entries', entry),
+    root: path.join(ROOT, 'app-native', 'entries'),
     plugins: [
       {
         // The bundle's document has no response headers to carry a policy
@@ -81,11 +88,12 @@ export function nativeDocumentConfig(entry: string, routePath: string): UserConf
         },
       },
     ],
-    // Assets are addressed from the document's own directory, absolutely: the
-    // shell's clean route address (`/news`, `/quran/2`) is not the document's
-    // directory, so a relative `./assets` would resolve beside the route
-    // instead of beside the document (#2508).
-    base: nativeDocumentBase(routePath),
+    // Assets are addressed from the bundle root: the shell's clean route address
+    // (`/news`, `/quran/2`) is not the document's directory, and a relative
+    // `./assets` would resolve beside the route instead of beside the document
+    // (#2508). It is also what lets every document address the one shared asset
+    // directory this build emits.
+    base: '/',
     publicDir: false,
     define: {
       __NATIVE_SITE_ORIGIN__: JSON.stringify(siteOrigin()),
@@ -120,20 +128,17 @@ export function nativeDocumentConfig(entry: string, routePath: string): UserConf
       ],
     },
     build: {
-      outDir: path.join(ROOT, documentOutDir(routePath)),
-      // `unavailable.html` (the WebView's own error page) shares this directory
-      // and is not this build's to delete.
+      outDir: path.join(ROOT, 'capacitor-web'),
+      // `unavailable.html` and `needs-connection.html` share this directory and
+      // are not this build's to delete; `native-build.mjs` cleans it first.
       emptyOutDir: false,
       target: NATIVE_TARGET,
-      // No source maps in the bundle (#2505). Every document compiles the whole
-      // provider stack again, so a map is ~80% of the bytes an APK would carry
-      // for a debugging aid nothing on the phone reads: a release WebView has no
+      // No source maps in the bundle (#2505): a release WebView has no
       // inspector (`webContentsDebuggingEnabled` is false in production), and
-      // the crash reports the owner reads are the shell's Kotlin ones. Phase 2
-      // recorded them and deferred the decision; the fourteen documents phase 3
-      // adds are what made it: maps alone were 107 MB of a 128 MB bundle.
+      // the crash reports the owner reads are the shell's Kotlin ones.
       sourcemap: false,
       rollupOptions: {
+        input,
         output: {
           entryFileNames: 'assets/[name]-[hash].js',
           chunkFileNames: 'assets/[name]-[hash].js',
@@ -144,21 +149,4 @@ export function nativeDocumentConfig(entry: string, routePath: string): UserConf
   };
 }
 
-const documents = (
-  JSON.parse(readFileSync(path.join(ROOT, 'app-native', 'routes.json'), 'utf8')) as {
-    documents: Array<{ path: string; entry: string }>;
-  }
-).documents;
-
-const selected = process.env.NATIVE_DOCUMENT ?? documents[0]?.entry;
-const document = documents.find((candidate) => candidate.entry === selected);
-
-if (!document) {
-  throw new Error(
-    `NATIVE_DOCUMENT=${selected} names no document in app-native/routes.json (${documents
-      .map((candidate) => candidate.entry)
-      .join(', ')})`
-  );
-}
-
-export default defineConfig(nativeDocumentConfig(document.entry, document.path));
+export default defineConfig(nativeDocumentsConfig());

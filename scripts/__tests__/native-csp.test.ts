@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { injectNativeCsp, nativeCsp, nativeDocumentBase } from '../../app-native/native-csp';
+import { injectNativeCsp, nativeCsp } from '../../app-native/native-csp';
 
 describe('the bundled document CSP (#2508)', () => {
   it('names both the bundle origin and the live site in connect-src', () => {
@@ -21,11 +21,5 @@ describe('the bundled document CSP (#2508)', () => {
     const twice = injectNativeCsp(once, nativeCsp('https://other.test'));
     expect(twice.match(/http-equiv="Content-Security-Policy"/g)).toHaveLength(1);
     expect(twice).toContain('https://other.test');
-  });
-
-  it('addresses each document’s assets from its own directory (#2508)', () => {
-    expect(nativeDocumentBase('/')).toBe('/');
-    expect(nativeDocumentBase('/news')).toBe('/news/');
-    expect(nativeDocumentBase('/quran/[surah]')).toBe('/quran/[surah]/');
   });
 });

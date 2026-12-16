@@ -17,7 +17,16 @@ import { isReleaseBuild, releaseRefusals } from './lib/native-release.mjs';
 import { BUNDLE_MANIFEST, bundleVersionFor } from './lib/android-bundle.mjs';
 import { buildNativeDrain } from './build-native-drain.mjs';
 import { buildNativeMigrate } from './build-native-migrate.mjs';
-import { existsSync, readdirSync, readFileSync, rmSync, cpSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  cpSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,12 +50,39 @@ function clean(root) {
   }
 }
 
-function buildDocument(root, entry) {
+function buildDocuments(root) {
   execFileSync(process.execPath, [VITE_BIN, 'build', '--config', 'vite.native.config.ts'], {
     cwd: root,
-    env: { ...process.env, NATIVE_DOCUMENT: entry },
     stdio: 'inherit',
   });
+}
+
+/** Move each emitted `<entry>/index.html` to the route directory the shell expects. */
+function placeDocumentHtml(root, manifest) {
+  for (const document of manifest.documents) {
+    const entryDir = path.join(root, 'capacitor-web', document.entry);
+    const from = path.join(entryDir, 'index.html');
+    const routeDir = path.join(
+      root,
+      'capacitor-web',
+      document.path === '/' ? '' : document.path.replace(/^\/+|\/+$/g, '')
+    );
+    const to = path.join(routeDir, 'index.html');
+    if (!existsSync(from)) {
+      throw new Error(`native build: ${document.entry}/index.html was not emitted`);
+    }
+    if (path.resolve(from) !== path.resolve(to)) {
+      mkdirSync(routeDir, { recursive: true });
+      renameSync(from, to);
+      const leftover = readdirSync(entryDir);
+      if (leftover.length > 0) {
+        throw new Error(
+          `native build: ${document.entry} emitted files outside index.html: ${leftover.join(', ')}`
+        );
+      }
+      rmSync(entryDir, { recursive: true, force: true });
+    }
+  }
 }
 
 /**
@@ -157,7 +193,8 @@ async function main() {
   // it — not only this manifest's documents — is
   // what keeps a document an earlier manifest built from outliving it.
   clean(ROOT);
-  for (const document of manifest.documents) buildDocument(ROOT, document.entry);
+  buildDocuments(ROOT);
+  placeDocumentHtml(ROOT, manifest);
   ensureGeneratedAssets(ROOT);
   copyAssets(ROOT);
   await buildNativeDrain(ROOT);
