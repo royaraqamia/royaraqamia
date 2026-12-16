@@ -8,7 +8,9 @@ vi.mock('@/frontend/api/linksnap', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/frontend/api/linksnap')>();
   return {
     ...actual,
-    listLinksIncludingDeleted: vi.fn().mockResolvedValue([]),
+    getLinksnapSyncSnapshot: vi
+      .fn()
+      .mockResolvedValue({ links: [], cursor: null, hasMore: false, resetRequired: false }),
   };
 });
 
@@ -50,7 +52,7 @@ vi.mock('@/frontend/api/linksnap/sync-transport', async (importOriginal) => {
   };
 });
 
-import { listLinksIncludingDeleted } from '@/frontend/api/linksnap';
+import { getLinksnapSyncSnapshot } from '@/frontend/api/linksnap';
 import { LinksnapLocalStore } from '@/frontend/api/linksnap/local-store';
 import { userIdentity } from '@/frontend/shared/local-store/identity';
 import { useLinksnap } from '@/frontend/state/linksnap/use-linksnap';
@@ -67,7 +69,7 @@ describe('useLinksnap', () => {
   // ADR-0060: a hint from another device runs the same pull the page runs on
   // open, focus and reconnect.
   it('pulls when a Realtime hint says another device wrote', async () => {
-    const listLinks = vi.mocked(listLinksIncludingDeleted);
+    const listLinks = vi.mocked(getLinksnapSyncSnapshot);
 
     const { result } = renderHook(() => useLinksnap({ identity: userIdentity('u-1') }));
     await waitFor(() => expect(result.current.ready).toBe(true));

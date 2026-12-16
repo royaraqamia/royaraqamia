@@ -92,13 +92,24 @@ export const LinksnapRowSchema = z.object({
 });
 
 /**
- * `GET /linksnap/api/links/sync` (#654): the whole owned set, tombstones
- * included, so a delete made on another device reaches the store instead of
- * being invisible to it (ADR-0029).
+ * `GET /linksnap/api/links/sync` (#654, #2573): one bounded page of the owned
+ * set, tombstones included, so a delete made on another device reaches the
+ * store instead of being invisible to it (ADR-0029). `cursor` is the opaque
+ * keyset position the next page resumes from; `resetRequired` says the device's
+ * cursor predates tombstone retention and the page is a fresh snapshot walk
+ * (the client clears its confirmed rows before applying it).
  */
 export const LinksnapSyncResponseSchema = z.object({
   links: z.array(LinksnapRowSchema),
+  /** Opaque position to resume from, or null when there is nothing to page. */
+  cursor: z.string().nullable(),
+  /** Another page follows: pull again with `cursor` before this one is complete. */
+  hasMore: z.boolean(),
+  /** This page starts a re-snapshot: clear confirmed rows, keep queued intents. */
+  resetRequired: z.boolean(),
 });
+
+export type LinksnapSyncSnapshot = z.infer<typeof LinksnapSyncResponseSchema>;
 
 /** `POST /linksnap/api/shorten` (#654): the row a guest's online create made. */
 export const LinksnapShortenResponseSchema = z.object({

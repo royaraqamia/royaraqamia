@@ -4095,6 +4095,7 @@ export type Database = {
           is_blocked: boolean;
           original_url: string;
           password_hash: string | null;
+          server_updated_at: string;
           updated_at: string;
           user_id: string | null;
           visitor_key: string | null;
@@ -4109,6 +4110,7 @@ export type Database = {
           is_blocked?: boolean;
           original_url: string;
           password_hash?: string | null;
+          server_updated_at?: string;
           updated_at?: string;
           user_id?: string | null;
           visitor_key?: string | null;
@@ -4123,6 +4125,7 @@ export type Database = {
           is_blocked?: boolean;
           original_url?: string;
           password_hash?: string | null;
+          server_updated_at?: string;
           updated_at?: string;
           user_id?: string | null;
           visitor_key?: string | null;

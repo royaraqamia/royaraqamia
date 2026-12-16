@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseShortLinkRepository } from '@/backend/repositories/linksnap/supabase-short-link';
+import { decodeSyncCursor, encodeSyncCursor } from '@/backend/shared/sync-page';
+import { SYNC_TOMBSTONE_RETENTION_MS } from '@/shared/contracts/sync-page';
 
 interface Result {
   data: unknown;
@@ -40,8 +42,14 @@ class Builder {
   lte(column: string, value: unknown) {
     return this.log(`lte ${column}=${String(value)}`);
   }
-  order(column: string) {
+  order(column: string, _options?: unknown) {
     return this.log(`order ${column}`);
+  }
+  or(expression: string) {
+    return this.log(`or ${expression}`);
+  }
+  limit(count: number) {
+    return this.log(`limit ${count}`);
   }
   maybeSingle() {
     this.log('maybeSingle');
@@ -82,6 +90,7 @@ const linkRow = {
   user_id: 'u-1',
   created_at: '2026-08-01T00:00:00.000Z',
   updated_at: '2026-08-01T00:00:00.000Z',
+  server_updated_at: '2026-08-01T00:00:00.000Z',
   is_blocked: false,
   expires_at: null,
   password_hash: null,
@@ -177,20 +186,119 @@ describe('SupabaseShortLinkRepository — offline last-write-wins', () => {
     });
   });
 
-  it('listByUserIdIncludingDeleted keeps tombstones in the sync snapshot', async () => {
+  it('listByUserIdIncludingDeleted keeps tombstones in one bounded page', async () => {
     const deletedAt = '2026-08-05T00:00:00.000Z';
     const { client, calls } = makeClient({
       short_links: { data: [{ ...linkRow, deleted_at: deletedAt }], error: null },
     });
     const repo = new SupabaseShortLinkRepository(client);
 
-    const links = await repo.listByUserIdIncludingDeleted('u-1');
+    const page = await repo.listByUserIdIncludingDeleted('u-1');
 
     // The sync read is deliberately unfiltered by `deleted_at`; the display
     // read (`listByUserId`) keeps its tombstone filter.
     expect(calls).not.toContain('short_links:is deleted_at=null');
     expect(calls).toContain('short_links:eq user_id=u-1');
-    expect(links[0]?.deletedAt).toEqual(new Date(deletedAt));
+    expect(page.links[0]?.deletedAt).toEqual(new Date(deletedAt));
+    expect(page.links).toHaveLength(1);
+    expect(page.hasMore).toBe(false);
+    expect(page.resetRequired).toBe(true);
+    expect(calls).toContain('short_links:limit 501');
+    expect(calls).toContain('short_links:order server_updated_at');
+    expect(calls).toContain('short_links:order code');
+  });
+
+  describe('sync paging and tombstone retention (#2573)', () => {
+    const NOW = Date.parse('2026-12-16T12:00:00.000Z');
+    const issuedAt = new Date(NOW).toISOString();
+
+    function rows(count: number) {
+      return Array.from({ length: count }, (_, index) => ({
+        ...linkRow,
+        code: `code${String(index).padStart(4, '0')}`,
+        server_updated_at: new Date(NOW - count + index).toISOString(),
+        deleted_at: index % 2 ? '2026-12-01T00:00:00.000Z' : null,
+      }));
+    }
+
+    it('returns at most SYNC_PAGE_SIZE rows with a keyset cursor and hasMore', async () => {
+      const data = rows(501);
+      const { client, calls } = makeClient({ short_links: { data, error: null } });
+      const repo = new SupabaseShortLinkRepository(client, () => NOW);
+
+      const page = await repo.listByUserIdIncludingDeleted('u-1');
+
+      expect(page.links).toHaveLength(500);
+      expect(page.hasMore).toBe(true);
+      expect(page.resetRequired).toBe(true);
+      expect(calls).toContain('short_links:limit 501');
+      expect(calls.indexOf('short_links:order server_updated_at')).toBeLessThan(
+        calls.indexOf('short_links:order code')
+      );
+      expect(page.cursor).toBeTruthy();
+      const decoded = decodeSyncCursor(page.cursor);
+      expect(decoded.positions.short_links).toEqual({
+        stamp: data[499]!.server_updated_at,
+        id: data[499]!.code,
+        issuedAt,
+      });
+    });
+
+    it('resumes after a fresh cursor with the (server_updated_at, code) tie-break', async () => {
+      const stamp = new Date(NOW - 60_000).toISOString();
+      const token = encodeSyncCursor({
+        short_links: { stamp, id: 'abc123', issuedAt },
+      }) as string;
+      const { client, calls } = makeClient({
+        short_links: { data: [{ ...linkRow, server_updated_at: stamp }], error: null },
+      });
+      const repo = new SupabaseShortLinkRepository(client, () => NOW);
+
+      const page = await repo.listByUserIdIncludingDeleted('u-1', decodeSyncCursor(token));
+
+      expect(page.resetRequired).toBe(false);
+      expect(calls).toContain(
+        `short_links:or server_updated_at.gt.${stamp},and(server_updated_at.eq.${stamp},code.gt.abc123)`
+      );
+    });
+
+    it('starts a re-snapshot when the cursor predates tombstone retention', async () => {
+      const oldIssuedAt = new Date(NOW - SYNC_TOMBSTONE_RETENTION_MS - 60_000).toISOString();
+      const stamp = new Date(NOW - SYNC_TOMBSTONE_RETENTION_MS - 120_000).toISOString();
+      const token = encodeSyncCursor({
+        short_links: { stamp, id: 'abc123', issuedAt: oldIssuedAt },
+      }) as string;
+      const { client, calls } = makeClient({
+        short_links: { data: [{ ...linkRow, server_updated_at: stamp }], error: null },
+      });
+      const repo = new SupabaseShortLinkRepository(client, () => NOW);
+
+      const page = await repo.listByUserIdIncludingDeleted('u-1', decodeSyncCursor(token));
+
+      expect(page.resetRequired).toBe(true);
+      expect(calls.some((call) => call.startsWith('short_links:or '))).toBe(false);
+      const decoded = decodeSyncCursor(page.cursor);
+      expect(decoded.positions.short_links?.issuedAt).toBe(issuedAt);
+    });
+
+    it('keeps the cursor issued time fresh across empty incremental pages', async () => {
+      const token = encodeSyncCursor({
+        short_links: { stamp: '2026-12-01T00:00:00.000Z', id: 'abc123', issuedAt },
+      }) as string;
+      const { client } = makeClient({ short_links: { data: [], error: null } });
+      const repo = new SupabaseShortLinkRepository(client, () => NOW);
+
+      const page = await repo.listByUserIdIncludingDeleted('u-1', decodeSyncCursor(token));
+
+      expect(page.resetRequired).toBe(false);
+      expect(page.links).toEqual([]);
+      expect(page.hasMore).toBe(false);
+      expect(decodeSyncCursor(page.cursor).positions.short_links).toEqual({
+        stamp: '2026-12-01T00:00:00.000Z',
+        id: 'abc123',
+        issuedAt,
+      });
+    });
   });
 
   describe('create — replayed create is last-write-wins', () => {

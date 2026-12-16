@@ -77,4 +77,20 @@ describe('sync cursor', () => {
         `and(server_updated_at.eq.2026-12-01T08:00:00.123456+00:00,id.gt.${ID})`
     );
   });
+
+  it('round-trips the issue time and orders short links by code', () => {
+    const issuedAt = '2026-12-01T08:05:00.000Z';
+    const token = encodeSyncCursor({
+      short_links: { stamp: STAMP, id: 'abc123', issuedAt },
+    });
+    expect(decodeSyncCursor(token).positions.short_links).toEqual({
+      stamp: STAMP,
+      id: 'abc123',
+      issuedAt,
+    });
+    expect(afterSyncPosition({ stamp: STAMP, id: 'abc123' }, 'code')).toBe(
+      'server_updated_at.gt.2026-12-01T08:00:00.123456+00:00,' +
+        'and(server_updated_at.eq.2026-12-01T08:00:00.123456+00:00,code.gt.abc123)'
+    );
+  });
 });

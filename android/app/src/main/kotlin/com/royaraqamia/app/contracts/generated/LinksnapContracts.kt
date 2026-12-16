@@ -31,6 +31,9 @@ enum class LinksnapRowStatus {
 @Serializable
 data class LinksnapSyncResponse(
     val links: List<LinksnapSyncResponseLinksItem>,
+    val cursor: String?,
+    val hasMore: Boolean,
+    val resetRequired: Boolean,
 )
 
 @Serializable

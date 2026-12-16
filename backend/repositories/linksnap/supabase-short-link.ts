@@ -1,12 +1,20 @@
 import {
   ShortLinkRepository,
   type AnonymousLinkOwner,
+  type ShortLinkSyncPage,
   type ShortLinkWriteMeta,
 } from '@/backend/repositories/linksnap/short-link-repository';
 import { AppError } from '@/backend/shared/errors';
 import { ShortLink } from '@/shared/contracts/linksnap';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
+import {
+  afterSyncPosition,
+  encodeSyncCursor,
+  positionFor,
+  type SyncCursor,
+} from '@/backend/shared/sync-page';
+import { SYNC_PAGE_SIZE, SYNC_TOMBSTONE_RETENTION_MS } from '@/shared/contracts/sync-page';
 
 // Database row interface matching public.short_links in supabase_schema.sql
 interface ShortLinkDbRow {
@@ -20,10 +28,14 @@ interface ShortLinkDbRow {
   password_hash: string | null;
   client_id: string | null;
   deleted_at: string | null;
+  server_updated_at: string;
 }
 
 export class SupabaseShortLinkRepository implements ShortLinkRepository {
-  constructor(private readonly adminClient: SupabaseClient<Database>) {}
+  constructor(
+    private readonly adminClient: SupabaseClient<Database>,
+    private readonly now: () => number = Date.now
+  ) {}
 
   private toDomain(row: ShortLinkDbRow): ShortLink {
     return {
@@ -40,7 +52,7 @@ export class SupabaseShortLinkRepository implements ShortLinkRepository {
     };
   }
 
-  private toDb(domain: ShortLink): ShortLinkDbRow {
+  private toDb(domain: ShortLink): Omit<ShortLinkDbRow, 'server_updated_at'> {
     return {
       code: domain.code,
       original_url: domain.originalUrl,
@@ -186,20 +198,57 @@ export class SupabaseShortLinkRepository implements ShortLinkRepository {
    * `deleted_at`, so tombstones travel to other devices and a delete made
    * elsewhere removes the row locally (ADR-0029). Display reads keep excluding
    * them via `listByUserId`.
+   *
+   * One bounded page, ordered by the server-owned `(server_updated_at, code)`
+   * keyset (#2573). A cursor older than the tombstone retention window — or no
+   * cursor at all, which includes devices whose store predates paging — starts
+   * a re-snapshot: `resetRequired` tells the client to clear its confirmed rows
+   * (keeping queued intents) before merging this walk.
    */
-  async listByUserIdIncludingDeleted(userId: string): Promise<ShortLink[]> {
+  async listByUserIdIncludingDeleted(
+    userId: string,
+    cursor?: SyncCursor | null
+  ): Promise<ShortLinkSyncPage> {
+    const nowMs = this.now();
+    const issuedAt = new Date(nowMs).toISOString();
+    const position = cursor ? positionFor(cursor, 'short_links') : null;
+    const expired =
+      position !== null &&
+      (position.issuedAt === undefined ||
+        Date.parse(position.issuedAt) < nowMs - SYNC_TOMBSTONE_RETENTION_MS);
+    const resetRequired = position === null || expired;
+    const resume = resetRequired ? null : position;
+
     const supabase = this.adminClient;
-    const { data, error } = await supabase
-      .from('short_links')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
+    let query = supabase.from('short_links').select('*').eq('user_id', userId);
+    if (resume) query = query.or(afterSyncPosition(resume, 'code'));
+
+    // Ask one row past the page so `hasMore` needs no count query.
+    const { data, error } = await query
+      .order('server_updated_at', { ascending: true })
+      .order('code', { ascending: true })
+      .limit(SYNC_PAGE_SIZE + 1);
 
     if (error) {
       throw new Error(`Failed to list short links: ${error.message}`);
     }
 
-    return (data as ShortLinkDbRow[]).map((row) => this.toDomain(row));
+    const rows = (data ?? []) as ShortLinkDbRow[];
+    const hasMore = rows.length > SYNC_PAGE_SIZE;
+    const pageRows = hasMore ? rows.slice(0, SYNC_PAGE_SIZE) : rows;
+    const last = pageRows.at(-1);
+    const nextPosition = last
+      ? { stamp: last.server_updated_at, id: last.code, issuedAt }
+      : resume
+        ? { ...resume, issuedAt }
+        : null;
+
+    return {
+      links: pageRows.map((row) => this.toDomain(row)),
+      cursor: encodeSyncCursor({ short_links: nextPosition }),
+      hasMore,
+      resetRequired,
+    };
   }
 
   async update(
