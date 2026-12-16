@@ -104,8 +104,9 @@ Two targets, one tree.
 - **Auth.** The bundle has no site cookie jar, so owned reads and the outbox drain authenticate with
   a Bearer token minted by the app: password grant natively, providers through a Custom Tab and the
   `royar://auth` return, refresh token in Keystore-backed storage, one re-authentication on 401. The
-  Keystore key holder is the one the sensitive-cache decision (#2408) fixes, shared with the bundled
-  read cache. The web keeps cookies and `@supabase/ssr`.
+  Keystore key holder is the one the sensitive-cache decision
+  ([ADR-0285](../adr/0285-the-key-holder-for-at-rest-protection-is-the-shells-keystore.md)) fixes,
+  shared with the bundled read cache. The web keeps cookies and `@supabase/ssr`.
 - **Transport.** `frontend/transport/http.ts` gains a base-URL seam, because every `request()` is
   root-relative today and from `https://localhost` it would address the APK.
 
@@ -412,8 +413,10 @@ site cookie jar:
 The phone pass is the owner's: queue a write in airplane mode, close the
 process, restore the radio and confirm exactly one server row for a password
 account and a Google account, with the diagnostics report showing the queue
-drained. The Keystore key holder is the existing session holder; #2408 still
-owns the decision that makes the bundled read cache share it.
+drained. The Keystore key holder is the existing session holder;
+[ADR-0285](../adr/0285-the-key-holder-for-at-rest-protection-is-the-shells-keystore.md) records
+the decision that makes the bundled sensitive read cache share it, with work order
+[#2584](https://github.com/royaraqamia/royaraqamia/issues/2584).
 
 ### Phase 5 landed (2026-12-14, #2507)
 
