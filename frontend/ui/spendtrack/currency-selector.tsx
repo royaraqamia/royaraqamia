@@ -51,22 +51,20 @@ export function CurrencySelector({
       <SelectTrigger
         aria-label={SPENDTRACK_CURRENCY_COPY.label}
         title={SPENDTRACK_CURRENCY_COPY.current.replace('{name}', getCurrencyName(value))}
-        className="group relative inline-flex h-10 w-full sm:w-auto min-w-37.5 max-w-60 items-center justify-between gap-2.5 rounded-xl border border-neutral-200/80 bg-white/80 px-3 py-2 text-xs sm:text-sm font-medium text-neutral-800 shadow-xs transition-safe duration-200 hover:border-neutral-300 hover:bg-neutral-50/90 hover:shadow-sm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/20 focus-visible:ring-offset-1 focus-visible:border-indigo-500 disabled:pointer-events-none disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900/80 dark:text-neutral-200 dark:hover:border-neutral-700 dark:hover:bg-neutral-800/80 dark:focus-visible:ring-indigo-400/20"
+        className="group relative inline-flex h-10 w-full sm:w-auto min-w-37.5 max-w-60 items-center justify-between gap-2.5 rounded-xl border border-input/80 bg-background/80 px-3 py-2 text-xs sm:text-sm font-medium text-foreground shadow-xs transition-safe duration-200 hover:border-ring/40 hover:bg-background hover:shadow-sm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-60"
       >
         <SelectValue>
           <span className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-md border border-neutral-200/70 bg-neutral-100/80 px-1.5 text-[11px] font-bold text-neutral-700 tabular-nums shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors group-hover:border-neutral-300 group-hover:bg-neutral-200/50 dark:border-neutral-700/60 dark:bg-neutral-800 dark:text-neutral-300 dark:group-hover:border-neutral-600">
+            <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-md border border-border/70 bg-muted px-1.5 text-[11px] font-bold text-muted-foreground tabular-nums shadow-xs transition-colors group-hover:border-border group-hover:bg-accent">
               {getCurrencySymbol(value)}
             </span>
-            <span className="truncate font-medium text-neutral-800 dark:text-neutral-200">
-              {getCurrencyName(value)}
-            </span>
+            <span className="truncate font-medium text-foreground">{getCurrencyName(value)}</span>
           </span>
         </SelectValue>
         {pending && (
           <span className="ms-auto flex items-center shrink-0">
             <svg
-              className="h-3.5 w-3.5 animate-spin text-neutral-500 dark:text-neutral-400"
+              className="h-3.5 w-3.5 animate-spin text-muted-foreground"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"
@@ -89,20 +87,18 @@ export function CurrencySelector({
           </span>
         )}
       </SelectTrigger>
-      <SelectContent className="min-w-48 overflow-hidden rounded-xl border border-neutral-200/80 bg-white p-1.5 text-neutral-900 shadow-xl dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100">
+      <SelectContent className="min-w-48 overflow-hidden rounded-xl border border-border/70 bg-popover p-1.5 text-popover-foreground shadow-xl">
         {EXPENSE_CURRENCIES.map((currencyItem) => (
           <SelectItem
             key={currencyItem.code}
             value={currencyItem.code}
-            className="rounded-lg text-xs sm:text-sm hover:bg-neutral-100/80 focus:bg-neutral-100 focus:text-neutral-900 dark:hover:bg-neutral-800/80 dark:focus:bg-neutral-800 dark:focus:text-neutral-100"
+            className="rounded-lg text-xs sm:text-sm hover:bg-accent focus:bg-accent focus:text-accent-foreground"
           >
             <span className="flex items-center gap-2.5 min-w-0">
-              <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-md border border-neutral-200/70 bg-neutral-100/90 px-1.5 text-[11px] font-bold text-neutral-800 tabular-nums dark:border-neutral-700/70 dark:bg-neutral-800 dark:text-neutral-200">
+              <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-md border border-border/70 bg-muted px-1.5 text-[11px] font-bold text-foreground tabular-nums">
                 {currencyItem.symbol}
               </span>
-              <span className="truncate font-medium text-neutral-800 dark:text-neutral-200">
-                {currencyItem.name}
-              </span>
+              <span className="truncate font-medium text-foreground">{currencyItem.name}</span>
             </span>
           </SelectItem>
         ))}

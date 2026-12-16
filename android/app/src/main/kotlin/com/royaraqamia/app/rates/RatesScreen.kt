@@ -165,26 +165,16 @@ private fun RatesScreenContent(
 
         when (val shown = state) {
             null -> Loading()
-            is RatesUiState.Live -> Body(shown.board, stale = false, onRetry = {})
-            is RatesUiState.Snapshot -> Body(shown.board, stale = true, onRetry = onRetry)
+            is RatesUiState.Live -> Body(shown.board)
+            is RatesUiState.Snapshot -> Body(shown.board)
             is RatesUiState.Unavailable -> Unavailable(offline = shown.offline, onRetry = onRetry)
         }
     }
 }
 
-/** The board's freshness line, the stale badge, and the two converters. */
+/** The board's freshness line and the two converters. */
 @Composable
-private fun Body(board: RatesBoard, stale: Boolean, onRetry: () -> Unit) {
-    if (stale) {
-        NeedsConnection(
-            message = RatesPageCopy.STALE_BADGE,
-            state = NeedsConnectionState.Inline,
-            onRetry = onRetry,
-        )
-
-        Spacer(Modifier.height(RatesMetrics.sectionGap))
-    }
-
+private fun Body(board: RatesBoard) {
     BoardLine(board)
 
     Spacer(Modifier.height(RatesMetrics.boardToConverter))
@@ -196,7 +186,7 @@ private fun Body(board: RatesBoard, stale: Boolean, onRetry: () -> Unit) {
     RatesMetalsCard(board)
 }
 
-/** The day the numbers are quoted from, and the badge when the feed is behind. */
+/** The day the numbers are quoted from. */
 @Composable
 private fun BoardLine(board: RatesBoard) {
     Row(
@@ -214,20 +204,6 @@ private fun BoardLine(board: RatesBoard) {
             color = Recipes.Row.labelColor,
             maxLines = 1,
         )
-        if (board.isStale) {
-            Surface(
-                shape = Recipes.Badge.radius,
-                color = RoyColors.warning.copy(alpha = 0.1f),
-                border = BorderStroke(1.dp, RoyColors.warning.copy(alpha = 0.3f)),
-            ) {
-                Text(
-                    text = RatesPageCopy.STALE_BADGE,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-                    style = TextStyle(fontSize = RatesMetrics.boardTextSize, fontWeight = FontWeight.Bold),
-                    color = RoyColors.warning,
-                )
-            }
-        }
     }
 }
 

@@ -14,6 +14,5 @@ package com.royaraqamia.app.rates
 object RatesPageCopy {
     const val PAGE_TITLE = "أسعار الصَّرف"
     const val UPDATED_LABEL = "آخر تحديث:"
-    const val STALE_BADGE = "قد تكون البيانات متأخِّرة"
     const val FAILURE_BODY = "تعذَّر تحميل الأسعار حاليًّا. يُرجى المحاولة لاحقًا."
 }

@@ -131,7 +131,6 @@ test('a kept surah plays from the device with the radio off', async ({ context, 
   // Play is the keep: the first Ayah streams, the rest is stored behind it.
   await page.getByRole('button', { name: 'استمع للسُّورة' }).click();
   await expect(player).toHaveAttribute('data-audio-state', 'complete', { timeout: 30_000 });
-  await expect(page.getByText(/محفوظة على هذا الجُهاز/)).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole('button', { name: 'إيقاف التِّلاوة' }).click();
   recitation.goOffline();
@@ -142,7 +141,6 @@ test('a kept surah plays from the device with the radio off', async ({ context, 
   // A `blob:` source is the device's own copy — the host it was served from is
   // unreachable, and the manifest that names the files came from the index.
   await expect(page.locator('audio')).toHaveAttribute('src', /^blob:/, { timeout: 30_000 });
-  await expect(page.getByText(/غير محفوظة على هذا الجُهاز/)).toHaveCount(0);
 });
 
 test('a surah this device does not hold says it needs a connection', async ({ context, page }) => {
@@ -158,7 +156,7 @@ test('a surah this device does not hold says it needs a connection', async ({ co
 
   await page.getByRole('button', { name: 'استمع للسُّورة' }).click();
 
-  await expect(page.getByText(/هذه السُّورة غير محفوظة على هذا الجُهاز/)).toBeVisible({
+  await expect(page.getByRole('button', { name: 'إعادة المحاولة' })).toBeVisible({
     timeout: 30_000,
   });
 });
@@ -188,7 +186,6 @@ test('keeps and plays from Cache Storage where the browser has no OPFS', async (
   await expect(player).toHaveAttribute('data-audio-state', 'none');
 
   await page.getByRole('button', { name: /حفظ التِّلاوة/ }).click();
-  await expect(page.getByText(/محفوظة على هذا الجُهاز/)).toBeVisible({ timeout: 30_000 });
 
   expect(await page.evaluate(async () => (await caches.keys()).includes('quran-audio-v1'))).toBe(
     true

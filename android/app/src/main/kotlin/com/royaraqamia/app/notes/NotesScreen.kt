@@ -100,7 +100,6 @@ fun NotesScreen(repository: NotesRepository, modifier: Modifier = Modifier) {
             pill = null
             return
         }
-        pill = SyncPillState.Syncing
         val report = repository.drain()
         val pulled = repository.pull()
         paint()

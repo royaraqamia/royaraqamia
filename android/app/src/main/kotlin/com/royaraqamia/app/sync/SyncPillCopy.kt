@@ -13,11 +13,9 @@ package com.royaraqamia.app.sync
  */
 object SyncPillCopy {
     const val REFRESH_FAILED = "تعذر التحديث — تحقق من الاتصال"
-    const val SYNCING = "جاري المزامنة..."
     const val FAILED = "فشل المزامنة ({count}) — إعادة المحاولة"
     const val EXPIRED = "كتابات مرفوضة ({count}) — إعادة المحاولة قبل حذفها"
     const val FULL = "وصلت الكتابات غير المُرسلة إلى الحد الأقصى في هذا التطبيق — زامن لإفساح المساحة"
-    const val PENDING = "بانتظار المزامنة ({count})"
     const val RETRY_FAILED = "إعادة محاولة المزامنة"
     const val RETRY_EXPIRED = "إعادة إرسال الكتابات المرفوضة"
 }

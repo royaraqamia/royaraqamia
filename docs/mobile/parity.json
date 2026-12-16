@@ -156,12 +156,8 @@
           "copy": "refreshFailed"
         },
         {
-          "name": "Syncing",
-          "copy": "syncing"
-        },
-        {
           "name": "Pending",
-          "copy": "pending"
+          "copy": "full"
         },
         {
           "name": "Failed",
@@ -2683,11 +2679,11 @@
         },
         {
           "name": "Offline",
-          "copy": "offline"
+          "copy": "retry"
         },
         {
           "name": "Failed",
-          "copy": "error"
+          "copy": "retry"
         }
       ]
     },
