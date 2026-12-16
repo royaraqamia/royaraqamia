@@ -1724,6 +1724,7 @@ export type Database = {
       device_migrations: {
         Row: {
           bytes: number;
+          cleanup_token_hash: string | null;
           confirmed_at: string | null;
           consumed_at: string | null;
           created_at: string;
@@ -1736,6 +1737,7 @@ export type Database = {
         };
         Insert: {
           bytes: number;
+          cleanup_token_hash?: string | null;
           confirmed_at?: string | null;
           consumed_at?: string | null;
           created_at?: string;
@@ -1748,6 +1750,7 @@ export type Database = {
         };
         Update: {
           bytes?: number;
+          cleanup_token_hash?: string | null;
           confirmed_at?: string | null;
           consumed_at?: string | null;
           created_at?: string;

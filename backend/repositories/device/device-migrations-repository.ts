@@ -31,6 +31,8 @@ export interface StoredDeviceMigration {
   expiresAt: string;
   consumedAt: string | null;
   confirmedAt: string | null;
+  /** SHA-256 hex of the device's cleanup token; null only on pre-#2571 rows. */
+  cleanupTokenHash: string | null;
 }
 
 export interface NewDeviceMigrationRow {
@@ -41,6 +43,7 @@ export interface NewDeviceMigrationRow {
   payload: DeviceMigrationPayload;
   bytes: number;
   retentionDays: number;
+  cleanupTokenHash: string;
 }
 
 export interface DeviceMigrationsRepository {
@@ -65,6 +68,7 @@ function stored(row: Row): StoredDeviceMigration {
     expiresAt: row.expires_at,
     consumedAt: row.consumed_at,
     confirmedAt: row.confirmed_at,
+    cleanupTokenHash: row.cleanup_token_hash,
   };
 }
 
@@ -84,6 +88,7 @@ export function createDeviceMigrationsRepository(
           payload: input.payload as unknown as Row['payload'],
           bytes: input.bytes,
           expires_at: expiresAt.toISOString(),
+          cleanup_token_hash: input.cleanupTokenHash,
         },
         { onConflict: 'id', ignoreDuplicates: true }
       );

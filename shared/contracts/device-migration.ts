@@ -118,11 +118,25 @@ export interface DeviceMigrationPayload {
   databases: DeviceMigrationDatabase[];
 }
 
-/** The upload's answer: the id to pull with, and when the copy expires. */
+/**
+ * The per-device cleanup proof (#2571). The migration id is a pull capability
+ * for one payload, not a right to erase any browser's `guest` namespace; the
+ * upload issues this separate secret once, the device keeps it beside the id,
+ * and only its SHA-256 hash is stored on the row.
+ */
+export const DEVICE_MIGRATION_CLEANUP_TOKEN_MAX = 256;
+
+export const DeviceMigrationCleanupTokenSchema = z
+  .string()
+  .min(1)
+  .max(DEVICE_MIGRATION_CLEANUP_TOKEN_MAX);
+
+/** The upload's answer: the id to pull with, when it expires, and its cleanup proof. */
 export interface DeviceMigrationUploadResult {
   success: true;
   migrationId: string;
   expiresAt: string;
+  cleanupToken: string;
 }
 
 /**
@@ -137,6 +151,21 @@ export const DeviceMigrationAccessSchema = z
   .strict();
 
 export type DeviceMigrationAccess = z.infer<typeof DeviceMigrationAccessSchema>;
+
+/**
+ * The confirmation additionally presents the device's cleanup token, for a
+ * guest row as well as a `user:` row: a consumed row's identity is not a
+ * cleanup capability for whoever happens to know its id.
+ */
+export const DeviceMigrationConfirmSchema = z
+  .object({
+    version: z.literal(DEVICE_MIGRATION_VERSION),
+    migrationId: z.uuid(),
+    cleanupToken: DeviceMigrationCleanupTokenSchema,
+  })
+  .strict();
+
+export type DeviceMigrationConfirm = z.infer<typeof DeviceMigrationConfirmSchema>;
 
 /**
  * What a pull answers. The payload comes back as it was uploaded, so the

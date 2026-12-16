@@ -6,10 +6,13 @@ import { forbidden } from '@/backend/transport/refusal';
 import { resolveBearerOrSessionUser } from '@/backend/transport/session-or-bearer-handler';
 import {
   DeviceMigrationAccessSchema,
+  DeviceMigrationCleanupTokenSchema,
+  DeviceMigrationConfirmSchema,
   DeviceMigrationUploadSchema,
   countDeviceMigrationRecords,
 } from '@/shared/contracts/device-migration';
 import {
+  DeviceMigrationCleanupUnprovenError,
   DeviceMigrationConfirmedError,
   DeviceMigrationExpiredError,
   DeviceMigrationNotFoundError,
@@ -46,6 +49,12 @@ function migrationRefusal(error: unknown): HttpResult {
       success: false,
       code: 'device_migration_finished',
       error: 'اكتمل نقل هذه النُّسخة وحُذفت.',
+    });
+  }
+  if (error instanceof DeviceMigrationCleanupUnprovenError) {
+    return forbidden({
+      code: 'device_migration_unproven',
+      error: 'لا يثبت هذا الطَّلب أنَّ النُّسخة من هذا الجهاز. أعد فتح صفحة النَّقل من التَّطبيق.',
     });
   }
   if (error instanceof DeviceMigrationUnprovenError) {
@@ -111,7 +120,7 @@ export async function confirmDeviceMigration(
   body: unknown,
   authorization: string | null = null
 ): Promise<HttpResult> {
-  const parsed = DeviceMigrationAccessSchema.safeParse(body);
+  const parsed = DeviceMigrationConfirmSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(400, {
       success: false,
@@ -121,12 +130,14 @@ export async function confirmDeviceMigration(
   }
 
   // The bundle confirms its own pull with the Bearer token (#2509); the old
-  // origin's page still presents the session cookie when it cleans up.
+  // origin's page still presents the session cookie when it cleans up. Both
+  // also need the device's cleanup token, guest or member (#2571).
   const user = await resolveBearerOrSessionUser(authorization);
   try {
     const result = await createDeviceMigrationService().confirm({
       migrationId: parsed.data.migrationId,
       userId: user?.id ?? null,
+      cleanupToken: parsed.data.cleanupToken,
     });
 
     logger.info('[device-migration] confirmed', {
@@ -156,9 +167,26 @@ export async function confirmDeviceMigration(
  * device will pull with. It logs sizes and counts, never a record.
  */
 export async function recordDeviceMigration(body: unknown): Promise<HttpResult> {
-  const parsed = DeviceMigrationUploadSchema.safeParse(body);
+  const { payload: rawPayload, cleanupToken: rawCleanupToken } =
+    typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (() => {
+          const { cleanupToken, ...payload } = body as Record<string, unknown>;
+          return { payload, cleanupToken };
+        })()
+      : { payload: body, cleanupToken: undefined };
+
+  const parsed = DeviceMigrationUploadSchema.safeParse(rawPayload);
   if (!parsed.success) {
     return jsonResult(400, { success: false, error: 'بيانات النَّقل غير صالحة.' });
+  }
+
+  let cleanupToken: string | undefined;
+  if (rawCleanupToken !== undefined) {
+    const token = DeviceMigrationCleanupTokenSchema.safeParse(rawCleanupToken);
+    if (!token.success) {
+      return jsonResult(400, { success: false, error: 'بيانات النَّقل غير صالحة.' });
+    }
+    cleanupToken = token.data;
   }
 
   const payload = parsed.data;
@@ -171,6 +199,7 @@ export async function recordDeviceMigration(body: unknown): Promise<HttpResult> 
       payload,
       proven,
       userId: proven ? claimedUserId : null,
+      cleanupToken,
     });
 
     logger.info('[device-migration]', {

@@ -78,10 +78,26 @@ function accessBody(migrationId: string): string {
   return JSON.stringify({ version: DEVICE_MIGRATION_VERSION, migrationId });
 }
 
-async function confirm(call: DeviceMigrationRequest, migrationId: string): Promise<boolean> {
+function confirmBody(migrationId: string, cleanupToken: string): string {
+  return JSON.stringify({
+    version: DEVICE_MIGRATION_VERSION,
+    migrationId,
+    cleanupToken,
+  });
+}
+
+async function confirm(
+  call: DeviceMigrationRequest,
+  entry: DeviceMigrationEntry
+): Promise<boolean> {
+  // An entry handed over by an older shell has no cleanup token in its pending
+  // list; the old origin still holds the token beside the id, so its cleanup
+  // page presents the proof when the shell returns there. Do not confirm
+  // server-side without it: the proof is required for every identity (#2571).
+  if (!entry.cleanupToken) return true;
   const result = await call<DeviceMigrationConfirmResult>('/api/device/migration/confirm', {
     method: 'POST',
-    body: accessBody(migrationId),
+    body: confirmBody(entry.migrationId, entry.cleanupToken),
   });
   return result.consumed === true;
 }
@@ -119,7 +135,7 @@ export async function runDeviceMigration(
       } catch (error) {
         const failure = failureOf(error);
         if (failure.status === 410 && failure.code === 'device_migration_finished') {
-          if (await confirm(input.request, entry.migrationId)) {
+          if (await confirm(input.request, entry)) {
             confirmed.push(entry.migrationId);
             outcomes.push(outcome(entry, 'finished'));
           } else {
@@ -160,7 +176,7 @@ export async function runDeviceMigration(
       const written = await restoreDeviceMigrationPayload(parsed.data, {
         factory: input.factory,
       });
-      if (!(await confirm(input.request, entry.migrationId))) {
+      if (!(await confirm(input.request, entry))) {
         outcomes.push(
           outcome(entry, 'failed', {
             databases: written.databases,

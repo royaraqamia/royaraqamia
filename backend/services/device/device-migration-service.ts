@@ -1,3 +1,5 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
 import type {
   DeviceMigrationsRepository,
   StoredDeviceMigration,
@@ -60,6 +62,31 @@ export class DeviceMigrationUnprovenError extends Error {
   }
 }
 
+/** A confirmation without the device's cleanup token, for any identity. */
+export class DeviceMigrationCleanupUnprovenError extends DeviceMigrationUnprovenError {
+  constructor() {
+    super();
+    this.name = 'DeviceMigrationCleanupUnprovenError';
+    this.message = 'device migration cleanup proof is not proven';
+  }
+}
+
+/** The hash kept on the row: the raw cleanup token never leaves the device. */
+function hashCleanupToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function issueCleanupToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+function cleanupTokenMatches(token: string | null | undefined, storedHash: string | null): boolean {
+  if (typeof token !== 'string' || token.length === 0 || !storedHash) return false;
+  const actual = Buffer.from(hashCleanupToken(token), 'utf8');
+  const expected = Buffer.from(storedHash, 'utf8');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export class DeviceMigrationService {
   constructor(private readonly migrations: DeviceMigrationsRepository) {}
 
@@ -67,11 +94,17 @@ export class DeviceMigrationService {
     payload: DeviceMigrationUpload;
     proven: boolean;
     userId: string | null;
+    cleanupToken?: string;
   }): Promise<DeviceMigrationUploadResult> {
     const bytes = new TextEncoder().encode(JSON.stringify(input.payload)).length;
     if (bytes > DEVICE_MIGRATION_MAX_BYTES) {
       throw new Error(`device migration is ${bytes} bytes, over the ceiling`);
     }
+
+    const cleanupToken =
+      typeof input.cleanupToken === 'string' && input.cleanupToken.length > 0
+        ? input.cleanupToken
+        : issueCleanupToken();
 
     const row = await this.migrations.record({
       id: input.payload.migrationId,
@@ -81,9 +114,15 @@ export class DeviceMigrationService {
       payload: input.payload,
       bytes,
       retentionDays: DEVICE_MIGRATION_RETENTION_DAYS,
+      cleanupTokenHash: hashCleanupToken(cleanupToken),
     });
 
-    return { success: true, migrationId: row.id, expiresAt: row.expires_at };
+    return {
+      success: true,
+      migrationId: row.id,
+      expiresAt: row.expires_at,
+      cleanupToken,
+    };
   }
 
   /** The copy for one id, if the caller may read it; marks the first pull. */
@@ -113,8 +152,12 @@ export class DeviceMigrationService {
   async confirm(input: {
     migrationId: string;
     userId: string | null;
+    cleanupToken: string;
   }): Promise<DeviceMigrationConfirmResult> {
     const row = await this.load(input.migrationId, input.userId);
+    if (!cleanupTokenMatches(input.cleanupToken, row.cleanupTokenHash)) {
+      throw new DeviceMigrationCleanupUnprovenError();
+    }
     const consumed = row.consumedAt !== null || row.confirmedAt !== null;
     if (consumed && !row.confirmedAt) await this.migrations.markConfirmed(row.id);
 

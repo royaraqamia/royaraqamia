@@ -21,6 +21,8 @@ export interface DeviceMigrationEntry {
   identity: LocalIdentity;
   records: number;
   bytes: number;
+  /** The device's cleanup proof (#2571), absent on entries from an older shell. */
+  cleanupToken?: string;
 }
 
 export type DeviceMigrationPhase =
@@ -81,7 +83,7 @@ export function parseDeviceMigrationEntries(
         typeof entry.identity === 'string' &&
         IDENTITY.test(entry.identity)
       ) {
-        entries.push({
+        const parsedEntry: DeviceMigrationEntry = {
           migrationId: entry.migrationId.toLowerCase(),
           identity:
             entry.identity === 'guest'
@@ -89,7 +91,15 @@ export function parseDeviceMigrationEntries(
               : (`user:${entry.identity.slice(5)}` as LocalIdentity),
           records: typeof entry.records === 'number' && entry.records >= 0 ? entry.records : 0,
           bytes: typeof entry.bytes === 'number' && entry.bytes >= 0 ? entry.bytes : 0,
-        });
+        };
+        if (
+          typeof entry.cleanupToken === 'string' &&
+          entry.cleanupToken.length > 0 &&
+          entry.cleanupToken.length <= 256
+        ) {
+          parsedEntry.cleanupToken = entry.cleanupToken;
+        }
+        entries.push(parsedEntry);
       }
     }
     return entries;

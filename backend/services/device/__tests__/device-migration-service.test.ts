@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -5,6 +7,7 @@ import type {
   StoredDeviceMigration,
 } from '@/backend/repositories/device/device-migrations-repository';
 import {
+  DeviceMigrationCleanupUnprovenError,
   DeviceMigrationConfirmedError,
   DeviceMigrationExpiredError,
   DeviceMigrationNotFoundError,
@@ -22,6 +25,8 @@ import type { DeviceMigrationPayload } from '@/shared/contracts/device-migration
 
 const MIGRATION_ID = '3f0c5c1e-9a5e-4c3e-8b0b-2f6f2b0c9a11';
 const USER_ID = '11111111-2222-4333-8444-555555555555';
+const CLEANUP_TOKEN = 'cleanup-token-for-device-tests';
+const CLEANUP_HASH = createHash('sha256').update(CLEANUP_TOKEN, 'utf8').digest('hex');
 
 function payload(identity: string): DeviceMigrationPayload {
   return {
@@ -48,6 +53,7 @@ function row(overrides: Partial<StoredDeviceMigration> = {}): StoredDeviceMigrat
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
     consumedAt: null,
     confirmedAt: null,
+    cleanupTokenHash: CLEANUP_HASH,
     ...overrides,
   };
 }
@@ -135,7 +141,11 @@ describe('DeviceMigrationService confirm', () => {
     const repo = repository(row());
     const service = new DeviceMigrationService(repo);
 
-    const result = await service.confirm({ migrationId: MIGRATION_ID, userId: null });
+    const result = await service.confirm({
+      migrationId: MIGRATION_ID,
+      userId: null,
+      cleanupToken: CLEANUP_TOKEN,
+    });
 
     expect(result).toEqual({ success: true, consumed: false, identity: 'guest' });
     expect(repo.markConfirmed).not.toHaveBeenCalled();
@@ -145,10 +155,48 @@ describe('DeviceMigrationService confirm', () => {
     const repo = repository(row({ consumedAt: new Date().toISOString() }));
     const service = new DeviceMigrationService(repo);
 
-    const result = await service.confirm({ migrationId: MIGRATION_ID, userId: null });
+    const result = await service.confirm({
+      migrationId: MIGRATION_ID,
+      userId: null,
+      cleanupToken: CLEANUP_TOKEN,
+    });
 
     expect(result).toEqual({ success: true, consumed: true, identity: 'guest' });
     expect(repo.markConfirmed).toHaveBeenCalledWith(MIGRATION_ID);
+  });
+
+  it('refuses a guest confirmation without the device cleanup proof, with or without a session', async () => {
+    const repo = repository(row({ consumedAt: new Date().toISOString() }));
+    const service = new DeviceMigrationService(repo);
+
+    await expect(
+      service.confirm({ migrationId: MIGRATION_ID, userId: null, cleanupToken: 'wrong-token' })
+    ).rejects.toBeInstanceOf(DeviceMigrationCleanupUnprovenError);
+    await expect(
+      service.confirm({ migrationId: MIGRATION_ID, userId: USER_ID, cleanupToken: '' })
+    ).rejects.toBeInstanceOf(DeviceMigrationCleanupUnprovenError);
+    await expect(
+      service.confirm({
+        migrationId: MIGRATION_ID,
+        userId: null,
+        cleanupToken: CLEANUP_TOKEN,
+      })
+    ).resolves.toMatchObject({ consumed: true });
+    expect(repo.markConfirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a pre-proof row with no stored hash instead of treating it as ownerless', async () => {
+    const repo = repository(row({ consumedAt: new Date().toISOString(), cleanupTokenHash: null }));
+    const service = new DeviceMigrationService(repo);
+
+    await expect(
+      service.confirm({
+        migrationId: MIGRATION_ID,
+        userId: null,
+        cleanupToken: CLEANUP_TOKEN,
+      })
+    ).rejects.toBeInstanceOf(DeviceMigrationCleanupUnprovenError);
+    expect(repo.markConfirmed).not.toHaveBeenCalled();
   });
 
   it('is idempotent after a confirmation, and keeps the ownership check', async () => {
@@ -162,12 +210,76 @@ describe('DeviceMigrationService confirm', () => {
     );
     const service = new DeviceMigrationService(repo);
 
-    const result = await service.confirm({ migrationId: MIGRATION_ID, userId: USER_ID });
+    const result = await service.confirm({
+      migrationId: MIGRATION_ID,
+      userId: USER_ID,
+      cleanupToken: CLEANUP_TOKEN,
+    });
     expect(result.consumed).toBe(true);
     expect(repo.markConfirmed).not.toHaveBeenCalled();
 
     await expect(
-      service.confirm({ migrationId: MIGRATION_ID, userId: '99999999-8888-4777-8666-555555555555' })
+      service.confirm({
+        migrationId: MIGRATION_ID,
+        userId: '99999999-8888-4777-8666-555555555555',
+        cleanupToken: CLEANUP_TOKEN,
+      })
     ).rejects.toBeInstanceOf(DeviceMigrationUnprovenError);
+  });
+
+  it('requires the cleanup proof on a user row even with the owning session', async () => {
+    const identity = `user:${USER_ID}`;
+    const repo = repository(row({ identity, consumedAt: new Date().toISOString() }));
+    const service = new DeviceMigrationService(repo);
+
+    await expect(
+      service.confirm({
+        migrationId: MIGRATION_ID,
+        userId: USER_ID,
+        cleanupToken: 'wrong-token',
+      })
+    ).rejects.toBeInstanceOf(DeviceMigrationCleanupUnprovenError);
+    expect(repo.markConfirmed).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeviceMigrationService record cleanup token', () => {
+  it('returns the device cleanup token once and stores only its hash', async () => {
+    const recorded = vi.fn().mockResolvedValue({
+      id: MIGRATION_ID,
+      expires_at: '2027-01-13T00:00:00.000Z',
+    });
+    const repo = repository(null);
+    repo.record = recorded;
+    const service = new DeviceMigrationService(repo);
+
+    const result = await service.record({
+      payload: payload('guest'),
+      proven: false,
+      userId: null,
+      cleanupToken: CLEANUP_TOKEN,
+    });
+
+    expect(result.cleanupToken).toBe(CLEANUP_TOKEN);
+    expect(recorded).toHaveBeenCalledWith(
+      expect.objectContaining({ cleanupTokenHash: CLEANUP_HASH })
+    );
+    expect(JSON.stringify(recorded.mock.calls[0]?.[0])).not.toContain(CLEANUP_TOKEN);
+  });
+
+  it('issues a random cleanup token when the client sends none', async () => {
+    const recorded = vi.fn().mockResolvedValue({
+      id: MIGRATION_ID,
+      expires_at: '2027-01-13T00:00:00.000Z',
+    });
+    const repo = repository(null);
+    repo.record = recorded;
+    const service = new DeviceMigrationService(repo);
+
+    const first = await service.record({ payload: payload('guest'), proven: false, userId: null });
+    const second = await service.record({ payload: payload('guest'), proven: false, userId: null });
+
+    expect(first.cleanupToken).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(second.cleanupToken).not.toBe(first.cleanupToken);
   });
 });
