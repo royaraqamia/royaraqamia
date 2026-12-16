@@ -200,6 +200,12 @@
       "kind": "app"
     },
     {
+      "path": "/account/memory",
+      "entry": "account-memory",
+      "why": "What the assistant remembers and the one switch over it, from the sensitive device tier (#2593, phase 5).",
+      "kind": "app"
+    },
+    {
       "path": "/assistant",
       "entry": "assistant",
       "why": "The member's assistant home, from its cached identity read (#2507, phase 5).",
@@ -399,6 +405,10 @@
     {
       "pattern": "/account/news",
       "draws": "/account/news"
+    },
+    {
+      "pattern": "/account/memory",
+      "draws": "/account/memory"
     },
     {
       "pattern": "/assistant",

@@ -140,6 +140,7 @@ describe('the phase 5 documents', () => {
     '/account/plan',
     '/account/links',
     '/account/news',
+    '/account/memory',
     '/assistant',
     '/mcp/apps',
     '/mcp/apps/[id]',
@@ -160,6 +161,11 @@ describe('the phase 5 documents', () => {
     expect(bundleUrlFor('/mcp/apps/abc', ORIGIN)).toBe(
       `${ORIGIN}/mcp/apps/[id]/index.html?__route=%2Fmcp%2Fapps%2Fabc`
     );
+  });
+
+  it('keeps the Assistant’s memory link in the bundle', () => {
+    expect(bundleUrlFor('/account/memory', ORIGIN)).toBe(`${ORIGIN}/account/memory/index.html`);
+    expect(documentFor(matchBundledRoute('/account/memory')!)?.entry).toBe('account-memory');
   });
 
   it('keeps the removed submissions row out of the diagnostics route matrix', () => {

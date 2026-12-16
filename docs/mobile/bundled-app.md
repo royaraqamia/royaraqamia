@@ -25,7 +25,7 @@ in-app update, the sync wake — because the Capacitor runtime and its plugins s
 
 The split is by the **kind of answer** a screen needs, not by preference.
 
-### Bundled: 44 route patterns
+### Bundled: 45 route patterns
 
 | Group                 | Routes                                                                                                                                                                                                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -34,7 +34,7 @@ The split is by the **kind of answer** a screen needs, not by preference.
 | Community             | `/community`, `/community/following`, `/community/[slug]`                                                                                                                                                                                                    |
 | Profiles              | `/u/[username]`, `/u/[username]/followers`, `/u/[username]/following`                                                                                                                                                                                        |
 | Notifications         | `/notifications`                                                                                                                                                                                                                                             |
-| Account               | `/account`, `/account/blocked`, `/account/faq`, `/account/plan`, `/account/links`, `/account/news`                                                                                                                                                           |
+| Account               | `/account`, `/account/blocked`, `/account/faq`, `/account/plan`, `/account/links`, `/account/news`, `/account/memory`                                                                                                                                        |
 | Assistant and apps    | `/assistant`, `/mcp/apps`, `/mcp/apps/[id]`, `/mcp/guide`                                                                                                                                                                                                    |
 | Plans                 | `/pricing`, `/pricing/subscribe`                                                                                                                                                                                                                             |
 | Auth                  | `/auth/login`, `/auth/error`                                                                                                                                                                                                                                 |
@@ -430,12 +430,14 @@ the decision that makes the bundled sensitive read cache share it, with work ord
 ### Phase 5 landed (2026-12-14, #2507)
 
 The account area, the assistant, the marketplace and the plans now have documents: `/account`,
-`/account/blocked`, `/account/faq`, `/account/plan`, `/account/links`, `/account/news`, `/assistant`,
-`/mcp/apps`, `/mcp/apps/[id]`, `/mcp/guide`, `/pricing` and `/pricing/subscribe`. The bundle carries
-41 documents.
+`/account/blocked`, `/account/faq`, `/account/plan`, `/account/links`, `/account/news`,
+`/account/memory`, `/assistant`, `/mcp/apps`, `/mcp/apps/[id]`, `/mcp/guide`, `/pricing` and
+`/pricing/subscribe`. The bundle carries 41 documents when the phase landed; `/account/memory`
+joined afterwards as the seventh account document (#2593), wrapping `MemoryView` in the same frame
+and painting offline from the sealed sensitive tier once a copy exists.
 
 **The account screens share one frame.** `app-native/screens/account-frame.tsx` draws the account
-layout and footer around the site's own views, so the six account documents and the site lay out the
+layout and footer around the site's own views, so the seven account documents and the site lay out the
 same screen. The `/account/submissions` row is gone from `AccountRows` and from the copy source
 (web, server and Kotlin twin, with its retired icon) while the page route stays remote for an old
 bookmark. The `/account` document mounts `PWAProvider` for `InstallSection`, and the update row's
