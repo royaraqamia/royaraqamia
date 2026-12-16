@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CHAT_ATTACHMENTS_SERVER_COPY } from '@/backend/services/chat/chat-attachments-copy';
 import {
   CHAT_AGENT_DOCUMENTS_PER_TURN_MAX,
   CHAT_AGENT_IMAGES_PER_TURN_MAX,
@@ -26,7 +27,7 @@ export const ChatAgentTurnRequestSchema = z
     clientId: z.string().uuid('معرِّف الرسالة غير صالح').optional(),
     attachments: z
       .array(ChatAttachmentInputSchema)
-      .max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX, 'خمسة مرفقات في الرسالة الواحدة')
+      .max(CHAT_ATTACHMENTS_PER_MESSAGE_MAX, CHAT_ATTACHMENTS_SERVER_COPY.tooMany)
       .optional(),
     location: ChatLocationInputSchema.optional(),
     screen: ScreenContextInputSchema.optional(),
