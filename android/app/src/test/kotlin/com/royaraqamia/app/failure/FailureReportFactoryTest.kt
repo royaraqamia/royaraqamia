@@ -69,6 +69,28 @@ class FailureReportFactoryTest {
     }
 
     @Test
+    fun `a wrapped crash carries the cause frames after the wrapper`() {
+        val cause =
+            errorOf(
+                frame("com.royaraqamia.app.QuranPlaybackService", "onStartCommand", "SourceFile", 105),
+                frame("com.royaraqamia.app.Session", "refresh", "refresh_token.kt", 4),
+            )
+        val wrapper =
+            RuntimeException("Unable to start service", cause).also {
+                it.stackTrace =
+                    arrayOf(frame("android.app.ActivityThread", "handleServiceArgs", "ActivityThread.java", 4754))
+            }
+
+        assertEquals(
+            listOf(
+                "android.app.ActivityThread.handleServiceArgs(ActivityThread.java:4754)",
+                "com.royaraqamia.app.QuranPlaybackService.onStartCommand(SourceFile:105)",
+            ),
+            FailureReportFactory.framesOf(wrapper),
+        )
+    }
+
+    @Test
     fun `the stack is capped at the contract's own limit`() {
         val many =
             Array(FailureReportFactory.MAX_FRAMES + 8) { index ->

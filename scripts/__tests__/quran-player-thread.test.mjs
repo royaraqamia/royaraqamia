@@ -164,3 +164,38 @@ describe('a stop and a reconnect', () => {
     expect(build).toMatch(/controllerFuture != future\) \{[\s\S]*?connected\.release\(\);/);
   });
 });
+
+describe('the recitation service survives Android service dispatches', () => {
+  const service = readFileSync(
+    join(
+      ROOT,
+      'android',
+      'app',
+      'src',
+      'main',
+      'java',
+      'com',
+      'royaraqamia',
+      'app',
+      'QuranPlaybackService.java'
+    ),
+    'utf8'
+  );
+
+  it('guards onStartCommand instead of letting ActivityThread wrap it fatally', () => {
+    const body = bodyOf(
+      service,
+      'public int onStartCommand(@Nullable Intent intent, int flags, int startId)'
+    );
+    expect(body).toContain('try {');
+    expect(body).toContain('return super.onStartCommand(intent, flags, startId);');
+    expect(body).toMatch(/catch \(Exception failure\) \{[\s\S]*return START_STICKY;/);
+  });
+
+  it('guards the task-removal player probe against a released player', () => {
+    const removed = bodyOf(service, 'public void onTaskRemoved(@Nullable Intent rootIntent)');
+    expect(removed).toContain('try {');
+    expect(removed).toMatch(/catch \(Exception failure\)/);
+    expect(removed).toContain('stopSelf();');
+  });
+});

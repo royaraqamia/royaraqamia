@@ -5,6 +5,8 @@ import com.royaraqamia.app.contracts.generated.AppFailureReportKind
 import com.royaraqamia.app.contracts.generated.AppFailureReportReason
 import com.royaraqamia.app.contracts.generated.AppFailureReportShell
 import com.royaraqamia.app.contracts.generated.ContractGeneration
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /** The APK a report came from: what the update channel compares, and what a person reads. */
 data class ShellIdentity(val name: String, val code: Int)
@@ -129,15 +131,29 @@ object FailureReportFactory {
      * A frame with no file name (`Unknown Source` on a synthetic) is dropped
      * rather than filled with a placeholder, because the placeholder would be a
      * sentence in a field the contract keeps machine-shaped.
+     *
+     * The cause chain follows the outer error because Android wraps a service
+     * callback's failure in a `RuntimeException` created at the framework call
+     * site; the wrapper's own frames are all framework frames, and the cause
+     * carries the app method that actually threw.
      */
-    fun framesOf(error: Throwable): List<String> =
-        error.stackTrace
-            .asSequence()
-            .mapNotNull { frameOf(it) }
-            .filter { !FORBIDDEN.containsMatchIn(it) }
-            .filter { FRAME.matches(it) }
-            .take(MAX_FRAMES)
-            .toList()
+    fun framesOf(error: Throwable): List<String> {
+        val frames = ArrayList<String>(MAX_FRAMES)
+        val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+        var current: Throwable? = error
+        while (current != null && frames.size < MAX_FRAMES) {
+            val failure = current
+            if (!seen.add(failure)) break
+            for (element in failure.stackTrace) {
+                if (frames.size >= MAX_FRAMES) break
+                val frame = frameOf(element) ?: continue
+                if (FORBIDDEN.containsMatchIn(frame) || !FRAME.matches(frame)) continue
+                frames.add(frame)
+            }
+            current = failure.cause
+        }
+        return frames
+    }
 
     private fun frameOf(element: StackTraceElement): String? {
         val file = element.fileName ?: return null
