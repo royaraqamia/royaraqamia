@@ -11,6 +11,7 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -32,6 +33,7 @@ import com.royaraqamia.app.shell.CustomTab;
 import com.royaraqamia.app.shell.DeviceMigration;
 import com.royaraqamia.app.shell.DocumentExit;
 import com.royaraqamia.app.shell.NavigationLog;
+import com.royaraqamia.app.shell.RemoteFallback;
 import com.royaraqamia.app.shell.ShellActivity;
 import com.royaraqamia.app.shell.ShellMigrationBridge;
 import com.royaraqamia.app.session.DocumentForeground;
@@ -326,6 +328,23 @@ public class MainActivity extends BridgeActivity {
                             .shouldInterceptRequest(new MappedRequest(request, mapped));
                     }
                     return super.shouldInterceptRequest(view, request);
+                }
+
+                @Override
+                public void onReceivedError(
+                        WebView view, WebResourceRequest request, WebResourceError error) {
+                    // A remote route that could not load gets the local
+                    // needs-connection state, never Capacitor's blank
+                    // errorPath (#2512, ADR-0284). Local failures keep it.
+                    String fallback =
+                            request.isForMainFrame() && request.getUrl() != null
+                                    ? RemoteFallback.pageUrlFor(request.getUrl().toString())
+                                    : null;
+                    if (fallback != null) {
+                        view.loadUrl(fallback);
+                        return;
+                    }
+                    super.onReceivedError(view, request, error);
                 }
 
                 @Override

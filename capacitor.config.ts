@@ -23,8 +23,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.royaraqamia.app',
   appName: 'رؤيَة رقَميَّة',
-  // The app target's output (`npm run native:build`). `unavailable.html` lives
-  // here too and is not the build's to delete.
+  // The app target's output (`npm run native:build`). `unavailable.html` and
+  // `needs-connection.html` live here too and are not the build's to delete.
   webDir: 'capacitor-web',
   server: {
     allowNavigation: ['royaraqamia.com', '*.royaraqamia.com'],

@@ -73,3 +73,12 @@ is the thing worth removing.
 - **The ports' deletion.** A separate decision after the cutover.
 - **The auth token's exact shape.** Implemented in the plan's phase 7, contracted in
   `shared/contracts` as everything else is.
+
+## Amendment (2026-12-16, #2512)
+
+Phase 7 (#2509) left the four non-login auth routes — `/auth/signup`, `/auth/verify-otp`,
+`/auth/reset-password` and `/auth/update-password` — remote until the shell mints their email/OTP
+grants, and the bundle carries documents only for `/auth/login` and `/auth/error`. The manifest now
+says the same: those four patterns moved from `bundled` to `remote`, leaving 44 bundled patterns
+and 18 remote manifest patterns. A route the bundle does not draw is remote, never a bundled
+pattern whose document is missing; `check:native-manifest` refuses the latter.

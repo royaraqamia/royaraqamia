@@ -5,11 +5,11 @@
  * Reads `app-native/routes.json`, builds one document per entry with
  * `vite.native.config.ts`, then enforces the recorded asset budget
  * (`app-native/budget.json`). The build is deterministic about what it leaves
- * behind: last build's hashed assets are removed first, and `unavailable.html`
- * — the WebView's own error page — is never touched.
+ * behind: last build's hashed assets are removed first, and the two WebView
+ * pages (`unavailable.html`, `needs-connection.html`) are never touched.
  *
- * It writes only into `capacitor-web/`, which is git-ignored apart from
- * `unavailable.html`; nothing else in the tree moves.
+ * It writes only into `capacitor-web/`, which is git-ignored apart from those
+ * pages; nothing else in the tree moves.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -30,12 +30,13 @@ export function readManifest(root = ROOT) {
 
 function clean(root) {
   // Everything this directory holds is generated, apart from the WebView's own
-  // error page. Emptying all of it — not only this manifest's documents — is
+  // error page and the remote route's needs-connection page. Emptying all of
+  // it — not only this manifest's documents — is
   // what keeps a document an earlier manifest built from outliving it, which is
   // the shape of a debug instrument surviving into a release.
   const webDir = path.join(root, 'capacitor-web');
   for (const entry of readdirSync(webDir)) {
-    if (entry === 'unavailable.html') continue;
+    if (entry === 'unavailable.html' || entry === 'needs-connection.html') continue;
     rmSync(path.join(webDir, entry), { recursive: true, force: true });
   }
 }
@@ -133,6 +134,11 @@ async function main() {
   if (!existsSync(path.join(ROOT, 'capacitor-web', 'unavailable.html'))) {
     throw new Error('capacitor-web/unavailable.html is missing; it is not this build’s to create');
   }
+  if (!existsSync(path.join(ROOT, 'capacitor-web', 'needs-connection.html'))) {
+    throw new Error(
+      'capacitor-web/needs-connection.html is missing; it is not this build’s to create'
+    );
+  }
 
   // A release APK shows the app at `/`, never the instrument (#2530). The
   // instrument still rides the bundle — the owner's phone is the only place
@@ -147,7 +153,8 @@ async function main() {
   }
 
   // Everything this directory holds is generated, apart from the WebView's own
-  // error page. Emptying all of it — not only this manifest's documents — is
+  // error page and the remote route's needs-connection page. Emptying all of
+  // it — not only this manifest's documents — is
   // what keeps a document an earlier manifest built from outliving it.
   clean(ROOT);
   for (const document of manifest.documents) buildDocument(ROOT, document.entry);

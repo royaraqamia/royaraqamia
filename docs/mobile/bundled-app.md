@@ -25,7 +25,7 @@ in-app update, the sync wake — because the Capacitor runtime and its plugins s
 
 The split is by the **kind of answer** a screen needs, not by preference.
 
-### Bundled: 48 route patterns
+### Bundled: 44 route patterns
 
 | Group                 | Routes                                                                                                                                                                                                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -37,7 +37,7 @@ The split is by the **kind of answer** a screen needs, not by preference.
 | Account               | `/account`, `/account/blocked`, `/account/faq`, `/account/plan`, `/account/links`, `/account/news`                                                                                                                                                           |
 | Assistant and apps    | `/assistant`, `/mcp/apps`, `/mcp/apps/[id]`, `/mcp/guide`                                                                                                                                                                                                    |
 | Plans                 | `/pricing`, `/pricing/subscribe`                                                                                                                                                                                                                             |
-| Auth                  | `/auth/login`, `/auth/signup`, `/auth/verify-otp`, `/auth/reset-password`, `/auth/update-password`, `/auth/error`                                                                                                                                            |
+| Auth                  | `/auth/login`, `/auth/error`                                                                                                                                                                                                                                 |
 | Link-reached          | `/cards/shared/[token]`, `/linksnap/unlock/[code]`, `/verify/[code]`                                                                                                                                                                                         |
 
 `/` is the highest-leverage entry in the list: the ten apps are tabs on that one document
@@ -54,16 +54,18 @@ Three rows carry a data rule rather than a document rule:
 - **`/linksnap/unlock/[code]`** ships its shell and keeps the unlock live: the password gates the
   content and can be rotated.
 
-### Remote by rule: 32 routes
+### Remote by rule
 
-| Class           | Routes                                                               | Why                                                                                                                                                                   |
-| --------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operator        | `/admin` and its 20 subpages                                         | Live moderation reads; a packaged console is readable by anyone who unpacks the APK (ADR-0089), and #971/ADR-0193 has not decided which actions may exist client-side |
-| Consent         | `/mcp/connect`                                                       | A consent screen whose code is minted server-side under PKCE; a packaged copy is a second consent route (ADR-0178)                                                    |
-| Legal           | `/privacy`, `/terms`, `/security`, `/app-info`                       | Policy text frozen in an APK lags a legal change, and none has a door since ADR-0153                                                                                  |
-| No product door | `/coding`, `/coding/[taskId]`                                        | The only reference is a fallback link on one task page                                                                                                                |
-| Retired forms   | `/hire`, `/request-project`, `/training/apply`, `/consultation/book` | They left the UI in ADR-0148; the bundle never carries a screen nobody can open                                                                                       |
-| Removed         | `/account/submissions`                                               | Its row is hidden with this plan: a visible door to forms that no longer exist is a defect                                                                            |
+| Class           | Routes                                                                              | Why                                                                                                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator        | `/admin` and its 20 subpages                                                        | Live moderation reads; a packaged console is readable by anyone who unpacks the APK (ADR-0089), and #971/ADR-0193 has not decided which actions may exist client-side |
+| Consent         | `/mcp/connect`                                                                      | A consent screen whose code is minted server-side under PKCE; a packaged copy is a second consent route (ADR-0178)                                                    |
+| Legal           | `/privacy`, `/terms`, `/security`, `/app-info`                                      | Policy text frozen in an APK lags a legal change, and none has a door since ADR-0153                                                                                  |
+| No product door | `/coding`, `/coding/[taskId]`                                                       | The only reference is a fallback link on one task page                                                                                                                |
+| Retired forms   | `/hire`, `/request-project`, `/training/apply`, `/consultation/book`                | They left the UI in ADR-0148; the bundle never carries a screen nobody can open                                                                                       |
+| Removed         | `/account/submissions`                                                              | Its row is hidden with this plan: a visible door to forms that no longer exist is a defect                                                                            |
+| Auth flows      | `/auth/signup`, `/auth/verify-otp`, `/auth/reset-password`, `/auth/update-password` | Phase 7 (#2509) keeps their submit flows on the site until native email/OTP grants exist; the bundle carries only the sign-in card                                    |
+| Origin hand-off | `/migrate`                                                                          | The migration runs once on the old origin before the cutover (ADR-0281); packaging it would migrate the bundle to itself                                              |
 
 Consultation slots stay live for the same reason `/verify` does: a booking reserves a scarce
 resource, and a stale slot silently collides ([ADR-0031](../adr/0031-server-owned-constraints-stay-online-only.md)).
@@ -167,7 +169,7 @@ agents'.
 ### Phase 1 landed (2026-12-14, #2503)
 
 The target exists: `npm run native:build` compiles `app-native/entries/**` into `capacitor-web/` with
-source maps, `app-native/routes.json` names the 48 bundled patterns against the 14 remote ones,
+source maps, `app-native/routes.json` names the 44 bundled patterns against the 18 remote ones,
 `npm run check:native-manifest` holds it to this page and to the routes Next serves,
 `npm run check:native-graph` refuses an entry that reaches a server-only module, a cookie read, a
 `searchParams` read or a Server Action, and `app-native/budget.json` is the asset ceiling. `server.url`

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <title>يتطلَّب الاتصال بالإنترنت</title>
+    <style>
+      /*
+        The remote-route needs-connection state (#2512, ADR-0284).
+
+        MainActivity answers a failed main-frame navigation to the live origin
+        with this local page from `https://localhost/needs-connection.html`,
+        carrying the failed URL in `?target=`. It stands on its own: the only
+        fetch is the bundled font, and the only action returns to the target.
+        The two strings are the shared needs-connection title and retry
+        (`shared/copy/needs-connection.json`); a test holds them here.
+
+        `scripts/__tests__/remote-fallback.test.mjs` pins the origin guard,
+        retry target and online retry.
+      */
+      @font-face {
+        font-family: 'IBM Plex Sans Arabic';
+        src: url('fonts/IBM%20Plex%20Sans%20Arabic/IBMPlexSansArabic-Regular.woff2') format('woff2');
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'IBM Plex Sans Arabic';
+        src: url('fonts/IBM%20Plex%20Sans%20Arabic/IBMPlexSansArabic-Bold.woff2') format('woff2');
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+      }
+      :root {
+        color-scheme: dark;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        --gutter: 24px;
+        box-sizing: border-box;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(var(--gutter), env(safe-area-inset-top))
+          max(var(--gutter), env(safe-area-inset-right))
+          max(var(--gutter), env(safe-area-inset-bottom))
+          max(var(--gutter), env(safe-area-inset-left));
+        background: #0f172a;
+        color: #f8fafc;
+        font-family:
+          'IBM Plex Sans Arabic',
+          system-ui,
+          -apple-system,
+          sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      .card {
+        width: 100%;
+        max-width: 24rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1.25rem;
+        padding: 2rem 1.5rem;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 1.5rem;
+        background: rgba(30, 41, 59, 0.72);
+        text-align: center;
+      }
+      .badge {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 4rem;
+        height: 4rem;
+        border: 1px solid rgba(129, 140, 248, 0.35);
+        border-radius: 1rem;
+        background: rgba(15, 23, 42, 0.8);
+        color: #a5b4fc;
+      }
+      .badge svg {
+        width: 2rem;
+        height: 2rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 700;
+        line-height: 1.7;
+      }
+      button {
+        width: 100%;
+        min-height: 3rem;
+        padding: 0.75rem 1.5rem;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.8);
+        color: #f8fafc;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid #a5b4fc;
+        outline-offset: 2px;
+      }
+      button[disabled] {
+        opacity: 0.5;
+        cursor: default;
+      }
+      @media (max-width: 360px) {
+        body {
+          --gutter: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+          <path d="m2 2 20 20" />
+        </svg>
+      </div>
+      <h1>يتطلَّب الاتصال بالإنترنت</h1>
+      <button type="button" id="retry">إعادة المحاولة</button>
+    </main>
+    <script>
+      (function () {
+        var LIVE_ORIGIN = 'https://royaraqamia.com';
+        var raw = new URLSearchParams(window.location.search).get('target');
+        var target = null;
+        try {
+          var url = new URL(raw);
+          if (url.origin === LIVE_ORIGIN) target = url.toString();
+        } catch (_error) {
+          target = null;
+        }
+
+        var retry = document.getElementById('retry');
+        function reopen() {
+          if (target) window.location.assign(target);
+        }
+
+        retry.addEventListener('click', reopen);
+        if (!target) retry.disabled = true;
+        window.addEventListener('online', reopen, { once: true });
+      })();
+    </script>
+  </body>
+</html>
