@@ -31,16 +31,18 @@ import { ATTACHMENT_REFUSALS } from '@/frontend/ui/chats/attachment-quota';
 import { FIRST_SCREEN_QUOTA } from '@/frontend/ui/chats/first-screen-quota';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
-import { AssistantMark } from '@/frontend/ui/chats/assistant-mark';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
-import type { ChatAgentAllowance, ChatAttachmentInput } from '@/shared/contracts/chat';
+import type {
+  ChatAgentAllowance,
+  ChatAttachmentInput,
+  ChatLocationInput,
+} from '@/shared/contracts/chat';
 import {
   ASSISTANT_DEFAULT_VOICE,
   type AssistantIdentity,
 } from '@/shared/contracts/assistant-identity';
 
-import { AssistantFirstScreen } from './assistant-first-screen';
 import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
 import { assistantNameIn } from './assistant-name';
@@ -332,6 +334,29 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     }
   }
 
+  /** A shared point mints the draft's hidden thread, starts a turn with it and opens the thread. */
+  async function sendLocation(location: ChatLocationInput) {
+    if (sending) return false;
+    setSending(true);
+    setFailure(null);
+    try {
+      const conversationId = await ensureThread();
+      if (!conversationId) return false;
+      await startChatAgentTurn(conversationId, '', [], undefined, undefined, location);
+      sentRef.current += 1;
+      void composerDraft.clear();
+      router.replace(`/chats/${conversationId}`);
+      return true;
+    } catch (error) {
+      setFailure(
+        error instanceof Error && error.message ? error.message : ASSISTANT_PANEL_COPY.failed
+      );
+      return false;
+    } finally {
+      setSending(false);
+    }
+  }
+
   if (sessionLoading) {
     return <div className="p-6 text-sm text-muted-foreground">{ASSISTANT_HOME_COPY.loading}</div>;
   }
@@ -419,6 +444,8 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           onRemoveUploaded={(index) => void removeUploaded(index)}
           onFileRemoved={removeFile}
           onStageFiles={(files) => void stagePicked(files)}
+          onSendLocation={sendLocation}
+          resolveConversationId={ensureThread}
           placeholder={ASSISTANT_PANEL_COPY.placeholder}
           sendLabel={ASSISTANT_PANEL_COPY.send}
           stopLabel={ASSISTANT_PANEL_COPY.stop}
@@ -435,16 +462,6 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
             {failure}
           </p>
         )}
-        <AssistantFirstScreen
-          title={label}
-          mark={
-            specialistKey ? (
-              <SpecialistMark variant={1} name={label} className="size-12" />
-            ) : (
-              <AssistantMark className="size-12" glyphClassName="size-[52%]" />
-            )
-          }
-        />
         {!available ? (
           <p role="status" className="text-center text-xs text-muted-foreground">
             {ASSISTANT_PANEL_COPY.unavailable}

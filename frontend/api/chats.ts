@@ -13,6 +13,7 @@ import {
   type ChatMessagePage,
   type ChatMessageSendInput,
   type ChatAttachmentInput,
+  type ChatLocationInput,
   type ChatPeer,
   type ChatPreview,
   type ChatThread,
@@ -587,7 +588,8 @@ export async function startChatAgentTurn(
   body: string,
   attachments?: ChatAttachmentInput[] | null,
   screen?: ScreenContextInput | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  location?: ChatLocationInput | null
 ): Promise<{ turnId: string; message?: ChatMessage }> {
   let response: Response;
   try {
@@ -600,6 +602,7 @@ export async function startChatAgentTurn(
         clientId: clientMessageId(),
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
         ...(screen ? { screen } : {}),
+        ...(location ? { location } : {}),
       }),
     });
   } catch (cause) {
@@ -633,9 +636,17 @@ export async function streamChatAgentTurn(
   onEvent: (event: ChatAgentEvent) => void,
   attachments?: ChatAttachmentInput[] | null,
   screen?: ScreenContextInput | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  location?: ChatLocationInput | null
 ): Promise<void> {
-  const { turnId, message } = await startChatAgentTurn(id, body, attachments, screen, signal);
+  const { turnId, message } = await startChatAgentTurn(
+    id,
+    body,
+    attachments,
+    screen,
+    signal,
+    location
+  );
   if (message) onEvent({ type: 'question', message });
   await subscribeChatAgentTurn(id, turnId, onEvent, { signal });
 }

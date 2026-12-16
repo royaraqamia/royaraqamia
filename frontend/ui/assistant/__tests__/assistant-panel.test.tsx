@@ -308,25 +308,21 @@ describe('AssistantPanel', () => {
     expect(await screen.findByText('المحادثة غير متاحة حالياً.')).toBeInTheDocument();
   });
 
-  it('opens on the same first screen as the full thread', async () => {
+  it('opens blank without an intro, leaving the composer as the first message surface', async () => {
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
     expect(await screen.findByRole('textbox', { name: 'اكتب سؤالك...' })).toBeInTheDocument();
-    // The first screen is the mark and the member's own line; it carries no
-    // stock sentence and no projected questions (#1859 was withdrawn).
-    expect(document.querySelector('[data-assistant-first-screen]')).not.toBeNull();
+    expect(document.querySelector('[data-assistant-first-screen]')).toBeNull();
     expect(document.querySelector('[data-assistant-suggestion]')).toBeNull();
     expect(screen.queryByText(/أهلاً، أنا/)).toBeNull();
   });
 
-  it('holds the pre-conversation state until the first message is sent', async () => {
+  it('holds the empty pre-conversation state until the first message is sent', async () => {
     conversation.thread = null;
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
-    await waitFor(() =>
-      expect(document.querySelector('[data-assistant-first-screen]')).not.toBeNull()
-    );
-    expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeInTheDocument();
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+    expect(document.querySelector('[data-assistant-first-screen]')).toBeNull();
     // An abandoned open leaves no row: the thread is minted by the first send.
     expect(api.startAssistantChat).not.toHaveBeenCalled();
   });
@@ -460,7 +456,7 @@ describe('AssistantPanel', () => {
     expect(await screen.findAllByText('نور')).not.toHaveLength(0);
   });
 
-  it('opens on the first screen offline instead of an error when nothing is cached', async () => {
+  it('opens blank offline instead of an error when nothing is cached', async () => {
     conversation.thread = null;
     conversation.messages = [];
     conversation.isLoading = false;
@@ -471,7 +467,7 @@ describe('AssistantPanel', () => {
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
     expect(await screen.findByText('يتطلَّب الاتصال بالإنترنت')).toBeInTheDocument();
-    expect(document.querySelector('[data-assistant-first-screen]')).not.toBeNull();
+    expect(document.querySelector('[data-assistant-first-screen]')).toBeNull();
     expect(screen.queryByText('تعذّر فتح المحادثة. حاول مرة أخرى.')).toBeNull();
     expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeDisabled();
   });

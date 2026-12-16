@@ -55,15 +55,14 @@ import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import {
-  type AssistantOpening,
   type ChatAgentAllowance,
   type ChatAttachment,
   type ChatAttachmentInput,
+  type ChatLocationInput,
   type ChatMessage,
   type ChatPeer,
 } from '@/shared/contracts/chat';
 import { FIRST_SCREEN_QUOTA } from '@/frontend/ui/chats/first-screen-quota';
-import { AssistantFirstScreen } from './assistant-first-screen';
 import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
 import { assistantNameIn, assistantNameOr } from './assistant-name';
@@ -179,8 +178,6 @@ export function AssistantPanel({
   /** A pick removed while its bytes were still uploading is not the draft's. */
   const removedFilesRef = useRef<Set<File>>(new Set());
   const [remembered, setRemembered] = useState<AssistantSnapshot | null>(null);
-  /** The first screen's member line and questions, read once per open. */
-  const [opening, setOpening] = useState<AssistantOpening | null>(null);
   /** The state read while there is no thread to own a hook's meter. */
   const [preState, setPreState] = useState<{
     available: boolean;
@@ -326,7 +323,6 @@ export function AssistantPanel({
     setFailure(null);
     setNotice(null);
     setRemembered(null);
-    setOpening(null);
   }, [identity, rememberThread]);
 
   // The server holds the hidden thread this device's draft writes to: a first
@@ -363,7 +359,6 @@ export function AssistantPanel({
     void getChatAssistant({ opening: true })
       .then(async (state) => {
         setPreState({ available: state.available, allowance: state.allowance });
-        setOpening(state.opening ?? null);
         // Keep the offline face until the remembered thread has actually been
         // re-read, so reconnecting cannot flip a cached open to a failure for
         // the frame the refresh is in flight.
@@ -380,11 +375,9 @@ export function AssistantPanel({
             available: snapshot?.available ?? true,
             allowance: snapshot?.allowance ?? null,
           });
-          setOpening(null);
           return;
         }
         setFailure(ASSISTANT_PANEL_COPY.failed);
-        setOpening(null);
       });
   }, [open, userId, identity, sessionLoading, retryKey, online, offlineOpen, rememberThread]);
 
@@ -605,6 +598,14 @@ export function AssistantPanel({
     }
   }
 
+  /** A shared point starts a turn with the point as the question's context. */
+  async function sendLocation(location: ChatLocationInput) {
+    const id = await ensureThread();
+    if (!id) return false;
+    rememberThread(id);
+    return assistant.ask('', [], { conversationId: id, location });
+  }
+
   function startEdit(message: ChatMessage) {
     if (editing) return;
     stashedDraft.current = draft;
@@ -818,20 +819,9 @@ export function AssistantPanel({
             attachmentOnlyLabel={ASSISTANT_PANEL_COPY.attachmentOnly}
             dismissOnNavigate={onDismiss}
             readOnly={offline}
-            intro={
-              messages.length === 0 ? (
-                // The same first screen the full-page thread opens on: the mark
-                // and the member's own line. A member with no line has no
-                // sentence, not a generic introduction — the two surfaces
-                // resolve that the same way.
-                <AssistantFirstScreen lead={opening?.lead ?? undefined} title={thread.title} />
-              ) : null
-            }
           />
         ) : state === 'pre' ? (
-          <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto dialog-scrollbar px-4 py-4">
-            <AssistantFirstScreen lead={opening?.lead ?? undefined} />
-          </div>
+          <div className="min-h-0 flex-1" />
         ) : (
           <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto dialog-scrollbar px-4 py-4">
             {state === 'loading' ? (
@@ -869,6 +859,8 @@ export function AssistantPanel({
             onRemoveUploaded={(index) => void removeUploaded(index)}
             onFileRemoved={removePicked}
             onStageFiles={(picked) => void stagePicked(picked)}
+            onSendLocation={sendLocation}
+            resolveConversationId={ensureThread}
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
@@ -895,6 +887,8 @@ export function AssistantPanel({
             onRemoveUploaded={(index) => void removeUploaded(index)}
             onFileRemoved={removePicked}
             onStageFiles={(picked) => void stagePicked(picked)}
+            onSendLocation={sendLocation}
+            resolveConversationId={ensureThread}
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}

@@ -6,12 +6,11 @@ import { createClient } from '@supabase/supabase-js';
 import { signIn } from './sign-in';
 
 /**
- * Gate for #1859: a signed-in member meets an opening on the 393 x 852 screen,
- * not a blank thread. Three measurements, in the order the product makes them:
+ * Gate for #1859: a signed-in member meets the 393 x 852 screen with a blank
+ * empty thread and the composer. Three measurements, in the order the product
+ * makes them:
  *
- * 1. the first screen is drawn — the mark and, when the server has one, the
- *    member's own line (the questions #1859 added were withdrawn on 2026-12-10,
- *    ADR-0183's amendment);
+ * 1. no intro is drawn in the empty thread;
  * 2. opening the sheet writes no `chat_conversations` row — the first message
  *    mints the thread, so an abandoned open leaves nothing behind;
  * 3. the `usage_events` key exists, so the opening is still measured.
@@ -27,7 +26,7 @@ test.use({
   locale: 'ar',
 });
 
-test('the assistant opens on the first screen and writes no conversation row', async ({
+test('the assistant opens blank without an intro and writes no conversation row', async ({
   page,
   baseURL,
 }) => {
@@ -93,11 +92,9 @@ test('the assistant opens on the first screen and writes no conversation row', a
 
     const sheet = page.locator('[data-assistant-panel]');
     await expect(sheet).toBeVisible();
-    const firstScreen = sheet.locator('[data-assistant-first-screen]');
-    await expect(firstScreen).toBeVisible();
+    await expect(sheet.locator('[data-assistant-first-screen]')).toHaveCount(0);
 
-    // The first screen is the mark and the composer's row, with no stock
-    // sentence and no projected questions.
+    // The empty thread is blank and the composer is its first surface.
     await expect(sheet.locator('[data-assistant-suggestion]')).toHaveCount(0);
     await expect(sheet.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeVisible();
 

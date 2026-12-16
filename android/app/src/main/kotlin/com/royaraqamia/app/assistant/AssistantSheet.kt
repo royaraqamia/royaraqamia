@@ -1,5 +1,16 @@
 package com.royaraqamia.app.assistant
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +60,10 @@ import androidx.compose.ui.unit.dp
 import com.royaraqamia.app.chats.AssistantMark
 import com.royaraqamia.app.chats.ChatAttachmentStage
 import com.royaraqamia.app.chats.ChatAttachments
+import com.royaraqamia.app.chats.ChatComposeAttachmentsCopy
 import com.royaraqamia.app.chats.ChatComposeFile
 import com.royaraqamia.app.chats.ChatComposerAttach
+import com.royaraqamia.app.chats.ChatLocationPoint
 import com.royaraqamia.app.chats.ChatFailure
 import com.royaraqamia.app.chats.ChatMessageList
 import com.royaraqamia.app.chats.WebSourcesCard
@@ -68,8 +81,16 @@ import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.RoyColors
 import com.royaraqamia.app.theme.RoyTypeScale
+import androidx.core.content.ContextCompat
 import com.royaraqamia.app.ui.vectors.LucideVectors
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The handle a UI test finds the sheet by. */
 const val ASSISTANT_SHEET_TAG = "assistant-sheet"
@@ -156,6 +177,7 @@ fun AssistantSheet(
     var notice by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var staged by remember { mutableStateOf<List<ChatComposeFile>>(emptyList()) }
+    var locationOpen by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
 
     val running by turns.turns.collectAsState()
@@ -365,6 +387,13 @@ fun AssistantSheet(
         staged = emptyList()
         notice = null
         turns.start(id, body, files)
+    }
+
+    /** A shared point starts a turn with the point as the question's context. */
+    fun sendLocation(point: ChatLocationPoint) {
+        val id = threadId ?: return
+        notice = null
+        turns.start(id, "", emptyList(), point)
     }
 
     /** The pencil loads the saved body into the field, keeping the unsent words. */
@@ -583,6 +612,7 @@ fun AssistantSheet(
                             onRemove = { index ->
                                 staged = staged.filterIndexed { at, _ -> at != index }
                             },
+                            onLocation = { locationOpen = true },
                         )
                     }
                     Row(
@@ -661,6 +691,16 @@ fun AssistantSheet(
                 }
             }
         }
+    }
+
+    if (locationOpen) {
+        AssistantLocationDialog(
+            onDismiss = { locationOpen = false },
+            onSend = { point ->
+                locationOpen = false
+                sendLocation(point)
+            },
+        )
     }
 
     // The one write the sheet keeps a dialog for: the row's own control is one
@@ -800,10 +840,10 @@ private fun AssistantConversation(
         emptyBody = AssistantPanelCopy.ATTACHMENT_ONLY,
         followKey = listOf(messages.size, asking, streaming.length, interrupted.length, tools.size),
         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-        intro = if (messages.isEmpty() && !asking) {
-            { AssistantIntro() }
-        } else {
-            null
+        onOpenLocation = { latitude, longitude ->
+            onOpenAttachment(
+                "https://www.google.com/maps/search/?api=1&query=$latitude,$longitude"
+            )
         },
         trailing = {
             if (tools.isNotEmpty()) {
@@ -869,24 +909,6 @@ private fun Provenance(tools: List<String>, type: RoyTypeScale) {
 }
 
 @Composable
-private fun AssistantIntro() {
-    val type = LocalRoyTypeScale.current
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        AssistantMark(size = 32.dp)
-        Text(
-            text = AssistantPanelCopy.TITLE,
-            style = type.small.copy(fontWeight = FontWeight.Bold),
-            color = RoyColors.foreground,
-        )
-    }
-}
-
-@Composable
 private fun AssistantBubble(content: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -909,3 +931,215 @@ private fun AssistantBubble(content: @Composable () -> Unit) {
 }
 
 
+/** Location permission held (precise or approximate). */
+private fun hasLocationPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+/** One point from the platform's location manager, asking when no recent fix exists. */
+private suspend fun currentLocation(context: Context): Location? {
+    val manager =
+        context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val providers =
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { provider ->
+            runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+        }
+    if (providers.isEmpty()) return null
+    val last =
+        providers
+            .mapNotNull { provider ->
+                runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+            }
+            .maxByOrNull { it.time }
+    if (last != null) return last
+
+    return withContext(Dispatchers.Main.immediate) {
+        suspendCancellableCoroutine<Location?> { continuation ->
+            val listener =
+                object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        if (continuation.isActive) continuation.resume(location)
+                    }
+
+                    override fun onProviderEnabled(provider: String) {}
+
+                    override fun onProviderDisabled(provider: String) {}
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                }
+            val finish: (Location?) -> Unit = { location ->
+                runCatching { manager.removeUpdates(listener) }
+                if (continuation.isActive) continuation.resume(location)
+            }
+            continuation.invokeOnCancellation { runCatching { manager.removeUpdates(listener) } }
+            val provider = providers.first()
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    manager.getCurrentLocation(
+                        provider,
+                        null,
+                        ContextCompat.getMainExecutor(context),
+                    ) { location -> finish(location) }
+                } else {
+                    @Suppress("DEPRECATION")
+                    manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                }
+            }.onFailure { finish(null) }
+        }
+    }
+}
+
+/** The location preview and its one send button, worded by the shared copy source. */
+@Composable
+private fun AssistantLocationDialog(
+    onDismiss: () -> Unit,
+    onSend: (ChatLocationPoint) -> Unit,
+) {
+    val context = LocalContext.current
+    val type = LocalRoyTypeScale.current
+    var status by remember { mutableStateOf("locating") }
+    var point by remember { mutableStateOf<ChatLocationPoint?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val permissions =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            if (grants.values.any { it } || hasLocationPermission(context)) {
+                attempt += 1
+            } else {
+                error = ChatComposeAttachmentsCopy.LOCATION_DENIED
+                status = "error"
+            }
+        }
+
+    LaunchedEffect(attempt) {
+        status = "locating"
+        error = null
+        point = null
+        if (!hasLocationPermission(context)) {
+            permissions.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                )
+            )
+            return@LaunchedEffect
+        }
+        val found = withTimeoutOrNull(12_000L) { currentLocation(context) }
+        if (found == null) {
+            error = ChatComposeAttachmentsCopy.LOCATION_UNAVAILABLE
+            status = "error"
+        } else {
+            point =
+                ChatLocationPoint(
+                    latitude = found.latitude,
+                    longitude = found.longitude,
+                    accuracy = if (found.hasAccuracy()) found.accuracy.roundToInt() else null,
+                )
+            status = "ready"
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = LucideVectors.MapPin,
+                    contentDescription = null,
+                    tint = RoyColors.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = ChatComposeAttachmentsCopy.LOCATION_TITLE,
+                    style = type.small.copy(fontWeight = FontWeight.Bold),
+                    color = RoyColors.foreground,
+                )
+            }
+        },
+        text = {
+            when (status) {
+                "locating" ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            color = RoyColors.primary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = ChatComposeAttachmentsCopy.LOCATION_LOCATING,
+                            style = type.xs,
+                            color = RoyColors.mutedForeground,
+                        )
+                    }
+                "error" ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = error ?: ChatComposeAttachmentsCopy.LOCATION_UNAVAILABLE,
+                            style = type.xs,
+                            color = RoyColors.mutedForeground,
+                        )
+                        TextButton(onClick = { attempt += 1 }) {
+                            Text(
+                                text = ChatComposeAttachmentsCopy.LOCATION_RETRY,
+                                style = type.xs.copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                    }
+                else -> {
+                    val chosen = point
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (chosen != null) {
+                            Text(
+                                text =
+                                    String.format(
+                                        Locale.ROOT,
+                                        "%.5f, %.5f",
+                                        chosen.latitude,
+                                        chosen.longitude,
+                                    ),
+                                style = type.small,
+                                color = RoyColors.foreground,
+                            )
+                            chosen.accuracy?.let { meters ->
+                                Text(
+                                    text =
+                                        ChatComposeAttachmentsCopy.LOCATION_ACCURACY.replace(
+                                            "{meters}",
+                                            meters.toString(),
+                                        ),
+                                    style = type.xs,
+                                    color = RoyColors.mutedForeground,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { point?.let(onSend) },
+                enabled = status == "ready" && point != null,
+            ) {
+                Text(
+                    text = ChatComposeAttachmentsCopy.LOCATION_SEND,
+                    style = type.xs.copy(fontWeight = FontWeight.Bold),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = ChatComposeAttachmentsCopy.LOCATION_CANCEL, style = type.xs)
+            }
+        },
+    )
+}

@@ -20,16 +20,9 @@ import { useSession } from '@/frontend/state/session-provider';
 import { useAssistantIdentity } from '@/frontend/state/assistant-identity-cache';
 import { ASSISTANT_DEFAULT_VOICE } from '@/shared/contracts/assistant-identity';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
-import {
-  archiveChat,
-  blockChatUser,
-  getChatAssistant,
-  reportChat,
-  unarchiveChat,
-} from '@/frontend/api/chats';
+import { archiveChat, blockChatUser, reportChat, unarchiveChat } from '@/frontend/api/chats';
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
-import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
@@ -60,7 +53,6 @@ import { AssistantMark } from './assistant-mark';
 import { SpecialistMark } from './specialist-mark';
 import { ASSISTANT_HOME_COPY } from '@/frontend/ui/assistant/assistant-home-copy';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
-import { AssistantFirstScreen } from '@/frontend/ui/assistant/assistant-first-screen';
 import { assistantPhaseText } from './assistant-phase';
 import { PresenceIndicator } from './presence-indicator';
 import { LastSeenLine } from './last-seen';
@@ -80,7 +72,6 @@ import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
 import {
   chatVoiceNoteMaxMs,
-  type AssistantOpening,
   type ChatAttachment,
   type ChatAttachmentInput,
   type ChatAttachmentQuota,
@@ -339,26 +330,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const assistant = useChatAssistant(conversationId, Boolean(isAssistant), () => {
     void refresh();
   });
-  const [opening, setOpening] = useState<AssistantOpening | null>(null);
-  const firstScreen = isAssistant && messages.length === 0;
-
-  // The full-page twin of the floating sheet draws the same opening: the
-  // member's own line, read once for an empty thread (#1859). A thread with
-  // messages never asks for it again.
-  useEffect(() => {
-    if (!firstScreen) return;
-    let alive = true;
-    void getChatAssistant({ opening: true })
-      .then((state) => {
-        if (alive) setOpening(state.opening ?? null);
-      })
-      .catch(() => {
-        if (alive) setOpening(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [firstScreen, conversationId]);
 
   // A composer that meets the on-screen keyboard is the whole point of the fixed
   // footer: Chrome and the Android shell shrink `100dvh` themselves
@@ -812,7 +783,11 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onFileRemoved={removePicked}
           onRemoveUploaded={(index) => void removeUploaded(index)}
           onSend={() => void handleSend()}
-          onSendLocation={(location) => sendLocation(location)}
+          onSendLocation={(location) =>
+            isAssistant
+              ? assistant.ask('', [], { conversationId, location })
+              : sendLocation(location)
+          }
           mode={composerMode}
           onRecorded={handleRecorded}
           onRecovered={handleRecovered}
@@ -890,15 +865,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         className="dialog-scrollbar-touch-none"
         atBottom={atBottomRef}
         focusMessageId={focusMessageId}
-        intro={
-          messages.length === 0 ? (
-            isAssistant && opening ? (
-              <AssistantFirstScreen lead={opening.lead ?? undefined} title={thread.title} />
-            ) : (
-              <ThreadIntro thread={thread} counterpart={counterpart} state={state} />
-            )
-          ) : null
-        }
       />
 
       {confirm && (
@@ -1282,56 +1248,6 @@ function ThreadHeader({
   );
 }
 
-/**
- * The empty thread: who this is, and what can happen next.
- *
- * One component for both doors: `/chats/<id>` draws it inside the thread, and
- * the floating panel (ADR-0143) draws it too, so the assistant's first screen is
- * the same first screen in both places rather than a second introduction that
- * drifts from the first.
- */
-export function ThreadIntro({
-  thread,
-  counterpart,
-  state,
-}: {
-  thread: ChatThread;
-  counterpart: ReturnType<typeof counterpartOf>;
-  state: ThreadState;
-}) {
-  const statusNote =
-    state === 'answer'
-      ? inviteNote(thread)
-      : state === 'waiting'
-        ? CHAT_THREAD_COPY.waitingThread
-        : state === 'closed'
-          ? thread.status === 'declined'
-            ? CHAT_THREAD_COPY.closedDeclined
-            : CHAT_THREAD_COPY.closedArchived
-          : state === 'blocked'
-            ? CHAT_THREAD_COPY.blockedThread
-            : null;
-
-  const line = statusNote ?? (thread.kind === 'agent' ? null : CHAT_THREAD_COPY.emptyThread);
-
-  return (
-    <div className="m-auto flex max-w-sm flex-col items-center gap-3 px-4 text-center">
-      {thread.kind === 'agent' ? (
-        <AssistantMark className="size-12" glyphClassName="size-[52%]" />
-      ) : counterpart ? (
-        <MemberAvatar
-          name={counterpart.name ?? counterpart.username}
-          avatarUrl={counterpart.avatarUrl}
-          size="lg"
-          ring={false}
-        />
-      ) : null}
-      <p className="text-sm font-bold text-foreground">{thread.title}</p>
-      {line ? <p className="text-xs leading-relaxed text-muted-foreground/80">{line}</p> : null}
-    </div>
-  );
-}
-
 function ThreadFooter({
   thread,
   state,
@@ -1420,6 +1336,8 @@ function ThreadFooter({
         onRemoveUploaded={onRemoveUploaded}
         onFileRemoved={onFileRemoved}
         onStageFiles={onStageFiles}
+        onSendLocation={onSendLocation}
+        conversationId={thread.id}
         stopLabel={ASSISTANT_PANEL_COPY.stop}
         mode={mode}
       />

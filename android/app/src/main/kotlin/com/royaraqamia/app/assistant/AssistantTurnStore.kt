@@ -2,6 +2,7 @@ package com.royaraqamia.app.assistant
 
 import android.content.SharedPreferences
 import com.royaraqamia.app.chats.ChatComposeFile
+import com.royaraqamia.app.chats.ChatLocationPoint
 import com.royaraqamia.app.chats.ChatFailure
 import com.royaraqamia.app.chats.ChatsRepository
 import com.royaraqamia.app.contracts.ApiResult
@@ -61,7 +62,12 @@ class AssistantTurnStore(
      * Starts a turn. One already running is stopped first: a follow-up is a new
      * question, not a duplicate press, and the big brands let it interrupt.
      */
-    fun start(conversationId: String, body: String, files: List<ChatComposeFile>) {
+    fun start(
+        conversationId: String,
+        body: String,
+        files: List<ChatComposeFile>,
+        location: ChatLocationPoint? = null,
+    ) {
         jobs.remove(conversationId)?.cancel()
         update(conversationId) { AssistantTurn(phase = AssistantPhase.Thinking) }
 
@@ -82,6 +88,7 @@ class AssistantTurnStore(
                         // A stopped turn still owns its uploaded bytes.
                         onStopped = { !active.get() },
                         onTurn = { remember(conversationId, it) },
+                        location = location,
                     )
 
                 if (!active.get()) return@launch

@@ -124,8 +124,8 @@ export interface ChatMessageListProps {
   /** A tap on generated media joins the same thread gallery (#2227). */
   onOpenMedia?: (media: ChatMedia) => void;
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
-  /** The first screen an empty conversation opens on, drawn by the surface. */
-  intro: ReactNode;
+  /** Optional empty-state slot kept for surfaces that choose to draw one. */
+  intro?: ReactNode;
   /** A cached thread painted offline: reading and copying stay, edits wait for the network. */
   readOnly?: boolean;
   /** The scroller's own frame: each surface decides how much of it it owns. */
@@ -333,7 +333,7 @@ export function ChatMessageList({
           </button>
         )}
 
-        {showIntro
+        {showIntro && intro
           ? intro
           : messages.map((message, index) => {
               const mine = isMine(message);
@@ -584,6 +584,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   // nothing for it, so a deleted line vanishes for both parties (ADR-0113).
   if (deleted) return null;
 
+  const hasAttachments = message.attachments.length > 0 && !deleted;
+  const hasAttachmentContent = Boolean(message.location) || hasAttachments;
+  const agentOutput =
+    message.senderKind === 'agent' && Boolean(message.visual || message.hasVisual || message.media);
+
   return (
     <div
       data-chat-message={message.id}
@@ -616,13 +621,48 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               : 'rounded-bl-md bg-muted text-foreground dark:bg-muted/70'
           )}
         >
-          {message.body ||
-          message.location ||
-          (message.senderKind === 'agent' &&
-            (message.visual || message.hasVisual || message.media)) ? (
+          {hasAttachmentContent ? (
             <>
+              {message.location ? (
+                <ChatLocationCard
+                  conversationId={message.conversationId}
+                  messageId={message.id}
+                  location={message.location}
+                  mine={mine}
+                />
+              ) : null}
+              {hasAttachments ? (
+                <ul className={cn('space-y-1', message.location && 'mt-2')}>
+                  {message.attachments.map((attachment) => {
+                    const downloadLabel = CHAT_THREAD_COPY.downloadFile.replace(
+                      '{name}',
+                      attachment.fileName
+                    );
+
+                    return (
+                      <li key={attachment.id}>
+                        {/* The viewer's exact kind decides the preview: pictures
+                            and voice notes keep their players, while video, other
+                            audio and documents gain a card before the full view
+                            (#2233, ADR-0246). */}
+                        <ChatAttachmentPreview
+                          conversationId={message.conversationId}
+                          attachment={attachment}
+                          messageId={message.id}
+                          threadTitle={threadTitle}
+                          mine={mine}
+                          label={downloadLabel}
+                          onDownload={onDownload}
+                          onOpen={onOpen}
+                          resolveUrl={resolveAttachmentUrl}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
               {message.body ? (
-                <p dir="auto" className="whitespace-pre-wrap wrap-anywhere bidi-lines">
+                <p dir="auto" className="mt-2 whitespace-pre-wrap wrap-anywhere bidi-lines">
                   <ChatBody
                     text={message.body}
                     sources={message.sources}
@@ -630,6 +670,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     dismissOnNavigate={dismissOnNavigate}
                   />
                 </p>
+              ) : !message.location && !agentOutput && attachmentOnlyLabel ? (
+                <p className="mt-2 text-xs italic opacity-70">{attachmentOnlyLabel}</p>
               ) : null}
               {message.senderKind === 'agent' ? (
                 <>
@@ -647,20 +689,37 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                 </>
               ) : null}
             </>
-          ) : attachmentOnlyLabel ? (
-            <p className="text-xs italic opacity-70">{attachmentOnlyLabel}</p>
-          ) : null}
-          {/* A shared point draws its own card inside the bubble: the map is
-              the message, and the caption is a place name or the coordinates
-              (ADR-0267). A line can carry words beside it, as WhatsApp's can. */}
-          {message.location ? (
-            <ChatLocationCard
-              conversationId={message.conversationId}
-              messageId={message.id}
-              location={message.location}
-              mine={mine}
-            />
-          ) : null}
+          ) : (
+            <>
+              {message.body ? (
+                <p dir="auto" className="whitespace-pre-wrap wrap-anywhere bidi-lines">
+                  <ChatBody
+                    text={message.body}
+                    sources={message.sources}
+                    sourceAnchor={`source-${message.id}`}
+                    dismissOnNavigate={dismissOnNavigate}
+                  />
+                </p>
+              ) : attachmentOnlyLabel && !agentOutput ? (
+                <p className="text-xs italic opacity-70">{attachmentOnlyLabel}</p>
+              ) : null}
+              {message.senderKind === 'agent' ? (
+                <>
+                  <AssistantVisual
+                    visual={message.visual}
+                    messageId={message.id}
+                    hasVisual={message.hasVisual}
+                    size={message.visualSize}
+                  />
+                  <WebSources
+                    sources={message.sources}
+                    anchorPrefix={`source-${message.id}`}
+                    readNote={!/\[\d{1,2}\]/.test(message.body ?? '')}
+                  />
+                </>
+              ) : null}
+            </>
+          )}
           {/* A confirmed card keeps its own body, so the file it produced rides
               outside the bubble: the card says what ran, the picture says what it
               made, and both survive a reload (ADR-0216). */}
@@ -669,36 +728,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               media={generated}
               onOpen={generated ? () => onOpenMedia?.(generated) : undefined}
             />
-          ) : null}
-          {message.attachments.length > 0 && !deleted ? (
-            <ul className="mt-2 space-y-1">
-              {message.attachments.map((attachment) => {
-                const downloadLabel = CHAT_THREAD_COPY.downloadFile.replace(
-                  '{name}',
-                  attachment.fileName
-                );
-
-                return (
-                  <li key={attachment.id}>
-                    {/* The viewer's exact kind decides the preview: pictures
-                        and voice notes keep their players, while video, other
-                        audio and documents gain a card before the full view
-                        (#2233, ADR-0246). */}
-                    <ChatAttachmentPreview
-                      conversationId={message.conversationId}
-                      attachment={attachment}
-                      messageId={message.id}
-                      threadTitle={threadTitle}
-                      mine={mine}
-                      label={downloadLabel}
-                      onDownload={onDownload}
-                      onOpen={onOpen}
-                      resolveUrl={resolveAttachmentUrl}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
           ) : null}
         </div>
       )}

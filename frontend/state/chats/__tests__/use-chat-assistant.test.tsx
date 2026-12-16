@@ -121,6 +121,26 @@ describe('useChatAssistant', () => {
     );
   });
 
+  it('sends a shared point as a turn with no words or files', async () => {
+    api.streamChatAgentTurn.mockResolvedValue(undefined);
+    const location = { latitude: 33.51381, longitude: 36.27653, accuracy: 12 };
+    const { result } = renderHook(() => useChatAssistant('c-1', true, () => undefined));
+
+    await act(async () => {
+      await result.current.ask('', [], { location });
+    });
+
+    expect(api.streamChatAgentTurn).toHaveBeenCalledWith(
+      'c-1',
+      '',
+      expect.any(Function),
+      [],
+      null,
+      expect.any(AbortSignal),
+      location
+    );
+  });
+
   it('keeps the stored files on a retry, and takes back only its own upload', async () => {
     const stored = {
       storagePath: 'c-1/uuid/note.txt',

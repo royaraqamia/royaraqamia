@@ -10,6 +10,7 @@ import {
   type ChatAgentPhase,
   type ChatAttachmentInput,
   type ChatAttachmentQuota,
+  type ChatLocationInput,
 } from '@/shared/contracts/chat';
 import {
   ATTACHMENT_REFUSALS,
@@ -104,6 +105,9 @@ export function AssistantComposer({
   onRemoveUploaded,
   onFileRemoved,
   onStageFiles,
+  onSendLocation,
+  conversationId,
+  resolveConversationId,
   placeholder = ASSISTANT_COPY.placeholder,
   sendLabel = ASSISTANT_COPY.send,
   stopLabel = ASSISTANT_PANEL_COPY.stop,
@@ -130,6 +134,10 @@ export function AssistantComposer({
   onFileRemoved?: (file: File) => void;
   /** Upload the pick into the draft at once, so another device sees it (#2420). */
   onStageFiles?: (files: File[]) => void;
+  /** A shared point; the assistant mints its hidden thread when the draft has none. */
+  onSendLocation?: (location: ChatLocationInput) => Promise<boolean> | boolean;
+  conversationId?: string;
+  resolveConversationId?: () => Promise<string | null>;
   /** The thread says "اكتب سؤالك..."; the floating panel names نور (ADR-0143). */
   placeholder?: string;
   sendLabel?: string;
@@ -362,6 +370,9 @@ export function AssistantComposer({
         streaming={assistant.isStreaming}
         onStop={assistant.stop}
         stopAnswerLabel={stopLabel}
+        onSendLocation={onSendLocation}
+        conversationId={conversationId}
+        resolveConversationId={resolveConversationId}
         placeholder={placeholder}
         ariaLabel={placeholder}
         sendLabel={sendLabel}

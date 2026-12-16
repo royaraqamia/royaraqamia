@@ -92,6 +92,7 @@ export function ChatComposer({
   onRemoveUploaded,
   onSendLocation,
   conversationId,
+  resolveConversationId,
   onRecorded,
   onRecovered,
   onRecordingChange,
@@ -131,6 +132,8 @@ export function ChatComposer({
   onSendLocation?: (location: ChatLocationInput) => Promise<boolean> | boolean;
   /** The conversation the location preview's map is asked for. */
   conversationId?: string;
+  /** Mints the conversation before the location preview on a draft surface. */
+  resolveConversationId?: () => Promise<string | null>;
   /** A finished clip, already a WAV; the parent stages and sends it. */
   onRecorded: (file: File) => void;
   /**
@@ -759,6 +762,7 @@ export function ChatComposer({
                     onAddFiles={onAddFiles}
                     onSendLocation={onSendLocation}
                     conversationId={conversationId}
+                    resolveConversationId={resolveConversationId}
                     disabled={disabled}
                     className="absolute bottom-1.5 left-1 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-safe hover:bg-muted/60 hover:text-foreground disabled:opacity-50"
                   />

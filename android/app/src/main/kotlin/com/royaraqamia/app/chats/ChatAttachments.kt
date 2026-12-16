@@ -22,6 +22,13 @@ data class ChatComposeFile(
     val previewUri: Uri? = null,
 )
 
+/** A point the member shared, before the server names it (ADR-0267). */
+data class ChatLocationPoint(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracy: Int? = null,
+)
+
 /** What a pick did to the staged list: the files to keep, or the sentence why not. */
 sealed interface ChatAttachmentStage {
     data class Staged(val files: List<ChatComposeFile>) : ChatAttachmentStage

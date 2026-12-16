@@ -672,6 +672,7 @@ class ChatsRepository(
         onEvent: (com.royaraqamia.app.assistant.AssistantEvent) -> Unit,
         onStopped: (() -> Boolean)? = null,
         onTurn: (String) -> Unit = {},
+        location: ChatLocationPoint? = null,
     ): ApiResult<Unit> =
         withContext(Dispatchers.IO) {
             val storage = attachmentStorage
@@ -694,6 +695,16 @@ class ChatsRepository(
                 buildJsonObject {
                         put("body", body)
                         screen?.let { put("screen", it.toJsonObject()) }
+                        location?.let { point ->
+                            put(
+                                "location",
+                                buildJsonObject {
+                                    put("latitude", point.latitude)
+                                    put("longitude", point.longitude)
+                                    point.accuracy?.let { put("accuracy", it) }
+                                },
+                            )
+                        }
                         if (uploaded.isNotEmpty()) {
                             put(
                                 "attachments",
