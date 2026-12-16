@@ -1,11 +1,11 @@
 {
-  "versionCode": 21302,
-  "versionName": "1.13.2",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.13.2.apk",
-  "sha256": "0954c4da6d905e3a977663ed3c6b01ab03a1076c2b39bd12bb0992d4633ffc25",
-  "sizeBytes": 39392625,
+  "versionCode": 21400,
+  "versionName": "1.14.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.14.0.apk",
+  "sha256": "202c82e8b8b9b009a8b2cdd7c07f2e5a7710bfe097f2692bcaf282dbe31a2577",
+  "sizeBytes": 22867626,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: فتح المحادثات والمجتمع من الشريط السفلي يعرض الشاشة الصحيحة",
-  "releasedAt": "2026-12-15"
+  "notes": "إصلاح: إصلاح مشغّل تلاوة القرآن ومنع إغلاق التطبيق عند الضغط على زر الاستماع",
+  "releasedAt": "2026-12-16"
 }
