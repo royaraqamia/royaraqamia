@@ -1,11 +1,11 @@
 {
-  "versionCode": 21402,
-  "versionName": "1.14.2",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.14.2.apk",
-  "sha256": "fb10804aa8e2a4ae10f02c7c07bc18be93acb1a730140edcb3f30a2130c6581c",
-  "sizeBytes": 22873657,
+  "versionCode": 21500,
+  "versionName": "1.15.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.15.0.apk",
+  "sha256": "534c71883ec559a154fdd9cc887d35fc740756303b757297dcdcfc69d08faf92",
+  "sizeBytes": 22887993,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: يعمل زر الاستماع لتلاوة القرآن دون إغلاق التطبيق أو العودة إلى الصفحة الرئيسية.",
+  "notes": "إصلاح: مساعد نور واختصار الروابط يعملان دون اتصال بدون ظهور حالة الضيف أو رسالة الخطأ",
   "releasedAt": "2026-12-16"
 }
