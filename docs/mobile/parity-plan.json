@@ -313,9 +313,9 @@
     {
       "id": "origin-migration",
       "title": "The device's Local Store, outbox and guest rows follow the origin change",
-      "state": "open",
+      "state": "done",
       "issue": "#2514",
-      "why": "The restore, confirmation and diagnostics row landed in phase 10 (#2512, ADR-0283); the owner's phone upgrade pass (rows arriving once, server rows read back) is the remaining gate."
+      "evidence": "Phase 10 phone pass on Android 1.14.0 (versionCode 21400): the diagnostics migration row read «تم النَّقل · 1 نسخة · 1 سجل» on https://localhost; an offline note queued in airplane mode and cold-killed on the phone drained after reconnect to exactly one server row in public.notes (id 01a27f88-9ed9-77b7-9b19-2dfe89f3a23f, created 15:46:29Z, server_updated_at 15:47:58Z) with the diagnostics queue at 0; the phone report row is in public.perf_samples at 2026-12-16 15:49:28Z (shell, local_origin true, shell_ms 89, content_ms 106)."
     },
     {
       "id": "cutover",
@@ -334,9 +334,9 @@
     {
       "id": "diagnostics",
       "title": "A diagnostics screen replacing /device",
-      "state": "open",
+      "state": "done",
       "issue": "#2503",
-      "why": "Phase 1 of `docs/mobile/bundled-app.md` builds it: launch spans, `workerStart`, `localOrigin`, the outbox depth, each route's last state, the read cache's numbers and one report that reaches `/api/app-perf`. The phone pass is the open half."
+      "evidence": "The 1.14.0 phone pass opened /diagnostics through the /account version-line gesture, read the launch spans (89 ms shell / 106 ms content, local origin), the queue (0 after the drain), the full 44-route matrix and the migration row, and sent its report to /api/app-perf; the shell launch row is stored at 2026-12-16 15:49:28Z (#2512)."
     },
     {
       "id": "escape-hatch",

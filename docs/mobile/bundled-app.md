@@ -581,6 +581,33 @@ the owner's:** upgrade an installed device with a member row, an undrained outbo
 row, confirm each arrives once on `https://localhost`, see the diagnostics migration row, and read
 the server rows back on the box.
 
+### Phase 10 closed (2026-12-16, #2512)
+
+The owner's airplane-mode pass on the published **1.14.0** (versionCode 21400) closed the
+programme's last phone gates. The release carried the fixes the pass found: the Athkar tab reads
+its vendored collections offline (#2583); a failed main-frame navigation to the live origin loads
+the bundled `needs-connection.html` instead of the blank page, the four non-login auth routes moved
+to `remote` with the `check:native-manifest` rule that refuses a bundled pattern without a document
+(#2585); and all documents compile in one Vite build under one shared `assets/` directory (#2591),
+taking the bundle from 2,864 files / 39.1 MB gzip to 779 / 5.2 MB and the APK to 22.9 MB (under
+Supabase Storage's 50 MB free-plan file limit).
+
+The phone evidence, recorded 2026-12-16:
+
+- **Route matrix.** All 44 bundled route patterns opened in airplane mode with their device-tier
+  content (door and ten apps, chats, community, profiles, notifications, account, assistant/MCP,
+  plans, auth, link-reached shells), each with a screenshot; no blank screen. The remote routes
+  tested (`/privacy`, `/auth/signup`) showed the «يتطلَّب الاتصال بالإنترنت» state with retry,
+  opened their live page once online, and Back returned to the bundled route.
+- **Origin migration.** The diagnostics row read «تم النَّقل · 1 نسخة · 1 سجل» with no error on
+  `https://localhost`; the on-device navigation log showed only `https://localhost`.
+- **Drain.** A note created in airplane mode, cold-killed and drained after reconnect exists exactly
+  once in `public.notes` (id `01a27f88-9ed9-77b7-9b19-2dfe89f3a23f`, created 15:46:29Z,
+  `server_updated_at` 15:47:58Z); the diagnostics queue read 0.
+- **Diagnostics report.** The report sent from the version-line instrument landed in
+  `public.perf_samples` at 2026-12-16 15:49:28Z (`platform=shell`, `local_origin=true`, `shell_ms=89`,
+  `content_ms=106`).
+
 ### Phase 0 is folded into phase 1 (2026-12-14)
 
 Phase 0's instrument is the screen phase 1 builds, and its decision is the one the plan already
