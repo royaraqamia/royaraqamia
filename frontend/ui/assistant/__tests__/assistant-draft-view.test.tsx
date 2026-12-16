@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { ChatAgentAllowance } from '@/shared/contracts/chat';
@@ -87,6 +87,10 @@ const UPLOADED = {
   mimeType: 'text/plain',
   byteSize: 3,
 };
+
+afterEach(() => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+});
 
 beforeEach(() => {
   // The draft hook opens its device store before it reads the server's row.
@@ -274,6 +278,17 @@ describe('AssistantDraftView composer', () => {
     expect(api.createAssistantChat).not.toHaveBeenCalled();
     expect(transport.uploadChatAttachment).not.toHaveBeenCalled();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chats/c-restored'));
+  });
+
+  it('stays on the draft offline with a quiet composer instead of failing', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    api.getChatAssistant.mockRejectedValue(new Error('offline'));
+
+    render(<AssistantDraftView specialistKey={null} />);
+
+    expect(await screen.findByText('يتطلَّب الاتصال بالإنترنت')).toBeInTheDocument();
+    expect(screen.queryByText('تعذّر فتح المحادثة. حاول مرة أخرى.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'إرفاق ملف' })).toBeDisabled();
   });
 
   it('still sends a words-only new assistant draft under a fresh thread', async () => {

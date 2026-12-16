@@ -110,6 +110,8 @@ fun ChatMessageList(
     contentPadding: PaddingValues = PaddingValues(vertical = 8.dp),
     intro: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** A cached thread painted offline: reading and copying stay, edits wait for the network. */
+    readOnly: Boolean = false,
 ) {
     val spacing = LocalRoySpacing.current
     val type = LocalRoyTypeScale.current
@@ -195,6 +197,7 @@ fun ChatMessageList(
                     pending = pending(message),
                     onRetry = { onRetry(message) },
                     emptyBody = emptyBody,
+                    readOnly = readOnly,
                 )
                 actions.firstOrNull { it.messageId == message.id }?.let { action ->
                     AssistantActionCard(
@@ -226,18 +229,19 @@ private fun MessageRow(
     pending: MessagePending = MessagePending.Sent,
     onRetry: () -> Unit = {},
     emptyBody: String? = null,
+    readOnly: Boolean = false,
 ) {
     val type = LocalRoyTypeScale.current
     val spacing = LocalRoySpacing.current
     val deleted = message.deletedAt != null
     val settled = pending == MessagePending.Sent
-    val editable = mine && !deleted && settled && withinEditWindow(message.createdAt)
+    val editable = !readOnly && mine && !deleted && settled && withinEditWindow(message.createdAt)
     // A direct or assistant thread is one-to-one, so either side removes any
     // line for both (ADR-0113 amendment). A group keeps the sender-only rule.
     val canDeleteOthers =
         thread?.kind == ChatThreadResponseThreadKind.DIRECT ||
             thread?.kind == ChatThreadResponseThreadKind.AGENT
-    val deletable = !deleted && settled && (mine || canDeleteOthers)
+    val deletable = !readOnly && !deleted && settled && (mine || canDeleteOthers)
     val receipt = thread?.let { ChatText.receiptOf(it, message.createdAt, mine, deleted) }
 
     /**

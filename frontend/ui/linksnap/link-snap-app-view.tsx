@@ -8,6 +8,7 @@ import { LinksnapSyncStatus } from '@/frontend/ui/linksnap/linksnap-sync-status'
 import { useSession } from '@/frontend/state/session-provider';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
+import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
 import { LinksnapProvider } from '@/frontend/state/linksnap/linksnap-context';
 import { linksnapScreenScope } from './linksnap-screen-scope';
 
@@ -31,6 +32,10 @@ export function LinkSnapAppView() {
   const { identity } = useLocalIdentity();
   const [redirectError, setRedirectError] = useState<RedirectError | null>(null);
   const token = session?.access_token ?? null;
+  // Signed-in face comes from the remembered identity, not the live token: an
+  // offline member keeps their form and their queued writes instead of being
+  // shown the guest prompt.
+  const signedIn = identity !== GUEST_IDENTITY;
 
   // The root registers its screen; the URL being typed and the links in the
   // store are the member's own rows and stay out (ADR-0181, #1420).
@@ -91,7 +96,7 @@ export function LinkSnapAppView() {
           <RedirectErrorBanner error={redirectError} onDismiss={() => setRedirectError(null)} />
 
           <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
-            <UrlShortener token={token} />
+            <UrlShortener token={token} signedIn={signedIn} />
           </m.div>
         </div>
       </div>

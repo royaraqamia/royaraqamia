@@ -126,6 +126,8 @@ export interface ChatMessageListProps {
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   /** The first screen an empty conversation opens on, drawn by the surface. */
   intro: ReactNode;
+  /** A cached thread painted offline: reading and copying stay, edits wait for the network. */
+  readOnly?: boolean;
   /** The scroller's own frame: each surface decides how much of it it owns. */
   className?: string;
   contentClassName?: string;
@@ -174,6 +176,7 @@ export function ChatMessageList({
   onOpenMedia,
   resolveAttachmentUrl,
   intro,
+  readOnly = false,
   className,
   contentClassName,
   live = true,
@@ -362,6 +365,7 @@ export function ChatMessageList({
                     onDelete={onDelete}
                     attachmentOnlyLabel={attachmentOnlyLabel}
                     dismissOnNavigate={dismissOnNavigate}
+                    readOnly={readOnly}
                   />
                 </div>
               );
@@ -505,6 +509,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onDelete,
   attachmentOnlyLabel,
   dismissOnNavigate,
+  readOnly = false,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -535,14 +540,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   attachmentOnlyLabel?: string;
   /** The surface is an overlay that closes before a handle in this line navigates. */
   dismissOnNavigate?: () => void;
+  /** Offline cache: hide the write actions that would only fail. */
+  readOnly?: boolean;
 }) {
   const deleted = message.deletedAt !== null;
   const generated = message.media;
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
   const settled = state === undefined;
-  const editable = mine && !deleted && settled && !action && canEditChatMessage(message.createdAt);
+  const editable =
+    !readOnly && mine && !deleted && settled && !action && canEditChatMessage(message.createdAt);
   /** A one-to-one thread lets either side remove any settled line (ADR-0113). */
-  const deletable = !deleted && settled && !action && (mine || canDeleteOthers);
+  const deletable = !readOnly && !deleted && settled && !action && (mine || canDeleteOthers);
   /**
    * Any settled line with words can be taken out of the thread, whichever side
    * wrote it: a member's own line or نور's answer. A card draws its own sentence

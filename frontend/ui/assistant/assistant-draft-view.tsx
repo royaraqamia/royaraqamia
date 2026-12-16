@@ -13,11 +13,13 @@ import {
   startSpecialistThread,
 } from '@/frontend/api/chats';
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
+import { ApiError } from '@/frontend/transport/http';
 import {
   removeChatAttachmentObjects,
   uploadChatAttachment,
 } from '@/frontend/transport/supabase/chat-attachments';
 import { useSession } from '@/frontend/state/session-provider';
+import { isOnlineNow, useOnlineStatus } from '@/frontend/state/use-online-status';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { assistantDraftKey } from '@/frontend/api/drafts/local-store';
 import { CHAT_DRAFT_REMOTE } from '@/frontend/api/chats/drafts';
@@ -72,6 +74,9 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const setDraft = composerDraft.setValue;
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const online = useOnlineStatus();
+  const [offlineOpen, setOfflineOpen] = useState(false);
+  const offline = !online || offlineOpen;
   const [available, setAvailable] = useState(true);
   const [allowance, setAllowance] = useState<ChatAgentAllowance | null>(null);
   const [specialistIdentity, setSpecialistIdentity] = useState<AssistantIdentity | null>(null);
@@ -116,16 +121,23 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     void getChatAssistant({ opening: true })
       .then((state) => {
         if (!alive) return;
+        setOfflineOpen(false);
         setAvailable(state.available);
         setAllowance(state.allowance);
       })
-      .catch(() => {
-        if (alive) setFailure(ASSISTANT_PANEL_COPY.failed);
+      .catch((error: unknown) => {
+        if (!alive) return;
+        if (!isOnlineNow() || (error instanceof ApiError && error.isNetworkError)) {
+          setOfflineOpen(true);
+          setFailure(null);
+          return;
+        }
+        setFailure(ASSISTANT_PANEL_COPY.failed);
       });
     return () => {
       alive = false;
     };
-  }, [user]);
+  }, [user, online]);
 
   // The draft's name and voice are that specialist's own: its saved row when
   // there is one, and the catalogue name or the deployment default for its
@@ -410,6 +422,7 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           placeholder={ASSISTANT_PANEL_COPY.placeholder}
           sendLabel={ASSISTANT_PANEL_COPY.send}
           stopLabel={ASSISTANT_PANEL_COPY.stop}
+          offline={offline}
         />
       }
     >
