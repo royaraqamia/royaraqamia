@@ -1,11 +1,11 @@
 {
-  "versionCode": 21401,
-  "versionName": "1.14.1",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.14.1.apk",
-  "sha256": "b5c2fa3873d34abe8a47cedf60346dc08b70898bb63f668bba103cf7a0dcd232",
+  "versionCode": 21402,
+  "versionName": "1.14.2",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.14.2.apk",
+  "sha256": "fb10804aa8e2a4ae10f02c7c07bc18be93acb1a730140edcb3f30a2130c6581c",
   "sizeBytes": 22873657,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: عدم ظهور كلمة null في تقرير تشخيص نقل بيانات الجهاز بعد نجاح النقل",
+  "notes": "إصلاح: يعمل زر الاستماع لتلاوة القرآن دون إغلاق التطبيق أو العودة إلى الصفحة الرئيسية.",
   "releasedAt": "2026-12-16"
 }
