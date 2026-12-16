@@ -100,21 +100,44 @@ covered the moment its manifest lands.
 
 ### 4. Public API reads
 
+<!-- edge-api:expression:start -->
+
 ```text
-(http.request.method eq "GET" and (http.request.uri.path eq "/api/rates/board" or http.request.uri.path eq "/api/rates/series" or http.request.uri.path eq "/api/community/index" or http.request.uri.path eq "/api/athkar" or http.request.uri.path eq "/api/version" or http.request.uri.path eq "/api/consultation/packages" or http.request.uri.path eq "/api/training/cohorts" or starts_with(http.request.uri.path, "/api/u/")))
+(http.request.method eq "GET" and (http.request.uri.path eq "/api/rates/board" or http.request.uri.path eq "/api/rates/series" or http.request.uri.path eq "/api/community/index" or http.request.uri.path matches "^/api/community/[^/]+$" or http.request.uri.path eq "/api/plans/catalog" or http.request.uri.path eq "/api/consultation/packages" or http.request.uri.path eq "/api/training/cohorts" or http.request.uri.path eq "/api/athkar" or http.request.uri.path eq "/api/version" or http.request.uri.path matches "^/api/u/[^/]+$"))
 ```
+
+<!-- edge-api:expression:end -->
 
 The same "respect origin, bypass if absent" setting makes the rule harmless for a path that forgets
 its `s-maxage`: it simply is not cached. The reads above opt in explicitly:
 
-| Path                                    | Who reads it                               | `s-maxage` |
-| --------------------------------------- | ------------------------------------------ | ---------- |
-| `/api/rates/board`, `/api/rates/series` | the rates tab and the app's converter      | 300        |
-| `/api/community/index`                  | the public hub, cursor pages included      | 300        |
-| `/api/training/cohorts`                 | the apply form                             | 300        |
-| `/api/consultation/packages`            | the booking page                           | 60         |
-| `/api/u/<handle>`                       | the app's profile screen (public row only) | 60         |
-| `/api/athkar`, `/api/version`           | the shell, once per open tab               | 1 day / 60 |
+<!-- edge-api:table:start -->
+
+| Path                         | Who reads it                                  | `s-maxage` |
+| ---------------------------- | --------------------------------------------- | ---------- |
+| `/api/rates/board`           | the rates tab and the app's converter         | 300        |
+| `/api/rates/series`          | the rates tab and the app's converter         | 300        |
+| `/api/community/index`       | the public hub, cursor pages included         | 300        |
+| `/api/community/[slug]`      | the app's post screen (published post only)   | 300        |
+| `/api/plans/catalog`         | the app's plans screens, one public catalogue | 300        |
+| `/api/consultation/packages` | the booking page                              | 60         |
+| `/api/training/cohorts`      | the apply form                                | 300        |
+| `/api/athkar`                | the shell, once per open tab                  | 86400      |
+| `/api/version`               | the shell, once per open tab                  | 60         |
+| `/api/u/[username]`          | the app's profile screen (public row only)    | 60         |
+
+<!-- edge-api:table:end -->
+
+The expression and table are generated from `perf/edge-api.json` by
+`npm run check:surfaces -- --write`; `npm run check:surfaces` fails when a GET route under
+`app/**/route.ts` calls `publicEdgeCache()` without a manifest row and concrete probe, or when
+either block drifts from the manifest (#2570). The post read is matched as one path segment
+(`^/api/community/[^/]+$`), never a `/api/community/` prefix: the single-segment siblings
+(`/api/community/following`, `/api/community/members`, `/api/community/search`,
+`/api/community/sync`) answer `no-store`, so Respect origin TTL bypasses them, and
+`npm run check:edge` probes them on the private side. Rows marked `probe: false` record a read whose
+origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached and `check:edge`
+does not probe it.
 
 `/api/news/board` is deliberately **not** in the list: its body is shaped by the reader's plan
 (visitor one card, Free five, Pro fifty — ADR-0093), so it answers `no-store` and must keep doing so.
@@ -206,14 +229,14 @@ npm run check:edge -- --json             # machine-readable
 
 It requests every public path twice (the first request is what fills the edge), requires the second
 answer to be `HIT` or `REVALIDATED`, checks one real `/_next/static` chunk, one optimized image, the
-signed APK the current manifest names, the public API reads, and the public API row of a profile
-discovered from the hub; then it asserts that
-`/account`, `/account/faq`, `/account/plan`, `/account/submissions`, `/account/news`,
+signed APK the current manifest names, the concrete samples in `perf/edge-api.json`; then it asserts
+that `/account`, `/account/faq`, `/account/plan`, `/account/submissions`, `/account/news`,
 `/account/links`, `/community/following`, `/chats/<id>`, `/chats/new?to=<handle>`, `/notifications`,
-`/admin`, `/api/me`, `/api/notifications`, `/api/community/following` and the profile page itself are
-**not** served from the edge — that the account shells, the feed, the chats thread and composer and
-the profile say `private`, and that no private path promises a shared cache with `s-maxage` or
-`public`.
+`/admin`, `/api/me`, `/api/notifications`, `/api/community/following`, `/api/community/members`,
+`/api/community/search`, `/api/community/sync` and the profile page itself are **not** served from
+the edge — that the account shells, the feed, the chats thread and composer and the profile say
+`private`, that the community API siblings keep `no-store`, and that no private path promises a
+shared cache with `s-maxage` or `public`.
 
 It cannot prove the signed-in case: `/api/me` answers 401 when the script has no cookie, and the
 account shells answer the same 200 to everyone because their data arrives on the client. The header

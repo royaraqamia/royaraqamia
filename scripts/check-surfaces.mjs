@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { PRIVATE_PATHS, PUBLIC_PATHS } from './check-edge-cache.mjs';
+import { EDGE_API_FILE, validateEdgeApi, writeEdgeApiDocs } from './edge-api.mjs';
 import { normalizeRoute, resolveBudgetRoutes } from './perf-baseline.mjs';
 
 /**
@@ -31,7 +32,10 @@ import { normalizeRoute, resolveBudgetRoutes } from './perf-baseline.mjs';
  * 4. Does every route carry an edge verdict, does a `public` row describe a
  *    document that can be prerendered, and does `scripts/check-edge-cache.mjs`
  *    probe exactly the paths the matrix calls public or private (#2451)?
- * 5. Does `docs/specs/surfaces.md` still match the JSON it is generated from?
+ * 5. Does `perf/edge-api.json` declare every GET route that calls
+ *    `publicEdgeCache()` with a concrete probe, and do the Rule 4 expression and
+ *    table in `docs/edge-cache.md` still match it (#2570)?
+ * 6. Does `docs/specs/surfaces.md` still match the JSON it is generated from?
  *
  * Run with `--write` to regenerate the Markdown after an intentional change.
  */
@@ -456,7 +460,13 @@ function checkEdgeProbes(matrix, probes, errors) {
   }
 }
 
-export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes(), probes = null }) {
+export function validate({
+  matrix,
+  repoRoot = ROOT,
+  routes = pageRoutes(),
+  probes = null,
+  checkEdgeApiDocs = true,
+}) {
   const errors = [];
   const surfaces = matrix.surfaces ?? [];
   const defaultUngated = matrix.defaultUngated;
@@ -546,6 +556,25 @@ export function validate({ matrix, repoRoot = ROOT, routes = pageRoutes(), probe
   checkBudgetCoverage(matrix, routeBudgetCoverage(matrix, repoRoot), errors);
   if (probes) checkEdgeProbes(matrix, probes, errors);
 
+  const edgeApiPath = join(repoRoot, 'perf', 'edge-api.json');
+  if (existsSync(edgeApiPath)) {
+    try {
+      const manifest = JSON.parse(readFileSync(edgeApiPath, 'utf8'));
+      const docsPath = join(repoRoot, 'docs', 'edge-cache.md');
+      const docs = existsSync(docsPath) ? readFileSync(docsPath, 'utf8') : '';
+      errors.push(
+        ...validateEdgeApi({
+          manifest,
+          repoRoot,
+          probes,
+          docs: checkEdgeApiDocs ? docs : null,
+        })
+      );
+    } catch (error) {
+      errors.push(`${EDGE_API_FILE}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   return errors;
 }
 
@@ -619,16 +648,24 @@ export function main(argv = process.argv.slice(2)) {
   }
 
   const matrix = JSON.parse(readFileSync(MATRIX, 'utf8'));
+  const write = argv.includes('--write');
   const errors = validate({
     matrix,
     probes: { public: PUBLIC_PATHS, private: PRIVATE_PATHS },
+    checkEdgeApiDocs: !write,
   });
   const rendered = renderMarkdown(matrix);
-  const write = argv.includes('--write');
 
   if (write && errors.length === 0) {
     writeFileSync(RENDERED, rendered);
     console.log(`  ✓ ${relative(ROOT, RENDERED)} regenerated`);
+    const edgeApiPath = join(ROOT, EDGE_API_FILE);
+    if (existsSync(edgeApiPath)) {
+      const manifest = JSON.parse(readFileSync(edgeApiPath, 'utf8'));
+      if (writeEdgeApiDocs(ROOT, manifest)) {
+        console.log('  ✓ docs/edge-cache.md edge API expression and table regenerated');
+      }
+    }
   } else if (!write) {
     const current = existsSync(RENDERED) ? readFileSync(RENDERED, 'utf8') : '';
     if (current !== rendered) {

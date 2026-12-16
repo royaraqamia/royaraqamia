@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { edgeApiProbePaths, loadEdgeApiManifest } from './edge-api.mjs';
 
 /**
  * What the edge must be doing, measured rather than assumed.
@@ -12,11 +13,13 @@ import { pathToFileURL } from 'node:url';
  * (`docs/edge-cache.md`); this script is their regression test.
  *
  * Which paths a rule should cover is declared once, in `perf/surfaces.json`
- * (`edge: "public" | "private" | "never"` on each surface row);
+ * (`edge: "public" | "private" | "never"` on each surface row) for documents
+ * and `perf/edge-api.json` for the explicit public API reads;
  * `check:surfaces` fails when a public row has no probe below, a probe names a
  * path no row calls public or private, or a concrete public document is missing
  * here. Before that gate the dashboard, the document and this list were three
- * hand-kept copies, and `/chats` was in none of them (#2451).
+ * hand-kept copies, and `/chats` was in none of them (#2451); the API list then
+ * drifted the same way and `/api/community/[slug]` shipped unprobed (#2570).
  *
  * It asserts two things a rule can get wrong:
  *   - a public path is served from the edge (HIT, or REVALIDATED on the request
@@ -43,10 +46,14 @@ export const DEFAULT_BASE = 'https://royaraqamia.com';
  * Public, cookie-free documents and the explicit public API reads.
  *
  * Every document here carries `edge: "public"` on its row in
- * `perf/surfaces.json`, and `check:surfaces` fails when the two disagree — so a
- * path the dashboard mints without a probe, or a probe the matrix does not
- * call public, is a failing command rather than a slow site.
+ * `perf/surfaces.json`, and every API read comes from `perf/edge-api.json`
+ * (with its concrete sample generated into `PUBLIC_PATHS`). `check:surfaces`
+ * fails when the two disagree — so a path the dashboard mints without a probe,
+ * or a probe the manifest does not declare, is a failing command rather than a
+ * slow site.
  */
+const PUBLIC_API_PATHS = edgeApiProbePaths(loadEdgeApiManifest());
+
 export const PUBLIC_PATHS = [
   '/',
   '/terms',
@@ -68,12 +75,7 @@ export const PUBLIC_PATHS = [
   '/athkar/evening',
   '/verify',
   '/migrate',
-  '/api/rates/board',
-  '/api/community/index',
-  '/api/consultation/packages',
-  '/api/training/cohorts',
-  '/api/athkar',
-  '/api/version',
+  ...PUBLIC_API_PATHS,
 ];
 
 /** Paths that must never be cached, whether or not the visitor is signed in. */
@@ -95,7 +97,22 @@ export const PRIVATE_PATHS = [
   '/api/me',
   '/api/notifications',
   '/api/community/following',
+  '/api/community/members',
+  '/api/community/search',
+  '/api/community/sync',
 ];
+
+/**
+ * Private API siblings the single-segment `/api/community/[^/]+$` rule branch
+ * also matches. Respect origin TTL is what keeps them out of the edge cache, so
+ * their own answer must keep saying `no-store`.
+ */
+const NO_STORE_API_PATHS = new Set([
+  '/api/community/following',
+  '/api/community/members',
+  '/api/community/search',
+  '/api/community/sync',
+]);
 
 /** Private surfaces whose document itself must declare `private`/`no-store`. */
 const PERSONALIZED_PREFIXES = ['/account', '/community', '/chats', '/u/'];
@@ -124,6 +141,12 @@ export function privateVerdict(probe) {
     return {
       ok: false,
       reason: `cache-control ${cacheControl || 'missing'} promises a shared cache the edge refused`,
+    };
+  }
+  if (NO_STORE_API_PATHS.has(probe.path) && !/no-store/i.test(cacheControl)) {
+    return {
+      ok: false,
+      reason: `cache-control ${cacheControl || 'missing'} — expected no-store`,
     };
   }
   const personalized = PERSONALIZED_PREFIXES.some(
@@ -250,15 +273,6 @@ export async function main(argv = process.argv.slice(2)) {
     const verdict = privateVerdict(answer);
     rows.push({ kind: 'private', path: profile, cache: answer.cache, verdict });
     if (!verdict.ok) failures.push(`${profile}: ${verdict.reason}`);
-
-    // The page renders the viewer's follow state; the API beside it is the
-    // public row the app reads and is an explicit edge read.
-    const apiProfile = `/api${profile}`;
-    await probe(args.base, apiProfile);
-    const apiAnswer = await probe(args.base, apiProfile);
-    const apiVerdict = publicVerdict(apiAnswer);
-    rows.push({ kind: 'public', path: apiProfile, cache: apiAnswer.cache, verdict: apiVerdict });
-    if (!apiVerdict.ok) failures.push(`${apiProfile}: ${apiVerdict.reason}`);
   }
 
   report(rows, failures, args);
