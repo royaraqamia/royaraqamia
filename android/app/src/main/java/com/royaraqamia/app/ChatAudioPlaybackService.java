@@ -45,6 +45,7 @@ public class ChatAudioPlaybackService extends MediaSessionService {
     static final String ACTION_REFRESH = "com.royaraqamia.app.CHAT_AUDIO_REFRESH";
     static final String ACTION_STOP = "com.royaraqamia.app.CHAT_AUDIO_STOP";
 
+    private static final String SESSION_ID = "chat-audio-playback";
     private static final String CHANNEL_ID = "chat_audio_playback";
     private static final int NOTIFICATION_ID = 7411;
     private static final String[] CUSTOM_ACTIONS = {ACTION_LOAD, ACTION_REFRESH, ACTION_STOP};
@@ -71,6 +72,7 @@ public class ChatAudioPlaybackService extends MediaSessionService {
 
         session =
             new MediaSession.Builder(this, player)
+                .setId(SESSION_ID)
                 .setCallback(sessionCallback)
                 .setSessionActivity(openAppIntent())
                 .setBitmapLoader(new CacheBitmapLoader(new DataSourceBitmapLoader(this)))

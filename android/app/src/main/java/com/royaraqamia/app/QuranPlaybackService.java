@@ -63,6 +63,7 @@ public class QuranPlaybackService extends MediaSessionService {
     static final String SURA_PREFIX = "سورة ";
 
     private static final String TAG = "QuranPlayback";
+    private static final String SESSION_ID = "quran-playback";
     private static final String CHANNEL_ID = "quran_playback";
     private static final long PERSIST_INTERVAL_MS = 5000;
     private static final String[] CUSTOM_ACTIONS = {
@@ -121,6 +122,7 @@ public class QuranPlaybackService extends MediaSessionService {
 
         session =
             new MediaSession.Builder(this, player)
+                .setId(SESSION_ID)
                 .setCallback(sessionCallback)
                 .setSessionActivity(openAppIntent())
                 .setBitmapLoader(new CacheBitmapLoader(new DataSourceBitmapLoader(this)))
