@@ -45,8 +45,8 @@ import com.royaraqamia.app.session.AndroidDocumentCookies
 import com.royaraqamia.app.session.DocumentForeground
 import com.royaraqamia.app.session.DocumentSessionCookie
 import com.royaraqamia.app.session.EncryptedTokenStore
-import com.royaraqamia.app.session.KeystoreTokenCipher
 import com.royaraqamia.app.session.Session
+import com.royaraqamia.app.session.SessionKeyStore
 import com.royaraqamia.app.session.SharedPreferencesStorage
 import com.royaraqamia.app.session.SignInOutcome
 import com.royaraqamia.app.session.SupabasePasswordGrant
@@ -309,7 +309,14 @@ class AppGraph private constructor(
          *   the project, and RLS — not this key — decides what a token may read.
          */
         fun create(context: Context, siteUrl: String, authUrl: String, anonKey: String): AppGraph {
-            val store = EncryptedTokenStore(SharedPreferencesStorage(context), KeystoreTokenCipher())
+            val holder = SessionKeyStore.holder(context)
+            val sensitiveCache = SessionKeyStore.cache(context)
+            val store =
+                EncryptedTokenStore(
+                    SharedPreferencesStorage(context),
+                    holder,
+                    onUnreadable = { sensitiveCache.clearAll() },
+                )
             // The one session both clients hold (#1194): the site's
             // `@supabase/ssr` cookie, read on every return and written back after
             // every rotation the app performs. `DocumentForeground` is what keeps
@@ -326,6 +333,10 @@ class AppGraph private constructor(
                     identities = PreferencesIdentityStorage(context),
                     document = documentCookies,
                     documentVisible = { DocumentForeground.visible() },
+                    // The headless worker and native shell share the same purge:
+                    // a refused refresh there clears the identity's native
+                    // sensitive partition even with no document in front (#2584).
+                    readCache = sensitiveCache,
                 )
             val client = ApiClient(siteUrl, session)
 

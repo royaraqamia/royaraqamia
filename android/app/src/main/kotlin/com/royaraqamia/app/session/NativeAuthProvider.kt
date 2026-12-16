@@ -9,11 +9,11 @@ import com.royaraqamia.app.net.Connectivity
  * receives the `royar://auth` return and the shell's launch path all resolve
  * the same session.
  *
- * Its refresh token and pending PKCE verifier are sealed with the same
- * Keystore-backed key holder as the native app's session (`rr-session-refresh`),
- * which is the key holder #2408 also chooses for the bundled sensitive cache.
- * The pending verifier lives under its own preference key so a rotation of
- * one cannot open the other's blobs.
+ * Its refresh token and pending PKCE verifier are sealed with the shared key
+ * holder (`rr-session-refresh`, [SessionKeyStore]), the same alias and cipher the
+ * bundled sensitive read cache uses (#2584, ADR-0285). The pending verifier
+ * lives under its own preference key so a rotation of one cannot open the
+ * other's blobs.
  */
 object NativeAuthProvider {
     @Volatile
@@ -25,18 +25,30 @@ object NativeAuthProvider {
         synchronized(this) {
             instance?.let { return it }
             val app = context.applicationContext
-            val store = EncryptedTokenStore(SharedPreferencesStorage(app), KeystoreTokenCipher())
+            val holder = SessionKeyStore.holder(app)
+            val cache = SessionKeyStore.cache(app)
+            val clearSharedCache: () -> Unit = { cache.clearAll() }
+            val storage = SharedPreferencesStorage(app)
+            val store =
+                EncryptedTokenStore(
+                    storage = storage,
+                    cipher = holder,
+                    onUnreadable = clearSharedCache,
+                )
+            val pending =
+                EncryptedTokenStore(
+                    storage = storage,
+                    cipher = holder,
+                    key = SessionKeyHolder.PENDING_PKCE_KEY,
+                    onUnreadable = clearSharedCache,
+                )
             val session =
                 Session(
                     store = store,
                     refresher = SupabaseTokenRefresher(BuildConfig.SUPABASE_AUTH_URL, BuildConfig.SUPABASE_ANON_KEY),
                     identities = com.royaraqamia.app.store.PreferencesIdentityStorage(app),
-                )
-            val pending =
-                EncryptedTokenStore(
-                    SharedPreferencesStorage(app),
-                    KeystoreTokenCipher(),
-                    key = "rr:session:pkce:v1",
+                    readCache = cache,
+                    pendingStore = pending,
                 )
             val auth =
                 NativeAuth(
@@ -51,4 +63,9 @@ object NativeAuthProvider {
             return auth
         }
     }
+
+    /** The process's shared sensitive-read store, for the WebView bridge. */
+    @JvmStatic
+    fun sensitiveCache(context: Context): SensitiveReadCache =
+        SessionKeyStore.cache(context.applicationContext)
 }

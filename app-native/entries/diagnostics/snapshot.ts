@@ -13,6 +13,11 @@ import {
   type ReadCacheTier,
 } from '@/frontend/shared/read-cache-telemetry';
 import { readDurableUsage, type ReadCacheUsage } from '@/frontend/state/cached-read/store';
+import {
+  EMPTY_READ_CACHE_PURGE_STATE,
+  parseReadCachePurgeState,
+  type ReadCachePurgeState,
+} from '@/frontend/state/cached-read/legacy-purge';
 import { readOutboxDepth, type OutboxDepth } from './outbox';
 import { readRouteStates, type NativeRouteState } from '../../route-state';
 
@@ -89,6 +94,8 @@ export interface DiagnosticsSnapshot {
   bundle: BundleFacts;
   /** The one-time origin migration's state (#2514). */
   migration: DeviceMigrationStatus;
+  /** The one-time legacy read-cache purge's state (#2584). */
+  readCachePurge: ReadCachePurgeState;
 }
 
 /** The shell bridge methods the diagnostics screen reads (#2508, #2511). */
@@ -102,6 +109,10 @@ interface ShellBundleBridge {
 
 interface ShellMigrationBridge {
   status?: () => string;
+}
+
+interface ShellReadCacheBridge {
+  purgeStatus?: () => string;
 }
 
 /**
@@ -257,6 +268,8 @@ export interface CollectDeps {
   bundleInfo?: () => string;
   /** Overrides the shell bridge's migration status; a test states it instead. */
   migrationInfo?: () => string;
+  /** Overrides the shell bridge's legacy read-cache purge status; a test states it instead. */
+  purgeInfo?: () => string;
 }
 
 /**
@@ -308,6 +321,16 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
   } catch {
     rawMigration = null;
   }
+  let rawPurge: string | null;
+  try {
+    rawPurge = deps.purgeInfo
+      ? deps.purgeInfo()
+      : ((
+          globalThis as { RoyShellReadCache?: ShellReadCacheBridge }
+        ).RoyShellReadCache?.purgeStatus?.() ?? null);
+  } catch {
+    rawPurge = null;
+  }
 
   return {
     collectedAt: now(),
@@ -336,5 +359,8 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
     navigationOrigins: readNavigationOrigins(rawOrigins, origin),
     bundle: readBundleFacts(rawBundle),
     migration: readDeviceMigrationStatus(rawMigration),
+    readCachePurge: rawPurge
+      ? parseReadCachePurgeState(rawPurge)
+      : { ...EMPTY_READ_CACHE_PURGE_STATE },
   };
 }

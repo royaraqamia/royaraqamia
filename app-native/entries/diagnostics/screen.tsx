@@ -109,7 +109,13 @@ function BundleSection({ bundle }: { bundle: BundleFacts }) {
 }
 
 function MigrationSection({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
-  const { migration } = snapshot;
+  const { migration, readCachePurge } = snapshot;
+  const purgeLabel =
+    readCachePurge.status === 'done'
+      ? 'تم حذف ذاكرة القراءة القديمة'
+      : readCachePurge.status === 'failed'
+        ? `تعذَّر حذف ذاكرة القراءة القديمة — ${readCachePurge.error ?? 'خطأ'}`
+        : 'بانتظار حذف ذاكرة القراءة القديمة';
   return (
     <section className="card">
       <h2>نقل بيانات الجهاز</h2>
@@ -119,6 +125,7 @@ function MigrationSection({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
           {new Date(migration.completedAt).toISOString()}
         </p>
       )}
+      <p className="muted">{purgeLabel}</p>
     </section>
   );
 }

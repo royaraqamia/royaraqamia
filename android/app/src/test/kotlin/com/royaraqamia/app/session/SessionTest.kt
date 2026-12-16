@@ -110,6 +110,112 @@ class SessionTest {
         assertEquals("refresh-1", store.read())
     }
 
+    private fun cacheWith(vararg identities: String): SensitiveReadCache {
+        val cache =
+            SensitiveReadCache(
+                MemorySensitiveCacheStore(),
+                object : ReadCacheCipher {
+                    override fun seal(plainText: String, associatedData: ByteArray): String = plainText
+
+                    override fun open(sealed: String, associatedData: ByteArray): String = sealed
+                },
+            )
+        for (identity in identities) {
+            cache.write(identity, "account:memory", 1, "secret", 1)
+        }
+        return cache
+    }
+
+    @Test
+    fun `signing out clears the leaving identity's native sensitive cache`() = runBlocking {
+        val cache = cacheWith("user:user-1", "user:user-2")
+        val session =
+            Session(
+                MemoryTokenStore(),
+                CountingRefresher { RefreshOutcome.Refused },
+                MemoryIdentityStorage(),
+                readCache = cache,
+            )
+        session.signIn(TokenPair("access-1", "refresh-1", "user-1"))
+
+        session.signOut()
+
+        assertEquals(0, cache.usage("user:user-1").count)
+        assertEquals("another identity's partition stays", 1, cache.usage("user:user-2").count)
+    }
+
+    @Test
+    fun `signing out clears the pending verifier and the refresh token with the cache`() = runBlocking {
+        val cache = cacheWith("user:user-1")
+        val refresh = MemoryTokenStore()
+        val pending = MemoryTokenStore("verifier-1")
+        val session =
+            Session(
+                refresh,
+                CountingRefresher { RefreshOutcome.Refused },
+                MemoryIdentityStorage(),
+                readCache = cache,
+                pendingStore = pending,
+            )
+        session.signIn(TokenPair("access-1", "refresh-1", "user-1"))
+
+        session.signOut()
+
+        assertNull(refresh.read())
+        assertNull(pending.read())
+        assertEquals(0, cache.usage("user:user-1").count)
+    }
+
+    @Test
+    fun `a refused refresh clears the identity's native sensitive cache`() = runBlocking {
+        val cache = cacheWith("user:user-1")
+        val store = MemoryTokenStore()
+        val refresher = CountingRefresher { RefreshOutcome.Refused }
+        val session =
+            Session(store, refresher, MemoryIdentityStorage(), readCache = cache)
+        session.signIn(TokenPair("access-1", "refresh-1", "user-1"))
+
+        assertFalse(session.renew(0))
+
+        assertFalse(session.signedIn)
+        assertEquals(0, cache.usage("user:user-1").count)
+        assertEquals("the refresh token is cleared too", null, store.read())
+    }
+
+    @Test
+    fun `switching accounts clears the previous identity's native sensitive cache`() = runBlocking {
+        val cache = cacheWith("user:user-1", "user:user-2")
+        val session =
+            Session(
+                MemoryTokenStore(),
+                CountingRefresher { RefreshOutcome.Refused },
+                MemoryIdentityStorage(),
+                readCache = cache,
+            )
+        session.signIn(TokenPair("access-1", "refresh-1", "user-1"))
+
+        session.signIn(TokenPair("access-2", "refresh-2", "user-2"))
+
+        assertEquals(0, cache.usage("user:user-1").count)
+        assertEquals("the new account keeps its own partition until it leaves", 1, cache.usage("user:user-2").count)
+    }
+
+    @Test
+    fun `a stored identity that signs out clears the remembered partition`() = runBlocking {
+        val cache = cacheWith("user:user-1")
+        val session =
+            Session(
+                MemoryTokenStore("refresh-1"),
+                CountingRefresher { RefreshOutcome.Refused },
+                MemoryIdentityStorage(com.royaraqamia.app.store.Identity.User("user-1")),
+                readCache = cache,
+            )
+
+        session.signOut()
+
+        assertEquals(0, cache.usage("user:user-1").count)
+    }
+
     @Test
     fun `signing out drops the token and the access token`() = runBlocking {
         val store = MemoryTokenStore()

@@ -55,21 +55,33 @@ class SharedPreferencesStorage(
  * longer exists after a restore) surfaces as the exception [open] is allowed to
  * throw; [EncryptedTokenStore] turns that into "no session" rather than a crash.
  */
-class KeystoreTokenCipher(private val alias: String = KEY_ALIAS) : TokenCipher {
-    override fun seal(plainToken: String): String {
+class KeystoreTokenCipher(private val alias: String = KEY_ALIAS) : SharedKeyCipher {
+    override fun seal(plainToken: String): String = sealWith(plainToken, null)
+
+    override fun open(sealedToken: String): String = openWith(sealedToken, null)
+
+    override fun seal(plainText: String, associatedData: ByteArray): String =
+        sealWith(plainText, associatedData)
+
+    override fun open(sealed: String, associatedData: ByteArray): String =
+        openWith(sealed, associatedData)
+
+    private fun sealWith(plainToken: String, associatedData: ByteArray?): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
+        if (associatedData != null) cipher.updateAAD(associatedData)
 
         val sealed = cipher.doFinal(plainToken.toByteArray(Charsets.UTF_8))
         return "${encode(cipher.iv)}:${encode(sealed)}"
     }
 
-    override fun open(sealedToken: String): String {
+    private fun openWith(sealedToken: String, associatedData: ByteArray?): String {
         val parts = sealedToken.split(':', limit = 2)
         require(parts.size == 2) { "sealed token is not iv:ciphertext" }
 
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, decode(parts[0])))
+        if (associatedData != null) cipher.updateAAD(associatedData)
 
         return String(cipher.doFinal(decode(parts[1])), Charsets.UTF_8)
     }

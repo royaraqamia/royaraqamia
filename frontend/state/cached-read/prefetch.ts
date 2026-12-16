@@ -104,7 +104,7 @@ export function prefetchRead<T>(options: PrefetchReadOptions<T>): PrefetchHandle
         // write: `settled` means every tier the options asked for holds the copy.
         try {
           const { writeStoreEntry } = await storeModule();
-          await writeStoreEntry(identity, key, version, next);
+          await writeStoreEntry(identity, key, version, next, undefined, { sensitive });
         } catch {
           // A refused durable write leaves the faster tiers as the copies, which
           // is the same failure a mounted hook tolerates.

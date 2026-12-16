@@ -20,6 +20,20 @@ interface TokenCipher {
 }
 
 /**
+ * The same holder's cipher for records bound to their address (ADR-0285): AES-GCM
+ * with associated data naming the identity, key and version. The cache uses this
+ * overload; the refresh token and PKCE verifier keep [TokenCipher]'s existing
+ * unbound blobs.
+ */
+interface ReadCacheCipher {
+    /** The ciphertext for [plainText], bound to [associatedData]. */
+    fun seal(plainText: String, associatedData: ByteArray): String
+
+    /** The plaintext inside [sealed], or an exception when it cannot be opened. */
+    fun open(sealed: String, associatedData: ByteArray): String
+}
+
+/**
  * The refresh token, sealed before it is stored (#501).
  *
  * "No token lands in plain-text storage" is the acceptance criterion, and it is a
@@ -39,6 +53,12 @@ class EncryptedTokenStore(
     private val storage: KeyValueStorage,
     private val cipher: TokenCipher,
     private val key: String = REFRESH_TOKEN_KEY,
+    /**
+     * A key-loss hook: a stored blob that cannot be opened means the Keystore key
+     * was invalidated or the profile was restored elsewhere, so the shared
+     * sensitive cache is discarded with the unreadable session (#2584).
+     */
+    private val onUnreadable: (() -> Unit)? = null,
 ) : TokenStore {
     override fun read(): String? {
         val sealed = storage.read(key) ?: return null
@@ -46,6 +66,7 @@ class EncryptedTokenStore(
             cipher.open(sealed).takeIf { it.isNotEmpty() }
         } catch (_: Exception) {
             clear()
+            runCatching { onUnreadable?.invoke() }
             null
         }
     }

@@ -133,6 +133,9 @@ function revokeKeyboardCredential(): void {
 }
 
 export async function signOutSession(): Promise<void> {
+  // The identity leaving comes from the pointer before anything clears it, so
+  // the native sensitive partition is addressed for the right account.
+  const identity = readPersistedIdentity();
   // The IME's credential is deleted before the session ends (ADR-0220): it is
   // the only copy, and a keyboard resident in every app must not outlive consent.
   revokeKeyboardCredential();
@@ -150,7 +153,19 @@ export async function signOutSession(): Promise<void> {
   // Local Store goes before the purge, so the next paint is the guest namespace
   // (#493). The rows stay on disk — there is no in-app control that deletes them
   // (ADR-0084), so clearing site data is the only way out.
-  const identity = readPersistedIdentity();
+  if (isBundledRuntime() && identity) {
+    // The native session purges its partition on sign-out; repeat it through
+    // the origin-restricted bridge so the page's completion never races ahead
+    // of the sealed store's deletion.
+    try {
+      const { nativeClearSensitiveIdentity } =
+        await import('@/frontend/state/cached-read/native-cache');
+      await nativeClearSensitiveIdentity(identity);
+    } catch {
+      // A shell without the bridge keeps the web path; the session sign-out
+      // already cleared what it could.
+    }
+  }
   if (identity) {
     clearCachedProfile(identityUserId(identity));
     // The badges go with the profile: a count is not a credential, but a
@@ -169,6 +184,7 @@ export async function signOutSession(): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
+  const identity = readPersistedIdentity();
   // Same deletion on the server-session path: no scoped token survives sign-out.
   revokeKeyboardCredential();
   // Drop this device's native push token and browser subscription while the
@@ -187,11 +203,19 @@ export async function logout(): Promise<void> {
   } catch {
     throw new Error('فشل تسجيل الخروج');
   }
+  if (isBundledRuntime() && identity) {
+    try {
+      const { nativeClearSensitiveIdentity } =
+        await import('@/frontend/state/cached-read/native-cache');
+      await nativeClearSensitiveIdentity(identity);
+    } catch {
+      // Same bridge-absence tolerance as `signOutSession`.
+    }
+  }
   // The second sign-out path, and the one the account menu uses: forget the
   // account's partition before the redirect, or the boot on `/` paints the
   // rows of the account that just left (#493) — and every snapshot with it
   // (#495).
-  const identity = readPersistedIdentity();
   if (identity) {
     clearCachedProfile(identityUserId(identity));
     clearBadgeCounts(identityUserId(identity));

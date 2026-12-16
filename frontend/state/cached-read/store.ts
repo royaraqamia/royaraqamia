@@ -6,6 +6,17 @@ import {
 } from '@/frontend/shared/local-store/idb';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import { requestPersistentStorageOnce } from '@/frontend/shared/persistent-storage';
+import {
+  hasNativeSensitiveCache,
+  nativeClearAllSensitive,
+  nativeClearSensitiveIdentity,
+  nativePruneSensitiveEntries,
+  nativeReadSensitiveEntry,
+  nativeRemoveSensitiveEntry,
+  nativeSensitiveUsage,
+  nativeWriteSensitiveEntry,
+  usesNativeSensitiveTier,
+} from './native-cache';
 import type { CachedEntry } from './types';
 
 /**
@@ -63,6 +74,44 @@ const TARGET_BYTES = Math.floor(READ_CACHE_MAX_BYTES * EVICT_TO);
 
 export function isIdentityFactKey(key: string): boolean {
   return key.startsWith(IDENTITY_FACT_KEY_PREFIX);
+}
+
+/**
+ * Which durable tier a single entry's operation addresses. A sensitive entry
+ * on a bridge-capable bundle lives only in the shell's Keystore-backed store;
+ * every other call keeps the web IndexedDB path.
+ */
+export interface DurableTierOptions {
+  sensitive?: boolean;
+}
+
+type DurableTierArg = DurableTierOptions | boolean;
+
+function splitDurableArgs(
+  factoryOrOptions: IDBFactory | undefined | DurableTierArg,
+  options: DurableTierArg | undefined,
+  defaultFactory: IDBFactory | undefined
+): { idb: IDBFactory | null; options: DurableTierOptions } {
+  let factory: IDBFactory | undefined | DurableTierArg = factoryOrOptions;
+  let tier: DurableTierArg | undefined = options;
+  if (typeof factoryOrOptions === 'boolean') {
+    tier = { sensitive: factoryOrOptions };
+    factory = undefined;
+  } else if (
+    typeof factoryOrOptions === 'object' &&
+    factoryOrOptions !== null &&
+    typeof (factoryOrOptions as IDBFactory).open !== 'function'
+  ) {
+    tier = factoryOrOptions as DurableTierOptions;
+    factory = undefined;
+  }
+  if (typeof tier === 'boolean') tier = { sensitive: tier };
+  const chosenFactory =
+    factory === undefined ? defaultFactory : (factory as IDBFactory | undefined);
+  return {
+    idb: factoryOrNull(chosenFactory),
+    options: tier ?? {},
+  };
 }
 
 interface EntryRow<T> {
@@ -136,9 +185,14 @@ export async function readStoreEntry<T>(
   key: string,
   version: number,
   maxAgeMs: number,
-  factory: IDBFactory | undefined = globalThis.indexedDB
+  factoryOrOptions: IDBFactory | undefined | DurableTierArg = globalThis.indexedDB,
+  options?: DurableTierArg
 ): Promise<CachedEntry<T> | null> {
-  const idb = factoryOrNull(factory);
+  const { idb, options: tier } = splitDurableArgs(factoryOrOptions, options, globalThis.indexedDB);
+  if (usesNativeSensitiveTier(tier.sensitive)) {
+    return nativeReadSensitiveEntry<T>(identity, key, version, maxAgeMs);
+  }
+
   if (!idb) return null;
 
   const lease = await leaseFor(identity, idb);
@@ -295,9 +349,14 @@ export async function writeStoreEntry<T>(
   key: string,
   version: number,
   entry: CachedEntry<T>,
-  factory: IDBFactory | undefined = globalThis.indexedDB
+  factoryOrOptions: IDBFactory | undefined | DurableTierArg = globalThis.indexedDB,
+  options?: DurableTierArg
 ): Promise<boolean> {
-  const idb = factoryOrNull(factory);
+  const { idb, options: tier } = splitDurableArgs(factoryOrOptions, options, globalThis.indexedDB);
+  if (usesNativeSensitiveTier(tier.sensitive)) {
+    return nativeWriteSensitiveEntry(identity, key, version, entry);
+  }
+
   if (!idb) return false;
 
   const bytes = serializedBytes(entry.data);
@@ -342,58 +401,78 @@ export async function pruneStoreEntries(
   factory: IDBFactory | undefined = globalThis.indexedDB
 ): Promise<number> {
   const idb = factoryOrNull(factory);
-  if (!idb) return 0;
-  if (!(await databaseExists(idb, databaseName(identity)))) return 0;
-
   const maxAgeMs = options.maxAgeMs ?? READ_CACHE_MAX_AGE_MS;
   const now = options.now ?? Date.now();
   const keep = new Set(options.keep ?? []);
+  let dropped = 0;
 
-  const lease = await leaseFor(identity, idb);
-  try {
-    return await lease.run(async (db) => {
-      const transaction = db.transaction([ENTRIES, INDEX, META], 'readwrite');
-      const entries = transaction.objectStore(ENTRIES);
-      const index = transaction.objectStore(INDEX);
-      const meta = transaction.objectStore(META);
+  if (idb && (await databaseExists(idb, databaseName(identity)))) {
+    const lease = await leaseFor(identity, idb);
+    try {
+      dropped += await lease.run(async (db) => {
+        const transaction = db.transaction([ENTRIES, INDEX, META], 'readwrite');
+        const entries = transaction.objectStore(ENTRIES);
+        const index = transaction.objectStore(INDEX);
+        const meta = transaction.objectStore(META);
 
-      const rows = (await promisifyRequest(entries.getAll())) as EntryRow<unknown>[];
-      let dropped = 0;
-      let count = 0;
-      let total = 0;
+        const rows = (await promisifyRequest(entries.getAll())) as EntryRow<unknown>[];
+        let count = 0;
+        let total = 0;
+        let removed = 0;
 
-      for (const row of rows) {
-        const expired =
-          Number.isFinite(maxAgeMs) &&
-          now - row.updatedAt > maxAgeMs &&
-          !keep.has(row.key) &&
-          !isIdentityFactKey(row.key);
-        if (expired) {
-          entries.delete(row.key);
-          index.delete(row.key);
-          dropped += 1;
-        } else {
-          count += 1;
-          total += row.bytes;
+        for (const row of rows) {
+          const expired =
+            Number.isFinite(maxAgeMs) &&
+            now - row.updatedAt > maxAgeMs &&
+            !keep.has(row.key) &&
+            !isIdentityFactKey(row.key);
+          if (expired) {
+            entries.delete(row.key);
+            index.delete(row.key);
+            removed += 1;
+          } else {
+            count += 1;
+            total += row.bytes;
+          }
         }
-      }
 
-      putUsage(meta, count, total);
-      await transactionDone(transaction);
-      return dropped;
-    }, 0);
-  } finally {
-    lease.close();
+        putUsage(meta, count, total);
+        await transactionDone(transaction);
+        return removed;
+      }, 0);
+    } finally {
+      lease.close();
+    }
   }
+
+  if (hasNativeSensitiveCache()) {
+    try {
+      dropped += await nativePruneSensitiveEntries(identity, {
+        maxAgeMs,
+        keep: [...keep],
+        now,
+      });
+    } catch {
+      // The native tier is housekeeping here too; a refusal is zero pruned.
+    }
+  }
+
+  return dropped;
 }
 
 /** Forgets one durable answer, adjusting the usage record with it. */
 export async function removeStoreEntry(
   identity: LocalIdentity,
   key: string,
-  factory: IDBFactory | undefined = globalThis.indexedDB
+  factoryOrOptions: IDBFactory | undefined | DurableTierArg = globalThis.indexedDB,
+  options?: DurableTierArg
 ): Promise<void> {
-  const idb = factoryOrNull(factory);
+  const { idb, options: tier } = splitDurableArgs(factoryOrOptions, options, globalThis.indexedDB);
+  if (usesNativeSensitiveTier(tier.sensitive)) {
+    await nativeRemoveSensitiveEntry(identity, key);
+    return;
+  }
+
   if (!idb) return;
 
   const lease = await leaseFor(identity, idb);
@@ -433,21 +512,40 @@ export async function readDurableUsage(
   factory: IDBFactory | undefined = globalThis.indexedDB
 ): Promise<ReadCacheUsage | null> {
   const idb = factoryOrNull(factory);
-  if (!idb) return null;
-  if (!(await databaseExists(idb, databaseName(identity)))) return { count: 0, bytes: 0 };
-
-  const lease = await leaseFor(identity, idb);
-  try {
-    return await lease.run(async (db) => {
-      const transaction = db.transaction(META, 'readonly');
-      const usage = (await promisifyRequest(transaction.objectStore(META).get(USAGE_KEY))) as
-        UsageRow | undefined;
-      await transactionDone(transaction);
-      return { count: usage?.count ?? 0, bytes: usage?.bytes ?? 0 };
-    }, null);
-  } finally {
-    lease.close();
+  let web: ReadCacheUsage | null = null;
+  if (idb) {
+    if (!(await databaseExists(idb, databaseName(identity)))) {
+      web = { count: 0, bytes: 0 };
+    } else {
+      const lease = await leaseFor(identity, idb);
+      try {
+        web = await lease.run(async (db) => {
+          const transaction = db.transaction(META, 'readonly');
+          const usage = (await promisifyRequest(transaction.objectStore(META).get(USAGE_KEY))) as
+            UsageRow | undefined;
+          await transactionDone(transaction);
+          return { count: usage?.count ?? 0, bytes: usage?.bytes ?? 0 };
+        }, null);
+      } finally {
+        lease.close();
+      }
+    }
   }
+
+  let native: ReadCacheUsage | null = null;
+  if (hasNativeSensitiveCache()) {
+    try {
+      native = await nativeSensitiveUsage(identity);
+    } catch {
+      native = null;
+    }
+  }
+
+  if (web === null && native === null) return null;
+  return {
+    count: (web?.count ?? 0) + (native?.count ?? 0),
+    bytes: (web?.bytes ?? 0) + (native?.bytes ?? 0),
+  };
 }
 
 async function databaseExists(factory: IDBFactory, name: string): Promise<boolean> {
@@ -463,22 +561,35 @@ async function databaseExists(factory: IDBFactory, name: string): Promise<boolea
 /** Empties one identity's durable tier. Its keys are rebuilt by the next read. */
 export async function clearStoreEntries(
   identity: LocalIdentity,
-  factory: IDBFactory | undefined = globalThis.indexedDB
+  factoryOrOptions: IDBFactory | undefined | DurableTierArg = globalThis.indexedDB,
+  options?: DurableTierArg
 ): Promise<void> {
-  const idb = factoryOrNull(factory);
-  if (!idb) return;
+  const { idb, options: tier } = splitDurableArgs(factoryOrOptions, options, globalThis.indexedDB);
+  if (usesNativeSensitiveTier(tier.sensitive)) {
+    await nativeClearSensitiveIdentity(identity);
+    return;
+  }
 
-  const lease = await leaseFor(identity, idb);
-  try {
-    await lease.run(async (db) => {
-      const transaction = db.transaction([ENTRIES, INDEX, META], 'readwrite');
-      transaction.objectStore(ENTRIES).clear();
-      transaction.objectStore(INDEX).clear();
-      transaction.objectStore(META).clear();
-      await transactionDone(transaction);
-    }, undefined);
-  } finally {
-    lease.close();
+  if (idb) {
+    const lease = await leaseFor(identity, idb);
+    try {
+      await lease.run(async (db) => {
+        const transaction = db.transaction([ENTRIES, INDEX, META], 'readwrite');
+        transaction.objectStore(ENTRIES).clear();
+        transaction.objectStore(INDEX).clear();
+        transaction.objectStore(META).clear();
+        await transactionDone(transaction);
+      }, undefined);
+    } finally {
+      lease.close();
+    }
+  }
+  if (hasNativeSensitiveCache()) {
+    try {
+      await nativeClearSensitiveIdentity(identity);
+    } catch {
+      // A sign-out or reset still finishes; native refusals never expose a copy.
+    }
   }
 }
 
@@ -502,14 +613,21 @@ export async function clearAllReadCaches(
   factory: IDBFactory | undefined = globalThis.indexedDB
 ): Promise<void> {
   const idb = factoryOrNull(factory);
-  if (!idb) return;
-
-  const names = [...openedDatabases];
-  openedDatabases.clear();
-  await Promise.all(
-    names.map(async (name) => {
-      await closeLocalStore(name, idb);
-      await deleteDatabase(idb, name);
-    })
-  );
+  if (idb) {
+    const names = [...openedDatabases];
+    openedDatabases.clear();
+    await Promise.all(
+      names.map(async (name) => {
+        await closeLocalStore(name, idb);
+        await deleteDatabase(idb, name);
+      })
+    );
+  }
+  if (hasNativeSensitiveCache()) {
+    try {
+      await nativeClearAllSensitive();
+    } catch {
+      // Tests and the reset path never throw from a refused native clear.
+    }
+  }
 }

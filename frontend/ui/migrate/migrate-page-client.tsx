@@ -8,7 +8,10 @@ import {
   readPersistedIdentity,
   type LocalIdentity,
 } from '@/frontend/shared/local-store/identity';
-import { deleteIdentityData } from '@/frontend/shared/local-store/migration-delete';
+import {
+  deleteIdentityData,
+  deleteLegacyReadCacheData,
+} from '@/frontend/shared/local-store/migration-delete';
 import {
   DeviceEnumerationUnavailableError,
   DeviceMigrationTooLargeError,
@@ -174,6 +177,9 @@ async function finish(migrationIds: readonly string[], handoff: boolean): Promis
   for (const identity of new Set(identities)) {
     await deleteIdentityData({ identity });
   }
+  // Plaintext pre-bundle read caches are not carried across the origin; remove
+  // every leftover one as part of the same old-origin cleanup (ADR-0285).
+  await deleteLegacyReadCacheData();
 
   if (handoff) {
     const bridge = deviceMigrationBridge();
@@ -279,6 +285,12 @@ export function MigratePageClient() {
         setPhase(entries.length === 0 ? 'done' : 'ready');
         if (entries.length === 0 && shellHandoff) {
           const bridge = deviceMigrationBridge();
+          try {
+            await deleteLegacyReadCacheData();
+          } catch {
+            if (!cancelled) setPhase('failed');
+            return;
+          }
           bridge?.noData?.();
           window.location.replace(`${BUNDLED_ORIGIN}/`);
         }

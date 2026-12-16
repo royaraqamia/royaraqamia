@@ -235,7 +235,11 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
         // and a refused one leaves the two faster tiers as the copies. The
         // sibling tab is told once the durable copy exists, so it can re-read it.
         void storeModule()
-          .then(({ writeStoreEntry }) => writeStoreEntry(identity, key, version, next))
+          .then(({ writeStoreEntry }) =>
+            writeStoreEntry(identity, key, version, next, undefined, {
+              sensitive: sensitiveRef.current,
+            })
+          )
           .catch(() => undefined)
           .then(announce);
       } else {
@@ -288,7 +292,11 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     if (persistRef.current && !revalidateBeforePaint) {
       const epoch = getMemoryPurgeEpoch();
       void storeModule()
-        .then(({ readStoreEntry }) => readStoreEntry<T>(identity, key, version, maxAgeRef.current))
+        .then(({ readStoreEntry }) =>
+          readStoreEntry<T>(identity, key, version, maxAgeRef.current, undefined, {
+            sensitive: sensitiveRef.current,
+          })
+        )
         .then((stored) => {
           if (cancelled || epoch !== getMemoryPurgeEpoch() || !stored) return;
           const best = newer(
@@ -413,7 +421,9 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
         if (persistRef.current) {
           try {
             const { readStoreEntry } = await storeModule();
-            stored = await readStoreEntry<T>(identity, key, version, maxAgeRef.current);
+            stored = await readStoreEntry<T>(identity, key, version, maxAgeRef.current, undefined, {
+              sensitive: sensitiveRef.current,
+            });
           } catch {
             stored = null;
           }
@@ -484,7 +494,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       // delete could land after the new answer.
       try {
         const { removeStoreEntry } = await storeModule();
-        await removeStoreEntry(identity, key);
+        await removeStoreEntry(identity, key, undefined, { sensitive: sensitiveRef.current });
       } catch {
         // The durable tier is a copy; a failed delete leaves the next read to
         // replace it.

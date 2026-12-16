@@ -72,6 +72,8 @@ class Session(
     private val identities: IdentityStorage,
     private val document: DocumentCookies? = null,
     private val documentVisible: () -> Boolean = { false },
+    private val readCache: SensitiveReadCache? = null,
+    private val pendingStore: TokenStore? = null,
 ) {
     /** What a request sends, and the generation it was sent under. */
     data class Attempt(val accessToken: String, val generation: Int)
@@ -246,6 +248,13 @@ class Session(
         }
         store.write(pair.refreshToken)
         val adopted = Identity.of(pair.userId)
+        val previous = identity ?: remembered
+        if (previous != null && previous != adopted) {
+            // An account switch ends the previous identity's native sensitive
+            // partition before the new account's rows can open (#2584).
+            readCache?.clearIdentity(previous.key)
+            runCatching { pendingStore?.clear() }
+        }
         identity = adopted
         remembered = adopted
         identities.write(adopted)
@@ -295,6 +304,10 @@ class Session(
     }
 
     private suspend fun signOutLocked() {
+        val leaving = identity ?: remembered
+        readCache?.let { cache ->
+            if (leaving != null) cache.clearIdentity(leaving.key) else cache.clearAll()
+        }
         accessToken = null
         accessExpiresAt = 0
         identity = null
@@ -302,6 +315,7 @@ class Session(
         source = Source.None
         userJson = null
         store.clear()
+        runCatching { pendingStore?.clear() }
         identities.clear()
         generation += 1
         document?.clear()

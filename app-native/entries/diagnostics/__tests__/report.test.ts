@@ -50,6 +50,12 @@ const snapshot: DiagnosticsSnapshot = {
     completedAt: 1_800_000,
     error: null,
   },
+  readCachePurge: {
+    status: 'done',
+    attempts: 1,
+    error: null,
+    completedAt: 1_800_000,
+  },
 };
 
 describe('buildLaunchReport', () => {

@@ -230,6 +230,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             // the login screen behind it must not wear them.
             clearBadgeCounts(prevSession.user.id);
             dispatch({ type: 'profileCleared' });
+            if (isBundledRuntime()) {
+              const leaving = userIdentity(prevSession.user.id);
+              void import('@/frontend/state/cached-read/native-cache')
+                .then(({ nativeClearSensitiveIdentity }) => nativeClearSensitiveIdentity(leaving))
+                .catch(() => undefined);
+            }
             clearPersistedIdentity();
             clearSnapshots();
             publishReadCache({
