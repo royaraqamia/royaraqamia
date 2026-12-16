@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -61,6 +62,7 @@ public class QuranPlaybackService extends MediaSessionService {
     static final String ACTION_STOP = "com.royaraqamia.app.QURAN_STOP";
     static final String SURA_PREFIX = "سورة ";
 
+    private static final String TAG = "QuranPlayback";
     private static final String CHANNEL_ID = "quran_playback";
     private static final long PERSIST_INTERVAL_MS = 5000;
     private static final String[] CUSTOM_ACTIONS = {
@@ -142,13 +144,34 @@ public class QuranPlaybackService extends MediaSessionService {
     }
 
     /**
+     * Android wraps any exception escaping a service callback in a fatal
+     * `RuntimeException` on the main looper. Media3 starts this service with a
+     * self-intent to hold its foreground notification and receives media-key
+     * intents on the same callback; neither may take the document down with
+     * it. The controller's own commands reject or resync through `state()`.
+     */
+    @Override
+    public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        try {
+            return super.onStartCommand(intent, flags, startId);
+        } catch (Exception failure) {
+            Log.e(TAG, "the recitation service could not handle its start command", failure);
+            return START_STICKY;
+        }
+    }
+
+    /**
      * A swipe away is not a stop. While the recitation is playing the service is
      * foreground and the notification is the way to end it; only a task removed
      * while idle ends the service.
      */
     @Override
     public void onTaskRemoved(@Nullable Intent rootIntent) {
-        if (player != null && player.isPlaying()) return;
+        try {
+            if (player != null && player.isPlaying()) return;
+        } catch (Exception failure) {
+            Log.e(TAG, "the recitation service could not read its player state", failure);
+        }
         stopSelf();
     }
 
