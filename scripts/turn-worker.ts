@@ -10,10 +10,10 @@
  * Bundled by `scripts/build-turn-worker.mjs` into `scripts/dist/turn-worker.mjs`
  * because the runtime image carries compiled assets, not TypeScript sources.
  */
-import { createChatTurnRunnerService } from '@/backend/config/chat';
+import { createChatTurnRunnerService, createChatTurnWorkerWake } from '@/backend/config/chat';
 import { logger } from '@/backend/shared/logger';
 
-const runner = createChatTurnRunnerService();
+const runner = createChatTurnRunnerService({ wake: createChatTurnWorkerWake() });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
