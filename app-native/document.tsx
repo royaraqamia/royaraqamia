@@ -56,6 +56,15 @@ function showBootStatus(container: HTMLElement, heading: string, body: string): 
   container.append(main);
 }
 
+/** The visible migrating status kept for the origin migration's hand-off (#2514). */
+function showMigrationStatus(container: HTMLElement): void {
+  showBootStatus(
+    container,
+    'نقل بيانات الجهاز',
+    'جاري نقل بياناتك إلى التَّطبيق. يُرجى إبقاء التَّطبيق مفتوحًا حتَّى يكتمل النَّقل.'
+  );
+}
+
 /**
  * What every bundled document does before it draws (#2505).
  *
@@ -125,11 +134,7 @@ export function mountDocument(node: React.ReactNode, patterns: string | readonly
   // is leaving and must not paint.
   const migration = runBundleDeviceMigration();
   if (migration) {
-    showBootStatus(
-      container,
-      'نقل بيانات الجهاز',
-      'جاري نقل بياناتك إلى التَّطبيق. يُرجى إبقاء التَّطبيق مفتوحًا حتَّى يكتمل النَّقل.'
-    );
+    showMigrationStatus(container);
     void migration.then((navigating) => {
       if (!navigating) boot();
     });
