@@ -1,6 +1,6 @@
 {
   "files": 2838,
-  "rawBytes": 133768848,
-  "gzipBytes": 38932076,
-  "why": "The ceiling npm run check:native-budget enforces. Raised to 133,768,848 raw / 38,932,076 gzip across 2,838 files (CI build measurement) for the bundled parity fixes: every document now mounts the site's real AssistantLauncher (whose lazy panel and its PDF/file-viewer/chat chunks are emitted per document), PWAProvider, presence heartbeat, audio floats and the public PDF worker, ZXing WASM and specialist catalogue assets."
+  "rawBytes": 133774791,
+  "gzipBytes": 38933181,
+  "why": "The ceiling npm run check:native-budget enforces. Raised to 133,774,791 raw / 38,933,181 gzip across 2,838 files (CI/local native build measurement) for the device-migration cleanup proof (#2571): the migration page now imports the local records module that stores the cleanup token beside each migration id and refuses cleanup without a local match, growing the bundled document by 5,943 raw / 1,105 gzip bytes."
 }

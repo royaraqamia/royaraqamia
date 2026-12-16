@@ -32,6 +32,7 @@ import type {
 const MIGRATION_ID = '3f0c5c1e-9a5e-4c3e-8b0b-2f6f2b0c9a11';
 const OTHER_ID = '44444444-5555-4666-8777-888888888888';
 const USER_ID = '11111111-2222-4333-8444-555555555555';
+const CLEANUP_TOKEN = 'cleanup-token-for-runner-tests';
 
 function guestEntry(overrides: Partial<DeviceMigrationEntry> = {}): DeviceMigrationEntry {
   return {
@@ -39,6 +40,7 @@ function guestEntry(overrides: Partial<DeviceMigrationEntry> = {}): DeviceMigrat
     identity: GUEST_IDENTITY,
     records: 1,
     bytes: 100,
+    cleanupToken: CLEANUP_TOKEN,
     ...overrides,
   };
 }
@@ -125,6 +127,11 @@ describe('runDeviceMigration', () => {
       '/api/device/migration/pull',
       '/api/device/migration/confirm',
     ]);
+    const confirmCall = calls.find((call) => call.startsWith('/api/device/migration/confirm:'));
+    expect(JSON.parse(confirmCall?.slice(confirmCall.indexOf(':') + 1) ?? '{}')).toMatchObject({
+      migrationId: MIGRATION_ID,
+      cleanupToken: CLEANUP_TOKEN,
+    });
 
     const names = (await factory.databases()).map((row) => row.name);
     expect(names).toContain(localStoreName('notes', GUEST_IDENTITY));
@@ -185,6 +192,30 @@ describe('runDeviceMigration', () => {
     expect((await factory.databases()).map((row) => row.name)).not.toContain(
       localStoreName('notes', GUEST_IDENTITY)
     );
+  });
+
+  it('defers confirmation to the old page when an older shell did not carry the token', async () => {
+    const factory = new IDBFactory();
+    const calls: string[] = [];
+    const request: DeviceMigrationRequest = async <T>(path: string) => {
+      calls.push(path);
+      return {
+        success: true,
+        migrationId: MIGRATION_ID,
+        identity: 'guest',
+        expiresAt: '2027-01-13T00:00:00.000Z',
+        payload: payload('guest'),
+      } as T;
+    };
+
+    const result = await runDeviceMigration({
+      entries: [guestEntry({ cleanupToken: undefined })],
+      request,
+      factory,
+    });
+
+    expect(result.confirmed).toEqual([MIGRATION_ID]);
+    expect(calls).toEqual(['/api/device/migration/pull']);
   });
 
   it('does not confirm when the restored payload names another identity', async () => {
@@ -267,13 +298,25 @@ describe('migration bridge helpers', () => {
     expect(
       parseDeviceMigrationEntries(
         JSON.stringify([
-          { migrationId: MIGRATION_ID.toUpperCase(), identity: 'guest', records: 2, bytes: 30 },
+          {
+            migrationId: MIGRATION_ID.toUpperCase(),
+            identity: 'guest',
+            records: 2,
+            bytes: 30,
+            cleanupToken: CLEANUP_TOKEN,
+          },
           { migrationId: 'bad', identity: 'guest' },
           { migrationId: OTHER_ID, identity: `user:${USER_ID}` },
         ])
       )
     ).toEqual([
-      { migrationId: MIGRATION_ID, identity: 'guest', records: 2, bytes: 30 },
+      {
+        migrationId: MIGRATION_ID,
+        identity: 'guest',
+        records: 2,
+        bytes: 30,
+        cleanupToken: CLEANUP_TOKEN,
+      },
       { migrationId: OTHER_ID, identity: `user:${USER_ID}`, records: 0, bytes: 0 },
     ]);
   });

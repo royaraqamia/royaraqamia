@@ -17,6 +17,11 @@ import {
 } from '@/frontend/shared/local-store/migration-export';
 import { deviceMigrationBridge } from '@/frontend/shared/local-store/migration-bridge';
 import {
+  ensureMigrationRecord,
+  findMigrationRecord,
+  saveMigrationRecord,
+} from '@/frontend/shared/local-store/migration-records';
+import {
   hasNativeAuthBridge,
   nativeAuthAccessToken,
   nativeAuthRestore,
@@ -33,9 +38,11 @@ import type {
  * - no `?done=`: read what the server cannot reconstruct — the outbox that had
  *   not drained, a guest's rows, the local composer drafts — and upload one
  *   copy per identity.
- * - `?done=<id>[,<id>]`: the bundle pulled those copies. Ask the server whether
- *   it really did, delete the old origin's databases only when it says yes,
- *   then record the confirmation. This is the only place anything is deleted.
+ * - `?done=<id>[,<id>]`: the bundle pulled those copies. The page offers an
+ *   explicit cleanup button (or runs it in the shell's handoff); only ids and
+ *   tokens this device stored can confirm, delete their old origin's databases
+ *   after the server says yes, and record the confirmation. This is the only
+ *   place anything is deleted, and loading the URL alone never changes state.
  *
  * One copy per identity, not one copy: a guest's rows must arrive without the
  * account that happens to install the app, so the guest upload carries no user
@@ -58,34 +65,17 @@ type Phase =
   | 'too-large'
   | 'checking'
   | 'not-consumed'
+  | 'cleanup-ready'
   | 'cleaned';
 
 interface Prepared {
   identity: LocalIdentity;
   data: DeviceMigrationExport;
+  cleanupToken: string;
 }
 
-const STORAGE_PREFIX = 'royaraqamia:device-migration:';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USER_IDENTITY = /^user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * The migration id this device already used for one identity. Keeping it in
- * `localStorage` is what makes a retry idempotent: the server keeps the first
- * row and its expiry, and the app pulls the same id it would have pulled.
- */
-function migrationIdFor(identity: LocalIdentity): string {
-  const key = `${STORAGE_PREFIX}${identity}`;
-  try {
-    const existing = window.localStorage.getItem(key);
-    if (existing && UUID.test(existing)) return existing;
-    const created = crypto.randomUUID();
-    window.localStorage.setItem(key, created);
-    return created;
-  } catch {
-    return crypto.randomUUID();
-  }
-}
 
 function toIdentity(value: string | null): LocalIdentity | null {
   if (value === GUEST_IDENTITY) return value;
@@ -108,22 +98,32 @@ async function prepare(): Promise<Prepared[]> {
 
   const prepared: Prepared[] = [];
   for (const identity of identities) {
-    const data = await exportIdentityData({ identity, migrationId: migrationIdFor(identity) });
-    if (!data.empty) prepared.push({ identity, data });
+    const record = ensureMigrationRecord(identity);
+    const data = await exportIdentityData({ identity, migrationId: record.migrationId });
+    if (!data.empty) {
+      prepared.push({ identity, data, cleanupToken: record.cleanupToken });
+    }
   }
   return prepared;
 }
 
-async function upload(payload: DeviceMigrationPayload): Promise<void> {
+async function upload(payload: DeviceMigrationPayload, cleanupToken: string): Promise<string> {
   const response = await fetch('/api/device/migration', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, cleanupToken }),
   });
   if (!response.ok) throw new Error(`upload answered ${response.status}`);
+  const body = (await response.json().catch(() => null)) as { cleanupToken?: unknown } | null;
+  return typeof body?.cleanupToken === 'string' && body.cleanupToken.length > 0
+    ? body.cleanupToken
+    : cleanupToken;
 }
 
-async function confirm(migrationId: string): Promise<DeviceMigrationConfirmResult> {
+async function confirm(
+  migrationId: string,
+  cleanupToken: string
+): Promise<DeviceMigrationConfirmResult> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (hasNativeAuthBridge()) {
     // A member whose old-origin cookie has expired can still prove the account
@@ -139,20 +139,35 @@ async function confirm(migrationId: string): Promise<DeviceMigrationConfirmResul
   const response = await fetch('/api/device/migration/confirm', {
     method: 'POST',
     headers,
-    body: JSON.stringify({ version: 1, migrationId }),
+    body: JSON.stringify({ version: 1, migrationId, cleanupToken }),
   });
   if (!response.ok) throw new Error(`confirm answered ${response.status}`);
   return (await response.json()) as DeviceMigrationConfirmResult;
 }
 
-/** Asks whether the bundle pulled every copy, then deletes each confirmed identity. */
+/**
+ * Asks whether the bundle pulled every copy, then deletes each confirmed
+ * identity. Only ids this device stored, paired with their cleanup token, may
+ * be confirmed or deleted: a crafted `?done=` link has no local record to match.
+ */
 async function finish(migrationIds: readonly string[], handoff: boolean): Promise<Phase> {
+  const localRecords = migrationIds.map((migrationId) => findMigrationRecord(migrationId));
+  if (localRecords.some((record) => !record || !record.cleanupToken)) return 'not-consumed';
+
   const identities: LocalIdentity[] = [];
-  for (const migrationId of migrationIds) {
-    const result = await confirm(migrationId);
+  for (let index = 0; index < migrationIds.length; index++) {
+    const migrationId = migrationIds[index]!;
+    const record = localRecords[index]!;
+    if (record.migrationId.toLowerCase() !== migrationId.toLowerCase() || !record.cleanupToken) {
+      return 'not-consumed';
+    }
+    const result = await confirm(migrationId, record.cleanupToken);
     if (!result.consumed) return 'not-consumed';
     const identity = toIdentity(result.identity);
     if (!identity) throw new Error('the server returned an unknown identity');
+    if (identity !== record.identity) {
+      throw new Error('the confirmed identity does not match this device’s record');
+    }
     identities.push(identity);
   }
 
@@ -186,16 +201,23 @@ export function MigratePageClient() {
   const start = useCallback(async () => {
     setPhase('uploading');
     try {
-      for (const entry of prepared) await upload(entry.data.payload);
+      const uploaded: Prepared[] = [];
+      for (const entry of prepared) {
+        const cleanupToken = await upload(entry.data.payload, entry.cleanupToken);
+        const confirmed = { ...entry, cleanupToken };
+        saveMigrationRecord(entry.identity, entry.data.payload.migrationId, cleanupToken);
+        uploaded.push(confirmed);
+      }
       const bridge = handoff ? deviceMigrationBridge() : undefined;
       if (bridge?.handoff) {
         bridge.handoff(
           JSON.stringify(
-            prepared.map((entry) => ({
+            uploaded.map((entry) => ({
               migrationId: entry.data.payload.migrationId,
               identity: entry.identity,
               records: entry.data.records,
               bytes: entry.data.bytes,
+              cleanupToken: entry.cleanupToken,
             }))
           )
         );
@@ -232,6 +254,12 @@ export function MigratePageClient() {
     void (async () => {
       if (ids.length > 0) {
         setDoneIds(ids);
+        if (!shellHandoff) {
+          // Merely opening a `?done=` link is not consent to erase anything;
+          // the button (or the shell's handoff) is the deliberate action.
+          setPhase('cleanup-ready');
+          return;
+        }
         setPhase('checking');
         try {
           const next = await finish(ids, shellHandoff);
@@ -311,11 +339,13 @@ export function MigratePageClient() {
         {phase === 'checking' && 'جاري التَّحقُّق من وصول النُّسخة…'}
         {phase === 'not-consumed' &&
           'لم يكتمل نقل البيانات إلى التَّطبيق بعد. افتح التَّطبيق ليقرأ النُّسخة ثم عُد إلى هذه الصَّفحة.'}
+        {phase === 'cleanup-ready' &&
+          'نسخة هذا الأصل جاهزة للحذف بعد تأكيد وصولها إلى التَّطبيق. لن يُحذف شيء قبل ضغطك على زر الحذف.'}
         {phase === 'cleaned' &&
           'تم حذف نسخة هذا الأصل بعد وصول البيانات إلى التَّطبيق. لم يبقَ على الجهاز ما يحملها.'}
       </div>
 
-      {!['checking', 'cleaned', 'not-consumed'].includes(phase) && (
+      {!['checking', 'cleanup-ready', 'cleaned', 'not-consumed'].includes(phase) && (
         <p className="text-xs leading-6 text-zinc-500 dark:text-zinc-400">
           لا تُنقل المرفقات والوسائط (الصُّور والتَّسجيلات الصَّوتيَّة)؛ أعد إرسالها من التَّطبيق بعد التَّحديث.
           ولا يُحذف شيء من هذا الأصل قبل أن يؤكِّد التَّطبيق وصول النُّسخة.
@@ -330,6 +360,17 @@ export function MigratePageClient() {
           className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
         >
           ابدأ النَّقل
+        </button>
+      )}
+
+      {phase === 'cleanup-ready' && (
+        <button
+          type="button"
+          onClick={() => void retryFinish(doneIds)}
+          data-testid="migrate-cleanup"
+          className="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+        >
+          احذف نسخة هذا الأصل
         </button>
       )}
 
