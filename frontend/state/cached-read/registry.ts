@@ -44,6 +44,32 @@ interface SharedRequest {
 
 const requests = new Map<string, SharedRequest>();
 const prefetchedAt = new Map<string, number>();
+const liveKeys = new Map<LocalIdentity, Set<string>>();
+
+/**
+ * Marks one durable key as on screen, so the idle boot prune leaves it alone
+ * (#2407). Returns the release to run when the surface unmounts.
+ */
+export function registerLiveReadKey(identity: LocalIdentity, key: string): () => void {
+  let keys = liveKeys.get(identity);
+  if (!keys) {
+    keys = new Set<string>();
+    liveKeys.set(identity, keys);
+  }
+  keys.add(key);
+
+  return () => {
+    const current = liveKeys.get(identity);
+    if (!current) return;
+    current.delete(key);
+    if (current.size === 0) liveKeys.delete(identity);
+  };
+}
+
+/** The durable keys currently on screen for one identity. */
+export function listLiveReadKeys(identity: LocalIdentity): string[] {
+  return [...(liveKeys.get(identity) ?? [])];
+}
 
 /**
  * Starts the read for `stateKey`, or joins the one already in flight.
@@ -106,6 +132,7 @@ export function takePrefetchHandoff(stateKey: string, at: number = Date.now()): 
 export function resetReadRegistry(): void {
   requests.clear();
   prefetchedAt.clear();
+  liveKeys.clear();
 }
 
 /** A read that was aborted is not a failure: nothing is painted and no error is stored. */

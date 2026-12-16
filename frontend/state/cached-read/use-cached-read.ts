@@ -24,6 +24,7 @@ import {
   DEFAULT_MAX_AGE_MS,
   isAbortError,
   readStateKey,
+  registerLiveReadKey,
   snapshotRouteOf,
   startSharedRead,
   takePrefetchHandoff,
@@ -139,6 +140,12 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
 
   const stateKey = readStateKey(identity, key, version);
   const route = snapshotRouteOf(key);
+
+  // A live route's durable copy is exempt from the idle boot prune (#2407).
+  useEffect(() => {
+    if (!enabled || !persist) return;
+    return registerLiveReadKey(identity, key);
+  }, [enabled, identity, key, persist]);
 
   const memoryRevision = useSyncExternalStore(subscribeToMemoryCache, getMemoryRevision, () => 0);
   const snapshot = useSnapshot<CachedEntry<T>>(identity, route, version);

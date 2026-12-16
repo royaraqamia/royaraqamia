@@ -1,6 +1,6 @@
 {
-  "files": 2838,
-  "rawBytes": 133774791,
-  "gzipBytes": 38933181,
-  "why": "The ceiling npm run check:native-budget enforces. Raised to 133,774,791 raw / 38,933,181 gzip across 2,838 files (CI/local native build measurement) for the device-migration cleanup proof (#2571): the migration page now imports the local records module that stores the cleanup token beside each migration id and refuses cleanup without a local match, growing the bundled document by 5,943 raw / 1,105 gzip bytes."
+  "files": 2863,
+  "rawBytes": 133881301,
+  "gzipBytes": 38969284,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the durable read-cache prune and quota policy (#2407): the idle boot prune dynamic import and the store's prune/eviction/persistence code land in shared bundles; CI measured the branch at 38,969,284 gzip and under 133,881,301 raw across 2,863 files."
 }
