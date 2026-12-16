@@ -343,3 +343,19 @@ painting the account (#2405).
   instead of waiting for a remount. The channel module is the only read-cache
   module the shell carries; the cache modules stay out of the first JS and load
   on demand only when a purge arrives.
+
+## Amendment (2026-12-16): the cached revisit is measured and guarded
+
+The rule "a skeleton is only for no copy at all" now has a browser gate (#2406).
+`e2e/cached-revisit.spec.ts` visits the four primary tabs and the migrated
+member surfaces, leaves each in the same document, switches the connection to
+Slow 3G and taps back. It records tap → cached content and watches every frame
+for the surface's loading skeleton; `perf/cached-read-budget.json` sets the p95
+budget (100 ms design target on a warm device, 250 ms CI ceiling) and
+`scripts/cached-read-budget.ts` holds the decisions. The guest rows use no
+account, and the signed-in rows use the existing test-account fixture. The gate
+runs in the existing `E2E: Offline` job and adds no runtime JavaScript to any
+route: it measures the DOM the cached read already paints. Cache hit/miss and
+the painted copy's age stay on the `/api/app-perf` launch beacon and the shell's
+diagnostics screen, so the device's telemetry and the web's budget share one
+vocabulary without a second instrument.

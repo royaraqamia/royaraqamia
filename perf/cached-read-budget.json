@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "runs": 5,
+  "percentile": 95,
+  "targetP95Ms": 100,
+  "ceilingMs": 250,
+  "notes": "Tap -> cached content for the four primary tabs and the member surfaces on the read cache (#2406, ADR-0268). The design target is p95 under 100 ms on a warm device. The CI ceiling is 250 ms — two and a half times the target — so a busy runner's noise cannot turn a green pull request red, while a lost memory/snapshot tier or a reintroduced skeleton still fails. The Slow-3G spec establishes the cached copy first, then throttles the link and taps back to the surface; a network read would blow the ceiling by an order of magnitude.",
+  "surfaces": [
+    {
+      "id": "home",
+      "path": "/",
+      "auth": true,
+      "primary": true,
+      "content": "[data-home-tab], [data-visual=\"home-empty\"]",
+      "skeleton": "[aria-label=\"جاري تحميل تطبيقاتك\"]"
+    },
+    {
+      "id": "chats",
+      "path": "/chats",
+      "auth": true,
+      "primary": true,
+      "content": "[data-visual=\"chat-row-time\"], [data-visual=\"chats-guest\"]",
+      "skeleton": "[data-local-store-skeleton]"
+    },
+    {
+      "id": "community",
+      "path": "/community",
+      "auth": true,
+      "primary": true,
+      "content": "[data-visual=\"community-card\"]",
+      "skeleton": "[data-visual=\"member-follow-pending\"]",
+      "note": "The hub document is static; the viewer's roster follow states are the cached member read."
+    },
+    {
+      "id": "account",
+      "path": "/account",
+      "auth": true,
+      "primary": true,
+      "content": "[data-visual=\"account-profile-card\"]",
+      "skeleton": "[aria-busy=\"true\"][aria-label=\"جاري التَّحميل...\"]"
+    },
+    {
+      "id": "notifications",
+      "path": "/notifications",
+      "auth": true,
+      "content": "[data-visual=\"notifications-list\"], [data-visual=\"notifications-empty\"]",
+      "skeleton": "[data-visual=\"notifications-loading\"]"
+    },
+    {
+      "id": "assistant",
+      "path": "/assistant",
+      "auth": true,
+      "content": "[data-visual=\"assistant-avatar\"]",
+      "skeleton": ".space-y-4[aria-busy=\"true\"]",
+      "ceilingMs": 450,
+      "note": "The only tap into /assistant is the assistant panel's header link, which first closes the dialog and drops its history guard before the cached page paints; a network read on Slow 3G is well over a second, so 450 ms still proves the copy came from the device."
+    },
+    {
+      "id": "account-memory",
+      "path": "/account/memory",
+      "auth": true,
+      "content": "[data-visual=\"memory-settings\"]",
+      "skeleton": "[data-visual=\"memory-loading\"]"
+    },
+    {
+      "id": "account-plan",
+      "path": "/account/plan",
+      "auth": true,
+      "content": ".roy-card",
+      "skeleton": ".roy-skeletons"
+    },
+    {
+      "id": "account-blocked",
+      "path": "/account/blocked",
+      "auth": true,
+      "content": "[data-visual=\"blocked-list\"], [data-visual=\"blocked-empty\"]",
+      "skeleton": "[data-visual=\"blocked-loading\"]"
+    },
+    {
+      "id": "guest-home",
+      "path": "/",
+      "auth": false,
+      "primary": true,
+      "content": "[data-home-tab]",
+      "skeleton": "[aria-label=\"جاري تحميل تطبيقاتك\"]"
+    },
+    {
+      "id": "guest-notifications",
+      "path": "/notifications",
+      "auth": false,
+      "content": "[data-visual=\"notifications-guest\"]",
+      "skeleton": "[data-visual=\"notifications-loading\"]"
+    }
+  ]
+}
