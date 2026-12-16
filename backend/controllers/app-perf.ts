@@ -5,12 +5,17 @@ import { createAppPerfService } from '@/backend/config/observability';
 import { logger } from '@/backend/shared/logger';
 import { AppPerfReportSchema } from '@/shared/contracts/app-perf';
 
+/** One report in ten is kept before the log line and table row. */
+const PERF_SAMPLE_RATE = 0.1;
+
 /**
- * The launch and tap beacon (#487): one record per launch that paints owned
- * rows and one per local mutation's tap → paint, plus one vitals record per page
+ * The launch and tap beacon (#487): reports from a launch that paints owned
+ * rows and from a local mutation's tap → paint, plus one vitals report per page
  * life. It carries a platform tag, the cold/warm flag and the durations — no
  * URL, no user, no session, no client id — so the line is safe to grep and to
- * keep, exactly like `/api/offline-serve` (ADR-0074).
+ * keep, exactly like `/api/offline-serve` (ADR-0074). One report in ten of each
+ * kind is kept: the beacon is telemetry read as a distribution, and every kept
+ * one costs a log line, an insert and an autovacuum pass on the Free plan.
  *
  * It has two sinks since #1885: the log line stays for a live tail and for a
  * handler's own diagnosis, and the row in `perf_samples` is what a report quotes
@@ -35,12 +40,10 @@ export async function recordAppPerf(body: unknown, ip: string): Promise<HttpResu
 
   const report = parsed.data;
 
-  // One page life in ten is kept. Field vitals are read as a distribution, not
-  // as a ledger, and every unsampled page life was an insert, a table page and
-  // an autovacuum pass on the Free plan. The decision is here rather than in the
-  // browser so the shell ships no bytes for it, and the answer is still 200: the
-  // client never waits for this beacon.
-  if (report.kind === 'vitals' && Math.random() >= 0.1) {
+  // The decision is here rather than in the browser so the shell ships no
+  // bytes for it, and the answer is still 200: the client never waits for this
+  // beacon, so a dropped report costs only the limiter check.
+  if (Math.random() >= PERF_SAMPLE_RATE) {
     return jsonResult(200, { success: true });
   }
 

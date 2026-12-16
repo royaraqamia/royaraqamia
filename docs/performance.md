@@ -532,9 +532,10 @@ stays the design target it has always been, reported on every run and met by a
 native first screen rather than by a WebView.
 
 **Cost.** One function invocation per launch and per tap, bounded by the limiter,
-and one row per accepted beacon in `perf_samples` (~120 bytes, 60 days). A launch
-only sends when a content surface paints owned rows; a public/SEO route sends
-nothing, and neither does a dashboard that never paints (that case is the
+and one row per kept sample in `perf_samples` (~120 bytes, 60 days) — the
+controller keeps one report in ten of every kind before the log line and row. A
+launch only sends when a content surface paints owned rows; a public/SEO route
+sends nothing, and neither does a dashboard that never paints (that case is the
 skeleton in its own state, not a sample).
 
 ### The paint gate
