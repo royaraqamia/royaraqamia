@@ -174,8 +174,9 @@ class SessionTest {
         val session =
             Session(store, refresher, MemoryIdentityStorage(), readCache = cache)
         session.signIn(TokenPair("access-1", "refresh-1", "user-1"))
+        val seen = checkNotNull(session.attempt()).generation
 
-        assertFalse(session.renew(0))
+        assertFalse(session.renew(seen))
 
         assertFalse(session.signedIn)
         assertEquals(0, cache.usage("user:user-1").count)

@@ -241,7 +241,11 @@ class SensitiveReadCacheTest {
         assertTrue("the re-sealed blob is under the new key", storage.read(EncryptedTokenStore.REFRESH_TOKEN_KEY) != oldRefresh)
         assertFalse(
             "the old key cannot open the re-sealed blob",
-            runCatching { FakeCipher("old").open(storage.getValue(EncryptedTokenStore.REFRESH_TOKEN_KEY)) }.isSuccess,
+            runCatching {
+                FakeCipher("old").open(
+                    checkNotNull(storage.read(EncryptedTokenStore.REFRESH_TOKEN_KEY))
+                )
+            }.isSuccess,
         )
     }
 
