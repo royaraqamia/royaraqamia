@@ -47,6 +47,42 @@ interface NetworkState<T> {
   refreshing: boolean;
 }
 
+type NetworkTransition<T> =
+  | { outcome: 'start' }
+  | { outcome: 'answer'; entry: CachedEntry<T> }
+  | { outcome: 'failed'; error: Error }
+  | { outcome: 'aborted' };
+
+/**
+ * One keyed transition for every network outcome. The record always belongs to
+ * the key the request was for, so a failure or abort that settles after the key
+ * changed is still recorded instead of being dropped by a mismatched compare.
+ * An entry already held for that same key survives a background failure.
+ */
+function transitionNetwork<T>(
+  previous: NetworkState<T>,
+  stateKey: string,
+  transition: NetworkTransition<T>
+): NetworkState<T> {
+  const sameKey = previous.key === stateKey;
+  const entry = sameKey ? previous.entry : null;
+  switch (transition.outcome) {
+    case 'start':
+      return { key: stateKey, entry, error: null, refreshing: true };
+    case 'answer':
+      return { key: stateKey, entry: transition.entry, error: null, refreshing: false };
+    case 'failed':
+      return { key: stateKey, entry, error: transition.error, refreshing: false };
+    case 'aborted':
+      return {
+        key: stateKey,
+        entry,
+        error: sameKey ? previous.error : null,
+        refreshing: false,
+      };
+  }
+}
+
 /** The copy a surface should paint: the newer stamp wins, whatever tier it came from. */
 function newer<T>(
   left: CachedEntry<T> | null,
@@ -206,9 +242,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     if (!enabledRef.current) return;
 
     const epoch = getMemoryPurgeEpoch();
-    setNetwork((previous) =>
-      previous.key === stateKey ? { ...previous, refreshing: true, error: null } : previous
-    );
+    setNetwork((previous) => transitionNetwork(previous, stateKey, { outcome: 'start' }));
 
     try {
       // One request per read, shared with a warm of the same screen (#2400): a
@@ -220,21 +254,19 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       const next: CachedEntry<T> = { data: answer, updatedAt: Date.now() };
       writeCaches(next);
       noteCachePaint('network', next.updatedAt);
-      setNetwork({ key: stateKey, entry: next, error: null, refreshing: false });
+      setNetwork((previous) =>
+        transitionNetwork(previous, stateKey, { outcome: 'answer', entry: next })
+      );
     } catch (cause) {
       if (epoch !== getMemoryPurgeEpoch()) return;
       if (isAbortError(cause)) {
         // Another surface cancelled the shared request (a warm whose gesture
         // was abandoned). That is not this surface's failure.
-        setNetwork((previous) =>
-          previous.key === stateKey ? { ...previous, refreshing: false } : previous
-        );
+        setNetwork((previous) => transitionNetwork(previous, stateKey, { outcome: 'aborted' }));
         return;
       }
       const error = cause instanceof Error ? cause : new Error(String(cause));
-      setNetwork((previous) =>
-        previous.key === stateKey ? { ...previous, refreshing: false, error } : previous
-      );
+      setNetwork((previous) => transitionNetwork(previous, stateKey, { outcome: 'failed', error }));
     }
   }, [stateKey, writeCaches]);
 

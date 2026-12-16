@@ -127,6 +127,33 @@ describe('useCachedRead', () => {
     expect(window.localStorage.getItem(SNAPSHOT_ROUTE)).toContain('"value":7');
   });
 
+  it('records a failed first read under the new key when the identity changes first', async () => {
+    const firstIdentity = userIdentity('hook-test-a');
+    const secondIdentity = userIdentity('hook-test-b');
+    const first = deferred<{ value: number }>();
+    const second = deferred<{ value: number }>();
+    const read = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    const { result, rerender } = renderHook(
+      ({ identity }: { identity: typeof firstIdentity }) =>
+        useCachedRead({ identity, key: 'screen', read }),
+      { initialProps: { identity: firstIdentity } }
+    );
+
+    expect(result.current.isLoading).toBe(true);
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+
+    rerender({ identity: secondIdentity });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+
+    second.reject(new Error('offline'));
+
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.error).toBeInstanceOf(Error);
+    expect(result.current.error?.message).toBe('offline');
+  });
+
   it('reads nothing while it is disabled, then reads when it opens', async () => {
     const read = vi.fn().mockResolvedValue({ value: 8 });
     const { result, rerender } = renderHook(
