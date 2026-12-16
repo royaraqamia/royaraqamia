@@ -222,7 +222,6 @@ fun LinksnapScreen(
             pill = null
             return
         }
-        pill = SyncPillState.Syncing
         val report = repository.drain()
         val pulled = repository.pull()
         paint()

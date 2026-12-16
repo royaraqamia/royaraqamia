@@ -199,7 +199,7 @@ export function HabitCard({
           <DropdownMenuContent
             align="end"
             sideOffset={8}
-            className="min-w-48 rounded-xl shadow-lg border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-1.5"
+            className="min-w-48 rounded-xl shadow-lg border-border bg-popover text-popover-foreground p-1.5"
           >
             <DropdownMenuItem
               onClick={() => onSkip(habit.id)}
@@ -208,7 +208,7 @@ export function HabitCard({
               className={`rounded-lg transition-colors cursor-pointer ${
                 isSkipped
                   ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400 focus:bg-sky-500/15 dark:focus:bg-sky-500/15'
-                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                  : 'hover:bg-accent focus:bg-accent'
               } ${isCompleted ? 'opacity-40 cursor-not-allowed' : ''}`}
             >
               <Snowflake className={`w-4 h-4 me-2 ${isSkipped ? 'text-sky-500' : ''}`} />
@@ -220,7 +220,7 @@ export function HabitCard({
               className={`rounded-lg transition-colors cursor-pointer mt-1 ${
                 hasNote
                   ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 focus:bg-indigo-500/15 dark:focus:bg-indigo-500/15'
-                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                  : 'hover:bg-accent focus:bg-accent'
               }`}
             >
               <NotebookPen className={`w-4 h-4 me-2 ${hasNote ? 'text-indigo-500' : ''}`} />
@@ -228,7 +228,7 @@ export function HabitCard({
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => onEdit(habit)}
-              className="rounded-lg transition-colors cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800 mt-1"
+              className="rounded-lg transition-colors cursor-pointer hover:bg-accent focus:bg-accent mt-1"
             >
               <Edit3 className="w-4 h-4 me-2" />
               <span className="font-medium">تعديل العادة</span>

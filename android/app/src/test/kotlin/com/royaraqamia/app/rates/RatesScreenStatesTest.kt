@@ -22,10 +22,9 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The rates screen's offline faces (#928).
  *
- * The shared public-surface rule says a stale snapshot names itself and a screen
- * with nothing to show names the connection; ADR-0031 adds that a refusal is not
- * an offline state. These are the three statements this test holds, so a later
- * change cannot fold them into one block.
+ * A saved snapshot paints the board with its quote date and no extra badge; a
+ * screen with nothing to show names the connection, while ADR-0031 keeps a
+ * refusal distinct from an offline state.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -86,14 +85,15 @@ class RatesScreenStatesTest {
     }
 
     @Test
-    fun `a stale snapshot says it is stale`() {
+    fun `a stale snapshot paints the board without a badge`() {
         compose.setContent {
             RoyaraqamiaTheme {
                 RatesScreen(state = RatesUiState.Snapshot(board), onRetry = {})
             }
         }
 
-        compose.onNodeWithText(RatesPageCopy.STALE_BADGE).assertExists()
+        compose.onNodeWithTag(RatesMetrics.BOARD).assertExists()
+        compose.onNodeWithText(RatesPageCopy.UPDATED_LABEL, substring = true).assertExists()
     }
 
     @Test

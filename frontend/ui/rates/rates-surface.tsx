@@ -24,7 +24,7 @@ import { RATES_PAGE_COPY } from './rates-page-copy';
  * The page's read is the public board, so the copy belongs in the public
  * snapshot scope (ADR-0073, #555). `capturedAt` is when this device received it:
  * the header keeps naming the board's own quote date, and the saved copy adds
- * the stale badge rather than pretending the numbers are current.
+ * the board's own date rather than pretending the numbers are current.
  */
 export interface RatesSnapshot {
   board: RatesBoard;
@@ -56,7 +56,7 @@ interface RatesSurfaceProps {
  * A board the route could not read is no board at all: the surface owns the read
  * (#1743). On the device it paints the last answer first and revalidates behind
  * it (ADR-0268), which is what makes `/rates` open offline while the board's own
- * timestamp and the stale badge keep it from reading as current (#2505).
+ * timestamp keeps it from reading as current (#2505).
  */
 export function RatesSurface({ board }: RatesSurfaceProps) {
   const owned = board === undefined || board === null;
@@ -99,7 +99,6 @@ export function RatesSurface({ board }: RatesSurfaceProps) {
   const live = owned ? (read.kind === 'ready' ? read.board : null) : board;
   const saved = live === null && snapshot !== null ? snapshot : null;
   const view = live ?? saved?.board ?? null;
-  const stale = saved !== null;
   // «م.» names the Gregorian calendar; it would be false beside a Hijri day.
   const gregorian = activeDateCalendar() === 'gregorian';
 
@@ -124,11 +123,6 @@ export function RatesSurface({ board }: RatesSurfaceProps) {
                 {gregorian ? ' م.' : ''}
               </strong>
             </span>
-            {stale || view.isStale ? (
-              <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 font-bold text-warning">
-                {RATES_PAGE_COPY.staleBadge}
-              </span>
-            ) : null}
           </div>
         ) : null}
       </header>
@@ -136,21 +130,6 @@ export function RatesSurface({ board }: RatesSurfaceProps) {
       {view ? (
         <>
           <RatesExplorer board={view} />
-          {/* A saved board that could not be refreshed says so and offers the
-              same retry; the numbers above stay, because a copy with its date
-              on it is better than an empty page (ADR-0031). */}
-          {stale && read.kind === 'failed' ? (
-            <div
-              data-visual="rates-stale"
-              role="status"
-              className="mt-6 rounded-3xl border border-border/60 bg-card/85 p-6 text-center text-sm text-muted-foreground"
-            >
-              <p>{RATES_PAGE_COPY.failureBody}</p>
-              <Button type="button" variant="outline" size="sm" className="mt-4" onClick={retry}>
-                {READ_FAILURE_COPY.retry}
-              </Button>
-            </div>
-          ) : null}
         </>
       ) : owned && read.kind === 'loading' ? (
         <div

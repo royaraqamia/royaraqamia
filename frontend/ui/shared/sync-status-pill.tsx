@@ -37,17 +37,17 @@ export interface SyncPillStatus {
 }
 
 /**
- * The always-visible sync state (ADR-0027). Connectivity persists whether or
- * not anything is queued, permanent failures are surfaced with a retry and
- * never swallowed; pending work shows while it waits for a connection. A
- * fully-synced, connected flow renders nothing at all.
+ * The sync state's actionable face (ADR-0027). Automatic progress stays in the
+ * background: syncing and ordinary pending work render nothing at all. Only a
+ * permanent failure, an expired write, a full queue or a failed refresh earns
+ * a pill, because each one needs the member to act.
  *
  * Each state carries `data-sync-status`, so a test asks which state is on screen
  * without spelling its Arabic copy — the label comes from the generated copy
  * source (#649), and a rewritten label is not a broken pill.
  */
 export function SyncStatusPill({ status }: { status: SyncPillStatus }) {
-  const { syncing, pending, failed, dead = 0, online, retry, lastError, lastFailedType } = status;
+  const { pending, failed, dead = 0, online, retry, lastError, lastFailedType } = status;
   const { refreshError, retryRefresh } = status;
   const failureDetail = [lastFailedType, lastError].filter(Boolean).join(' — ');
   // The queue at its cap refuses the next write (#2446). It is derived from the
@@ -111,9 +111,8 @@ export function SyncStatusPill({ status }: { status: SyncPillStatus }) {
     );
   }
 
-  // A pull that failed outranks "syncing" and "pending": those describe work
-  // leaving this device, and this describes work that never arrived. A queued
-  // write still outranks both, and is handled above.
+  // A pull that failed describes work that never arrived, so it stays visible
+  // when the queue itself has nothing urgent to say.
   if (refreshError && retryRefresh) {
     return (
       <button
@@ -128,33 +127,6 @@ export function SyncStatusPill({ status }: { status: SyncPillStatus }) {
         <RefreshCw className="w-4 h-4" />
         <span>{SYNC_PILL_COPY.refreshFailed}</span>
       </button>
-    );
-  }
-
-  if (syncing) {
-    return (
-      <span
-        role="status"
-        data-sync-status="syncing"
-        aria-live="polite"
-        className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-zinc-200/80 dark:border-zinc-800/80 bg-white/60 dark:bg-zinc-900/60 text-zinc-600 dark:text-zinc-300 max-sm:text-xs sm:text-sm font-bold shadow-sm"
-      >
-        <RefreshCw className="w-4 h-4 animate-spin" />
-        <span>{SYNC_PILL_COPY.syncing}</span>
-      </span>
-    );
-  }
-
-  if (pending > 0) {
-    return (
-      <span
-        role="status"
-        data-sync-status="pending"
-        aria-live="polite"
-        className="inline-flex items-center gap-2 h-10 px-4 rounded-full border border-amber-300/70 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 max-sm:text-xs sm:text-sm font-bold shadow-sm"
-      >
-        <span>{SYNC_PILL_COPY.pending.replace('{count}', String(pending))}</span>
-      </span>
     );
   }
 

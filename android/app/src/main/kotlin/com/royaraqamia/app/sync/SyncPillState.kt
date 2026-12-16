@@ -4,16 +4,14 @@ package com.royaraqamia.app.sync
  * The sync pill's states (#649, #650), the app's half of
  * `frontend/ui/shared/sync-status-pill.tsx`.
  *
- * The site's states minus the withdrawn offline badge: the radio being off is
- * silence, not a pill. "pending" and "failed" describe the Outbox the app holds
- * since #650, and a state the app cannot enter is still not declared.
+ * The site's actionable states: automatic progress, pending writes and the
+ * offline radio are silence. Only failures, expired writes, a full queue and a
+ * failed refresh earn a pill, and a state the app cannot enter is still not
+ * declared.
  */
 sealed interface SyncPillState {
     /** The pull was attempted and the server never answered. */
     data object RefreshFailed : SyncPillState
-
-    /** A pull is in flight. */
-    data object Syncing : SyncPillState
 
     /** Writes are durable and waiting for the server (#650). */
     data class Pending(val count: Int) : SyncPillState

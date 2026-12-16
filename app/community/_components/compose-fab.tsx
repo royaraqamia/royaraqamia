@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { PenLine } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSession } from '@/frontend/state/session-provider';
 import { useUI } from '@/frontend/state/UIContext';
@@ -58,7 +58,7 @@ export function ComposeFab() {
         aria-label={COMMUNITY_COMPOSE_FAB_COPY.newPostLabel}
         className="compose-fab-btn visible group"
       >
-        <PenLine className="size-6 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:-rotate-6" />
+        <Plus className="size-6 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:-rotate-6" />
       </button>
 
       <PostComposerDialog

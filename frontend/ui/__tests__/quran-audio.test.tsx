@@ -140,18 +140,19 @@ describe('the Ayah being played', () => {
 });
 
 describe('the offline copy', () => {
-  it('keeps the surah as the first Ayah starts, and says so', async () => {
+  it('keeps the surah as the first Ayah starts without adding saved-copy UI', async () => {
     renderPlaying();
 
     // Play is the only control, and it is also the download: no second button
-    // to find, and no size to weigh before pressing it.
+    // to find, and no visible saved-copy line or size.
     expect(screen.queryByRole('button', { name: /حفظ التِّلاوة/ })).not.toBeInTheDocument();
-
-    expect(await screen.findByText(/محفوظة على هذا الجُهاز/)).toBeInTheDocument();
+    await waitFor(() => expect(recording.download).toHaveBeenCalledTimes(1));
     expect(recording.download).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ allowMetered: false })
     );
+    expect(screen.queryByText(/محفوظة على هذا الجُهاز/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'إزالة النسخة المحفوظة' })).not.toBeInTheDocument();
   });
 
   it('keeps nothing on a metered connection, and asks nothing', async () => {
@@ -175,43 +176,28 @@ describe('the offline copy', () => {
     expect(screen.queryByText(/محفوظة على هذا الجُهاز/)).not.toBeInTheDocument();
   });
 
-  it('shows a kept surah as kept before anything is pressed', async () => {
-    recording.saved = 'complete';
-
-    renderReader();
-
-    expect(await screen.findByText(/محفوظة على هذا الجُهاز/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /حفظ التِّلاوة/ })).not.toBeInTheDocument();
-  });
-
-  it('states what a kept surah costs on the device, and lets it go', async () => {
+  it('keeps the saved state on the data attribute without drawing copy controls', async () => {
     recording.saved = 'complete';
     recording.bytes = 52 * 1024 * 1024;
 
     renderReader();
 
-    expect(await screen.findByText(/محفوظة على هذا الجُهاز/)).toBeInTheDocument();
-    expect(await screen.findByText('حجم النسخة المحفوظة: 52 م.ب')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'إزالة النسخة المحفوظة' }));
-
-    await waitFor(() => expect(recording.remove).toHaveBeenCalledWith(1));
-    await waitFor(() =>
-      expect(screen.queryByText(/محفوظة على هذا الجُهاز/)).not.toBeInTheDocument()
-    );
+    const player = screen.getByRole('region', { name: 'تلاوة السُّورة' });
+    await waitFor(() => expect(player).toHaveAttribute('data-audio-state', 'complete'));
+    expect(screen.queryByText(/محفوظة على هذا الجُهاز/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'إزالة النسخة المحفوظة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /حفظ التِّلاوة/ })).not.toBeInTheDocument();
   });
 
-  it('names the state when an unkept surah cannot reach the host', async () => {
+  it('returns the single control to retry when an unkept surah cannot reach the host', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new DOMException('no source'));
 
     renderReader();
     fireEvent.click(screen.getByRole('button', { name: 'استمع للسُّورة' }));
 
-    // No local copy and no playable host is the state to name, whether the cause
-    // is a plane or a host that never answers.
-    expect(
-      await screen.findByText(/هذه السُّورة غير محفوظة على هذا الجُهاز، وتحتاج اتِّصالًا لتشغيلها\./)
-    ).toBeInTheDocument();
+    // No local copy and no playable host leaves only the retry control: no
+    // second error sentence is drawn under it.
+    expect(await screen.findByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument();
+    expect(screen.queryByText(/غير محفوظة على هذا الجُهاز/)).not.toBeInTheDocument();
   });
 });

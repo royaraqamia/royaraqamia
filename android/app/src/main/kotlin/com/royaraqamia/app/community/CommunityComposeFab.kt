@@ -69,7 +69,7 @@ fun CommunityComposeFab(
         contentColor = RoyColors.primaryForeground,
     ) {
         Icon(
-            imageVector = LucideVectors.PenLine,
+            imageVector = LucideVectors.Plus,
             contentDescription = CommunityComposeFabCopy.NEW_POST_LABEL,
             modifier = Modifier.size(Recipes.Glyph.md),
         )

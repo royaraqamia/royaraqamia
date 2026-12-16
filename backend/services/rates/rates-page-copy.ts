@@ -12,7 +12,6 @@
 export const RATES_PAGE_SERVER_COPY = {
   pageTitle: 'أسعار الصَّرف',
   updatedLabel: 'آخر تحديث:',
-  staleBadge: 'قد تكون البيانات متأخِّرة',
   failureBody: 'تعذَّر تحميل الأسعار حاليًّا. يُرجى المحاولة لاحقًا.',
 } as const;
 

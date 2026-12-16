@@ -19,15 +19,6 @@ export const QURAN_PLAYER_COPY = {
   stop: 'إيقاف التِّلاوة',
   ayahLabel: 'الآية',
   ofLabel: 'من',
-  keepWorking: 'جاري الحفظ…',
-  savedComplete: 'محفوظة على هذا الجُهاز، تعمل دون اتِّصال',
-  savedPartial: 'بعض آياتها محفوظة فقط',
-  offline: 'هذه السُّورة غير محفوظة على هذا الجُهاز، وتحتاج اتِّصالًا لتشغيلها.',
-  error: 'تعذَّر تشغيل التِّلاوة. تحقَّق من الاتِّصال ثمَّ أعد المحاولة.',
-  savedSizeMegabytes: 'حجم النسخة المحفوظة: {value} م.ب',
-  savedSizeKilobytes: 'حجم النسخة المحفوظة: {value} ك.ب',
-  remove: 'إزالة النسخة المحفوظة',
-  removeFailed: 'تعذّرت إزالة النسخة المحفوظة. حاول مرة أخرى.',
 } as const;
 
 export type QuranPlayerCopyStrings = typeof QURAN_PLAYER_COPY;

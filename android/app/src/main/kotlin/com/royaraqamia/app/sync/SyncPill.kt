@@ -26,7 +26,8 @@ import com.royaraqamia.app.ui.vectors.LucideVectors
  * on is a dead end.
  *
  * Precedence is the site's: expired/failed first (a write that will not go),
- * then a failed pull, then syncing, then pending. Offline draws nothing.
+ * then a failed pull, then a full queue. Ordinary syncing and pending writes
+ * draw nothing; offline draws nothing.
  *
  * A pending count at the store's cap is the site's own sentence (#2446): the
  * queue refuses the next write, so the pill names that instead of the count, in
@@ -40,22 +41,19 @@ fun SyncPill(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
 ) {
-    // The glyph the site pairs with each sentence: a cloud off, a warning, a spinner.
+    // Ordinary progress is background noise: only the actionable states draw.
+    if (state is SyncPillState.Pending && !isFull(state.count)) return
     val glyph =
         when (state) {
-            SyncPillState.RefreshFailed -> LucideVectors.TriangleAlert
-            SyncPillState.Syncing -> LucideVectors.RefreshCw
-            is SyncPillState.Pending ->
-                if (isFull(state.count)) LucideVectors.TriangleAlert else LucideVectors.RefreshCw
+            SyncPillState.RefreshFailed -> LucideVectors.RefreshCw
+            is SyncPillState.Pending -> LucideVectors.TriangleAlert
             is SyncPillState.Failed -> LucideVectors.TriangleAlert
             is SyncPillState.Expired -> LucideVectors.TriangleAlert
         }
     val label =
         when (state) {
             SyncPillState.RefreshFailed -> SyncPillCopy.REFRESH_FAILED
-            SyncPillState.Syncing -> SyncPillCopy.SYNCING
-            is SyncPillState.Pending ->
-                if (isFull(state.count)) SyncPillCopy.FULL else fill(SyncPillCopy.PENDING, state.count)
+            is SyncPillState.Pending -> SyncPillCopy.FULL
             is SyncPillState.Failed -> fill(SyncPillCopy.FAILED, state.count)
             is SyncPillState.Expired -> fill(SyncPillCopy.EXPIRED, state.count)
         }
@@ -70,11 +68,9 @@ fun SyncPill(
                 Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_EXPIRED, onClick = it)
             } ?: Modifier
         is SyncPillState.Pending ->
-            if (!isFull(state.count)) Modifier
-            else
-                onRetry?.let {
-                    Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_FAILED, onClick = it)
-                } ?: Modifier
+            onRetry?.let {
+                Modifier.clickable(onClickLabel = SyncPillCopy.RETRY_FAILED, onClick = it)
+            } ?: Modifier
         else -> Modifier
     }
 

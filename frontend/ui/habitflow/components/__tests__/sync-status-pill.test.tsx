@@ -69,12 +69,12 @@ describe('SyncStatusPill', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it('shows syncing and pending states', () => {
-    const { rerender } = render(<SyncStatusPill status={state({ syncing: true })} />);
-    expect(screen.getByText(SYNC_PILL_COPY.syncing)).toBeInTheDocument();
+  it('stays silent while syncing or with ordinary pending writes', () => {
+    const { container, rerender } = render(<SyncStatusPill status={state({ syncing: true })} />);
+    expect(container).toBeEmptyDOMElement();
 
     rerender(<SyncStatusPill status={state({ pending: 5 })} />);
-    expect(screen.getByText(withCount(SYNC_PILL_COPY.pending, 5))).toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 
   // #369: a pull that failed is not a failed write — nothing is queued, and the

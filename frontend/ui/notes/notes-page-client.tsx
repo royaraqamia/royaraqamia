@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { FilePlus2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { Note } from '@/shared/contracts/notes';
@@ -211,7 +211,7 @@ function NotesContent({ embedded }: { embedded: boolean }) {
           label="ملاحظة جديدة"
           onClick={() => setComposerOpen(true)}
         >
-          <FilePlus2 className="size-6 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:-rotate-6" />
+          <Plus className="size-6 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:-rotate-6" />
         </FabButton>
       )}
 
