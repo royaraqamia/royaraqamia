@@ -62,6 +62,11 @@ object DeviceMigration {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Android's `optString` turns `JSONObject.NULL` into the literal `"null"`. */
+    private fun nullableString(value: JSONObject, key: String): String? =
+        if (value.isNull(key)) null
+        else value.optString(key, "").takeIf { it.isNotEmpty() }
+
     private fun parseEntry(value: JSONObject): Entry? {
         val migrationId = value.optString("migrationId", "")
         val identity = value.optString("identity", "")
@@ -119,15 +124,12 @@ object DeviceMigration {
                 } else {
                     null
                 }
-            val error =
-                value.optString("error", "").takeIf { it.isNotEmpty() }
+            val error = nullableString(value, "error")
             val purgeStatus =
                 value.optString("readCachePurge", "pending").takeIf {
                     it == "pending" || it == "failed" || it == "done"
                 } ?: "pending"
-            val purgeError =
-                if (value.isNull("readCachePurgeError")) null
-                else value.optString("readCachePurgeError", "").takeIf { it.isNotEmpty() }
+            val purgeError = nullableString(value, "readCachePurgeError")
             val purgedAt =
                 if (value.has("readCachePurgedAt") && !value.isNull("readCachePurgedAt")) {
                     value.optLong("readCachePurgedAt")
@@ -279,7 +281,7 @@ object DeviceMigration {
                 JSONObject()
             }
         val ok = body.optBoolean("ok", false)
-        val error = body.optString("error", "").takeIf { it.isNotEmpty() }
+        val error = nullableString(body, "error")
         val state = read(context)
         if (state.readCachePurge == "done" && !ok) return
         write(
@@ -328,7 +330,7 @@ object DeviceMigration {
         val confirmedIds = parseIds(body.optJSONArray("confirmed")?.toString()).toSet()
         val moved = state.pending.filter { it.migrationId in confirmedIds }
         val remaining = state.pending.filterNot { it.migrationId in confirmedIds }
-        val error = body.optString("error", "").takeIf { it.isNotEmpty() }
+        val error = nullableString(body, "error")
         val phase =
             when {
                 moved.isNotEmpty() -> "awaiting-cleanup"

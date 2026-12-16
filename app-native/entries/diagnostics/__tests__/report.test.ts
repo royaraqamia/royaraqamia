@@ -212,6 +212,8 @@ describe('reportText', () => {
 
   it('names the origin migration and its counts on the device report (#2514)', () => {
     expect(reportText(snapshot)).toContain('نقل بيانات الجهاز: تم النَّقل · 2 نسخة · 7 سجل');
+    expect(reportText(snapshot)).not.toContain('— null');
+    expect(migrationText(snapshot.migration)).toBe('تم النَّقل · 2 نسخة · 7 سجل');
     expect(migrationText({ ...snapshot.migration, phase: 'awaiting-restore' })).toBe(
       'بانتظار استعادة بيانات الجهاز · 2 نسخة · 7 سجل'
     );
