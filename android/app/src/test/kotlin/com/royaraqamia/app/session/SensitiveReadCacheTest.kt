@@ -186,7 +186,7 @@ class SensitiveReadCacheTest {
         val dropped =
             cache.prune(
                 "user:u1",
-                maxAgeMs = SensitiveReadCache.MAX_AGE_MS,
+                maxAgeMs = 1_000,
                 keep = setOf("current"),
                 now = 100_000,
             )
