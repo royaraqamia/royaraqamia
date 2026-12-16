@@ -333,6 +333,16 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
       !revalidateBeforePaint &&
       (handoff || (best !== null && Date.now() - best.updatedAt < staleAfterRef.current));
     if (!fresh) void refresh();
+    else if (best !== null) {
+      // A warm or a still-fresh copy is the answer for this mount; adopt it so
+      // `isFresh` is true without asking the server a second time.
+      const adopted = best;
+      setNetwork((previous) =>
+        previous.key === stateKey && previous.entry !== null
+          ? previous
+          : { key: stateKey, entry: adopted, error: null, refreshing: false }
+      );
+    }
 
     return () => {
       cancelled = true;
@@ -492,6 +502,7 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     status,
     isLoading,
     isRefreshing: current.refreshing,
+    isFresh: current.entry !== null,
     failed,
     error: current.error,
     refresh,

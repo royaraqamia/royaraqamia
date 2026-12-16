@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   getMcpConnection: vi.fn(),
@@ -20,6 +20,7 @@ vi.mock('next/navigation', () => ({
 
 import { McpConnectionView } from '../mcp/connection-view';
 import { MCP_CONNECTION_COPY } from '../mcp/connection-copy';
+import { clearMemoryCache } from '@/frontend/state/cached-read/memory';
 
 /**
  * The one repair a dead grant has (#1227): the apps screen says «أعد الربط» and
@@ -45,6 +46,8 @@ const DEAD_GRANT = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearMemoryCache();
+  window.localStorage.clear();
   mocks.getMcpConnection.mockResolvedValue(DEAD_GRANT);
   mocks.startMcpConnection.mockResolvedValue({
     kind: 'authorize',
@@ -90,6 +93,50 @@ describe('the grant a connection was given (#1230)', () => {
     lastError: null,
     scopes: ['database:read', 'projects:read'],
   };
+
+  it('paints a cached connection but holds every mutation until fresh state answers', async () => {
+    const active = {
+      ...NARROW,
+      toolCount: 1,
+      tools: [
+        { name: 'search_ads', description: null, readOnly: true, enabled: true, stale: false },
+      ],
+    };
+    mocks.getMcpConnection.mockResolvedValueOnce(active);
+    const first = render(<McpConnectionView connectionId="connection-1" connected={false} />);
+    await screen.findByRole('switch', { name: 'Notion' });
+    expect(
+      screen.getByRole('button', { name: MCP_CONNECTION_COPY.detailDisconnect })
+    ).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'search_ads' })).toBeEnabled();
+    first.unmount();
+
+    let resolveFresh: (value: unknown) => void = () => {};
+    const fresh = new Promise((resolve) => {
+      resolveFresh = resolve;
+    });
+    mocks.getMcpConnection.mockReturnValue(fresh);
+
+    render(<McpConnectionView connectionId="connection-1" connected={false} />);
+
+    expect(await screen.findByRole('switch', { name: 'Notion' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'search_ads' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: MCP_CONNECTION_COPY.detailDisconnect })
+    ).toBeDisabled();
+    expect(screen.getAllByRole('radio').every((radio) => radio.hasAttribute('disabled'))).toBe(
+      true
+    );
+
+    await act(async () => resolveFresh(active));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: MCP_CONNECTION_COPY.detailDisconnect })
+      ).toBeEnabled()
+    );
+    expect(screen.getByRole('switch', { name: 'Notion' })).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'search_ads' })).toBeEnabled();
+  });
 
   it('draws the permissions the provider issued, as it named them', async () => {
     mocks.getMcpConnection.mockResolvedValue(NARROW);

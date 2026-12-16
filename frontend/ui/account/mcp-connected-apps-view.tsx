@@ -102,6 +102,9 @@ function ConnectedAppsBody({ query }: { query: string }) {
   const loadFailed = connectedAppsRead.failed;
   const loadOffline =
     connectedAppsRead.error instanceof ApiError && connectedAppsRead.error.isNetworkError;
+  // A destructive disconnect is authorized by a fresh answer, never by the
+  // device copy painted before revalidation settles (ADR-0268, #2409).
+  const actionsVerified = connectedAppsRead.isFresh && !connectedAppsRead.isRefreshing;
   const [{ actionError, target, isDisconnecting }, dispatch] = useReducer(
     connectedAppsReducer,
     connectedAppsInitialState
@@ -112,7 +115,7 @@ function ConnectedAppsBody({ query }: { query: string }) {
   }, [connectedAppsRead]);
 
   const confirmDisconnect = async () => {
-    if (!target) return;
+    if (!target || !actionsVerified) return;
 
     dispatch({ type: 'disconnectStarted' });
 
@@ -253,11 +256,12 @@ function ConnectedAppsBody({ query }: { query: string }) {
                   <button
                     type="button"
                     onClick={() => dispatch({ type: 'confirmOpened', target: connectedApp })}
+                    disabled={!actionsVerified}
                     aria-label={MCP_CONNECTED_APPS_COPY.disconnectAria.replace(
                       '{name}',
                       connectedAppName(connectedApp)
                     )}
-                    className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 max-sm:text-xs font-bold text-destructive/90 transition-safe duration-150 ease-out hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30 sm:text-sm"
+                    className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 max-sm:text-xs font-bold text-destructive/90 transition-safe duration-150 ease-out hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30 sm:text-sm"
                   >
                     <Unplug aria-hidden="true" className="h-4 w-4 shrink-0" />
                     <span>{MCP_CONNECTED_APPS_COPY.disconnect}</span>
@@ -269,7 +273,8 @@ function ConnectedAppsBody({ query }: { query: string }) {
             <button
               type="button"
               onClick={() => dispatch({ type: 'confirmOpened', target: 'all' })}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive/90 transition-safe duration-150 ease-out hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+              disabled={!actionsVerified}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive/90 transition-safe duration-150 ease-out hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
             >
               <Unplug aria-hidden="true" className="h-4 w-4 shrink-0" />
               <span>{MCP_CONNECTED_APPS_COPY.disconnectAll}</span>

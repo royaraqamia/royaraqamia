@@ -24,6 +24,13 @@ export interface CachedReadState<T> {
   isLoading: boolean;
   /** A copy is on screen and a read is behind it. Draw a subtle indicator, never a skeleton. */
   isRefreshing: boolean;
+  /**
+   * A server answer has settled for this mount (or a fresh warm handed one
+   * over). A painted device copy stays false until the revalidation answers, so
+   * an action that needs authorization truth can stay disabled while its values
+   * are still the last known copy (ADR-0268).
+   */
+  isFresh: boolean;
   /** The read failed and there is nothing on the device to paint. */
   failed: boolean;
   /** The reason the last read failed, even when a cached copy still paints. */

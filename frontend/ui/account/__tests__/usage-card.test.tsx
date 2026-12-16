@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   usage: {
     state: null as UsageState | null,
     loading: false as boolean,
+    fresh: true as boolean,
+    refreshing: false as boolean,
     failed: false as boolean,
     reload: vi.fn(),
   },
@@ -54,6 +56,8 @@ beforeEach(() => {
   mocks.session.isLoading = false;
   mocks.usage.state = null;
   mocks.usage.loading = false;
+  mocks.usage.fresh = true;
+  mocks.usage.refreshing = false;
   mocks.usage.failed = false;
 });
 
@@ -107,6 +111,24 @@ describe('UsageCard', () => {
 
     expect(screen.getByText('الخطَّة المدفوعة')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /ترقية الخطَّة/ })).not.toBeInTheDocument();
+  });
+
+  it('holds the upgrade link until the allowance read is fresh', () => {
+    mocks.session.user = { id: 'u1' };
+    mocks.usage.state = freeState;
+    mocks.usage.fresh = false;
+    const { rerender } = render(<UsageCard />);
+
+    expect(screen.getByRole('link', { name: /التَّفاصيل والسِّجل/ })).toHaveAttribute(
+      'href',
+      '/account/plan'
+    );
+    expect(screen.queryByRole('link', { name: /ترقية الخطَّة/ })).not.toBeInTheDocument();
+
+    mocks.usage.fresh = true;
+    rerender(<UsageCard />);
+
+    expect(screen.getByRole('link', { name: /ترقية الخطَّة/ })).toHaveAttribute('href', '/pricing');
   });
 
   it('keeps the plan link when the usage read failed', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react';
 
 import { clearMemoryCache } from '@/frontend/state/cached-read/memory';
 import { ApiError } from '@/frontend/transport/http';
@@ -92,6 +92,32 @@ describe('McpConnectedAppsView', () => {
     expect(activity[0]).not.toHaveTextContent('لم يُستخدم بعد');
     expect(activity[1]).toHaveTextContent('لم يُستخدم بعد');
     expect(screen.getByRole('button', { name: 'فصل كل التَّطبيقات' })).toBeInTheDocument();
+  });
+
+  it('paints the cached list but holds disconnect controls until the fresh answer', async () => {
+    mocks.getMcpConnectedApps.mockResolvedValueOnce([CLAUDE]);
+    const first = render(<McpConnectedAppsView />);
+    await screen.findByText('Claude Code');
+    expect(screen.getByRole('button', { name: 'فصل Claude Code' })).toBeEnabled();
+    first.unmount();
+
+    let resolveFresh: (value: unknown) => void = () => {};
+    const fresh = new Promise((resolve) => {
+      resolveFresh = resolve;
+    });
+    mocks.getMcpConnectedApps.mockReturnValue(fresh);
+
+    render(<McpConnectedAppsView />);
+
+    expect(await screen.findByText('Claude Code')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'فصل Claude Code' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'فصل كل التَّطبيقات' })).toBeDisabled();
+
+    await act(async () => resolveFresh([CLAUDE, OPENCODE]));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'فصل Claude Code' })).toBeEnabled()
+    );
+    expect(screen.getByRole('button', { name: 'فصل كل التَّطبيقات' })).toBeEnabled();
   });
 
   it('falls back to a generic name for an unnamed client', async () => {
