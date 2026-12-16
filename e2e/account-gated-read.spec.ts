@@ -16,6 +16,8 @@ interface GatedSurface {
   api: string;
   empty: string;
   busy: string;
+  error: string;
+  failure: string;
   answer: unknown;
 }
 
@@ -25,6 +27,8 @@ const SURFACES: readonly GatedSurface[] = [
     api: '**/api/account/memory',
     empty: '[data-visual="memory-empty"]',
     busy: '[data-visual="memory-loading"][aria-busy="true"]',
+    error: '[data-visual="memory-error"]',
+    failure: 'تعذّر تحميل المحفوظات.',
     answer: {
       facts: [],
       settings: { account: true, product: true, thread: true },
@@ -36,6 +40,8 @@ const SURFACES: readonly GatedSurface[] = [
     api: '**/api/chats/blocks',
     empty: '[data-visual="blocked-empty"]',
     busy: '[data-visual="blocked-loading"][aria-busy="true"]',
+    error: '[data-visual="blocked-error"]',
+    failure: 'تعذّر تحميل القائمة',
     answer: { success: true, blocked: [] },
   },
 ];
@@ -92,6 +98,44 @@ test.describe('gated account reads', () => {
       }
     });
   }
+
+  for (const surface of SURFACES) {
+    test(`${surface.path} paints its failure contract when the cold read answers 500`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      await page.route(surface.api, (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: surface.failure }),
+        })
+      );
+
+      await page.goto(surface.path);
+
+      const alert = page.locator(surface.error);
+      await expect(alert).toBeVisible();
+      await expect(alert).toHaveAttribute('role', 'alert');
+      await expect(alert).toHaveText(surface.failure);
+      await expect(page.locator(surface.busy)).toHaveCount(0);
+    });
+  }
+
+  test('/account/memory paints its failure contract when the cold read is aborted', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.route('**/api/account/memory', (route) => route.abort('failed'));
+
+    await page.goto('/account/memory');
+
+    const alert = page.locator('[data-visual="memory-error"]');
+    await expect(alert).toBeVisible();
+    await expect(alert).toHaveAttribute('role', 'alert');
+    await expect(alert).not.toBeEmpty();
+    await expect(page.locator('[data-visual="memory-loading"]')).toHaveCount(0);
+  });
 
   test('/account/links keeps its busy skeleton contract', async ({ page }) => {
     await page.goto('/account/links', { waitUntil: 'commit' });
