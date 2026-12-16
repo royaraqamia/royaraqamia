@@ -1,6 +1,6 @@
 {
   "files": 2863,
-  "rawBytes": 133883082,
-  "gzipBytes": 38969956,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the durable read-cache prune and quota policy (#2407): the idle boot prune dynamic import and the store's prune/eviction/persistence code land in shared bundles; CI measured that change at 133,881,301 raw / 38,969,284 gzip across 2,863 files. LinkSnap's bounded cursor pull (#2573) adds 1,781 raw / 672 gzip bytes for paging, cursor persistence and re-snapshot, bringing the CI measurement to 133,883,082 raw / 38,969,956 gzip."
+  "rawBytes": 133896672,
+  "gzipBytes": 38972380,
+  "why": "The ceiling npm run check:native-budget enforces. Raised from 133,883,082 raw / 38,969,956 gzip across 2,863 files (the CI measurement for #2407 and #2573) by the CI measurement for the Athkar tab's vendored collections (#2512, #2583): the door surface now parses data/athkar directly instead of fetching /api/athkar, adding 13,590 raw / 2,424 gzip bytes to the bundled athkar chunk."
 }
