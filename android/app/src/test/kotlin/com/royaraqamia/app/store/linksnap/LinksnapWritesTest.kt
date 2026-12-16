@@ -512,7 +512,10 @@ class LinksnapWritesTest {
           "links": [
             {"code":"abc123","originalUrl":"https://example.com/server","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z","isBlocked":false,"expiresAt":null,"passwordProtected":false,"clientId":"client-1","deletedAt":null},
             {"code":"gone99","originalUrl":"https://example.com/gone","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-02T00:00:00.000Z","isBlocked":false,"expiresAt":null,"passwordProtected":false,"clientId":"client-2","deletedAt":"2026-01-02T00:00:00.000Z"}
-          ]
+          ],
+          "cursor": null,
+          "hasMore": false,
+          "resetRequired": false
         }
         """
 
@@ -521,7 +524,10 @@ class LinksnapWritesTest {
         {
           "links": [
             {"code":"abc123","originalUrl":"https://example.com/server","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2027-01-01T00:00:00.000Z","isBlocked":false,"expiresAt":null,"passwordProtected":false,"clientId":"client-1","deletedAt":null}
-          ]
+          ],
+          "cursor": null,
+          "hasMore": false,
+          "resetRequired": false
         }
         """
     }
