@@ -1,6 +1,6 @@
 {
   "files": 2864,
-  "rawBytes": 133938326,
-  "gzipBytes": 38983584,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the two #2512 fixes together: the Athkar tab's vendored collections (#2583) added 13,590 raw / 2,424 gzip bytes over the 133,883,082 raw / 38,969,956 gzip CI measurement for #2407 and #2573, and the remote-route needs-connection page plus the manifest correction (#2585) added 25,742 raw / 5,227 gzip bytes measured by CI, bringing the ceiling to 133,922,414 raw / 38,977,607 gzip across 2,864 files. The fresh-action gate (#2409) adds 15,912 raw / 5,977 gzip bytes measured by CI for the shared isFresh field, bringing it to 133,938,326 raw / 38,983,584 gzip across 2,864 files."
+  "rawBytes": 133954609,
+  "gzipBytes": 38995354,
+  "why": "The ceiling npm run check:native-budget enforces. Raised to the Android Release dispatch's CI measurement for #2512/#2583/#2585/#2588 across 2,864 files: a pull-request native build leaves the production Turnstile, VAPID and Sentry public values empty, while the release workflow inlines them, adding 16,283 raw / 11,770 gzip bytes over the 133,938,326 raw / 38,983,584 gzip pull-request ceiling, for 133,954,609 raw / 38,995,354 gzip."
 }
