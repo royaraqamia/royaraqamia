@@ -29,16 +29,6 @@ export function nativeCsp(siteOrigin = 'https://royaraqamia.com'): string {
   return csp.buildCsp({ origin: csp.BUNDLED_ORIGIN, siteOrigin });
 }
 
-/**
- * The URL base of a document's assets, absolute so the document still finds
- * them when its address is the clean route (`/news`, `/quran/2`) after
- * `adoptRoute` or a reload/Back (#2508).
- */
-export function nativeDocumentBase(routePath: string): string {
-  const trimmed = routePath.replace(/^\/+|\/+$/g, '');
-  return trimmed.length === 0 ? '/' : `/${trimmed}/`;
-}
-
 const CSP_META = /<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]*"\s*\/?>/i;
 
 /** Adds the policy to an entry's `<head>`, replacing one an earlier build left. */

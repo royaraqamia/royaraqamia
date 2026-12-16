@@ -1,6 +1,6 @@
 {
-  "files": 2864,
-  "rawBytes": 134234380,
-  "gzipBytes": 39082965,
-  "why": "The ceiling npm run check:native-budget enforces. Raised to the Android Release dispatch's CI measurement for #2512/#2583/#2585/#2588 across 2,864 files: a pull-request native build leaves the production Turnstile, VAPID and Sentry public values empty, while the release workflow inlines them, adding 16,283 raw / 11,770 gzip bytes over the 133,938,326 raw / 38,983,584 gzip pull-request ceiling, for 133,954,609 raw / 38,995,354 gzip. The Keystore-backed sensitive read cache (#2584) adds the native store, origin-restricted bridge, boot purge and shared holder, measured on the pull-request CI build at +279,771 raw / +87,611 gzip over that base, bringing the ceiling to 134,234,380 raw / 39,082,965 gzip."
+  "files": 779,
+  "rawBytes": 17392000,
+  "gzipBytes": 5175000,
+  "why": "The ceiling npm run check:native-budget enforces. Reset after one shared Vite build replaced the per-document builds (#2512/#2577): the CI pull-request build measured 17,371,773 raw / 5,162,964 gzip across 779 files, down from 134,234,380 / 39,082,965 across 2,864 files because shared lazy chunks (assistant panel, PDF viewer, markdown and syntax highlighting) are emitted once. The ceiling adds the release workflow's production public values headroom (previously +16,283 raw / +11,770 gzip over a pull-request native build) and is 17,392,000 raw / 5,175,000 gzip."
 }

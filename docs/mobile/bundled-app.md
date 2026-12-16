@@ -89,6 +89,13 @@ Two targets, one tree.
 - An **asset budget** records the raw and gzip size of `capacitor-web/**` and fails on growth beyond
   the recorded ceiling. The spike measured 8.36 MB uncompressed for one surface's worst case
   ([two-origin-spike.md](two-origin-spike.md)).
+- **One build, one asset directory.** All documents compile in a single Vite build into
+  `capacitor-web/assets/`, and `native:build` moves each emitted `<entry>/index.html` to its route
+  directory. Shared lazy chunks — the assistant panel, PDF viewer, markdown and syntax
+  highlighting — are emitted once instead of once per document; the per-document builds duplicated
+  them once per document and pushed the release APK past the 50 MB Supabase Storage free-plan
+  upload limit. Every document addresses `/assets/...` from the bundle root, so clean routes and
+  reloads keep resolving them.
 - Every route's data read is the one `perf/surfaces.json` already declares. The device tier
   (ADR-0268) is why most of these screens need an entry and no new data layer.
 
