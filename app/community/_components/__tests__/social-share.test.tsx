@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { SocialShare } from '../social-share';
 
 function mockNativeShare() {
@@ -22,7 +23,7 @@ describe('SocialShare', () => {
 
     expect(share).toHaveBeenCalledWith({
       title: 'منشور',
-      url: `${window.location.origin}/community/test-post`,
+      url: `${getCanonicalOrigin()}/community/test-post`,
     });
   });
 });

@@ -1,6 +1,6 @@
 {
-  "files": 1722,
-  "rawBytes": 77378926,
-  "gzipBytes": 21508129,
-  "why": "The ceiling npm run check:native-budget enforces. Raised for the document-address guard in the bundled route table (#2568): every document carries the matcher, so the production Android Release dispatch measured 77,378,926 raw / 21,508,129 gzip across 1,722 files (+1,462 raw / +1,031 gzip over the previous ceiling). The previous ceiling recorded the content-hash bundle version (#2566) at the production dispatch measurement of 77,377,464 raw / 21,507,098 gzip."
+  "files": 2838,
+  "rawBytes": 133756083,
+  "gzipBytes": 38928262,
+  "why": "The ceiling npm run check:native-budget enforces. Raised to 133,756,083 raw / 38,928,262 gzip across 2,838 files for the bundled parity fixes: every document now mounts the site's real AssistantLauncher (whose lazy panel and its PDF/file-viewer/chat chunks are emitted per document), PWAProvider, presence heartbeat, audio floats and the public PDF worker, ZXing WASM and specialist catalogue assets."
 }

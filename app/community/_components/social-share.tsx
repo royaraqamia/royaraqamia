@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Share2, Check } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
+import { getBaseUrl } from '@/frontend/shared/get-base-url';
 import { actionCellClass } from './post-action-cell';
 
 interface SocialShareProps {
@@ -37,7 +38,7 @@ export function SocialShare({ url, title, label, className }: SocialShareProps) 
 
   const resolveUrl = () => {
     try {
-      return new URL(url, window.location.origin).toString();
+      return new URL(url, getBaseUrl()).toString();
     } catch {
       return url;
     }

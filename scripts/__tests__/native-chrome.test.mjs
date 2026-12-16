@@ -30,17 +30,38 @@ describe('the bundled shell chrome', () => {
     }
   });
 
-  it('mounts the assistant launcher and ships the navbar logo in the bundle', () => {
-    expect(providers).toContain("from './native-assistant-launcher'");
-    expect(providers).toContain('<NativeAssistantLauncher />');
-    const launcher = readFileSync(
-      join(ROOT, 'app-native', 'native-assistant-launcher.tsx'),
-      'utf8'
-    );
-    expect(launcher).toContain("router.push('/chats/new')");
-    expect(launcher).not.toContain('assistant-panel');
+  it('mounts the root layout’s assistant panel, audio bars and presence heartbeat', () => {
+    for (const [name, source] of [
+      ['AssistantLauncher', '@/frontend/ui/assistant/assistant-launcher'],
+      ['ChatAudioFloat', '@/frontend/ui/chat-audio/chat-audio-bar'],
+      ['PWAProvider', '@/frontend/ui/PWAProvider'],
+      ['GlobalPlayer', '@/frontend/ui/quran/global-player'],
+      ['LastSeenHeartbeat', '@/frontend/ui/presence/last-seen-heartbeat'],
+      ['ScrollbarReveal', '@/frontend/ui/ScrollbarReveal'],
+    ]) {
+      expect(providers).toContain(`from '${source}'`);
+      expect(providers).toContain(`<${name}`);
+    }
+    expect(providers).not.toContain('NativeAssistantLauncher');
+  });
+
+  it('ships the public assets the bundled screens fetch directly', () => {
     const build = readFileSync(join(ROOT, 'scripts', 'native-build.mjs'), 'utf8');
-    expect(build).toContain("path.join(root, 'public', 'logo.webp')");
-    expect(build).toContain("path.join(root, 'capacitor-web', 'logo.webp')");
+    for (const asset of [
+      'logo.webp',
+      'catalogue.json',
+      'catalogue',
+      'pdf.worker.min.mjs',
+      'zxing_reader.wasm',
+    ]) {
+      expect(build).toContain(`'${asset}'`);
+    }
+    for (const script of [
+      'sync-zxing-wasm.mjs',
+      'copy-pdf-worker.mjs',
+      'build-specialist-catalogue.mjs',
+    ]) {
+      expect(build).toContain(`'${script}'`);
+    }
   });
 });

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { chatLocationMapUrl, chatLocationMapsUrl } from './chat-location-links';
+import { CHAT_THREAD_COPY } from './chat-thread-copy';
+import { useAuthorizedImageSource } from './use-authorized-image';
 import type { ChatLocation } from '@/shared/contracts/chat';
 import { cn } from '@/frontend/shared/cn';
-import { CHAT_THREAD_COPY } from './chat-thread-copy';
 
 /**
  * A shared point in the thread (ADR-0267): the map, the place it names, and one
@@ -28,7 +29,11 @@ export function ChatLocationCard({
   /** Draws the label in the bubble's own ink; the card is not a second bubble. */
   mine: boolean;
 }) {
-  const [mapFailed, setMapFailed] = useState(false);
+  const mapUrl = chatLocationMapUrl({ conversationId, messageId });
+  const map = useAuthorizedImageSource(mapUrl);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [mapUrl]);
+  const mapFailed = map.failed || imageFailed;
   const label = location.label?.trim() || null;
 
   return (
@@ -46,14 +51,16 @@ export function ChatLocationCard({
         <span className="flex aspect-[2/1] w-full items-center justify-center bg-muted/50 px-3 text-center text-[11px] opacity-70">
           {CHAT_THREAD_COPY.locationMapFailed}
         </span>
-      ) : (
+      ) : map.src ? (
         <img
-          src={chatLocationMapUrl({ conversationId, messageId })}
+          src={map.src}
           alt={CHAT_THREAD_COPY.locationShared}
           loading="lazy"
           className="aspect-[2/1] w-full object-cover"
-          onError={() => setMapFailed(true)}
+          onError={() => setImageFailed(true)}
         />
+      ) : (
+        <span aria-hidden="true" className="block aspect-[2/1] w-full bg-muted/50" />
       )}
       <span className="block px-2.5 pb-1.5 pt-1.5">
         {label ? (

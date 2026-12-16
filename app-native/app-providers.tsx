@@ -10,15 +10,20 @@ import { NotificationProvider } from '@/frontend/state/NotificationContext';
 import { QuranPlayerProvider } from '@/frontend/state/quran/player-context';
 import { SessionProvider } from '@/frontend/state/session-provider';
 import { UIProvider } from '@/frontend/state/UIContext';
+import { AssistantLauncher } from '@/frontend/ui/assistant/assistant-launcher';
+import { ChatAudioFloat } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import { Navbar } from '@/frontend/ui/Navbar';
 import { BottomTabBar } from '@/frontend/ui/navbar/BottomTabBar';
 import { NavHistoryTracker } from '@/frontend/ui/navbar/NavHistoryTracker';
 import { SecondaryHeader } from '@/frontend/ui/navbar/SecondaryHeader';
 import { ViewReturn } from '@/frontend/ui/navbar/ViewReturn';
+import { LastSeenHeartbeat } from '@/frontend/ui/presence/last-seen-heartbeat';
+import { GlobalPlayer } from '@/frontend/ui/quran/global-player';
 import { RouteChangeFocus } from '@/frontend/ui/RouteChangeFocus';
+import { PWAProvider } from '@/frontend/ui/PWAProvider';
+import { ScrollbarReveal } from '@/frontend/ui/ScrollbarReveal';
 import { ErrorBoundary } from '@/frontend/ui/shared/error-boundary';
 import { RoyaToaster } from '@/frontend/ui/shared/toaster';
-import { NativeAssistantLauncher } from './native-assistant-launcher';
 
 /**
  * The app target's provider stack and chrome (#2504, #2514), shared by every
@@ -42,14 +47,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                 <HomeServicesProvider>
                   <UIProvider>
                     <NotificationProvider>
-                      <RouteChangeFocus />
-                      <NavHistoryTracker />
-                      <ViewReturn />
-                      <Navbar reserveSpace />
-                      <SecondaryHeader />
-                      {children}
-                      <BottomTabBar />
-                      <NativeAssistantLauncher />
+                      <PWAProvider>
+                        <LastSeenHeartbeat />
+                        <RouteChangeFocus />
+                        <ScrollbarReveal />
+                        <NavHistoryTracker />
+                        <ViewReturn />
+                        <Navbar reserveSpace />
+                        <SecondaryHeader />
+                        {children}
+                        <BottomTabBar />
+                        <GlobalPlayer />
+                        <ChatAudioFloat />
+                        <AssistantLauncher />
+                      </PWAProvider>
                       <RoyaToaster />
                     </NotificationProvider>
                   </UIProvider>

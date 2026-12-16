@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import {
   NativeRecitationPlayer,
+  recitationOrigin,
   type NativeQuranPlugin,
   type NativeQuranStatePayload,
 } from '@/frontend/shared/recitation/native-player';
@@ -144,6 +146,12 @@ describe('the shell player', () => {
     expect(plugin.calls).toContain(`load:2:14:1.5:${window.location.origin}`);
     expect(player.getState().status).toBe('loading');
     player.dispose();
+  });
+
+  it('points the native service at the live origin, not the bundle asset origin', () => {
+    expect(recitationOrigin('https://localhost')).toBe(getCanonicalOrigin());
+    expect(recitationOrigin(getCanonicalOrigin())).toBe(getCanonicalOrigin());
+    expect(recitationOrigin('http://localhost:3000')).toBe('http://localhost:3000');
   });
 
   it('pauses a playing native player and resumes one that has media items', async () => {

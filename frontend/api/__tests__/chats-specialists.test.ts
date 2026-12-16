@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockRequest } = vi.hoisted(() => ({ mockRequest: vi.fn() }));
 
@@ -67,6 +67,10 @@ beforeEach(() => {
   resetTeamCatalogueCache();
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('loadTeamCatalogue', () => {
   it('reads the pointer, then the immutable document', async () => {
     answer([]);
@@ -98,6 +102,28 @@ describe('loadTeamCatalogue', () => {
       Promise.resolve(url === '/catalogue.json' ? MANIFEST : DOCUMENT)
     );
     await expect(loadTeamCatalogue()).resolves.toEqual(DOCUMENT);
+  });
+
+  it('reads the bundled copy locally instead of a cross-origin static file', async () => {
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    const fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (url === '/catalogue.json' ? MANIFEST : DOCUMENT),
+    }));
+    vi.stubGlobal('fetch', fetch);
+
+    await expect(loadTeamCatalogue()).resolves.toEqual(DOCUMENT);
+
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenNthCalledWith(1, '/catalogue.json', {
+      cache: 'no-cache',
+      credentials: 'same-origin',
+    });
+    expect(fetch).toHaveBeenNthCalledWith(2, MANIFEST.path, {
+      cache: 'force-cache',
+      credentials: 'same-origin',
+    });
   });
 });
 
