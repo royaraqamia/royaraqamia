@@ -13,9 +13,18 @@ import {
   allowanceSpentSentence,
   normalizeChatBody,
   type ChatAgentTurnInput,
+  type ChatLocation,
   type ChatMessage,
 } from '@/shared/contracts/chat';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
+
+/** The point as the model reads it: place name when the provider named it, then coordinates. */
+function chatLocationQuestion(location: ChatLocation): string {
+  const coordinates = `${location.latitude}, ${location.longitude}`;
+  return location.label
+    ? `شارك العضو موقعه: ${location.label} (${coordinates})`
+    : `شارك العضو موقعه: ${coordinates}`;
+}
 
 /**
  * The POST half of a durable turn (ADR-0233 decision 1).
@@ -63,7 +72,7 @@ export class ChatTurnStartService {
     input: ChatAgentTurnInput
   ): Promise<ChatTurnStartResult> {
     const body = normalizeChatBody(input.body ?? '');
-    if (!body && (input.attachments?.length ?? 0) === 0) {
+    if (!body && (input.attachments?.length ?? 0) === 0 && !input.location) {
       throw new ChatAgentError(400, 'اكتب سؤالك');
     }
 
@@ -149,14 +158,33 @@ export class ChatTurnStartService {
 
     try {
       // The question is written before the turn is opened, so a thread reopened
-      // a millisecond later already shows what the member asked.
+      // a millisecond later already shows what the member asked. A point-only
+      // line keeps an empty body so the card is the message, not a placeholder.
       const message = await this.deps.chats.sendMessage(userId, threadId, {
-        body: body || 'أرسل ملفاً',
+        ...(body || input.location ? (body ? { body } : {}) : { body: 'أرسل ملفاً' }),
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+        ...(input.location ? { location: input.location } : {}),
         ...(input.clientId ? { clientId: input.clientId } : {}),
       });
 
-      const turnId = await this.deps.agent.startTurn(threadId, userId, body, {
+      const location =
+        message.location ??
+        (input.location
+          ? {
+              latitude: Number(input.location.latitude.toFixed(5)),
+              longitude: Number(input.location.longitude.toFixed(5)),
+              accuracy:
+                input.location.accuracy === undefined || input.location.accuracy === null
+                  ? null
+                  : Math.round(input.location.accuracy),
+              label: null,
+            }
+          : null);
+      const question = [body, location ? chatLocationQuestion(location) : null]
+        .filter(Boolean)
+        .join('\n');
+
+      const turnId = await this.deps.agent.startTurn(threadId, userId, question, {
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.clientId ? { clientId: input.clientId } : {}),

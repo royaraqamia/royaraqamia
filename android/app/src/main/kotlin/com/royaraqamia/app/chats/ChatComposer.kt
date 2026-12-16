@@ -62,6 +62,7 @@ fun ChatComposerAttach(
     onPicked: (List<ChatComposeFile>) -> Unit,
     onRemove: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onLocation: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -115,6 +116,22 @@ fun ChatComposerAttach(
                         else RoyColors.mutedForeground.copy(alpha = 0.4f),
                     modifier = Modifier.size(Recipes.Glyph.sm),
                 )
+            }
+            if (onLocation != null) {
+                IconButton(
+                    onClick = onLocation,
+                    enabled = enabled,
+                    modifier = Modifier.size(Recipes.Glyph.md),
+                ) {
+                    Icon(
+                        imageVector = LucideVectors.MapPin,
+                        contentDescription = ChatComposeAttachmentsCopy.LOCATION,
+                        tint =
+                            if (enabled) RoyColors.mutedForeground
+                            else RoyColors.mutedForeground.copy(alpha = 0.4f),
+                        modifier = Modifier.size(Recipes.Glyph.sm),
+                    )
+                }
             }
         }
     }

@@ -152,6 +152,49 @@ describe('ChatMessageList', () => {
     expect(screen.queryByText('ملف')).not.toBeInTheDocument();
   });
 
+  it('draws a file attachment before the caption below it', async () => {
+    const { container } = render(
+      list([
+        message({
+          id: 'm-1',
+          body: 'تعليق على الملف',
+          attachments: [
+            {
+              id: 'att-1',
+              fileName: 'report.pdf',
+              mimeType: 'application/pdf',
+              byteSize: 1200,
+            },
+          ],
+        }),
+      ])
+    );
+
+    expect(await screen.findByText('report.pdf')).toBeInTheDocument();
+    const row = container.querySelector('[data-chat-message="m-1"]')!;
+    const order = row.textContent ?? '';
+    expect(order.indexOf('report.pdf')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('report.pdf')).toBeLessThan(order.indexOf('تعليق على الملف'));
+  });
+
+  it('draws a shared location before its caption below it', async () => {
+    const { container } = render(
+      list([
+        message({
+          id: 'm-1',
+          body: 'هذا موقعي الحالي',
+          location: { latitude: 33.51381, longitude: 36.27653, label: 'دمشق' },
+        }),
+      ])
+    );
+
+    expect(await screen.findByText('دمشق')).toBeInTheDocument();
+    const row = container.querySelector('[data-chat-message="m-1"]')!;
+    const order = row.textContent ?? '';
+    expect(order.indexOf('دمشق')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('دمشق')).toBeLessThan(order.indexOf('هذا موقعي الحالي'));
+  });
+
   it('draws a direct peer’s live state in the log above the composer', () => {
     render(
       list([message({ id: 'm-1', senderKind: 'user', body: 'مرحباً' })], {

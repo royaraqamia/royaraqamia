@@ -1,4 +1,9 @@
-import type { ChatAttachment, ChatAttachmentInput, ChatMessage } from '@/shared/contracts/chat';
+import type {
+  ChatAttachment,
+  ChatAttachmentInput,
+  ChatLocationInput,
+  ChatMessage,
+} from '@/shared/contracts/chat';
 
 /**
  * The line the composer draws while its turn runs (#1541).
@@ -15,6 +20,8 @@ import type { ChatAttachment, ChatAttachmentInput, ChatMessage } from '@/shared/
 export interface PendingTurn {
   /** The words as they were typed, kept for a retry. */
   body: string;
+  /** A shared point, kept for a retry; null/absent for a words/files turn. */
+  location?: ChatLocationInput | null;
   /** The row drawn now: the local one, then the stored one once the turn names it. */
   message: ChatMessage;
   /** True once the server answered with the row it wrote. */
@@ -67,7 +74,9 @@ export function createPendingTurn(
   body: string,
   files: File[],
   /** Files the draft already holds on the server (#2421), in send order first. */
-  uploaded: ChatAttachmentInput[] = []
+  uploaded: ChatAttachmentInput[] = [],
+  /** A shared point, drawn as its card until the stored row replaces it. */
+  location?: ChatLocationInput | null
 ): PendingTurn {
   const id = clientId();
   const attachments = [
@@ -77,6 +86,7 @@ export function createPendingTurn(
 
   return {
     body,
+    ...(location ? { location } : {}),
     stored: false,
     status: 'sending',
     message: {
@@ -91,6 +101,16 @@ export function createPendingTurn(
       createdAt: new Date().toISOString(),
       clientId: id,
       attachments,
+      ...(location
+        ? {
+            location: {
+              latitude: location.latitude,
+              longitude: location.longitude,
+              accuracy: location.accuracy ?? null,
+              label: null,
+            },
+          }
+        : {}),
       replyTo: null,
     },
   };

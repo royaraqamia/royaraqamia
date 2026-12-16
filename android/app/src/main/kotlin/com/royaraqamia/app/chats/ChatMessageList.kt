@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +40,7 @@ import com.royaraqamia.app.assistant.AssistantPanelCopy
 import com.royaraqamia.app.assistant.AssistantSource
 import com.royaraqamia.app.community.CommunityMarkdown
 import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItem
+import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemLocation
 import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemSenderKind
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThread
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadKind
@@ -50,6 +52,7 @@ import com.royaraqamia.app.ui.vectors.LucideVectors
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
 
 /**
  * What the outbox is doing with one of the member's lines (#1033).
@@ -112,6 +115,7 @@ fun ChatMessageList(
     trailing: (@Composable () -> Unit)? = null,
     /** A cached thread painted offline: reading and copying stay, edits wait for the network. */
     readOnly: Boolean = false,
+    onOpenLocation: (Double, Double) -> Unit = { _, _ -> },
 ) {
     val spacing = LocalRoySpacing.current
     val type = LocalRoyTypeScale.current
@@ -198,6 +202,7 @@ fun ChatMessageList(
                     onRetry = { onRetry(message) },
                     emptyBody = emptyBody,
                     readOnly = readOnly,
+                    onOpenLocation = onOpenLocation,
                 )
                 actions.firstOrNull { it.messageId == message.id }?.let { action ->
                     AssistantActionCard(
@@ -230,6 +235,7 @@ private fun MessageRow(
     onRetry: () -> Unit = {},
     emptyBody: String? = null,
     readOnly: Boolean = false,
+    onOpenLocation: (Double, Double) -> Unit = { _, _ -> },
 ) {
     val type = LocalRoyTypeScale.current
     val spacing = LocalRoySpacing.current
@@ -275,33 +281,8 @@ private fun MessageRow(
                     )
                     .padding(horizontal = spacing.elementGapSm, vertical = 6.dp),
         ) {
-            Text(
-                // The same marks the site draws (ADR-0193): the body is
-                // markdown, and `CommunityMarkdown.inline` is the app's
-                // one inline renderer. Editing takes over the surface's
-                // composer, so the bubble always holds the saved body.
-                text = remember(message.body, emptyBody) {
-                    if (message.body.isNullOrBlank() && emptyBody != null) {
-                        AnnotatedString(emptyBody)
-                    } else {
-                        CommunityMarkdown.inline(message.body.orEmpty())
-                    }
-                },
-                style = type.small,
-                color = if (mine) RoyColors.primaryForeground else RoyColors.foreground,
-            )
-
-            if (message.senderKind == ChatMessagePageResponseMessagesItemSenderKind.AGENT &&
-                !message.sources.isNullOrEmpty()
-            ) {
-                WebSourcesCard(
-                    sources = message.sources!!.map {
-                        AssistantSource(it.url, it.title, it.domain, it.publishedDate)
-                    },
-                    type = type,
-                    readNote = message.body?.let { !Regex("\\[\\d{1,2}\\]").containsMatchIn(it) }
-                        ?: true,
-                )
+            message.location?.let { location ->
+                LocationCard(location = location, mine = mine, onOpen = onOpenLocation)
             }
 
             if (message.attachments.isNotEmpty() && !deleted) {
@@ -323,6 +304,41 @@ private fun MessageRow(
                         )
                     }
                 }
+            }
+
+            Text(
+                // The same marks the site draws (ADR-0193): the body is
+                // markdown, and `CommunityMarkdown.inline` is the app's
+                // one inline renderer. Editing takes over the surface's
+                // composer, so the bubble always holds the saved body.
+                text = remember(message.body, emptyBody) {
+                    if (message.body.isNullOrBlank() && emptyBody != null) {
+                        AnnotatedString(emptyBody)
+                    } else {
+                        CommunityMarkdown.inline(message.body.orEmpty())
+                    }
+                },
+                style = type.small,
+                color = if (mine) RoyColors.primaryForeground else RoyColors.foreground,
+                modifier =
+                    if (message.location != null || message.attachments.isNotEmpty()) {
+                        Modifier.padding(top = 4.dp)
+                    } else {
+                        Modifier
+                    },
+            )
+
+            if (message.senderKind == ChatMessagePageResponseMessagesItemSenderKind.AGENT &&
+                !message.sources.isNullOrEmpty()
+            ) {
+                WebSourcesCard(
+                    sources = message.sources!!.map {
+                        AssistantSource(it.url, it.title, it.domain, it.publishedDate)
+                    },
+                    type = type,
+                    readNote = message.body?.let { !Regex("\\[\\d{1,2}\\]").containsMatchIn(it) }
+                        ?: true,
+                )
             }
         }
 
@@ -423,6 +439,54 @@ private fun MessageRow(
                 }
             }
         }
+    }
+}
+
+/** A shared point in the thread: coordinates or place name, opening the phone's map app. */
+@Composable
+private fun LocationCard(
+    location: ChatMessagePageResponseMessagesItemLocation,
+    mine: Boolean,
+    onOpen: (Double, Double) -> Unit,
+) {
+    val type = LocalRoyTypeScale.current
+    val label = location.label?.trim().orEmpty()
+    val coordinates = String.format(Locale.ROOT, "%.5f, %.5f", location.latitude, location.longitude)
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (mine) Color.Black.copy(alpha = 0.10f) else RoyColors.background.copy(alpha = 0.5f))
+                .clickable { onOpen(location.latitude, location.longitude) }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = LucideVectors.MapPin,
+                contentDescription = null,
+                tint = if (mine) RoyColors.primaryForeground else RoyColors.foreground,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label.ifEmpty { coordinates },
+                style = type.small.copy(fontWeight = FontWeight.Medium),
+                color = if (mine) RoyColors.primaryForeground else RoyColors.foreground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = ChatThreadCopy.LOCATION_OPEN_MAPS + " ↗",
+            style = type.xs,
+            color =
+                if (mine) RoyColors.primaryForeground.copy(alpha = 0.8f)
+                else RoyColors.mutedForeground,
+        )
     }
 }
 

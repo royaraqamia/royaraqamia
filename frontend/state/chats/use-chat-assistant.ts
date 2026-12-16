@@ -14,6 +14,7 @@ import type {
   ChatAgentPhase,
   ChatAttachment,
   ChatAttachmentInput,
+  ChatLocationInput,
 } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
 import { publishedScreen } from '@/frontend/state/screen-context';
@@ -71,7 +72,11 @@ export interface ChatAssistantState {
   ask: (
     body: string,
     files: File[],
-    options?: { conversationId?: string; attachments?: ChatAttachmentInput[] }
+    options?: {
+      conversationId?: string;
+      attachments?: ChatAttachmentInput[];
+      location?: ChatLocationInput | null;
+    }
   ) => Promise<boolean>;
   refresh: () => Promise<void>;
 }
@@ -121,6 +126,7 @@ export function useChatAssistant(
     /** The draft's stored files the retry sends again, never re-uploads (#2421). */
     attachments: ChatAttachmentInput[];
     previews: Record<string, string>;
+    location?: ChatLocationInput | null;
   } | null>(null);
   /** The request in flight, so a stop reaches the fetch and a follow-up can interrupt it. */
   const abortRef = useRef<AbortController | null>(null);
@@ -228,11 +234,13 @@ export function useChatAssistant(
       options: {
         conversationId?: string;
         attachments?: ChatAttachmentInput[];
+        location?: ChatLocationInput | null;
       } = {}
     ) => {
       const question = body.trim();
       const held = options.attachments ?? [];
-      if (!question && files.length === 0 && held.length === 0) return false;
+      const location = options.location ?? null;
+      if (!question && files.length === 0 && held.length === 0 && !location) return false;
       const target = options.conversationId ?? conversationId;
 
       // A follow-up sent while an answer is running stops that answer first —
@@ -245,7 +253,7 @@ export function useChatAssistant(
       // A retry replaces the failed bubble, so its bytes go with it.
       releasePreviews();
 
-      const pending = createPendingTurn(target, question, files, held);
+      const pending = createPendingTurn(target, question, files, held, location);
       const previews: Record<string, string> = {};
       if (typeof URL.createObjectURL === 'function') {
         pending.message.attachments.forEach((attachment, index) => {
@@ -254,7 +262,7 @@ export function useChatAssistant(
           if (file) previews[attachment.id] = URL.createObjectURL(file);
         });
       }
-      stagedRef.current = { body: question, files, attachments: held, previews };
+      stagedRef.current = { body: question, files, attachments: held, previews, location };
 
       dispatch({ type: 'turnStarted', pending });
       beginAssistantTurn(target);
@@ -310,7 +318,8 @@ export function useChatAssistant(
           // Read at send time rather than at render time: the page may have
           // settled after the composer was drawn (ADR-0181).
           publishedScreen(),
-          controller.signal
+          controller.signal,
+          ...(location ? [location] : [])
         );
       } catch (caught) {
         if (controller.signal.aborted) {
@@ -352,7 +361,10 @@ export function useChatAssistant(
   const retryPending = useCallback(() => {
     const staged = stagedRef.current;
     if (!staged || isStreaming) return;
-    void ask(staged.body, staged.files, { attachments: staged.attachments });
+    void ask(staged.body, staged.files, {
+      attachments: staged.attachments,
+      ...(staged.location ? { location: staged.location } : {}),
+    });
   }, [ask, isStreaming]);
 
   const dismissPending = useCallback(() => {

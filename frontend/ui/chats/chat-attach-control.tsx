@@ -132,14 +132,17 @@ export function ChatAttachButton({
   onAddFiles,
   onSendLocation,
   conversationId,
+  resolveConversationId,
   disabled,
   className,
 }: {
   onAddFiles: (files: File[]) => void;
-  /** A shared point, when the surface has a thread to send it to. */
+  /** A shared point, when the surface can send one; the assistant mints its hidden thread here. */
   onSendLocation?: (location: ChatLocationInput) => Promise<boolean> | boolean;
-  /** The map preview's conversation; absent on a surface with no location. */
+  /** The map preview's conversation; absent until the caller mints one. */
   conversationId?: string;
+  /** Mints the hidden thread when a location is picked before the first message. */
+  resolveConversationId?: () => Promise<string | null>;
   disabled: boolean;
   className?: string;
 }) {
@@ -150,7 +153,17 @@ export function ChatAttachButton({
   const [cameraMounted, setCameraMounted] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [locationMounted, setLocationMounted] = useState(false);
-  const canShareLocation = Boolean(onSendLocation && conversationId);
+  const [locationConversationId, setLocationConversationId] = useState<string | null>(null);
+  const canShareLocation = Boolean(onSendLocation && (conversationId || resolveConversationId));
+
+  async function openLocation() {
+    setSheetOpen(false);
+    const id = conversationId ?? locationConversationId ?? (await resolveConversationId?.());
+    if (!id) return;
+    setLocationConversationId(id);
+    setLocationMounted(true);
+    setLocationOpen(true);
+  }
 
   function pickFiles() {
     // The click has to stay inside the member's gesture: a sheet that closes
@@ -198,15 +211,7 @@ export function ChatAttachButton({
               setCameraOpen(true);
             }}
             onFiles={pickFiles}
-            onLocation={
-              canShareLocation
-                ? () => {
-                    setSheetOpen(false);
-                    setLocationMounted(true);
-                    setLocationOpen(true);
-                  }
-                : undefined
-            }
+            onLocation={canShareLocation ? () => void openLocation() : undefined}
           />
         </Suspense>
       ) : null}
@@ -222,12 +227,12 @@ export function ChatAttachButton({
         </Suspense>
       ) : null}
 
-      {canShareLocation && conversationId && onSendLocation && locationMounted ? (
+      {canShareLocation && locationConversationId && onSendLocation && locationMounted ? (
         <Suspense fallback={null}>
           <ChatLocationDialog
             open={locationOpen}
             onOpenChange={setLocationOpen}
-            conversationId={conversationId}
+            conversationId={locationConversationId}
             labels={ATTACHMENT_LABELS.location}
             onSend={onSendLocation}
           />

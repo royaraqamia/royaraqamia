@@ -730,10 +730,10 @@ private fun ThreadBody(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding =
                 PaddingValues(horizontal = spacing.elementGapSm, vertical = spacing.elementGapSm),
-            intro = if (messages.isEmpty()) {
-                { Intro(thread = thread, face = face) }
-            } else {
-                null
+            onOpenLocation = { latitude, longitude ->
+                onOpenAttachment(
+                    "https://www.google.com/maps/search/?api=1&query=$latitude,$longitude"
+                )
             },
         )
 
@@ -862,46 +862,6 @@ private fun ThreadHeader(
     }
 
     HorizontalDivider(color = RoyColors.border.copy(alpha = 0.4f))
-}
-
-/** The empty thread: who this is, and what can happen next. */
-@Composable
-private fun Intro(thread: ChatThreadResponseThread, face: ThreadFace) {
-    val type = LocalRoyTypeScale.current
-    val spacing = LocalRoySpacing.current
-
-    val note =
-        when (face) {
-            ThreadFace.ANSWER -> ChatThreadCopy.INVITE_DIRECT.replace("{title}", thread.title)
-            ThreadFace.WAITING -> ChatThreadCopy.WAITING_THREAD
-            ThreadFace.CLOSED ->
-                if (thread.status == ChatThreadResponseThreadStatus.DECLINED) {
-                    ChatThreadCopy.CLOSED_DECLINED
-                } else {
-                    ChatThreadCopy.CLOSED_ARCHIVED
-                }
-            ThreadFace.BLOCKED -> ChatThreadCopy.BLOCKED_THREAD
-            ThreadFace.WRITE, ThreadFace.INACTIVE -> ChatThreadCopy.EMPTY_THREAD
-        }
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = spacing.sectionSm),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm),
-    ) {
-        Text(
-            text = thread.title,
-            style = type.small.copy(fontWeight = FontWeight.Bold),
-            color = RoyColors.foreground,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = note,
-            style = type.xs,
-            color = RoyColors.mutedForeground,
-            textAlign = TextAlign.Center,
-        )
-    }
 }
 
 /** The six marks, offered while a selection is active (ADR-0193). */
