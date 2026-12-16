@@ -145,6 +145,12 @@ export function checkManifest({ manifest, appRouteSet, docPatterns, redirects })
     }
   }
 
+  for (const route of bundled) {
+    if (!documentPaths.has(route.draws)) {
+      problems.push(`${route.pattern} is bundled but no document answers ${route.draws}`);
+    }
+  }
+
   return problems;
 }
 

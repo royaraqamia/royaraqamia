@@ -1,6 +1,6 @@
 {
-  "files": 2863,
-  "rawBytes": 133896672,
-  "gzipBytes": 38972380,
-  "why": "The ceiling npm run check:native-budget enforces. Raised from 133,883,082 raw / 38,969,956 gzip across 2,863 files (the CI measurement for #2407 and #2573) by the CI measurement for the Athkar tab's vendored collections (#2512, #2583): the door surface now parses data/athkar directly instead of fetching /api/athkar, adding 13,590 raw / 2,424 gzip bytes to the bundled athkar chunk."
+  "files": 2864,
+  "rawBytes": 133922414,
+  "gzipBytes": 38977607,
+  "why": "The ceiling npm run check:native-budget enforces. Raised for the two #2512 fixes together: the Athkar tab's vendored collections (#2583) added 13,590 raw / 2,424 gzip bytes over the 133,883,082 raw / 38,969,956 gzip CI measurement for #2407 and #2573, and the remote-route needs-connection page plus the manifest correction (#2585) added 25,742 raw / 5,227 gzip bytes measured by CI, bringing the ceiling to 133,922,414 raw / 38,977,607 gzip across 2,864 files."
 }

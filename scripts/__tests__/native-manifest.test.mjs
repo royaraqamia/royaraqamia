@@ -16,7 +16,10 @@ const redirects = new Set(['/habitflow']);
 function manifest(overrides = {}) {
   return {
     version: 1,
-    documents: [{ path: '/', entry: 'diagnostics', kind: 'app', why: 'the instrument' }],
+    documents: [
+      { path: '/', entry: 'diagnostics', kind: 'app', why: 'the instrument' },
+      { path: '/news', entry: 'news', kind: 'app', why: 'the digest' },
+    ],
     bundled: [
       { pattern: '/', draws: '/' },
       { pattern: '/news', draws: '/news' },
@@ -83,6 +86,7 @@ describe('checkManifest', () => {
       manifest: manifest({
         documents: [
           { path: '/', entry: 'diagnostics', kind: 'app', why: 'the instrument' },
+          { path: '/news', entry: 'news', kind: 'app', why: 'the digest' },
           { path: '/admin', entry: 'admin', kind: 'app', why: 'no' },
         ],
       }),
@@ -93,11 +97,24 @@ describe('checkManifest', () => {
     expect(problems.join('\n')).toContain('/admin is built but is not a bundled route');
   });
 
+  it('refuses a bundled pattern with no document to draw it', () => {
+    const problems = checkManifest({
+      manifest: manifest({
+        documents: [{ path: '/', entry: 'diagnostics', kind: 'app', why: 'the instrument' }],
+      }),
+      appRouteSet: new Set([...appRouteSet, '/privacy']),
+      docPatterns,
+      redirects,
+    });
+    expect(problems.join('\n')).toContain('/news is bundled but no document answers /news');
+  });
+
   it('accepts an instrument at a path the plan does not list', () => {
     const problems = checkManifest({
       manifest: manifest({
         documents: [
           { path: '/', entry: 'door', kind: 'app', why: 'the door' },
+          { path: '/news', entry: 'news', kind: 'app', why: 'the digest' },
           { path: '/diagnostics', entry: 'diagnostics', kind: 'instrument', why: 'the panel' },
         ],
       }),

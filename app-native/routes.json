@@ -429,22 +429,6 @@
       "draws": "/auth/login"
     },
     {
-      "pattern": "/auth/signup",
-      "draws": "/auth/signup"
-    },
-    {
-      "pattern": "/auth/verify-otp",
-      "draws": "/auth/verify-otp"
-    },
-    {
-      "pattern": "/auth/reset-password",
-      "draws": "/auth/reset-password"
-    },
-    {
-      "pattern": "/auth/update-password",
-      "draws": "/auth/update-password"
-    },
-    {
       "pattern": "/auth/error",
       "draws": "/auth/error"
     },
@@ -513,6 +497,22 @@
     {
       "pattern": "/account/submissions",
       "why": "Removed: a visible door to forms that no longer exist is a defect."
+    },
+    {
+      "pattern": "/auth/signup",
+      "why": "Phase 7 (#2509) keeps its sign-up submit on the site until a native email/OTP grant exists; the bundle carries only the sign-in card."
+    },
+    {
+      "pattern": "/auth/verify-otp",
+      "why": "Phase 7 (#2509) keeps its verification submit on the site until a native email/OTP grant exists; the bundle carries only the sign-in card."
+    },
+    {
+      "pattern": "/auth/reset-password",
+      "why": "Phase 7 (#2509) keeps its reset request on the site until a native email/OTP grant exists; the bundle carries only the sign-in card."
+    },
+    {
+      "pattern": "/auth/update-password",
+      "why": "Phase 7 (#2509) keeps its password submit on the site until a native email/OTP grant exists; the bundle carries only the sign-in card."
     },
     {
       "pattern": "/migrate",
