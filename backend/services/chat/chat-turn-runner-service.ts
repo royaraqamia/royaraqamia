@@ -12,6 +12,7 @@ import type { TurnQueueConfig } from '@/shared/contracts/turn-queue';
 import type { ChatAgentService } from '@/backend/services/chat/chat-agent-service';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
 import { logger } from '@/backend/shared/logger';
+import type { TurnWake } from '@/backend/services/chat/turn-wake';
 
 /** The address a runner's tools see. It is never a browser's. */
 const WORKER_IP = 'worker';
@@ -39,6 +40,13 @@ export const TURN_POLL_MS = 1000;
  */
 export const TURN_POLL_MAX_MS = 15_000;
 
+/**
+ * The connected wake source's safety-net poll (ADR-0286). Realtime INSERTs on
+ * `agent_turns` wake the worker immediately; this only covers a missed event
+ * or a socket that silently stopped delivering.
+ */
+export const TURN_WAKE_FALLBACK_MS = 5 * 60_000;
+
 export interface ChatTurnRunnerDeps {
   turns: Pick<ChatAgentRepository, 'claimQueuedTurn' | 'failTurn' | 'settleTurn' | 'queueStats'>;
   events: AgentTurnEventsRepository;
@@ -47,6 +55,8 @@ export interface ChatTurnRunnerDeps {
   service(supabase: SupabaseClient<Database>): Pick<ChatAgentService, 'executeTurn'>;
   /** Deployment numbers, read by config and injected here. */
   queue: TurnQueueConfig;
+  /** Realtime wake source for the long-lived worker; absent for the cron path. */
+  wake?: TurnWake;
   sleep?(ms: number): Promise<void>;
 }
 
@@ -72,6 +82,7 @@ export class ChatTurnRunnerService {
   /** Asks the loop to finish after the turns in flight. */
   stop(): void {
     this.stopping = true;
+    this.deps.wake?.close();
   }
 
   /**
@@ -125,6 +136,13 @@ export class ChatTurnRunnerService {
 
       if (active.size === 0) {
         if (this.stopping) break;
+        if (this.deps.wake) {
+          await this.deps.wake.wait(
+            this.deps.wake.connected() ? TURN_WAKE_FALLBACK_MS : TURN_POLL_MAX_MS
+          );
+          idleDelay = TURN_POLL_MS;
+          continue;
+        }
         await sleep(idleDelay);
         idleDelay = Math.min(idleDelay * 2, TURN_POLL_MAX_MS);
         continue;

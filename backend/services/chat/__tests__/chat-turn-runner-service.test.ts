@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentTurnRow } from '@/backend/repositories/chat/chat-agent-repository';
-import { ChatTurnRunnerService } from '@/backend/services/chat/chat-turn-runner-service';
+import {
+  ChatTurnRunnerService,
+  TURN_POLL_MAX_MS,
+  TURN_WAKE_FALLBACK_MS,
+} from '@/backend/services/chat/chat-turn-runner-service';
 
 const TURN: AgentTurnRow = {
   id: 'turn-1',
@@ -211,3 +215,92 @@ describe('the fair bounded pool (#2007)', () => {
     expect(delays).toEqual([1000, 2000, 4000, 8000, 15000, 1000, 2000]);
   });
 });
+
+describe('the Realtime wake (ADR-0286)', () => {
+  it('waits on the wake signal instead of sleeping the idle poll', async () => {
+    const waits: number[] = [];
+    const sleep = vi.fn(async () => undefined);
+    let claims = 0;
+    const holder: { runner?: ChatTurnRunnerService } = {};
+    const wake = {
+      wait: vi.fn(async (ms: number) => {
+        waits.push(ms);
+        if (waits.length === 2) holder.runner?.stop();
+      }),
+      connected: () => true,
+      close: vi.fn(),
+    };
+    const turns = {
+      claimQueuedTurn: vi.fn(async () => {
+        claims += 1;
+        return claims === 2 ? TURN : null;
+      }),
+      failTurn: vi.fn(async () => undefined),
+      settleTurn: vi.fn(async () => undefined),
+      queueStats: vi.fn(async () => ({ queued: 0, running: 0, oldestWaitMs: 0, oldestRunMs: 0 })),
+    };
+    const events = { append: vi.fn(async () => 1) };
+    const runner = new ChatTurnRunnerService({
+      turns,
+      events: events as never,
+      openSession: async () => ({ supabase: {} as never, release: vi.fn(async () => undefined) }),
+      service: () => ({
+        executeTurn: async function* () {
+          yield DONE;
+        },
+      }),
+      queue: { poolSize: 1, queueMax: 64, alertPct: 80, metricsMs: 60000 },
+      wake,
+      sleep,
+    });
+    holder.runner = runner;
+
+    await runner.run();
+
+    expect(waits).toEqual([TURN_WAKE_FALLBACK_MS, TURN_WAKE_FALLBACK_MS]);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(executeTurnCount(events)).toBeGreaterThan(0);
+    expect(wake.close).toHaveBeenCalled();
+  });
+
+  it('uses the short poll fallback while the wake socket is disconnected', async () => {
+    const waits: number[] = [];
+    const holder: { runner?: ChatTurnRunnerService } = {};
+    const wake = {
+      wait: vi.fn(async (ms: number) => {
+        waits.push(ms);
+        holder.runner?.stop();
+      }),
+      connected: () => false,
+      close: vi.fn(),
+    };
+    const turns = {
+      claimQueuedTurn: vi.fn(async () => null),
+      failTurn: vi.fn(async () => undefined),
+      settleTurn: vi.fn(async () => undefined),
+      queueStats: vi.fn(async () => ({ queued: 0, running: 0, oldestWaitMs: 0, oldestRunMs: 0 })),
+    };
+    const runner = new ChatTurnRunnerService({
+      turns,
+      events: { append: vi.fn(async () => 1) } as never,
+      openSession: async () => ({ supabase: {} as never, release: vi.fn(async () => undefined) }),
+      service: () => ({
+        executeTurn: async function* () {
+          yield DONE;
+        },
+      }),
+      queue: { poolSize: 1, queueMax: 64, alertPct: 80, metricsMs: 60000 },
+      wake,
+      sleep: async () => undefined,
+    });
+    holder.runner = runner;
+
+    await runner.run();
+
+    expect(waits).toEqual([TURN_POLL_MAX_MS]);
+  });
+});
+
+function executeTurnCount(events: { append: ReturnType<typeof vi.fn> }): number {
+  return events.append.mock.calls.filter((call) => call[1]?.type === 'done').length;
+}
