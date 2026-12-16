@@ -104,6 +104,21 @@ describe('privateVerdict', () => {
     ).toBe(false);
   });
 
+  it('requires the private community API siblings to keep no-store', () => {
+    for (const path of [
+      '/api/community/following',
+      '/api/community/members',
+      '/api/community/search',
+      '/api/community/sync',
+    ]) {
+      expect(privateVerdict({ path, cache: 'DYNAMIC', cacheControl: 'no-store' }).ok).toBe(true);
+      expect(
+        privateVerdict({ path, cache: 'DYNAMIC', cacheControl: 'private, max-age=0' }).ok
+      ).toBe(false);
+      expect(privateVerdict({ path, cache: 'HIT', cacheControl: 'no-store' }).ok).toBe(false);
+    }
+  });
+
   it('makes the chats composer declare its own posture, not inherit the list’s (#2451)', () => {
     const verdict = privateVerdict({
       path: '/chats/new?to=royaraqamia',
@@ -176,10 +191,13 @@ describe('the path lists', () => {
   const PUBLIC_API = new Set([
     '/api/rates/board',
     '/api/community/index',
+    '/api/community/post-3',
+    '/api/plans/catalog',
     '/api/consultation/packages',
     '/api/training/cohorts',
     '/api/athkar',
     '/api/version',
+    '/api/u/royaraqamia',
   ]);
 
   it('never lists an authenticated or personalized surface as public', () => {
@@ -194,6 +212,24 @@ describe('the path lists', () => {
       // ADR-0244's amendment made the list and the picker data-free public
       // documents; the thread and the composer stayed private (#2451).
       if (path.startsWith('/chats/')) expect(path).toBe('/chats/start');
+    }
+  });
+
+  it('probes a concrete published post sample for the public post API (#2570)', () => {
+    expect(PUBLIC_PATHS).toContain('/api/community/post-3');
+    expect(PUBLIC_PATHS).not.toContain('/api/community/[slug]');
+    expect(PUBLIC_PATHS).not.toContain('/api/community/');
+  });
+
+  it('checks the community API siblings on the private side', () => {
+    for (const path of [
+      '/api/community/following',
+      '/api/community/members',
+      '/api/community/search',
+      '/api/community/sync',
+    ]) {
+      expect(PRIVATE_PATHS).toContain(path);
+      expect(PUBLIC_PATHS).not.toContain(path);
     }
   });
 

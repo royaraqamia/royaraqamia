@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "notes": "The explicit public API reads allowed by Rule 4 of the Cloudflare Cache Rules, and the concrete path `npm run check:edge` probes for each (#2570). `route` is the app route pattern; `sample` is one real request that must answer `200` from the edge. `probe: false` records a read whose origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached; it needs a `probeNote`. Every GET route under `app/**/route.ts` that calls `publicEdgeCache()` must have a row here with a probe. The Rule 4 expression and the table in `docs/edge-cache.md` are generated from this file by `npm run check:surfaces -- --write`; `npm run check:surfaces` fails a missing or stale row, a stale document, or a public read with no probe.",
+  "reads": [
+    {
+      "route": "/api/rates/board",
+      "sample": "/api/rates/board",
+      "who": "the rates tab and the app's converter",
+      "sMaxAge": 300
+    },
+    {
+      "route": "/api/rates/series",
+      "sample": "/api/rates/series?code=USD&range=1M",
+      "probe": false,
+      "probeNote": "answers PUBLIC_CACHEABLE with no s-maxage today, so Respect origin TTL leaves it uncached",
+      "who": "the rates tab and the app's converter",
+      "sMaxAge": 300
+    },
+    {
+      "route": "/api/community/index",
+      "sample": "/api/community/index",
+      "who": "the public hub, cursor pages included",
+      "sMaxAge": 300
+    },
+    {
+      "route": "/api/community/[slug]",
+      "sample": "/api/community/post-3",
+      "who": "the app's post screen (published post only)",
+      "sMaxAge": 300
+    },
+    {
+      "route": "/api/plans/catalog",
+      "sample": "/api/plans/catalog",
+      "who": "the app's plans screens, one public catalogue",
+      "sMaxAge": 300
+    },
+    {
+      "route": "/api/consultation/packages",
+      "sample": "/api/consultation/packages",
+      "who": "the booking page",
+      "sMaxAge": 60
+    },
+    {
+      "route": "/api/training/cohorts",
+      "sample": "/api/training/cohorts",
+      "who": "the apply form",
+      "sMaxAge": 300
+    },
+    {
+      "route": "/api/athkar",
+      "sample": "/api/athkar",
+      "who": "the shell, once per open tab",
+      "sMaxAge": 86400
+    },
+    {
+      "route": "/api/version",
+      "sample": "/api/version",
+      "who": "the shell, once per open tab",
+      "sMaxAge": 60
+    },
+    {
+      "route": "/api/u/[username]",
+      "sample": "/api/u/royaraqamia",
+      "who": "the app's profile screen (public row only)",
+      "sMaxAge": 60
+    }
+  ]
+}

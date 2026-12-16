@@ -180,6 +180,35 @@ describe('API read cache posture (#392)', () => {
     expect(isNeverCache('/quran/api/sync')).toBe(true);
     expect(sync?.authenticated).toBe(true);
   });
+
+  it('requires an edge-api manifest probe for every route that declares publicEdgeCache (#2570)', () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, 'perf', 'edge-api.json'), 'utf8')) as {
+      reads: Array<{ route: string; sample?: string; probe?: boolean }>;
+    };
+    const publicEdgeRoutes = API_GET_ROUTES.filter((route) =>
+      /\bpublicEdgeCache\b/.test(route.source)
+    );
+
+    expect(publicEdgeRoutes.map((route) => route.path).sort()).toEqual(
+      expect.arrayContaining([
+        '/api/community/[slug]',
+        '/api/community/index',
+        '/api/plans/catalog',
+        '/api/training/cohorts',
+        '/api/u/[username]',
+      ])
+    );
+
+    for (const route of publicEdgeRoutes) {
+      const row = manifest.reads.find((entry) => entry.route === route.path);
+      expect(
+        row,
+        `${route.path} declares publicEdgeCache() but has no perf/edge-api.json row`
+      ).toBeDefined();
+      expect(typeof row?.sample, `${route.path} has no concrete probe sample`).toBe('string');
+      expect(row?.probe, `${route.path} must be probed by check:edge`).not.toBe(false);
+    }
+  });
 });
 
 describe('cachePostureViolation', () => {
