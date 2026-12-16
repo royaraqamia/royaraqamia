@@ -49,6 +49,26 @@ function buildDocument(root, entry) {
 }
 
 /**
+ * The git-ignored public files the bundled screens read directly are generated
+ * by the web build's scripts, not committed. A clean checkout that runs only
+ * `native:build` (the bundle and APK workflows, and a fresh worktree) would
+ * otherwise copy nothing for them: the specialist picker, the PDF viewer and
+ * the Scanner's WASM fallback would fail only inside the app.
+ */
+function ensureGeneratedAssets(root) {
+  for (const script of [
+    'sync-zxing-wasm.mjs',
+    'copy-pdf-worker.mjs',
+    'build-specialist-catalogue.mjs',
+  ]) {
+    execFileSync(process.execPath, [path.join(root, 'scripts', script)], {
+      cwd: root,
+      stdio: 'inherit',
+    });
+  }
+}
+
+/**
  * The faces and the reading corpus the documents name (#2504, #2505).
  *
  * `app/tokens.css` declares `/fonts/Aref Ruqaa/...` and the surfaces name the
@@ -76,6 +96,23 @@ function copyAssets(root) {
   // documents or every screen shows a broken image.
   const logo = path.join(root, 'public', 'logo.webp');
   if (existsSync(logo)) cpSync(logo, path.join(root, 'capacitor-web', 'logo.webp'));
+
+  // The static assets the bundled screens fetch directly from their own origin.
+  // They are public files on the site, so they do not travel through the
+  // cross-origin API transport: the specialist catalogue is read by the new-chat
+  // picker, the PDF worker by the file viewer, and the ZXing binary by the
+  // scanner's WASM fallback. Leaving them out makes those screens fail only in
+  // the APK.
+  const catalogue = path.join(root, 'public', 'catalogue.json');
+  if (existsSync(catalogue)) cpSync(catalogue, path.join(root, 'capacitor-web', 'catalogue.json'));
+  const catalogueDir = path.join(root, 'public', 'catalogue');
+  if (existsSync(catalogueDir)) {
+    cpSync(catalogueDir, path.join(root, 'capacitor-web', 'catalogue'), { recursive: true });
+  }
+  for (const file of ['pdf.worker.min.mjs', 'zxing_reader.wasm']) {
+    const source = path.join(root, 'public', file);
+    if (existsSync(source)) cpSync(source, path.join(root, 'capacitor-web', file));
+  }
 
   // The shell's deep-link split reads the same manifest as the web target
   // (#2508): an owned route opens the bundle document this build emitted, and
@@ -114,6 +151,7 @@ async function main() {
   // what keeps a document an earlier manifest built from outliving it.
   clean(ROOT);
   for (const document of manifest.documents) buildDocument(ROOT, document.entry);
+  ensureGeneratedAssets(ROOT);
   copyAssets(ROOT);
   await buildNativeDrain(ROOT);
   await buildNativeMigrate(ROOT);

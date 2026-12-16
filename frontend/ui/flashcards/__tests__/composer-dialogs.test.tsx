@@ -17,6 +17,7 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { CardEditorDialog } from '../card-editor-dialog';
 import { DeckDialog } from '../deck-dialog';
 import { ShareDeckDialog } from '../share-deck-dialog';
@@ -92,5 +93,16 @@ describe('flashcard composer dialogs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'إغلاق' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the share link against the canonical site origin, not the bundle host', async () => {
+    mocks.fetchDeckShare.mockResolvedValue({ token: 'share-token' });
+    render(<ShareDeckDialog open deck={deck} cardCount={2} onClose={vi.fn()} />);
+
+    await waitFor(() =>
+      expect(
+        (document.getElementById('flashcards-share-link') as HTMLInputElement | null)?.value
+      ).toBe(`${getCanonicalOrigin()}/cards/shared/share-token`)
+    );
   });
 });

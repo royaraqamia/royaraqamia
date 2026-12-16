@@ -1,6 +1,7 @@
 'use client';
 
 import { request } from '@/frontend/transport/http';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type { TeamCatalogueDocument, TeamCatalogueManifest } from '@/shared/contracts/team';
 
 /**
@@ -17,10 +18,28 @@ import type { TeamCatalogueDocument, TeamCatalogueManifest } from '@/shared/cont
  */
 let catalogue: Promise<TeamCatalogueDocument> | null = null;
 
+/**
+ * Read one public catalogue file.
+ *
+ * The site's files are cross-origin from the bundle, and static public files
+ * answer without CORS headers, so `request()`'s live-origin rewrite turns these
+ * two reads into browser CORS failures in the APK. The bundle now carries the
+ * same files beside its documents, so the bundled origin reads its own copy and
+ * the site keeps its same-origin request.
+ */
+async function readCatalogueFile<T>(path: string, cache: RequestCache): Promise<T> {
+  if (typeof location === 'undefined' || !isBundledOrigin(location.origin)) {
+    return request<T>(path, { cache });
+  }
+  const response = await fetch(path, { cache, credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`catalogue file responded ${response.status}`);
+  return (await response.json()) as T;
+}
+
 export function loadTeamCatalogue(): Promise<TeamCatalogueDocument> {
   catalogue ??= (async () => {
-    const manifest = await request<TeamCatalogueManifest>('/catalogue.json', { cache: 'no-cache' });
-    return request<TeamCatalogueDocument>(manifest.path, { cache: 'force-cache' });
+    const manifest = await readCatalogueFile<TeamCatalogueManifest>('/catalogue.json', 'no-cache');
+    return readCatalogueFile<TeamCatalogueDocument>(manifest.path, 'force-cache');
   })().catch((error: unknown) => {
     catalogue = null;
     throw error;

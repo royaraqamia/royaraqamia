@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, MapPin } from 'lucide-react';
 
 import { chatLocationMapUrl } from './chat-location-links';
+import { useAuthorizedImageSource } from './use-authorized-image';
 import { Button } from '@/frontend/ui/primitives/button';
 import {
   Dialog,
@@ -74,7 +75,17 @@ export function ChatLocationDialog({
   const [point, setPoint] = useState<Point | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [mapFailed, setMapFailed] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const mapUrl = point
+    ? chatLocationMapUrl({
+        conversationId,
+        latitude: point.latitude,
+        longitude: point.longitude,
+        zoom: 16,
+      })
+    : '';
+  const map = useAuthorizedImageSource(mapUrl);
+  const mapFailed = map.failed || imageFailed;
 
   const labelsRef = useRef(labels);
   labelsRef.current = labels;
@@ -87,7 +98,7 @@ export function ChatLocationDialog({
     setStatus('locating');
     setError(null);
     setPoint(null);
-    setMapFailed(false);
+    setImageFailed(false);
 
     if (!navigator.geolocation) {
       setStatus('error');
@@ -170,18 +181,15 @@ export function ChatLocationDialog({
                 <span className="flex aspect-[2/1] w-full items-center justify-center px-3 text-center text-[11px] text-muted-foreground">
                   {labels.preview}
                 </span>
-              ) : (
+              ) : map.src ? (
                 <img
-                  src={chatLocationMapUrl({
-                    conversationId,
-                    latitude: point.latitude,
-                    longitude: point.longitude,
-                    zoom: 16,
-                  })}
+                  src={map.src}
                   alt={labels.preview}
                   className="aspect-[2/1] w-full object-cover"
-                  onError={() => setMapFailed(true)}
+                  onError={() => setImageFailed(true)}
                 />
+              ) : (
+                <span aria-hidden="true" className="block aspect-[2/1] w-full" />
               )}
             </span>
             <p dir="ltr" className="font-digits text-center text-xs text-muted-foreground">

@@ -191,18 +191,28 @@ public class QuranPlayerPlugin extends Plugin {
         // The resync answers on the controller's own thread: Capacitor invokes a
         // plugin method on its bridge looper, and reaching the controller from
         // there is a `MediaController` contract violation.
+        if (main == null) {
+            call.resolve(stateFromPreferences());
+            return;
+        }
         main.post(() -> {
-            if (controller == null || !controller.isConnected()) {
-                if (controller != null) releaseController();
+            try {
+                if (controller == null || !controller.isConnected()) {
+                    if (controller != null) releaseController();
+                    call.resolve(stateFromPreferences());
+                    // A service that is still playing after the activity was recreated
+                    // has no controller yet. Connecting to it turns the saved record
+                    // into the live state on the next event; without this the page
+                    // would show a paused sura and a play press would restart it.
+                    if (QuranPrefs.last(getContext()).has("surah")) ensureController();
+                    return;
+                }
+                call.resolve(buildState(controller));
+            } catch (Exception failure) {
+                // A dead controller is a state the page can recover from, never a
+                // reason to take the process down on the main looper.
                 call.resolve(stateFromPreferences());
-                // A service that is still playing after the activity was recreated
-                // has no controller yet. Connecting to it turns the saved record
-                // into the live state on the next event; without this the page
-                // would show a paused sura and a play press would restart it.
-                if (QuranPrefs.last(getContext()).has("surah")) ensureController();
-                return;
             }
-            call.resolve(buildState(controller));
         });
     }
 
@@ -273,9 +283,14 @@ public class QuranPlayerPlugin extends Plugin {
     /** Releases the controller; the controller's own thread only. */
     private void releaseController() {
         if (controller != null) {
-            controller.removeListener(playerListener);
-            controller.release();
+            MediaController current = controller;
             controller = null;
+            try {
+                current.removeListener(playerListener);
+                current.release();
+            } catch (Exception ignored) {
+                // A controller already disconnected by the service is released.
+            }
         }
         controllerFuture = null;
     }
@@ -292,7 +307,19 @@ public class QuranPlayerPlugin extends Plugin {
      * and throws `IllegalStateException` there, which takes the process with it.
      */
     private void withController(PluginCall call, WithController action) {
-        main.post(() -> runWithController(call, action));
+        if (main == null) {
+            call.reject("the recitation player is not available");
+            return;
+        }
+        main.post(() -> {
+            try {
+                runWithController(call, action);
+            } catch (Exception failure) {
+                // Capacitor calls plugin methods on its bridge looper; a media3
+                // controller throwing there would otherwise kill the process.
+                call.reject("the recitation player is not available");
+            }
+        });
     }
 
     private void runWithController(PluginCall call, WithController action) {
@@ -362,7 +389,12 @@ public class QuranPlayerPlugin extends Plugin {
 
     private void emitState() {
         if (controller == null) return;
-        notifyListeners(EVENT_STATE, buildState(controller));
+        try {
+            notifyListeners(EVENT_STATE, buildState(controller));
+        } catch (Exception ignored) {
+            // A listener/provider that is gone cannot take the player with it;
+            // the next `state()` resync still answers.
+        }
     }
 
     private JSObject buildState(MediaController player) {

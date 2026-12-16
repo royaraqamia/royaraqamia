@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type UserConfig } from 'vite';
 
 import { injectNativeCsp, nativeCsp, nativeDocumentBase } from './app-native/native-csp';
+import { injectNativeViewport } from './app-native/native-viewport';
 
 /**
  * The app target (#2503, ADR-0281): the same `frontend/ui/**` tree compiled a
@@ -76,7 +77,7 @@ export function nativeDocumentConfig(entry: string, routePath: string): UserConf
         // `buildCsp` with both origins named (ADR-0281).
         name: 'native-csp',
         transformIndexHtml(html) {
-          return injectNativeCsp(html, nativeCsp(siteOrigin()));
+          return injectNativeCsp(injectNativeViewport(html), nativeCsp(siteOrigin()));
         },
       },
     ],

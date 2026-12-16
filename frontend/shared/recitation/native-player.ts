@@ -1,4 +1,6 @@
+import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import type { SurahAudioState } from '@/frontend/shared/local-store/audio';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import {
   INITIAL_RECITATION_STATE,
   type KeepOutcome,
@@ -318,7 +320,7 @@ export class NativeRecitationPlayer implements RecitationPlayer {
   }
 
   private origin(): string {
-    return typeof window !== 'undefined' ? window.location.origin : 'https://royaraqamia.com';
+    return recitationOrigin(typeof window !== 'undefined' ? window.location.origin : undefined);
   }
 
   private readonly onVisibilityChange = (): void => {
@@ -330,6 +332,20 @@ export class NativeRecitationPlayer implements RecitationPlayer {
   private readonly onPageShow = (): void => {
     void this.sync();
   };
+}
+
+/**
+ * Where the native service reads its sura manifests.
+ *
+ * The bundled document lives at `https://localhost`, but the Android side has
+ * no WebView asset interceptor: its `HttpURLConnection` would ask the phone
+ * itself for the manifest and fail. The live origin serves the same committed
+ * files the bundle copied, and a kept sura still reads its cached manifest
+ * offline.
+ */
+export function recitationOrigin(currentOrigin: string | undefined): string {
+  if (currentOrigin && !isBundledOrigin(currentOrigin)) return currentOrigin;
+  return getCanonicalOrigin();
 }
 
 function keepPhase(phase: string): Exclude<KeepPhase, 'working'> {

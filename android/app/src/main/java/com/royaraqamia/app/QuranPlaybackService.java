@@ -293,16 +293,27 @@ public class QuranPlaybackService extends MediaSessionService {
                 QuranManifest manifest = manifests.load(requestedOrigin, surah);
                 List<MediaItem> items = buildItems(manifest);
                 main.post(() -> {
-                    queue = new SurahQueue(manifest, items);
-                    nextQueue = null;
-                    int start = Math.min(ayah - 1, Math.max(items.size() - 1, 0));
-                    player.setMediaItems(items, start, (long) (offset * 1000));
-                    player.prepare();
-                    player.play();
-                    persist();
-                    prefetchNext();
-                    maybeKeep(manifest);
-                    result.set(new SessionResult(SessionResult.RESULT_SUCCESS));
+                    try {
+                        if (player == null) {
+                            result.set(new SessionResult(SessionResult.RESULT_ERROR_IO));
+                            return;
+                        }
+                        queue = new SurahQueue(manifest, items);
+                        nextQueue = null;
+                        int start = Math.min(ayah - 1, Math.max(items.size() - 1, 0));
+                        player.setMediaItems(items, start, (long) (offset * 1000));
+                        player.prepare();
+                        player.play();
+                        persist();
+                        prefetchNext();
+                        maybeKeep(manifest);
+                        result.set(new SessionResult(SessionResult.RESULT_SUCCESS));
+                    } catch (Exception failure) {
+                        // A service torn down between the IO read and this post
+                        // answers the plugin with an error instead of throwing on
+                        // the main looper and taking the process with it.
+                        result.set(new SessionResult(SessionResult.RESULT_ERROR_IO));
+                    }
                 });
             } catch (Exception failure) {
                 result.set(new SessionResult(SessionResult.RESULT_ERROR_IO));

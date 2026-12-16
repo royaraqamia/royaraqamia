@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import type { DeckShare, FlashcardDeck } from '@/shared/contracts/flashcards';
 import { fetchDeckShare, shareDeck, unshareDeck } from '@/frontend/api/flashcards';
+import { getBaseUrl } from '@/frontend/shared/get-base-url';
 import { Button } from '@/frontend/ui/primitives/button';
 import { ComposerSheet } from '@/frontend/ui/shared/composer-sheet';
 import { showActionError } from '@/frontend/ui/plans/show-plan-error';
@@ -20,7 +21,7 @@ interface ShareDeckDialogProps {
 }
 
 function urlFor(token: string): string {
-  return `${window.location.origin}/cards/shared/${token}`;
+  return `${getBaseUrl()}/cards/shared/${token}`;
 }
 
 /**

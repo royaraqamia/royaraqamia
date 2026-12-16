@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { ChatAttachButton } from '@/frontend/ui/chats/chat-attach-control';
@@ -38,6 +38,10 @@ const point = { latitude: 33.51381, longitude: 36.27653, accuracy: 12 };
 
 beforeEach(() => {
   vi.restoreAllMocks();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('the attachment sheet (ADR-0267)', () => {
@@ -251,5 +255,35 @@ describe('the location card (ADR-0267)', () => {
     expect(screen.getByText('تعذّر عرض الخريطة')).toBeTruthy();
     expect(screen.getByText('33.51381, 36.27653')).toBeTruthy();
     expect(screen.getByRole('link')).toBeTruthy();
+  });
+
+  it('loads the map through the live origin with the bundle credential', async () => {
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(['map'], { type: 'image/png' }),
+    }));
+    vi.stubGlobal('fetch', fetch);
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:map'),
+      revokeObjectURL: vi.fn(),
+    });
+
+    render(
+      <ChatLocationCard
+        conversationId="c-1"
+        messageId="m-1"
+        location={{ latitude: 33.51381, longitude: 36.27653, label: 'دمشق' }}
+        mine={false}
+      />
+    );
+
+    const image = await screen.findByRole('img');
+    expect(image.getAttribute('src')).toBe('blob:map');
+    expect(fetch).toHaveBeenCalledWith(
+      'https://royaraqamia.com/api/chats/locations/map?conversationId=c-1&messageId=m-1',
+      expect.objectContaining({ cache: 'no-store' })
+    );
   });
 });
