@@ -11,6 +11,8 @@ import {
   removeChatAttachmentObjects,
   uploadChatAttachment,
 } from '@/frontend/transport/supabase/chat-attachments';
+import { ApiError } from '@/frontend/transport/http';
+import { isOnlineNow, useOnlineStatus } from '@/frontend/state/use-online-status';
 import {
   forgetAssistantThread,
   readAssistantSnapshot,
@@ -54,7 +56,7 @@ import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import {
   type AssistantOpening,
-  type ChatAssistantState,
+  type ChatAgentAllowance,
   type ChatAttachment,
   type ChatAttachmentInput,
   type ChatMessage,
@@ -134,6 +136,9 @@ export function AssistantPanel({
   const navigate = useDismissThenNavigate(onDismiss);
   const router = useRouter();
   const userId = user?.id ?? null;
+  const online = useOnlineStatus();
+  const [offlineOpen, setOfflineOpen] = useState(false);
+  const offline = !online || offlineOpen;
   const [threadId, setThreadId] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -177,7 +182,10 @@ export function AssistantPanel({
   /** The first screen's member line and questions, read once per open. */
   const [opening, setOpening] = useState<AssistantOpening | null>(null);
   /** The state read while there is no thread to own a hook's meter. */
-  const [preState, setPreState] = useState<ChatAssistantState | null>(null);
+  const [preState, setPreState] = useState<{
+    available: boolean;
+    allowance: ChatAgentAllowance | null;
+  } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -336,7 +344,7 @@ export function AssistantPanel({
   // still handed to the hook, so a return visit opens the conversation they had.
   useEffect(() => {
     if (!open || sessionLoading || !userId) return;
-    const key = `${userId}:${identity}:${retryKey}`;
+    const key = `${userId}:${identity}:${retryKey}:${online ? 'online' : 'offline'}`;
     if (shownRef.current === key) return;
     shownRef.current = key;
 
@@ -353,15 +361,32 @@ export function AssistantPanel({
     // would leave the first screen loading forever while the dedupe key below
     // refuses to ask again. Keep the answer instead.
     void getChatAssistant({ opening: true })
-      .then((state) => {
+      .then(async (state) => {
         setPreState({ available: state.available, allowance: state.allowance });
         setOpening(state.opening ?? null);
+        // Keep the offline face until the remembered thread has actually been
+        // re-read, so reconnecting cannot flip a cached open to a failure for
+        // the frame the refresh is in flight.
+        if (offlineOpen && threadIdRef.current) await refreshRef.current();
+        setOfflineOpen(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // Offline is not a failed conversation: keep the cached page (or the
+        // first screen when there is none) and let the composer say why it is
+        // quiet, rather than painting the retry error over data the device has.
+        if (!isOnlineNow() || (error instanceof ApiError && error.isNetworkError)) {
+          setOfflineOpen(true);
+          setPreState({
+            available: snapshot?.available ?? true,
+            allowance: snapshot?.allowance ?? null,
+          });
+          setOpening(null);
+          return;
+        }
         setFailure(ASSISTANT_PANEL_COPY.failed);
         setOpening(null);
       });
-  }, [open, userId, identity, sessionLoading, retryKey, rememberThread]);
+  }, [open, userId, identity, sessionLoading, retryKey, online, offlineOpen, rememberThread]);
 
   // Closing the sheet starts a new first screen: the next open records its own
   // `shown` event instead of inheriting the one this open spent.
@@ -376,11 +401,14 @@ export function AssistantPanel({
   useEffect(() => {
     if (!open || !userId || !threadId) return;
     if (isLoading || thread || !readFailed) return;
+    // An offline open cannot tell a missing thread from an unreachable server;
+    // keep the remembered id so reconnecting can still find the conversation.
+    if (offline) return;
 
     forgetAssistantThread(identity);
     rememberThread(null);
     setFailure(ASSISTANT_PANEL_COPY.failed);
-  }, [open, userId, threadId, isLoading, thread, readFailed, identity, rememberThread]);
+  }, [open, userId, threadId, isLoading, thread, readFailed, offline, identity, rememberThread]);
 
   // The live answer replaces the remembered one the moment it lands.
   useEffect(() => {
@@ -403,21 +431,24 @@ export function AssistantPanel({
   const openingMeasured = preState !== null;
   const openingAvailable = openingMeasured ? (preState?.available ?? true) : false;
 
+  const loadingRemembered = Boolean(threadId) && isLoading && !thread && !readFailed;
   const state: PanelState = sessionLoading
     ? 'loading'
     : !userId
       ? 'guest'
-      : failure || readFailed
-        ? 'failed'
-        : thread
-          ? available
-            ? 'ready'
-            : 'unavailable'
-          : openingMeasured
-            ? openingAvailable
-              ? 'pre'
-              : 'unavailable'
-            : 'loading';
+      : thread
+        ? available
+          ? 'ready'
+          : 'unavailable'
+        : loadingRemembered
+          ? 'loading'
+          : failure || (readFailed && !offline)
+            ? 'failed'
+            : openingMeasured || offline
+              ? openingAvailable
+                ? 'pre'
+                : 'unavailable'
+              : 'loading';
 
   /**
    * The hidden thread this draft writes to. A thread already on screen or named
@@ -645,6 +676,7 @@ export function AssistantPanel({
   function retry() {
     setFailure(null);
     setNotice(null);
+    setOfflineOpen(false);
     if (threadId) {
       void refresh();
       return;
@@ -785,6 +817,7 @@ export function AssistantPanel({
                announcement contract, so neither passes it. */
             attachmentOnlyLabel={ASSISTANT_PANEL_COPY.attachmentOnly}
             dismissOnNavigate={onDismiss}
+            readOnly={offline}
             intro={
               messages.length === 0 ? (
                 // The same first screen the full-page thread opens on: the mark
@@ -839,6 +872,7 @@ export function AssistantPanel({
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
+            offline={offline}
             mode={composerMode}
           />
         ) : state === 'pre' ? (
@@ -864,6 +898,7 @@ export function AssistantPanel({
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
+            offline={offline}
           />
         ) : null}
       </DialogContent>

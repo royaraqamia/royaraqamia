@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
@@ -109,14 +109,17 @@ vi.mock('@/frontend/ui/chats/chat-field', () => ({
     value,
     onChange,
     ariaLabel,
+    disabled,
   }: {
     value: string;
     onChange: (value: string) => void;
     ariaLabel: string;
+    disabled?: boolean;
   }) => (
     <textarea
       aria-label={ariaLabel}
       value={value}
+      disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
     />
   ),
@@ -210,6 +213,10 @@ const UPLOADED = {
  * thread opens on the first screen and the composer.
  */
 describe('AssistantPanel', () => {
+  afterEach(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  });
+
   beforeEach(() => {
     // A fresh device store per case, so one test's draft is not the next one's.
     Object.defineProperty(globalThis, 'indexedDB', {
@@ -451,6 +458,54 @@ describe('AssistantPanel', () => {
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
     expect(await screen.findAllByText('نور')).not.toHaveLength(0);
+  });
+
+  it('opens on the first screen offline instead of an error when nothing is cached', async () => {
+    conversation.thread = null;
+    conversation.messages = [];
+    conversation.isLoading = false;
+    conversation.readFailed = false;
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    api.getChatAssistant.mockRejectedValue(new Error('offline'));
+
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    expect(await screen.findByText('يتطلَّب الاتصال بالإنترنت')).toBeInTheDocument();
+    expect(document.querySelector('[data-assistant-first-screen]')).not.toBeNull();
+    expect(screen.queryByText('تعذّر فتح المحادثة. حاول مرة أخرى.')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeDisabled();
+  });
+
+  it('paints a cached conversation read-only offline', async () => {
+    conversation.thread = THREAD;
+    conversation.messages = [
+      {
+        id: 'm-1',
+        conversationId: 'a-1',
+        senderId: 'u-1',
+        senderKind: 'user',
+        body: 'رسالة محفوظة',
+        replyToId: null,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: new Date().toISOString(),
+        clientId: null,
+        attachments: [],
+        replyTo: null,
+      } as unknown as ChatMessage,
+    ];
+    conversation.readFailed = true;
+    conversation.isLoading = false;
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    api.getChatAssistant.mockRejectedValue(new Error('offline'));
+
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    expect(await screen.findByText('رسالة محفوظة')).toBeInTheDocument();
+    expect(screen.queryByText('تعذّر فتح المحادثة. حاول مرة أخرى.')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'تعديل الرسالة' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'حذف الرسالة' })).toBeNull();
   });
 
   /**

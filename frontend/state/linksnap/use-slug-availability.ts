@@ -30,7 +30,12 @@ function useOnline(): boolean {
  * constraint (ADR-0031), so with no connection the check reports `offline`
  * instead of guessing.
  */
-export function useSlugAvailability(value: string, token: string | null, exemptCode?: string) {
+export function useSlugAvailability(
+  value: string,
+  token: string | null,
+  exemptCode?: string,
+  signedIn: boolean = Boolean(token)
+) {
   const [status, setStatus] = useState<SlugAvailabilityStatus>('idle');
   const [error, setError] = useState<string | undefined>(undefined);
   const requestIdRef = useRef(0);
@@ -45,7 +50,7 @@ export function useSlugAvailability(value: string, token: string | null, exemptC
       return;
     }
 
-    if (!token || slug.length < 3) {
+    if (!signedIn || slug.length < 3) {
       setStatus('idle');
       setError(undefined);
       return;
@@ -53,6 +58,12 @@ export function useSlugAvailability(value: string, token: string | null, exemptC
 
     if (!online) {
       setStatus('offline');
+      setError(undefined);
+      return;
+    }
+
+    if (!token) {
+      setStatus('idle');
       setError(undefined);
       return;
     }
@@ -74,7 +85,7 @@ export function useSlugAvailability(value: string, token: string | null, exemptC
     }, DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [value, token, exemptCode, online]);
+  }, [value, token, exemptCode, online, signedIn]);
 
   return { status, error };
 }

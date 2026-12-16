@@ -19,6 +19,7 @@ import {
 } from './attachment-quota';
 import { ASSISTANT_COPY } from './assistant-copy';
 import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-copy';
+import { NEEDS_CONNECTION_COPY } from '@/frontend/ui/shared/needs-connection-copy';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { ChatComposer, type ChatComposerMode } from './chat-composer';
 import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
@@ -106,6 +107,7 @@ export function AssistantComposer({
   placeholder = ASSISTANT_COPY.placeholder,
   sendLabel = ASSISTANT_COPY.send,
   stopLabel = ASSISTANT_PANEL_COPY.stop,
+  offline = false,
   mode = { kind: 'compose' },
 }: {
   assistant: AssistantComposerState;
@@ -132,6 +134,8 @@ export function AssistantComposer({
   placeholder?: string;
   sendLabel?: string;
   stopLabel?: string;
+  /** Offline: keep the row visible but quiet and disabled, with one note. */
+  offline?: boolean;
   /** An edit of a settled answer takes over this same field (ADR-0248). */
   mode?: ChatComposerMode;
 }) {
@@ -264,6 +268,38 @@ export function AssistantComposer({
       <p className="shrink-0 border-t border-border/40 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-center text-xs font-medium text-muted-foreground">
         {allowanceSpentSentence(allowance.resetsAt)}
       </p>
+    );
+  }
+
+  if (offline) {
+    return (
+      <div className="shrink-0 space-y-1.5 border-t border-border/40 bg-card p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <p role="status" className="px-1 text-center text-xs font-medium text-muted-foreground">
+          {NEEDS_CONNECTION_COPY.title}
+        </p>
+        <ChatComposer
+          value={draft}
+          onValueChange={onDraft}
+          onSend={() => send()}
+          files={files}
+          uploaded={uploaded}
+          onAddFiles={addFiles}
+          onRemoveFile={(index) => {
+            const removed = stagedRef.current[index];
+            setStaged(stagedRef.current.filter((_, at) => at !== index));
+            if (removed) onFileRemoved?.(removed);
+          }}
+          onRemoveUploaded={onRemoveUploaded}
+          onRecorded={() => undefined}
+          disabled
+          streaming={false}
+          placeholder={placeholder}
+          ariaLabel={placeholder}
+          sendLabel={sendLabel}
+          fieldLabels={FIELD_LABELS}
+          sendIcon={<Send size={16} />}
+        />
+      </div>
     );
   }
 

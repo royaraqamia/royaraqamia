@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +62,8 @@ import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesIt
 import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemSenderKind
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThread
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemKind
+import com.royaraqamia.app.net.Connectivity
+import com.royaraqamia.app.shared.NeedsConnectionCopy
 import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.RoyColors
@@ -109,11 +113,18 @@ fun AssistantSheet(
     onCopy: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val spacing = LocalRoySpacing.current
     val type = LocalRoyTypeScale.current
     val report = rememberUpdatedState(onSnapshot)
+    var online by remember { mutableStateOf(Connectivity.isOnline(context)) }
+    DisposableEffect(context) {
+        val watch = Connectivity.watch(context) { online = true }
+        onDispose { watch.close() }
+    }
+    val offline = !online
 
     var state by remember {
         mutableStateOf(
@@ -241,7 +252,7 @@ fun AssistantSheet(
         )
     }
 
-    LaunchedEffect(signedIn, attempt) {
+    LaunchedEffect(signedIn, attempt, online) {
         if (!signedIn) {
             state = AssistantUiState.Guest
             return@LaunchedEffect
@@ -259,14 +270,23 @@ fun AssistantSheet(
                 repository.cachedThreads().firstOrNull {
                     it.kind == ChatThreadsResponseThreadsItemKind.AGENT
                 }
-            val header = cached?.let { repository.cachedThread(it.id) }
-            if (cached != null && header != null) {
+            val cachedHeader = cached?.let { repository.cachedThread(it.id) }
+            if (cached != null && cachedHeader != null) {
                 threadId = cached.id
-                quota = header.attachmentQuota
+                header = cachedHeader
+                quota = cachedHeader.attachmentQuota
                 val held = repository.cachedMessages(cached.id)
                 if (held.isNotEmpty()) messages = held
                 state = AssistantUiState.Ready
             }
+        }
+
+        // Offline is not a failed conversation: keep the cached page when there
+        // is one, otherwise the first screen; the composer is simply quiet.
+        if (!online) {
+            state = if (!available) AssistantUiState.Unavailable else AssistantUiState.Ready
+            publish()
+            return@LaunchedEffect
         }
 
         val known = threadId
@@ -334,6 +354,7 @@ fun AssistantSheet(
     }
 
     fun send() {
+        if (offline) return
         val id = threadId ?: return
         // A follow-up while the answer runs stops it; the turn store owns that.
         val body = draft.trim()
@@ -523,6 +544,7 @@ fun AssistantSheet(
                             type = type,
                             onOpenAttachment = ::openAttachment,
                             onCopy = onCopy,
+                            readOnly = offline,
                         )
                 }
             }
@@ -544,10 +566,19 @@ fun AssistantSheet(
                             .padding(bottom = spacing.elementGapSm),
                     verticalArrangement = Arrangement.spacedBy(spacing.elementGapSm / 2),
                 ) {
+                    if (offline) {
+                        Text(
+                            text = NeedsConnectionCopy.TITLE,
+                            style = type.xs,
+                            color = RoyColors.mutedForeground,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     if (quota != null && editing == null) {
                         ChatComposerAttach(
                             files = staged,
-                            enabled = true,
+                            enabled = !offline,
                             onPicked = ::stage,
                             onRemove = { index ->
                                 staged = staged.filterIndexed { at, _ -> at != index }
@@ -563,7 +594,7 @@ fun AssistantSheet(
                             value = draft,
                             onValueChange = { draft = it },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 128.dp),
-                            enabled = true,
+                            enabled = !offline,
                             placeholder = {
                                 Text(
                                     text = AssistantPanelCopy.PLACEHOLDER,
@@ -613,14 +644,14 @@ fun AssistantSheet(
                         } else {
                             IconButton(
                                 onClick = ::send,
-                                enabled = hasQuestion,
+                                enabled = hasQuestion && !offline,
                                 modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = LucideVectors.Send,
                                     contentDescription = AssistantPanelCopy.SEND,
                                     tint =
-                                        if (hasQuestion) RoyColors.primary
+                                        if (hasQuestion && !offline) RoyColors.primary
                                         else RoyColors.mutedForeground,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -749,6 +780,7 @@ private fun AssistantConversation(
     type: RoyTypeScale,
     onOpenAttachment: (String) -> Unit,
     onCopy: (String) -> Unit,
+    readOnly: Boolean = false,
 ) {
     ChatMessageList(
         thread = header,
@@ -762,6 +794,7 @@ private fun AssistantConversation(
         busyActions = actionBusy,
         onEditStart = onEditStart,
         onDelete = onDelete,
+        readOnly = readOnly,
         hasOlder = hasOlder,
         onLoadOlder = onLoadOlder,
         emptyBody = AssistantPanelCopy.ATTACHMENT_ONLY,

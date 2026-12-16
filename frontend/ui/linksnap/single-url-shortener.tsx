@@ -16,6 +16,8 @@ import { shortenerInitialState, shortenerReducer } from './single-url-shortener.
 
 interface SingleUrlShortenerProps {
   token: string | null;
+  /** A remembered account keeps its member form offline; token only gates the live check. */
+  signedIn?: boolean;
   onLinkCreated?: () => void;
 }
 
@@ -28,12 +30,21 @@ function isValidUrl(url: string): boolean {
   }
 }
 
-export function SingleUrlShortener({ token, onLinkCreated }: SingleUrlShortenerProps) {
+export function SingleUrlShortener({
+  token,
+  signedIn = Boolean(token),
+  onLinkCreated,
+}: SingleUrlShortenerProps) {
   const reducedMotion = useReducedMotion();
   const { shorten, loading, error, setError } = useShortenLink(token);
   const [form, dispatch] = useReducer(shortenerReducer, undefined, shortenerInitialState);
   const { originalUrl, customCode, password, shortenedUrl, copied, showQr, qrDataUrl } = form;
-  const { status: slugStatus, error: slugError } = useSlugAvailability(customCode, token);
+  const { status: slugStatus, error: slugError } = useSlugAvailability(
+    customCode,
+    token,
+    undefined,
+    signedIn
+  );
   const { requireSignIn, dialog: signInPrompt } = useSignInPrompt();
 
   const handleShorten = async (e: React.FormEvent) => {
@@ -160,7 +171,7 @@ export function SingleUrlShortener({ token, onLinkCreated }: SingleUrlShortenerP
             />
           </div>
 
-          {!token && (
+          {!signedIn && (
             <p data-visual="hint" className="text-xs text-muted-foreground font-medium">
               {SINGLE_URL_SHORTENER_COPY.guestHint}{' '}
               <button
@@ -173,7 +184,7 @@ export function SingleUrlShortener({ token, onLinkCreated }: SingleUrlShortenerP
             </p>
           )}
 
-          {token && (
+          {signedIn && (
             <m.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
