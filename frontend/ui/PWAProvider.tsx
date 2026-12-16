@@ -46,6 +46,9 @@ export function PWAProvider({ children }: PWAProviderProps) {
       void import('@/frontend/shared/local-store/snapshot').then(({ pruneSnapshots }) =>
         pruneSnapshots()
       );
+      void import('@/frontend/state/cached-read/boot-prune').then(({ pruneReadCacheOnBoot }) =>
+        pruneReadCacheOnBoot()
+      );
     };
 
     const idle = (
