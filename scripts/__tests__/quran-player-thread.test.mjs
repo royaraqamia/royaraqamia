@@ -121,10 +121,10 @@ describe('the recitation controller’s thread', () => {
     const body = bodyOf(
       source,
       'private void withController(PluginCall call, WithController action)'
-    );
-    expect(body.replace(/\s+/g, ' ').trim()).toBe(
-      '{ main.post(() -> runWithController(call, action)); }'
-    );
+    ).replace(/\s+/g, ' ');
+    expect(body.match(/main\.post\(/g)).toHaveLength(1);
+    expect(body).toContain('main.post(() -> { try { runWithController(call, action); }');
+    expect(body).toMatch(/catch \(Exception failure\) \{[\s\S]*call\.reject\(/);
   });
 
   it('is built on the main looper, once, in ensureController', () => {
