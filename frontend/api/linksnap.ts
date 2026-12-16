@@ -82,18 +82,45 @@ export async function listLinks(token: string): Promise<ShortenedLink[]> {
   return data.links || [];
 }
 
+/** One bounded page of the tombstone-inclusive sync snapshot (#2573). */
+export interface LinksnapSyncPage {
+  links: ShortenedLink[];
+  cursor: string | null;
+  hasMore: boolean;
+  resetRequired: boolean;
+}
+
 /**
- * The whole owned snapshot for on-open reconciliation, tombstone-inclusive so a
- * delete made on another device lands here (ADR-0029). Display reads keep using
- * `listLinks`, which excludes tombstones.
+ * One page of the owned snapshot for on-open reconciliation, tombstone-inclusive
+ * so a delete made on another device lands here (ADR-0029). The caller is
+ * `pull.ts`, which owns the page loop and persists the cursor in the Local Store.
  *
  * Authenticates with the session cookie, which the browser attaches to this
  * same-origin read. That is what lets the background pull run it (ADR-0060): a
  * worker cannot read the page's token, and does not have to.
  */
+export async function getLinksnapSyncSnapshot(cursor?: string | null): Promise<LinksnapSyncPage> {
+  const params = new URLSearchParams();
+  if (cursor) params.set('since', cursor);
+  const qs = params.toString();
+  const data = await request<{
+    links?: ShortenedLink[];
+    cursor?: string | null;
+    hasMore?: boolean;
+    resetRequired?: boolean;
+  }>(`/linksnap/api/links/sync${qs ? `?${qs}` : ''}`);
+  return {
+    links: data.links || [],
+    cursor: data.cursor ?? null,
+    hasMore: Boolean(data.hasMore),
+    resetRequired: Boolean(data.resetRequired),
+  };
+}
+
+/** The first page's rows only; retained for callers that do not page. */
 export async function listLinksIncludingDeleted(): Promise<ShortenedLink[]> {
-  const data = await request<{ links: ShortenedLink[] }>('/linksnap/api/links/sync');
-  return data.links || [];
+  const page = await getLinksnapSyncSnapshot();
+  return page.links;
 }
 
 export async function shorten(

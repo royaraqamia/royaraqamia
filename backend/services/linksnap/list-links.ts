@@ -1,4 +1,8 @@
-import type { ShortLinkRepository } from '@/backend/repositories/linksnap/short-link-repository';
+import type {
+  ShortLinkRepository,
+  ShortLinkSyncPage,
+} from '@/backend/repositories/linksnap/short-link-repository';
+import type { SyncCursor } from '@/backend/shared/sync-page';
 import { ShortLink } from '@/shared/contracts/linksnap';
 
 export class ListLinksService {
@@ -11,11 +15,16 @@ export class ListLinksService {
     return await this.shortLinkRepository.listByUserId(userId);
   }
 
-  /** The sync snapshot (tombstones included) the client merges on open. */
-  async executeIncludingDeleted(userId: string): Promise<ShortLink[]> {
+  /** One bounded page of the sync snapshot (tombstones included) the client merges on open. */
+  async executeIncludingDeleted(
+    userId: string,
+    cursor?: SyncCursor | null
+  ): Promise<ShortLinkSyncPage> {
     if (!userId) {
       throw new Error('User ID is required to retrieve links.');
     }
-    return await this.shortLinkRepository.listByUserIdIncludingDeleted(userId);
+    return cursor === undefined
+      ? await this.shortLinkRepository.listByUserIdIncludingDeleted(userId)
+      : await this.shortLinkRepository.listByUserIdIncludingDeleted(userId, cursor);
   }
 }

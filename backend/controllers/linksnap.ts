@@ -2,6 +2,7 @@ import { checkRateLimitApi } from '@/backend/middleware/http';
 import { createPlanGate } from '@/backend/config/plans';
 import { AppError, describeError, getErrorMessage } from '@/backend/shared/errors';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
+import { LinksnapSyncResponseSchema } from '@/shared/contracts/linksnap';
 import { env } from '@/backend/config/env';
 import { logger } from '@/backend/shared/logger';
 import {
@@ -34,6 +35,7 @@ import {
   resolveBearerOrSessionUser,
   withSessionOrBearerUser,
 } from '@/backend/transport/session-or-bearer-handler';
+import { decodeSyncCursor, type SyncCursor } from '@/backend/shared/sync-page';
 import { unauthorized } from '@/backend/transport/refusal';
 
 /**
@@ -160,14 +162,32 @@ export async function listLinks(authorization: string | null): Promise<HttpResul
 }
 
 /**
- * The whole owned snapshot for on-open reconciliation, tombstone-inclusive so a
- * delete made on another device lands here (ADR-0029). Display reads keep using
- * `listLinks`, which excludes tombstones.
+ * One bounded page of the owned snapshot for on-open reconciliation,
+ * tombstone-inclusive so a delete made on another device lands here (ADR-0029).
+ * The cursor is opaque and keyset-ordered by `(server_updated_at, code)`;
+ * `resetRequired` asks the client to clear confirmed rows and re-snapshot when
+ * its cursor predates tombstone retention (#2573).
  */
-export async function listLinksForSync(authorization: string | null): Promise<HttpResult> {
+export async function listLinksForSync(
+  authorization: string | null,
+  query: URLSearchParams = new URLSearchParams()
+): Promise<HttpResult> {
+  let cursor: SyncCursor;
+  try {
+    cursor = decodeSyncCursor(query.get('since'));
+  } catch {
+    return jsonResult(400, { success: false, error: 'تاريخ المزامنة غير صالح.' });
+  }
+
   return requireUser(authorization, 'Error in list links sync API route:', async ({ userId }) => {
-    const links = await createListLinksService().executeIncludingDeleted(userId);
-    return jsonResult(200, { success: true, links: links.map(linkView) });
+    const page = await createListLinksService().executeIncludingDeleted(userId, cursor);
+    const body = LinksnapSyncResponseSchema.parse({
+      links: page.links.map(linkView),
+      cursor: page.cursor,
+      hasMore: page.hasMore,
+      resetRequired: page.resetRequired,
+    });
+    return jsonResult(200, { success: true, ...body });
   });
 }
 

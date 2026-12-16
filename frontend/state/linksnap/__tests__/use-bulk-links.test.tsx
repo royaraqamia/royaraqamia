@@ -10,7 +10,9 @@ vi.mock('@/frontend/api/linksnap', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/frontend/api/linksnap')>();
   return {
     ...actual,
-    listLinksIncludingDeleted: vi.fn().mockResolvedValue([]),
+    getLinksnapSyncSnapshot: vi
+      .fn()
+      .mockResolvedValue({ links: [], cursor: null, hasMore: false, resetRequired: false }),
     bulkLinkAction: vi.fn().mockResolvedValue(999),
   };
 });

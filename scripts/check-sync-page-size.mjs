@@ -20,7 +20,9 @@ import { fileURLToPath } from 'node:url';
  *
  * The walk follows imports from the route, so it does not depend on file names:
  * a route that reaches its repository through the controller and the config is
- * found exactly as one that imports it directly.
+ * found exactly as one that imports it directly. Sync routes are found
+ * recursively under `app/**\/api/**\/sync/route.ts`, so a nested surface like
+ * LinkSnap's `/linksnap/api/links/sync` is not skipped (#2573).
  *
  * Run: `npm run check:sync-page-size`.
  */
@@ -33,6 +35,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  */
 export const BOUNDED = {
   'backend/repositories/flashcards/index.ts': 'flashcards',
+  'backend/repositories/linksnap/supabase-short-link.ts': 'linksnap',
 };
 
 /**
@@ -84,7 +87,11 @@ export function reachableFrom(seeds) {
  * rest are `getSyncSnapshot`. A pull under a third name would not be seen — add
  * it here rather than letting a new route answer an unbounded set.
  */
-const PULL_SIGNATURES = ['async getSyncSnapshot(', 'async getSyncData('];
+const PULL_SIGNATURES = [
+  'async getSyncSnapshot(',
+  'async getSyncData(',
+  'async listByUserIdIncludingDeleted(',
+];
 
 /** The body of the pull method, braces matched, for the bounded check. */
 export function pullBody(source) {
@@ -132,15 +139,27 @@ export function unboundedReason(source) {
   return null;
 }
 
-/** Every `app/<surface>/api/sync/route.ts` in the tree, relative to the root. */
-export function syncRoutes() {
-  const app = join(ROOT, 'app');
+/**
+ * Every `app/**\/api/**\/sync/route.ts` in the tree, relative to the root.
+ * Recursive on purpose: LinkSnap's pull sits one level deeper than the
+ * `app/<surface>/api/sync/route.ts` shape this check used to enumerate.
+ */
+export function syncRoutes(root = ROOT) {
+  const app = join(root, 'app');
   const routes = [];
-  for (const entry of readdirSync(app, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const route = join(app, entry.name, 'api', 'sync', 'route.ts');
-    if (existsSync(route)) routes.push(route);
-  }
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (entry.name !== 'route.ts') continue;
+      const relativePath = relative(app, full).replace(/\\/g, '/');
+      if (/(^|\/)api\/(?:.+\/)?sync\/route\.ts$/.test(relativePath)) routes.push(full);
+    }
+  };
+  if (existsSync(app)) walk(app);
   return routes.sort();
 }
 

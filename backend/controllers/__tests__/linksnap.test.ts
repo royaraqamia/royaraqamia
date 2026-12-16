@@ -107,7 +107,12 @@ describe('linksnap controller', () => {
     mockGetAuthenticatedUser.mockResolvedValue({ id: 'u-1', email: 'admin@b.com' });
     mockGetSessionUser.mockResolvedValue(null);
     mockListLinks.execute.mockResolvedValue([link()]);
-    mockListLinks.executeIncludingDeleted.mockResolvedValue([link()]);
+    mockListLinks.executeIncludingDeleted.mockResolvedValue({
+      links: [link()],
+      cursor: 'v1.next',
+      hasMore: true,
+      resetRequired: false,
+    });
     mockBulkAction.execute.mockResolvedValue({ affected: 2 });
     mockModerate.execute.mockResolvedValue(link({ isBlocked: true }));
     mockShorten.findByClientId.mockResolvedValue(null);
@@ -296,14 +301,46 @@ describe('linksnap controller', () => {
     expect(mockModerate.execute).toHaveBeenCalledWith('admin@b.com', 'abc123', true);
   });
 
-  it('listLinksForSync uses the tombstone-inclusive read', async () => {
+  it('listLinksForSync returns one bounded, cursor-carrying page of the tombstone-inclusive read', async () => {
     const result = await listLinksForSync('Bearer token');
 
-    expect(mockListLinks.executeIncludingDeleted).toHaveBeenCalledWith('u-1');
+    expect(mockListLinks.executeIncludingDeleted).toHaveBeenCalledWith('u-1', {
+      since: null,
+      positions: {},
+    });
     expect(mockListLinks.execute).not.toHaveBeenCalled();
     expect(result).toEqual(
-      expect.objectContaining({ status: 200, body: expect.objectContaining({ success: true }) })
+      expect.objectContaining({
+        status: 200,
+        body: expect.objectContaining({
+          success: true,
+          cursor: 'v1.next',
+          hasMore: true,
+          resetRequired: false,
+          links: [expect.objectContaining({ code: 'abc123' })],
+        }),
+      })
     );
+  });
+
+  it('listLinksForSync decodes the since cursor for the service', async () => {
+    const token = 'v1.' + Buffer.from(JSON.stringify({})).toString('base64url');
+    await listLinksForSync('Bearer token', new URLSearchParams({ since: token }));
+
+    expect(mockListLinks.executeIncludingDeleted).toHaveBeenCalledWith('u-1', {
+      since: null,
+      positions: {},
+    });
+  });
+
+  it('listLinksForSync refuses an unparseable cursor before touching the store', async () => {
+    const result = await listLinksForSync(
+      'Bearer token',
+      new URLSearchParams({ since: 'not-a-date' })
+    );
+
+    expect(result).toEqual(expect.objectContaining({ status: 400 }));
+    expect(mockListLinks.executeIncludingDeleted).not.toHaveBeenCalled();
   });
 });
 

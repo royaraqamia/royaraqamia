@@ -1,4 +1,14 @@
 import { ShortLink } from '@/shared/contracts/linksnap';
+import type { SyncCursor } from '@/backend/shared/sync-page';
+
+/** One bounded page of the tombstone-inclusive sync snapshot (#2573). */
+export interface ShortLinkSyncPage {
+  links: ShortLink[];
+  cursor: string | null;
+  hasMore: boolean;
+  /** The incoming cursor was absent or predates tombstone retention: re-snapshot. */
+  resetRequired: boolean;
+}
 
 /** Offline write metadata carried by an Outbox replay (ADR-0029, ticket #167). */
 export interface ShortLinkWriteMeta {
@@ -23,10 +33,13 @@ export interface ShortLinkRepository {
   create(link: ShortLink, owner?: AnonymousLinkOwner): Promise<ShortLink>;
   listByUserId(userId: string): Promise<ShortLink[]>;
   /**
-   * Sync read: includes tombstoned links so a delete made on another device
-   * propagates (ADR-0029). Display reads keep using `listByUserId`.
+   * Sync read: one bounded page including tombstoned links so a delete made on
+   * another device propagates (ADR-0029). Display reads keep using `listByUserId`.
    */
-  listByUserIdIncludingDeleted(userId: string): Promise<ShortLink[]>;
+  listByUserIdIncludingDeleted(
+    userId: string,
+    cursor?: SyncCursor | null
+  ): Promise<ShortLinkSyncPage>;
   update(
     code: string,
     updates: Partial<

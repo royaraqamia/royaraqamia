@@ -52,17 +52,37 @@ describe('ListLinksService', () => {
     expect(repository.listByUserId).not.toHaveBeenCalled();
   });
 
-  it('executeIncludingDeleted reads through the tombstone-inclusive list', async () => {
+  it('executeIncludingDeleted reads through the tombstone-inclusive page', async () => {
     const { repository } = makeRepo();
     const service = new ListLinksService(repository);
     const tombstoned = { ...linkFixture, deletedAt: now };
-    (repository.listByUserIdIncludingDeleted as ReturnType<typeof vi.fn>).mockResolvedValue([
-      tombstoned,
-    ]);
+    const page = {
+      links: [tombstoned],
+      cursor: 'v1.cursor',
+      hasMore: true,
+      resetRequired: false,
+    };
+    (repository.listByUserIdIncludingDeleted as ReturnType<typeof vi.fn>).mockResolvedValue(page);
 
-    await expect(service.executeIncludingDeleted('u-1')).resolves.toEqual([tombstoned]);
+    await expect(service.executeIncludingDeleted('u-1')).resolves.toEqual(page);
     expect(repository.listByUserIdIncludingDeleted).toHaveBeenCalledWith('u-1');
     expect(repository.listByUserId).not.toHaveBeenCalled();
+  });
+
+  it('executeIncludingDeleted passes the decoded cursor through', async () => {
+    const { repository } = makeRepo();
+    const service = new ListLinksService(repository);
+    const cursor = {
+      since: null,
+      positions: {
+        short_links: { stamp: now.toISOString(), id: 'abc123', issuedAt: now.toISOString() },
+      },
+    };
+    const page = { links: [], cursor: null, hasMore: false, resetRequired: false };
+    (repository.listByUserIdIncludingDeleted as ReturnType<typeof vi.fn>).mockResolvedValue(page);
+
+    await expect(service.executeIncludingDeleted('u-1', cursor)).resolves.toEqual(page);
+    expect(repository.listByUserIdIncludingDeleted).toHaveBeenCalledWith('u-1', cursor);
   });
 });
 

@@ -17,6 +17,8 @@ import {
 
 const PRODUCT = 'linksnap';
 const LINKS_STORE = 'links';
+const META_STORE = 'meta';
+const SYNC_CURSOR_KEY = 'syncCursor';
 const CODE_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const CODE_LENGTH = 6;
 const MAX_CODE_ATTEMPTS = 8;
@@ -57,9 +59,10 @@ export interface LinkUpdateInput {
 
 /**
  * Forward-only schema. v1 is the rendered data; v2 adds the Outbox alongside it
- * so a write and its replay-intent commit atomically in one transaction.
+ * so a write and its replay-intent commit atomically in one transaction; v3
+ * adds the meta store holding the paged sync cursor (#2573).
  */
-export const LINKSNAP_STORE_VERSION = 2;
+export const LINKSNAP_STORE_VERSION = 3;
 
 export const linksnapStoreMigrations: readonly LocalStoreMigration[] = [
   {
@@ -74,6 +77,12 @@ export const linksnapStoreMigrations: readonly LocalStoreMigration[] = [
     migrate: (db) => {
       // `seq` is auto-increment so replay order is the exact write order.
       db.createObjectStore(OUTBOX_STORE, { keyPath: 'seq', autoIncrement: true });
+    },
+  },
+  {
+    version: 3,
+    migrate: (db) => {
+      db.createObjectStore(META_STORE, { keyPath: 'key' });
     },
   },
 ];
@@ -133,7 +142,10 @@ export class LinksnapLocalStore {
       product: PRODUCT,
       identity,
       migrations: linksnapStoreMigrations,
-      stores: { [LINKS_STORE]: 'clientId' },
+      stores: {
+        [LINKS_STORE]: 'clientId',
+        [META_STORE]: 'key',
+      },
       factory,
     });
     return new LinksnapLocalStore(scope, identity);
@@ -301,6 +313,38 @@ export class LinksnapLocalStore {
   // --- Server merge & guest claim -------------------------------------------
 
   /**
+   * Removes the confirmed local rows while preserving every row that still has
+   * a queued Outbox intent. Called when the server answers `resetRequired`
+   * (cursor predates tombstone retention, or a pre-paging store had no cursor):
+   * rows absent from the authoritative snapshot walk are deletes this device
+   * must forget, while unflushed writes stay authoritative (#2573).
+   */
+  async clearConfirmedLinks(): Promise<void> {
+    const [local, outbox] = await Promise.all([this.getAllLinks(), this.getOutbox()]);
+    const pending = pendingKeys(outbox);
+    const keys = local.filter((row) => !pending.has(row.clientId)).map((row) => row.clientId);
+    if (keys.length > 0) await this.records.delete(LINKS_STORE, keys);
+  }
+
+  // --- Sync cursor ----------------------------------------------------------
+
+  async getSyncCursor(): Promise<string | null> {
+    const row = await this.records.getOne<{ key: string; value: string }>(
+      META_STORE,
+      SYNC_CURSOR_KEY
+    );
+    return row?.value ?? null;
+  }
+
+  async setSyncCursor(value: string | null): Promise<void> {
+    if (value === null) {
+      await this.records.delete(META_STORE, [SYNC_CURSOR_KEY]);
+      return;
+    }
+    await this.records.commit([[META_STORE, { key: SYNC_CURSOR_KEY, value }]]);
+  }
+
+  /**
    * Merges server rows into the store, last-write-wins on `updatedAt` with the
    * server as the tiebreaker (ADR-0029). Rows with a queued local intent are
    * left alone: the device's unflushed edit must not be clobbered by an older
@@ -391,7 +435,7 @@ export class LinksnapLocalStore {
 
   /** Empties every owned store. */
   async clear(): Promise<void> {
-    await this.records.clear([LINKS_STORE, OUTBOX_STORE]);
+    await this.records.clear([LINKS_STORE, OUTBOX_STORE, META_STORE]);
   }
 
   /** True when the store has received no writes yet (safe to seed). */

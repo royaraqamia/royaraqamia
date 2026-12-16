@@ -210,6 +210,26 @@ describe('LinksnapLocalStore', () => {
     reopenedAccount.close();
   });
 
+  it('persists the sync cursor and clears only confirmed rows on re-snapshot', async () => {
+    const store = await open(userIdentity('u-1'));
+    const confirmed = await store.createLink({ originalUrl: 'https://confirmed.com' });
+    for (const entry of await store.getOutbox()) await store.removeOutbox(entry.seq);
+    const pending = await store.createLink({ originalUrl: 'https://pending.com' });
+
+    await store.setSyncCursor('v1.cursor');
+    expect(await store.getSyncCursor()).toBe('v1.cursor');
+
+    await store.clearConfirmedLinks();
+
+    const remaining = (await store.getAllLinks()).map((row) => row.clientId);
+    expect(remaining).toContain(pending.clientId);
+    expect(remaining).not.toContain(confirmed.clientId);
+
+    await store.setSyncCursor(null);
+    expect(await store.getSyncCursor()).toBeNull();
+    store.close();
+  });
+
   it('seeds once and never overwrites local writes', async () => {
     const store = await open(userIdentity('u-1'));
     await store.seedIfEmpty([

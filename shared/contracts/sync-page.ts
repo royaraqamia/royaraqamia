@@ -28,3 +28,12 @@ export const SYNC_PAGE_SIZE = 500;
  * here loses nothing.
  */
 export const SYNC_PULL_MAX_PAGES = 100;
+
+/**
+ * How long a product's tombstone-prune job keeps a deleted row, in days (#2573).
+ * The database job (`prune_<product>_tombstones`) carries the same window; a
+ * device whose cursor was issued before it may have missed a pruned tombstone,
+ * so the server answers `resetRequired` and the client re-snapshots.
+ */
+export const SYNC_TOMBSTONE_RETENTION_DAYS = 90;
+export const SYNC_TOMBSTONE_RETENTION_MS = SYNC_TOMBSTONE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
