@@ -128,6 +128,8 @@ class DeviceMigrationTest {
         assertEquals(1, status.getInt("identities"))
         assertEquals(2, status.getInt("records"))
         assertTrue(status.getLong("completedAt") > 0)
+        assertTrue(status.isNull("error"))
+        assertFalse(DeviceMigration.statusJson(context).contains("\"error\":\"null\""))
         assertNull(DeviceMigration.launchUrl(context, true))
     }
 
@@ -141,6 +143,20 @@ class DeviceMigrationTest {
         DeviceMigration.beginLaunch(context)
         assertEquals(1, JSONArray(DeviceMigration.pendingJson(context)).length())
         assertTrue(DeviceMigration.statusJson(context).contains("نسخة غير مُثبَتة"))
+    }
+
+    @Test
+    fun `a restore result carrying a JSON null error stores no error`() {
+        DeviceMigration.handoff(context, JSONArray().put(entry(first)).toString())
+        val result =
+            JSONObject()
+                .put("confirmed", JSONArray().put(first))
+                .put("error", JSONObject.NULL)
+        DeviceMigration.restoreResult(context, result.toString())
+
+        val status = JSONObject(DeviceMigration.statusJson(context))
+        assertEquals("awaiting-cleanup", status.getString("phase"))
+        assertTrue(status.isNull("error"))
     }
 
     @Test

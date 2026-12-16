@@ -337,4 +337,21 @@ describe('migration bridge helpers', () => {
     });
     expect(readDeviceMigrationStatus('not json')).toMatchObject({ phase: 'none' });
   });
+
+  it('treats a JSON null or legacy literal null error as no error (#2594)', () => {
+    const status =
+      '{"phase":"done","identities":1,"records":1,"bytes":40,"confirmed":1,"completedAt":99,"error":null}';
+    expect(readDeviceMigrationStatus(status)).toEqual({
+      phase: 'done',
+      identities: 1,
+      records: 1,
+      bytes: 40,
+      confirmed: 1,
+      completedAt: 99,
+      error: null,
+    });
+    expect(
+      readDeviceMigrationStatus(status.replace('"error":null', '"error":"null"')).error
+    ).toBeNull();
+  });
 });

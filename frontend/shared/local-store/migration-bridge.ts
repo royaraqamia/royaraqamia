@@ -142,7 +142,10 @@ export function readDeviceMigrationStatus(raw: string | null | undefined): Devic
         typeof value.completedAt === 'number' && Number.isFinite(value.completedAt)
           ? value.completedAt
           : null,
-      error: typeof value.error === 'string' && value.error.trim() !== '' ? value.error : null,
+      error:
+        typeof value.error === 'string' && value.error.trim() !== '' && value.error !== 'null'
+          ? value.error
+          : null,
     };
   } catch {
     return { ...EMPTY_DEVICE_MIGRATION_STATUS };
