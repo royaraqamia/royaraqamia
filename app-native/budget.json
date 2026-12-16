@@ -1,6 +1,6 @@
 {
   "files": 2838,
-  "rawBytes": 133756083,
-  "gzipBytes": 38928262,
-  "why": "The ceiling npm run check:native-budget enforces. Raised to 133,756,083 raw / 38,928,262 gzip across 2,838 files for the bundled parity fixes: every document now mounts the site's real AssistantLauncher (whose lazy panel and its PDF/file-viewer/chat chunks are emitted per document), PWAProvider, presence heartbeat, audio floats and the public PDF worker, ZXing WASM and specialist catalogue assets."
+  "rawBytes": 133768848,
+  "gzipBytes": 38932076,
+  "why": "The ceiling npm run check:native-budget enforces. Raised to 133,768,848 raw / 38,932,076 gzip across 2,838 files (CI build measurement) for the bundled parity fixes: every document now mounts the site's real AssistantLauncher (whose lazy panel and its PDF/file-viewer/chat chunks are emitted per document), PWAProvider, presence heartbeat, audio floats and the public PDF worker, ZXing WASM and specialist catalogue assets."
 }
