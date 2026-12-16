@@ -2,6 +2,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpUserContext } from '../session';
 import { mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
+import {
+  CreateLinkMcpSchema as CreateLinkInputSchema,
+  DeleteLinkMcpSchema as DeleteLinkInputSchema,
+  GetAnalyticsMcpSchema as GetAnalyticsInputSchema,
+  ListLinksMcpSchema as ListLinksInputSchema,
+  UpdateLinkMcpSchema as UpdateLinkInputSchema,
+} from '@/backend/services/tools/capability-inputs';
 import { jsonText, structuredResponse, toolErrorResponse, type ToolResult } from './tool-utils';
 import { requireAnyScope, requireUserId } from './guards';
 import { createAnalyticsRepository, createShortLinkRepository } from '@/backend/config/linksnap';
@@ -9,13 +16,7 @@ import { ShortenUrlService } from '@/backend/services/linksnap/shorten-url';
 import { UpdateLinkService } from '@/backend/services/linksnap/update-link';
 import { DeleteLinkService } from '@/backend/services/linksnap/delete-link';
 import type { ShortLink } from '@/shared/contracts/linksnap';
-import {
-  buildPaginationMeta,
-  formatDate,
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
-  ResponseFormatSchema,
-} from './shared';
+import { buildPaginationMeta, formatDate } from './shared';
 
 /**
  * LinkSnap read tools. The analytics repository already scopes events to the
@@ -23,34 +24,6 @@ import {
  * by auth.uid()), and the short-link list is filtered by user_id â€” both on the
  * user-scoped client, so cross-tenant reads are impossible.
  */
-
-const ListLinksInputSchema = z
-  .object({
-    page_size: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_PAGE_SIZE)
-      .default(DEFAULT_PAGE_SIZE)
-      .describe(`Results per page (default ${DEFAULT_PAGE_SIZE})`),
-    offset: z.number().int().min(0).default(0).describe('0-based offset for pagination'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const GetAnalyticsInputSchema = z
-  .object({
-    code: z.string().min(1).describe('The short link code (slug) to get analytics for'),
-    days: z
-      .number()
-      .int()
-      .min(1)
-      .max(366)
-      .optional()
-      .describe('Number of days to look back (default: all time)'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
 
 type ListLinksInput = z.infer<typeof ListLinksInputSchema>;
 type GetAnalyticsInput = z.infer<typeof GetAnalyticsInputSchema>;
@@ -243,39 +216,6 @@ export type { ListLinksInput, GetAnalyticsInput };
 // UpdateLinkService/DeleteLinkService â€” so the service role is not a bypass.
 // Reads stay on `ctx.supabase` and keep their RLS scoping.
 // ============================================================
-
-const CreateLinkInputSchema = z
-  .object({
-    url: z.string().min(1).describe('The original URL to shorten'),
-    code: z.string().min(3).max(16).optional().describe('Custom short code (3-16 chars)'),
-    expires_at: z.string().datetime().optional().describe('Expiry as ISO-8601 datetime'),
-    password: z.string().min(1).optional().describe('Optional password to protect the link'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const UpdateLinkInputSchema = z
-  .object({
-    code: z.string().min(1).describe('The current short code'),
-    new_code: z.string().min(3).max(16).optional().describe('New short code (3-16 chars)'),
-    url: z.string().min(1).optional().describe('New destination URL'),
-    expires_at: z
-      .string()
-      .datetime()
-      .nullable()
-      .optional()
-      .describe('New expiry (ISO-8601) or null to clear'),
-    password: z.string().nullable().optional().describe('Set a new password, or null to clear it'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const DeleteLinkInputSchema = z
-  .object({
-    code: z.string().min(1).describe('The short code to delete'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
 
 type CreateLinkInput = z.infer<typeof CreateLinkInputSchema>;
 type UpdateLinkInput = z.infer<typeof UpdateLinkInputSchema>;

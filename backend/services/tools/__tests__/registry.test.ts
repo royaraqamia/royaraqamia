@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ZodTypeAny } from 'zod';
 
 import {
   agentCapabilities,
@@ -8,7 +9,13 @@ import {
   TOOL_TIERS,
   type CapabilityOwner,
 } from '@/backend/services/tools/registry';
-import { mcpCapabilities } from '@/backend/services/tools/mcp-capabilities';
+import { mcpCapabilities, mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
+import {
+  assertCapabilitySchemaParity,
+  capabilityInputSchemaFor,
+  dualDoorCapabilityIds,
+} from '@/backend/services/tools/capability-inputs';
+import { chatAgentTool } from '@/backend/services/chat/chat-agent-tools';
 import { createMcpServer } from '@/backend/services/mcp/tools/registry';
 import type { McpUserContext } from '@/backend/services/mcp/session';
 import { CHAT_AGENT_TOOL_NAMES } from '@/shared/contracts/chat-agent-actions';
@@ -375,6 +382,84 @@ describe('the MCP door', () => {
       expect(TOOL_TIERS).toContain(entry.tier);
       if (entry.kind === 'read') expect(entry.tier).toBe(0);
       else expect(entry.tier).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the shared dual-door input contracts (#2574)', () => {
+  const anonymous: McpUserContext = {
+    userId: null,
+    email: null,
+    isAdmin: false,
+    scopes: [],
+    clientId: null,
+    tokenExpiresAt: null,
+    supabase: {} as never,
+  };
+
+  function registeredSchemas(): Record<string, ZodTypeAny> {
+    const server = createMcpServer(anonymous) as unknown as {
+      _registeredTools: Record<string, { inputSchema?: ZodTypeAny }>;
+    };
+    return Object.fromEntries(
+      Object.entries(server._registeredTools).map(([name, tool]) => [name, tool.inputSchema!])
+    );
+  }
+
+  it('defines one strict schema per dual-door id and both doors hold it', () => {
+    expect(dualDoorCapabilityIds()).toHaveLength(34);
+    expect(assertCapabilitySchemaParity(agentCapabilities(), mcpCapabilities())).toEqual([]);
+
+    const registered = registeredSchemas();
+    const actualMcp = mcpCapabilities()
+      .filter((entry) => entry.mcpName)
+      .map((entry) => ({ id: entry.id, schema: registered[entry.mcpName!] }));
+    expect(assertCapabilitySchemaParity(agentCapabilities(), actualMcp)).toEqual([]);
+  });
+
+  it('answers the same accept/reject verdict on both doors for the drift probes', () => {
+    const registered = registeredSchemas();
+    const mcpSchema = (id: string) => registered[mcpCapabilityName(id)]!;
+    const agentSchema = (name: string) => chatAgentTool(name)!.schema;
+
+    const expenseAgent = agentSchema('record_expense');
+    const expenseMcp = mcpSchema('spendtrack.create_expense');
+    const baseAgentExpense = { amount: 5, category: 'قهوة' };
+    const baseMcpExpense = { amount: 5, category_id: 'c1' };
+
+    expect(expenseAgent.safeParse(baseAgentExpense).success).toBe(true);
+    expect(expenseMcp.safeParse(baseMcpExpense).success).toBe(true);
+
+    // amount above the product limit, description over 200 characters, a
+    // currency that is not three characters: refused on both doors.
+    expect(expenseAgent.safeParse({ ...baseAgentExpense, amount: 1_000_000_001 }).success).toBe(
+      false
+    );
+    expect(expenseMcp.safeParse({ ...baseMcpExpense, amount: 1_000_000_001 }).success).toBe(false);
+    expect(
+      expenseAgent.safeParse({ ...baseAgentExpense, description: 'x'.repeat(201) }).success
+    ).toBe(false);
+    expect(expenseMcp.safeParse({ ...baseMcpExpense, description: 'x'.repeat(201) }).success).toBe(
+      false
+    );
+    expect(expenseAgent.safeParse({ ...baseAgentExpense, currency: 'US' }).success).toBe(false);
+    expect(expenseMcp.safeParse({ ...baseMcpExpense, currency: 'US' }).success).toBe(false);
+
+    // Color is optional on both; the handler derives it from the name.
+    expect(agentSchema('create_category').safeParse({ name: 'سفر' }).success).toBe(true);
+    expect(mcpSchema('spendtrack.create_category').safeParse({ name: 'سفر' }).success).toBe(true);
+
+    // A target is accepted on both; the habit service validates its pairing.
+    expect(agentSchema('create_habit').safeParse({ name: 'قراءة', target: 5 }).success).toBe(true);
+    expect(
+      mcpSchema('habitflow.create_habit').safeParse({ name: 'قراءة', target: 5 }).success
+    ).toBe(true);
+  });
+
+  it('resolves every shared id to one contract schema per door', () => {
+    for (const id of dualDoorCapabilityIds()) {
+      expect(capabilityInputSchemaFor(id, 'agent')).toBeDefined();
+      expect(capabilityInputSchemaFor(id, 'mcp')).toBeDefined();
     }
   });
 });

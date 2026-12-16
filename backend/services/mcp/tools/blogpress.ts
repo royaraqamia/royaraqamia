@@ -2,26 +2,25 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpUserContext } from '../session';
 import { mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
+import {
+  CreateCommentMcpSchema as CreateCommentInputSchema,
+  DeleteCommentMcpSchema as DeleteCommentInputSchema,
+  DeletePostMcpSchema as DeletePostInputSchema,
+  EditCommentMcpSchema as EditCommentInputSchema,
+  GetPostMcpSchema as GetPostInputSchema,
+  ListCommentsMcpSchema as ListCommentsInputSchema,
+  ListPostsMcpSchema as ListPostsInputSchema,
+  SetLikeMcpSchema as SetLikeInputSchema,
+  UnpublishPostMcpSchema as UnpublishPostInputSchema,
+} from '@/backend/services/tools/capability-inputs';
 import { jsonText, structuredResponse, toolErrorResponse, type ToolResult } from './tool-utils';
 import { requireAnyScope, requireUserId } from './guards';
 import { createPostsRepository } from '@/backend/config/blogpress';
 import { createPostEngagementService } from '@/backend/config/community';
 import type { PostSummary } from '@/shared/contracts/blogpress';
-import {
-  POST_COMMENT_MAX_LENGTH,
-  POST_COMMENTS_PAGE_SIZE,
-  PostCommentsResponseSchema,
-  PostSlugSchema,
-} from '@/shared/contracts/community';
+import { POST_COMMENTS_PAGE_SIZE, PostCommentsResponseSchema } from '@/shared/contracts/community';
 import { postExcerpt } from '@/shared/reading-time';
-import {
-  buildPaginationMeta,
-  formatDate,
-  truncate,
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
-  ResponseFormatSchema,
-} from './shared';
+import { buildPaginationMeta, formatDate, truncate, ResponseFormatSchema } from './shared';
 
 /**
  * BlogPress + Community read tools. BlogPress is the content product (manage
@@ -31,28 +30,6 @@ import {
  * content when anonymous. The user-scoped client enforces
  * `posts_select_own_or_published` RLS.
  */
-
-const ListPostsInputSchema = z
-  .object({
-    page_size: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_PAGE_SIZE)
-      .default(DEFAULT_PAGE_SIZE)
-      .describe(`Results per page (default ${DEFAULT_PAGE_SIZE})`),
-    offset: z.number().int().min(0).default(0).describe('0-based offset for pagination'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const GetPostInputSchema = z
-  .object({
-    id: z.string().min(1).optional().describe('Post id (own posts only)'),
-    slug: z.string().min(1).optional().describe('Post slug (public published posts)'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
 
 type ListPostsInput = z.infer<typeof ListPostsInputSchema>;
 type GetPostInput = z.infer<typeof GetPostInputSchema>;
@@ -86,9 +63,12 @@ export async function listPostsHandler(
     if (ctx.userId) {
       requireAnyScope(ctx, ['community.read']);
       const posts = await repo.listPostsByAuthor(ctx.userId);
+      const filtered = params.status
+        ? posts.filter((post) => post.status === params.status)
+        : posts;
       const start = params.offset;
-      const page = posts.slice(start, start + params.page_size);
-      const meta = buildPaginationMeta(posts.length, page.length, params.offset);
+      const page = filtered.slice(start, start + params.page_size);
+      const meta = buildPaginationMeta(filtered.length, page.length, params.offset);
       const items = page.map(serializePost);
 
       if (params.format === 'json') {
@@ -117,7 +97,9 @@ export async function listPostsHandler(
     // Anonymous: public published feed.
     const page = params.offset / params.page_size + 1;
     const result = await repo.getPublishedPosts(page, '', params.page_size);
-    const items = result.posts.map(serializePost);
+    const items = result.posts
+      .map(serializePost)
+      .filter((post) => !params.status || post.status === params.status);
     const meta = {
       total: result.posts.length,
       count: result.posts.length,
@@ -298,20 +280,6 @@ const UpdatePostInputSchema = z
 const PublishPostInputSchema = z
   .object({
     id: z.string().min(1).describe('The post id to publish'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const UnpublishPostInputSchema = z
-  .object({
-    id: z.string().min(1).describe('The post id to unpublish'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const DeletePostInputSchema = z
-  .object({
-    id: z.string().min(1).describe('The post id to delete'),
     format: ResponseFormatSchema,
   })
   .strict();
@@ -574,41 +542,6 @@ Examples:
 // Every write goes through createPostEngagementService: service_role writes,
 // rate-limited per member in the service, never a client table write in a tool.
 // ============================================================
-
-const ListCommentsInputSchema = z
-  .object({
-    slug: PostSlugSchema,
-    cursor: z.string().max(200).optional().describe('Opaque cursor from a previous page'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const SetLikeInputSchema = z
-  .object({
-    slug: PostSlugSchema,
-    liked: z.boolean().describe('The state wanted, not a toggle'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const CommentBodySchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(POST_COMMENT_MAX_LENGTH)
-  .describe('The comment body, written by the caller');
-
-const CreateCommentInputSchema = z
-  .object({ slug: PostSlugSchema, body: CommentBodySchema, format: ResponseFormatSchema })
-  .strict();
-
-const EditCommentInputSchema = z
-  .object({ id: z.string().min(1), body: CommentBodySchema, format: ResponseFormatSchema })
-  .strict();
-
-const DeleteCommentInputSchema = z
-  .object({ id: z.string().min(1), format: ResponseFormatSchema })
-  .strict();
 
 type ListCommentsInput = z.infer<typeof ListCommentsInputSchema>;
 type SetLikeInput = z.infer<typeof SetLikeInputSchema>;

@@ -2,57 +2,24 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpUserContext } from '../session';
 import { mcpCapabilityName } from '@/backend/services/tools/mcp-capabilities';
+import {
+  CreateHabitMcpSchema as CreateHabitInputSchema,
+  DeleteHabitMcpSchema as DeleteHabitInputSchema,
+  GetLogsMcpSchema as GetLogsInputSchema,
+  ListHabitsMcpSchema as ListHabitsInputSchema,
+  ToggleLogMcpSchema as ToggleLogInputSchema,
+  UpdateHabitMcpSchema as UpdateHabitInputSchema,
+} from '@/backend/services/tools/capability-inputs';
 import { jsonText, structuredResponse, toolErrorResponse, type ToolResult } from './tool-utils';
 import { requireAnyScope, requireUserId } from './guards';
 import { getHabitRepository } from '@/backend/config/habitflow';
-import {
-  buildPaginationMeta,
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
-  ResponseFormatSchema,
-} from './shared';
+import { buildPaginationMeta } from './shared';
 
 /**
  * HabitFlow read tools. The repository is constructed with the user-scoped
  * client and the caller's user id, so habits/logs are always scoped to the
  * caller (habits/habit_logs RLS is user_id = auth.uid()).
  */
-
-const ListHabitsInputSchema = z
-  .object({
-    page_size: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_PAGE_SIZE)
-      .default(DEFAULT_PAGE_SIZE)
-      .describe(`Results per page (default ${DEFAULT_PAGE_SIZE})`),
-    offset: z.number().int().min(0).default(0).describe('0-based offset for pagination'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const GetLogsInputSchema = z
-  .object({
-    start: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .describe('Inclusive start date (YYYY-MM-DD)'),
-    end: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .describe('Inclusive end date (YYYY-MM-DD)'),
-    page_size: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_PAGE_SIZE)
-      .default(DEFAULT_PAGE_SIZE)
-      .describe(`Results per page (default ${DEFAULT_PAGE_SIZE})`),
-    offset: z.number().int().min(0).default(0).describe('0-based offset for pagination'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
 
 type ListHabitsInput = z.infer<typeof ListHabitsInputSchema>;
 type GetLogsInput = z.infer<typeof GetLogsInputSchema>;
@@ -208,58 +175,6 @@ Examples:
 // ============================================================
 // Write tools (habitflow.write)
 // ============================================================
-
-const CreateHabitInputSchema = z
-  .object({
-    name: z.string().trim().min(1).max(80).describe('Habit name'),
-    frequency: z.enum(['daily', 'weekly']).optional().describe('Frequency (default: daily)'),
-    target: z.number().int().positive().optional().describe('Weekly/monthly target count'),
-    target_period: z.enum(['week', 'month']).optional().describe('Target period'),
-    reminder_time: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):([0-5]\d)$/)
-      .optional()
-      .describe('Reminder time HH:mm on the app clock (Asia/Damascus)'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const UpdateHabitInputSchema = z
-  .object({
-    id: z.string().min(1).describe('The habit id'),
-    name: z.string().trim().min(1).max(80).optional(),
-    frequency: z.enum(['daily', 'weekly']).optional(),
-    target: z.number().int().positive().nullable().optional(),
-    target_period: z.enum(['week', 'month']).nullable().optional(),
-    reminder_time: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):([0-5]\d)$/)
-      .nullable()
-      .optional()
-      .describe('Reminder time HH:mm on the app clock (Asia/Damascus); null clears it'),
-    archived: z.boolean().optional(),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const DeleteHabitInputSchema = z
-  .object({
-    id: z.string().min(1).describe('The habit id to archive/delete'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
-
-const ToggleLogInputSchema = z
-  .object({
-    habit_id: z.string().min(1).describe('The habit id'),
-    date: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .describe('Log date (YYYY-MM-DD)'),
-    completed: z.boolean().describe('True to complete, false to uncomplete'),
-    format: ResponseFormatSchema,
-  })
-  .strict();
 
 type CreateHabitInput = z.infer<typeof CreateHabitInputSchema>;
 type UpdateHabitInput = z.infer<typeof UpdateHabitInputSchema>;

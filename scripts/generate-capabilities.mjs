@@ -43,6 +43,7 @@ export async function loadRegistry() {
   const entry = [
     "export { PRODUCTS, TOOL_TIERS, agentCapabilities } from './backend/services/tools/registry.ts';",
     "export { mcpCapabilities } from './backend/services/tools/mcp-capabilities.ts';",
+    "export { assertCapabilitySchemaParity } from './backend/services/tools/capability-inputs.ts';",
     '',
   ].join('\n');
 
@@ -105,6 +106,7 @@ export async function loadRegistry() {
       tiers: loaded.TOOL_TIERS,
       agent: loaded.agentCapabilities(),
       mcp: loaded.mcpCapabilities(),
+      assertCapabilitySchemaParity: loaded.assertCapabilitySchemaParity,
     };
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -328,6 +330,11 @@ async function main(argv) {
       registry.mcp,
       exemptions
     );
+    const schemaErrors =
+      typeof registry.assertCapabilitySchemaParity === 'function'
+        ? registry.assertCapabilitySchemaParity(registry.agent, registry.mcp)
+        : ['capability schema parity checker is missing from the registry bundle'];
+    errors.push(...schemaErrors);
     if (errors.length > 0) {
       for (const error of errors) process.stderr.write(`✗ ${error}\n`);
       return 1;

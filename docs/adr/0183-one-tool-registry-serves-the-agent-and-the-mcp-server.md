@@ -185,3 +185,23 @@ are retired with the surface that produced them — the first screen still recor
 The 2026-11-26 review trigger is therefore closed rather than met: it watched a tap-through rate
 on a surface that no longer exists. Reintroducing questions is a new decision, not a restoration
 of this one.
+
+## Amendment (2026-12-16, #2574) — the input contract has one owner
+
+Decision 1's `schema` field was still declared twice for the 34 capabilities both doors project:
+`chat-agent-tools.ts` and `mcp/tools/*.ts` each hand-wrote a Zod schema, and they had already
+drifted (for example `create_expense` amount/description/currency limits, `create_category`'s
+optional color, and `create_habit`'s target fields). The assistant could hand an operation one
+set of arguments and an MCP client another.
+
+`backend/services/tools/capability-inputs.ts` now declares one strict canonical schema per
+dual-door capability id. Each door projects its wire schema from that contract: MCP renames
+`category`/`limit` to `category_id`/`page_size`, applies the response-format field and paging
+defaults, and the turn adds only its confirmation-card target (`name`, `body`, `slug`). Field
+constraints and shared primitives live in that module once, including `CERT_CODE_REGEX` for
+certificate codes. `Capability` carries the validating `schema`, and `npm run check:tools`
+(`assertCapabilitySchemaParity`) plus the registry/server test compare both doors against the
+contract and against each other's canonical projection, so a one-sided constraint change fails.
+The five drift-probe cases now return the same verdict on both doors: over-limit expense values
+are refused on both, `create_category` without a color is accepted on both (MCP derives the
+color from the name), and `create_habit` with a target is accepted on both.

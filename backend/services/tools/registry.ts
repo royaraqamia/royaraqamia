@@ -1,3 +1,5 @@
+import type { ZodTypeAny } from 'zod';
+
 import { chatAgentToolDeclarations } from '@/backend/services/chat/chat-agent-tools';
 import { mcpCapabilities } from '@/backend/services/tools/mcp-capabilities';
 
@@ -70,6 +72,12 @@ export interface Capability {
   capabilityName?: string;
   /** The MCP server's public name, when that door declares it. */
   mcpName: string | null;
+  /**
+   * The strict input schema this capability's door validates (ADR-0183
+   * decision 1). A dual-door capability's two doors read the same contract
+   * from `capability-inputs.ts`; `check:tools` compares them.
+   */
+  schema?: ZodTypeAny;
 }
 
 export function capabilityId(owner: CapabilityOwner, name: string): string {
@@ -113,6 +121,7 @@ export function agentCapabilities(): Capability[] {
       agentName: tool.name,
       ...(tool.capabilityName ? { capabilityName } : {}),
       mcpName: mcpNames.get(id) ?? null,
+      schema: tool.schema,
     };
   });
 }

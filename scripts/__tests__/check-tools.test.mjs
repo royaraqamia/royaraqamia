@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { assertDoorParity, mergeCapabilities } from '../generate-capabilities.mjs';
+import {
+  assertCapabilitySchemaParity,
+  capabilityInputSchemaFor,
+  dualDoorCapabilityIds,
+} from '@/backend/services/tools/capability-inputs';
 
 /**
  * The cross-door half of `npm run check:tools` (ADR-0183, issue #1858): the
@@ -126,5 +132,78 @@ describe('check:tools one-door table', () => {
     const result = assertDoorParity([], [], exemptions([{ id: 'news.get_latest_news' }]));
 
     expect(result.errors).toEqual([expect.stringMatching(/needs an id, a door and a reason/)]);
+  });
+});
+
+/**
+ * The schema half of `check:tools` (#2574): a dual-door capability's two
+ * doors must project the same canonical input constraints. A one-sided edit
+ * is refused before it can drift.
+ */
+describe('check:tools dual-door schema parity', () => {
+  const contractRows = (door) =>
+    dualDoorCapabilityIds().map((id) => ({
+      id,
+      schema: capabilityInputSchemaFor(id, door),
+    }));
+
+  it('accepts the shared contracts on both doors', () => {
+    expect(assertCapabilitySchemaParity(contractRows('agent'), contractRows('mcp'))).toEqual([]);
+  });
+
+  it('refuses a one-sided constraint change on the MCP door', () => {
+    const id = 'linksnap.create_link';
+    const mcpRows = contractRows('mcp').map((row) => {
+      if (row.id !== id) return row;
+      const changed = z.strictObject({
+        ...row.schema.shape,
+        url: z.string().trim().url().max(10),
+      });
+      return { ...row, schema: changed };
+    });
+
+    const errors = assertCapabilitySchemaParity(contractRows('agent'), mcpRows);
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(new RegExp(`${id.replace('.', '\\.')}.*shared contract`)),
+        expect.stringMatching(new RegExp(`${id.replace('.', '\\.')}.*validated differently`)),
+      ])
+    );
+  });
+
+  it('refuses a one-sided constraint change on the turn door', () => {
+    const id = 'spendtrack.create_expense';
+    const agentRows = contractRows('agent').map((row) => {
+      if (row.id !== id) return row;
+      const changed = z.strictObject({
+        ...row.schema.shape,
+        amount: z.number().positive().max(5),
+      });
+      return { ...row, schema: changed };
+    });
+
+    const errors = assertCapabilitySchemaParity(agentRows, contractRows('mcp'));
+    expect(errors).toEqual(
+      expect.arrayContaining([expect.stringMatching(/spendtrack\.create_expense.*shared contract/)])
+    );
+  });
+
+  it('refuses a shared id that has no contract', () => {
+    const rows = contractRows('agent');
+    const mcpRows = contractRows('mcp');
+    rows.push({
+      id: 'news.get_latest_news',
+      schema: z.strictObject({}),
+    });
+    mcpRows.push({
+      id: 'news.get_latest_news',
+      schema: z.strictObject({}),
+    });
+
+    expect(assertCapabilitySchemaParity(rows, mcpRows)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/news\.get_latest_news.*no shared input contract/),
+      ])
+    );
   });
 });
