@@ -158,4 +158,25 @@ class DeviceMigrationTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun `the legacy read cache purge starts pending, records failure and finishes done`() {
+        val pending = JSONObject(DeviceMigration.readCachePurgeJson(context))
+        assertEquals("pending", pending.getString("status"))
+        assertEquals(0, pending.getInt("attempts"))
+        assertEquals("pending", JSONObject(DeviceMigration.statusJson(context)).getJSONObject("readCachePurge").getString("status"))
+
+        DeviceMigration.recordReadCachePurge(context, JSONObject().put("ok", false).put("error", "blocked").toString())
+        val failed = JSONObject(DeviceMigration.readCachePurgeJson(context))
+        assertEquals("failed", failed.getString("status"))
+        assertEquals(1, failed.getInt("attempts"))
+        assertEquals("blocked", failed.getString("error"))
+
+        DeviceMigration.recordReadCachePurge(context, JSONObject().put("ok", true).toString())
+        val done = JSONObject(DeviceMigration.readCachePurgeJson(context))
+        assertEquals("done", done.getString("status"))
+        assertEquals(2, done.getInt("attempts"))
+        assertTrue(done.getLong("completedAt") > 0)
+        assertEquals(JSONObject.NULL, done.get("error"))
+    }
 }

@@ -5,6 +5,11 @@ import {
 } from '@/frontend/shared/local-store/identity';
 import { clearSnapshots } from '@/frontend/shared/local-store/snapshot';
 import { clearMemoryCache, clearMemoryIdentity } from './memory';
+import {
+  nativeClearAllSensitive,
+  nativeClearSensitiveIdentity,
+  usesNativeSensitiveTier,
+} from './native-cache';
 
 /**
  * Applies a sibling tab's sign-out purge (ADR-0268, #2405). Loaded on demand so
@@ -17,4 +22,11 @@ export function purgeReadCache(identity: LocalIdentity | null): void {
   clearSnapshots();
   const current = readPersistedIdentity();
   if (current !== null && (identity === null || current === identity)) clearPersistedIdentity();
+  // The native sensitive tier is per identity; a cross-tab purge drops that
+  // partition too when a shell bridge is present. Auth sign-out already clears
+  // it natively, so this is the same purge for a sibling tab and never a gap.
+  if (usesNativeSensitiveTier(true)) {
+    if (identity) void nativeClearSensitiveIdentity(identity).catch(() => undefined);
+    else void nativeClearAllSensitive().catch(() => undefined);
+  }
 }

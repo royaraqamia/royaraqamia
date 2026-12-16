@@ -10,14 +10,18 @@ import {
 } from '@/frontend/state/appearance';
 
 import { runBundleDeviceMigration } from '@/frontend/shared/local-store/bundle-migrate-client';
+import {
+  legacyReadCachePurgeNeeded,
+  runLegacyReadCachePurge,
+} from '@/frontend/state/cached-read/legacy-purge';
 import { recordRouteState } from './route-state';
 
 /**
- * The visible status a bundled document paints while the one-time origin
- * migration is running. Without it the root stays empty during the pull and
- * the cleanup hand-off, which reads as a blank app on the phone.
+ * The visible status a bundled document paints while one-time device work runs.
+ * Without it the root stays empty during the pull and the cleanup hand-off,
+ * which reads as a blank app on the phone.
  */
-function showMigrationStatus(container: HTMLElement): void {
+function showBootStatus(container: HTMLElement, heading: string, body: string): void {
   container.replaceChildren();
   const main = document.createElement('main');
   main.setAttribute('role', 'status');
@@ -36,20 +40,29 @@ function showMigrationStatus(container: HTMLElement): void {
   main.style.fontFamily = 'var(--font-arabic, system-ui, sans-serif)';
 
   const title = document.createElement('p');
-  title.textContent = 'نقل بيانات الجهاز';
+  title.textContent = heading;
   title.style.margin = '0';
   title.style.fontSize = '18px';
   title.style.fontWeight = '700';
 
-  const body = document.createElement('p');
-  body.textContent = 'جاري نقل بياناتك إلى التَّطبيق. يُرجى إبقاء التَّطبيق مفتوحًا حتَّى يكتمل النَّقل.';
-  body.style.margin = '0';
-  body.style.fontSize = '14px';
-  body.style.lineHeight = '1.8';
-  body.style.opacity = '0.8';
+  const paragraph = document.createElement('p');
+  paragraph.textContent = body;
+  paragraph.style.margin = '0';
+  paragraph.style.fontSize = '14px';
+  paragraph.style.lineHeight = '1.8';
+  paragraph.style.opacity = '0.8';
 
-  main.append(title, body);
+  main.append(title, paragraph);
   container.append(main);
+}
+
+/** The visible migrating status kept for the origin migration's hand-off (#2514). */
+function showMigrationStatus(container: HTMLElement): void {
+  showBootStatus(
+    container,
+    'نقل بيانات الجهاز',
+    'جاري نقل بياناتك إلى التَّطبيق. يُرجى إبقاء التَّطبيق مفتوحًا حتَّى يكتمل النَّقل.'
+  );
 }
 
 /**
@@ -125,6 +138,21 @@ export function mountDocument(node: React.ReactNode, patterns: string | readonly
     void migration.then((navigating) => {
       if (!navigating) boot();
     });
+    return;
+  }
+
+  // #2584: the first launch of a bridge-capable bundle removes the legacy
+  // plaintext read-cache databases before any screen opens the durable tier.
+  // Its state lives in the shell, so a failed or blocked purge retries here.
+  if (legacyReadCachePurgeNeeded()) {
+    showBootStatus(
+      container,
+      'تجهيز بيانات التَّطبيق',
+      'جاري حذف النُّسخ القديمة من ذاكرة القراءة. يُرجى الانتظار…'
+    );
+    void runLegacyReadCachePurge()
+      .catch(() => undefined)
+      .then(() => boot());
     return;
   }
   boot();

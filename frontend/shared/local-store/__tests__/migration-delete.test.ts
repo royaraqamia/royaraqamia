@@ -6,7 +6,10 @@ import {
   localStoreName,
   userIdentity,
 } from '@/frontend/shared/local-store/identity';
-import { deleteIdentityData } from '@/frontend/shared/local-store/migration-delete';
+import {
+  deleteIdentityData,
+  deleteLegacyReadCacheData,
+} from '@/frontend/shared/local-store/migration-delete';
 
 /**
  * #2514: the old origin deletes one identity's databases, and only after the
@@ -59,5 +62,29 @@ describe('deleteIdentityData', () => {
     });
 
     expect(deleted).toBe(0);
+  });
+
+  it('deletes the confirmed identity’s legacy plaintext read cache with its stores (#2584)', async () => {
+    const factory = new IDBFactory();
+    await seed(factory, localStoreName('habitflow', GUEST_IDENTITY), 'habits');
+    await seed(factory, `readcache__${GUEST_IDENTITY}`, 'entries');
+    await seed(factory, `readcache__${userIdentity(USER_ID)}`, 'entries');
+
+    const deleted = await deleteIdentityData({ identity: GUEST_IDENTITY, factory });
+
+    expect(deleted).toBe(2);
+    expect(await names(factory)).toEqual([`readcache__${userIdentity(USER_ID)}`]);
+  });
+
+  it('deletes every legacy read cache when the old origin cleanup completes (#2584)', async () => {
+    const factory = new IDBFactory();
+    await seed(factory, 'readcache__guest', 'entries');
+    await seed(factory, `readcache__${userIdentity(USER_ID)}`, 'entries');
+    await seed(factory, localStoreName('notes', GUEST_IDENTITY), 'notes');
+
+    const deleted = await deleteLegacyReadCacheData({ factory });
+
+    expect(deleted).toBe(2);
+    expect(await names(factory)).toEqual([localStoreName('notes', GUEST_IDENTITY)]);
   });
 });

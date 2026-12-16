@@ -76,4 +76,20 @@ class EncryptedTokenStoreTest {
         assertNull(storage.values[EncryptedTokenStore.REFRESH_TOKEN_KEY])
         assertNull(store.read())
     }
+
+    @Test
+    fun `an unreadable blob discards the shared sensitive cache with the session`() {
+        val storage = MapStorage()
+        storage.values[EncryptedTokenStore.REFRESH_TOKEN_KEY] = "written by another key"
+        var cleared = 0
+        val store =
+            EncryptedTokenStore(
+                storage,
+                ReversingCipher(),
+                onUnreadable = { cleared += 1 },
+            )
+
+        assertNull(store.read())
+        assertEquals("the key-loss callback clears the cache once", 1, cleared)
+    }
 }

@@ -114,17 +114,25 @@ export function migrationText(migration: DeviceMigrationStatus): string {
  * with the route list and the outbox depth that the beacon will not store.
  */
 export function reportText(snapshot: DiagnosticsSnapshot): string {
-  const { launch, cache, outbox, routes, navigationOrigins, bundle, migration } = snapshot;
+  const { launch, cache, outbox, routes, navigationOrigins, bundle, migration, readCachePurge } =
+    snapshot;
   const bundleSource =
     bundle.source === 'installed'
       ? 'مثبتة على الجهاز'
       : bundle.source === 'apk'
         ? 'نسخة التطبيق المرفقة'
         : 'غير متاح';
+  const purgeLabel =
+    readCachePurge.status === 'done'
+      ? 'تم'
+      : readCachePurge.status === 'failed'
+        ? `فشل — ${readCachePurge.error ?? 'خطأ'}`
+        : 'معلَّق';
   const lines = [
     'تقرير تشخيص التطبيق',
     `مصدر الحزمة: ${bundleSource}`,
     `نقل بيانات الجهاز: ${migrationText(migration)}`,
+    `حذف ذاكرة القراءة القديمة: ${purgeLabel}`,
     `الأصل المحلي: ${launch.localOrigin ? `نعم (${BUNDLED_ORIGIN})` : 'لا'}`,
     'أصول التنقلات:',
     ...(navigationOrigins.length === 0

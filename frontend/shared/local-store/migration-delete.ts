@@ -15,6 +15,11 @@ import { identityDatabases } from './migration-export';
  * delete a database the migration did not read. `onblocked` is an error rather
  * than a wait: another tab at this origin has a connection open, and a page
  * that silently waited would look finished while the data was still there.
+ *
+ * The pre-bundle plaintext read cache (`readcache__<identity>`) is not a Local
+ * Store database and is never imported, but it is plaintext at rest and no
+ * newer document opens it at this origin. The same cleanup deletes it with the
+ * identity (ADR-0285, #2584).
  */
 
 function deleteDatabase(factory: IDBFactory, name: string): Promise<void> {
@@ -27,6 +32,34 @@ function deleteDatabase(factory: IDBFactory, name: string): Promise<void> {
   });
 }
 
+type DatabaseEnumerator = IDBFactory & {
+  databases?: () => Promise<Array<{ name?: string }>>;
+};
+
+async function allDatabaseNames(factory: IDBFactory): Promise<string[]> {
+  const enumerator = factory as DatabaseEnumerator;
+  if (typeof enumerator.databases !== 'function') return [];
+  const rows = await enumerator.databases.call(factory);
+  return rows.map((row) => row.name).filter((name): name is string => typeof name === 'string');
+}
+
+function readCacheName(identity: LocalIdentity): string {
+  return `readcache__${identity}`;
+}
+
+/** Deletes every plaintext read-cache database left at the old origin. */
+export async function deleteLegacyReadCacheData(
+  options: { factory?: IDBFactory; identity?: LocalIdentity } = {}
+): Promise<number> {
+  const { factory = indexedDB, identity } = options;
+  const names = (await allDatabaseNames(factory)).filter((name) => {
+    if (!name.startsWith('readcache__')) return false;
+    return identity === undefined || name === readCacheName(identity);
+  });
+  for (const name of names) await deleteDatabase(factory, name);
+  return names.length;
+}
+
 /** Deletes every Local Store database the given identity owns; returns how many. */
 export async function deleteIdentityData(options: {
   identity: LocalIdentity;
@@ -34,8 +67,11 @@ export async function deleteIdentityData(options: {
 }): Promise<number> {
   const { identity, factory = indexedDB } = options;
   const names = await identityDatabases(factory, identity);
+  const cacheName = readCacheName(identity);
+  const legacyCaches = (await allDatabaseNames(factory)).filter((name) => name === cacheName);
 
   for (const name of names) await deleteDatabase(factory, name);
+  for (const name of legacyCaches) await deleteDatabase(factory, name);
 
-  return names.length;
+  return names.length + legacyCaches.length;
 }

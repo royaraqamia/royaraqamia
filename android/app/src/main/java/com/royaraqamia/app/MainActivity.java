@@ -36,6 +36,7 @@ import com.royaraqamia.app.shell.NavigationLog;
 import com.royaraqamia.app.shell.RemoteFallback;
 import com.royaraqamia.app.shell.ShellActivity;
 import com.royaraqamia.app.shell.ShellMigrationBridge;
+import com.royaraqamia.app.shell.ShellReadCacheBridge;
 import com.royaraqamia.app.session.DocumentForeground;
 import com.royaraqamia.app.session.NativeAuthProvider;
 import com.royaraqamia.app.session.ShellAuthBridge;
@@ -98,6 +99,13 @@ public class MainActivity extends BridgeActivity {
     private ShellSyncBridge syncBridge;
     private ShellAuthBridge authBridge;
     private ShellMigrationBridge migrationBridge;
+    private ShellReadCacheBridge readCacheBridge;
+
+    /**
+     * Whether the document in front is the bundled origin. The read-cache bridge
+     * checks it on its IO thread, so navigation updates it on the main thread.
+     */
+    private volatile boolean bundledOriginActive;
 
     /** The manifest the APK was built with, read lazily for the deep-link split (#2508). */
     @Nullable
@@ -144,6 +152,10 @@ public class MainActivity extends BridgeActivity {
         DeviceMigration.beginLaunch(this);
         final String migrationTarget =
                 DeviceMigration.launchUrl(this, DeviceMigration.hasOldOriginData(this));
+        // A fresh launch opens the bundled document (unless the old-origin
+        // migration page goes first); navigation callbacks update this before
+        // any later origin change.
+        bundledOriginActive = migrationTarget == null;
         final boolean[] stopInitialLoad = { migrationTarget != null };
         if (migrationTarget != null) {
             bridgeBuilder.addWebViewListener(
@@ -243,6 +255,9 @@ public class MainActivity extends BridgeActivity {
         // uploaded ids, the bundle reads them, and the cleanup page removes
         // them only after the server confirmed the pull.
         installMigrationBridge(getBridge());
+        // The bundled sensitive read cache (#2584, ADR-0285): sealed under the
+        // session Keystore key and reachable only from https://localhost.
+        installReadCacheBridge(getBridge());
         // `addJavascriptInterface` is a property of the WebView, not of a page, so
         // the interfaces above are only ours while our document is loaded.
         guardShellBridges(getBridge());
@@ -680,6 +695,7 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onPageCommitVisible(WebView view, String url) {
                     if (url == null || !isOwnDocument(url)) return;
+                    bundledOriginActive = isBundledUrl(url);
                     NavigationLog.record(MainActivity.this, url);
                     if (isBundledDocument(url) && !url.contains("/unavailable.html")) {
                         lastBundledUrl = url;
@@ -800,6 +816,29 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
+     * Exposes `RoyShellReadCache` to the bundled document (#2584, ADR-0285).
+     *
+     * Same asynchronous callback shape as the auth bridge. The bridge itself
+     * refuses any call while the bundled origin is not the loaded document, and
+     * `applyShellBridges` removes it from every other origin as well.
+     */
+    private void installReadCacheBridge(@Nullable Bridge bridge) {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+
+        readCacheBridge = new ShellReadCacheBridge(
+            this,
+            NativeAuthProvider.sensitiveCache(this),
+            script -> {
+                WebView target = getBridge() != null ? getBridge().getWebView() : null;
+                if (target != null) target.post(() -> target.evaluateJavascript(script, null));
+            },
+            () -> bundledOriginActive
+        );
+        webView.addJavascriptInterface(readCacheBridge, ShellReadCacheBridge.NAME);
+    }
+
+    /**
      * Exposes `RoyShellUpdate.required()` and `.offer()` to the page (#503).
      *
      * An owned API below the supported floor answers `426`; the page's transport
@@ -870,6 +909,9 @@ public class MainActivity extends BridgeActivity {
         String url = webView.getUrl();
         if (url == null || url.startsWith("about:")) return;
 
+        boolean bundled = isOwnDocument(url) && isBundledUrl(url);
+        bundledOriginActive = bundled;
+
         if (!isOwnDocument(url)) {
             webView.removeJavascriptInterface(ShellUpdateBridge.NAME);
             webView.removeJavascriptInterface(ShellKeyboardBridge.NAME);
@@ -877,6 +919,7 @@ public class MainActivity extends BridgeActivity {
             webView.removeJavascriptInterface(ShellSyncBridge.NAME);
             webView.removeJavascriptInterface(ShellAuthBridge.NAME);
             webView.removeJavascriptInterface(ShellMigrationBridge.NAME);
+            webView.removeJavascriptInterface(ShellReadCacheBridge.NAME);
             return;
         }
 
@@ -898,6 +941,17 @@ public class MainActivity extends BridgeActivity {
         if (migrationBridge != null) {
             webView.addJavascriptInterface(migrationBridge, ShellMigrationBridge.NAME);
         }
+        if (bundled && readCacheBridge != null) {
+            webView.addJavascriptInterface(readCacheBridge, ShellReadCacheBridge.NAME);
+        } else {
+            // The Keystore cache is for the bundled origin only; the remote site
+            // keeps the web path and never receives this interface.
+            webView.removeJavascriptInterface(ShellReadCacheBridge.NAME);
+        }
+    }
+
+    private static boolean isBundledUrl(@Nullable String url) {
+        return url != null && isBundledOrigin(Uri.parse(url));
     }
 
     /** The site's origin, or the bundled document when this build serves one. */
@@ -1004,6 +1058,11 @@ public class MainActivity extends BridgeActivity {
             authBridge.close();
             authBridge = null;
         }
+        if (readCacheBridge != null) {
+            readCacheBridge.close();
+            readCacheBridge = null;
+        }
+        bundledOriginActive = false;
         super.onDestroy();
     }
 

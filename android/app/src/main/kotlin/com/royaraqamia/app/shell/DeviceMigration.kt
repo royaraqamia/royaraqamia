@@ -52,6 +52,11 @@ object DeviceMigration {
         val completedAt: Long? = null,
         val error: String? = null,
         val deferred: Boolean = false,
+        /** `pending`, `failed` or `done`: the legacy plaintext read-cache purge (#2584). */
+        val readCachePurge: String = "pending",
+        val readCachePurgeAttempts: Int = 0,
+        val readCachePurgeError: String? = null,
+        val readCachePurgedAt: Long? = null,
     )
 
     private fun prefs(context: Context) =
@@ -116,6 +121,19 @@ object DeviceMigration {
                 }
             val error =
                 value.optString("error", "").takeIf { it.isNotEmpty() }
+            val purgeStatus =
+                value.optString("readCachePurge", "pending").takeIf {
+                    it == "pending" || it == "failed" || it == "done"
+                } ?: "pending"
+            val purgeError =
+                if (value.isNull("readCachePurgeError")) null
+                else value.optString("readCachePurgeError", "").takeIf { it.isNotEmpty() }
+            val purgedAt =
+                if (value.has("readCachePurgedAt") && !value.isNull("readCachePurgedAt")) {
+                    value.optLong("readCachePurgedAt")
+                } else {
+                    null
+                }
             State(
                 phase = value.optString("phase", "none"),
                 pending = parseEntries(value.optString("pending", "[]")),
@@ -126,6 +144,10 @@ object DeviceMigration {
                 completedAt = completedAt,
                 error = error,
                 deferred = value.optBoolean("deferred", false),
+                readCachePurge = purgeStatus,
+                readCachePurgeAttempts = value.optInt("readCachePurgeAttempts", 0).coerceAtLeast(0),
+                readCachePurgeError = purgeError,
+                readCachePurgedAt = purgedAt,
             )
         } catch (_: JSONException) {
             State()
@@ -144,6 +166,10 @@ object DeviceMigration {
                 .put("completedAt", state.completedAt ?: JSONObject.NULL)
                 .put("error", state.error ?: JSONObject.NULL)
                 .put("deferred", state.deferred)
+                .put("readCachePurge", state.readCachePurge)
+                .put("readCachePurgeAttempts", state.readCachePurgeAttempts)
+                .put("readCachePurgeError", state.readCachePurgeError ?: JSONObject.NULL)
+                .put("readCachePurgedAt", state.readCachePurgedAt ?: JSONObject.NULL)
         prefs(context).edit().putString(KEY_STATE, value.toString()).apply()
     }
 
@@ -227,7 +253,44 @@ object DeviceMigration {
             .put("confirmed", state.confirmed.size)
             .put("completedAt", state.completedAt ?: JSONObject.NULL)
             .put("error", state.error ?: JSONObject.NULL)
+            .put("readCachePurge", readCachePurgeObject(state))
             .toString()
+    }
+
+    private fun readCachePurgeObject(state: State): JSONObject =
+        JSONObject()
+            .put("status", state.readCachePurge)
+            .put("attempts", state.readCachePurgeAttempts)
+            .put("error", state.readCachePurgeError ?: JSONObject.NULL)
+            .put("completedAt", state.readCachePurgedAt ?: JSONObject.NULL)
+
+    /** The one-time plaintext read-cache purge's persisted state (#2584). */
+    @JvmStatic
+    fun readCachePurgeJson(context: Context): String =
+        readCachePurgeObject(read(context)).toString()
+
+    /** The bundle reports one purge attempt; a failure stays pending for retry. */
+    @JvmStatic
+    fun recordReadCachePurge(context: Context, raw: String) {
+        val body =
+            try {
+                JSONObject(raw)
+            } catch (_: JSONException) {
+                JSONObject()
+            }
+        val ok = body.optBoolean("ok", false)
+        val error = body.optString("error", "").takeIf { it.isNotEmpty() }
+        val state = read(context)
+        if (state.readCachePurge == "done" && !ok) return
+        write(
+            context,
+            state.copy(
+                readCachePurge = if (ok) "done" else "failed",
+                readCachePurgeAttempts = state.readCachePurgeAttempts + 1,
+                readCachePurgeError = if (ok) null else (error ?: "failed"),
+                readCachePurgedAt = if (ok) System.currentTimeMillis() else state.readCachePurgedAt,
+            ),
+        )
     }
 
     /** The old page uploaded these copies; the bundle may now pull them. */

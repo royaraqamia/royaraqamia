@@ -54,7 +54,11 @@ class NativeAuth(
         if (ok && snapshot != null) return NativeAuthOutcome.SignedIn(snapshot)
         // A refresh that never reached an answer keeps the sealed token: that is
         // "no radio", not a refusal, and the page retries when online returns.
-        if (hadToken && store.read() != null) return NativeAuthOutcome.Unreachable(snapshot)
+        if (hadToken && store.read() != null) {
+            return NativeAuthOutcome.Unreachable(snapshot)
+        }
+        // A refused restore is a sign-out: the pending PKCE verifier goes too.
+        if (hadToken) clearPending()
         return NativeAuthOutcome.SignedOut
     }
 
@@ -77,6 +81,9 @@ class NativeAuth(
         if (ok && snapshot != null) return NativeAuthOutcome.SignedIn(snapshot)
         if (snapshot != null) return NativeAuthOutcome.Unreachable(snapshot)
         if (store.read() != null) return NativeAuthOutcome.Unreachable(null)
+        // A refused refresh also clears the pending provider verifier; the
+        // session's own sign-out already cleared the identity's sensitive cache.
+        clearPending()
         return NativeAuthOutcome.Refused()
     }
 
