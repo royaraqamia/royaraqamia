@@ -104,6 +104,36 @@ describe('useCachedRead', () => {
     expect(second.result.current.isLoading).toBe(true);
   });
 
+  it('marks a device copy fresh only after this mount has a server answer', async () => {
+    const first = mount(vi.fn().mockResolvedValue({ value: 4 }));
+    await waitFor(() => expect(first.result.current.data).toEqual({ value: 4 }));
+    expect(first.result.current.isFresh).toBe(true);
+    first.unmount();
+
+    const pending = deferred<{ value: number }>();
+    const second = mount(() => pending.promise);
+
+    // The copy paints at once, but it is not an authorization answer yet.
+    expect(second.result.current.data).toEqual({ value: 4 });
+    expect(second.result.current.isFresh).toBe(false);
+
+    await act(async () => pending.resolve({ value: 5 }));
+    await waitFor(() => expect(second.result.current.data).toEqual({ value: 5 }));
+    expect(second.result.current.isFresh).toBe(true);
+  });
+
+  it('keeps a cached paint unverified when the background read fails', async () => {
+    const first = mount(vi.fn().mockResolvedValue({ value: 6 }));
+    await waitFor(() => expect(first.result.current.data).toEqual({ value: 6 }));
+    first.unmount();
+
+    const second = mount(() => Promise.reject(new Error('offline')));
+    await waitFor(() => expect(second.result.current.error).toBeTruthy());
+
+    expect(second.result.current.data).toEqual({ value: 6 });
+    expect(second.result.current.isFresh).toBe(false);
+  });
+
   it('keeps the cached copy when a background read fails', async () => {
     const first = mount(vi.fn().mockResolvedValue({ value: 5 }));
     await waitFor(() => expect(first.result.current.data).toEqual({ value: 5 }));

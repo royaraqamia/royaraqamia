@@ -62,10 +62,16 @@ function SubscribeScreen() {
   if (sessionLoading) return <SubscribeLoading />;
   if (!user) return <SubscribeGuestPanel />;
 
+  const requestsVerified = requests.isFresh && !requests.isRefreshing;
+  const catalogVerified = catalog.isFresh && !catalog.isRefreshing;
+
+  // A cached open request is a read-only reference and paints what the device
+  // knows; the form that submits a new paid-plan request waits for fresh
+  // request and price answers (ADR-0268, #2409).
   const open = requests.data?.find(isOpenRequest);
   if (open) return <SubscribeOpenRequestPanel referenceCode={open.reference_code} />;
 
-  if (requests.failed && !requests.data) {
+  if (requests.error && !requestsVerified) {
     return (
       <ReadFailureNotice
         failure={toReadFailure(requests.error, READ_FAILURE_COPY.title)}
@@ -73,9 +79,11 @@ function SubscribeScreen() {
       />
     );
   }
-  if (requests.isLoading || requests.data === null) return <SubscribeLoading />;
+  if (!requestsVerified || requests.isLoading || requests.data === null) {
+    return <SubscribeLoading />;
+  }
 
-  if (catalog.failed && !catalog.data) {
+  if (catalog.error && !catalogVerified) {
     return (
       <ReadFailureNotice
         failure={toReadFailure(catalog.error, READ_FAILURE_COPY.title)}
@@ -83,7 +91,9 @@ function SubscribeScreen() {
       />
     );
   }
-  if (catalog.data === null || catalog.isLoading) return <SubscribeLoading />;
+  if (!catalogVerified || catalog.isLoading || catalog.data === null) {
+    return <SubscribeLoading />;
+  }
 
   const price = planPriceLabel(catalog.data.settings.priceCents, catalog.data.settings.currency);
 

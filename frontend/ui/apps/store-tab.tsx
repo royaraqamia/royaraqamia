@@ -77,6 +77,13 @@ export function StoreTab({ query, connect }: StoreTabProps) {
   const connectionsFailed = connectionsRead.failed;
   const connectionsOffline =
     connectionsRead.error instanceof ApiError && connectionsRead.error.isNetworkError;
+  // The connect buttons start a consent and a new grant, so they wait for fresh
+  // connection and catalogue answers rather than an old cached frame (#2409).
+  const actionsVerified =
+    connectionsRead.isFresh &&
+    !connectionsRead.isRefreshing &&
+    storeRead.isFresh &&
+    !storeRead.isRefreshing;
 
   // A term the member typed is theirs, not a cache entry: the answer is kept in
   // this render until the box changes, while the empty box is the default page
@@ -169,6 +176,7 @@ export function StoreTab({ query, connect }: StoreTabProps) {
   }, [isLoading, user, listed, answeredTerm, runSearch, refreshStore]);
 
   const onConnect = async (server: McpCatalogRow, key?: string) => {
+    if (!actionsVerified) return;
     setConnectingTo(server.registryName);
     setActionError(null);
     try {
@@ -329,7 +337,7 @@ export function StoreTab({ query, connect }: StoreTabProps) {
                     server={server}
                     connection={connectionByRegistry.get(server.registryName) ?? null}
                     connecting={connectingTo === server.registryName}
-                    disabled={connectingTo !== null}
+                    disabled={connectingTo !== null || !actionsVerified}
                     onConnect={() => {
                       setApiKey('');
                       setKeyError(null);
@@ -439,7 +447,7 @@ export function StoreTab({ query, connect }: StoreTabProps) {
         variant="default"
         isConfirming={connectingTo !== null}
         onConfirm={() => {
-          if (!consentFor) return;
+          if (!consentFor || !actionsVerified) return;
           if (consentFor.authMode === 'api_key') {
             const key = apiKey.trim();
             if (key.length === 0) {

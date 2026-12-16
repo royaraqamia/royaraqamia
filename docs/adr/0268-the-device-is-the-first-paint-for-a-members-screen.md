@@ -70,8 +70,10 @@ One hook, `useCachedRead`, is the only client read a member's surface uses:
   web cache stays out of that threat model.
 - **Authorization truth is never painted stale.** `revalidateBeforePaint` is the
   one opt-out, reserved for reads that authorize a spend or a destructive
-  action. Everything else paints the last answer and revalidates; the server
-  remains the only authority for every write.
+  action. Everything else paints the last answer and revalidates; a control that
+  acts on cached data waits for a fresh answer (`isFresh`), and the server
+  remains the only authority for every write. The per-read entitlement and
+  security table is [Member read policy (device cache)](../security.md#member-read-policy-device-cache).
 - **A write's answer is the new copy.** `setData` updates all three tiers
   without a round trip, so a comment, a forget or a settings switch does not
   flash back to the pre-write list.
@@ -317,7 +319,9 @@ had already moved (#2402).
   imports without a policy. The scan follows the route page into
   `@/frontend/ui/**` to a bounded depth; a read two helpers deep is still
   review's job, which is why the modules are named rather than inferred. It runs
-  beside `check:surfaces` on every pull request.
+  beside `check:surfaces` on every pull request. The entitlement and security
+  classification is [Member read policy (device
+  cache)](../security.md#member-read-policy-device-cache) (#2409).
 
 ## Amendment (2026-12-15): the read cache is invalidated across tabs
 

@@ -34,14 +34,16 @@ const PlanViewerContext = createContext<Viewer | null>(null);
 
 export function PlanViewerProvider({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useSession();
-  const { state, loading } = useMyUsage(Boolean(user));
+  const { state, loading, fresh, refreshing } = useMyUsage(Boolean(user));
 
   const viewer = useMemo<Viewer>(() => {
     if (isLoading) return { status: 'pending' };
     if (!user) return { status: 'guest' };
-    if (loading || !state) return { status: 'pending' };
+    // The pill starts a purchase path, so it waits for a fresh allowance answer
+    // rather than acting on the device's last plan (#2409).
+    if (loading || !state || !fresh || refreshing) return { status: 'pending' };
     return { status: 'member', plan: state.plan, unlimited: state.unlimited };
-  }, [isLoading, user, loading, state]);
+  }, [isLoading, user, loading, fresh, refreshing, state]);
 
   return <PlanViewerContext.Provider value={viewer}>{children}</PlanViewerContext.Provider>;
 }

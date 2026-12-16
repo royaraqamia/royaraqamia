@@ -290,3 +290,7 @@ collides, and `/admin`'s moderation reads, which a packaged console never serves
 
 Nothing here moves a write offline for a screen without an outbox, and nothing here makes a
 server-owned answer current by caching it.
+
+The per-read classification of plan, usage, subscription, connected apps, MCP grants, admin
+capability, payment, rates and verify is [Member read policy (device
+cache)](../security.md#member-read-policy-device-cache) (#2409).

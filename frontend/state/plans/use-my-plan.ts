@@ -36,6 +36,8 @@ export function useMyUsage(enabled: boolean) {
   return {
     state: usage.data,
     loading: usage.isLoading,
+    fresh: usage.isFresh,
+    refreshing: usage.isRefreshing,
     failed: usage.failed,
     reload: usage.refresh,
   };

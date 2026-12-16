@@ -4,7 +4,14 @@ import type { PlanCatalog, UsageState } from '@/shared/contracts/plans';
 
 const mocks = vi.hoisted(() => ({
   session: { user: null as { id: string } | null, isLoading: false },
-  usage: { state: null as UsageState | null, loading: false, failed: false, reload: vi.fn() },
+  usage: {
+    state: null as UsageState | null,
+    loading: false,
+    fresh: true,
+    refreshing: false,
+    failed: false,
+    reload: vi.fn(),
+  },
 }));
 
 vi.mock('@/frontend/state/session-provider', () => ({
@@ -149,6 +156,8 @@ beforeEach(() => {
   mocks.session.isLoading = false;
   mocks.usage.state = null;
   mocks.usage.loading = false;
+  mocks.usage.fresh = true;
+  mocks.usage.refreshing = false;
 });
 
 afterEach(cleanup);
@@ -265,6 +274,25 @@ describe('PricingView', () => {
     expect(screen.getByText('الخطَّة الحاليَّة')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByRole('link', { name: 'اشترِك الآن' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'ابدأ مجَّانًا' })).not.toBeInTheDocument();
+  });
+
+  it('holds both plan actions pending until the allowance read is fresh', () => {
+    mocks.session.user = { id: 'u1' };
+    mocks.usage.state = usage({ plan: 'free' });
+    mocks.usage.fresh = false;
+    const { rerender } = render(<PricingView catalog={catalog} />);
+
+    expect(screen.queryByRole('link', { name: 'اشترِك الآن' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'ابدأ مجَّانًا' })).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText('جاري تحديد خطَّتك')).toHaveLength(2);
+
+    mocks.usage.fresh = true;
+    rerender(<PricingView catalog={catalog} />);
+
+    expect(screen.getByRole('link', { name: 'اشترِك الآن' })).toHaveAttribute(
+      'href',
+      '/pricing/subscribe'
+    );
   });
 
   it('sells the two plans and nothing else', () => {

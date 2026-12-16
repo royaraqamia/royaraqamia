@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   getMcpConnections: vi.fn(),
@@ -99,6 +99,35 @@ describe('McpMarketplaceView — the catalogue row', () => {
     expect(screen.getAllByText('متصل')).toHaveLength(2);
     expect(screen.queryByText('قابل للربط')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'ربط Snag' })).toHaveLength(1);
+  });
+
+  it('paints cached rows but holds connect until fresh connection and catalogue answers', async () => {
+    const first = render(<McpMarketplaceView tab="external" connect={null} />);
+    expect(await screen.findByRole('button', { name: 'ربط Snag' })).toBeEnabled();
+    first.unmount();
+
+    let resolveConnections: (value: unknown) => void = () => {};
+    let resolveCatalog: (value: unknown) => void = () => {};
+    mocks.getMcpConnections.mockReturnValue(
+      new Promise((resolve) => {
+        resolveConnections = resolve;
+      })
+    );
+    mocks.searchMcpCatalog.mockReturnValue(
+      new Promise((resolve) => {
+        resolveCatalog = resolve;
+      })
+    );
+
+    render(<McpMarketplaceView tab="external" connect={null} />);
+
+    expect(await screen.findByRole('button', { name: 'ربط Snag' })).toBeDisabled();
+
+    await act(async () => {
+      resolveConnections([SUPABASE]);
+      resolveCatalog(CATALOGUE);
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'ربط Snag' })).toBeEnabled());
   });
 });
 
