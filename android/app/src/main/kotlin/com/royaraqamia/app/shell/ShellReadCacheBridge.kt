@@ -81,12 +81,12 @@ class ShellReadCacheBridge(
 
     /** The pure operation handler, so JVM tests can hold validation without a WebView. */
     internal fun handle(method: String, payload: String): String {
-        if (!bundledOrigin()) return error("forbidden")
+        if (!bundledOrigin()) return error("forbidden").toString()
         val body =
             try {
                 if (payload.isBlank()) JSONObject() else JSONObject(payload)
             } catch (_: JSONException) {
-                return error("invalid")
+                return error("invalid").toString()
             }
         return try {
             val answer: JSONObject =
@@ -216,8 +216,9 @@ class ShellReadCacheBridge(
 
     private fun versionOf(body: JSONObject): Int? {
         val value = body.opt("version") as? Number ?: return null
-        val version = value.toInt()
-        if (version != value.toDouble()) return null
+        val asDouble = value.toDouble()
+        val version = asDouble.toInt()
+        if (asDouble != version.toDouble()) return null
         return version.takeIf { it >= 1 }
     }
 
