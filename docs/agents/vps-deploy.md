@@ -38,7 +38,7 @@ and the app port is never published on the host.
   service role, so the read has a 90-day history instead of a rolling window (#2036, ADR-0226).
 - The app's own stdout is the same shape (`compose.yaml` pins all three containers to `json-file`, 10 MB × 3
   each) and is therefore not a sink either. The one signal that quits the box is the perf beacon:
-  `/api/app-perf` writes one row per launch, tap and vitals report into `public.perf_samples`, kept 60
+  `/api/app-perf` keeps one report in ten of every kind and writes it into `public.perf_samples`, kept 60
   days by a nightly `perf-samples-sweep` (`docs/performance.md`, ADR-0228). Read it with
   `npm run perf:field`; nothing here needs a log shipper.
 - Database cost is the third half: a nightly `db-query-samples-snapshot` copies every

@@ -14,8 +14,8 @@ const MAX_MS = 60_000;
  * Field vitals are read as a distribution, not as a ledger: a tenth of the page
  * lives is still thousands of samples a day, and the other nine tenths cost a
  * row, an insert and an autovacuum pass each on the Free plan. The launch/tap
- * beacon in `perf-marks` is deliberately not sampled — it answers a rarer
- * question and its rate is already bounded by the interaction.
+ * beacon in `perf-marks` is not sampled here; the server controller keeps one
+ * report in ten of every kind before the log line and row.
  */
 const VITALS_SAMPLE_RATE = 0.1;
 
