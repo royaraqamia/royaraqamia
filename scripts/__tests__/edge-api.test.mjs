@@ -44,20 +44,26 @@ const blankDocs = [EXPRESSION_START, EXPRESSION_END, '', TABLE_START, TABLE_END,
 const docsFor = (value) => applyEdgeApiDocs(blankDocs, value);
 
 describe('edge API manifest rendering', () => {
-  it('renders exact routes as equality and dynamic routes as single-segment matches', () => {
+  it('renders exact routes as equality and dynamic routes as Free-plan single-segment matches', () => {
     const value = manifest([
       row(),
       row({
         route: '/api/community/[slug]',
         sample: '/api/community/post-3',
+        exclude: ['/api/community/following', '/api/community/posts'],
       }),
     ]);
 
     const expression = edgeApiExpression(value);
     expect(expression).toContain('http.request.method eq "GET"');
     expect(expression).toContain('http.request.uri.path eq "/api/one"');
-    expect(expression).toContain('http.request.uri.path matches "^/api/community/[^/]+$"');
-    expect(expression).not.toContain('starts_with');
+    expect(expression).toContain('starts_with(http.request.uri.path, "/api/community/")');
+    expect(expression).toContain('not ends_with(http.request.uri.path, "/")');
+    expect(expression).toContain('not (substring(http.request.uri.path, 15) contains "/")');
+    expect(expression).toContain(
+      'not http.request.uri.path in {"/api/community/following" "/api/community/posts"}'
+    );
+    expect(expression).not.toContain('matches');
     expect(edgeApiProbePaths(value)).toEqual(['/api/one', '/api/community/post-3']);
   });
 
@@ -146,10 +152,50 @@ describe('edge API manifest validation', () => {
     });
     expect(missingErrors.some((error) => error.includes('/api/post/[slug]'))).toBe(true);
 
-    const declared = manifest([row({ route: '/api/post/[slug]', sample: '/api/post/first' })]);
+    const declared = manifest([
+      row({
+        route: '/api/post/[slug]',
+        sample: '/api/post/first',
+        exclude: ['/api/post/other'],
+      }),
+    ]);
     expect(
       validateEdgeApi({ manifest: declared, repoRoot: root, docs: docsFor(declared) })
     ).toEqual([]);
+  });
+
+  it('demands each non-public static sibling in a dynamic route exclude (#2570)', () => {
+    const root = makeRepo({
+      'app/api/post/[slug]/route.ts': 'export async function GET() {\n  return null;\n}\n',
+      'app/api/post/other/route.ts': 'export async function GET() {\n  return null;\n}\n',
+    });
+    const missing = manifest([row({ route: '/api/post/[slug]', sample: '/api/post/first' })]);
+    const errors = validateEdgeApi({
+      manifest: missing,
+      repoRoot: root,
+      docs: docsFor(missing),
+    });
+    expect(
+      errors.some(
+        (error) =>
+          error.includes('must exclude its non-public static siblings') &&
+          error.includes('/api/post/other')
+      )
+    ).toBe(true);
+
+    const stale = manifest([
+      row({
+        route: '/api/post/[slug]',
+        sample: '/api/post/first',
+        exclude: ['/api/post/other', '/api/post/gone'],
+      }),
+    ]);
+    const staleErrors = validateEdgeApi({
+      manifest: stale,
+      repoRoot: root,
+      docs: docsFor(stale),
+    });
+    expect(staleErrors.some((error) => error.includes('/api/post/gone'))).toBe(true);
   });
 
   it('refuses a non-concrete sample, a wrong segment count and an unexplained probe: false', () => {
