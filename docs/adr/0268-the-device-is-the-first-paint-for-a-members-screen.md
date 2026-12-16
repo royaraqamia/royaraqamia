@@ -359,3 +359,17 @@ route: it measures the DOM the cached read already paints. Cache hit/miss and
 the painted copy's age stay on the `/api/app-perf` launch beacon and the shell's
 diagnostics screen, so the device's telemetry and the web's budget share one
 vocabulary without a second instrument.
+
+## Amendment (2026-12-16): the at-rest classification is its own decision
+
+The note that a same-origin key would be cryptography theatre answered the web's
+threat model, not every stored class or the Android shell. [ADR-0285](0285-the-key-holder-for-at-rest-protection-is-the-shells-keystore.md)
+now carries the classification: never persisted, persisted plaintext per
+identity, and persisted with device-held protection. The web stays exactly as
+decided here — sensitive reads remain plaintext in `readcache__<identity>`
+IndexedDB and never in the synchronous snapshot, with no encryption key. In the
+bundled shell (`https://localhost`, ADR-0281) the sensitive class moves to a
+Keystore-backed native cache under the existing `rr-session-refresh` holder
+shared with the auth seam; [#2584](https://github.com/royaraqamia/royaraqamia/issues/2584)
+is the work order. Non-sensitive reads and the Local Store products keep the
+path described above.
