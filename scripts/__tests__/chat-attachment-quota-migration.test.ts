@@ -39,9 +39,12 @@ function latestDefinition(): Definition {
 
   for (const file of migrationFiles) {
     const sql = withoutComments(readFileSync(resolve(migrationsDir, file), 'utf8'));
-    if (!DEFINITION.test(sql)) continue;
+    const definition = DEFINITION.exec(sql);
+    if (!definition) continue;
 
-    const body = /\$\$([\s\S]*?)\$\$/.exec(sql)?.[1];
+    // The same migration can define other functions before this one; read the
+    // body that follows this definition, not the file's first dollar quote.
+    const body = /\$\$([\s\S]*?)\$\$/.exec(sql.slice(definition.index))?.[1];
     expect(body, `${file}: no $$ body after the definition`).toBeDefined();
     latest = { file, sql, body: body as string };
   }
@@ -87,6 +90,30 @@ describe('private.enforce_chat_attachment_quota', () => {
     }
 
     expect(latest.body).not.toMatch(/new\.byte_size\s*(?:<>|!=)/);
+  });
+
+  it('reads and mutates the maintained counters instead of summing chat_attachments', () => {
+    expect(latest.body).not.toMatch(/from\s+public\.chat_attachments/i);
+    expect(latest.body).not.toMatch(/\bsum\s*\(/i);
+    expect(latest.body).not.toMatch(/pg_advisory_xact_lock/i);
+    expect(latest.body).toMatch(/bump_chat_attachment_usage/i);
+    expect(latest.sql).toMatch(/create table if not exists public\.chat_attachment_usage/i);
+  });
+
+  it('the composer allowance and bytes-used read the counters, not the ledger', () => {
+    const sql = withoutComments(readFileSync(resolve(migrationsDir, latest.file), 'utf8'));
+
+    for (const name of ['public.chat_attachment_allowance', 'public.chat_attachment_bytes_used']) {
+      const definition = new RegExp(
+        `create\\s+or\\s+replace\\s+function\\s+${name.replace('.', '\\.')}\\s*\\(`,
+        'i'
+      ).exec(sql);
+      expect(definition, `missing ${name}`).not.toBeNull();
+      const body = /\$\$([\s\S]*?)\$\$/.exec(sql.slice(definition!.index))?.[1] ?? '';
+      expect(body).toMatch(/chat_attachment_usage/i);
+      expect(body).not.toMatch(/chat_attachments/i);
+      expect(body).not.toMatch(/\bsum\s*\(/i);
+    }
   });
 
   it('stays SECURITY DEFINER with a pinned search_path', () => {

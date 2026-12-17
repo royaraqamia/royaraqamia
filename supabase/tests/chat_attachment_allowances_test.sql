@@ -119,6 +119,10 @@ values
 
 set local session_replication_role = origin;
 
+-- The fixtures above bypassed the triggers; seed the maintained counters from
+-- them the way the cutover migration seeds production.
+select public.rebuild_storage_usage_counters();
+
 -- A file cap of 1000 bytes, a day of 1500, room for the total and the project.
 update public.app_settings
    set chat_attachment_file_bytes = 1000,
