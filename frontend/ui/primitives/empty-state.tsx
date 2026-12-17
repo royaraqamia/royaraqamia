@@ -1,13 +1,15 @@
 import { type LucideIcon } from 'lucide-react';
 import { cn } from '@/frontend/shared/cn';
 
-interface EmptyStateProps {
+export interface EmptyStateProps {
   icon: LucideIcon;
   title: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
   variant?: 'default' | 'card';
   className?: string;
+  /** Optional visual-gate handle, so a list's empty frame can be measured. */
+  visual?: string;
 }
 
 export function EmptyState({
@@ -17,11 +19,13 @@ export function EmptyState({
   action,
   variant = 'default',
   className,
+  visual,
 }: EmptyStateProps) {
   const isCard = variant === 'card';
 
   return (
     <div
+      data-visual={visual}
       className={cn(
         'group relative flex flex-col items-center justify-center text-center transition-safe duration-300 ease-out',
         isCard

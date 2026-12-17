@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -70,5 +73,124 @@ describe('accountScreen', () => {
     expect(accountScreen({ session: unresolved, read: { data: null, failed: true } })).toBe(
       'failed'
     );
+  });
+
+  it('keeps a store-backed empty value as the wait until its read answers', () => {
+    expect(
+      accountScreen({
+        session: signedIn,
+        read: { data: [], answered: false, failed: false },
+      })
+    ).toBe('loading');
+    expect(
+      accountScreen({
+        session: signedIn,
+        read: { data: [], answered: true, failed: false },
+      })
+    ).toBe('empty');
+  });
+
+  it('paints a device copy with rows before that read answers', () => {
+    expect(
+      accountScreen({
+        session: signedIn,
+        read: { data: rows, answered: false, failed: false },
+      })
+    ).toBe('rows');
+  });
+});
+
+/** Comments must not count as a branch in the structural check below. */
+function maskComments(source: string): string {
+  let out = '';
+  let index = 0;
+  let quote: string | null = null;
+
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1];
+
+    if (quote) {
+      out += char;
+      if (char === '\\') {
+        out += next ?? '';
+        index += 2;
+        continue;
+      }
+      if (char === quote) quote = null;
+      index += 1;
+      continue;
+    }
+
+    if (char === '"' || char === "'" || char === '`') {
+      quote = char;
+      out += char;
+      index += 1;
+      continue;
+    }
+
+    if (char === '/' && next === '*') {
+      const end = source.indexOf('*/', index + 2);
+      const stop = end === -1 ? source.length : end + 2;
+      out += source.slice(index, stop).replace(/[^\n]/g, ' ');
+      index = stop;
+      continue;
+    }
+
+    if (char === '/' && next === '/' && source[index - 1] !== ':') {
+      const end = source.indexOf('\n', index);
+      const stop = end === -1 ? source.length : end;
+      out += ' '.repeat(stop - index);
+      index = stop;
+      continue;
+    }
+
+    out += char;
+    index += 1;
+  }
+
+  return out;
+}
+
+const RAW_SESSION_BRANCHES: readonly RegExp[] = [
+  /\bsession\.isLoading\b/,
+  /\bisSessionLoading\b/,
+  /\bsessionLoading\b/,
+  /!\s*(?:session\.)?user\b/,
+  /\b(?:session\.)?user\s*\?(?!\.)/,
+  /\b(?:session\.)?user\s*&&/,
+];
+
+function rawSessionGateOffenders(source: string): string[] {
+  const code = maskComments(source);
+  return RAW_SESSION_BRANCHES.filter((pattern) => pattern.test(code)).map((pattern) => {
+    const match = code.match(pattern);
+    return match?.[0] ?? String(pattern);
+  });
+}
+
+describe('the /account list seam is structural (#2619)', () => {
+  it('rejects a list that branches on raw session flags outside the seam', () => {
+    expect(
+      rawSessionGateOffenders(
+        'const { user, isLoading } = useSession();\nif (!user && !isLoading) return null;'
+      )
+    ).toEqual(expect.arrayContaining(['!user']));
+    expect(
+      rawSessionGateOffenders('const session = useSession();\nsession.isLoading ? null')
+    ).toEqual(['session.isLoading']);
+  });
+
+  it('keeps every account component on the shared gate', () => {
+    const dir = resolve(process.cwd(), 'frontend/ui/account');
+    const files = readdirSync(dir).filter((name) => /\.[jt]sx?$/.test(name));
+    const offenders = files.flatMap((name) => {
+      const code = maskComments(readFileSync(join(dir, name), 'utf8'));
+      const hits = rawSessionGateOffenders(code);
+      if (/\buseSession\b/.test(code) && /\bisLoading\b/.test(code)) hits.push('isLoading');
+      return hits.map((hit) => `${name}: ${hit}`);
+    });
+
+    expect(offenders).toEqual([]);
   });
 });

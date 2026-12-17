@@ -15,6 +15,7 @@ import {
 
 import { cn } from '@/frontend/shared/cn';
 import { SUPPORT_USERNAME } from '@/frontend/shared/constants';
+import { useAccountGate } from '@/frontend/state/use-account-list';
 import { useSession } from '@/frontend/state/session-provider';
 import { Switch } from '@/frontend/ui/primitives/switch';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
@@ -114,7 +115,8 @@ function DateCalendarToggle({ signedIn }: { signedIn: boolean }) {
  * so they keep the page's order: after the account actions and before the FAQ.
  */
 export function AccountRows({ onSignOut, children }: AccountRowsProps) {
-  const { user, isAdmin } = useSession();
+  const gate = useAccountGate();
+  const { isAdmin } = useSession();
   const [isSignOutOpen, setIsSignOutOpen] = useState(false);
   /** The destination a guest picked; also what the sign-in prompt returns them to. */
   const [promptHref, setPromptHref] = useState<string | null>(null);
@@ -131,7 +133,7 @@ export function AccountRows({ onSignOut, children }: AccountRowsProps) {
         <PushNotificationToggle onRequireAuth={() => setPromptHref('/account')} />
 
         <AppearanceToggle />
-        <DateCalendarToggle signedIn={user !== null} />
+        <DateCalendarToggle signedIn={gate === 'member'} />
 
         <AccountRow
           href="/account/blocked"
@@ -162,7 +164,7 @@ export function AccountRows({ onSignOut, children }: AccountRowsProps) {
           onRequireAuth={setPromptHref}
         />
 
-        {user && (
+        {gate === 'member' && (
           <button
             type="button"
             onClick={() => setIsSignOutOpen(true)}

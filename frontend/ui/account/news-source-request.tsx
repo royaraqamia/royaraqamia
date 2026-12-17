@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { submitNewsSourceRequest } from '@/frontend/api/news';
-import { useSession } from '@/frontend/state/session-provider';
+import { useAccountGate } from '@/frontend/state/use-account-list';
 import { ApiError } from '@/frontend/transport/http';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { Input } from '@/frontend/ui/primitives/input';
@@ -22,11 +22,11 @@ import { ACCOUNT_NEWS_REQUEST_COPY } from './account-news-request-copy';
  * asks that list to read itself again.
  */
 export function NewsSourceRequestForm({ onSubmitted }: { onSubmitted: () => void }) {
-  const { user } = useSession();
+  const gate = useAccountGate();
   const [url, setUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  if (!user) return null;
+  if (gate !== 'member') return null;
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

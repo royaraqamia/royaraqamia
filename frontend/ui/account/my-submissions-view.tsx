@@ -11,7 +11,7 @@ import { Button } from '@/frontend/ui/primitives/button';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { formatHijriDate } from '@/frontend/shared/format';
-import { useSession } from '@/frontend/state/session-provider';
+import { useAccountGate, useAccountScreen } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import {
   halveList,
@@ -142,7 +142,12 @@ function toSubmissions(
 
 function SubmissionsSkeleton({ label }: { label: string }) {
   return (
-    <div className="space-y-4" aria-busy="true" aria-label={label}>
+    <div
+      data-visual="submissions-loading"
+      className="space-y-4"
+      aria-busy="true"
+      aria-label={label}
+    >
       {[0, 1].map((key) => (
         <div key={key} className="rounded-2xl border border-border/60 bg-card p-5">
           <Skeleton className="mb-3 h-5 w-48" />
@@ -171,7 +176,7 @@ function SubmissionsSkeleton({ label }: { label: string }) {
  * a retainer never share a mutable shape; only the list chrome is common.
  */
 export function MySubmissionsView() {
-  const { user, isLoading } = useSession();
+  const gate = useAccountGate();
   const { identity } = useLocalIdentity();
   const [state, dispatch] = useReducer(submissionsReducer, undefined, submissionsInitialState);
   const {
@@ -207,6 +212,25 @@ export function MySubmissionsView() {
   const applicationRows = applications ?? snapshot?.applications ?? null;
   const bookingRows = bookings ?? snapshot?.bookings ?? null;
 
+  const painted =
+    requests !== null && retainerRows !== null && applicationRows !== null && bookingRows !== null
+      ? {
+          requests,
+          retainers: retainerRows,
+          applications: applicationRows,
+          bookings: bookingRows,
+        }
+      : null;
+  const submissions =
+    painted !== null
+      ? toSubmissions(painted.requests, painted.retainers, painted.applications, painted.bookings)
+      : null;
+  const list = useAccountScreen<Submission>({
+    data: submissions,
+    answered: loaded !== null,
+    failed: loadFailed && snapshot === null,
+  });
+
   const load = useCallback(async () => {
     dispatch({ type: 'loadStarted' });
     try {
@@ -232,13 +256,21 @@ export function MySubmissionsView() {
   }, []);
 
   useEffect(() => {
-    if (isLoading || !user) return;
+    if (gate !== 'member') return;
     void load();
-  }, [isLoading, user, load]);
+  }, [gate, load]);
+
+  if (list.screen === 'loading') return <SubmissionsSkeleton label="جاري تحميل طلباتك" />;
+
+  if (list.screen === 'guest') {
+    return (
+      <SignInCta href="/auth/login?redirect=/account/submissions" visual="submissions-guest" />
+    );
+  }
 
   // A failed load with a snapshot on screen keeps the last rows: the error state
   // is for "nothing to show", not for "the newest read failed" (#495).
-  if (loadFailed && !snapshot) {
+  if (list.screen === 'failed') {
     if (loadOffline) {
       return (
         <NeedsConnection
@@ -249,7 +281,10 @@ export function MySubmissionsView() {
     }
 
     return (
-      <div className="space-y-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-center">
+      <div
+        data-visual="submissions-error"
+        className="space-y-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-center"
+      >
         <p className="text-sm font-bold text-destructive sm:text-base">تعذّر تحميل طلباتك.</p>
         <button
           type="button"
@@ -263,24 +298,10 @@ export function MySubmissionsView() {
     );
   }
 
-  if (isLoading && !snapshot) return <SubmissionsSkeleton label="جاري تحميل طلباتك" />;
-
-  if (!user) return <SignInCta href="/auth/login?redirect=/account/submissions" />;
-
-  if (
-    requests === null ||
-    retainerRows === null ||
-    applicationRows === null ||
-    bookingRows === null
-  ) {
-    return <SubmissionsSkeleton label="جاري تحميل طلباتك" />;
-  }
-
-  const submissions = toSubmissions(requests, retainerRows, applicationRows, bookingRows);
-
-  if (submissions.length === 0) {
+  if (list.screen === 'empty') {
     return (
       <EmptyState
+        visual="submissions-empty"
         icon={ClipboardList}
         title="لا توجد طلبات بعد"
         description="عندما ترسل طلبًا وأنت مسجَّل الدُّخول، سيظهر هنا ويمكنك تعديله في أيِّ وقت."
@@ -288,9 +309,11 @@ export function MySubmissionsView() {
     );
   }
 
+  if (!painted) return <SubmissionsSkeleton label="جاري تحميل طلباتك" />;
+
   return (
-    <ul className="space-y-4">
-      {submissions.map((submission) => {
+    <ul data-visual="submissions-list" className="space-y-4">
+      {list.rows.map((submission) => {
         const key = `${submission.kind}:${submission.id}`;
         const isEditing = editingKey === key;
 
@@ -345,7 +368,7 @@ export function MySubmissionsView() {
               <div className="mt-5 border-t border-border/50 pt-5">
                 {submission.kind === 'project_request' && (
                   <ProjectRequestEditForm
-                    request={requests.find((row) => row.id === submission.id)!}
+                    request={painted.requests.find((row) => row.id === submission.id)!}
                     onSaved={(updated) => {
                       dispatch({ type: 'projectRequestSaved', request: updated });
                     }}
@@ -354,7 +377,7 @@ export function MySubmissionsView() {
                 )}
                 {submission.kind === 'retainer' && (
                   <RetainerEditForm
-                    retainer={retainerRows.find((row) => row.id === submission.id)!}
+                    retainer={painted.retainers.find((row) => row.id === submission.id)!}
                     onSaved={(updated) => {
                       dispatch({ type: 'retainerSaved', retainer: updated });
                     }}
@@ -363,7 +386,7 @@ export function MySubmissionsView() {
                 )}
                 {submission.kind === 'training_application' && (
                   <TrainingApplicationEditForm
-                    application={applicationRows.find((row) => row.id === submission.id)!}
+                    application={painted.applications.find((row) => row.id === submission.id)!}
                     onSaved={(updated) => {
                       dispatch({ type: 'applicationSaved', application: updated });
                     }}
@@ -372,7 +395,7 @@ export function MySubmissionsView() {
                 )}
                 {submission.kind === 'consultation_booking' && (
                   <ConsultationBookingEditForm
-                    booking={bookingRows.find((row) => row.id === submission.id)!}
+                    booking={painted.bookings.find((row) => row.id === submission.id)!}
                     onSaved={(updated) => {
                       dispatch({ type: 'bookingSaved', booking: updated });
                     }}

@@ -44,6 +44,12 @@ export const SYNC_HINT_TABLES = ['short_links'] as const;
 
 export interface LinksnapStoreState {
   ready: boolean;
+  /**
+   * The store read for this identity answered and the mount's pull settled:
+   * rows may be empty, and that empty value is now an answer rather than the
+   * initial state (#2619, ADR-0280 decision 5).
+   */
+  answered: boolean;
   loading: boolean;
   online: boolean;
   isSignedIn: boolean;
@@ -333,6 +339,7 @@ export function useLinksnap({ identity }: { identity: LocalIdentity }): Linksnap
   return useMemo(
     () => ({
       ready,
+      answered: ready && !loading,
       // The skeleton is for "nothing painted yet": a snapshot is a painted list,
       // so it replaces the wait rather than sitting behind it.
       loading: ready ? loading : snapshot === null,

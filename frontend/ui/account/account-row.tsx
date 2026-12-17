@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { type LucideIcon } from 'lucide-react';
 
-import { useSession } from '@/frontend/state/session-provider';
+import { useAccountGate } from '@/frontend/state/use-account-list';
 import { rowClasses } from '@/frontend/ui/account/row-classes';
 
 interface AccountRowProps {
@@ -21,7 +21,7 @@ interface AccountRowProps {
  * hiding a row only tells a visitor the feature is not for them.
  */
 export function AccountRow({ href, icon: Icon, label, onRequireAuth }: AccountRowProps) {
-  const { user, isLoading } = useSession();
+  const gate = useAccountGate();
 
   const body = (
     <>
@@ -35,7 +35,7 @@ export function AccountRow({ href, icon: Icon, label, onRequireAuth }: AccountRo
     </>
   );
 
-  if (!user && !isLoading) {
+  if (gate === 'guest') {
     return (
       <button type="button" onClick={() => onRequireAuth(href)} className={rowClasses}>
         {body}

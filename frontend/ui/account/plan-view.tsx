@@ -8,10 +8,15 @@ import { Badge } from '@/frontend/ui/primitives/badge';
 import { Button } from '@/frontend/ui/primitives/button';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
+import { useAccountGate, useAccountScreen } from '@/frontend/state/use-account-list';
 import { usePlanPage } from '@/frontend/state/plans/use-my-plan';
-import { useSession } from '@/frontend/state/session-provider';
 import { formatCount, formatHijriDate } from '@/frontend/shared/format';
-import type { PlanActivationMethod, UsageCounterState, UsageState } from '@/shared/contracts/plans';
+import type {
+  MyPlan,
+  PlanActivationMethod,
+  UsageCounterState,
+  UsageState,
+} from '@/shared/contracts/plans';
 
 const PLAN_LABELS = { free: PLAN_CARD_COPY.planFree, pro: PLAN_CARD_COPY.planPro } as const;
 
@@ -118,19 +123,29 @@ export function PlanView() {
  * and a guest is pointed at sign-in rather than at an empty history.
  */
 function PlanBody() {
-  const { user, isLoading: sessionLoading } = useSession();
-  const { plan, loading, failed, reload, usage } = usePlanPage(Boolean(user));
+  const gate = useAccountGate();
+  const { plan, failed, reload, usage } = usePlanPage(gate === 'member');
+  const list = useAccountScreen<MyPlan>({
+    data: plan ? [plan] : null,
+    answered: plan !== null,
+    failed: failed && !plan,
+  });
 
-  if (sessionLoading) {
+  if (list.screen === 'loading') {
     return (
-      <div className="roy-skeletons" aria-busy="true" aria-label={PLAN_CARD_COPY.loadingLabel}>
+      <div
+        data-visual="plan-loading"
+        className="roy-skeletons"
+        aria-busy="true"
+        aria-label={PLAN_CARD_COPY.loadingLabel}
+      >
         <div className="roy-skeleton roy-skeleton--block-1" />
         <div className="roy-skeleton roy-skeleton--block-2" />
       </div>
     );
   }
 
-  if (!user) {
+  if (list.screen === 'guest') {
     return (
       <section data-visual="plan-card" className="roy-card items-center text-center">
         <div data-visual="plan-mark" className="roy-guest-mark">
@@ -155,9 +170,9 @@ function PlanBody() {
     );
   }
 
-  if (failed && !plan) {
+  if (list.screen === 'failed') {
     return (
-      <section className="roy-card text-center">
+      <section data-visual="plan-error" className="roy-card text-center">
         <p role="alert" className="text-sm text-muted-foreground">
           {PLAN_CARD_COPY.failed}
         </p>
@@ -169,23 +184,16 @@ function PlanBody() {
     );
   }
 
-  if (loading && !plan) {
-    return (
-      <div className="roy-skeletons" aria-busy="true" aria-label={PLAN_CARD_COPY.loadingLabel}>
-        <div className="roy-skeleton roy-skeleton--block-1" />
-        <div className="roy-skeleton roy-skeleton--block-2" />
-      </div>
-    );
-  }
+  if (list.screen !== 'rows') return null;
+  const activePlan = list.rows[0];
+  if (!activePlan) return null;
 
-  if (!plan) return null;
-
-  const { state, activations } = plan;
+  const { state, activations } = activePlan;
 
   const aiBars = aiRequestBars(usage?.counters ?? []);
 
   return (
-    <div className="space-y-4">
+    <div data-visual="plan-body" className="space-y-4">
       <section aria-label={PLAN_CARD_COPY.cardLabel} className="roy-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-fluid-small font-bold text-foreground">{PLAN_CARD_COPY.cardTitle}</p>

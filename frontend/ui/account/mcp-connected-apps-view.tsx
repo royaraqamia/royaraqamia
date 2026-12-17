@@ -18,8 +18,7 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { NeedsConnection } from '@/frontend/ui/shared/needs-connection';
 import { ApiError } from '@/frontend/transport/http';
-import { useSession } from '@/frontend/state/session-provider';
-import { useCachedRead } from '@/frontend/state/cached-read';
+import { useAccountList } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { connectedAppsInitialState, connectedAppsReducer } from './mcp-connected-apps-view.reducer';
 
@@ -88,18 +87,14 @@ export function McpConnectedAppsView({
 }
 
 function ConnectedAppsBody({ query }: { query: string }) {
-  const { user, isLoading } = useSession();
   const { identity } = useLocalIdentity();
-  const connectedAppsRead = useCachedRead<McpConnectedApp[]>({
+  const { list, read: connectedAppsRead } = useAccountList<McpConnectedApp>({
     identity,
     key: 'mcp:connected-apps',
     read: () => getMcpConnectedApps(),
-    enabled: Boolean(user) && !isLoading,
     sensitive: true,
     revalidateOn: ['mount', 'focus'],
   });
-  const connectedApps = connectedAppsRead.data;
-  const loadFailed = connectedAppsRead.failed;
   const loadOffline =
     connectedAppsRead.error instanceof ApiError && connectedAppsRead.error.isNetworkError;
   const [{ actionError, target, isDisconnecting }, dispatch] = useReducer(
@@ -138,9 +133,10 @@ function ConnectedAppsBody({ query }: { query: string }) {
     );
   };
 
-  if (isLoading) {
+  if (list.screen === 'loading') {
     return (
       <div
+        data-visual="connected-loading"
         className="space-y-2.5"
         aria-busy="true"
         aria-label={MCP_CONNECTED_APPS_COPY.loadingLabel}
@@ -151,7 +147,7 @@ function ConnectedAppsBody({ query }: { query: string }) {
     );
   }
 
-  if (!user)
+  if (list.screen === 'guest')
     return (
       <LockedCard
         title={MCP_CONNECTED_APPS_COPY.signInTitle}
@@ -162,7 +158,7 @@ function ConnectedAppsBody({ query }: { query: string }) {
       />
     );
 
-  if (loadFailed) {
+  if (list.screen === 'failed') {
     if (loadOffline) {
       return (
         <NeedsConnection message={MCP_CONNECTED_APPS_COPY.offline} onRetry={() => void load()} />
@@ -186,24 +182,12 @@ function ConnectedAppsBody({ query }: { query: string }) {
     );
   }
 
-  if (connectedApps === null) {
-    return (
-      <div
-        className="space-y-2.5"
-        aria-busy="true"
-        aria-label={MCP_CONNECTED_APPS_COPY.loadingLabel}
-      >
-        <div className="h-20 rounded-2xl border border-border/40 bg-muted/40 animate-pulse" />
-        <div className="h-20 rounded-2xl border border-border/40 bg-muted/40 animate-pulse" />
-      </div>
-    );
-  }
-
-  const hasConnectedApps = connectedApps.length > 0;
+  const hasConnectedApps = list.screen === 'rows' && list.rows.length > 0;
+  const rows = list.screen === 'rows' ? list.rows : [];
   const term = query.trim();
   const visible = term
-    ? connectedApps.filter((connectedApp) => connectedAppName(connectedApp).includes(term))
-    : connectedApps;
+    ? rows.filter((connectedApp) => connectedAppName(connectedApp).includes(term))
+    : rows;
   const hasMatches = visible.length > 0;
 
   return (
@@ -220,7 +204,7 @@ function ConnectedAppsBody({ query }: { query: string }) {
       {hasConnectedApps ? (
         hasMatches ? (
           <>
-            <ul className="space-y-2.5">
+            <ul data-visual="connected-list" className="space-y-2.5">
               {visible.map((connectedApp) => (
                 <li
                   key={connectedApp.clientId}
@@ -281,7 +265,10 @@ function ConnectedAppsBody({ query }: { query: string }) {
           </p>
         )
       ) : (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-card/60 p-6 text-center">
+        <div
+          data-visual="connected-empty"
+          className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-card/60 p-6 text-center"
+        >
           <div className="flex h-14 w-14 items-center justify-center rounded-full border border-border/40 bg-muted/60 text-muted-foreground/80 shadow-inner">
             <Plug aria-hidden="true" size={24} />
           </div>

@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { ArrowLeft, Sparkles, Wallet } from 'lucide-react';
 
 import { Badge } from '@/frontend/ui/primitives/badge';
+import { useAccountGate, useAccountScreen } from '@/frontend/state/use-account-list';
 import { useMyUsage } from '@/frontend/state/plans/use-my-plan';
-import { useSession } from '@/frontend/state/session-provider';
 import { ACCOUNT_USAGE_COPY } from './account-usage-copy';
 
 const PLAN_LABELS = {
@@ -28,17 +28,26 @@ const PLAN_LABELS = {
  * (ADR-0098). `docs/mobile/parity.json` lists the pair.
  */
 export function UsageCard() {
-  const { user, isLoading: sessionLoading } = useSession();
-  const enabled = Boolean(user) && !sessionLoading;
-  const { state, loading, failed, reload } = useMyUsage(enabled);
+  const gate = useAccountGate();
+  const usage = useMyUsage(gate === 'member');
+  const list = useAccountScreen<NonNullable<typeof usage.state>>({
+    data: usage.state ? [usage.state] : null,
+    answered: usage.state !== null,
+    failed: usage.failed && !usage.state,
+  });
+  const state = usage.state;
 
   // The last allowance this device painted is the card while the session
   // resolves; the fresh read still waits for a live session (ADR-0268, #2399).
   // A visitor with nothing stored still gets no card.
-  if (!state && (sessionLoading || !user)) return null;
+  if (list.screen === 'guest') return null;
+  if (list.screen === 'loading' && !state && gate !== 'member') return null;
+
+  const loading = list.screen === 'loading';
 
   return (
     <section
+      data-visual="usage-card"
       aria-label={ACCOUNT_USAGE_COPY.ariaLabel}
       className="rounded-2xl border border-border/50 bg-card/60 p-4 sm:p-5"
     >
@@ -54,6 +63,8 @@ export function UsageCard() {
         ) : (
           loading && (
             <span
+              data-visual="usage-loading"
+              role="status"
               aria-busy="true"
               aria-label={ACCOUNT_USAGE_COPY.loading}
               className="h-5 w-20 shrink-0 rounded-full bg-muted/60 animate-pulse"
@@ -62,12 +73,12 @@ export function UsageCard() {
         )}
       </header>
 
-      {!loading && failed && !state && (
-        <p className="mt-3 text-xs text-muted-foreground">
+      {list.screen === 'failed' && !state && (
+        <p data-visual="usage-error" className="mt-3 text-xs text-muted-foreground">
           {ACCOUNT_USAGE_COPY.failed}{' '}
           <button
             type="button"
-            onClick={() => void reload()}
+            onClick={() => void usage.reload()}
             className="font-bold text-primary underline-offset-4 hover:underline"
           >
             {ACCOUNT_USAGE_COPY.retry}

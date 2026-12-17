@@ -40,6 +40,14 @@ export interface AccountScreenInput {
   read: {
     /** A completed answer, or the device's copy of one; null until either exists. */
     data: readonly unknown[] | null;
+    /**
+     * Whether the read itself answered (even with zero rows). Omitted means
+     * "whenever `data` is present": a cached list's array is already a copy of
+     * an answer. A store-backed reader whose initial value is an empty array
+     * passes `false` until its own read settles, so an empty store stays the
+     * wait rather than the empty sentence (ADR-0280 decision 5).
+     */
+    answered?: boolean;
     /** The last read failed and there is no copy left to paint. */
     failed: boolean;
   };
@@ -57,7 +65,11 @@ export function accountScreen({ session, read }: AccountScreenInput): AccountScr
   // A resolved visitor is a visitor: a copy the device still holds belongs to
   // the account that last used it, and it is not painted for nobody.
   if (gate === 'guest') return 'guest';
-  if (read.data !== null) return read.data.length > 0 ? 'rows' : 'empty';
+  // Rows are a paint whether they came from the network or the device copy.
+  if (read.data !== null && read.data.length > 0) return 'rows';
+  // An empty array is the empty sentence only once a read answered (or a copy
+  // of one exists); a store's initial empty value is still the wait.
+  if (read.data !== null && read.answered !== false) return 'empty';
   if (read.failed) return 'failed';
   return 'loading';
 }

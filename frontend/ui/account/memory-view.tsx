@@ -9,9 +9,8 @@ import {
   getAgentMemory,
   saveAgentMemorySettings,
 } from '@/frontend/api/account-memory';
-import { useCachedRead } from '@/frontend/state/cached-read';
+import { useAccountCachedRead } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
-import { useSession } from '@/frontend/state/session-provider';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { Switch } from '@/frontend/ui/primitives/switch';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
@@ -114,13 +113,11 @@ function MemorySkeleton({ label }: { label: string }) {
  * sign-in, and the read runs on the client.
  */
 export function MemoryView() {
-  const { user, isLoading: isSessionLoading } = useSession();
   const { identity } = useLocalIdentity();
-  const memory = useCachedRead<MemoryRead>({
+  const { list, read: memory } = useAccountCachedRead<MemoryRead, AgentMemoryFact>({
     identity,
     key: 'account:memory',
     read: () => getAgentMemory(),
-    enabled: Boolean(user) && !isSessionLoading,
     // Facts can carry health, legal and financial detail: the IndexedDB tier
     // keeps them, the synchronous localStorage snapshot does not.
     sensitive: true,
@@ -128,6 +125,7 @@ export function MemoryView() {
     // A page the member may have loaded more of is not shrunk by a quick return;
     // after a minute the fresh first page replaces the copy as usual.
     staleAfterMs: 60_000,
+    rows: (data) => data.facts,
   });
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -236,11 +234,11 @@ export function MemoryView() {
     }
   }
 
-  if (isSessionLoading) {
+  if (list.screen === 'loading') {
     return <MemorySkeleton label={ACCOUNT_MEMORY_COPY.loadingLabel} />;
   }
 
-  if (!user) {
+  if (list.screen === 'guest') {
     return (
       <div
         data-visual="memory-signed-out"
@@ -268,15 +266,13 @@ export function MemoryView() {
         </SectionTitle>
       </div>
 
-      {memory.isLoading ? (
-        <MemorySkeleton label={ACCOUNT_MEMORY_COPY.loadingLabel} />
-      ) : memory.failed ? (
+      {list.screen === 'failed' ? (
         <p
           role="alert"
           data-visual="memory-error"
           className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
         >
-          {memory.error?.message ?? ACCOUNT_MEMORY_COPY.loadFailed}
+          {list.error?.message ?? ACCOUNT_MEMORY_COPY.loadFailed}
         </p>
       ) : (
         <>
@@ -341,7 +337,7 @@ export function MemoryView() {
             </p>
           ) : null}
 
-          {facts.length === 0 ? (
+          {list.screen === 'empty' ? (
             <div
               data-visual="memory-empty"
               role="status"
