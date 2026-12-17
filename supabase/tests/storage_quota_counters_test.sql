@@ -314,6 +314,7 @@ select results_eq(
 );
 
 reset role;
+select set_config('storage.allow_delete_query', 'true', true);
 set local role service_role;
 
 delete from storage.objects

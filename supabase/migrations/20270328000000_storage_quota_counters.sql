@@ -539,7 +539,8 @@ revoke all on function public.chat_attachment_bytes_used() from public, anon;
 grant execute on function public.chat_attachment_bytes_used() to authenticated;
 
 -- The draft's member total used the same message-row sum; it now reads the
--- lifetime counter and only scans the member's own draft paths.
+-- lifetime counter and only scans the member's own draft paths. The rest is
+-- the body from 20270310000000_chat_draft_hidden_thread.sql.
 create or replace function private.enforce_chat_draft_attachments()
 returns trigger
 language plpgsql
@@ -553,6 +554,32 @@ declare
   v_sent   bigint;
   v_draft  bigint;
 begin
+  -- An assistant draft may name only its own hidden agent thread: the general
+  -- key names a thread with no specialist, a named key a thread of that
+  -- specialist. Membership is the ownership rule; a draft never borrows another
+  -- member's thread.
+  if new.scope_key like 'assistant:%' and new.conversation_id is not null then
+    if not exists (
+      select 1
+        from public.chat_conversations c
+       where c.id = new.conversation_id
+         and c.kind = 'agent'
+         and case
+               when substr(new.scope_key, 11) = 'new' then c.specialist_key is null
+               else c.specialist_key = substr(new.scope_key, 11)
+             end
+         and exists (
+           select 1
+             from public.chat_participants p
+            where p.conversation_id = c.id
+              and p.user_id = new.user_id
+              and p.status = 'active'
+         )
+    ) then
+      raise exception 'chat draft thread is not this draft''s' using errcode = '22023';
+    end if;
+  end if;
+
   v_count := jsonb_array_length(new.attachments);
 
   if v_count > 5 then
@@ -562,10 +589,14 @@ begin
     return new;
   end if;
 
-  if new.scope_key like 'assistant:%' or new.conversation_id is null then
-    raise exception 'chat draft cannot hold files' using errcode = '53400';
+  -- Files need a thread: the upload path names it, and the assistant draft's
+  -- is the hidden one minted before the first upload (#2420).
+  if new.conversation_id is null then
+    raise exception 'chat draft cannot hold files without a thread' using errcode = '22023';
   end if;
 
+  -- The contract's ChatAttachmentInput, minimally: a path, a name, a type and
+  -- a positive declared size. The size is measured below, never trusted.
   if exists (
     select 1
       from jsonb_array_elements(new.attachments) e
@@ -584,6 +615,8 @@ begin
     from public.app_settings s
    where s.id;
 
+  -- Each path is the caller's own object, in this draft's thread, and inside
+  -- the per-file allowance Storage actually recorded.
   if exists (
     select 1
       from jsonb_array_elements(new.attachments) e
@@ -603,6 +636,9 @@ begin
     raise exception 'chat draft file is too large' using errcode = '53400';
   end if;
 
+  -- The stored size is Storage's, never the client's declaration — the same
+  -- rule the message's own trigger applies, so the draft's copy cannot claim a
+  -- small number and the composer's meters count the real one.
   new.attachments := (
     select jsonb_agg(
              e || jsonb_build_object('byteSize', (o.metadata->>'size')::bigint)
