@@ -24,7 +24,8 @@ name: 'E2E: Offline'
 #
 # Every offline spec is wired in except `e2e/lead-offline.spec.ts`, which is left
 # out on purpose: it writes a Project Request the suite has no way to remove, and
-# the Supabase project here is the live one.
+# the account has no route to clear one. The project here is the dedicated dev
+# project, never production: this job creates accounts and public posts.
 #
 # `--workers=1` is not a workaround for flakiness, it is the shape of this suite:
 # every test signs in as the same account, and the login endpoint allows five
@@ -135,15 +136,26 @@ jobs:
 
     env:
       NEXT_PUBLIC_WHATSAPP_PHONE: '963968478904'
-      NEXT_PUBLIC_SUPABASE_URL: 'https://ievboaylytxgtijconak.supabase.co'
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_S6OJdmRtfmL_trKAY1ypqQ_WZYRjVK2'
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # Dedicated dev project, never production: the job writes fixtures on
+      # every run. The service-role key is the dev project's own secret, kept
+      # apart from the deployment's SUPABASE_SERVICE_ROLE_KEY.
+      NEXT_PUBLIC_SUPABASE_URL: 'https://lghceglpcdayvfyubfig.supabase.co'
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_Qk0P735t0hhppjwOKidonA_mxCEYS8o'
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
       E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
       E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Refuse the production Supabase project
+        shell: bash
+        run: |
+          if [[ "$NEXT_PUBLIC_SUPABASE_URL" == *ievboaylytxgtijconak* ]]; then
+            echo "::error::E2E: Offline must target the dev Supabase project, not production"
+            exit 1
+          fi
 
       - name: Setup Build Environment
         uses: ./.github/actions/setup-environment
