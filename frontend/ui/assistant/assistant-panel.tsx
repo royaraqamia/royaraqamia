@@ -186,10 +186,6 @@ export function AssistantPanel({
     held: ChatAttachmentInput[];
     location?: ChatLocationInput;
   } | null>(null);
-  const draftPendingUrl = useCallback(
-    async (attachment: ChatAttachment) => draftPreviewsRef.current[attachment.id] ?? null,
-    []
-  );
   /** This instance's send count, so an upload that lands after it is dropped. */
   const sentRef = useRef(0);
   /** A pick removed while its bytes were still uploading is not the draft's. */
@@ -956,9 +952,6 @@ export function AssistantPanel({
                 }}
                 error={draftPending ? failure : assistant.error}
                 onRetry={draftPending ? retryDraft : assistant.retryPending}
-                threadTitle={fallbackTitle()}
-                resolveUrl={draftPending ? draftPendingUrl : assistant.pendingUrl}
-                dismissOnNavigate={onDismiss}
               />
             ) : null}
           </div>

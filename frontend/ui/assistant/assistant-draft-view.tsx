@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -89,10 +89,6 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     held: ChatAttachmentInput[];
     location?: ChatLocationInput;
   } | null>(null);
-  const draftPendingUrl = useCallback(
-    async (attachment: { id: string }) => draftPreviewsRef.current[attachment.id] ?? null,
-    []
-  );
   const online = useOnlineStatus();
   const [available, setAvailable] = useState(true);
   const [allowance, setAllowance] = useState<ChatAgentAllowance | null>(null);
@@ -549,8 +545,6 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
             }}
             error={failure}
             onRetry={retryDraft}
-            threadTitle={previewTitle()}
-            resolveUrl={draftPendingUrl}
           />
         ) : null}
         {!available ? (
