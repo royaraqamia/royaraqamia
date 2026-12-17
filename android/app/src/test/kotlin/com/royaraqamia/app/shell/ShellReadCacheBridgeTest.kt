@@ -259,7 +259,7 @@ class ShellReadCacheBridgeTest {
                     "bootPayload",
                     JSONObject()
                         .put("identity", "user:u1")
-                        .put("maxAgeMs", JSONObject.NULL)
+                        .put("maxAgeMs", -1)
                         .toString(),
                 )
             )
