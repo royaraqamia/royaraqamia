@@ -1,5 +1,13 @@
 'use client';
 
+import {
+  TRAINING_COHORT_LABEL_MAX,
+  TRAINING_COHORT_STATUSES,
+  TRAINING_COHORT_STATUS_LABELS,
+  TRAINING_COURSE,
+  trainingCohortSeatsLeft,
+  TRAINING_COHORT_CAPACITY_MAX,
+} from '@/shared/contracts/training-constants';
 import { useCallback, useEffect, useReducer } from 'react';
 import { CalendarDays, Loader2, Pencil, Plus, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,16 +30,7 @@ import {
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { formatHijriDate } from '@/frontend/shared/format';
-import {
-  TRAINING_COHORT_CAPACITY_MAX,
-  TRAINING_COHORT_LABEL_MAX,
-  TRAINING_COHORT_STATUSES,
-  TRAINING_COHORT_STATUS_LABELS,
-  TRAINING_COURSE,
-  trainingCohortSeatsLeft,
-  type TrainingCohort,
-  type TrainingCohortStatus,
-} from '@/shared/contracts/training';
+import type { TrainingCohort, TrainingCohortStatus } from '@/shared/contracts/training';
 import { cohortsInitialState, cohortsReducer, draftErrors } from './training-cohorts-view.reducer';
 
 const STATUS_TONES: Record<TrainingCohortStatus, string> = {

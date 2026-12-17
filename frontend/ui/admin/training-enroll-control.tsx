@@ -16,7 +16,8 @@ import {
   getTrainingCohorts,
   releaseTrainingApplication,
 } from '@/frontend/api/training';
-import { trainingCohortSeatsLeft, type TrainingCohort } from '@/shared/contracts/training';
+import { trainingCohortSeatsLeft } from '@/shared/contracts/training-constants';
+import type { TrainingCohort } from '@/shared/contracts/training';
 
 interface EnrollControlProps {
   applicationId: string;

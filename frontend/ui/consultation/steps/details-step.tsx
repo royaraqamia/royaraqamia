@@ -1,14 +1,14 @@
 'use client';
 
+import {
+  TOPIC_DESCRIPTION_MAX,
+  TOPIC_DESCRIPTION_MIN,
+  arabicCharCountNoun,
+} from '@/shared/contracts/consultation-constants';
 import { Input } from '@/frontend/ui/primitives/input';
 import { Textarea } from '@/frontend/ui/primitives/textarea';
 import { Label } from '@/frontend/ui/primitives/label';
 import { CountryPhoneInput } from '@/frontend/ui/shared/country-phone-input';
-import {
-  arabicCharCountNoun,
-  TOPIC_DESCRIPTION_MAX,
-  TOPIC_DESCRIPTION_MIN,
-} from '@/shared/contracts/consultation';
 import type { BookingContactDraft } from '@/frontend/state/consultation/use-booking-flow';
 
 interface DetailsStepProps {

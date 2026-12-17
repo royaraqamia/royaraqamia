@@ -4,12 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import {
-  CARD_TEXT_MAX,
-  hasClozeMarker,
-  type Flashcard,
-  type FlashcardKind,
-} from '@/shared/contracts/flashcards';
+import { CARD_TEXT_MAX, hasClozeMarker } from '@/shared/contracts/flashcards-constants';
+import type { Flashcard, FlashcardKind } from '@/shared/contracts/flashcards';
 import { cardDraftKey } from '@/frontend/api/drafts/local-store';
 import { useComposerRecordDraft } from '@/frontend/state/use-composer-draft';
 import { Label } from '@/frontend/ui/primitives/label';

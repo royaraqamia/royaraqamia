@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Check, Loader2, RefreshCw, X, Zap, ZapOff } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import { CHAT_IMAGE_LONGEST_SIDE_PX } from '@/shared/contracts/chat';
+import { CHAT_IMAGE_LONGEST_SIDE_PX } from '@/shared/contracts/chat-constants';
 import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dialog';
 
 /**

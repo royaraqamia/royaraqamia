@@ -1,6 +1,6 @@
 import { sendChatMessage, startDirectChat } from '@/frontend/api/chats';
 import { uploadChatAttachmentBlob } from '@/frontend/transport/supabase/chat-attachments';
-import { CHAT_ATTACHMENT_MAX_BYTES } from '@/shared/contracts/chat';
+import { CHAT_ATTACHMENT_MAX_BYTES } from '@/shared/contracts/chat-constants';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 
 /**

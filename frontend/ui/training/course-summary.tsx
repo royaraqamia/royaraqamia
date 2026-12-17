@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { TRAINING_COURSE } from '@/shared/contracts/training';
+import { TRAINING_COURSE } from '@/shared/contracts/training-constants';
 
 /**
  * The course summary copy, shared verbatim by the homepage card and the apply

@@ -4,13 +4,15 @@ import {
   normalizeCardText,
   normalizeDeckDescription,
   normalizeDeckTitle,
-  type DeckSharePreview,
-  type Flashcard,
-  type FlashcardDeck,
-  type FlashcardGrade,
-  type FlashcardKind,
-  type FlashcardReview,
-  type FlashcardsSyncSnapshot,
+} from '@/shared/contracts/flashcards-constants';
+import type {
+  DeckSharePreview,
+  Flashcard,
+  FlashcardDeck,
+  FlashcardGrade,
+  FlashcardKind,
+  FlashcardReview,
+  FlashcardsSyncSnapshot,
 } from '@/shared/contracts/flashcards';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';

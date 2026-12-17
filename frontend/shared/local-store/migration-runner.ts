@@ -2,8 +2,8 @@ import {
   restoreDeviceMigrationPayload,
   type DeviceMigrationRestoreResult,
 } from '@/frontend/shared/local-store/migration-restore';
+import { DEVICE_MIGRATION_VERSION } from '@/shared/contracts/device-migration-constants';
 import {
-  DEVICE_MIGRATION_VERSION,
   DeviceMigrationUploadSchema,
   type DeviceMigrationConfirmResult,
   type DeviceMigrationPullResult,

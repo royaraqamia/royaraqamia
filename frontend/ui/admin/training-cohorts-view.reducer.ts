@@ -1,9 +1,8 @@
 import {
   TRAINING_COHORT_CAPACITY_MAX,
   TRAINING_COHORT_DEFAULT_CAPACITY,
-  type TrainingCohort,
-  type TrainingCohortStatus,
-} from '@/shared/contracts/training';
+} from '@/shared/contracts/training-constants';
+import type { TrainingCohort, TrainingCohortStatus } from '@/shared/contracts/training';
 
 export interface CohortDraft {
   label: string;

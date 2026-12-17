@@ -1,6 +1,7 @@
 'use client';
 
-import { chatAttachmentIsVoiceNote, type ChatAttachment } from '@/shared/contracts/chat';
+import { chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';
+import type { ChatAttachment } from '@/shared/contracts/chat';
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { ChatAudioCard } from './chat-audio-card';
 import { ChatFormatCard } from './chat-format-card';

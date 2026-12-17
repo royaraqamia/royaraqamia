@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
-import {
-  AgentAuditCauseSchema,
-  AGENT_AUDIT_CAUSE_COPY,
-  AGENT_AUDIT_OUTCOME_COPY,
-} from '@/shared/contracts/agent-action-audit';
+import { AgentAuditCauseSchema } from '@/shared/contracts/agent-action-audit';
 import { ChatAgentActionStatusSchema } from '@/shared/contracts/chat-agent-actions';
 
+import {
+  AGENT_CONSOLE_ORIGINS,
+  AGENT_CONSOLE_TASK_STATUSES,
+  AGENT_CONSOLE_TURN_STATES,
+} from './agent-console-constants';
+export * from './agent-console-constants';
 /**
  * What the operator may see of the agent (#1450, ADR-0180 consequences).
  *
@@ -17,33 +19,11 @@ import { ChatAgentActionStatusSchema } from '@/shared/contracts/chat-agent-actio
  * selects those columns explicitly and the service maps them one by one.
  */
 
-/** A turn and a run are different things; the operator sees both. */
-export const AGENT_CONSOLE_ORIGINS = ['member', 'run'] as const;
 export type AgentConsoleOrigin = (typeof AGENT_CONSOLE_ORIGINS)[number];
 
-export const AGENT_CONSOLE_TURN_STATES = [
-  'queued',
-  'running',
-  'settled',
-  'failed',
-  'cancelled',
-] as const;
 export type AgentConsoleTurnState = (typeof AGENT_CONSOLE_TURN_STATES)[number];
 
-export const AGENT_CONSOLE_TASK_STATUSES = [
-  'active',
-  'paused',
-  'running',
-  'failed',
-  'done',
-] as const;
 export type AgentConsoleTaskStatus = (typeof AGENT_CONSOLE_TASK_STATUSES)[number];
-
-export const AGENT_CONSOLE_PAGE_SIZE = 25;
-export const AGENT_CONSOLE_MAX_PAGE_SIZE = 50;
-
-/** A failure the service cannot name is still one sentence, never raw error text. */
-export const AGENT_CONSOLE_UNKNOWN_FAILURE = 'تعذّر تحديد سبب الفشل.';
 
 export const AgentConsoleTurnSchema = z.object({
   id: z.string(),
@@ -173,20 +153,3 @@ export const AgentConsoleWriteResultSchema = z.object({
   error: z.string().optional(),
 });
 export type AgentConsoleWriteResult = z.infer<typeof AgentConsoleWriteResultSchema>;
-
-/** The words are the ones the member's own audit and turn screens already read. */
-export const AGENT_CONSOLE_STATE_COPY: Record<AgentConsoleTurnState, string> = {
-  queued: 'بانتظار التنفيذ',
-  running: 'قيد التنفيذ',
-  settled: 'انتهى',
-  failed: 'فشل',
-  cancelled: 'أُلغي',
-};
-
-export const AGENT_CONSOLE_ORIGIN_COPY: Record<AgentConsoleOrigin, string> = {
-  member: 'محادثة عضو',
-  run: 'تشغيل مجدول',
-};
-
-export const AGENT_CONSOLE_CAUSE_COPY = AGENT_AUDIT_CAUSE_COPY;
-export const AGENT_CONSOLE_OUTCOME_COPY = AGENT_AUDIT_OUTCOME_COPY;

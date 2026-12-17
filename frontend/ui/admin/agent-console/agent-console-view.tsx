@@ -1,5 +1,11 @@
 'use client';
 
+import {
+  AGENT_CONSOLE_ORIGIN_COPY,
+  AGENT_CONSOLE_OUTCOME_COPY,
+  AGENT_CONSOLE_STATE_COPY,
+  AGENT_CONSOLE_CAUSE_COPY,
+} from '@/shared/contracts/agent-console-constants';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { RefreshCw, ShieldCheck, ShieldOff } from 'lucide-react';
 
@@ -14,14 +20,7 @@ import { Button } from '@/frontend/ui/primitives/button';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
-import {
-  AGENT_CONSOLE_CAUSE_COPY,
-  AGENT_CONSOLE_ORIGIN_COPY,
-  AGENT_CONSOLE_OUTCOME_COPY,
-  AGENT_CONSOLE_STATE_COPY,
-  type AgentConsoleGrant,
-  type AgentConsoleSnapshot,
-} from '@/shared/contracts/agent-console';
+import type { AgentConsoleGrant, AgentConsoleSnapshot } from '@/shared/contracts/agent-console';
 import type { DateCalendar } from '@/shared/date-calendar';
 import { dateDisplayLocale } from '@/shared/date-display';
 

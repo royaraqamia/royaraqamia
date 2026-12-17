@@ -6,7 +6,7 @@ import { loadServiceDiscount } from '@/backend/loaders/service-discount';
 import { ProPrice, ServiceDiscountProvider } from '@/frontend/ui/plans/pro-price';
 import { GeoCountryProvider } from '@/frontend/ui/shared/geo-country';
 import { geoCountry } from '@/backend/transport/geo';
-import { RETAINER_DEFAULT_MONTHLY_FEE_USD } from '@/shared/contracts/retainers';
+import { RETAINER_DEFAULT_MONTHLY_FEE_USD } from '@/shared/contracts/retainers-constants';
 
 export default async function HirePage() {
   const { user } = await getOptionalUser();

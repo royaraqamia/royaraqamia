@@ -19,12 +19,8 @@ import {
 } from '@/frontend/shared/local-store/outbox';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { assertOwnedItemSlot } from '@/frontend/shared/plans/plan-limits';
-import {
-  QURAN_SURAH_COUNT,
-  type Bookmark,
-  type QuranSyncSnapshot,
-  type ReadingPosition,
-} from '@/shared/contracts/quran';
+import { QURAN_SURAH_COUNT } from '@/shared/contracts/quran-constants';
+import type { Bookmark, QuranSyncSnapshot, ReadingPosition } from '@/shared/contracts/quran';
 
 const PRODUCT = 'quran';
 const READING_POSITION_STORE = 'readingPosition';

@@ -6,8 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 
 import { Button } from '@/frontend/ui/primitives/button';
 import { getOpenTrainingCohorts, updateMyTrainingApplication } from '@/frontend/api/training';
+import { TRAINING_COURSE } from '@/shared/contracts/training-constants';
 import {
-  TRAINING_COURSE,
   TrainingApplicationSchema,
   type TrainingApplication,
   type TrainingCohort,

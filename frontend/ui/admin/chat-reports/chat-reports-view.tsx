@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  CHAT_REPORT_THREAD_KIND_LABELS,
+  CHAT_REPORT_STATUS_LABELS,
+} from '@/shared/contracts/chat-reports-constants';
 import { useCallback, useEffect, useReducer } from 'react';
 import { Flag, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,13 +15,11 @@ import { Badge } from '@/frontend/ui/primitives/badge';
 import { Button } from '@/frontend/ui/primitives/button';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
-import {
-  CHAT_REPORT_STATUS_LABELS,
-  CHAT_REPORT_THREAD_KIND_LABELS,
-  type ChatReportPerson,
-  type ChatReportRow,
-  type ChatReportSnapshotMessage,
-  type ChatReportStatus,
+import type {
+  ChatReportPerson,
+  ChatReportRow,
+  ChatReportSnapshotMessage,
+  ChatReportStatus,
 } from '@/shared/contracts/chat-reports';
 import {
   chatReportsInitialState,

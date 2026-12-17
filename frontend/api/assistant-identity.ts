@@ -1,8 +1,8 @@
-import {
-  ASSISTANT_KEY_DEFAULT,
-  type AssistantIdentity,
-  type AssistantIdentityInput,
-  type AssistantIdentityResult,
+import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity-constants';
+import type {
+  AssistantIdentity,
+  AssistantIdentityInput,
+  AssistantIdentityResult,
 } from '@/shared/contracts/assistant-identity';
 import { request } from '@/frontend/transport/http';
 

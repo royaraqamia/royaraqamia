@@ -1,5 +1,5 @@
 import { shellVersionFromUserAgent } from '@/shared/app-update';
-import { NATIVE_OAUTH_CALLBACK_URL } from '@/shared/contracts/auth';
+import { NATIVE_OAUTH_CALLBACK_URL } from '@/shared/contracts/auth-constants';
 import { logger } from '@/frontend/shared/logger';
 
 /**
@@ -29,7 +29,7 @@ interface CapacitorBridge {
 
 /**
  * Where the system browser hands a finished OAuth flow back to the app. Defined
- * once, in `shared/contracts/auth.ts`, beside the server that sends the flow
+ * once, in `shared/contracts/auth-constants.ts`, beside the server that sends the flow
  * there; the Android intent filter is the third place that must agree.
  */
 export const NATIVE_AUTH_CALLBACK_URL = NATIVE_OAUTH_CALLBACK_URL;

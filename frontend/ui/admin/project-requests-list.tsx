@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  PROJECT_REQUEST_STATUSES,
+  PROJECT_REQUEST_STATUS_LABELS,
+  PROJECT_REQUEST_TIMELINE_LABELS,
+  PROJECT_REQUEST_TYPE_LABELS,
+  PROJECT_REQUEST_BUDGET_RANGE_LABELS,
+} from '@/shared/contracts/project-requests-constants';
 import { useState } from 'react';
 import {
   Briefcase,
@@ -24,15 +31,7 @@ import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { whatsappHref } from '@/frontend/shared/whatsapp';
-import {
-  PROJECT_REQUEST_BUDGET_RANGE_LABELS,
-  PROJECT_REQUEST_STATUSES,
-  PROJECT_REQUEST_STATUS_LABELS,
-  PROJECT_REQUEST_TIMELINE_LABELS,
-  PROJECT_REQUEST_TYPE_LABELS,
-  type ProjectRequest,
-  type ProjectRequestStatus,
-} from '@/shared/contracts/project-requests';
+import type { ProjectRequest, ProjectRequestStatus } from '@/shared/contracts/project-requests';
 
 const STATUS_TONES: Record<ProjectRequestStatus, string> = {
   new: 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',

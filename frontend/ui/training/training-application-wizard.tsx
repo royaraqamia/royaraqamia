@@ -15,11 +15,8 @@ import { LeadQueuedPanel } from '@/frontend/ui/shared/lead-queued-panel';
 import { getOpenTrainingCohorts } from '@/frontend/api/training';
 import { useSubmissionReceipt } from '@/frontend/shared/use-submission-receipt';
 import { useLeadSubmission } from '@/frontend/state/leads/use-lead-submission';
-import {
-  TRAINING_COURSE,
-  TrainingApplicationSchema,
-  type TrainingCohort,
-} from '@/shared/contracts/training';
+import { TRAINING_COURSE } from '@/shared/contracts/training-constants';
+import { TrainingApplicationSchema, type TrainingCohort } from '@/shared/contracts/training';
 import { CohortStep } from './steps/cohort-step';
 import { DetailsStep } from './steps/details-step';
 

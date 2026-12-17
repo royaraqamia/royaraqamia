@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  TRAINING_APPLICATION_STATUS_LABELS,
+  TRAINING_APPLICATION_STATUSES,
+} from '@/shared/contracts/training-constants';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,12 +12,10 @@ import { TrainingApplicationsList } from '@/frontend/ui/admin/training-applicati
 import { Pagination } from '@/frontend/ui/shared/pagination';
 import { Input } from '@/frontend/ui/primitives/input';
 import { cn } from '@/frontend/shared/cn';
-import {
-  TRAINING_APPLICATION_STATUSES,
-  TRAINING_APPLICATION_STATUS_LABELS,
-  type TrainingApplication,
-  type TrainingApplicationStatus,
-  type TrainingManualStatus,
+import type {
+  TrainingApplication,
+  TrainingApplicationStatus,
+  TrainingManualStatus,
 } from '@/shared/contracts/training';
 import { adminListInitialState, adminListReducer } from '@/frontend/state/admin/admin-list.reducer';
 

@@ -1,6 +1,7 @@
 'use client';
 
-import { CHAT_MEDIA_ALT, type ChatMedia } from '@/shared/contracts/chat-media';
+import { CHAT_MEDIA_ALT } from '@/shared/contracts/chat-media-constants';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 
 /**
  * A picture or clip a member generated through a connected app (ADR-0216).

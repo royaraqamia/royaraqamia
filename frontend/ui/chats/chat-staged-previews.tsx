@@ -7,7 +7,8 @@ import { cn } from '@/frontend/shared/cn';
 import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { fileViewerKind, type FileViewerItem } from '@/shared/contracts/file-viewer';
-import { CHAT_VOICE_NOTE_SAMPLE_RATE, type ChatAttachmentInput } from '@/shared/contracts/chat';
+import { CHAT_VOICE_NOTE_SAMPLE_RATE } from '@/shared/contracts/chat-constants';
+import type { ChatAttachmentInput } from '@/shared/contracts/chat';
 import { formatVoiceDuration } from './voice-copy';
 
 /**

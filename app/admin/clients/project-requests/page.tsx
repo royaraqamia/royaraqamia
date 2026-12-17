@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  PROJECT_REQUEST_STATUS_LABELS,
+  PROJECT_REQUEST_STATUSES,
+} from '@/shared/contracts/project-requests-constants';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,12 +12,7 @@ import { ProjectRequestsList } from '@/frontend/ui/admin/project-requests-list';
 import { Pagination } from '@/frontend/ui/shared/pagination';
 import { Input } from '@/frontend/ui/primitives/input';
 import { cn } from '@/frontend/shared/cn';
-import {
-  PROJECT_REQUEST_STATUSES,
-  PROJECT_REQUEST_STATUS_LABELS,
-  type ProjectRequest,
-  type ProjectRequestStatus,
-} from '@/shared/contracts/project-requests';
+import type { ProjectRequest, ProjectRequestStatus } from '@/shared/contracts/project-requests';
 import { adminListInitialState, adminListReducer } from '@/frontend/state/admin/admin-list.reducer';
 
 const PAGE_SIZE = 20;

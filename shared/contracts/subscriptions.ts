@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { whatsappPhoneRegex } from './phone';
 
+import {
+  SUBSCRIPTION_NAME_MAX,
+  SUBSCRIPTION_PLAN,
+  SUBSCRIPTION_REQUEST_STATUSES,
+} from './subscriptions-constants';
+export * from './subscriptions-constants';
 // ------------------------------------------------------------
 // Subscription request
 //
@@ -15,29 +21,9 @@ import { whatsappPhoneRegex } from './phone';
 // is where it is read.
 // ------------------------------------------------------------
 
-export const SUBSCRIPTION_REQUEST_STATUSES = ['new', 'contacted', 'activated', 'declined'] as const;
 export type SubscriptionRequestStatus = (typeof SUBSCRIPTION_REQUEST_STATUSES)[number];
 
-export const SUBSCRIPTION_REQUEST_STATUS_LABELS: Record<SubscriptionRequestStatus, string> = {
-  new: 'جديد',
-  contacted: 'تمّ التواصل',
-  activated: 'مُفعَّل',
-  declined: 'غير مكتمل',
-};
-
-/** Reference codes are quoted back over WhatsApp — `SUB-2026-A7K2M9QX`. */
-export const SUBSCRIPTION_REFERENCE_CODE_PREFIX = 'SUB';
-export const SUBSCRIPTION_REFERENCE_CODE_REGEX = /^SUB-\d{4}-[A-Z0-9]{8}$/;
-
-/** The only plan this form sells; the free plan needs no request. */
-export const SUBSCRIPTION_PLAN = 'pro' as const;
 export type SubscriptionPlan = typeof SUBSCRIPTION_PLAN;
-
-export const SUBSCRIPTION_NAME_MAX = 120;
-
-// ------------------------------------------------------------
-// Entity
-// ------------------------------------------------------------
 
 export interface SubscriptionRequest {
   id: string;

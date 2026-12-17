@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-import { toLatinDigits } from '@/shared/contracts/text';
+import { NOTE_BODY_MAX } from '@/shared/contracts/notes-constants';
 
-/** The body's ceiling: a very long note, still a bounded row. */
-export const NOTE_BODY_MAX = 100_000;
+export * from '@/shared/contracts/notes-constants';
 
 /**
  * One note, as the device and the server both hold it.
@@ -36,11 +35,6 @@ export interface NotesSyncSnapshot {
   notes: Note[];
   /** Opaque `server_updated_at` cursor for the next pull, or null before the first. */
   cursor: string | null;
-}
-
-/** A body is kept as written apart from digit normalisation and the hard cap. */
-export function normalizeNoteBody(value: string): string {
-  return toLatinDigits(value).slice(0, NOTE_BODY_MAX);
 }
 
 export const NoteWriteSchema = z.object({

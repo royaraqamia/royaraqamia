@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  PROJECT_REQUEST_TYPE_LABELS,
+  PROJECT_REQUEST_STATUS_LABELS,
+} from '@/shared/contracts/project-requests-constants';
 import { useCallback, useEffect, useMemo, useReducer } from 'react';
 import { ClipboardList, Pencil, RefreshCw } from 'lucide-react';
 
@@ -22,21 +26,16 @@ import { getMyProjectRequests } from '@/frontend/api/project-requests';
 import { getMyRetainers } from '@/frontend/api/retainers';
 import { getMyTrainingApplications } from '@/frontend/api/training';
 import { getMyConsultationBookings } from '@/frontend/api/consultation';
-import {
-  PROJECT_REQUEST_STATUS_LABELS,
-  PROJECT_REQUEST_TYPE_LABELS,
-  type ProjectRequest,
-} from '@/shared/contracts/project-requests';
-import { RETAINER_STATUS_LABELS, type Retainer } from '@/shared/contracts/retainers';
+import type { ProjectRequest } from '@/shared/contracts/project-requests';
+import { RETAINER_STATUS_LABELS } from '@/shared/contracts/retainers-constants';
+import type { Retainer } from '@/shared/contracts/retainers';
 import {
   TRAINING_APPLICATION_STATUS_LABELS,
   TRAINING_COURSE,
-  type TrainingApplication,
-} from '@/shared/contracts/training';
-import {
-  CONSULTATION_BOOKING_STATUS_LABELS,
-  type ConsultationBooking,
-} from '@/shared/contracts/consultation';
+} from '@/shared/contracts/training-constants';
+import type { TrainingApplication } from '@/shared/contracts/training';
+import { CONSULTATION_BOOKING_STATUS_LABELS } from '@/shared/contracts/consultation-constants';
+import type { ConsultationBooking } from '@/shared/contracts/consultation';
 import { ProjectRequestEditForm } from './project-request-edit-form';
 import { RetainerEditForm } from './retainer-edit-form';
 import { TrainingApplicationEditForm } from './training-application-edit-form';

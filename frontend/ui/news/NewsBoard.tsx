@@ -32,11 +32,11 @@ import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { HeroCtaButton, HeroCtaSheen } from '@/frontend/ui/shared/hero-cta-button';
 import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
-import {
-  NEWS_RETENTION_DAYS,
-  type NewsBoard as NewsBoardData,
-  type NewsCategory,
-  type NewsSearchSuggestion,
+import { NEWS_RETENTION_DAYS } from '@/shared/contracts/news-constants';
+import type {
+  NewsBoard as NewsBoardData,
+  NewsCategory,
+  NewsSearchSuggestion,
 } from '@/shared/contracts/news';
 
 const BOARD_ERROR = NEWS_DIGEST_COPY.pageError;

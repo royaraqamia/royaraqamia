@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  TRAINING_MANUAL_STATUSES,
+  TRAINING_APPLICATION_STATUS_LABELS,
+} from '@/shared/contracts/training-constants';
 import { useState } from 'react';
 import { Clock, MessageCircle, Phone, Save, User } from 'lucide-react';
 import { Button } from '@/frontend/ui/primitives/button';
@@ -15,12 +19,7 @@ import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { whatsappHref } from '@/frontend/shared/whatsapp';
-import {
-  TRAINING_APPLICATION_STATUS_LABELS,
-  TRAINING_MANUAL_STATUSES,
-  type TrainingApplication,
-  type TrainingManualStatus,
-} from '@/shared/contracts/training';
+import type { TrainingApplication, TrainingManualStatus } from '@/shared/contracts/training';
 import { EnrollControl } from './training-enroll-control';
 
 const STATUS_TONES: Record<TrainingApplication['status'], string> = {

@@ -16,10 +16,12 @@ import {
   ASSISTANT_NAME_MAX,
   ASSISTANT_NOTE_MAX,
   ASSISTANT_VOICES,
+  type AssistantVoice,
+} from '@/shared/contracts/assistant-identity-constants';
+import {
   AssistantNameSchema,
   type AssistantIdentity,
   type AssistantTone,
-  type AssistantVoice,
 } from '@/shared/contracts/assistant-identity';
 
 import { CHAT_THREAD_COPY } from './chat-thread-copy';

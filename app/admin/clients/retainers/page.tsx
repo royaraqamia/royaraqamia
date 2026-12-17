@@ -1,5 +1,6 @@
 'use client';
 
+import { RETAINER_STATUS_LABELS, RETAINER_STATUSES } from '@/shared/contracts/retainers-constants';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,12 +9,7 @@ import { RetainersList, type RetainerRowEdit } from '@/frontend/ui/admin/retaine
 import { Pagination } from '@/frontend/ui/shared/pagination';
 import { Input } from '@/frontend/ui/primitives/input';
 import { cn } from '@/frontend/shared/cn';
-import {
-  RETAINER_STATUSES,
-  RETAINER_STATUS_LABELS,
-  type Retainer,
-  type RetainerStatus,
-} from '@/shared/contracts/retainers';
+import type { Retainer, RetainerStatus } from '@/shared/contracts/retainers';
 import { adminListInitialState, adminListReducer } from '@/frontend/state/admin/admin-list.reducer';
 
 const PAGE_SIZE = 20;

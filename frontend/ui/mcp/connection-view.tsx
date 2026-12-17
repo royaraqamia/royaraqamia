@@ -9,11 +9,11 @@ import { MCP_STORE_COPY } from '@/frontend/ui/apps/store-copy';
 import { EmptyCard } from '@/frontend/ui/shared/empty-card';
 import { MCP_CONNECTION_COPY } from './connection-copy';
 
-import {
-  MCP_PERMISSION_LEVELS,
-  type McpConnectionDetail,
-  type McpConnectionTool,
-  type McpPermissionLevel,
+import { MCP_PERMISSION_LEVELS } from '@/shared/contracts/mcp-marketplace-constants';
+import type {
+  McpConnectionDetail,
+  McpConnectionTool,
+  McpPermissionLevel,
 } from '@/shared/contracts/mcp-marketplace';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';

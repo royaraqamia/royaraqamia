@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dia
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { DialogActions } from '@/frontend/ui/shared/dialog-actions';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
-import { AVATAR_ALLOWED_MIME_TYPES } from '@/shared/contracts/users';
+import { AVATAR_ALLOWED_MIME_TYPES } from '@/shared/contracts/users-constants';
 
 const dialogClassName =
   'sm:max-w-md w-[calc(100%-2rem)] mx-auto p-6 sm:p-8 rounded-2xl sm:rounded-3xl border border-border/80 bg-background shadow-2xl';

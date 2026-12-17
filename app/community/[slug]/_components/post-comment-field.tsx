@@ -12,7 +12,7 @@ import {
 import { EmojiTray } from '@/frontend/ui/chats/emoji-tray';
 import { ToolsTray } from '@/frontend/ui/chats/tools-tray';
 import { Button } from '@/frontend/ui/primitives/button';
-import { POST_COMMENT_MAX_LENGTH } from '@/shared/contracts/community';
+import { POST_COMMENT_MAX_LENGTH } from '@/shared/contracts/community-constants';
 import { COMMUNITY_POST_COPY } from '../community-post-copy';
 
 /** The six marks, in the thread's own words (ADR-0193). */

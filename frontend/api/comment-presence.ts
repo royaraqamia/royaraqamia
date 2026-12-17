@@ -1,14 +1,13 @@
 import {
+  commentPresenceEventOf,
+  commentPresenceTopic,
+  COMMENT_PRESENCE_EVENT,
+} from '@/shared/contracts/blogpress-constants';
+import {
   joinBroadcastChannel,
   type BroadcastChannelHandle,
 } from '@/frontend/transport/supabase/realtime';
-import {
-  COMMENT_PRESENCE_EVENT,
-  commentPresenceEventOf,
-  commentPresenceTopic,
-  type CommentPresenceEvent,
-  type CommentPresenceSignal,
-} from '@/shared/contracts/blogpress';
+import type { CommentPresenceEvent, CommentPresenceSignal } from '@/shared/contracts/blogpress';
 
 export interface CommentPresenceChannel {
   announce: (state: CommentPresenceSignal) => void;

@@ -38,10 +38,8 @@ import type {
   ChatAttachmentInput,
   ChatLocationInput,
 } from '@/shared/contracts/chat';
-import {
-  ASSISTANT_DEFAULT_VOICE,
-  type AssistantIdentity,
-} from '@/shared/contracts/assistant-identity';
+import { ASSISTANT_DEFAULT_VOICE } from '@/shared/contracts/assistant-identity-constants';
+import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 
 import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';

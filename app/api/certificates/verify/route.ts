@@ -7,7 +7,7 @@ import {
 } from '@/backend/controllers/certificates';
 import { jsonResult } from '@/backend/transport/http-result';
 import { defineRoute, type RouteFacts, type RouteOptions } from '@/backend/transport/route';
-import { CERT_CODE_REGEX } from '@/shared/contracts/certificates';
+import { CERT_CODE_REGEX } from '@/shared/contracts/certificate-code';
 
 /**
  * Public certificate verification (#2452, #2470).

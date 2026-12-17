@@ -1,12 +1,12 @@
 'use client';
 
+import { todayIsoDate, RETAINER_NEEDS_MAX } from '@/shared/contracts/retainers-constants';
 import { Controller, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 
 import { DatePicker } from '@/frontend/ui/primitives/date-picker';
 import { Label } from '@/frontend/ui/primitives/label';
 import { Textarea } from '@/frontend/ui/primitives/textarea';
 import { FieldError } from '@/frontend/ui/shared/field-error';
-import { RETAINER_NEEDS_MAX, todayIsoDate } from '@/shared/contracts/retainers';
 import type { RetainerFormValues } from '../retainer-request-wizard';
 
 interface RetainerNeedsStepProps {

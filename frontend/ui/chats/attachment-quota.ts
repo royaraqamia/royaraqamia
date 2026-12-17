@@ -1,13 +1,13 @@
-import { formatAttachmentSize } from '@/frontend/shared/format-bytes';
-import { isChatAttachmentTooLarge } from '@/frontend/transport/supabase/chat-attachments';
 import {
-  CHAT_AGENT_DOCUMENTS_PER_TURN_MAX,
   CHAT_AGENT_IMAGES_PER_TURN_MAX,
   CHAT_ATTACHMENTS_PER_MESSAGE_MAX,
   chatAttachmentIsDocument,
   chatAttachmentIsInlineImage,
-  type ChatAttachmentQuota,
-} from '@/shared/contracts/chat';
+  CHAT_AGENT_DOCUMENTS_PER_TURN_MAX,
+} from '@/shared/contracts/chat-constants';
+import { formatAttachmentSize } from '@/frontend/shared/format-bytes';
+import { isChatAttachmentTooLarge } from '@/frontend/transport/supabase/chat-attachments';
+import type { ChatAttachmentQuota } from '@/shared/contracts/chat';
 import { CHAT_ATTACHMENTS_COPY } from './chat-attachments-copy';
 
 /**

@@ -6,7 +6,7 @@ import { Input } from '@/frontend/ui/primitives/input';
 import { Label } from '@/frontend/ui/primitives/label';
 import { Textarea } from '@/frontend/ui/primitives/textarea';
 import { FieldError } from '@/frontend/ui/shared/field-error';
-import { RETAINER_CURRENT_PROJECTS_MAX } from '@/shared/contracts/retainers';
+import { RETAINER_CURRENT_PROJECTS_MAX } from '@/shared/contracts/retainers-constants';
 import type { RetainerFormValues } from '../retainer-request-wizard';
 
 interface RetainerProjectsStepProps {

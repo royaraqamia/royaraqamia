@@ -1,5 +1,5 @@
 import { GUEST_IDENTITY, type LocalIdentity } from './identity';
-import { DEVICE_MIGRATION_CLEANUP_TOKEN_MAX } from '@/shared/contracts/device-migration';
+import { DEVICE_MIGRATION_CLEANUP_TOKEN_MAX } from '@/shared/contracts/device-migration-constants';
 
 /**
  * The migration ids and their cleanup proofs, kept on the old origin (#2514,

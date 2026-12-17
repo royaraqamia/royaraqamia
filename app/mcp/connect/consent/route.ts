@@ -15,7 +15,7 @@ import { toNextResponse } from '@/backend/transport/http-result';
 import { mcpConsentRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { parseScopes, effectiveScopes } from '@/backend/services/mcp/scope';
 import { createPlanGate } from '@/backend/config/plans';
-import { OWNED_ITEMS } from '@/shared/contracts/plans';
+import { OWNED_ITEMS } from '@/shared/contracts/plans.constants';
 import { oauthErrorRedirect, noStore } from '@/backend/services/mcp/oauth-http';
 
 export const runtime = 'nodejs';

@@ -1,15 +1,14 @@
 'use client';
 
+import {
+  chatAgentActionSentence,
+  chatAgentToolIsAdmin,
+  chatAgentActionIsOpen,
+} from '@/shared/contracts/chat-agent-actions-constants';
 import { useState } from 'react';
 
 import { cn } from '@/frontend/shared/cn';
-import {
-  chatAgentActionIsOpen,
-  chatAgentActionSentence,
-  chatAgentToolIsAdmin,
-  type ChatAgentAction,
-  type ChatAgentActionStatus,
-} from '@/shared/contracts/chat-agent-actions';
+import type { ChatAgentAction, ChatAgentActionStatus } from '@/shared/contracts/chat-agent-actions';
 
 /**
  * The proposal (ADR-0113, #818): the tool in the member's words, the arguments

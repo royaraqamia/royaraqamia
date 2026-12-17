@@ -4,11 +4,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import {
-  DECK_DESCRIPTION_MAX,
-  DECK_TITLE_MAX,
-  type FlashcardDeck,
-} from '@/shared/contracts/flashcards';
+import { DECK_DESCRIPTION_MAX, DECK_TITLE_MAX } from '@/shared/contracts/flashcards-constants';
+import type { FlashcardDeck } from '@/shared/contracts/flashcards';
 import { deckDraftKey } from '@/frontend/api/drafts/local-store';
 import { useComposerRecordDraft } from '@/frontend/state/use-composer-draft';
 import { Button } from '@/frontend/ui/primitives/button';

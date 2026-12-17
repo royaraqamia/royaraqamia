@@ -2,8 +2,8 @@ import {
   CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENTS_BUCKET,
   chatAttachmentIsInlineImage,
-  type ChatAttachmentInput,
-} from '@/shared/contracts/chat';
+} from '@/shared/contracts/chat-constants';
+import type { ChatAttachmentInput } from '@/shared/contracts/chat';
 import { IMAGE_HEADER_BYTES, readImageSize } from '@/shared/image-size';
 import { createClient } from '@/frontend/transport/supabase/client';
 import { peaksForBlob } from '@/frontend/shared/chat-audio/peaks';

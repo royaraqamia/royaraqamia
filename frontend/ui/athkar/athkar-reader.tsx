@@ -3,11 +3,8 @@
 import { useId } from 'react';
 import { useRouter } from 'next/navigation';
 
-import {
-  ATHKAR_PERIODS,
-  type AthkarCollection,
-  type AthkarPeriod,
-} from '@/shared/contracts/athkar';
+import { ATHKAR_PERIODS } from '@/shared/contracts/athkar-constants';
+import type { AthkarCollection, AthkarPeriod } from '@/shared/contracts/athkar';
 import { TabChips } from '@/frontend/ui/primitives/tab-chips';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { AthkarCard } from './athkar-card';

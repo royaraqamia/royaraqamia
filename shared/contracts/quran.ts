@@ -12,6 +12,16 @@
 
 import { z } from 'zod';
 
+import {
+  QURAN_LONGEST_SURA_AYAH_COUNT,
+  QURAN_SURAH_COUNT,
+} from '@/shared/contracts/quran-constants';
+
+export {
+  QURAN_LONGEST_SURA_AYAH_COUNT,
+  QURAN_SURAH_COUNT,
+} from '@/shared/contracts/quran-constants';
+
 /** One sura as the index lists it. */
 export interface SurahSummary {
   /** Tanzil's 1-based sura number, which is also the reader's only route param. */
@@ -81,15 +91,6 @@ export interface Bookmark {
    */
   deletedAt: string | null;
 }
-
-/** Tanzil's 114 suras: the whole text, and the only Surah range a route accepts. */
-export const QURAN_SURAH_COUNT = 114;
-
-/**
- * Al-Baqarah's 286 Ayat: the longest sura, so the widest Ayah number any sura
- * can have — and the same bound the table's check enforces.
- */
-export const QURAN_LONGEST_SURA_AYAH_COUNT = 286;
 
 /**
  * What every owned write carries (ADR-0029): the id the device minted for it,

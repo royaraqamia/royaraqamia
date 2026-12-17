@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { AVATAR_MAX_BYTES } from '@/shared/contracts/users';
+import { AVATAR_MAX_BYTES } from '@/shared/contracts/users-constants';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
 import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport/multipart';

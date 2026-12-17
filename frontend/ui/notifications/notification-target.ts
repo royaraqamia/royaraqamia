@@ -1,4 +1,5 @@
-import { notificationDestinationPath, type Notification } from '@/shared/contracts/notifications';
+import { notificationDestinationPath } from '@/shared/contracts/notifications-constants';
+import type { Notification } from '@/shared/contracts/notifications';
 
 /**
  * Where a notification row leads when it is opened.

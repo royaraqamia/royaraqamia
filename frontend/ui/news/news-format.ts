@@ -1,13 +1,12 @@
+import {
+  formatDigestDayShort as formatDigestDayShortFor,
+  formatDigestDate as formatDigestDateFor,
+} from '@/shared/contracts/news-constants';
 import { BookOpen, Cpu, Globe2, Landmark, Layers, TrendingUp, type LucideIcon } from 'lucide-react';
 
 import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
 import { dateDisplayLocale } from '@/shared/date-display';
-import {
-  formatDigestDate as formatDigestDateFor,
-  formatDigestDayShort as formatDigestDayShortFor,
-  type NewsCategory,
-  type NewsRegion,
-} from '@/shared/contracts/news';
+import type { NewsCategory, NewsRegion } from '@/shared/contracts/news';
 
 /** The digest's dates, bound to the browser's active calendar (ADR-0098). */
 export function formatDigestDate(date: string): string {

@@ -7,11 +7,8 @@ import { MessageCta } from '@/frontend/ui/shared/message-cta';
 import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
 import { PROFILE_CHAT_COPY } from '@/frontend/ui/shared/profile-chat-copy';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
-import {
-  TEAM_GITHUB_APP_ID,
-  teamRequiresAppSentence,
-  type TeamSpecialist,
-} from '@/shared/contracts/team';
+import { TEAM_GITHUB_APP_ID, teamRequiresAppSentence } from '@/shared/contracts/team-constants';
+import type { TeamSpecialist } from '@/shared/contracts/team';
 import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';

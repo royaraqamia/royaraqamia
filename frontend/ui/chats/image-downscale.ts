@@ -2,7 +2,7 @@ import {
   CHAT_IMAGE_LONGEST_SIDE_PX,
   CHAT_IMAGE_MAX_BYTES,
   chatAttachmentIsInlineImage,
-} from '@/shared/contracts/chat';
+} from '@/shared/contracts/chat-constants';
 
 /**
  * A picture, small enough to be a prompt (ADR-0139).

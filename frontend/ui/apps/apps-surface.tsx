@@ -3,7 +3,7 @@
 import { useState, type ComponentType } from 'react';
 import { Search } from 'lucide-react';
 
-import { APPS_TABS, type AppsTab } from '@/shared/contracts/mcp-marketplace';
+import { APPS_TABS, type AppsTab } from '@/shared/contracts/mcp-marketplace-constants';
 import { TabChips, TabChipsNav } from '@/frontend/ui/primitives/tab-chips';
 import { ServicesMenuItems } from '@/frontend/ui/navbar/ServicesMenuItems';
 import { useSession } from '@/frontend/state/session-provider';

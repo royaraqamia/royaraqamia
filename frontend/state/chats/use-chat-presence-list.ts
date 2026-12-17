@@ -1,14 +1,16 @@
 'use client';
 
+import {
+  CHAT_TYPING_TIMEOUT_MS,
+  CHAT_RECORDING_TIMEOUT_MS,
+} from '@/shared/contracts/chat-constants';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { acquireChatPresence } from '@/frontend/state/chats/presence-channels';
-import {
-  CHAT_RECORDING_TIMEOUT_MS,
-  CHAT_TYPING_TIMEOUT_MS,
-  type ChatConversationSummary,
-  type ChatPresenceEvent,
-  type ChatPresenceState,
+import type {
+  ChatConversationSummary,
+  ChatPresenceEvent,
+  ChatPresenceState,
 } from '@/shared/contracts/chat';
 
 /** The states the list is drawing right now, keyed by conversation id. */
