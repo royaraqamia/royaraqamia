@@ -1,5 +1,6 @@
 import { isBundledRuntime } from '@/frontend/shared/native-auth';
 import { GUEST_IDENTITY, type LocalIdentity } from '@/frontend/shared/local-store/identity';
+import { seedNativeSnapshot } from '@/frontend/shared/local-store/snapshot-boot';
 import { writeBootEntry } from './memory';
 import {
   callSensitiveCache,
@@ -147,6 +148,10 @@ export function seedBootPayload(identity: LocalIdentity, payload: BootPayload): 
       continue;
     }
     if (data === undefined) continue;
+    if (entry.key.startsWith('ls-snapshot:')) {
+      if (entry.version === 1 && seedNativeSnapshot(identity, entry.key, data)) applied += 1;
+      continue;
+    }
     writeBootEntry(identity, entry.key, entry.version, { data, updatedAt: entry.updatedAt });
     applied += 1;
   }
