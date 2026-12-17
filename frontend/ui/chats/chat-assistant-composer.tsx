@@ -111,6 +111,7 @@ export function AssistantComposer({
   sendLabel = ASSISTANT_COPY.send,
   stopLabel = ASSISTANT_PANEL_COPY.stop,
   mode = { kind: 'compose' },
+  disabled = false,
 }: {
   assistant: AssistantComposerState;
   /**
@@ -142,6 +143,8 @@ export function AssistantComposer({
   stopLabel?: string;
   /** An edit of a settled answer takes over this same field (ADR-0248). */
   mode?: ChatComposerMode;
+  /** The draft screen's pending first send owns the field until it lands. */
+  disabled?: boolean;
 }) {
   const allowance = assistant.allowance;
   const [files, setFiles] = useState<File[]>([]);
@@ -208,7 +211,7 @@ export function AssistantComposer({
 
   /** Sends the draft and everything staged; a recorded clip is staged first. */
   function send(staged: File[] = files) {
-    if (!draft.trim() && staged.length === 0 && uploaded.length === 0) return;
+    if (disabled || (!draft.trim() && staged.length === 0 && uploaded.length === 0)) return;
     // A follow-up while the answer runs stops it; the hook owns that decision.
     onAsk(draft, staged);
     setStaged([]);
@@ -330,7 +333,7 @@ export function AssistantComposer({
             onStageFiles?.([clip]);
           })();
         }}
-        disabled={preparing}
+        disabled={preparing || disabled}
         streaming={assistant.isStreaming}
         onStop={assistant.stop}
         stopAnswerLabel={stopLabel}

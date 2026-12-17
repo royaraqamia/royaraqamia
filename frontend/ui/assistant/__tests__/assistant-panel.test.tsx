@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
 
@@ -344,6 +344,35 @@ describe('AssistantPanel', () => {
    * mints the hidden thread, uploads into it and names it on the draft, and the
    * panel keeps drawing the first screen (#2420, #2421).
    */
+  it('paints the first message while its hidden thread is still being created', async () => {
+    conversation.thread = null;
+    let openChat!: (value: { success: boolean; conversationId: string }) => void;
+    api.startAssistantChat.mockReturnValue(
+      new Promise((resolve) => {
+        openChat = resolve;
+      })
+    );
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    const box = await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+    fireEvent.change(box, { target: { value: 'كيف حالك؟' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
+
+    expect(await screen.findByText('كيف حالك؟')).toBeInTheDocument();
+    expect(assistant.ask).not.toHaveBeenCalled();
+
+    await act(async () => {
+      openChat({ success: true, conversationId: 'c-new' });
+    });
+    await waitFor(() =>
+      expect(assistant.ask).toHaveBeenCalledWith('كيف حالك؟', [], {
+        conversationId: 'c-new',
+        attachments: [],
+        onPending: expect.any(Function),
+      })
+    );
+  });
+
   it('mints the hidden thread for a pick and stages the file on the draft', async () => {
     conversation.thread = null;
     api.startAssistantChat.mockResolvedValue({ success: true, conversationId: 'c-new' });
@@ -379,6 +408,7 @@ describe('AssistantPanel', () => {
       expect(assistant.ask).toHaveBeenCalledWith('', [], {
         conversationId: 'c-new',
         attachments: [UPLOADED],
+        onPending: expect.any(Function),
       })
     );
     expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(1);
@@ -422,6 +452,7 @@ describe('AssistantPanel', () => {
       expect(assistant.ask).toHaveBeenCalledWith('سؤال', [], {
         conversationId: 'c-restored',
         attachments: [UPLOADED],
+        onPending: expect.any(Function),
       })
     );
     expect(api.startAssistantChat).not.toHaveBeenCalled();
@@ -447,7 +478,11 @@ describe('AssistantPanel', () => {
     const [, files, options] = assistant.ask.mock.calls[0]!;
     expect(files).toHaveLength(1);
     expect(files[0].name).toBe('note.txt');
-    expect(options).toEqual({ conversationId: 'c-new', attachments: [] });
+    expect(options).toEqual({
+      conversationId: 'c-new',
+      attachments: [],
+      onPending: expect.any(Function),
+    });
   });
 
   it('draws the thread when the conversation answers', async () => {

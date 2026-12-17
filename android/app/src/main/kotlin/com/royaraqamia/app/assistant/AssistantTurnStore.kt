@@ -6,6 +6,12 @@ import com.royaraqamia.app.chats.ChatLocationPoint
 import com.royaraqamia.app.chats.ChatFailure
 import com.royaraqamia.app.chats.ChatsRepository
 import com.royaraqamia.app.contracts.ApiResult
+import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItem
+import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemAttachmentsItem
+import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemLocation
+import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemSenderKind
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +41,18 @@ data class AssistantTurn(
     val notice: String? = null,
     /** Bumped when the turn ends, so a sheet that is open can re-read the thread. */
     val settledAt: Long = 0L,
+    /** The question painted the moment it was asked, until the thread's read has it. */
+    val pending: ChatMessagePageResponseMessagesItem? = null,
+    /** True when the question never reached the server and can be retried. */
+    val pendingFailed: Boolean = false,
+)
+
+/** What a retry of a failed pending question needs, kept above the sheet. */
+private data class PendingSend(
+    val clientId: String,
+    val body: String,
+    val files: List<ChatComposeFile>,
+    val location: ChatLocationPoint?,
 )
 
 /**
@@ -54,13 +72,16 @@ class AssistantTurnStore(
     val turns: StateFlow<Map<String, AssistantTurn>> = _turns.asStateFlow()
     /** The running reader per conversation, so stop reaches it and a follow-up replaces it. */
     private val jobs = mutableMapOf<String, Job>()
+    private val pendingInputs = mutableMapOf<String, PendingSend>()
 
     /** Whether a turn is still running in this conversation. */
     fun isAsking(conversationId: String): Boolean = _turns.value[conversationId]?.phase != null
 
     /**
      * Starts a turn. One already running is stopped first: a follow-up is a new
-     * question, not a duplicate press, and the big brands let it interrupt.
+     * question, not a duplicate press, and the big brands let it interrupt. The
+     * question is painted before the upload or the POST, so the bubble is always
+     * the member's own while the server catches up.
      */
     fun start(
         conversationId: String,
@@ -68,42 +89,115 @@ class AssistantTurnStore(
         files: List<ChatComposeFile>,
         location: ChatLocationPoint? = null,
     ) {
-        jobs.remove(conversationId)?.cancel()
-        update(conversationId) { AssistantTurn(phase = AssistantPhase.Thinking) }
+        val input = PendingSend(UUID.randomUUID().toString(), body, files, location)
+        pendingInputs[conversationId] = input
+        launch(conversationId, input)
+    }
 
+    /** Sends the same failed question again, keeping its client id idempotent. */
+    fun retry(conversationId: String) {
+        val input = pendingInputs[conversationId] ?: return
+        launch(conversationId, input)
+    }
+
+    private fun launch(conversationId: String, input: PendingSend) {
+        jobs.remove(conversationId)?.cancel()
+        val pending = pendingMessage(conversationId, input)
+        update(conversationId) { current ->
+            current.copy(
+                phase = AssistantPhase.Thinking,
+                toolLabel = null,
+                streaming = "",
+                interrupted = "",
+                tools = emptyList(),
+                sources = emptyList(),
+                notice = null,
+                pending = pending,
+                pendingFailed = false,
+            )
+        }
         // Read at send, exactly as the site's composer reads it (ADR-0181).
         val screen = PublishedScreen.current()
         val active = AtomicBoolean(true)
 
         val job =
             scope.launch {
+                repository.previewThreadMessage(conversationId, pending, assistantFallback = true)
                 var notice: String? = null
+                var stored = false
                 val result =
                     repository.streamAssistant(
                         conversationId,
-                        body,
-                        files,
+                        input.body,
+                        input.files,
                         screen,
                         onEvent = { event -> apply(conversationId, event) { notice = it } },
                         // A stopped turn still owns its uploaded bytes.
                         onStopped = { !active.get() },
-                        onTurn = { remember(conversationId, it) },
-                        location = location,
+                        onTurn = { turnId, message ->
+                            remember(conversationId, turnId)
+                            if (message != null) {
+                                stored = true
+                                update(conversationId) { it.copy(pending = message) }
+                            }
+                        },
+                        location = input.location,
+                        clientId = input.clientId,
                     )
 
                 if (!active.get()) return@launch
 
                 if (result is ApiResult.Failure) {
                     notice = notice ?: ChatFailure.sentenceOf(result.error) ?: AssistantPanelCopy.FAILED
+                    if (!stored) {
+                        update(conversationId) { it.copy(pendingFailed = true) }
+                    }
                 }
 
                 settle(conversationId, notice)
+                if (stored || result is ApiResult.Success) pendingInputs.remove(conversationId)
                 forget(conversationId)
                 jobs.remove(conversationId)
             }
 
         jobs[conversationId] = job
     }
+
+    /** The local line painted before the thread knows the question. */
+    private fun pendingMessage(
+        conversationId: String,
+        input: PendingSend,
+    ): ChatMessagePageResponseMessagesItem =
+        ChatMessagePageResponseMessagesItem(
+            id = "pending-${input.clientId}",
+            conversationId = conversationId,
+            senderId = repository.selfId(),
+            senderKind = ChatMessagePageResponseMessagesItemSenderKind.USER,
+            body = input.body.ifBlank { null },
+            replyToId = null,
+            editedAt = null,
+            deletedAt = null,
+            createdAt = Instant.now().toString(),
+            clientId = input.clientId,
+            attachments =
+                input.files.mapIndexed { index, file ->
+                    ChatMessagePageResponseMessagesItemAttachmentsItem(
+                        id = "local:${input.clientId}:$index",
+                        fileName = file.fileName,
+                        mimeType = file.mimeType,
+                        byteSize = file.byteSize.toDouble(),
+                    )
+                },
+            location =
+                input.location?.let {
+                    ChatMessagePageResponseMessagesItemLocation(
+                        latitude = it.latitude,
+                        longitude = it.longitude,
+                        accuracy = it.accuracy?.toDouble(),
+                        label = null,
+                    )
+                },
+        )
 
     /**
      * Rejoin a turn a closed sheet or a killed app left behind. Replay starts at
@@ -115,7 +209,16 @@ class AssistantTurnStore(
         if (jobs.containsKey(conversationId)) return
         val active = AtomicBoolean(true)
         update(conversationId) {
-            AssistantTurn(phase = AssistantPhase.Thinking)
+            it.copy(
+                phase = AssistantPhase.Thinking,
+                toolLabel = null,
+                streaming = "",
+                interrupted = "",
+                tools = emptyList(),
+                sources = emptyList(),
+                notice = null,
+                pendingFailed = false,
+            )
         }
 
         val job =
@@ -163,6 +266,7 @@ class AssistantTurnStore(
     fun clear() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()
+        pendingInputs.clear()
         _turns.value = emptyMap()
         prefs?.let { store ->
             store.all.keys.filter { it.startsWith(TURN_KEY) }.forEach { store.edit().remove(it).apply() }

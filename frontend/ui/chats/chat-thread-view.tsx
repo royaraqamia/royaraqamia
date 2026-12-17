@@ -17,7 +17,9 @@ import {
 import { useChatPresence } from '@/frontend/state/chats/use-chat-presence';
 import { usePeerLastSeen } from '@/frontend/state/chats/use-peer-last-seen';
 import { useSession } from '@/frontend/state/session-provider';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useAssistantIdentity } from '@/frontend/state/assistant-identity-cache';
+import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
 import { ASSISTANT_DEFAULT_VOICE } from '@/shared/contracts/assistant-identity-constants';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { archiveChat, blockChatUser, reportChat, unarchiveChat } from '@/frontend/api/chats';
@@ -199,6 +201,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   /** The floating player's "take me back" names the line in the address. */
   const focusMessageId = searchParams.get('message');
   const { user } = useSession();
+  const { identity } = useLocalIdentity();
   /** A specialist's member-chosen name, shared by every thread of its type. */
   const [specialistName, setSpecialistName] = useState<string | null>(null);
   /**
@@ -413,12 +416,19 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
 
   async function sendWith(staged: File[]) {
     if (isSending) return;
-    // The objects the draft uploaded travel with the message, and the files
-    // this screen already uploaded are not uploaded twice (#2419).
-    const fresh = staged.filter((file) => !localUploadsRef.current.has(file));
-    if (await send(draft, fresh, uploadedRef.current)) {
+    // The draft's uploaded objects travel as their own descriptors; the local
+    // files keep their previews, and a pick still uploading is queued with its
+    // bytes for the outbox rather than uploaded twice (#2419).
+    const localUploads = localUploadsRef.current;
+    const uploadedValues = new Set(localUploads.values());
+    const restored = uploadedRef.current.filter((attachment) => !uploadedValues.has(attachment));
+    const sent =
+      localUploads.size > 0
+        ? await send(draft, staged, restored, localUploads)
+        : await send(draft, staged, restored);
+    if (sent) {
       sentRef.current += 1;
-      localUploadsRef.current.clear();
+      localUploads.clear();
       await composerDraft.clear();
       setFiles([]);
       stopTyping();
@@ -802,12 +812,22 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
             const held = uploadedRef.current;
             const fresh = staged.filter((file) => !localUploadsRef.current.has(file));
             void composerDraft.clear();
-            void assistant.ask(body, fresh, { attachments: held }).then((sent) => {
-              if (sent) {
-                sentRef.current += 1;
-                localUploadsRef.current.clear();
-              }
-            });
+            void assistant
+              .ask(body, fresh, {
+                attachments: held,
+                onPending: (message) => {
+                  void previewOutgoingMessage(identity, conversationId, message, {
+                    title: thread.title,
+                    specialistKey: thread.specialistKey ?? null,
+                  });
+                },
+              })
+              .then((sent) => {
+                if (sent) {
+                  sentRef.current += 1;
+                  localUploadsRef.current.clear();
+                }
+              });
           }}
           onAccept={() => setConfirm({ kind: 'accept' })}
           onDecline={() => setConfirm({ kind: 'decline' })}

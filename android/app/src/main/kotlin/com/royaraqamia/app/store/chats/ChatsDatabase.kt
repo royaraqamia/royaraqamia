@@ -90,6 +90,9 @@ interface ChatsDao {
     @Query("SELECT * FROM threads ORDER BY lastMessageAt DESC, createdAt DESC LIMIT :limit")
     suspend fun threads(limit: Int): List<ChatThreadRow>
 
+    @Query("SELECT * FROM threads WHERE id = :id")
+    suspend fun thread(id: String): ChatThreadRow?
+
     @Upsert
     suspend fun upsertThreads(rows: List<ChatThreadRow>)
 

@@ -15,6 +15,7 @@ import type {
   ChatAttachment,
   ChatAttachmentInput,
   ChatLocationInput,
+  ChatMessage,
 } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
 import { publishedScreen } from '@/frontend/state/screen-context';
@@ -76,6 +77,8 @@ export interface ChatAssistantState {
       conversationId?: string;
       attachments?: ChatAttachmentInput[];
       location?: ChatLocationInput | null;
+      /** The local row, right after it is painted, so the list can echo it. */
+      onPending?: (message: ChatMessage) => void;
     }
   ) => Promise<boolean>;
   refresh: () => Promise<void>;
@@ -235,6 +238,7 @@ export function useChatAssistant(
         conversationId?: string;
         attachments?: ChatAttachmentInput[];
         location?: ChatLocationInput | null;
+        onPending?: (message: ChatMessage) => void;
       } = {}
     ) => {
       const question = body.trim();
@@ -266,6 +270,7 @@ export function useChatAssistant(
 
       dispatch({ type: 'turnStarted', pending });
       beginAssistantTurn(target);
+      options.onPending?.(pending.message);
 
       let failure: string | null = null;
       let stopped = false;

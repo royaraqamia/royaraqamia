@@ -66,6 +66,7 @@ import com.royaraqamia.app.chats.ChatComposerAttach
 import com.royaraqamia.app.chats.ChatLocationPoint
 import com.royaraqamia.app.chats.ChatFailure
 import com.royaraqamia.app.chats.ChatMessageList
+import com.royaraqamia.app.chats.MessagePending
 import com.royaraqamia.app.chats.WebSourcesCard
 import com.royaraqamia.app.chats.ChatThreadCopy
 import com.royaraqamia.app.chats.ChatsRepository
@@ -185,6 +186,14 @@ fun AssistantSheet(
     val asking = turn?.phase != null
     /** The face to draw: a running turn outranks the last settled state. */
     val shownState = if (asking) AssistantUiState.Asking else state
+    val pendingMessage =
+        turn?.pending?.takeIf { pending ->
+            messages.none { line ->
+                line.id == pending.id ||
+                    (pending.clientId != null && line.clientId == pending.clientId)
+            }
+        }
+    val shownMessages = if (pendingMessage != null) messages + pendingMessage else messages
 
     /**
      * The one line under the name (ADR-0173): the turn's phase while it runs,
@@ -557,7 +566,7 @@ fun AssistantSheet(
                     AssistantUiState.Ready, AssistantUiState.Asking ->
                         AssistantConversation(
                             header = header,
-                            messages = messages,
+                            messages = shownMessages,
                             actions = actions,
                             onActionAnswer = ::answerAction,
                             actionBusy = actionBusy,
@@ -566,6 +575,19 @@ fun AssistantSheet(
                             tools = turn?.tools.orEmpty(),
                             sources = turn?.sources.orEmpty(),
                             asking = asking,
+                            pending = { message ->
+                                if (pendingMessage != null && message.id == pendingMessage.id) {
+                                    if (turn?.pendingFailed == true) MessagePending.Failed
+                                    else MessagePending.Queued
+                                } else {
+                                    MessagePending.Sent
+                                }
+                            },
+                            onRetry = { message ->
+                                if (pendingMessage != null && message.id == pendingMessage.id) {
+                                    threadId?.let(turns::retry)
+                                }
+                            },
                             onEditStart = ::startEdit,
                             onDelete = { message -> deleting = message.id },
                             hasOlder = hasOlder,
@@ -813,6 +835,8 @@ private fun AssistantConversation(
     tools: List<String>,
     sources: List<AssistantSource>,
     asking: Boolean,
+    pending: (ChatMessagePageResponseMessagesItem) -> MessagePending = { MessagePending.Sent },
+    onRetry: (ChatMessagePageResponseMessagesItem) -> Unit = {},
     onEditStart: (ChatMessagePageResponseMessagesItem) -> Unit,
     onDelete: (ChatMessagePageResponseMessagesItem) -> Unit,
     hasOlder: Boolean,
@@ -832,6 +856,8 @@ private fun AssistantConversation(
         actions = actions,
         onActionAnswer = onActionAnswer,
         busyActions = actionBusy,
+        pending = pending,
+        onRetry = onRetry,
         onEditStart = onEditStart,
         onDelete = onDelete,
         readOnly = readOnly,

@@ -136,11 +136,17 @@ export interface ChatSendIntent {
   attachments?: ChatSendAttachment[];
 }
 
-/** One file the composer is holding: its bytes and the name they go up under. */
+/**
+ * One file the composer is holding: its local bytes when this device has them,
+ * and the descriptor the draft already uploaded when the pick was made (#2419).
+ * A restored draft on another device has no local bytes but its descriptor is
+ * enough for the outbox to send the existing object exactly once.
+ */
 export interface QueuedAttachmentInput {
-  blob: Blob;
+  blob?: Blob;
   fileName: string;
   mimeType: string;
+  uploaded?: ChatAttachmentInput;
 }
 
 export interface QueuedMessageInput {
@@ -207,6 +213,34 @@ export function localAttachmentMediaKey(attachmentId: string): string | null {
   return attachmentId.startsWith(LOCAL_ATTACHMENT_PREFIX)
     ? attachmentId.slice(LOCAL_ATTACHMENT_PREFIX.length)
     : null;
+}
+
+/** The last-line shape the list draws, from one message row. */
+function summaryLastMessage(
+  message: ChatMessage
+): NonNullable<ChatConversationSummary['lastMessage']> {
+  const attachments = message.attachments ?? [];
+  return {
+    body: message.body ?? null,
+    senderKind: message.senderKind,
+    createdAt: message.createdAt,
+    hasAttachments: attachments.length > 0,
+    attachmentMimeTypes: attachments.map((attachment) => attachment.mimeType),
+    hasLocation: Boolean(message.location),
+    hasVisual: Boolean(message.visual || message.hasVisual),
+  };
+}
+
+function summaryWithMessage(
+  row: ChatConversationSummary,
+  message: ChatMessage
+): ChatConversationSummary {
+  return {
+    ...row,
+    lastMessage: summaryLastMessage(message),
+    lastMessageAt: message.createdAt,
+    turnPhase: message.senderKind === 'agent' ? null : row.turnPhase,
+  };
 }
 
 /**
@@ -393,22 +427,34 @@ export class ChatsLocalStore {
     const now = Date.now();
 
     // The bytes are written with the line, not after it: an attachment the
-    // member picked is exactly as durable as the sentence typed beside it.
-    const media = (input.attachments ?? []).map((file, index) => {
+    // member picked is exactly as durable as the sentence typed beside it. A
+    // draft's uploaded descriptor skips the upload on replay; its local bytes
+    // (when this device has them) still key the bubble's preview.
+    const entries = (input.attachments ?? []).map((file, index) => {
       const key = outboxMediaKey(clientId, index);
+      const uploaded = file.uploaded;
+      const fileName = uploaded?.fileName ?? file.fileName;
+      const mimeType = uploaded?.mimeType ?? file.mimeType;
+      const bytes = file.blob?.size ?? uploaded?.byteSize ?? 0;
+      return { key, file, fileName, mimeType, bytes };
+    });
+
+    const media = entries.flatMap(({ key, file, fileName, mimeType, bytes }) => {
+      if (!file.blob) return [];
       const row: StoredMedia = {
         key,
         clientId,
         conversationId: input.conversationId,
-        fileName: file.fileName,
-        mimeType: file.mimeType,
-        bytes: file.blob.size,
+        fileName,
+        mimeType,
+        bytes,
         blob: file.blob,
         kind: 'outbox',
+        ...(file.uploaded ? { storagePath: file.uploaded.storagePath } : {}),
         storedAt: now,
         lastUsedAt: now,
       };
-      return { key, file, row };
+      return [{ key, row }];
     });
 
     const message: ChatMessage = {
@@ -422,11 +468,11 @@ export class ChatsLocalStore {
       deletedAt: null,
       createdAt,
       clientId,
-      attachments: media.map(({ key, file }): ChatAttachment => ({
+      attachments: entries.map(({ key, fileName, mimeType, bytes }): ChatAttachment => ({
         id: `${LOCAL_ATTACHMENT_PREFIX}${key}`,
-        fileName: file.fileName,
-        mimeType: file.mimeType,
-        byteSize: file.blob.size,
+        fileName,
+        mimeType,
+        byteSize: bytes,
       })),
       replyTo: null,
     };
@@ -436,14 +482,17 @@ export class ChatsLocalStore {
       body: input.body,
       clientId,
       replyToId: input.replyToId ?? null,
-      ...(media.length > 0
+      ...(entries.length > 0
         ? {
-            attachments: media.map(({ key, file }): ChatSendAttachment => ({
-              key,
-              fileName: file.fileName,
-              mimeType: file.mimeType,
-              byteSize: file.blob.size,
-            })),
+            attachments: entries.map(
+              ({ key, file, fileName, mimeType, bytes }): ChatSendAttachment => ({
+                key,
+                fileName,
+                mimeType,
+                byteSize: bytes,
+                ...(file.uploaded ? { uploaded: file.uploaded } : {}),
+              })
+            ),
           }
         : {}),
     };
@@ -606,21 +655,59 @@ export class ChatsLocalStore {
     }, undefined);
     if (!row) return;
 
-    await this.commit([
-      [
-        THREADS_STORE,
-        {
-          ...row,
-          lastMessage: {
-            body: message.body,
-            senderKind: message.senderKind,
-            createdAt: message.createdAt,
-            hasAttachments: message.attachments.length > 0,
-          },
-          lastMessageAt: message.createdAt,
-        },
-      ],
-    ]);
+    await this.commit([[THREADS_STORE, summaryWithMessage(row, message)]]);
+  }
+
+  /**
+   * Paints a line the composer just sent into the list before the server has
+   * answered. A thread the list has not cached yet is materialised from the
+   * fallback name so a brand-new assistant thread is already a row on return.
+   */
+  async previewMessage(
+    conversationId: string,
+    message: ChatMessage,
+    fallback?: { title: string; specialistKey?: string | null }
+  ): Promise<void> {
+    const row = await this.connection.run(async (db) => {
+      const transaction = db.transaction(THREADS_STORE, 'readonly');
+      return promisifyRequest(
+        transaction.objectStore(THREADS_STORE).get(conversationId) as IDBRequest<
+          ChatConversationSummary | undefined
+        >
+      );
+    }, undefined);
+
+    if (row) {
+      await this.commit([[THREADS_STORE, summaryWithMessage(row, message)]]);
+      return;
+    }
+    if (!fallback) return;
+
+    const summary: ChatConversationSummary = {
+      id: conversationId,
+      kind: 'agent',
+      status: 'active',
+      title: fallback.title,
+      specialistKey: fallback.specialistKey ?? null,
+      counterpart: null,
+      myStatus: 'active',
+      myDraft: null,
+      lastMessage: summaryLastMessage(message),
+      unreadCount: 0,
+      openActions: 0,
+      lastMessageAt: message.createdAt,
+      createdAt: message.createdAt,
+    };
+    await this.commit([[THREADS_STORE, summary]]);
+  }
+
+  /**
+   * Keeps the list's cached row equal to a thread header the open thread just
+   * read, including the newest line. A thread opened from a fresh draft gets
+   * its row here even if the list has not been read since it was minted.
+   */
+  async saveSummary(summary: ChatConversationSummary): Promise<void> {
+    await this.commit([[THREADS_STORE, summary]]);
   }
 
   /**

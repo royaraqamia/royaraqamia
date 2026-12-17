@@ -47,6 +47,9 @@ import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
 import { ChatAudioInline } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import type { ChatComposerMode } from '@/frontend/ui/chats/chat-composer';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
+import { PendingMessageRow } from '@/frontend/ui/chats/pending-message-row';
+import { createPendingTurn, type PendingTurn } from '@/frontend/state/chats/pending-turn';
+import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
@@ -173,6 +176,16 @@ export function AssistantPanel({
    * the first screen until a visible message exists (#2420, #2421).
    */
   const draftThreadRef = useRef<string | null>(null);
+  /** The first turn painted before its thread exists, then handed to the hook. */
+  const [draftPending, setDraftPending] = useState<PendingTurn | null>(null);
+  const draftPreviewsRef = useRef<Record<string, string>>({});
+  const draftResumeRef = useRef<{
+    body: string;
+    files: File[];
+    fresh: File[];
+    held: ChatAttachmentInput[];
+    location?: ChatLocationInput;
+  } | null>(null);
   /** This instance's send count, so an upload that lands after it is dropped. */
   const sentRef = useRef(0);
   /** A pick removed while its bytes were still uploading is not the draft's. */
@@ -320,10 +333,21 @@ export function AssistantPanel({
     draftThreadRef.current = null;
     localUploadsRef.current.clear();
     removedFilesRef.current.clear();
+    setDraftPending(null);
+    draftResumeRef.current = null;
+    for (const url of Object.values(draftPreviewsRef.current)) URL.revokeObjectURL(url);
+    draftPreviewsRef.current = {};
     setFailure(null);
     setNotice(null);
     setRemembered(null);
   }, [identity, rememberThread]);
+
+  useEffect(
+    () => () => {
+      for (const url of Object.values(draftPreviewsRef.current)) URL.revokeObjectURL(url);
+    },
+    []
+  );
 
   // The server holds the hidden thread this device's draft writes to: a first
   // file minted it here, or another device did and the draft row names it
@@ -581,29 +605,122 @@ export function AssistantPanel({
     }
   }
 
-  async function ask(body: string, files: File[]) {
-    // The field empties on the press, not on the answer (#1541).
-    const held = uploadedRef.current;
-    const fresh = files.filter((file) => !localUploadsRef.current.has(file));
-    void composerDraft.clear();
+  const fallbackTitle = () =>
+    thread?.title ??
+    assistantNameOr(remembered?.name ?? sessionAssistantName ?? ASSISTANT_PANEL_COPY.title);
+
+  function previewPending(message: ChatMessage) {
+    if (!message.conversationId) return;
+    void previewOutgoingMessage(identity, message.conversationId, message, {
+      title: fallbackTitle(),
+      specialistKey: thread?.specialistKey ?? null,
+    });
+  }
+
+  /**
+   * Paints the first message of a draft panel and mints its hidden thread; the
+   * pending hook takes the line over as soon as the thread has an id so the
+   * stream, the stored row and the retry all belong to one turn.
+   */
+  async function paintAndSend(
+    body: string,
+    files: File[],
+    fresh: File[],
+    held: ChatAttachmentInput[],
+    location?: ChatLocationInput
+  ) {
+    const mapped = new Set(localUploadsRef.current.values());
+    const restored = held.filter((attachment) => !mapped.has(attachment));
+    const target = threadIdRef.current ?? draftThreadRef.current ?? '';
+    const pending = createPendingTurn(target, body, files, restored, location);
+    for (const [index, attachment] of pending.message.attachments.entries()) {
+      if (index < restored.length) continue;
+      const file = files[index - restored.length];
+      if (file && typeof URL.createObjectURL === 'function') {
+        draftPreviewsRef.current[attachment.id] = URL.createObjectURL(file);
+      }
+    }
+    draftResumeRef.current = {
+      body,
+      files,
+      fresh,
+      held,
+      ...(location ? { location } : {}),
+    };
+    setDraftPending(pending);
+    setFailure(null);
+
     const id = await ensureThread();
-    if (!id) return;
-    // The panel takes the conversation as it sends, so the turn, the pending
-    // line and the next read all belong to the same thread.
+    if (!id) {
+      setDraftPending((current) => (current ? { ...current, status: 'failed' } : current));
+      return;
+    }
+
+    const ready = { ...pending.message, conversationId: id };
+    setDraftPending((current) =>
+      current ? { ...current, message: { ...current.message, conversationId: id } } : current
+    );
+    void previewOutgoingMessage(identity, id, ready, {
+      title: fallbackTitle(),
+      specialistKey: thread?.specialistKey ?? null,
+    });
     rememberThread(id);
-    const sent = await assistant.ask(body, fresh, { conversationId: id, attachments: held });
+    draftResumeRef.current = null;
+    setDraftPending(null);
+    const sent = await assistant.ask(body, fresh, {
+      conversationId: id,
+      attachments: held,
+      ...(location ? { location } : {}),
+      onPending: previewPending,
+    });
     if (sent) {
       sentRef.current += 1;
       localUploadsRef.current.clear();
     }
   }
 
+  function retryDraft() {
+    const saved = draftResumeRef.current;
+    if (!saved || assistant.isStreaming) return;
+    setDraftPending((current) => (current ? { ...current, status: 'sending' } : current));
+    void paintAndSend(saved.body, saved.files, saved.fresh, saved.held, saved.location);
+  }
+
+  function ask(body: string, files: File[]) {
+    if (draftPending?.status === 'sending' && !threadIdRef.current && !draftThreadRef.current) {
+      return;
+    }
+    // The field empties on the press, not on the answer (#1541).
+    const held = uploadedRef.current;
+    const fresh = files.filter((file) => !localUploadsRef.current.has(file));
+    void composerDraft.clear();
+    const existing = threadIdRef.current ?? draftThreadRef.current ?? composerDraft.conversationId;
+    if (existing) {
+      rememberThread(existing);
+      void assistant.ask(body, fresh, {
+        conversationId: existing,
+        attachments: held,
+        onPending: previewPending,
+      });
+      return;
+    }
+    void paintAndSend(body, files, fresh, held);
+  }
+
   /** A shared point starts a turn with the point as the question's context. */
-  async function sendLocation(location: ChatLocationInput) {
-    const id = await ensureThread();
-    if (!id) return false;
-    rememberThread(id);
-    return assistant.ask('', [], { conversationId: id, location });
+  function sendLocation(location: ChatLocationInput) {
+    const existing = threadIdRef.current ?? draftThreadRef.current ?? composerDraft.conversationId;
+    if (existing) {
+      rememberThread(existing);
+      void assistant.ask('', [], {
+        conversationId: existing,
+        location,
+        onPending: previewPending,
+      });
+      return true;
+    }
+    void paintAndSend('', [], [], [], location);
+    return true;
   }
 
   function startEdit(message: ChatMessage) {
@@ -699,19 +816,24 @@ export function AssistantPanel({
    * ends, because a write the member must confirm is not activity, it is a block.
    */
   const openAction = actions.some((action) => action.status === 'proposed');
-  const phaseLine = assistant.isStreaming
-    ? assistant.phase?.kind === 'tool'
-      ? assistant.phase.label
-      : assistant.phase?.kind === 'waiting'
-        ? ASSISTANT_PANEL_COPY.waiting
-        : assistant.phase?.kind === 'writing'
-          ? ASSISTANT_PANEL_COPY.writing
-          : assistant.phase?.kind === 'proposal'
-            ? ASSISTANT_PANEL_COPY.needsYou
-            : ASSISTANT_PANEL_COPY.thinking
-    : openAction
-      ? ASSISTANT_PANEL_COPY.needsYou
-      : null;
+  const pendingVisible = draftPending ?? assistant.pending;
+  const pendingComposer = state === 'pre' || (state === 'loading' && Boolean(pendingVisible));
+  const phaseLine =
+    draftPending?.status === 'sending'
+      ? ASSISTANT_PANEL_COPY.thinking
+      : assistant.isStreaming
+        ? assistant.phase?.kind === 'tool'
+          ? assistant.phase.label
+          : assistant.phase?.kind === 'waiting'
+            ? ASSISTANT_PANEL_COPY.waiting
+            : assistant.phase?.kind === 'writing'
+              ? ASSISTANT_PANEL_COPY.writing
+              : assistant.phase?.kind === 'proposal'
+                ? ASSISTANT_PANEL_COPY.needsYou
+                : ASSISTANT_PANEL_COPY.thinking
+        : openAction
+          ? ASSISTANT_PANEL_COPY.needsYou
+          : null;
 
   /**
    * The name the member gave their copy, painted from the snapshot before the
@@ -820,8 +942,19 @@ export function AssistantPanel({
             dismissOnNavigate={onDismiss}
             readOnly={offline}
           />
-        ) : state === 'pre' ? (
-          <div className="min-h-0 flex-1" />
+        ) : pendingComposer ? (
+          <div className="dialog-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4">
+            {pendingVisible ? (
+              <PendingMessageRow
+                message={pendingVisible.message}
+                status={{
+                  status: pendingVisible.status === 'failed' ? 'failed' : 'queued',
+                }}
+                error={draftPending ? failure : assistant.error}
+                onRetry={draftPending ? retryDraft : assistant.retryPending}
+              />
+            ) : null}
+          </div>
         ) : (
           <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto dialog-scrollbar px-4 py-4">
             {state === 'loading' ? (
@@ -866,22 +999,23 @@ export function AssistantPanel({
             stopLabel={ASSISTANT_PANEL_COPY.stop}
             mode={composerMode}
           />
-        ) : state === 'pre' ? (
+        ) : pendingComposer ? (
           <AssistantComposer
             assistant={{
-              available: preState?.available ?? true,
-              allowance: preState?.allowance ?? null,
+              available: preState?.available ?? assistant.available ?? true,
+              allowance: assistant.allowance ?? preState?.allowance ?? null,
               // A first turn that fails (offline, or a draft's files the server
               // will not take) is the ordinary failed-send sentence, not a
               // silent drop: the first screen is still the turn's surface (#2421).
               error: assistant.error,
               isStreaming: assistant.isStreaming,
               stop: assistant.stop,
+              phase: assistant.phase,
             }}
             quota={FIRST_SCREEN_QUOTA}
             draft={draft}
             onDraft={setDraft}
-            onAsk={(body, files) => void ask(body, files)}
+            onAsk={(body, files) => ask(body, files)}
             uploaded={restoredUploaded}
             onRemoveUploaded={(index) => void removeUploaded(index)}
             onFileRemoved={removePicked}

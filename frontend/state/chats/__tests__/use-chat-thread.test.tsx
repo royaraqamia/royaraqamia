@@ -567,6 +567,83 @@ describe('useChatThread queue', () => {
     );
   });
 
+  it('queues a pre-uploaded draft file with its local preview and no second upload', async () => {
+    api.sendChatMessage.mockReset().mockRejectedValue(new TypeError('offline'));
+    attachments.uploadChatAttachment.mockReset();
+    const state = await renderThread();
+    const file = new File(['abc'], 'photo.png', { type: 'image/png' });
+    const uploaded = {
+      storagePath: 'c-1/uuid/file.png',
+      fileName: 'photo.png',
+      mimeType: 'image/png',
+      byteSize: 3,
+    };
+
+    let queued = false;
+    await act(async () => {
+      queued = await state.send('', [file], [], new Map([[file, uploaded]]));
+    });
+    expect(queued).toBe(true);
+
+    const line = captured!.messages.find((message) => message.attachments.length > 0);
+    expect(line?.attachments[0]).toMatchObject({
+      fileName: 'photo.png',
+      mimeType: 'image/png',
+      byteSize: 3,
+    });
+    await waitFor(() => expect(api.sendChatMessage).toHaveBeenCalled());
+    expect(api.sendChatMessage.mock.calls[0]?.[1]).toMatchObject({
+      clientId: line?.clientId,
+      attachments: [uploaded],
+    });
+    expect(attachments.uploadChatAttachment).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(captured!.pending[line!.clientId!]).toMatchObject({ status: 'queued' })
+    );
+  });
+
+  it('paints a shared point at once and keeps a failed pin for retry', async () => {
+    api.sendChatMessage.mockReset().mockRejectedValueOnce(new TypeError('offline'));
+    const state = await renderThread();
+
+    let sent = false;
+    await act(async () => {
+      sent = await state.sendLocation({ latitude: 33.5, longitude: 36.2, accuracy: 12 });
+    });
+    expect(sent).toBe(true);
+
+    const local = () => captured!.messages.find((message) => message.location?.latitude === 33.5);
+    expect(local()?.id.startsWith('pending-location-')).toBe(true);
+    await waitFor(() =>
+      expect(captured!.pending[local()!.clientId!]).toMatchObject({ status: 'failed' })
+    );
+
+    api.sendChatMessage.mockResolvedValueOnce({
+      success: true,
+      message: {
+        id: 'm-location',
+        conversationId: 'c-1',
+        senderId: 'u-1',
+        senderKind: 'user',
+        body: null,
+        replyToId: null,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: '2026-12-17T10:00:00.000Z',
+        attachments: [],
+        location: { latitude: 33.5, longitude: 36.2, accuracy: 12, label: 'دمشق' },
+        replyTo: null,
+      },
+    });
+    await act(async () => {
+      captured!.retrySend();
+    });
+
+    await waitFor(() => expect(captured!.messages.some((m) => m.id === 'm-location')).toBe(true));
+    expect(captured!.messages.some((m) => m.id.startsWith('pending-location-'))).toBe(false);
+    expect(captured!.pending).toEqual({});
+  });
+
   it('marks a refused line as failed, and retries it on demand', async () => {
     api.sendChatMessage
       .mockReset()
