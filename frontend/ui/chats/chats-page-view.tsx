@@ -13,7 +13,10 @@ import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/sectio
  */
 export function ChatsPageView() {
   return (
-    <main id="main-content" className="mx-auto w-full max-w-3xl px-4 pb-16 pt-6 sm:px-6">
+    <main
+      id="main-content"
+      className="mx-auto min-h-[var(--roy-page-height)] w-full max-w-3xl bg-background px-4 pb-16 pt-6 text-foreground sm:px-6"
+    >
       <header className="mb-8 text-center">
         <SectionTitle as="h1">
           <SectionTitleHighlight>المحادثات</SectionTitleHighlight>

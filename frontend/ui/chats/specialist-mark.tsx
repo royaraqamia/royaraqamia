@@ -1,5 +1,4 @@
-import Image from 'next/image';
-
+import { AvatarImage } from '@/frontend/ui/shared/avatar-image';
 import { cn } from '@/frontend/shared/cn';
 import { PresenceDot } from '@/frontend/ui/shared/presence-dot';
 
@@ -69,16 +68,16 @@ export function SpecialistMark({
         )}
       >
         <span className={glyphClassName}>{glyph}</span>
-        {avatarUrl ? (
-          <Image
-            src={avatarUrl}
-            alt=""
-            width={36}
-            height={36}
-            unoptimized
-            className="absolute inset-0 size-full rounded-full object-cover"
-          />
-        ) : null}
+        <AvatarImage
+          src={avatarUrl}
+          alt=""
+          width={36}
+          height={36}
+          sizes="36px"
+          unoptimized
+          className="rounded-full object-cover"
+          fallback={null}
+        />
       </span>
       {online ? <PresenceDot label={onlineLabel} side={presenceSide} /> : null}
     </span>

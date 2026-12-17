@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { User } from 'lucide-react';
+import { AvatarImage } from '@/frontend/ui/shared/avatar-image';
 import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
 import { ViewerImageLink } from '@/frontend/ui/viewer/viewer-launcher';
 import { markdownImageSources } from '@/frontend/ui/viewer/viewer-item';
@@ -90,19 +91,24 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
               aria-label={POST_CARD_COPY.authorLink.replace('{name}', post.author.name)}
               className="relative z-20 mb-3 flex w-fit items-center gap-2.5 rounded-full transition-safe duration-150 ease-out hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             >
-              {post.author.avatar_url?.trim() ? (
-                <BoundedImage
+              <span className="relative inline-flex size-7 shrink-0">
+                <AvatarImage
                   src={post.author.avatar_url}
                   alt={post.author.name}
                   width={28}
                   height={28}
-                  className="size-7 rounded-full object-cover ring-2 ring-primary/20 shrink-0 transition-transform duration-200 hover:scale-105"
+                  sizes="28px"
+                  className="rounded-full object-cover ring-2 ring-primary/20 transition-transform duration-200 hover:scale-105"
+                  fallback={
+                    <span
+                      aria-hidden="true"
+                      className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-primary"
+                    >
+                      <User className="size-3.5" />
+                    </span>
+                  }
                 />
-              ) : (
-                <div className="size-7 rounded-full bg-primary/15 flex items-center justify-center text-primary shrink-0">
-                  <User className="size-3.5" />
-                </div>
-              )}
+              </span>
               <span className="flex min-w-0 flex-col text-start">
                 <span className="truncate text-xs font-bold text-foreground">
                   {post.author.name}

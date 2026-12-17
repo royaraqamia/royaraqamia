@@ -54,18 +54,24 @@ export function ProfilePostsSection({
   const isOwner = viewerId !== null && viewerId === memberId;
   const canReadDrafts = hasSession || isUnconfirmed;
 
+  const ownerCanRead = isOwner && canReadDrafts;
   const drafts = useCachedRead<Post[]>({
     identity,
     key: 'own-unpublished-posts',
     read: getOwnUnpublishedPosts,
-    enabled: isOwner && canReadDrafts,
+    enabled: ownerCanRead,
     sensitive: true,
     revalidateOn: ['mount', 'focus'],
   });
 
-  const unpublished = drafts.data ?? [];
+  // The read is always the signed-in caller's own rows. It stays in the
+  // identity's cache while they visit other members, so the screen gates the
+  // painted copy on ownership too: a disabled read still returns its cached
+  // entry, and reusing that entry on another member's profile showed the
+  // visitor's drafts and scheduled posts above that member's published cards.
+  const unpublished = ownerCanRead ? (drafts.data ?? []) : [];
   // The owner's read has not answered yet, so "no drafts" is not known to be true.
-  const draftsKnown = !isOwner || !drafts.isLoading;
+  const draftsKnown = !ownerCanRead || !drafts.isLoading;
   const showEmpty = !hasPublished && unpublished.length === 0 && draftsKnown;
 
   if (unpublished.length === 0 && !hasPublished) {

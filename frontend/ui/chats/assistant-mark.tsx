@@ -1,5 +1,4 @@
-import Image from 'next/image';
-
+import { AvatarImage } from '@/frontend/ui/shared/avatar-image';
 import { cn } from '@/frontend/shared/cn';
 import { PresenceDot } from '@/frontend/ui/shared/presence-dot';
 
@@ -36,7 +35,7 @@ export function AssistantMark({
     <span className={cn('relative inline-flex shrink-0 size-9', className)}>
       <span
         aria-hidden="true"
-        className="inline-flex size-full items-center justify-center rounded-full bg-linear-to-br from-violet-500 via-fuchsia-500 to-indigo-600 text-white shadow-[0_6px_16px_-8px_rgba(139,92,246,0.9)]"
+        className="relative inline-flex size-full items-center justify-center rounded-full bg-linear-to-br from-violet-500 via-fuchsia-500 to-indigo-600 text-white shadow-[0_6px_16px_-8px_rgba(139,92,246,0.9)]"
       >
         <svg
           viewBox="0 0 24 24"
@@ -48,16 +47,16 @@ export function AssistantMark({
               ringed version before it read as a planet. */}
           <path d="M12 4a8 8 0 1 0 0 16 10 10 0 0 1 0-16Z" fill="currentColor" />
         </svg>
-        {avatarUrl ? (
-          <Image
-            src={avatarUrl}
-            alt=""
-            width={36}
-            height={36}
-            unoptimized
-            className="absolute inset-0 size-full rounded-full object-cover"
-          />
-        ) : null}
+        <AvatarImage
+          src={avatarUrl}
+          alt=""
+          width={36}
+          height={36}
+          sizes="36px"
+          unoptimized
+          className="rounded-full object-cover"
+          fallback={null}
+        />
       </span>
       {online ? <PresenceDot label={onlineLabel} /> : null}
     </span>
