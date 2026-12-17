@@ -65,11 +65,28 @@ dotenv.config({ path: ['.env.local', '.env'] });
  * `hideProfile` sets the `is_hidden` flag (ADR-0127) on every run, so it is an
  * ordinary confirmed account the suite signs in as, and a row no public surface
  * names.
+ *
+ * It also refreshes a few published fixture posts owned by the account, because
+ * the public Community specs read feed cards and a long enough page from the
+ * project they run against. The dedicated dev project starts empty; production
+ * is never a valid target (the guard below refuses it).
  */
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const PRODUCTION_SUPABASE_REF = 'ievboaylytxgtijconak';
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+
+if (!SUPABASE_URL) {
+  console.error('NEXT_PUBLIC_SUPABASE_URL is not set; cannot prepare the E2E fixtures.');
+  process.exit(1);
+}
+
+if (SUPABASE_URL.includes(PRODUCTION_SUPABASE_REF)) {
+  console.error(
+    `Refusing to prepare E2E fixtures against the production Supabase project (${PRODUCTION_SUPABASE_REF}); point NEXT_PUBLIC_SUPABASE_URL at the dev project.`
+  );
+  process.exit(1);
+}
+
+const supabase = createClient(SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
 /** How long a bootstrap's Pro grant lasts; refreshed on every run. */
 const PRO_DAYS = 3650;
@@ -84,6 +101,74 @@ const PEER_NAME = 'E2E Peer';
 
 /** The one line the peer leaves in the fixture thread, so the thread has a bubble. */
 const FIXTURE_BODY = 'رسالة اختبار';
+
+/**
+ * Published feed fixtures for the guest public specs (`view-return`,
+ * `public-offline`). They are owned by the test account like its other rows and
+ * upserted on id so every run leaves the same deterministic feed on the dev
+ * project. Five cards give the mobile hub enough scroll room for the restore
+ * assertion.
+ */
+const PUBLIC_FEED_FIXTURES = [
+  {
+    id: '00000000-0000-4000-8000-000000000101',
+    slug: 'e2e-public-fixture-1',
+    content:
+      'كيف نبني منتجًا رقميًّا يبدأ من مشكلة حقيقية؟\n\nنبدأ بالسؤال قبل الحل: من الشخص الذي يتعب اليوم، وما الخطوة التي يخاف أن يخطئ فيها؟ ثم نرسم أصغر طريق يوصله إلى نتيجة واضحة.',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000102',
+    slug: 'e2e-public-fixture-2',
+    content:
+      'الوضوح قبل الزخرفة.\n\nالواجهة التي تفهمها من أول نظر أفضل من الواجهة التي تحتاج شرحًا. اجعل المحتوى هو البطل، ودع الألوان والحركة يخدمان القراءة لا ينافسانها.',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000103',
+    slug: 'e2e-public-fixture-3',
+    content:
+      'العمل عن بُعد يحتاج طقسًا لا شعارات.\n\nساعة صباحية بلا إشعارات، ملف واضح لما يُنجز اليوم، ومراجعة قصيرة في نهاية اليوم. النظام الصغير الذي يصمد أفضل من الحماس الذي يذوب بعد أسبوع.',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000104',
+    slug: 'e2e-public-fixture-4',
+    content:
+      'السرعة ميزة، لكن الصدق أولًا.\n\nعندما يتأخر الاتصال قل ما يحدث، وعندما يفشل الطلب احفظ العمل واسمح بإعادة المحاولة. الثقة تُبنى حين يجد المستخدم طريقه بدل أن يخمّن.',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000105',
+    slug: 'e2e-public-fixture-5',
+    content:
+      'التعلّم يبدأ بمحاولة صغيرة.\n\nاختر مسألة واحدة، اكتب أصغر نسخة منها، واعرضها على شخص يستخدمها فعلًا. الملاحظات التي تعود من الاستخدام أصدق من عشر ساعات من التخمين.',
+  },
+] as const;
+
+/** Refreshes the public Community cards the guest offline specs read. */
+async function ensurePublicFeedFixtures(userId: string) {
+  const now = Date.now();
+  const rows = PUBLIC_FEED_FIXTURES.map((fixture, index) => {
+    const stamp = new Date(now - index * 60_000).toISOString();
+    return {
+      id: fixture.id,
+      author_id: userId,
+      slug: fixture.slug,
+      content: fixture.content,
+      status: 'published',
+      published_at: stamp,
+      created_at: stamp,
+      updated_at: stamp,
+      community_visible: true,
+      reading_time_minutes: 1,
+      deleted_at: null,
+    };
+  });
+
+  const { error } = await supabase.from('posts').upsert(rows, { onConflict: 'id' });
+  if (error) {
+    console.error(`Failed to seed the public Community fixtures: ${error.message} (${error.code})`);
+    process.exit(1);
+  }
+  console.log(`Public Community fixtures ready: ${rows.length}`);
+}
 
 /** The pair key the participants trigger writes, sorted the same way it sorts. */
 function directKey(a: string, b: string): string {
@@ -690,6 +775,7 @@ async function main() {
   const stale = reset ? null : staleMinutes();
   await purgeChatFixture(userId, peerId, { reset, staleMinutes: stale });
   await ensureChatFixture(userId, peerId);
+  await ensurePublicFeedFixtures(userId);
 }
 
 void main();

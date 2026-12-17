@@ -61,9 +61,10 @@ jobs:
         env:
           SW_UPDATE_E2E: '1'
           NEXT_PUBLIC_WHATSAPP_PHONE: '963968478904'
-          NEXT_PUBLIC_SUPABASE_URL: 'https://ievboaylytxgtijconak.supabase.co'
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_S6OJdmRtfmL_trKAY1ypqQ_WZYRjVK2'
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # The dedicated dev project, never production.
+          NEXT_PUBLIC_SUPABASE_URL: 'https://lghceglpcdayvfyubfig.supabase.co'
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_Qk0P735t0hhppjwOKidonA_mxCEYS8o'
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
 
       - name: Upload failure artifacts
         if: failure()
