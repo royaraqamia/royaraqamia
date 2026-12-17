@@ -24,7 +24,7 @@ const ROOT = process.env.CONTRACT_BOUNDARY_ROOT
   ? resolve(process.env.CONTRACT_BOUNDARY_ROOT)
   : resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONTRACTS = join(ROOT, 'shared', 'contracts');
-const SCAN_DIRS = ['frontend', 'app'];
+const SCAN_DIRS = ['frontend', 'app', 'shared'];
 
 function walk(dir, predicate) {
   const out = [];

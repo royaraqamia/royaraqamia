@@ -3,7 +3,7 @@
 import {
   AGENT_AUDIT_CAUSE_COPY,
   AGENT_AUDIT_OUTCOME_COPY,
-} from '@/shared/contracts/agent-action-audit';
+} from '@/shared/contracts/agent-action-audit-constants';
 import type { AgentConsoleOrigin, AgentConsoleTurnState } from './agent-console';
 
 /** A turn and a run are different things; the operator sees both. */

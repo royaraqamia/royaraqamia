@@ -1,4 +1,7 @@
-import { CHAT_DOCUMENT_MIME_TYPES, chatAttachmentIsReadableText } from '@/shared/contracts/chat';
+import {
+  CHAT_DOCUMENT_MIME_TYPES,
+  chatAttachmentIsReadableText,
+} from '@/shared/contracts/chat-constants';
 
 /**
  * The kinds of file the in-app viewer can draw. A `file` is still a file: it
