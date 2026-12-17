@@ -1,4 +1,5 @@
 import type { NotificationRepository } from '@/backend/repositories/notifications/notifications-repository';
+import type { RateLimitCheck } from '@/backend/clients/rate-limiter';
 import type { Notification } from '@/shared/contracts/notifications';
 import { toPushUrl, type PushPayload } from '@/shared/contracts/push';
 import { mapWithConcurrency, type PushSender } from '@/backend/services/push/dispatch';
@@ -9,7 +10,7 @@ const WEBHOOK_CONCURRENCY = 10;
 export interface PushWebhookServiceDeps {
   notifications: Pick<NotificationRepository, 'findByIds'>;
   notifier: PushSender;
-  checkRateLimit: (key: string, limit: number, windowMs: number) => Promise<boolean>;
+  checkRateLimit: RateLimitCheck;
   schedule: (fn: () => void | Promise<void>) => void;
   /** Damascus day: the clock the reminder selection itself fires on. */
   dateKey: () => string;

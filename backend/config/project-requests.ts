@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { getAdminSupabase } from '@/backend/config/supabase';
-import { checkRateLimit } from '@/backend/config/rate-limiter';
+import { failClosedRateLimitCheck } from '@/backend/config/rate-limiter';
 import { createNotificationFanout, type NotificationFanout } from '@/backend/config/notifications';
 import { createProjectRequestsRepository } from '@/backend/repositories/project-requests';
 import {
@@ -23,7 +23,7 @@ export function createDefaultProjectRequestService(
 ): ProjectRequestService {
   return createProjectRequestService({
     repository: createProjectRequestsRepository(supabase ?? getAdminSupabase()),
-    checkRateLimit,
+    checkRateLimit: failClosedRateLimitCheck,
     generateReferenceCode: generateProjectRequestReferenceCode,
     notifyAdmins: createProjectRequestNotifier(),
     captureException: (error, options) => Sentry.captureException(error, options),

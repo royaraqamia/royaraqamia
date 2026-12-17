@@ -10,12 +10,13 @@ import {
   type RetainerInput,
   type RetainerUpdateInput,
 } from '@/shared/contracts/retainers';
+import type { RateLimitCheck } from '@/backend/clients/rate-limiter';
 import { toNullableText } from '@/shared/contracts/text';
 import type { Paginated } from '@/shared/pagination';
 import { mintReferenceCode, mintWithUniqueCode } from '@/shared/reference-code';
 
-// A loose per-IP abuse backstop, deliberately fail-open: if the limiter's store
-// is unreachable, a lead form must keep accepting leads. The limit is generous
+// A loose per-IP abuse backstop: fail-closed, so a limiter store outage refuses
+// the request rather than silently removing the ceiling. The limit is generous
 // because a shared network (office, agency) can legitimately send many.
 const IP_LIMIT = 10;
 const WINDOW_MS = 10 * 60_000;
@@ -57,7 +58,7 @@ export interface RetainerNotifier {
 
 export interface RetainerServiceDeps {
   repository: RetainersRepository;
-  checkRateLimit: (key: string, limit: number, windowMs: number) => Promise<boolean>;
+  checkRateLimit: RateLimitCheck;
   generateReferenceCode: () => string;
   /** Fail-safe: called after the row is committed, never allowed to throw upstream. */
   notifyAdmins?: RetainerNotifier;

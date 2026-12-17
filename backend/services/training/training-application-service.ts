@@ -11,6 +11,7 @@ import {
   type TrainingApplicationUpdateInput,
   type TrainingReleaseTargetStatus,
 } from '@/shared/contracts/training';
+import type { RateLimitCheck } from '@/backend/clients/rate-limiter';
 import { toNullableText } from '@/shared/contracts/text';
 import type { Paginated } from '@/shared/pagination';
 import { mintReferenceCode, mintWithUniqueCode } from '@/shared/reference-code';
@@ -19,8 +20,8 @@ import { mintReferenceCode, mintWithUniqueCode } from '@/shared/reference-code';
 // students can apply from one shared network (classroom, NAT, campus WiFi), and
 // a tight per-IP cap would 429 almost all of them. The global limit is what
 // actually bounds total load (DB writes + notification fan-out) under a flood.
-// Both are deliberately fail-open: if the limiter's store is unreachable, a lead
-// form must keep accepting leads.
+// Both are fail-closed: a limiter store outage refuses the application rather
+// than silently removing the ceiling.
 const IP_LIMIT = 300;
 const GLOBAL_LIMIT = 1_000;
 const WINDOW_MS = 10 * 60_000;
@@ -103,7 +104,7 @@ export interface TrainingApplicationNotifier {
 
 export interface TrainingApplicationServiceDeps {
   repository: TrainingApplicationsRepository;
-  checkRateLimit: (key: string, limit: number, windowMs: number) => Promise<boolean>;
+  checkRateLimit: RateLimitCheck;
   generateReferenceCode: () => string;
   /**
    * Gates the form. The apply page hides the button when the course is closed,
