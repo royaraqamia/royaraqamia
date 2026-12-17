@@ -356,6 +356,7 @@ export type Database = {
           settled_at: string | null;
           started_at: string | null;
           state: string;
+          usage_event_id: string | null;
         };
         Insert: {
           attempts?: number;
@@ -376,6 +377,7 @@ export type Database = {
           started_at?: string | null;
           settled_at?: string | null;
           state?: string;
+          usage_event_id?: string | null;
         };
         Update: {
           attempts?: number;
@@ -395,6 +397,7 @@ export type Database = {
           started_at?: string | null;
           settled_at?: string | null;
           state?: string;
+          usage_event_id?: string | null;
         };
         Relationships: [];
       };
@@ -5568,6 +5571,10 @@ export type Database = {
       };
       send_daily_habit_reminders: { Args: never; Returns: undefined };
       send_recovery_nudges: { Args: never; Returns: undefined };
+      set_chat_message_transcript: {
+        Args: { p_body: string; p_message_id: string; p_user_id: string };
+        Returns: boolean;
+      };
       set_chat_thread_archived: {
         Args: { p_archived: boolean; p_conversation_id: string };
         Returns: boolean;

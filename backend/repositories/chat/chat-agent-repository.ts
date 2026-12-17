@@ -139,12 +139,20 @@ export interface ChatAgentRepository {
       attachments?: ChatAttachmentInput[];
       screen?: ScreenContextInput;
       clientId?: string;
+      /** The usage_events row reserved by the POST, released if the turn fails (ADR-0233). */
+      usageEventId?: string | null;
       /** A run's row is created running: the sweep owns it, so no queue claims it. */
       origin?: AgentTurnOrigin;
     }
   ): Promise<string>;
   /** The words a voice note turned out to hold, written once it is transcribed. */
   setTurnQuestion(turnId: string, question: string): Promise<void>;
+  /**
+   * Writes a voice note's transcript into the member's own message body without
+   * stamping it as a member edit (ADR-0126). The worker calls it on the service
+   * role after the attachment-only question row already exists.
+   */
+  setMessageTranscript(messageId: string, userId: string, body: string): Promise<boolean>;
   /** Counts a retry the turn is about to take. */
   recordAttempt(turnId: string, attempts: number): Promise<void>;
   /** The answer landed. */
@@ -274,6 +282,7 @@ export function createSupabaseChatAgentRepository(
           ...(extras?.attachments?.length ? { attachments: extras.attachments } : {}),
           ...(extras?.screen ? { screen: extras.screen as never } : {}),
           ...(extras?.clientId ? { client_id: extras.clientId } : {}),
+          ...(extras?.usageEventId ? { usage_event_id: extras.usageEventId } : {}),
         })
         .select('id')
         .single();
@@ -286,6 +295,17 @@ export function createSupabaseChatAgentRepository(
       const { error } = await supabase.from('agent_turns').update({ question }).eq('id', turnId);
 
       if (error) throw repositoryFailure('chat.agent.setTurnQuestion', error);
+    },
+
+    async setMessageTranscript(messageId, userId, body) {
+      const { data, error } = await supabase.rpc('set_chat_message_transcript', {
+        p_message_id: messageId,
+        p_user_id: userId,
+        p_body: body,
+      });
+
+      if (error) throw repositoryFailure('chat.agent.setMessageTranscript', error);
+      return data === true;
     },
 
     async dueTurns(limit) {

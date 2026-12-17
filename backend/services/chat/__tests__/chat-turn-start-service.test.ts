@@ -82,6 +82,7 @@ describe('the POST half of a durable turn (ADR-0233)', () => {
     });
     expect(agent.startTurn).toHaveBeenCalledWith('conversation-1', 'user-1', 'سؤالي', {
       clientId: 'client-1',
+      usageEventId: 'event-1',
     });
     expect(agent.setConversationPhase).toHaveBeenCalledWith('conversation-1', 'waiting');
     expect(events.append).toHaveBeenCalledWith('turn-1', {
@@ -109,8 +110,33 @@ describe('the POST half of a durable turn (ADR-0233)', () => {
       'conversation-1',
       'user-1',
       'هذا موقعي\nشارك العضو موقعه: دمشق (33.51381, 36.27653)',
-      {}
+      { usageEventId: 'event-1' }
     );
+  });
+
+  it('writes an attachment-only question with no placeholder caption and keeps the reserved event id', async () => {
+    const { service, agent, chats } = make();
+    const voice = {
+      storagePath: 'conversation-1/voice/file.wav',
+      fileName: 'voice-note.wav',
+      mimeType: 'audio/wav',
+      byteSize: 128,
+    };
+
+    await service.start('user-1', 'conversation-1', { attachments: [voice] });
+
+    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
+      attachments: [voice],
+    });
+    expect(chats.sendMessage).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ body: 'أرسل ملفاً' })
+    );
+    expect(agent.startTurn).toHaveBeenCalledWith('conversation-1', 'user-1', '', {
+      attachments: [voice],
+      usageEventId: 'event-1',
+    });
   });
 
   it('returns the same turn for a retried client id instead of starting another', async () => {

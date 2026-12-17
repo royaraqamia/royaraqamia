@@ -241,6 +241,7 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
     startTurn: vi.fn(async () => 'turn-1'),
     setMessageMedia: vi.fn(async () => undefined),
     setTurnQuestion: vi.fn(async () => undefined),
+    setMessageTranscript: vi.fn(async () => true),
     recordAttempt: vi.fn(async () => undefined),
     settleTurn: vi.fn(async () => undefined),
     failTurn: vi.fn(async () => undefined),
@@ -811,9 +812,9 @@ describe('the assistant turn', () => {
     expect(agent.setTurnQuestion).toHaveBeenCalledWith('turn-1', 'اشتريت قهوة');
   });
 
-  it('continues the turn with a named audio file when the transcriber cannot read it', async () => {
+  it('refuses a voice note the transcriber cannot read instead of passing a placeholder to the model', async () => {
     const transcribe = vi.fn(async () => null);
-    const { service, chats, release } = makeService({
+    const { service, chats, release, agent } = makeService({
       client: {
         model: 'deepseek-v4.1-flash',
         async *streamReply() {},
@@ -832,22 +833,25 @@ describe('the assistant turn', () => {
       byteSize: 12,
     };
 
-    await collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [voice]));
+    await expect(
+      collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [voice]))
+    ).rejects.toMatchObject({
+      status: 422,
+      message: FAILURE_SENTENCES.transcription,
+    });
 
     expect(transcribe).toHaveBeenCalledTimes(1);
-    // The clip is still in the thread and the turn still answers: the model is
-    // told which file it could not hear instead of the member losing the turn
-    // (the behaviour ChatGPT and Gemini take past their own bounds).
-    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
-      body: '',
-      attachments: [voice],
-    });
-    expect(release).not.toHaveBeenCalled();
+    expect(chats.sendMessage).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(agent.failTurn).toHaveBeenCalledWith(
+      'turn-1',
+      expect.objectContaining({ error: FAILURE_SENTENCES.transcription })
+    );
   });
 
-  it('names an audio file too long for the transcriber without reading it', async () => {
+  it('refuses an audio file too long for the transcriber without reading it', async () => {
     const transcribe = vi.fn(async () => 'لن تُقرأ');
-    const { service, chats, attachments } = makeService({
+    const { service, chats, attachments, release } = makeService({
       client: {
         model: 'deepseek-v4.1-flash',
         async *streamReply() {},
@@ -866,14 +870,161 @@ describe('the assistant turn', () => {
       byteSize: 4_000_000,
     };
 
-    await collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [song]));
+    await expect(
+      collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [song]))
+    ).rejects.toMatchObject({
+      status: 422,
+      message: FAILURE_SENTENCES.transcription,
+    });
 
     expect(transcribe).not.toHaveBeenCalled();
     expect(attachments.download).not.toHaveBeenCalled();
-    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
-      body: '',
-      attachments: [song],
+    expect(chats.sendMessage).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes a voice note transcript into the stored question without losing its caption', async () => {
+    const client = scriptedClient([textStream('تم.')]);
+    const transcribe = vi.fn(async () => 'اشتريت قهوة');
+    client.transcribe = transcribe;
+    const { service, agent, chats } = makeService({ client });
+    const voice = {
+      storagePath: 'conversation-1/voice/note.wav',
+      fileName: 'voice-note.wav',
+      mimeType: 'audio/wav',
+      byteSize: 12,
+    };
+    const stored = {
+      ...message('message-q', 'user', 'ملاحظة'),
+      clientId: 'client-1',
+      attachments: [
+        { id: 'attachment-1', fileName: 'voice-note.wav', mimeType: 'audio/wav', byteSize: 12 },
+      ],
+    };
+    vi.mocked(chats.listMessages).mockResolvedValue({
+      messages: [stored],
+      nextCursor: null,
+      actions: [],
     });
+
+    const events = await collect(
+      service.executeTurn(
+        { ...turnRow('ملاحظة', { attachments: [voice] }), clientId: 'client-1' },
+        TURN_CONTEXT
+      )
+    );
+
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(agent.setMessageTranscript).toHaveBeenCalledWith(
+      'message-q',
+      'user-1',
+      'ملاحظة\nاشتريت قهوة'
+    );
+    expect(agent.setTurnQuestion).toHaveBeenCalledWith('turn-1', 'ملاحظة\nاشتريت قهوة');
+    expect(agent.settleTurn).toHaveBeenCalledWith('turn-1');
+    expect(client.calls[0]?.at(-1)).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'ملاحظة' },
+        { type: 'text', text: '[تسجيل صوتي] اشتريت قهوة' },
+      ],
+    });
+    expect(events.at(-1)?.type).toBe('done');
+  });
+
+  it('answers a voice note that could not be transcribed without calling the model', async () => {
+    const client = scriptedClient([]);
+    const transcribe = vi.fn(async () => null);
+    client.transcribe = transcribe;
+    const { service, agent, chats } = makeService({ client });
+    const voice = {
+      storagePath: 'conversation-1/voice/note.wav',
+      fileName: 'voice-note.wav',
+      mimeType: 'audio/wav',
+      byteSize: 12,
+    };
+    const stored = {
+      ...message('message-q', 'user', ''),
+      body: null,
+      clientId: 'client-1',
+      attachments: [
+        { id: 'attachment-1', fileName: 'voice-note.wav', mimeType: 'audio/wav', byteSize: 12 },
+      ],
+    };
+    vi.mocked(chats.listMessages).mockResolvedValue({
+      messages: [stored],
+      nextCursor: null,
+      actions: [],
+    });
+
+    const events = await collect(
+      service.executeTurn(
+        { ...turnRow('', { attachments: [voice] }), clientId: 'client-1' },
+        TURN_CONTEXT
+      )
+    );
+
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(client.calls).toHaveLength(0);
+    expect(agent.setMessageTranscript).not.toHaveBeenCalled();
+    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
+      'conversation-1',
+      FAILURE_SENTENCES.transcription,
+      undefined,
+      undefined,
+      undefined,
+      'turn-1'
+    );
+    expect(agent.failTurn).toHaveBeenCalledWith('turn-1', {
+      error: FAILURE_SENTENCES.transcription,
+      partialText: '',
+    });
+    expect(agent.settleTurn).not.toHaveBeenCalled();
+    expect(events).toEqual(
+      expect.arrayContaining([
+        { type: 'delta', text: FAILURE_SENTENCES.transcription },
+        expect.objectContaining({
+          type: 'done',
+          message: expect.objectContaining({ body: FAILURE_SENTENCES.transcription }),
+        }),
+      ])
+    );
+  });
+
+  it('answers an unreadable attachment with its refusal sentence in the durable path', async () => {
+    const client = scriptedClient([]);
+    const { service, agent } = makeService({ client });
+
+    const events = await collect(
+      service.executeTurn(
+        turnRow('', {
+          attachments: [
+            {
+              storagePath: 'conversation-1/docs/archive.zip',
+              fileName: 'archive.zip',
+              mimeType: 'application/zip',
+              byteSize: 40,
+            },
+          ],
+        }),
+        TURN_CONTEXT
+      )
+    );
+
+    expect(client.calls).toHaveLength(0);
+    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
+      'conversation-1',
+      FAILURE_SENTENCES.unreadableFile,
+      undefined,
+      undefined,
+      undefined,
+      'turn-1'
+    );
+    expect(agent.failTurn).toHaveBeenCalledWith('turn-1', {
+      error: FAILURE_SENTENCES.unreadableFile,
+      partialText: '',
+    });
+    expect(events.some((event) => event.type === 'done')).toBe(true);
   });
 
   it('hands an image to the model as an image part', async () => {

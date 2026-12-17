@@ -1151,16 +1151,18 @@ export class ChatAgentService {
     }
   }
 
-  /** The words in a voice note, or `null` when no model would transcribe it. */
-  private async spokenQuestion(attachment: ChatAttachmentInput): Promise<string | null> {
+  /** The words in a voice note; a refused or empty transcription is a sentence. */
+  private async spokenQuestion(attachment: ChatAttachmentInput): Promise<string> {
     const audio = await this.deps.attachments.download(attachment.storagePath);
-    if (!audio) throw new ChatAgentError(422, 'تعذّر قراءة التسجيل الصوتي. أعد إرساله.');
+    if (!audio) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
 
     const client = this.deps.client;
     if (!client) throw new ChatAgentError(503, UNAVAILABLE);
 
     const transcript = await client.transcribe(audio, attachment.mimeType);
-    return transcript ? normalizeChatBody(transcript) : null;
+    const words = transcript ? normalizeChatBody(transcript) : '';
+    if (!words) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
+    return words;
   }
 
   /**
@@ -1170,7 +1172,9 @@ export class ChatAgentService {
    * model — an image travels as an image part, a text file as text, and a
    * document as the words its own reader extracts (ADR-0140). A file no model
    * can read is refused with a sentence rather than guessed at, and the
-   * allowance the turn reserved is given back by the caller's catch.
+   * allowance the turn reserved is given back by the caller's catch. A failed
+   * transcription is the same kind of refusal: the model never sees a placeholder
+   * it could mistake for the member's words (ADR-0126 decision 4).
    */
   private async readAttachments(
     attachments: ChatAttachmentInput[],
@@ -1189,20 +1193,16 @@ export class ChatAgentService {
 
     for (const attachment of attachments) {
       if (chatAttachmentIsAudio(attachment.mimeType)) {
-        // The transcriber takes a one-minute input. A longer upload is a file
-        // the model cannot hear, not a reason to fail the turn: it is named in
-        // the prompt and the member still sees the clip in the thread.
+        // The transcriber takes a one-minute input; a longer audio message is
+        // not passed to the model as if it had been heard.
         const transcript =
           attachment.byteSize <= CHAT_VOICE_NOTE_MAX_BYTES
-            ? await this.spokenQuestion(attachment).catch(() => null)
+            ? await this.spokenQuestion(attachment)
             : null;
-        if (transcript) {
-          words.push(transcript);
-          parts.push({ type: 'text', text: `[${SPOKEN_LABEL}] ${transcript}` });
-          spoken = true;
-        } else {
-          parts.push({ type: 'text', text: `[ملف صوتي: ${attachment.fileName}]` });
-        }
+        if (!transcript) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
+        words.push(transcript);
+        parts.push({ type: 'text', text: `[${SPOKEN_LABEL}] ${transcript}` });
+        spoken = true;
         continue;
       }
 
@@ -1313,18 +1313,64 @@ export class ChatAgentService {
     if (specialistKey && !specialist) {
       await this.announceUnknownSpecialist(turn.conversationId, page.messages);
     }
+    const sent = this.questionMessageOf(page.messages, turn);
+
     // The POST wrote the question and stored its files on the turn. The runner
     // reads them into the same prompt parts the request used to build, so a
     // screenshot or a voice note is not lost just because the tab closed
-    // (ADR-0233 decision 7). A failed read leaves the words the member typed.
-    const read = await this.readAttachments(
-      turn.attachments ?? [],
-      Date.now() + CHAT_AGENT_TURN_TIMEOUT_MS
-    ).catch(() => ({
-      words: '',
-      parts: [] as AiChatContentPart[],
-      spoken: false,
-    }));
+    // (ADR-0233 decision 7). A failed read is a sentence to the member and a
+    // returned allowance, never an empty prompt the model answers by guessing.
+    let read: { words: string; parts: AiChatContentPart[]; spoken: boolean };
+    try {
+      read = await this.readAttachments(
+        turn.attachments ?? [],
+        Date.now() + CHAT_AGENT_TURN_TIMEOUT_MS
+      );
+    } catch (error) {
+      const sentence = error instanceof ChatAgentError ? error.message : COULD_NOT_READ;
+      if (!(error instanceof ChatAgentError)) {
+        logger.warn('Assistant attachment read failed', {
+          turn: turn.id,
+          error: String(error),
+        });
+      }
+      const refusal = await this.answerWithoutModel(turn, sentence);
+      yield { type: 'delta', text: sentence };
+      yield { type: 'done', message: refusal };
+      return;
+    }
+
+    // The transcript is the message (ADR-0126 decision 3): write the words into
+    // the member's row once, so the thread and every later turn hold them. The
+    // attachment-only row had no body, and a caption the member typed stays in
+    // front of the transcript rather than being overwritten.
+    if (read.words) {
+      const spokenBody = [sent?.body?.trim() ?? '', read.words].filter(Boolean).join('\n');
+      if (sent) {
+        try {
+          const saved = await this.deps.agent.setMessageTranscript(
+            sent.id,
+            turn.memberId,
+            spokenBody
+          );
+          if (!saved) {
+            logger.warn('Assistant transcript refused for the question row', { turn: turn.id });
+          }
+        } catch (error) {
+          logger.warn('Assistant transcript could not be written to the thread', {
+            turn: turn.id,
+            error: String(error),
+          });
+        }
+      }
+      await this.deps.agent.setTurnQuestion(turn.id, spokenBody).catch((error: unknown) => {
+        logger.warn('Assistant transcript could not be written to the turn row', {
+          turn: turn.id,
+          error: String(error),
+        });
+      });
+    }
+
     const question = [turn.question, read.words].filter(Boolean).join('\n') || turn.question;
     // A resumed turn opens exactly like the one the member was watching. The
     // request that started it is gone; the account row is not, and a turn that
@@ -1371,13 +1417,11 @@ export class ChatAgentService {
       // The stored question line is replaced by its own reading, exactly as the
       // request-bound turn built it: a file reaches the model as a part, not as
       // an empty body with a filename nobody sees.
-      const questionId = [...page.messages]
-        .reverse()
-        .find((message) => message.senderKind === 'user' && message.body === turn.question)?.id;
+      const storedQuestion = (turn.question ?? '').trim();
       const content: AiChatContentPart[] | string =
         read.parts.length > 0
           ? [
-              ...(turn.question ? [{ type: 'text' as const, text: turn.question }] : []),
+              ...(storedQuestion ? [{ type: 'text' as const, text: storedQuestion }] : []),
               ...read.parts,
             ]
           : question;
@@ -1400,7 +1444,7 @@ export class ChatAgentService {
           ...specialistBlock,
           ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
           ...trimHistory(
-            page.messages.filter((message) => message.id !== questionId),
+            page.messages.filter((message) => message.id !== sent?.id),
             CHAT_AGENT_HISTORY_MAX,
             historyTokenBudget(budgetLayers, { reserve: this.webReserve() })
           ),
@@ -1416,6 +1460,69 @@ export class ChatAgentService {
         .catch(() => undefined);
       throw error;
     }
+  }
+
+  /**
+   * The member's question row for a durable turn, by its client id when the
+   * client sent one, else by the exact words the POST stored. The newest match
+   * wins so a repeated sentence can never point at an older turn.
+   */
+  private questionMessageOf(
+    messages: readonly ChatMessage[],
+    turn: AgentTurnRow
+  ): ChatMessage | null {
+    if (turn.clientId) {
+      const byClient = [...messages]
+        .reverse()
+        .find((message) => message.senderKind === 'user' && message.clientId === turn.clientId);
+      if (byClient) return byClient;
+    }
+    const words = turn.question ?? '';
+    return (
+      [...messages]
+        .reverse()
+        .find((message) => message.senderKind === 'user' && (message.body ?? '') === words) ?? null
+    );
+  }
+
+  /**
+   * A turn refused before the model ran: the sentence is stored as the
+   * assistant's own message so it survives a reload, and the turn is marked
+   * failed so the database trigger returns its allowance (ADR-0126, ADR-0233).
+   */
+  private async answerWithoutModel(turn: AgentTurnRow, sentence: string): Promise<ChatMessage> {
+    const record = await this.deps.agent.insertAgentMessage(
+      turn.conversationId,
+      sentence,
+      undefined,
+      undefined,
+      undefined,
+      turn.id
+    );
+    await this.deps.agent
+      .failTurn(turn.id, { error: sentence, partialText: '' })
+      .catch((error: unknown) => {
+        logger.warn('Assistant refusal turn could not be closed', {
+          turn: turn.id,
+          error: String(error),
+        });
+      });
+    return {
+      id: record.id,
+      conversationId: record.conversationId,
+      senderId: null,
+      senderKind: 'agent',
+      body: record.body,
+      replyToId: record.replyToId,
+      editedAt: record.editedAt,
+      deletedAt: record.deletedAt,
+      createdAt: record.createdAt,
+      attachments: [],
+      replyTo: null,
+      sources: record.sources ?? null,
+      visual: record.visual ?? null,
+      media: record.media ?? null,
+    };
   }
 
   /**
