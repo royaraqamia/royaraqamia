@@ -1,63 +1,159 @@
 'use client';
 
-import { CHAT_MEDIA_ALT } from '@/shared/contracts/chat-media-constants';
-import type { ChatMedia } from '@/shared/contracts/chat-media';
+import {
+  CHAT_MEDIA_ALT,
+  chatMediaFileName,
+  chatMediaList,
+  type ChatMedia,
+} from '@/shared/contracts/chat-media';
+import { fileViewerKind } from '@/shared/contracts/file-viewer';
+import type { ChatAttachment } from '@/shared/contracts/chat';
+import { ChatAudioCard } from './chat-audio-card';
+import { ChatFormatCard } from './chat-format-card';
+import { ChatImage } from './chat-image';
+import { ChatVideoPreview } from './chat-video-preview';
+
+function attachmentFor(media: ChatMedia): ChatAttachment {
+  return {
+    id: `media:${media.url}`,
+    fileName: chatMediaFileName(media),
+    mimeType: media.mimeType,
+    byteSize: media.byteSize ?? 0,
+  };
+}
 
 /**
- * A picture or clip a member generated through a connected app (ADR-0216).
+ * Generated files from connected tools, drawn with the same inline cards as a
+ * member's own attachments (ADR-0216, extended to image/video/audio/file).
  *
- * Native browser elements, nothing else: the URL is a same-origin route that
- * mints a fresh signed URL for our own bucket on every read, so there is no
- * vendor token in the page and a thread reopened tomorrow draws the same file.
- * The Android shell is a WebView of this document, so this one renderer is what
- * both clients show and no native port is needed.
- *
- * A surface that holds the thread's viewer hands `onOpen` down; the tap then
- * promotes this file into that same reader, with no second viewer to load
- * (#2227). Without a surface to open into, the inline preview still draws.
+ * Up to four files ride one reply as a compact album; every card opens the same
+ * thread viewer at its place in the gallery. Audio plays where it sits through
+ * the page-level player, and files show their kind, name and size before the
+ * tap. No vendor URL or token reaches this component: each descriptor points at
+ * our same-origin media route.
  */
 export function AssistantMedia({
   media,
   onOpen,
+  conversationId,
+  messageId,
+  threadTitle,
+  mine = false,
 }: {
-  media: ChatMedia | null | undefined;
-  onOpen?: () => void;
+  /** A list, or one legacy descriptor from an older cached row. */
+  media: ChatMedia | readonly ChatMedia[] | null | undefined;
+  onOpen?: (media: ChatMedia) => void;
+  /** The thread and line the page-level audio player names the clip by. */
+  conversationId?: string;
+  messageId?: string;
+  threadTitle?: string;
+  mine?: boolean;
 }) {
-  if (!media) return null;
-  const alt = CHAT_MEDIA_ALT[media.kind];
+  const items = chatMediaList(media);
+  if (items.length === 0) return null;
 
-  const preview = (
-    <span className="block">
-      {media.kind === 'video' ? (
-        <video
-          src={media.url}
-          preload="metadata"
-          playsInline
-          aria-label={alt}
-          className="max-h-72 w-full rounded-lg border border-border/50"
-        />
-      ) : (
-        <img
-          src={media.url}
-          alt={alt}
-          loading="lazy"
-          className="max-h-72 w-auto max-w-full rounded-lg border border-border/50 object-contain"
-        />
-      )}
-    </span>
-  );
-
-  if (!onOpen) return <figure className="mt-2">{preview}</figure>;
+  const visualOnly = items.every((item) => item.kind === 'image' || item.kind === 'video');
+  const multiple = items.length > 1;
+  const appName = items.find((item) => item.appName)?.appName;
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={alt}
-      data-visual="assistant-media"
-      className="mt-2 block max-w-full cursor-zoom-in text-start focus-ring"
-    >
-      {preview}
-    </button>
+    <figure className="mt-2 max-w-full" data-visual="assistant-media">
+      <div
+        className={
+          multiple && visualOnly
+            ? 'grid w-fit max-w-full grid-cols-2 gap-1.5'
+            : 'flex max-w-full flex-col gap-1.5'
+        }
+      >
+        {items.map((item) => {
+          const attachment = attachmentFor(item);
+          const label = chatMediaFileName(item);
+          const alt = CHAT_MEDIA_ALT[item.kind];
+          const resolveUrl = async () => item.url;
+          const shown = onOpen ? () => onOpen(item) : undefined;
+
+          if (item.kind === 'audio') {
+            return (
+              <div key={item.url} className="w-full max-w-sm">
+                <ChatAudioCard
+                  conversationId={conversationId ?? ''}
+                  attachment={attachment}
+                  messageId={messageId ?? attachment.id}
+                  threadTitle={threadTitle ?? ''}
+                  mine={mine}
+                  resolveUrl={resolveUrl}
+                  downloadLabel={label}
+                />
+              </div>
+            );
+          }
+
+          if (item.kind === 'file') {
+            return (
+              <ChatFormatCard
+                key={item.url}
+                attachment={attachment}
+                kind={fileViewerKind(item.mimeType, label)}
+                label={label}
+                onDownload={() => shown?.()}
+                onOpen={shown}
+              />
+            );
+          }
+
+          if (!shown) {
+            return (
+              <figure key={item.url} className="max-w-full">
+                {item.kind === 'video' ? (
+                  <video
+                    src={item.url}
+                    preload="metadata"
+                    playsInline
+                    aria-label={alt}
+                    className="max-h-72 w-full rounded-lg border border-border/50"
+                  />
+                ) : (
+                  <img
+                    src={item.url}
+                    alt={alt}
+                    loading="lazy"
+                    className="max-h-72 w-auto max-w-full rounded-lg border border-border/50 object-contain"
+                  />
+                )}
+              </figure>
+            );
+          }
+
+          if (item.kind === 'video') {
+            return (
+              <ChatVideoPreview
+                key={item.url}
+                conversationId={conversationId ?? ''}
+                attachment={attachment}
+                label={label}
+                onDownload={shown}
+                onOpen={shown}
+                resolveUrl={resolveUrl}
+              />
+            );
+          }
+
+          return (
+            <ChatImage
+              key={item.url}
+              conversationId={conversationId ?? ''}
+              attachment={attachment}
+              label={label}
+              onDownload={shown}
+              onOpen={shown}
+              resolveUrl={resolveUrl}
+            />
+          );
+        })}
+      </div>
+      {appName ? (
+        <figcaption className="mt-1 text-[10px] opacity-60">عبر {appName}</figcaption>
+      ) : null}
+    </figure>
   );
 }

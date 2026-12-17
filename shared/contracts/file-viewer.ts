@@ -40,6 +40,8 @@ export interface FileViewerItem {
   byteSize: number;
   /** Set for chat attachments, whose document text is extracted on the server. */
   conversationId?: string;
+  /** Set for a generated document, whose text route takes a storage path. */
+  mediaPath?: string;
   resolveUrl: () => Promise<string | null>;
 }
 

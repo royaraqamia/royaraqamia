@@ -998,7 +998,10 @@ export function createMcpRemoteClient(dependencies: ClientDependencies = {}): Mc
       const fetcher = createGuardedFetch({ maxBytes: maxBytes ?? CHAT_MEDIA_MAX_BYTES });
       const target = new URL(url);
       const response = await fetcher(target, {
-        headers: { ...authHeaders(auth), accept: 'image/*,video/*' },
+        headers: {
+          ...authHeaders(auth),
+          accept: 'image/*,video/*,audio/*,application/*,text/*,*/*;q=0.8',
+        },
         ...(signal ? { signal } : {}),
       });
       if (!response.ok) {

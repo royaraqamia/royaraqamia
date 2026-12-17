@@ -111,8 +111,8 @@ export interface ChatMessageRecord {
   /** The drawing's intrinsic box, so its row can reserve its space (#2324). */
   visualWidth?: number | null;
   visualHeight?: number | null;
-  /** Member-paid media stored in our bucket (ADR-0216). */
-  media?: ChatMedia | null;
+  /** Generated media stored in our bucket (ADR-0216, extended). */
+  media?: ChatMedia[] | null;
   /** The point the sender shared (ADR-0267). */
   location?: ChatLocation | null;
 }
@@ -165,8 +165,8 @@ export interface InsertMessageInput {
   sources?: WebSource[] | null;
   /** A model-written drawing, written only on the assistant's rows (ADR-0215). */
   visual?: VisualSpec | null;
-  /** A connected app's file, written only on the assistant's rows (ADR-0216). */
-  media?: ChatMedia | null;
+  /** Connected tools' generated files, written only on the assistant's rows (ADR-0216). */
+  media?: ChatMedia[] | null;
   /** The point the sender shared, label already resolved (ADR-0267). */
   location?: ChatLocation | null;
   attachments?: {

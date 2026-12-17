@@ -1,7 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Download, Forward, Minus, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Download,
+  Forward,
+  Loader2,
+  Minus,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
 
 import { fetchAuthorized } from '@/frontend/transport/http';
 
@@ -76,6 +88,7 @@ export function FileViewer({
 
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [text, setText] = useState<{ value: string; cut: string | null } | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -118,7 +131,7 @@ export function FileViewer({
     return () => {
       live = false;
     };
-  }, [open, item]);
+  }, [open, item, reloadKey]);
 
   // Code is read as text in the browser, with a byte ceiling so a file that
   // claims to be code cannot make the page hold an entire archive.
@@ -152,12 +165,21 @@ export function FileViewer({
     let live = true;
     setText(null);
     if (!open || !item || kind !== 'document') return;
-    if (!item.conversationId) {
+    const query = new URLSearchParams();
+    let path: string | null = null;
+    if (item.mediaPath && item.conversationId) {
+      query.set('conversationId', item.conversationId);
+      query.set('path', item.mediaPath);
+      query.set('mimeType', item.mimeType);
+      path = `/api/chats/media/text?${query.toString()}`;
+    } else if (item.conversationId) {
+      path = `/api/chats/${encodeURIComponent(item.conversationId)}/attachments/${encodeURIComponent(item.id)}/text`;
+    }
+    if (!path) {
       setFailed(true);
       return;
     }
     const controller = new AbortController();
-    const path = `/api/chats/${encodeURIComponent(item.conversationId)}/attachments/${encodeURIComponent(item.id)}/text`;
     void fetchAuthorized(path, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('document read failed');
@@ -172,7 +194,7 @@ export function FileViewer({
       live = false;
       controller.abort();
     };
-  }, [open, item, kind]);
+  }, [open, item, kind, reloadKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -203,16 +225,38 @@ export function FileViewer({
     }
   }
 
+  function retry() {
+    setFailed(false);
+    setReloadKey((value) => value + 1);
+  }
+
   function renderStage() {
     if (!item) return null;
     if (failed) {
-      return <p className="p-6 text-sm text-muted-foreground">{FILE_VIEWER_COPY.unreadable}</p>;
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="text-sm text-muted-foreground">{FILE_VIEWER_COPY.unreadable}</p>
+          <button
+            type="button"
+            onClick={retry}
+            className="inline-flex items-center gap-2 rounded-full border border-border/60 px-4 py-2 text-sm text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            {FILE_VIEWER_COPY.retry}
+          </button>
+        </div>
+      );
     }
-    if (visual && !url) {
-      return <p className="p-6 text-sm text-muted-foreground">{FILE_VIEWER_COPY.loading}</p>;
-    }
-    if (needsText && !text) {
-      return <p className="p-6 text-sm text-muted-foreground">{FILE_VIEWER_COPY.loading}</p>;
+    if ((visual && !url) || (needsText && !text)) {
+      return (
+        <div
+          className="flex h-full items-center justify-center gap-2 p-6 text-sm text-muted-foreground"
+          role="status"
+        >
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+          {FILE_VIEWER_COPY.loading}
+        </div>
+      );
     }
 
     switch (kind) {
@@ -224,6 +268,7 @@ export function FileViewer({
             isZoomed={isZoomed}
             stageRef={stageRef}
             imageRef={imageRef}
+            onError={() => setFailed(true)}
           />
         );
       case 'audio':
@@ -233,12 +278,13 @@ export function FileViewer({
             conversationId={item.conversationId}
             url={url!}
             name={item.fileName}
+            onError={() => setFailed(true)}
           />
         );
       case 'video':
-        return <ViewerVideo url={url!} name={item.fileName} />;
+        return <ViewerVideo url={url!} name={item.fileName} onError={() => setFailed(true)} />;
       case 'pdf':
-        return <ViewerPdf url={url!} name={item.fileName} />;
+        return <ViewerPdf url={url!} name={item.fileName} onError={() => setFailed(true)} />;
       case 'code':
       case 'document':
         return (
@@ -251,13 +297,18 @@ export function FileViewer({
         );
       default:
         return (
-          <div className="flex flex-col items-center gap-4 p-6 text-center">
+          <div className="flex flex-col items-center justify-center gap-4 p-6 text-center">
             <p className="text-sm text-muted-foreground">{item.fileName}</p>
+            {item.byteSize > 0 ? (
+              <p className="font-digits text-xs text-muted-foreground" dir="ltr">
+                {Math.ceil(item.byteSize / 1024)} KB
+              </p>
+            ) : null}
             {onDownload && (
               <button
                 type="button"
                 onClick={() => onDownload(item)}
-                className="rounded-full border border-border/60 px-4 py-2 text-sm hover:bg-accent"
+                className="rounded-full border border-border/60 px-4 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {FILE_VIEWER_COPY.download}
               </button>

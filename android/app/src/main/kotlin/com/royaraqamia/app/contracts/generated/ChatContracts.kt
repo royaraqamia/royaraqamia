@@ -409,7 +409,7 @@ data class ChatMessagePageResponseMessagesItem(
     val visual: ChatMessagePageResponseMessagesItemVisual? = null,
     val hasVisual: Boolean? = null,
     val visualSize: ChatMessagePageResponseMessagesItemVisualSize? = null,
-    val media: ChatMessagePageResponseMessagesItemMedia? = null,
+    val media: List<ChatMessagePageResponseMessagesItemMediaItem>? = null,
     val location: ChatMessagePageResponseMessagesItemLocation? = null,
 )
 
@@ -449,16 +449,21 @@ data class ChatMessagePageResponseMessagesItemVisualSize(
 )
 
 @Serializable
-data class ChatMessagePageResponseMessagesItemMedia(
-    val kind: ChatMessagePageResponseMessagesItemMediaKind,
+data class ChatMessagePageResponseMessagesItemMediaItem(
+    val kind: ChatMessagePageResponseMessagesItemMediaItemKind,
     val url: String,
     val mimeType: String,
+    val fileName: String? = null,
+    val byteSize: Long? = null,
+    val appName: String? = null,
 )
 
 @Serializable
-enum class ChatMessagePageResponseMessagesItemMediaKind {
+enum class ChatMessagePageResponseMessagesItemMediaItemKind {
     @SerialName("image") IMAGE,
     @SerialName("video") VIDEO,
+    @SerialName("audio") AUDIO,
+    @SerialName("file") FILE,
 }
 
 @Serializable
@@ -528,7 +533,7 @@ data class ChatMessageResponseMessage(
     val visual: ChatMessageResponseMessageVisual? = null,
     val hasVisual: Boolean? = null,
     val visualSize: ChatMessageResponseMessageVisualSize? = null,
-    val media: ChatMessageResponseMessageMedia? = null,
+    val media: List<ChatMessageResponseMessageMediaItem>? = null,
     val location: ChatMessageResponseMessageLocation? = null,
 )
 
@@ -568,16 +573,21 @@ data class ChatMessageResponseMessageVisualSize(
 )
 
 @Serializable
-data class ChatMessageResponseMessageMedia(
-    val kind: ChatMessageResponseMessageMediaKind,
+data class ChatMessageResponseMessageMediaItem(
+    val kind: ChatMessageResponseMessageMediaItemKind,
     val url: String,
     val mimeType: String,
+    val fileName: String? = null,
+    val byteSize: Long? = null,
+    val appName: String? = null,
 )
 
 @Serializable
-enum class ChatMessageResponseMessageMediaKind {
+enum class ChatMessageResponseMessageMediaItemKind {
     @SerialName("image") IMAGE,
     @SerialName("video") VIDEO,
+    @SerialName("audio") AUDIO,
+    @SerialName("file") FILE,
 }
 
 @Serializable

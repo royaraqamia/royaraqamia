@@ -339,10 +339,58 @@ describe('confirming an app’s proposal (#1225)', () => {
       expect.any(Uint8Array),
       'video/mp4'
     );
-    expect(setMessageMedia).toHaveBeenCalledWith(
-      'message-1',
-      expect.objectContaining({ kind: 'video', mimeType: 'video/mp4' })
-    );
+    expect(setMessageMedia).toHaveBeenCalledWith('message-1', [
+      expect.objectContaining({ kind: 'video', mimeType: 'video/mp4' }),
+    ]);
+  });
+
+  it('stores generated audio from a connected tool that is not the curated media app', async () => {
+    const call = vi.fn(async () => ({
+      isError: false,
+      content: [{ type: 'text', text: 'https://cdn.example/out/voice.mp3' }],
+      structured: null,
+    }));
+    const fetchMedia = vi.fn(async () => ({
+      bytes: new Uint8Array([1, 2, 3]),
+      mimeType: 'audio/mpeg',
+    }));
+    const upload = vi.fn(async () => true);
+    const setMessageMedia = vi.fn(async () => undefined);
+    const agent = {
+      insertAgentMessage: vi.fn(),
+      allowance: vi.fn(),
+      setMessageMedia,
+    } as unknown as ChatAgentRepository;
+    const { service } = makeService({
+      repo: repository(remoteRow()).repo,
+      actions: {
+        agent,
+        apps: {
+          call,
+          fetchMedia,
+          catalog: vi.fn(async () => [
+            {
+              connectionId: 'conn-1',
+              registryName: 'com.example/notebook',
+              appName: 'Notebook',
+              toolName: 'create_page',
+              description: 'Generate a recording',
+              inputSchema: {},
+              readOnly: false,
+              permissionLevel: 'ask' as const,
+            },
+          ]),
+        },
+        attachments: { upload },
+      },
+    });
+
+    const action = await service.confirm('user-1', 'conversation-1', 'action-1', CONTEXT);
+
+    expect(action.status).toBe('applied');
+    expect(setMessageMedia).toHaveBeenCalledWith('message-1', [
+      expect.objectContaining({ kind: 'audio', mimeType: 'audio/mpeg', appName: 'Notebook' }),
+    ]);
   });
 
   it('says one Arabic sentence when a confirmed generation runs out of credits (ADR-0216)', async () => {

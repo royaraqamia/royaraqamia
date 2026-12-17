@@ -88,6 +88,7 @@ const assistant: ChatAssistantState = {
   interrupted: '',
   toolsUsed: [],
   sources: [],
+  media: [],
   pending: null,
   pendingUrl: async () => null,
   retryPending: vi.fn(),

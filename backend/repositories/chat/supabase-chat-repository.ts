@@ -25,7 +25,7 @@ import {
 } from '@/backend/repositories/blocks/block-list-repository';
 import { readChatUnreadTotals } from '@/backend/repositories/chat/supabase-chat-unread';
 import { visualIntrinsicSize, VisualSpecSchema } from '@/shared/contracts/visual';
-import { ChatMediaSchema } from '@/shared/contracts/chat-media';
+import { decodeStoredChatMedia, encodeStoredChatMedia } from './chat-media-record';
 import { ChatLocationSchema } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
 
@@ -141,7 +141,7 @@ function toMessage(row: MessagePageRow): ChatMessageRecord {
     visualWidth: row.visual_width ?? null,
     visualHeight: row.visual_height ?? null,
     visual: row.visual_svg ? (VisualSpecSchema.safeParse(row.visual_svg).data ?? null) : null,
-    media: row.media ? (ChatMediaSchema.safeParse(row.media).data ?? null) : null,
+    media: decodeStoredChatMedia(row.media),
     location: row.location ? (ChatLocationSchema.safeParse(row.location).data ?? null) : null,
   };
 }
@@ -607,7 +607,7 @@ export function createSupabaseChatRepository(
                 visual_height: visualBox?.height ?? null,
               }
             : {}),
-          ...(input.media ? { media: input.media } : {}),
+          ...(input.media?.length ? { media: encodeStoredChatMedia(input.media) } : {}),
           ...(input.location ? { location: input.location } : {}),
         })
         .select()

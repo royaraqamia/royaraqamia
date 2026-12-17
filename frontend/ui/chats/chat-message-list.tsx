@@ -46,7 +46,7 @@ import { formatDaySeparator, isNewDay } from './thread-days';
 import { canEditChatMessage } from '@/shared/contracts/chat-constants';
 import type { ChatAttachment, ChatMessage, ChatThread } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
-import type { ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaList, type ChatMedia } from '@/shared/contracts/chat-media';
 
 /** The proposal card's words: one copy source for the page and the app (#1182). */
 const ACTION_LABELS: ActionCardLabels = {
@@ -200,6 +200,13 @@ export function ChatMessageList({
     assistant.pending && !pendingIsStored(assistant.pending, messages) ? assistant.pending : null;
   const pendingId = pendingTurn?.message.id ?? null;
   const { dismissPending, pendingUrl } = assistant;
+  const storedMediaUrls = useMemo(
+    () =>
+      new Set(messages.flatMap((message) => chatMediaList(message.media).map((item) => item.url))),
+    [messages]
+  );
+  const liveMedia = (assistant.media ?? []).filter((item) => !storedMediaUrls.has(item.url));
+  const liveMediaCount = liveMedia.length;
 
   /**
    * A direct or assistant thread is one-to-one, so either side removes any line
@@ -233,7 +240,7 @@ export function ChatMessageList({
     firstIdRef.current = firstId;
     heightRef.current = element.scrollHeight;
     idsRef.current = new Set(messages.map((message) => message.id));
-  }, [firstId, messages, assistant.streamingText, pendingId, peerPresence]);
+  }, [firstId, messages, assistant.streamingText, liveMediaCount, pendingId, peerPresence]);
 
   /**
    * Walk to a line the player names, without turning the list into a pinball:
@@ -443,6 +450,18 @@ export function ChatMessageList({
           </div>
         )}
 
+        {liveMedia.length > 0 ? (
+          <div className="max-w-[85%] self-start">
+            <AssistantMedia
+              media={liveMedia}
+              conversationId={thread.id}
+              messageId="stream"
+              threadTitle={thread.title}
+              onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
+            />
+          </div>
+        ) : null}
+
         {/* A turn that failed after writing something leaves that text on the
             screen, named as unfinished rather than presented as an answer. */}
         {!assistant.isStreaming && assistant.interrupted && (
@@ -540,7 +559,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   readOnly?: boolean;
 }) {
   const deleted = message.deletedAt !== null;
-  const generated = message.media;
+  const generated = chatMediaList(message.media);
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
   const settled = state === undefined;
   const editable =
@@ -583,7 +602,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const hasAttachments = message.attachments.length > 0 && !deleted;
   const hasAttachmentContent = Boolean(message.location) || hasAttachments;
   const agentOutput =
-    message.senderKind === 'agent' && Boolean(message.visual || message.hasVisual || message.media);
+    message.senderKind === 'agent' &&
+    Boolean(message.visual || message.hasVisual || generated.length > 0);
 
   return (
     <div
@@ -722,7 +742,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           {!deleted && message.senderKind === 'agent' ? (
             <AssistantMedia
               media={generated}
-              onOpen={generated ? () => onOpenMedia?.(generated) : undefined}
+              conversationId={message.conversationId}
+              messageId={message.id}
+              threadTitle={threadTitle}
+              mine={mine}
+              onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
             />
           ) : null}
         </div>

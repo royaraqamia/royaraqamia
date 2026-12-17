@@ -7,6 +7,8 @@
 @import '../surface.css';
 
 @source './';
+/* The full-screen reader is lazy-loaded by these surfaces; its utilities live here. */
+@source '../../frontend/ui/viewer';
 @source '../../frontend/ui/spendtrack';
 @source '../../frontend/ui/app-shell';
 @source '../../frontend/ui/plans';

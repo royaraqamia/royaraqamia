@@ -17,12 +17,14 @@ export function ViewerImage({
   isZoomed,
   stageRef,
   imageRef,
+  onError,
 }: {
   url: string;
   name: string;
   isZoomed: boolean;
   stageRef: RefCallback<HTMLDivElement>;
   imageRef: RefObject<HTMLImageElement | null>;
+  onError?: () => void;
 }) {
   return (
     <div
@@ -37,6 +39,8 @@ export function ViewerImage({
         src={url}
         alt={name}
         draggable={false}
+        decoding="async"
+        onError={onError}
         className={`max-h-full max-w-full select-none object-contain ${
           isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
         }`}

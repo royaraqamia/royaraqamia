@@ -239,7 +239,7 @@ describe('SupabaseChatRepository.findMessages', () => {
       visualWidth: 320,
       visualHeight: 180,
       visual: null,
-      media,
+      media: [media],
       sources,
     });
   });

@@ -118,6 +118,7 @@ import { assistantIdentityBlock } from '@/shared/contracts/assistant-identity-bl
 
 import { VisualRenderSpecSchema, type VisualSpec } from '@/shared/contracts/visual';
 import {
+  CHAT_MEDIA_MAX_COUNT,
   CHAT_MEDIA_UNAVAILABLE,
   MEDIA_APP_REGISTRY_NAMES,
   type ChatMedia,
@@ -1802,9 +1803,9 @@ export class ChatAgentService {
     let sources: WebSource[] = [];
     /** The sanitized drawing this turn made, for the frame and the stored row. */
     let visual: VisualSpec | null = null;
-    /** Member-paid media from a connected app, stored in our bucket (ADR-0216). */
-    let media: ChatMedia | null = null;
-    /** A refusal from the media app: the text answer stays, the file does not. */
+    /** Generated files from connected tools, stored in our bucket (ADR-0216). */
+    let media: ChatMedia[] | null = null;
+    /** A refusal from a media-producing tool: the text answer stays, the file does not. */
     let mediaFailed = false;
     let rounds = 0;
     let retried = false;
@@ -2039,10 +2040,20 @@ export class ChatAgentService {
                 (ADR-0216). A refusal is one Arabic sentence in the text answer,
                 never a broken turn.
               */
-              if (
-                apps &&
+              const mediaApp = Boolean(
                 declaration.registryName &&
                 MEDIA_APP_REGISTRY_NAMES.includes(declaration.registryName)
+              );
+              const resultIsError = Boolean(
+                (result as { isError?: unknown } | null | undefined)?.isError
+              );
+              const currentMedia: ChatMedia[] = media ?? [];
+              const remainingMedia = CHAT_MEDIA_MAX_COUNT - currentMedia.length;
+              if (
+                apps &&
+                this.deps.attachments &&
+                remainingMedia > 0 &&
+                (!resultIsError || mediaApp)
               ) {
                 const outcome = await storeGeneratedMedia({
                   apps,
@@ -2052,10 +2063,12 @@ export class ChatAgentService {
                   conversationId,
                   result,
                   signal,
+                  limit: remainingMedia,
+                  appName: declaration.appName,
                 });
                 if (outcome.status === 'ok') {
-                  media = outcome.media;
-                  yield { type: 'media', media: outcome.media };
+                  media = [...currentMedia, ...outcome.media];
+                  yield { type: 'media', media };
                 } else if (outcome.status === 'failed') {
                   mediaFailed = true;
                 }
@@ -2547,7 +2560,7 @@ export class ChatAgentService {
     const withSources: WebSource[] | undefined = sources.length > 0 ? sources : undefined;
     const insert = (
       withVisual: VisualSpec | undefined,
-      withMedia: ChatMedia | undefined
+      withMedia: ChatMedia[] | undefined
     ): Promise<ChatMessageRecord> => {
       if (durable && turnId) {
         return this.deps.agent.insertAgentMessage(

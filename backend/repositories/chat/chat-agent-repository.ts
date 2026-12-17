@@ -12,7 +12,8 @@ import {
   type VisualRenderSpec,
   type VisualSpec,
 } from '@/shared/contracts/visual';
-import { ChatMediaSchema, type ChatMedia } from '@/shared/contracts/chat-media';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
+import { decodeStoredChatMedia, encodeStoredChatMedia } from './chat-media-record';
 
 type MessageRow = Database['public']['Tables']['chat_messages']['Row'];
 type TurnRow = Database['public']['Tables']['agent_turns']['Row'];
@@ -76,7 +77,7 @@ function toMessage(row: MessageRow): ChatMessageRecord {
     visualWidth: row.visual_width ?? null,
     visualHeight: row.visual_height ?? null,
     visual: row.visual_svg ? (VisualSpecSchema.safeParse(row.visual_svg).data ?? null) : null,
-    media: row.media ? (ChatMediaSchema.safeParse(row.media).data ?? null) : null,
+    media: decodeStoredChatMedia(row.media),
   };
 }
 
@@ -121,7 +122,7 @@ export interface ChatAgentRepository {
     body: string,
     sources?: WebSource[],
     visual?: VisualSpec | null,
-    media?: ChatMedia | null,
+    media?: ChatMedia[] | null,
     turnId?: string
   ): Promise<ChatMessageRecord>;
   /**
@@ -129,7 +130,7 @@ export interface ChatAgentRepository {
    * (ADR-0216). The row is ours to write: the member may only read their thread,
    * and the descriptor is never a vendor URL.
    */
-  setMessageMedia(messageId: string, media: ChatMedia): Promise<void>;
+  setMessageMedia(messageId: string, media: ChatMedia[]): Promise<void>;
   /** Opens the record of one turn and answers its id. A queued turn is claimed by the runner. */
   startTurn(
     conversationId: string,
@@ -233,7 +234,7 @@ export function createSupabaseChatAgentRepository(
                 visual_height: visualBox?.height ?? null,
               }
             : {}),
-          ...(media ? { media } : {}),
+          ...(media?.length ? { media: encodeStoredChatMedia(media) } : {}),
           ...(turnId ? { turn_id: turnId } : {}),
         })
         .select()
@@ -259,7 +260,7 @@ export function createSupabaseChatAgentRepository(
     async setMessageMedia(messageId, media) {
       const { error } = await supabase
         .from('chat_messages')
-        .update({ media })
+        .update({ media: encodeStoredChatMedia(media) })
         .eq('id', messageId)
         .eq('sender_kind', 'agent');
       if (error) throw repositoryFailure('chat.agent.setMessageMedia', error);
