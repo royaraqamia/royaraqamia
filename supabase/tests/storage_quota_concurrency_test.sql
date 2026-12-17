@@ -34,9 +34,13 @@ select dblink_exec(
          or name like '00000000-0000-0000-0000-000000280102/conc-%'
        );
 
-    select public.rebuild_storage_usage_counters();
   $setup$
 );
+
+select count(*) from dblink(
+  'quota_setup',
+  $$ select public.rebuild_storage_usage_counters() $$
+) as t(n integer);
 
 select dblink_connect('quota_s1', format('host=%s port=%s dbname=%s user=postgres password=postgres', inet_server_addr(), current_setting('port'), current_database()));
 select dblink_connect('quota_s2', format('host=%s port=%s dbname=%s user=postgres password=postgres', inet_server_addr(), current_setting('port'), current_database()));
@@ -332,9 +336,13 @@ select dblink_exec(
        '00000000-0000-0000-0000-000000280102'
      );
 
-    select public.rebuild_storage_usage_counters();
   $cleanup$
 );
+
+select count(*) from dblink(
+  'quota_setup',
+  $$ select public.rebuild_storage_usage_counters() $$
+) as t(n integer);
 
 select dblink_disconnect('quota_setup');
 select dblink_disconnect('quota_holder');
