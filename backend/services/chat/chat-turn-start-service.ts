@@ -158,10 +158,12 @@ export class ChatTurnStartService {
 
     try {
       // The question is written before the turn is opened, so a thread reopened
-      // a millisecond later already shows what the member asked. A point-only
-      // line keeps an empty body so the card is the message, not a placeholder.
+      // a millisecond later already shows what the member asked. A files-only
+      // or point-only line keeps its empty body: the attachment or card is the
+      // message, and the voice note's transcript fills the body when the worker
+      // transcribes it (ADR-0126).
       const message = await this.deps.chats.sendMessage(userId, threadId, {
-        ...(body || input.location ? (body ? { body } : {}) : { body: 'أرسل ملفاً' }),
+        ...(body ? { body } : {}),
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         ...(input.location ? { location: input.location } : {}),
         ...(input.clientId ? { clientId: input.clientId } : {}),
@@ -188,6 +190,7 @@ export class ChatTurnStartService {
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         ...(input.screen ? { screen: input.screen } : {}),
         ...(input.clientId ? { clientId: input.clientId } : {}),
+        usageEventId: reservation.eventId,
       });
       await this.deps.agent.setConversationPhase(threadId, 'waiting');
       // The column draws the phase on a reload; this frame changes it live in

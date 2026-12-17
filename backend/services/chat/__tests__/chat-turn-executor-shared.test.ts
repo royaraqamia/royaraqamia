@@ -94,6 +94,7 @@ function build(row: AgentTurnRow, transcript: string) {
     startTurn: vi.fn(async () => row.id),
     setMessageMedia: vi.fn(async () => undefined),
     setTurnQuestion: vi.fn(async () => undefined),
+    setMessageTranscript: vi.fn(async () => true),
     recordAttempt: vi.fn(async () => undefined),
     settleTurn: vi.fn(async () => undefined),
     failTurn: vi.fn(async () => undefined),

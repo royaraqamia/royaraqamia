@@ -138,6 +138,7 @@ function makeService(overrides: Partial<ChatAgentServiceDeps> = {}) {
     startTurn: vi.fn(async () => 'turn-1'),
     setMessageMedia: vi.fn(async () => undefined),
     setTurnQuestion: vi.fn(async () => undefined),
+    setMessageTranscript: vi.fn(async () => true),
     recordAttempt: vi.fn(async () => undefined),
     settleTurn: vi.fn(async () => undefined),
     failTurn: vi.fn(async () => undefined),
