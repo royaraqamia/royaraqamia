@@ -66,10 +66,11 @@ dotenv.config({ path: ['.env.local', '.env'] });
  * ordinary confirmed account the suite signs in as, and a row no public surface
  * names.
  *
- * It also refreshes a few published fixture posts owned by the account, because
- * the public Community specs read feed cards and a long enough page from the
- * project they run against. The dedicated dev project starts empty; production
- * is never a valid target (the guard below refuses it).
+ * It also refreshes the dev project's shared fixtures: the default SpendTrack
+ * categories, a visible member for the follow-control roster, a two-story news
+ * digest, and a few published fixture posts owned by the test account (the
+ * public Community specs read feed cards and a long enough page). Production is
+ * never a valid target: the guard below refuses it.
  */
 const PRODUCTION_SUPABASE_REF = 'ievboaylytxgtijconak';
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -99,8 +100,70 @@ const PRO_DAYS = 3650;
 const PEER_EMAIL = 'e2e-peer@royaraqamia.test';
 const PEER_NAME = 'E2E Peer';
 
+/**
+ * A visible member the roster follow-power specs can follow. The test account
+ * and its peer are hidden, so without another visible member the signed-in
+ * Community rail has no follow control to read.
+ */
+const VISIBLE_MEMBER_EMAIL = 'e2e-member@royaraqamia.test';
+const VISIBLE_MEMBER_NAME = 'E2E Member';
+
 /** The one line the peer leaves in the fixture thread, so the thread has a bubble. */
 const FIXTURE_BODY = 'رسالة اختبار';
+
+/**
+ * The shared default SpendTrack categories. Production got them as seed data;
+ * the dev project starts empty, so the expense dialog has no category option
+ * until these rows exist. The ids match production so every run upserts the
+ * same rows.
+ */
+const DEFAULT_CATEGORIES = [
+  { id: '49f4f68c-799c-43b4-9704-b6fbdeba1a52', name: 'طعام', colorHex: '#FF6B6B' },
+  { id: '9fe69d2e-298f-4378-91a9-eb9ecf255e41', name: 'نقل', colorHex: '#4ECDC4' },
+  { id: 'f2e3e66e-f150-4244-b802-df2bf8d4fcc5', name: 'مرافق', colorHex: '#45B7D1' },
+  { id: 'bf0c9c55-6bae-4c2b-b7d2-b6bb6970606a', name: 'ترفيه', colorHex: '#96CEB4' },
+  { id: 'd8e318c2-1a22-40e9-81dc-fcc867465562', name: 'تسوق', colorHex: '#FFEAA7' },
+  { id: '36fd2a52-1dac-4d3d-8c67-05f84aa00aaa', name: 'صحة', colorHex: '#DDA0DD' },
+  { id: 'a1f7e7aa-4cc5-4e50-8ead-c340bfe8319d', name: 'تعليم', colorHex: '#98D8C8' },
+  { id: 'a97f6156-dfa0-429b-ab41-9019ecc1b92d', name: 'إيجار', colorHex: '#F7DC6F' },
+  { id: 'ff6f4045-6a02-48f3-8f9f-4fdaf3aadd1f', name: 'راتب', colorHex: '#82E0AA' },
+  { id: '2335a897-cb50-4b3f-b3a4-6a6e06aeaf84', name: 'أخرى', colorHex: '#AEB6BF' },
+] as const;
+
+/**
+ * The public news digest the offline snapshot spec reads. The dev project has
+ * no nightly digest workflow, so one stable digest with two stories is upserted
+ * each run under the current UTC day.
+ */
+const NEWS_FIXTURE_DIGEST_ID = '00000000-0000-4000-8000-000000000201';
+const NEWS_FIXTURE_STORIES = [
+  {
+    id: '00000000-0000-4000-8000-000000000202',
+    position: 1,
+    category: 'tech',
+    region: 'world',
+    headline_ar: 'منصة تجريبية تطلق تقريرها التقني الأول',
+    summary_ar:
+      'أعلنت فرق تطوير تجريبية عن إصدار أول تقرير لها يشرح كيف تبني منتجاتها وتختبر تحديثاتها قبل النشر.',
+    why_it_matters_ar: 'التجربة الصغيرة قبل الإطلاق تكشف المشكلات مبكرًا.',
+    source_id: 'e2e-fixture',
+    source_name: 'وكالة التجربة',
+    source_url: 'https://example.com/e2e-news-1',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000203',
+    position: 2,
+    category: 'economy',
+    region: 'arab',
+    headline_ar: 'دراسة: الواجهات الواضحة تختصر وقت المهام اليومية',
+    summary_ar:
+      'خلصت دراسة تجريبية إلى أن تبسيط الخطوات في التطبيقات يقلل الأخطاء ويزيد رضا المستخدمين.',
+    why_it_matters_ar: 'الوضوح يقلل التكرار ويسرّع الوصول إلى النتيجة.',
+    source_id: 'e2e-fixture',
+    source_name: 'وكالة التجربة',
+    source_url: 'https://example.com/e2e-news-2',
+  },
+] as const;
 
 /**
  * Published feed fixtures for the guest public specs (`view-return`,
@@ -168,6 +231,65 @@ async function ensurePublicFeedFixtures(userId: string) {
     process.exit(1);
   }
   console.log(`Public Community fixtures ready: ${rows.length}`);
+}
+
+/** The shared default SpendTrack categories, present in production but not on a fresh dev project. */
+async function ensureSpendTrackDefaults() {
+  const rows = DEFAULT_CATEGORIES.map((category) => ({
+    id: category.id,
+    user_id: null,
+    name: category.name,
+    color_hex: category.colorHex,
+    is_default: true,
+    deleted_at: null,
+  }));
+  const { error } = await supabase.from('categories').upsert(rows, { onConflict: 'id' });
+  if (error) {
+    console.error(
+      `Failed to seed the default SpendTrack categories: ${error.message} (${error.code})`
+    );
+    process.exit(1);
+  }
+  console.log(`Default SpendTrack categories ready: ${rows.length}`);
+}
+
+/** One published digest and two stories so the news-board snapshot spec has rows to paint. */
+async function ensureNewsFixture() {
+  const stamp = new Date().toISOString();
+  const digest = {
+    id: NEWS_FIXTURE_DIGEST_ID,
+    digest_date: stamp.slice(0, 10),
+    title: 'ملخَّص تجريبي لأخبار اليوم',
+    lede: 'ملخَّص قصير لاختبار عرض الأخبار وحفظها دون اتصال.',
+    story_count: NEWS_FIXTURE_STORIES.length,
+    model: 'e2e-fixture',
+    published_at: stamp,
+  };
+  const { error: digestError } = await supabase
+    .from('news_digests')
+    .upsert(digest, { onConflict: 'id' });
+  if (digestError) {
+    console.error(
+      `Failed to seed the news digest fixture: ${digestError.message} (${digestError.code})`
+    );
+    process.exit(1);
+  }
+
+  const stories = NEWS_FIXTURE_STORIES.map((story) => ({
+    ...story,
+    digest_id: NEWS_FIXTURE_DIGEST_ID,
+    source_published_at: stamp,
+  }));
+  const { error: storiesError } = await supabase
+    .from('news_stories')
+    .upsert(stories, { onConflict: 'id' });
+  if (storiesError) {
+    console.error(
+      `Failed to seed the news stories fixture: ${storiesError.message} (${storiesError.code})`
+    );
+    process.exit(1);
+  }
+  console.log(`News digest fixture ready: 1 digest, ${stories.length} stories`);
 }
 
 /** The pair key the participants trigger writes, sorted the same way it sorts. */
@@ -399,7 +521,23 @@ async function findAuthUserByEmail(email: string) {
   return null;
 }
 
-/** The fixture's other member: confirmed, hidden, never signed in as. */
+/** Makes the fixture member visible so the signed-in roster has a follow control. */
+async function showProfile(id: string) {
+  const { error } = await supabase.from('users').update({ is_hidden: false }).eq('id', id);
+  if (!error) return;
+
+  if (isMissingColumn(error)) {
+    console.warn(
+      `users.is_hidden is not in this project yet (${error.message}); the fixture member stays visible.`
+    );
+    return;
+  }
+
+  console.error(`Failed to make the fixture member visible: ${error.message} (${error.code})`);
+  process.exit(1);
+}
+
+/** The chats fixture's other member: confirmed, hidden, never signed in as. */
 async function ensurePeer(): Promise<string> {
   const existing = await findAuthUserByEmail(PEER_EMAIL);
   if (existing) {
@@ -426,6 +564,35 @@ async function ensurePeer(): Promise<string> {
 
   await ensureProfile(data.user.id, PEER_EMAIL, PEER_NAME);
   console.log(`Created the chats peer: ${PEER_EMAIL} (id: ${data.user.id})`);
+  return data.user.id;
+}
+
+/** A visible fixture member so the signed-in Community roster has a follow button. */
+async function ensureVisibleMember(): Promise<string> {
+  const existing = await findAuthUserByEmail(VISIBLE_MEMBER_EMAIL);
+  if (existing) {
+    await ensureProfile(existing.id, VISIBLE_MEMBER_EMAIL, VISIBLE_MEMBER_NAME);
+    await showProfile(existing.id);
+    return existing.id;
+  }
+
+  const generatedPassword = `${randomUUID()}Aa1!`;
+  const { data, error } = await supabase.auth.admin.createUser({
+    email: VISIBLE_MEMBER_EMAIL,
+    password: generatedPassword,
+    email_confirm: true,
+    user_metadata: { name: VISIBLE_MEMBER_NAME },
+  });
+  if (error || !data.user) {
+    console.error(
+      `Failed to create the visible member fixture: ${error?.message ?? 'no user returned'}`
+    );
+    process.exit(1);
+  }
+
+  await ensureProfile(data.user.id, VISIBLE_MEMBER_EMAIL, VISIBLE_MEMBER_NAME);
+  await showProfile(data.user.id);
+  console.log(`Created the visible member fixture: ${VISIBLE_MEMBER_EMAIL} (id: ${data.user.id})`);
   return data.user.id;
 }
 
@@ -771,11 +938,14 @@ async function main() {
 
   const userId = await ensureTestUser();
   const peerId = await ensurePeer();
+  await ensureVisibleMember();
   const reset = process.argv.includes('--reset');
   const stale = reset ? null : staleMinutes();
   await purgeChatFixture(userId, peerId, { reset, staleMinutes: stale });
   await ensureChatFixture(userId, peerId);
   await ensurePublicFeedFixtures(userId);
+  await ensureSpendTrackDefaults();
+  await ensureNewsFixture();
 }
 
 void main();
