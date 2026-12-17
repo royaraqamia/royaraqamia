@@ -686,7 +686,7 @@ test('a signed-in viewer’s own screens are never answered by a cached document
   // One control per roster row, in the state the document was rendered with
   // (#1360). A guest roster — the cached document that painted on production —
   // has none.
-  const followControl = rail.getByRole('button', { name: /^(متابعة|إلغاء المتابعة)$/ });
+  const followControl = rail.getByRole('button', { name: /^(متابعة|إلغاء المتابعة) / });
   await expect(followControl.first()).toBeVisible();
 
   // Seed the production shape: a document stored while the route was still
