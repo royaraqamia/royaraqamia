@@ -39,6 +39,9 @@ export const CACHES = ['snapshot', 'indexeddb', 'local-store'];
 /** The symbols that prove a module keeps a device copy. */
 export const DEVICE_SYMBOLS = [
   { name: 'useCachedRead', pattern: /useCachedRead\s*[<(]/ },
+  { name: 'useAccountList', pattern: /useAccountList\s*[<(]/ },
+  { name: 'useAccountCachedRead', pattern: /useAccountCachedRead\s*[<(]/ },
+  { name: 'useAccountScreen', pattern: /useAccountScreen\s*[<(]/ },
   { name: 'useSnapshot', pattern: /useSnapshot(?:Recorder)?\s*[<(]/ },
   { name: 'usePublicSnapshot', pattern: /usePublicSnapshot(?:Recorder)?\s*[<(]/ },
   { name: 'localStorage', pattern: /\blocalStorage\b/ },

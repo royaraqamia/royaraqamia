@@ -181,6 +181,30 @@ describe('the policy table', () => {
     expect(errors.join('\n')).toContain('frontend/ui/one-view.tsx:5 reads getRows on mount');
   });
 
+  it('accepts an account list read through the shared first-paint seam', () => {
+    const root = makeRepo({
+      'frontend/ui/one-view.tsx': clientPage(
+        'export function One(){ const { list } = useAccountList<Row>({}); return list; }'
+      ),
+    });
+    const errors = validate({
+      matrix: {
+        surfaces: [
+          surface({
+            readPolicy: {
+              tier: 'device',
+              cache: 'indexeddb',
+              reads: ['frontend/ui/one-view.tsx'],
+            },
+          }),
+        ],
+      },
+      repoRoot: root,
+      routes: [],
+    });
+    expect(errors).toEqual([]);
+  });
+
   it('fails a hook call site no device row names', () => {
     const root = makeRepo({
       'frontend/ui/orphan-view.tsx': clientPage(

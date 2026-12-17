@@ -10,8 +10,7 @@ import {
   getMyNewsPrivateSources,
 } from '@/frontend/api/news';
 import { cn } from '@/frontend/shared/cn';
-import { useCachedRead } from '@/frontend/state/cached-read';
-import { useSession } from '@/frontend/state/session-provider';
+import { useAccountCachedRead } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { ApiError } from '@/frontend/transport/http';
 import { Badge } from '@/frontend/ui/primitives/badge';
@@ -106,14 +105,13 @@ const REMOVE_COPY: Record<RemoveTone, { title: string; body: string; confirm: st
  * asks the reader to switch anything on.
  */
 export function NewsPrivateSources() {
-  const { user } = useSession();
   const { identity } = useLocalIdentity();
-  const read = useCachedRead<NewsOwnedSourcesSummary>({
+  const { list, read } = useAccountCachedRead<NewsOwnedSourcesSummary, NewsOwnedSource>({
     identity,
     key: 'account:news-private-sources',
     read: () => getMyNewsPrivateSources(),
-    enabled: Boolean(user),
     sensitive: true,
+    rows: (answer) => answer.rows,
   });
   const [{ removing, busyId }, dispatch] = useReducer(
     newsPrivateSourcesReducer,
@@ -121,17 +119,17 @@ export function NewsPrivateSources() {
     newsPrivateSourcesInitialState
   );
 
-  if (!user) return null;
+  if (list.screen === 'guest') return null;
 
   const summary = read.data;
-  const loading = read.isLoading;
   const loadError =
-    read.failed && !summary ? read.error?.message || ACCOUNT_NEWS_PRIVATE_COPY.loadFailed : null;
+    list.screen === 'failed' ? list.error?.message || ACCOUNT_NEWS_PRIVATE_COPY.loadFailed : null;
   const load = () => read.refresh();
 
-  if (loading) {
+  if (list.screen === 'loading') {
     return (
       <div
+        data-visual="private-loading"
         className="space-y-2"
         aria-busy="true"
         aria-label={ACCOUNT_NEWS_PRIVATE_COPY.loadingLabel}
@@ -144,7 +142,10 @@ export function NewsPrivateSources() {
 
   if (loadError) {
     return (
-      <p className="rounded-2xl border border-border/60 bg-card/85 p-4 text-center text-sm text-muted-foreground">
+      <p
+        data-visual="private-error"
+        className="rounded-2xl border border-border/60 bg-card/85 p-4 text-center text-sm text-muted-foreground"
+      >
         {loadError}{' '}
         <button
           type="button"
@@ -157,7 +158,7 @@ export function NewsPrivateSources() {
     );
   }
 
-  const rows = summary?.rows ?? [];
+  const rows = list.screen === 'rows' ? list.rows : [];
   const cap = summary?.cap ?? 0;
   const used = summary?.used ?? 0;
 
@@ -208,7 +209,7 @@ export function NewsPrivateSources() {
 
       <NewsSourceRequestForm onSubmitted={() => void read.refresh()} />
 
-      {rows.length === 0 ? (
+      {list.screen === 'empty' ? (
         <p
           data-visual="private-empty"
           className="rounded-2xl border border-border/50 bg-card/60 p-4 text-sm text-muted-foreground"
@@ -216,7 +217,7 @@ export function NewsPrivateSources() {
           {ACCOUNT_NEWS_PRIVATE_COPY.empty}
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul data-visual="private-list" className="space-y-2">
           {rows.map((row) => (
             <li
               key={row.id}

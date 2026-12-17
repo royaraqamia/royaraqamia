@@ -2,6 +2,7 @@
 
 import { User } from 'lucide-react';
 
+import { useAccountGate } from '@/frontend/state/use-account-list';
 import { useSession } from '@/frontend/state/session-provider';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { UsageCard } from '@/frontend/ui/account/usage-card';
@@ -13,7 +14,12 @@ import { AccountRows } from '@/frontend/ui/account/account-rows';
 
 function AccountSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="جاري التَّحميل...">
+    <div
+      data-visual="account-loading"
+      className="space-y-6"
+      aria-busy="true"
+      aria-label="جاري التَّحميل..."
+    >
       <div className="h-8 w-32 rounded-lg bg-muted/60 animate-pulse" />
       <div className="h-28 rounded-2xl bg-muted/40 animate-pulse border border-border/40" />
       <div className="h-16 rounded-2xl bg-muted/40 animate-pulse border border-border/40" />
@@ -23,16 +29,9 @@ function AccountSkeleton() {
 }
 
 export function AccountView() {
-  const {
-    user,
-    isLoading,
-    profileName,
-    profileEmail,
-    profileAvatarUrl,
-    profileBio,
-    profileGender,
-    signOut,
-  } = useSession();
+  const gate = useAccountGate();
+  const { user, profileName, profileEmail, profileAvatarUrl, profileBio, profileGender, signOut } =
+    useSession();
 
   const metadata = user?.user_metadata ?? {};
   const metadataName =
@@ -52,19 +51,24 @@ export function AccountView() {
   // painted is the answer to "whose account is this", so the page draws it while
   // the session check runs; only a first visit with nothing remembered waits.
   const painted = Boolean(profileName || profileEmail || profileAvatarUrl || profileBio);
-  if (isLoading && !user && !painted) {
+  if (gate === 'loading' && !painted) {
     return <AccountSkeleton />;
   }
 
   // The cached paint stays the same screen offline: the edit controls open and
-  // the server still decides every write (ADR-0031, #2399).
-  const signedIn = Boolean(user);
+  // the server still decides every write (ADR-0031, #2399). A resolved visitor
+  // is the guest face even if the device kept the last account's copy.
+  const signedIn = gate === 'member';
+  const guest = gate === 'guest';
 
   return (
     <div className="space-y-6">
       {/* Profile card — or the sign-in prompt that stands in for it for guests */}
-      {!signedIn && !painted ? (
-        <section className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-card/60 p-6 text-center">
+      {guest ? (
+        <section
+          data-visual="account-guest"
+          className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-card/60 p-6 text-center"
+        >
           <div className="flex h-14 w-14 items-center justify-center rounded-full border border-border/40 bg-muted/60 text-muted-foreground/80 shadow-inner">
             <User size={24} aria-hidden="true" />
           </div>
@@ -82,7 +86,7 @@ export function AccountView() {
       )}
 
       {/* Public handle editor — signed-in members, cached or confirmed */}
-      {user && <UsernameEditor />}
+      {signedIn && <UsernameEditor />}
 
       {/* The allowance is the account's own data, so the card draws nothing at
           all for a visitor — `/pricing` is where a guest learns what it offers. */}

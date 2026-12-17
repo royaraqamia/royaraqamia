@@ -3,8 +3,7 @@
 import { useCallback, useReducer } from 'react';
 
 import { getBlockedChatMembers, unblockChatUser } from '@/frontend/api/chats';
-import { useCachedRead } from '@/frontend/state/cached-read';
-import { useSession } from '@/frontend/state/session-provider';
+import { useAccountList } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
@@ -41,14 +40,12 @@ function memberName(member: ChatPeer): string {
  * and the read live here, and a guest is pointed at sign-in.
  */
 export function BlockedMembersView() {
-  const { user, isLoading: isSessionLoading } = useSession();
   const { identity } = useLocalIdentity();
   const read = useCallback(() => getBlockedChatMembers(), []);
-  const blocked = useCachedRead<ChatPeer[]>({
+  const { list, read: blocked } = useAccountList<ChatPeer>({
     identity,
     key: 'account:blocked-members',
     read,
-    enabled: Boolean(user) && !isSessionLoading,
     sensitive: true,
   });
   const [{ actionError, lifting }, dispatch] = useReducer(
@@ -56,7 +53,6 @@ export function BlockedMembersView() {
     undefined,
     blockedMembersInitialState
   );
-  const members = blocked.data ?? [];
 
   async function unblock(peer: ChatPeer) {
     dispatch({ type: 'unblockStarted', id: peer.id });
@@ -86,14 +82,14 @@ export function BlockedMembersView() {
         </SectionTitle>
       </div>
 
-      {isSessionLoading ? (
+      {list.screen === 'loading' ? (
         <LoadingList
           data-visual="blocked-loading"
           label={BLOCKED_MEMBERS_COPY.loadingLabel}
           rows={3}
           showTrailing={false}
         />
-      ) : !user ? (
+      ) : list.screen === 'guest' ? (
         <div
           data-visual="blocked-signed-out"
           className="flex flex-col items-center justify-center rounded-2xl border border-border/70 bg-card/60 px-4 py-14 text-center shadow-xs"
@@ -106,20 +102,13 @@ export function BlockedMembersView() {
             {BLOCKED_MEMBERS_COPY.signIn}
           </SignInCta>
         </div>
-      ) : blocked.isLoading ? (
-        <LoadingList
-          data-visual="blocked-loading"
-          label={BLOCKED_MEMBERS_COPY.loadingLabel}
-          rows={3}
-          showTrailing={false}
-        />
-      ) : blocked.failed ? (
+      ) : list.screen === 'failed' ? (
         <p
           role="alert"
           data-visual="blocked-error"
           className="rounded-2xl bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
         >
-          {blocked.error?.message || BLOCKED_MEMBERS_COPY.loadFailed}
+          {list.error?.message || BLOCKED_MEMBERS_COPY.loadFailed}
         </p>
       ) : (
         <>
@@ -132,7 +121,7 @@ export function BlockedMembersView() {
               {actionError}
             </p>
           ) : null}
-          {members.length === 0 ? (
+          {list.screen === 'empty' ? (
             <p
               data-visual="blocked-empty"
               role="status"
@@ -147,7 +136,7 @@ export function BlockedMembersView() {
               data-visual="blocked-list"
               className="divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/70 bg-card/60"
             >
-              {members.map((member, index) => {
+              {list.rows.map((member, index) => {
                 const name = memberName(member);
                 return (
                   <li

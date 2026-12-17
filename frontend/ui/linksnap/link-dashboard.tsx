@@ -5,13 +5,15 @@ import { m, useReducedMotion } from 'motion/react';
 import { AlertTriangle } from 'lucide-react';
 import { LinkRowCard } from './link-row-card';
 import { BulkActionBar } from './bulk-action-bar';
-import { shorten } from '@/frontend/api/linksnap';
+import { shorten, type ShortenedLink } from '@/frontend/api/linksnap';
 import { DashboardEmptyState } from './dashboard-empty-state';
 import { DashboardSkeleton } from '@/frontend/ui/linksnap/loading-skeletons';
+import { useAccountScreen } from '@/frontend/state/use-account-list';
 import { useLinks } from '@/frontend/state/linksnap/use-links';
 import { useBulkLinks } from '@/frontend/state/linksnap/use-bulk-links';
 import { useLinksnapContext } from '@/frontend/state/linksnap/linksnap-context';
 import { LinksnapSyncStatus } from '@/frontend/ui/linksnap/linksnap-sync-status';
+import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { getBaseUrl } from '@/frontend/shared/get-base-url';
 import { expiryInstant } from '@/frontend/shared/linksnap/expiry';
 import { toast } from 'sonner';
@@ -24,10 +26,12 @@ interface LinkDashboardProps {
 export function LinkDashboard({ token, refreshTrigger }: LinkDashboardProps) {
   const reducedMotion = useReducedMotion();
   const linksnap = useLinksnapContext();
-  const { links, loading, error, fetchLinks, handleDelete, applyLinkUpdate } = useLinks(
-    token,
-    refreshTrigger
-  );
+  const { links, fetchLinks, handleDelete, applyLinkUpdate } = useLinks(token, refreshTrigger);
+  const list = useAccountScreen<ShortenedLink>({
+    data: links,
+    answered: Boolean(linksnap?.answered),
+    failed: false,
+  });
 
   const codes = links.map((link) => link.code);
   const bulk = useBulkLinks(codes, token);
@@ -129,15 +133,17 @@ export function LinkDashboard({ token, refreshTrigger }: LinkDashboardProps) {
         </div>
       ) : null}
 
-      {loading ? (
+      {list.screen === 'loading' ? (
         <DashboardSkeleton />
-      ) : error ? (
+      ) : list.screen === 'guest' ? (
+        <SignInCta href="/auth/login?redirect=/account/links" visual="links-guest" />
+      ) : list.screen === 'failed' ? (
         <div
           aria-live="polite"
           className="p-4 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-xl flex items-center gap-2"
         >
           <AlertTriangle aria-hidden="true" className="w-4 h-4 shrink-0" />
-          <span className="flex-1">{error}</span>
+          <span className="flex-1">{list.error?.message ?? 'تعذّر تحميل الرَّوابط.'}</span>
           <button
             onClick={fetchLinks}
             className="px-3 py-1.5 bg-destructive/20 hover:bg-destructive/30 text-destructive font-bold text-xs rounded-full transition-colors cursor-pointer btn-press shrink-0 focus-ring touch-target"
@@ -145,10 +151,13 @@ export function LinkDashboard({ token, refreshTrigger }: LinkDashboardProps) {
             إعادة المحاولة
           </button>
         </div>
-      ) : links.length === 0 ? (
-        <DashboardEmptyState />
+      ) : list.screen === 'empty' ? (
+        <div data-visual="links-empty">
+          <DashboardEmptyState />
+        </div>
       ) : (
         <m.div
+          data-visual="links-list"
           initial="hidden"
           animate="visible"
           variants={{
@@ -157,7 +166,7 @@ export function LinkDashboard({ token, refreshTrigger }: LinkDashboardProps) {
           }}
           className="space-y-4"
         >
-          {links.map((link) => (
+          {list.rows.map((link) => (
             <m.div
               key={link.clientId ?? link.code}
               variants={{

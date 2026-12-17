@@ -4,10 +4,13 @@ import { useState } from 'react';
 import { Check, Lock, Newspaper } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { getNewsSourceSelection, saveNewsSourceSelection } from '@/frontend/api/news';
+import {
+  getNewsSourceSelection,
+  saveNewsSourceSelection,
+  type NewsSourceSelection,
+} from '@/frontend/api/news';
 import { cn } from '@/frontend/shared/cn';
-import { useCachedRead } from '@/frontend/state/cached-read';
-import { useSession } from '@/frontend/state/session-provider';
+import { useAccountCachedRead } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { Button } from '@/frontend/ui/primitives/button';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
@@ -68,14 +71,13 @@ function tickedIds(data: { sources: NewsSource[]; selected: string[] }): Set<str
  * clicked.
  */
 export function NewsPreferences() {
-  const { user, isLoading: sessionLoading } = useSession();
   const { identity } = useLocalIdentity();
-  const read = useCachedRead<{ sources: NewsSource[]; selected: string[] }>({
+  const { list, read } = useAccountCachedRead<NewsSourceSelection, NewsSource>({
     identity,
     key: 'account:news-preferences',
     read: () => getNewsSourceSelection(),
-    enabled: Boolean(user) && !sessionLoading,
     sensitive: true,
+    rows: (answer) => answer.sources,
   });
   const [edits, setEdits] = useState<{
     data: { sources: NewsSource[]; selected: string[] };
@@ -87,16 +89,18 @@ export function NewsPreferences() {
   const sources = data?.sources ?? null;
   const selected =
     data && edits?.data === data ? edits.selected : data ? tickedIds(data) : new Set<string>();
-  const loading = read.isLoading;
   const loadError =
-    read.failed && !data ? read.error?.message || ACCOUNT_NEWS_PREFERENCES_COPY.loadFailed : null;
+    list.screen === 'failed'
+      ? list.error?.message || ACCOUNT_NEWS_PREFERENCES_COPY.loadFailed
+      : null;
   const retry = () => void read.refresh();
 
-  if (sessionLoading) {
+  if (list.screen === 'loading') {
     return (
       <div className="space-y-6">
         <PageHeading />
         <div
+          data-visual="news-preferences-loading"
           className="space-y-3"
           aria-busy="true"
           aria-label={ACCOUNT_NEWS_PREFERENCES_COPY.loadingLabel}
@@ -109,11 +113,14 @@ export function NewsPreferences() {
     );
   }
 
-  if (!user) {
+  if (list.screen === 'guest') {
     return (
       <div className="space-y-6">
         <PageHeading />
-        <section className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-card/60 p-6 text-center">
+        <section
+          data-visual="news-preferences-guest"
+          className="flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-card/60 p-6 text-center"
+        >
           <div className="flex size-12 items-center justify-center rounded-full border border-border/40 bg-muted/60 text-muted-foreground/80 shadow-inner">
             <Lock size={20} aria-hidden="true" />
           </div>
@@ -165,28 +172,14 @@ export function NewsPreferences() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <PageHeading />
-        <div
-          className="space-y-3"
-          aria-busy="true"
-          aria-label={ACCOUNT_NEWS_PREFERENCES_COPY.loadingLabel}
-        >
-          <div className="h-10 rounded-2xl bg-muted/50 animate-pulse" />
-          <div className="h-10 rounded-2xl bg-muted/50 animate-pulse" />
-          <div className="h-10 rounded-2xl bg-muted/50 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
   if (loadError) {
     return (
       <div className="space-y-6">
         <PageHeading />
-        <p className="rounded-2xl border border-border/60 bg-card/85 p-6 text-center text-sm text-muted-foreground">
+        <p
+          data-visual="news-preferences-error"
+          className="rounded-2xl border border-border/60 bg-card/85 p-6 text-center text-sm text-muted-foreground"
+        >
           {loadError}{' '}
           <button
             type="button"
@@ -201,7 +194,7 @@ export function NewsPreferences() {
   }
 
   return (
-    <div className="space-y-6">
+    <div data-visual="news-preferences-list" className="space-y-6">
       <PageHeading />
 
       {NEWS_CATEGORIES.map((category) => {
