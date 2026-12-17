@@ -2,9 +2,26 @@
 
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
-import { readCachedAvatar, rememberAvatar } from '@/frontend/shared/avatar-cache';
 import { cn } from '@/frontend/shared/cn';
 import { BoundedImage } from './bounded-image';
+
+/**
+ * The avatar cache rides a lazy chunk: an avatar's bytes are kept after the
+ * image has loaded (or read after it fails), so the route that draws an avatar
+ * does not carry the cache machinery on first paint. The chunk is part of the
+ * bundle on the app target, and falls back to the fallback image when it fails.
+ */
+function rememberAvatar(source: string, url: string): void {
+  void import('@/frontend/shared/avatar-cache')
+    .then((module) => module.rememberAvatar(source, url))
+    .catch(() => undefined);
+}
+
+function readCachedAvatar(source: string): Promise<Blob | null> {
+  return import('@/frontend/shared/avatar-cache')
+    .then((module) => module.readCachedAvatar(source))
+    .catch(() => null);
+}
 
 /**
  * One member avatar image with an offline copy and a visible fallback.

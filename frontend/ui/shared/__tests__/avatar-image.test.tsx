@@ -68,16 +68,18 @@ describe('AvatarImage', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('keeps the bytes of a loaded image for the next offline visit', () => {
+  it('keeps the bytes of a loaded image for the next offline visit', async () => {
     render(
       <AvatarImage src="https://example.test/avatar.png" alt="سارة" fallback={<span>س</span>} />
     );
 
     fireEvent.load(screen.getByRole('img', { name: 'سارة' }));
 
-    expect(mocks.rememberAvatar).toHaveBeenCalledWith(
-      'https://example.test/avatar.png',
-      expect.stringContaining('avatar.png')
+    await waitFor(() =>
+      expect(mocks.rememberAvatar).toHaveBeenCalledWith(
+        'https://example.test/avatar.png',
+        expect.stringContaining('avatar.png')
+      )
     );
   });
 
