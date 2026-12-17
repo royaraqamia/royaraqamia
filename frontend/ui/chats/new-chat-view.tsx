@@ -253,15 +253,9 @@ function NewChatFrame({
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-4 dialog-scrollbar dialog-scrollbar-touch-none">
-        <div className="m-auto flex max-w-sm flex-col items-center gap-3 px-4 text-center">
-          <MemberAvatar name={name} avatarUrl={peer.avatarUrl} size="lg" ring={false} />
-          <p className="text-sm font-bold text-foreground">{name}</p>
-          <p className="text-xs leading-relaxed text-muted-foreground/80">
-            لا رسائل بعد. أرسل طلب محادثة، وسيتمكّن كل منكما من الكتابة بعد أن يقبله.
-          </p>
-        </div>
-      </div>
+      {/* The request screen carries no intro block: the header names the
+          counterpart and the footer holds the one action. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-hidden="true" />
 
       <div className="shrink-0 space-y-2 border-t border-border/40 bg-card p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="flex justify-center">

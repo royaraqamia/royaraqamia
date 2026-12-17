@@ -25,7 +25,7 @@ vi.mock('@/frontend/state/plans/use-my-plan', () => ({
 }));
 
 import { PLAN_CARD_COPY } from '../plan-card-copy';
-import { PlanView, standingMeters } from '../plan-view';
+import { PlanView } from '../plan-view';
 
 const freeState: UsageState = {
   plan: 'free',
@@ -70,38 +70,6 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('standingMeters', () => {
-  it('draws only the keys the account holds, each at its own share', () => {
-    const meters = standingMeters([
-      { key: 'notes', label: 'الملاحظات', cap: 5, used: 2, remaining: 3 },
-      { key: 'expenses', label: 'المصروفات', cap: 5, used: 0, remaining: 5 },
-      // A cap of zero is an Admin's unlimited placeholder, not a division.
-      { key: 'mcp_connected_apps', label: 'تطبيقات MCP المتصلة', cap: 0, used: 0, remaining: 0 },
-    ]);
-
-    expect(meters).toEqual([{ key: 'notes', label: 'الملاحظات', used: 2, cap: 5, share: 40 }]);
-  });
-
-  it('reads as empty when the plan holds nothing', () => {
-    expect(standingMeters([])).toEqual([]);
-    expect(
-      standingMeters([{ key: 'notes', label: 'الملاحظات', cap: 5, used: 0, remaining: 5 }])
-    ).toEqual([]);
-  });
-
-  it('puts the key closest to its wall first, and caps a grandfathered overrun at 100', () => {
-    const meters = standingMeters([
-      { key: 'notes', label: 'الملاحظات', cap: 10, used: 1, remaining: 9 },
-      { key: 'short_links', label: 'الروابط المختصرة', cap: 5, used: 7, remaining: 0 },
-    ]);
-
-    expect(meters.map((meter) => [meter.key, meter.share])).toEqual([
-      ['short_links', 100],
-      ['notes', 10],
-    ]);
-  });
-});
-
 describe('PlanView', () => {
   it('points a guest at sign-in instead of an empty history', () => {
     render(<PlanView />);
@@ -110,7 +78,7 @@ describe('PlanView', () => {
     expect(screen.queryByText(PLAN_CARD_COPY.historyTitle)).not.toBeInTheDocument();
   });
 
-  it('draws one meter per key the member holds, and every activation behind it', () => {
+  it('draws the plan and every activation without standing meters', () => {
     mocks.session.user = { id: 'u1' };
     mocks.page.plan = {
       state: { ...freeState, plan: 'pro', expiresAt: '2026-11-21T12:00:00.000Z' },
@@ -131,20 +99,12 @@ describe('PlanView', () => {
 
     render(<PlanView />);
 
-    // The owned-item caps only: a counted action is not a slot. This account
-    // holds one inbound app of five, and nothing in the outbound key.
-    const bar = screen.getByRole('progressbar', { name: 'تطبيقات MCP (شهريًّا)' });
-    expect(bar).toHaveAttribute('aria-valuenow', '20');
-    expect(bar).toHaveAttribute('aria-valuemax', '100');
-    expect(screen.getByText('1 / 5')).toBeInTheDocument();
-    expect(screen.getByText('20%')).toBeInTheDocument();
-    expect(screen.getByText(PLAN_CARD_COPY.capAxis)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('progressbar', { name: 'تطبيقات خارجيَّة (شهريًّا)' })
-    ).not.toBeInTheDocument();
-    // No single share across thirteen unrelated caps survives on the page.
-    expect(screen.queryByText('17%')).not.toBeInTheDocument();
-    expect(screen.queryByText('3 / 5')).not.toBeInTheDocument();
+    // Owned-item caps are not drawn here: only the AI counters stay on the card.
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText(PLAN_CARD_COPY.capAxis)).not.toBeInTheDocument();
+    expect(screen.queryByText('تطبيقات MCP (شهريًّا)')).not.toBeInTheDocument();
+    expect(screen.queryByText('1 / 5')).not.toBeInTheDocument();
+    expect(screen.queryByText('20%')).not.toBeInTheDocument();
 
     expect(screen.getByText('الخطَّة المدفوعة')).toBeInTheDocument();
     expect(screen.getByText('$12')).toBeInTheDocument();
@@ -152,7 +112,7 @@ describe('PlanView', () => {
     expect(screen.getByText('«تحويل»')).toBeInTheDocument();
   });
 
-  it('draws no standing meter for a member holding nothing, and still names the plan', () => {
+  it('names the plan for a member holding nothing and still draws no standing meter', () => {
     mocks.session.user = { id: 'u1' };
     mocks.page.plan = {
       state: freeState,

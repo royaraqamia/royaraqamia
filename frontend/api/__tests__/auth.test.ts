@@ -201,7 +201,19 @@ describe('sign-out releases this browser', () => {
   it('removes the account profile this device painted (#2399)', async () => {
     window.localStorage.clear();
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+    writeCachedProfile('u-1', {
+      name: 'أحمد',
+      avatarUrl: null,
+      bio: null,
+      email: null,
+      username: null,
+      gender: null,
+      dateCalendar: 'hijri',
+      isAdmin: false,
+      assistantName: null,
+      assistantVoice: 'feminine',
+      assistantAvatarUrl: null,
+    });
 
     await signOutSession();
 

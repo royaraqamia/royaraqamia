@@ -28,7 +28,7 @@ const dialogClassName =
  * source of truth for uniqueness.
  */
 export function UsernameEditor() {
-  const { profileUsername } = useSession();
+  const { profileUsername, refreshProfile } = useSession();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [value, setValue] = useState(profileUsername ?? '');
   const [saved, setSaved] = useState<string | null>(profileUsername ?? null);
@@ -88,6 +88,7 @@ export function UsernameEditor() {
       setSaved(result.username);
       setValue(result.username);
       setDialogOpen(false);
+      await refreshProfile();
       toast.success('تمَّ تحديث المعرِّف العام');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'تعذَّر تحديث المعرِّف');

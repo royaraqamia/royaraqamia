@@ -280,15 +280,15 @@ describe('AssistantDraftView composer', () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chats/c-restored'));
   });
 
-  it('stays on the draft offline with a quiet composer instead of failing', async () => {
+  it('stays on the draft offline with the normal composer instead of failing', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     api.getChatAssistant.mockRejectedValue(new Error('offline'));
 
     render(<AssistantDraftView specialistKey={null} />);
 
-    expect(await screen.findByText('يتطلَّب الاتصال بالإنترنت')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'إرفاق ملف' })).toBeEnabled();
+    expect(screen.queryByText('يتطلَّب الاتصال بالإنترنت')).toBeNull();
     expect(screen.queryByText('تعذّر فتح المحادثة. حاول مرة أخرى.')).toBeNull();
-    expect(screen.getByRole('button', { name: 'إرفاق ملف' })).toBeDisabled();
   });
 
   it('still sends a words-only new assistant draft under a fresh thread', async () => {

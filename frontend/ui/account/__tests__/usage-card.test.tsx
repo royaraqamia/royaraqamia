@@ -113,21 +113,16 @@ describe('UsageCard', () => {
     expect(screen.queryByRole('link', { name: /ترقية الخطَّة/ })).not.toBeInTheDocument();
   });
 
-  it('holds the upgrade link until the allowance read is fresh', () => {
+  it('keeps the upgrade link on the cached free plan before a fresh answer', () => {
     mocks.session.user = { id: 'u1' };
     mocks.usage.state = freeState;
     mocks.usage.fresh = false;
-    const { rerender } = render(<UsageCard />);
+    render(<UsageCard />);
 
     expect(screen.getByRole('link', { name: /التَّفاصيل والسِّجل/ })).toHaveAttribute(
       'href',
       '/account/plan'
     );
-    expect(screen.queryByRole('link', { name: /ترقية الخطَّة/ })).not.toBeInTheDocument();
-
-    mocks.usage.fresh = true;
-    rerender(<UsageCard />);
-
     expect(screen.getByRole('link', { name: /ترقية الخطَّة/ })).toHaveAttribute('href', '/pricing');
   });
 

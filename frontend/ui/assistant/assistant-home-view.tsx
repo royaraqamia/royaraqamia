@@ -207,6 +207,7 @@ function AssistantHomeContent() {
     home.setData((current) =>
       current ? { ...current, identity: { ...current.identity, avatarUrl } } : current
     );
+    void refreshAssistantIdentity();
   };
 
   if (isSessionLoading) {

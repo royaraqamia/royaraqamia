@@ -147,13 +147,15 @@ export function FollowButton({
       setState(body.state);
       if (body.counts) publishFollowCounts(username, body.counts);
       refreshView();
-    } catch {
+    } catch (error) {
       setError(
-        action === 'follow'
-          ? FOLLOW_BUTTON_COPY.followFailed
-          : action === 'unfollow'
-            ? FOLLOW_BUTTON_COPY.unfollowFailed
-            : FOLLOW_BUTTON_COPY.unblockFailed
+        error instanceof Error && error.message
+          ? error.message
+          : action === 'follow'
+            ? FOLLOW_BUTTON_COPY.followFailed
+            : action === 'unfollow'
+              ? FOLLOW_BUTTON_COPY.unfollowFailed
+              : FOLLOW_BUTTON_COPY.unblockFailed
       );
     } finally {
       setPending(null);

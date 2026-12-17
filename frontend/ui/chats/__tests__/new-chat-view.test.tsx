@@ -76,6 +76,16 @@ describe('NewChatView header', () => {
     expect(screen.queryByText(/آخر ظهور/)).toBeNull();
   });
 
+  it('draws no empty-state intro above the request button', async () => {
+    api.getChatPreview.mockResolvedValue(preview());
+
+    render(<NewChatView />);
+
+    expect(await screen.findByRole('button', { name: 'طلب محادثة' })).toBeInTheDocument();
+    expect(screen.queryByText(/لا رسائل بعد/)).toBeNull();
+    expect(screen.queryByText(/أرسل طلب محادثة/)).toBeNull();
+  });
+
   it('leaves an unverified member’s heading unlinked', async () => {
     api.getChatPreview.mockResolvedValue(preview({ verified: false }));
 

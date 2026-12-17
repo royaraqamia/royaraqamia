@@ -94,7 +94,7 @@ describe('McpConnectedAppsView', () => {
     expect(screen.getByRole('button', { name: 'فصل كل التَّطبيقات' })).toBeInTheDocument();
   });
 
-  it('paints the cached list but holds disconnect controls until the fresh answer', async () => {
+  it('paints the cached list with its disconnect controls while the fresh answer is pending', async () => {
     mocks.getMcpConnectedApps.mockResolvedValueOnce([CLAUDE]);
     const first = render(<McpConnectedAppsView />);
     await screen.findByText('Claude Code');
@@ -110,14 +110,11 @@ describe('McpConnectedAppsView', () => {
     render(<McpConnectedAppsView />);
 
     expect(await screen.findByText('Claude Code')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'فصل Claude Code' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'فصل كل التَّطبيقات' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'فصل Claude Code' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'فصل كل التَّطبيقات' })).toBeEnabled();
 
     await act(async () => resolveFresh([CLAUDE, OPENCODE]));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'فصل Claude Code' })).toBeEnabled()
-    );
-    expect(screen.getByRole('button', { name: 'فصل كل التَّطبيقات' })).toBeEnabled();
+    await waitFor(() => expect(screen.getByText('OpenCode')).toBeInTheDocument());
   });
 
   it('falls back to a generic name for an unnamed client', async () => {

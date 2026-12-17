@@ -17,7 +17,7 @@ import { transportUrl } from './transport-url';
 
 export { transportUrl };
 
-const NETWORK_ERROR_MESSAGE = 'تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.';
+export const NETWORK_ERROR_MESSAGE = 'تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.';
 const REQUEST_ERROR_MESSAGE = 'تعذّر إتمام الطلب. أعد المحاولة.';
 const UPDATE_REQUIRED_MESSAGE = 'يلزم تحديث التَّطبيق للمتابعة.';
 

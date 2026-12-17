@@ -864,7 +864,6 @@ export function AssistantPanel({
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
-            offline={offline}
             mode={composerMode}
           />
         ) : state === 'pre' ? (
@@ -892,7 +891,6 @@ export function AssistantPanel({
             placeholder={ASSISTANT_PANEL_COPY.placeholder}
             sendLabel={ASSISTANT_PANEL_COPY.send}
             stopLabel={ASSISTANT_PANEL_COPY.stop}
-            offline={offline}
           />
         ) : null}
       </DialogContent>

@@ -164,6 +164,19 @@ describe('ProfileFollowButton', () => {
     expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
     expect(mocks.getFollowState).not.toHaveBeenCalled();
   });
+
+  it('draws the cached standing for an unconfirmed member offline', async () => {
+    mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'following' }));
+    const first = render(<ProfileFollowButton username="offline-sara" memberId="m-1" />);
+    await screen.findByRole('button', { name: 'إلغاء المتابعة' });
+    first.unmount();
+
+    asViewer({ sessionUserId: null, hasSession: false, isUnconfirmed: true });
+    mocks.getFollowState.mockRejectedValue(new Error('offline'));
+    render(<ProfileFollowButton username="offline-sara" memberId="m-1" />);
+
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+  });
 });
 
 describe('ProfileFollowBadge', () => {

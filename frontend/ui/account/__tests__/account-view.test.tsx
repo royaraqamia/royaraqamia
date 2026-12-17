@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     isAdmin: false,
     profileName: null as string | null,
+    profileEmail: null as string | null,
     profileAvatarUrl: null as string | null,
     profileUsername: null as string | null,
     profileBio: null as string | null,
@@ -55,6 +56,7 @@ beforeEach(() => {
   mocks.session.isLoading = false;
   mocks.session.isAdmin = false;
   mocks.session.profileName = null;
+  mocks.session.profileEmail = null;
   mocks.session.profileAvatarUrl = null;
   mocks.session.profileBio = null;
   vi.clearAllMocks();
@@ -192,7 +194,7 @@ describe('AccountView', () => {
     expect(order.slice(-2)).toEqual(['تواصل معنا', 'تسجيل الخروج']);
   });
 
-  it('paints the device profile read-only while the session resolves (#2399)', () => {
+  it('paints the device profile with the online controls while the session resolves (#2399)', () => {
     mocks.session.isLoading = true;
     mocks.session.profileName = 'أحمد';
     render(<AccountView />);
@@ -201,8 +203,17 @@ describe('AccountView', () => {
     expect(screen.getByText('أحمد')).toBeInTheDocument();
     expect(screen.queryByText('سجِّل الدُّخول إلى حسابك')).not.toBeInTheDocument();
 
-    // A paint is not a credential: the doors to edit it stay closed.
-    expect(screen.queryByRole('button', { name: 'تعديل الاسم' })).not.toBeInTheDocument();
+    // The offline screen is the same screen: the edit doors are drawn, and a
+    // save still waits on the server credential.
+    expect(screen.getByRole('button', { name: 'تعديل الاسم' })).toBeInTheDocument();
+  });
+
+  it('draws the cached account email when the session carries none', () => {
+    mocks.session.user = { id: 'u1' };
+    mocks.session.profileEmail = 'cached@example.com';
+    render(<AccountView />);
+
+    expect(screen.getAllByText('cached@example.com').length).toBeGreaterThan(0);
   });
 
   it('shows the skeleton only when it has no copy at all', () => {

@@ -320,6 +320,12 @@ export function validate({
     }
 
     const strings = copies.get(row.copySource)?.strings ?? {};
+    const serverCopy = copies.get(row.copySource)?.server;
+    const serverFiles =
+      serverCopy?.export && serverCopy?.file
+        ? [serverCopy.file, ...(serverCopy.consumers ?? [])]
+        : [];
+    const serverText = serverFiles.map((file) => read(file) ?? '').join('\n');
     const webExport = row.web?.copyExport;
     const nativeObject = row.native?.copyObject;
     /**
@@ -380,6 +386,10 @@ export function validate({
     for (const key of Object.keys(strings)) {
       if (webText.includes(`${webExport}.${key}`)) continue;
       if (mappedSentences.has(key)) continue;
+      // A key the server's own generated module renders (e.g. a refusal that
+      // names the same axis the card used to draw) is not dead copy: the server
+      // is a client of the same source, so its use is rendered too.
+      if (serverCopy?.export && serverText.includes(`${serverCopy.export}.${key}`)) continue;
       errors.push(`"${row.copySource}" key "${key}" is not rendered by ${row.web.component}`);
     }
 
