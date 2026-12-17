@@ -21,12 +21,6 @@ select dblink_exec(
   $setup$
     set storage.allow_delete_query = 'true';
 
-    insert into public.users (id, email, username)
-    values
-      ('00000000-0000-0000-0000-000000280101', 'quota-conc-a@example.invalid', 'quota-conc-a'),
-      ('00000000-0000-0000-0000-000000280102', 'quota-conc-b@example.invalid', 'quota-conc-b')
-    on conflict (id) do nothing;
-
     insert into auth.users (id, email, email_confirmed_at)
     values
       ('00000000-0000-0000-0000-000000280101', 'quota-conc-a@example.invalid', now()),
