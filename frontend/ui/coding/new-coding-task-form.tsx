@@ -3,11 +3,8 @@
 import { useState, type FormEvent } from 'react';
 
 import { createCodingTask } from '@/frontend/api/coding';
-import {
-  CODING_TASK_MODES,
-  type CodingTaskMode,
-  type CodingWorkspaceDto,
-} from '@/shared/contracts/coding-agent';
+import { CODING_TASK_MODES } from '@/shared/contracts/coding-agent-constants';
+import type { CodingTaskMode, CodingWorkspaceDto } from '@/shared/contracts/coding-agent';
 import { CODING_MODE_LABELS } from './coding-labels';
 import { CodingCapBanner, type CodingPlan } from './coding-cap-banner';
 

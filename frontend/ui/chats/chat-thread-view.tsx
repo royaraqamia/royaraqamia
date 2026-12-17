@@ -18,7 +18,7 @@ import { useChatPresence } from '@/frontend/state/chats/use-chat-presence';
 import { usePeerLastSeen } from '@/frontend/state/chats/use-peer-last-seen';
 import { useSession } from '@/frontend/state/session-provider';
 import { useAssistantIdentity } from '@/frontend/state/assistant-identity-cache';
-import { ASSISTANT_DEFAULT_VOICE } from '@/shared/contracts/assistant-identity';
+import { ASSISTANT_DEFAULT_VOICE } from '@/shared/contracts/assistant-identity-constants';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { archiveChat, blockChatUser, reportChat, unarchiveChat } from '@/frontend/api/chats';
 
@@ -70,16 +70,16 @@ import { ATTACHMENT_REFUSALS, heldFiles, stageFiles } from './attachment-quota';
 import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
-import {
-  chatVoiceNoteMaxMs,
-  type ChatAttachment,
-  type ChatAttachmentInput,
-  type ChatAttachmentQuota,
-  type ChatLocationInput,
-  type ChatMessage,
-  type ChatPeer,
-  type ChatPresenceState,
-  type ChatThread,
+import { chatVoiceNoteMaxMs } from '@/shared/contracts/chat-constants';
+import type {
+  ChatAttachment,
+  ChatAttachmentInput,
+  ChatAttachmentQuota,
+  ChatLocationInput,
+  ChatMessage,
+  ChatPeer,
+  ChatPresenceState,
+  ChatThread,
 } from '@/shared/contracts/chat';
 
 /**

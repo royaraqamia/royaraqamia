@@ -1,4 +1,4 @@
-import { CODING_PLAN_CAPS } from '@/shared/contracts/coding-agent';
+import { CODING_PLAN_CAPS } from '@/shared/contracts/coding-agent-constants';
 import { cn } from '@/frontend/shared/cn';
 import { formatCodingCount } from './coding-labels';
 

@@ -7,7 +7,7 @@ import {
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
 import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport/multipart';
-import { AVATAR_MAX_BYTES } from '@/shared/contracts/users';
+import { AVATAR_MAX_BYTES } from '@/shared/contracts/users-constants';
 
 /**
  * `POST|DELETE /api/account/assistant/avatars/[key]`: this key's face, in the

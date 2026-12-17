@@ -1,9 +1,11 @@
 import {
   DEVICE_MIGRATION_MAX_BYTES,
   DEVICE_MIGRATION_VERSION,
-  type DeviceMigrationDatabase,
-  type DeviceMigrationPayload,
-  type DeviceMigrationRecords,
+} from '@/shared/contracts/device-migration-constants';
+import type {
+  DeviceMigrationDatabase,
+  DeviceMigrationPayload,
+  DeviceMigrationRecords,
 } from '@/shared/contracts/device-migration';
 import { localStoreName, type LocalIdentity } from './identity';
 import {

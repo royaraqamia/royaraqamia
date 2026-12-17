@@ -14,12 +14,8 @@ import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { ApiError } from '@/frontend/transport/http';
-import {
-  NEWS_CATEGORIES,
-  type NewsCategory,
-  type NewsRegion,
-  type NewsSource,
-} from '@/shared/contracts/news';
+import { NEWS_CATEGORIES } from '@/shared/contracts/news-constants';
+import type { NewsCategory, NewsRegion, NewsSource } from '@/shared/contracts/news';
 
 import { ACCOUNT_NEWS_PREFERENCES_COPY } from './account-news-preferences-copy';
 

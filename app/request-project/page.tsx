@@ -7,7 +7,7 @@ import { loadServiceDiscount } from '@/backend/loaders/service-discount';
 import { ProPrice, ServiceDiscountProvider } from '@/frontend/ui/plans/pro-price';
 import { GeoCountryProvider } from '@/frontend/ui/shared/geo-country';
 import { geoCountry } from '@/backend/transport/geo';
-import { PROJECT_REQUEST_WEBSITE_START_PRICE_USD } from '@/shared/contracts/project-requests';
+import { PROJECT_REQUEST_WEBSITE_START_PRICE_USD } from '@/shared/contracts/project-requests-constants';
 
 export default async function RequestProjectPage() {
   const { user } = await getOptionalUser();

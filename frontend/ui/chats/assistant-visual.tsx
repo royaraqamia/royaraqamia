@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { getChatMessageVisual } from '@/frontend/api/chats';
-import { visualIntrinsicSize, type VisualSpec } from '@/shared/contracts/visual';
+import { visualIntrinsicSize } from '@/shared/contracts/visual-constants';
+import type { VisualSpec } from '@/shared/contracts/visual';
 
 /**
  * How far ahead of the viewport a drawing is read. The page no longer carries

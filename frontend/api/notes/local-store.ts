@@ -1,4 +1,5 @@
-import { normalizeNoteBody, type Note, type NotesSyncSnapshot } from '@/shared/contracts/notes';
+import { normalizeNoteBody } from '@/shared/contracts/notes-constants';
+import type { Note, NotesSyncSnapshot } from '@/shared/contracts/notes';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';

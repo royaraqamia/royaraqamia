@@ -5,7 +5,8 @@ import { CalendarDays, CheckCircle } from 'lucide-react';
 import { cn } from '@/frontend/shared/cn';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { FieldError } from '@/frontend/ui/shared/field-error';
-import { trainingCohortSeatsLeft, type TrainingCohort } from '@/shared/contracts/training';
+import { trainingCohortSeatsLeft } from '@/shared/contracts/training-constants';
+import type { TrainingCohort } from '@/shared/contracts/training';
 import type { TrainingApplicationFormValues } from '../training-application-wizard';
 
 interface CohortStepProps {

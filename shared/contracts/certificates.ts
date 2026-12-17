@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { UserIdsSchema } from './users';
 
+export * from './certificates-constants';
 export { CERT_CODE_REGEX } from './certificate-code';
 
 export interface Certificate {
@@ -41,23 +42,6 @@ export const PublicCertificateSchema = z.object({
 });
 
 export type PublicCertificate = z.infer<typeof PublicCertificateSchema>;
-
-export function toPublicCertificate(certificate: Certificate): PublicCertificate {
-  return {
-    id: certificate.id,
-    certificate_code: certificate.certificate_code,
-    student_name: certificate.student_name,
-    course_name: certificate.course_name,
-    issue_date: certificate.issue_date,
-    expiration_date: certificate.expiration_date,
-    grade_or_status: certificate.grade_or_status,
-    created_at: certificate.created_at,
-  };
-}
-
-// ------------------------------------------------------------
-// Validation schema
-// ------------------------------------------------------------
 
 /**
  * The intake an Admin submits to issue or edit a Certificate. Validates only;

@@ -139,6 +139,12 @@
       "reason": "The gated web file gains the reader's two view links (آيات / المصحف), drawn above the sura header. They sit above the state's origin (`title`) and outside its capture region (`first-card`, the first Ayah card). A fresh measurement of the page at the gate's viewport (393x852 @2.75, rebased to the origin) matches the committed at-rest evidence on every recorded box, and the card capture differs by 1.35% of pixels at the best alignment (dy -2) — inside the surface's 10% tolerance and below its recorded 6.69% baseline; the 0.7 CSS px height change is the card's own rounding at its new fractional top, and height is not a recorded property. The native screen is unchanged while the new `quran-page` surface is `todo`. Supersedes the merged #2273 waiver, whose change is already in main and needs no surface-wide exception.",
       "issue": "#2383",
       "until": "2026-12-31"
+    },
+    {
+      "surface": "verify",
+      "reason": "The only change in the gated web file is an import repoint: CERT_CODE_REGEX now comes from the schema-free certificate-code module instead of the zod-bearing certificates contract. No JSX, class, colour or visible word changed, so neither the recorded contract numbers nor the captures can move.",
+      "issue": "#2607",
+      "until": "2026-12-21"
     }
   ]
 }

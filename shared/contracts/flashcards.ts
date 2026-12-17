@@ -1,18 +1,13 @@
 import { z } from 'zod';
 
-import { toLatinDigits } from '@/shared/contracts/text';
+import {
+  CARD_TEXT_MAX,
+  DECK_DESCRIPTION_MAX,
+  DECK_SHARE_TOKEN_PATTERN,
+  DECK_TITLE_MAX,
+} from '@/shared/contracts/flashcards-constants';
 
-/** A deck's title ceiling: a name, not a paragraph. */
-export const DECK_TITLE_MAX = 200;
-/** A deck's description: a sentence or two about what it holds. */
-export const DECK_DESCRIPTION_MAX = 2_000;
-/** One card side's ceiling: an ayah, a definition, a long sentence. */
-export const CARD_TEXT_MAX = 10_000;
-/**
- * Bytes one `.apkg` upload may be (ADR-0259). Shared so the picker can refuse a
- * file the server would, without reading it first.
- */
-export const APKG_MAX_BYTES = 20 * 1024 * 1024;
+export * from '@/shared/contracts/flashcards-constants';
 
 export type FlashcardKind = 'basic' | 'cloze';
 export type FlashcardState = 'new' | 'learning' | 'review' | 'relearning';
@@ -114,29 +109,6 @@ export const FlashcardsSyncResponseSchema = z.object({
 
 export type FlashcardsSyncSnapshot = z.infer<typeof FlashcardsSyncResponseSchema>;
 
-/** A title is kept as written apart from digit normalisation and the cap. */
-export function normalizeDeckTitle(value: string): string {
-  return toLatinDigits(value).slice(0, DECK_TITLE_MAX);
-}
-
-/** A description is kept as written apart from digit normalisation and the cap. */
-export function normalizeDeckDescription(value: string): string {
-  return toLatinDigits(value).slice(0, DECK_DESCRIPTION_MAX);
-}
-
-/** A card side is kept as written apart from digit normalisation and the cap. */
-export function normalizeCardText(value: string): string {
-  return toLatinDigits(value).slice(0, CARD_TEXT_MAX);
-}
-
-/**
- * A cloze card is only reviewable with at least one `{{cN::…}}` marker; the
- * check lives here so both sides agree on what a cloze is.
- */
-export function hasClozeMarker(value: string): boolean {
-  return /\{\{c\d+::[^}]*\}\}/.test(value);
-}
-
 export const DeckWriteSchema = z.object({
   clientId: z.string().uuid().optional().nullable(),
   title: z.string().max(DECK_TITLE_MAX).default(''),
@@ -225,16 +197,6 @@ export const FlashcardImportReportSchema = z.object({
 });
 
 export type FlashcardImportReport = z.infer<typeof FlashcardImportReportSchema>;
-
-/**
- * A share token is 24 random bytes as base64url: 32 URL-safe characters the
- * server minted, never a value the client chooses (ADR-0259). The pattern is
- * shared so the route refuses a malformed token before it reaches the database.
- */
-export const DECK_SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
-
-/** How many cards a preview draws before "and N more". */
-export const DECK_SHARE_SAMPLE_CARDS = 3;
 
 /** One card as a snapshot holds it: content only, because a receiver starts their own schedule. */
 export const SharedDeckCardSchema = z.object({

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 import { McpCatalogAdminView } from '@/frontend/ui/admin/mcp/catalog-admin-view';
-import { MCP_CATALOG_ADMIN_COPY } from '@/shared/contracts/mcp-catalog';
+import { MCP_CATALOG_ADMIN_COPY } from '@/shared/contracts/mcp-catalog-constants';
 
 export const metadata: Metadata = {
   title: MCP_CATALOG_ADMIN_COPY.title,

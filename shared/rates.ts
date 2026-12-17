@@ -4,8 +4,8 @@ import {
   TROY_OUNCE_GRAMS,
   type MetalCode,
   type RateBasis,
-  type RatesBoard,
-} from '@/shared/contracts/rates';
+} from '@/shared/contracts/rates-constants';
+import type { RatesBoard } from '@/shared/contracts/rates';
 
 export interface RateLookup {
   base: string;

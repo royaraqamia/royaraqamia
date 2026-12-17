@@ -24,10 +24,8 @@ import { MessageCta } from '@/frontend/ui/shared/message-cta';
 import { PROFILE_CHAT_COPY } from '@/frontend/ui/shared/profile-chat-copy';
 import { ProfileHeader } from '@/frontend/ui/shared/profile-header';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
-import {
-  ASSISTANT_KEY_DEFAULT,
-  type AssistantIdentity,
-} from '@/shared/contracts/assistant-identity';
+import { ASSISTANT_KEY_DEFAULT } from '@/shared/contracts/assistant-identity-constants';
+import type { AssistantIdentity } from '@/shared/contracts/assistant-identity';
 import type { TeamSpecialist } from '@/shared/contracts/team';
 
 import { ASSISTANT_HOME_COPY as COPY } from './assistant-home-copy';

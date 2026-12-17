@@ -5,11 +5,8 @@ import { toast } from 'sonner';
 import { Check, Loader2, Lock, Mic, Pause, Play, Square, Trash2, X } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import {
-  CHAT_BODY_MAX,
-  type ChatAttachmentInput,
-  type ChatLocationInput,
-} from '@/shared/contracts/chat';
+import { CHAT_BODY_MAX } from '@/shared/contracts/chat-constants';
+import type { ChatAttachmentInput, ChatLocationInput } from '@/shared/contracts/chat';
 import { Button } from '@/frontend/ui/primitives/button';
 import { holdUnrequestedReload } from '@/frontend/shared/sw-update';
 import {

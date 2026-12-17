@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  PROJECT_REQUEST_TIMELINES,
+  PROJECT_REQUEST_BUDGET_RANGES,
+} from '@/shared/contracts/project-requests-constants';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,8 +11,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/frontend/ui/primitives/button';
 import { updateMyProjectRequest } from '@/frontend/api/project-requests';
 import {
-  PROJECT_REQUEST_BUDGET_RANGES,
-  PROJECT_REQUEST_TIMELINES,
   ProjectRequestSchema,
   type ProjectRequest,
   type ProjectRequestBudgetRange,

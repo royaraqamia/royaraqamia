@@ -1,11 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useReducer } from 'react';
-import {
-  TOPIC_DESCRIPTION_MIN,
-  type AvailabilitySlot,
-  type ConsultationPackage,
-} from '@/shared/contracts/consultation';
+import { TOPIC_DESCRIPTION_MIN } from '@/shared/contracts/consultation-constants';
+import type { AvailabilitySlot, ConsultationPackage } from '@/shared/contracts/consultation';
 import {
   fetchAvailableSlots,
   fetchConsultationPackages,

@@ -8,7 +8,7 @@ import { useSession } from '@/frontend/state/session-provider';
 import { ApiError } from '@/frontend/transport/http';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { Input } from '@/frontend/ui/primitives/input';
-import { NEWS_SOURCE_URL_MAX } from '@/shared/contracts/news';
+import { NEWS_SOURCE_URL_MAX } from '@/shared/contracts/news-constants';
 
 import { ACCOUNT_NEWS_REQUEST_COPY } from './account-news-request-copy';
 

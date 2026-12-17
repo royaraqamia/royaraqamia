@@ -43,12 +43,8 @@ import { AssistantMedia } from './assistant-media';
 import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-action';
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
-import {
-  canEditChatMessage,
-  type ChatAttachment,
-  type ChatMessage,
-  type ChatThread,
-} from '@/shared/contracts/chat';
+import { canEditChatMessage } from '@/shared/contracts/chat-constants';
+import type { ChatAttachment, ChatMessage, ChatThread } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 

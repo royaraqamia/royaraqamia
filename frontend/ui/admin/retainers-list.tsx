@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  RETAINER_STATUSES,
+  RETAINER_STATUS_LABELS,
+  RETAINER_NOTES_MAX,
+} from '@/shared/contracts/retainers-constants';
 import { useState } from 'react';
 import {
   Building2,
@@ -27,9 +32,6 @@ import { Skeleton } from '@/frontend/ui/primitives/skeleton';
 import { formatHijriDate, hasDatePassed } from '@/frontend/shared/format';
 import { whatsappHref } from '@/frontend/shared/whatsapp';
 import {
-  RETAINER_NOTES_MAX,
-  RETAINER_STATUSES,
-  RETAINER_STATUS_LABELS,
   RetainerUpdateSchema,
   type Retainer,
   type RetainerStatus,

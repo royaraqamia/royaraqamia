@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  NEWS_RETENTION_DAYS,
+  sanitizeNewsQuery,
+  NEWS_CATEGORY_LABELS,
+} from '@/shared/contracts/news-constants';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowUpLeft, Loader2, Newspaper, Search, X } from 'lucide-react';
@@ -8,13 +13,10 @@ import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-fail
 import { SearchField } from '@/frontend/ui/shared/search-field';
 import { newsHref } from '@/frontend/ui/news/news-url';
 import { request } from '@/frontend/transport/http';
-import {
-  NEWS_CATEGORY_LABELS,
-  NEWS_RETENTION_DAYS,
-  sanitizeNewsQuery,
-  type NewsCategory,
-  type NewsSearchSuggestion,
-  type NewsSearchSuggestions,
+import type {
+  NewsCategory,
+  NewsSearchSuggestion,
+  NewsSearchSuggestions,
 } from '@/shared/contracts/news';
 import { formatDigestDayShort } from '@/frontend/ui/news/news-format';
 import { newsSearchInitialState, newsSearchReducer } from '@/frontend/ui/news/news-search.reducer';

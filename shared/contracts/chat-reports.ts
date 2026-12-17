@@ -2,30 +2,9 @@ import { z } from 'zod';
 
 import type { ChatConversationKind, ChatSenderKind } from './chat';
 
-/**
- * The frozen reports a member files from a thread, read in the Admin Console
- * (ADR-0113).
- *
- * A report is a snapshot, not a link: `public.chat_reports.snapshot` is built by
- * the database at the moment of reporting and never re-read from
- * `chat_messages`, so the reader draws exactly what staff were shown even after
- * the member deletes their message.
- */
-export const CHAT_REPORT_STATUSES = ['open', 'reviewed', 'dismissed'] as const;
-
+import { CHAT_REPORT_STATUSES } from './chat-reports-constants';
+export * from './chat-reports-constants';
 export type ChatReportStatus = (typeof CHAT_REPORT_STATUSES)[number];
-
-export const CHAT_REPORT_STATUS_LABELS: Record<ChatReportStatus, string> = {
-  open: 'بانتظار المراجعة',
-  reviewed: 'تمت المراجعة',
-  dismissed: 'مستبعد',
-};
-
-export const CHAT_REPORT_THREAD_KIND_LABELS: Record<ChatConversationKind, string> = {
-  direct: 'محادثة مباشرة',
-  group: 'مجموعة',
-  agent: 'محادثة المساعد',
-};
 
 /** Who a report names, as the reviewer reads them. */
 export interface ChatReportPerson {

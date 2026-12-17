@@ -1,4 +1,5 @@
-import { CHAT_ATTACHMENT_QUOTA_BYTES, type ChatAttachmentQuota } from '@/shared/contracts/chat';
+import { CHAT_ATTACHMENT_QUOTA_BYTES } from '@/shared/contracts/chat-constants';
+import type { ChatAttachmentQuota } from '@/shared/contracts/chat';
 
 /**
  * The first screen's field checks files locally; the server still enforces the

@@ -1,18 +1,18 @@
 'use client';
 
+import {
+  PROJECT_REQUEST_TYPE_BACKEND_LABELS,
+  PROJECT_REQUEST_TYPE_NAMES,
+  PROJECT_REQUEST_TYPES,
+  PROJECT_REQUEST_WEBSITE_START_PRICE_USD,
+  PROJECT_REQUEST_APP_START_PRICE_USD,
+} from '@/shared/contracts/project-requests-constants';
 import { Controller, type Control } from 'react-hook-form';
 import { CheckCircle, Wallet } from 'lucide-react';
 import { cn } from '@/frontend/shared/cn';
 import { ProPrice } from '@/frontend/ui/plans/pro-price';
 import { FieldError } from '@/frontend/ui/shared/field-error';
-import {
-  PROJECT_REQUEST_APP_START_PRICE_USD,
-  PROJECT_REQUEST_TYPE_BACKEND_LABELS,
-  PROJECT_REQUEST_TYPE_NAMES,
-  PROJECT_REQUEST_TYPES,
-  PROJECT_REQUEST_WEBSITE_START_PRICE_USD,
-  type ProjectRequestType,
-} from '@/shared/contracts/project-requests';
+import type { ProjectRequestType } from '@/shared/contracts/project-requests';
 import type { ProjectRequestFormValues } from '../project-request-wizard';
 
 const START_PRICES: Record<ProjectRequestType, number> = {

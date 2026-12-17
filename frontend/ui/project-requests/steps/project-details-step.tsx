@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  PROJECT_REQUEST_BUDGET_RANGE_LABELS,
+  PROJECT_REQUEST_DESCRIPTION_MAX,
+  PROJECT_REQUEST_TIMELINES,
+  PROJECT_REQUEST_TIMELINE_LABELS,
+  PROJECT_REQUEST_BUDGET_RANGES,
+} from '@/shared/contracts/project-requests-constants';
 import { Controller, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 
 import { Input } from '@/frontend/ui/primitives/input';
@@ -13,13 +20,6 @@ import {
   SelectValue,
 } from '@/frontend/ui/primitives/select';
 import { FieldError } from '@/frontend/ui/shared/field-error';
-import {
-  PROJECT_REQUEST_BUDGET_RANGES,
-  PROJECT_REQUEST_BUDGET_RANGE_LABELS,
-  PROJECT_REQUEST_DESCRIPTION_MAX,
-  PROJECT_REQUEST_TIMELINES,
-  PROJECT_REQUEST_TIMELINE_LABELS,
-} from '@/shared/contracts/project-requests';
 import type { ProjectRequestFormValues } from '../project-request-wizard';
 
 /**

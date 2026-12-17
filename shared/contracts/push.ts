@@ -2,8 +2,8 @@ import { z } from 'zod';
 import {
   NOTIFICATION_DESTINATIONS,
   notificationDestinationPath,
-  type NotificationType,
-} from '@/shared/contracts/notifications';
+} from '@/shared/contracts/notifications-constants';
+import type { NotificationType } from '@/shared/contracts/notifications';
 
 export const PushSubscriptionSchema = z.object({
   endpoint: z.url(),

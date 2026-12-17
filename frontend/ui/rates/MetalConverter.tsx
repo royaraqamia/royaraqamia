@@ -15,8 +15,8 @@ import {
   GOLD_KARATS,
   type GoldKarat,
   type RateBasis,
-  type RatesBoard,
-} from '@/shared/contracts/rates';
+} from '@/shared/contracts/rates-constants';
+import type { RatesBoard } from '@/shared/contracts/rates';
 import { OLD_SYP_PER_NEW_SYP } from '@/shared/currency';
 import { convertAmount, isParallelRate } from '@/shared/rates';
 import { RATES_METALS_COPY } from './rates-metals-copy';

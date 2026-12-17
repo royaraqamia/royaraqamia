@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { loadOwnFollowList } from '@/backend/loaders/follows';
-import { FOLLOW_LIST_PAGE_SIZE } from '@/shared/contracts/follows';
+import { FOLLOW_LIST_PAGE_SIZE } from '@/shared/contracts/follows-constants';
 import { FollowListView } from '../_components/follow-list-view';
 
 /**

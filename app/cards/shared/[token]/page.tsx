@@ -7,7 +7,8 @@ import { createPublicFlashcardsService } from '@/backend/config/flashcards';
 import { checkRateLimit, deckSharePreviewRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { logger } from '@/backend/shared/logger';
 import { clientAddress } from '@/backend/transport/http';
-import { DECK_SHARE_TOKEN_PATTERN, type DeckSharePreview } from '@/shared/contracts/flashcards';
+import { DECK_SHARE_TOKEN_PATTERN } from '@/shared/contracts/flashcards-constants';
+import type { DeckSharePreview } from '@/shared/contracts/flashcards';
 import { FLASHCARDS_COPY as C } from '@/frontend/ui/flashcards/flashcards-copy';
 import { SharedDeckPreview } from '@/frontend/ui/flashcards/shared-deck-preview';
 

@@ -111,8 +111,11 @@ function stories(count = 8) {
 }
 
 describe('news digest contract parity', () => {
-  it('mirrors the category and region lists in shared/contracts/news.ts', () => {
-    const contract = readFileSync(resolve(ROOT, 'shared', 'contracts', 'news.ts'), 'utf8');
+  it('mirrors the category and region lists in shared/contracts/news-constants.ts', () => {
+    const contract = readFileSync(
+      resolve(ROOT, 'shared', 'contracts', 'news-constants.ts'),
+      'utf8'
+    );
 
     const categories = /NEWS_CATEGORIES = \[([\s\S]*?)\] as const/.exec(contract);
     const regions = /NEWS_REGIONS = \[([\s\S]*?)\] as const/.exec(contract);
@@ -130,7 +133,10 @@ describe('news digest contract parity', () => {
    * amendment).
    */
   it('keeps one seven-day window in the contract and in both sweeps', () => {
-    const contract = readFileSync(resolve(ROOT, 'shared', 'contracts', 'news.ts'), 'utf8');
+    const contract = readFileSync(
+      resolve(ROOT, 'shared', 'contracts', 'news-constants.ts'),
+      'utf8'
+    );
     expect(contract).toMatch(/NEWS_RETENTION_DAYS = 7;/);
 
     const migration = readFileSync(

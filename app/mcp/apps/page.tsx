@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { McpMarketplaceView } from '@/frontend/ui/mcp/marketplace-view';
-import { appsTab } from '@/shared/contracts/mcp-marketplace';
+import { appsTab } from '@/shared/contracts/mcp-marketplace-constants';
 
 export const metadata: Metadata = {
   title: 'متجر التطبيقات',

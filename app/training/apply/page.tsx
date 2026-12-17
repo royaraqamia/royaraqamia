@@ -10,7 +10,7 @@ import { loadServiceDiscount } from '@/backend/loaders/service-discount';
 import { ProPrice, ServiceDiscountProvider } from '@/frontend/ui/plans/pro-price';
 import { GeoCountryProvider } from '@/frontend/ui/shared/geo-country';
 import { geoCountry } from '@/backend/transport/geo';
-import { TRAINING_COURSE } from '@/shared/contracts/training';
+import { TRAINING_COURSE } from '@/shared/contracts/training-constants';
 
 export default async function TrainingApplyPage() {
   const { user } = await getOptionalUser();

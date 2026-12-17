@@ -41,12 +41,12 @@ import { cn } from '@/frontend/shared/cn';
 import { activeDateCalendar } from '@/frontend/shared/date-calendar-active';
 import type { DateCalendar } from '@/shared/date-calendar';
 import { dateDisplayLocale } from '@/shared/date-display';
-import {
-  MCP_CATALOG_ADMIN_COPY as COPY,
-  type McpCatalogAdminRow,
-  type McpCatalogCoverage,
-  type McpCatalogRemoteOption,
-  type McpCatalogWaitingRow,
+import { MCP_CATALOG_ADMIN_COPY as COPY } from '@/shared/contracts/mcp-catalog-constants';
+import type {
+  McpCatalogAdminRow,
+  McpCatalogCoverage,
+  McpCatalogRemoteOption,
+  McpCatalogWaitingRow,
 } from '@/shared/contracts/mcp-catalog';
 
 /**

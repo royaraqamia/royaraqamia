@@ -22,7 +22,7 @@ import { shellVersionFromUserAgent } from '@/frontend/shared/shell-update';
 import { useSession } from '@/frontend/state/session-provider';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { recordScanHistory } from '@/frontend/api/scan-history';
-import { scanHistoryRecord } from '@/shared/contracts/scan-history';
+import { scanHistoryRecord } from '@/shared/contracts/scan-history-constants';
 import { scanScreenScope } from './scan-screen-scope';
 import { ScanHistory } from './scan-history';
 import { identityFromUser } from '@/frontend/shared/local-store/identity';

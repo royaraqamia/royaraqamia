@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { APKG_MAX_BYTES } from '@/shared/contracts/flashcards';
+import { APKG_MAX_BYTES } from '@/shared/contracts/flashcards-constants';
 import { importFlashcards } from '@/frontend/api/flashcards';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { useFlashcards } from '@/frontend/state/flashcards/use-flashcards';

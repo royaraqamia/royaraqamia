@@ -1,5 +1,6 @@
 'use client';
 
+import { AVATAR_MAX_BYTES, AVATAR_ALLOWED_MIME_TYPES } from '@/shared/contracts/users-constants';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
@@ -16,13 +17,7 @@ import { AvatarUploadDialog } from '@/frontend/ui/shared/avatar-upload-dialog';
 import { useSession } from '@/frontend/state/session-provider';
 import { removeAvatar, updateBio, updateGender, updateName, uploadAvatar } from '@/frontend/api/me';
 import { PROFILE_CARD_COPY } from './profile-card-copy';
-import {
-  AVATAR_ALLOWED_MIME_TYPES,
-  AVATAR_MAX_BYTES,
-  ProfileBioSchema,
-  ProfileNameSchema,
-  type MemberGender,
-} from '@/shared/contracts/users';
+import { ProfileBioSchema, ProfileNameSchema, type MemberGender } from '@/shared/contracts/users';
 
 /**
  * Radix Select is a vendor chunk the account tab would otherwise prefetch on

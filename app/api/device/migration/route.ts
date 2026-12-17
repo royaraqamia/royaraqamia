@@ -1,7 +1,7 @@
 import { deviceMigrationRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { recordDeviceMigration } from '@/backend/controllers/device-migration';
 import { defineRoute } from '@/backend/transport/route';
-import { DEVICE_MIGRATION_MAX_BYTES } from '@/shared/contracts/device-migration';
+import { DEVICE_MIGRATION_MAX_BYTES } from '@/shared/contracts/device-migration-constants';
 
 /**
  * The old origin receives the device's data once, before the bundle switches

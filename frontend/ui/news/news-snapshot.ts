@@ -1,11 +1,5 @@
-import {
-  NEWS_CATEGORIES,
-  sanitizeNewsQuery,
-  type NewsBoard,
-  type NewsCategory,
-  type NewsDay,
-  type NewsSearch,
-} from '@/shared/contracts/news';
+import { NEWS_CATEGORIES, sanitizeNewsQuery } from '@/shared/contracts/news-constants';
+import type { NewsBoard, NewsCategory, NewsDay, NewsSearch } from '@/shared/contracts/news';
 import { SNAPSHOT_SCREENFUL } from '@/frontend/shared/local-store/snapshot';
 
 /**

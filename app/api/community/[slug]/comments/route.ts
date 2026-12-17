@@ -9,7 +9,7 @@ import {
   type RouteOptions,
   type RouteOutcome,
 } from '@/backend/transport/route';
-import { COMMUNITY_INDEX_CURSOR_MAX_LENGTH } from '@/shared/contracts/community';
+import { COMMUNITY_INDEX_CURSOR_MAX_LENGTH } from '@/shared/contracts/community-constants';
 
 /** The longest cursor a client may hand back; a real one is ~70 base64url chars. */
 const MAX_CURSOR_LENGTH = COMMUNITY_INDEX_CURSOR_MAX_LENGTH;

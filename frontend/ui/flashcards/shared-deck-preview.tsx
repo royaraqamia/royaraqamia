@@ -1,6 +1,7 @@
 import { Layers } from 'lucide-react';
 
-import { DECK_SHARE_SAMPLE_CARDS, type DeckSharePreview } from '@/shared/contracts/flashcards';
+import { DECK_SHARE_SAMPLE_CARDS } from '@/shared/contracts/flashcards-constants';
+import type { DeckSharePreview } from '@/shared/contracts/flashcards';
 import { CardText } from './card-text';
 import { clozePrompt } from './cloze';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';

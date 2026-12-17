@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assistant';
-import {
-  allowanceSpentSentence,
-  type ChatAgentPhase,
-  type ChatAttachmentInput,
-  type ChatAttachmentQuota,
-  type ChatLocationInput,
+import { allowanceSpentSentence } from '@/shared/contracts/chat-constants';
+import type {
+  ChatAgentPhase,
+  ChatAttachmentInput,
+  ChatAttachmentQuota,
+  ChatLocationInput,
 } from '@/shared/contracts/chat';
 import {
   ATTACHMENT_REFUSALS,

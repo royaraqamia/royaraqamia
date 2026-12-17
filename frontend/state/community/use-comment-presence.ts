@@ -1,11 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-
 import {
-  COMMENT_TYPING_THROTTLE_MS,
   COMMENT_TYPING_TIMEOUT_MS,
-} from '@/shared/contracts/blogpress';
+  COMMENT_TYPING_THROTTLE_MS,
+} from '@/shared/contracts/blogpress-constants';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface CommentPresenceHook {
   /** Another signed-in member has text in the comment field right now. */

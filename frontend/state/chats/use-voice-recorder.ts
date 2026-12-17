@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useReducer, useRef } from 'react';
-
 import {
-  CHAT_VOICE_NOTE_MAX_MS,
   CHAT_VOICE_NOTE_MIN_MS,
   CHAT_VOICE_NOTE_SAMPLE_RATE,
-} from '@/shared/contracts/chat';
+  CHAT_VOICE_NOTE_MAX_MS,
+} from '@/shared/contracts/chat-constants';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
+
 import { claimAudioFocus, releaseAudioFocus } from '@/frontend/shared/audio-focus';
 import type {
   NativeChatRecorderLabels,

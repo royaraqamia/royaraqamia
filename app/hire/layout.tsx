@@ -1,6 +1,6 @@
 import '../leads.css';
 import type { Metadata } from 'next';
-import { RETAINER_DEFAULT_MONTHLY_FEE_USD } from '@/shared/contracts/retainers';
+import { RETAINER_DEFAULT_MONTHLY_FEE_USD } from '@/shared/contracts/retainers-constants';
 
 export const metadata: Metadata = {
   title: 'التَّعاقُد الشَّهري',

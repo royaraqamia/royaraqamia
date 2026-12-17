@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
 import { McpAuthModeSchema } from '@/shared/contracts/mcp-catalog';
+import { MCP_PERMISSION_LEVELS } from '@/shared/contracts/mcp-marketplace-constants';
+
+export * from '@/shared/contracts/mcp-marketplace-constants';
 
 /**
  * The marketplace's outbound half: the apps نور reaches, and what one
@@ -15,9 +18,6 @@ import { McpAuthModeSchema } from '@/shared/contracts/mcp-catalog';
  * still cards the rest, and `all` follows the member's explicit choice for that
  * app. It is a level the member set, never one inferred from a description.
  */
-
-/** The three levels a connection can hold, in order of widening. */
-export const MCP_PERMISSION_LEVELS = ['ask', 'reads', 'all'] as const;
 
 export const McpPermissionLevelSchema = z.enum(MCP_PERMISSION_LEVELS);
 
@@ -226,21 +226,3 @@ export const McpConnectionToolUpdateSchema = z.object({
 });
 
 export type McpConnectionToolUpdate = z.infer<typeof McpConnectionToolUpdateSchema>;
-
-/**
- * The three tabs of the apps surface, carried in `?tab=` on the page so a tab
- * is a shareable state and the back button still works.
- *
- * `internal` is the apps we ship (the picker's own rows), `external` is what
- * نور reaches through the marketplace, and `inbound` is what reaches the
- * member through our MCP server. `external` is the page's default, which is
- * what `/mcp/apps` has always meant; `apps` stays accepted as its old spelling.
- */
-export const APPS_TABS = ['internal', 'external', 'inbound'] as const;
-
-export type AppsTab = (typeof APPS_TABS)[number];
-
-export function appsTab(value: string | null | undefined): AppsTab {
-  if (value === 'internal' || value === 'inbound') return value;
-  return 'external';
-}

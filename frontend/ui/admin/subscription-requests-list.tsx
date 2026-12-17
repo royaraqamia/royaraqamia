@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  SUBSCRIPTION_REQUEST_STATUS_LABELS,
+  SUBSCRIPTION_REQUEST_STATUSES,
+} from '@/shared/contracts/subscriptions-constants';
 import { useState } from 'react';
 import { BadgeCheck, Clock, MessageCircle, Phone, Save } from 'lucide-react';
 
@@ -16,11 +20,9 @@ import {
 } from '@/frontend/ui/primitives/select';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { whatsappHref } from '@/frontend/shared/whatsapp';
-import {
-  SUBSCRIPTION_REQUEST_STATUSES,
-  SUBSCRIPTION_REQUEST_STATUS_LABELS,
-  type SubscriptionRequest,
-  type SubscriptionRequestStatus,
+import type {
+  SubscriptionRequest,
+  SubscriptionRequestStatus,
 } from '@/shared/contracts/subscriptions';
 
 const STATUS_TONES: Record<SubscriptionRequestStatus, string> = {

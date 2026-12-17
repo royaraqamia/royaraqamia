@@ -3,7 +3,8 @@
 import '@/app/verify/app.css';
 import { useState, type FormEvent, useRef, useEffect } from 'react';
 import { verifyCertificateAttempt } from '@/frontend/api/certificates';
-import { CERT_CODE_REGEX, type PublicCertificate } from '@/shared/contracts/certificates';
+import { CERT_CODE_REGEX } from '@/shared/contracts/certificate-code';
+import type { PublicCertificate } from '@/shared/contracts/certificates';
 import { m, AnimatePresence } from 'motion/react';
 import { containerVariants, resultVariants } from '@/frontend/ui/verify/verify-variants';
 import { VerifySearchCard } from '@/frontend/ui/verify/verify-search-card';

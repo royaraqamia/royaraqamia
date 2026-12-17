@@ -1,5 +1,6 @@
 'use client';
 
+import { AVATAR_MAX_BYTES, AVATAR_ALLOWED_MIME_TYPES } from '@/shared/contracts/users-constants';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -10,7 +11,6 @@ import {
 } from '@/frontend/api/assistant-identity';
 import { AvatarUploadDialog } from '@/frontend/ui/shared/avatar-upload-dialog';
 import { AssistantOrb } from '@/frontend/ui/assistant/assistant-orb';
-import { AVATAR_ALLOWED_MIME_TYPES, AVATAR_MAX_BYTES } from '@/shared/contracts/users';
 
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 

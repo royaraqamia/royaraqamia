@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  SUBSCRIPTION_REQUEST_STATUS_LABELS,
+  SUBSCRIPTION_REQUEST_STATUSES,
+} from '@/shared/contracts/subscriptions-constants';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Search } from 'lucide-react';
@@ -10,11 +14,9 @@ import { SubscriptionRequestsList } from '@/frontend/ui/admin/subscription-reque
 import { Pagination } from '@/frontend/ui/shared/pagination';
 import { Input } from '@/frontend/ui/primitives/input';
 import { cn } from '@/frontend/shared/cn';
-import {
-  SUBSCRIPTION_REQUEST_STATUSES,
-  SUBSCRIPTION_REQUEST_STATUS_LABELS,
-  type SubscriptionRequest,
-  type SubscriptionRequestStatus,
+import type {
+  SubscriptionRequest,
+  SubscriptionRequestStatus,
 } from '@/shared/contracts/subscriptions';
 import { adminListInitialState, adminListReducer } from '@/frontend/state/admin/admin-list.reducer';
 

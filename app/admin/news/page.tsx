@@ -1,5 +1,15 @@
 'use client';
 
+import {
+  NEWS_CATEGORY_LABELS,
+  NEWS_REGION_LABELS,
+  NEWS_REGIONS,
+  NEWS_SOURCE_REQUEST_FAILURE_LABELS,
+  NEWS_SOURCE_REQUEST_STATUSES,
+  NEWS_SOURCE_REQUEST_STATUS_LABELS,
+  NEWS_SOURCE_URL_MAX,
+  NEWS_CATEGORIES,
+} from '@/shared/contracts/news-constants';
 import { useCallback, useEffect, useReducer } from 'react';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,19 +28,11 @@ import {
   SelectValue,
 } from '@/frontend/ui/primitives/select';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
-import {
-  NEWS_CATEGORIES,
-  NEWS_CATEGORY_LABELS,
-  NEWS_REGION_LABELS,
-  NEWS_REGIONS,
-  NEWS_SOURCE_REQUEST_FAILURE_LABELS,
-  NEWS_SOURCE_REQUEST_STATUSES,
-  NEWS_SOURCE_REQUEST_STATUS_LABELS,
-  NEWS_SOURCE_URL_MAX,
-  type NewsCategory,
-  type NewsRegion,
-  type NewsSourceDestination,
-  type NewsSourceRequest,
+import type {
+  NewsCategory,
+  NewsRegion,
+  NewsSourceDestination,
+  NewsSourceRequest,
 } from '@/shared/contracts/news';
 import {
   defaultNewsDraft,

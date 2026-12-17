@@ -1,6 +1,10 @@
 'use client';
 
 import {
+  CHAT_MESSAGE_PAGE_SIZE,
+  CHAT_ATTACHMENT_BATCH_LIMIT,
+} from '@/shared/contracts/chat-constants';
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -58,15 +62,13 @@ import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { logger } from '@/frontend/shared/logger';
 import { requestPersistentStorageOnce } from '@/frontend/shared/persistent-storage';
 import { ApiError } from '@/frontend/transport/http';
-import {
-  CHAT_ATTACHMENT_BATCH_LIMIT,
-  CHAT_MESSAGE_PAGE_SIZE,
-  type ChatAttachment,
-  type ChatAttachmentInput,
-  type ChatAttachmentQuota,
-  type ChatLocationInput,
-  type ChatMessage,
-  type ChatThread,
+import type {
+  ChatAttachment,
+  ChatAttachmentInput,
+  ChatAttachmentQuota,
+  ChatLocationInput,
+  ChatMessage,
+  ChatThread,
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { chatThreadInitialState, chatThreadReducer } from './use-chat-thread.reducer';

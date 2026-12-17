@@ -1,8 +1,8 @@
 import {
   chatAttachmentIsInlineImage,
   chatAttachmentIsVoiceNote,
-  type ChatConversationSummary,
-} from '@/shared/contracts/chat';
+} from '@/shared/contracts/chat-constants';
+import type { ChatConversationSummary } from '@/shared/contracts/chat';
 
 import { CHATS_LIST_COPY } from './chats-panel-copy';
 

@@ -1,4 +1,4 @@
-import { CHAT_VOICE_NOTE_MAX_MS } from '@/shared/contracts/chat';
+import { CHAT_VOICE_NOTE_MAX_MS } from '@/shared/contracts/chat-constants';
 
 /**
  * The shell's background microphone.

@@ -1,3 +1,4 @@
+import { sanitizeNewsQuery } from '@/shared/contracts/news-constants';
 import { NextResponse, type NextRequest } from 'next/server';
 import { identity } from '@/backend/config/identity';
 import { loadNewsSearch } from '@/backend/loaders/news';
@@ -7,11 +8,7 @@ import { resolveNewsCardCap } from '@/backend/services/news/card-limit';
 import { getClientIp } from '@/backend/transport/http';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { toNextResponse } from '@/backend/transport/http-result';
-import {
-  newsSearchQuerySchema,
-  sanitizeNewsQuery,
-  type NewsSearchSuggestions,
-} from '@/shared/contracts/news';
+import { newsSearchQuerySchema, type NewsSearchSuggestions } from '@/shared/contracts/news';
 
 /**
  * Story suggestions for the news search combobox.

@@ -204,6 +204,11 @@ jobs:
       - name: Style Layers
         run: npm run check:layers
 
+      # A client module must not pay for zod to read a plain constant from a
+      # contract: schema-free values live in the contract's *-constants sibling.
+      - name: Contract Boundary
+        run: npm run check:contract-boundary
+
       # A page's components must be compiled by the stylesheet its own document
       # links, not by a lazily loaded chunk that happens to name them (#1988).
       - name: CSS Sources
