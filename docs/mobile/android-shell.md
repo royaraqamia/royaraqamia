@@ -41,7 +41,9 @@ ADR-0088.
 > of requesting the site. The remote-URL shape this page measures was the shell up to that change;
 > the bundled target is [bundled-app.md](bundled-app.md) phase 1, and the document grows route by
 > route in phases 2-5. A crossing to a remote route still opens in the same WebView, and every
-> measurement on this page stays the baseline the bundled document has to beat.
+> measurement on this page stays the baseline the bundled document has to beat. Since
+> [ADR-0287](../adr/0287-the-app-is-one-shell-document.md) the member app is one shell document:
+> owned routes are client-side history changes and only remote routes cross as document loads.
 
 ## Prerequisites
 

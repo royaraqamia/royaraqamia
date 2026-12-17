@@ -7,7 +7,7 @@
       Dark, not `DayNight` (ADR-0054). The shell renders a site that is dark
       unconditionally — `app/global.css` declares its tokens once in `:root`
       rather than under a `.dark` class, and `next` never emits a light one — and
-      the window behind it is #0f172a (`capacitor.config.ts`). A DayNight parent
+      the window behind it is #121216 (`capacitor.config.ts`). A DayNight parent
       therefore has exactly one visible effect: on a phone in light mode every
       surface the *shell* owns, rather than the site, renders light and lands on
       top of a dark product. That is what the platform-styled dialog did before

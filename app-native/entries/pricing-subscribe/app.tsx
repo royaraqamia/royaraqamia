@@ -1,6 +1,6 @@
 'use client';
+import '@/app/marketing.css';
 
-import { AppProviders } from '../../app-providers';
 import { PLAN_CATALOG_KEY, readPlanCatalog } from '../../plan-catalog';
 import { getMySubscriptionRequests } from '@/frontend/api/subscriptions';
 import { useCachedRead } from '@/frontend/state/cached-read';
@@ -23,13 +23,11 @@ import type { SubscriptionRequest } from '@/shared/contracts/subscriptions';
 /** `/pricing/subscribe`: the paid-plan request form in its three states (#2507). */
 export function PricingSubscribeDocument() {
   return (
-    <AppProviders>
-      <GeoCountryProvider value={null}>
-        <main id="main-content" dir="rtl" className="mx-auto max-w-2xl px-4 pt-6 pb-16 md:pb-24">
-          <SubscribeScreen />
-        </main>
-      </GeoCountryProvider>
-    </AppProviders>
+    <GeoCountryProvider value={null}>
+      <main id="main-content" dir="rtl" className="mx-auto max-w-2xl px-4 pt-6 pb-16 md:pb-24">
+        <SubscribeScreen />
+      </main>
+    </GeoCountryProvider>
   );
 }
 

@@ -44,25 +44,19 @@ describe('targetOf', () => {
     });
   });
 
-  it('opens an owned route’s document inside the bundle (#2505)', () => {
+  it('keeps an owned route in the bundle shell (ADR-0287)', () => {
     expect(targetOf('/news?date=2026-12-14', HERE)).toEqual({
-      kind: 'cross',
-      url: 'https://localhost/news/index.html?date=2026-12-14',
+      kind: 'local',
+      url: '/news?date=2026-12-14',
     });
   });
 
-  it('gives a dynamic document the route its directory cannot name', () => {
-    expect(targetOf('/quran/2', HERE)).toEqual({
-      kind: 'cross',
-      url: 'https://localhost/quran/[surah]/index.html?__route=%2Fquran%2F2',
-    });
+  it('keeps a dynamic route on its clean site path', () => {
+    expect(targetOf('/quran/2', HERE)).toEqual({ kind: 'local', url: '/quran/2' });
   });
 
-  it('opens a tab on the door that draws it', () => {
-    expect(targetOf('/linksnap', HERE)).toEqual({
-      kind: 'cross',
-      url: 'https://localhost/index.html?tab=%2Flinksnap',
-    });
+  it('opens a tab at the door’s query address', () => {
+    expect(targetOf('/linksnap', HERE)).toEqual({ kind: 'local', url: '/?tab=%2Flinksnap' });
   });
 
   it('crosses to the absolute URL an external link names', () => {
@@ -79,17 +73,11 @@ describe('targetOf', () => {
     });
   });
 
-  it('opens a phase-4 document the bundle holds', () => {
-    expect(targetOf('/community', INSTRUMENT)).toEqual({
-      kind: 'cross',
-      url: 'https://localhost/community/index.html',
-    });
+  it('keeps a phase-4 route in the bundle shell', () => {
+    expect(targetOf('/community', INSTRUMENT)).toEqual({ kind: 'local', url: '/community' });
   });
 
-  it('opens a phase-5 document the bundle holds', () => {
-    expect(targetOf('/pricing', HERE)).toEqual({
-      kind: 'cross',
-      url: 'https://localhost/pricing/index.html',
-    });
+  it('keeps a phase-5 route in the bundle shell', () => {
+    expect(targetOf('/pricing', HERE)).toEqual({ kind: 'local', url: '/pricing' });
   });
 });

@@ -1,8 +1,10 @@
 'use client';
+import '../../quran-fonts.css';
+import '@/app/quran/app.css';
+import '@/app/quran/quran.css';
 
 import { useEffect, useState } from 'react';
 
-import { AppProviders } from '../../app-providers';
 import { PlainFrame } from '../../page-frame';
 import { loadQuranIndex, loadQuranPages, loadSurah, loadSurahTafsirRef } from '../../quran-data';
 import { QuranPage } from '@/frontend/ui/quran/quran-page';
@@ -47,11 +49,7 @@ export function QuranPageDocument({ number }: { number: number | null }) {
     };
   }, [number]);
 
-  return (
-    <AppProviders>
-      <PlainFrame className="quran-faces">{data ? <QuranPage page={data} /> : null}</PlainFrame>
-    </AppProviders>
-  );
+  return <PlainFrame className="quran-faces">{data ? <QuranPage page={data} /> : null}</PlainFrame>;
 }
 
 /** The files a page crosses, read from the bundle, then the shared assembly. */

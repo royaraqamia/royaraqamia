@@ -100,7 +100,9 @@ describe('checkManifest', () => {
   it('refuses a bundled pattern with no document to draw it', () => {
     const problems = checkManifest({
       manifest: manifest({
-        documents: [{ path: '/', entry: 'diagnostics', kind: 'app', why: 'the instrument' }],
+        documents: [
+          { path: '/diagnostics', entry: 'diagnostics', kind: 'instrument', why: 'the instrument' },
+        ],
       }),
       appRouteSet: new Set([...appRouteSet, '/privacy']),
       docPatterns,

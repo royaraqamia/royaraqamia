@@ -1,6 +1,6 @@
 'use client';
+import '@/app/marketing.css';
 
-import { AppProviders } from '../../app-providers';
 import { PLAN_CATALOG_KEY, readPlanCatalog } from '../../plan-catalog';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { GUEST_IDENTITY } from '@/frontend/shared/local-store/identity';
@@ -12,11 +12,9 @@ import type { PlanCatalog } from '@/shared/contracts/plans';
 /** `/pricing`: the public plan cards, from the device's copy of the catalogue (#2507). */
 export function PricingDocument() {
   return (
-    <AppProviders>
-      <main id="main-content" dir="rtl" className="mx-auto max-w-4xl px-4 pt-6 pb-16 md:pb-24">
-        <PricingScreen />
-      </main>
-    </AppProviders>
+    <main id="main-content" dir="rtl" className="mx-auto max-w-4xl px-4 pt-6 pb-16 md:pb-24">
+      <PricingScreen />
+    </main>
   );
 }
 

@@ -1,6 +1,6 @@
 'use client';
+import '@/app/community/app.css';
 
-import { AppProviders } from '../../app-providers';
 import { CommunityFrame } from '@/app/community/_components/community-frame';
 import { CommunityHubPageView } from '@/app/community/_components/community-hub-page';
 import type { IndexData } from '@/app/community/_components/community-index-results.reducer';
@@ -26,11 +26,7 @@ function readMembers(signal?: AbortSignal): Promise<MembersPage> {
 
 /** `/community`: the site's hub, fed by the device tier (#2506). */
 export function CommunityDocument() {
-  return (
-    <AppProviders>
-      <CommunityScreen />
-    </AppProviders>
-  );
+  return <CommunityScreen />;
 }
 
 function CommunityScreen() {

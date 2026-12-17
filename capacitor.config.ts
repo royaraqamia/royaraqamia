@@ -44,7 +44,7 @@ const config: CapacitorConfig = {
     // Arabic edit made mid-text is committed at the end of the field instead of
     // at the caret. It is a shell-only breakage, so no page code can see it —
     // `docs/mobile/android-shell.md` records the symptom and the cause.
-    backgroundColor: '#0f172a',
+    backgroundColor: '#121216',
     // A developer's `android:apk` wants `chrome://inspect`; a release must never
     // offer it. The release paths force `NODE_ENV=production` before `cap sync`
     // and then read the generated config back (`scripts/android-config-guard.mjs`),
@@ -68,7 +68,7 @@ const config: CapacitorConfig = {
       // bar — overlaying it would put the navbar's first row beneath the clock.
       overlaysWebView: false,
       style: 'DARK',
-      backgroundColor: '#0f172a',
+      backgroundColor: '#121216',
     },
   },
 };

@@ -1,6 +1,6 @@
 'use client';
+import '@/app/community/app.css';
 
-import { AppProviders } from '../../app-providers';
 import { CommunityFrame } from '@/app/community/_components/community-frame';
 import {
   CommunityFollowingPageView,
@@ -33,11 +33,7 @@ function readMembers(signal?: AbortSignal): Promise<MembersPage> {
 
 /** `/community/following`: the site's personal feed, from the device tier (#2506). */
 export function CommunityFollowingDocument() {
-  return (
-    <AppProviders>
-      <CommunityFollowingScreen />
-    </AppProviders>
-  );
+  return <CommunityFollowingScreen />;
 }
 
 function CommunityFollowingScreen() {

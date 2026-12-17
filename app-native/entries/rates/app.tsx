@@ -1,6 +1,6 @@
 'use client';
+import '@/app/rates/app.css';
 
-import { AppProviders } from '../../app-providers';
 import { RatesSurface } from '@/frontend/ui/rates/rates-surface';
 
 /**
@@ -12,12 +12,10 @@ import { RatesSurface } from '@/frontend/ui/rates/rates-surface';
  */
 export function RatesDocument() {
   return (
-    <AppProviders>
-      <div className="relative flex min-h-[var(--roy-page-height)] flex-col bg-background font-sans text-foreground antialiased selection:bg-primary/20 selection:text-primary">
-        <main id="main-content" dir="rtl" className="flex-1 pt-6 pb-28 md:pb-32">
-          <RatesSurface />
-        </main>
-      </div>
-    </AppProviders>
+    <div className="relative flex min-h-[var(--roy-page-height)] flex-col bg-background font-sans text-foreground antialiased selection:bg-primary/20 selection:text-primary">
+      <main id="main-content" dir="rtl" className="flex-1 pt-6 pb-28 md:pb-32">
+        <RatesSurface />
+      </main>
+    </div>
   );
 }

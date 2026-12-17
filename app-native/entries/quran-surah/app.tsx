@@ -1,8 +1,10 @@
 'use client';
+import '../../quran-fonts.css';
+import '@/app/quran/app.css';
+import '@/app/quran/quran.css';
 
 import { useEffect, useState } from 'react';
 
-import { AppProviders } from '../../app-providers';
 import { PlainFrame } from '../../page-frame';
 import {
   loadQuranIndex,
@@ -75,9 +77,5 @@ export function QuranSurahDocument({ number }: { number: number | null }) {
     };
   }, [number]);
 
-  return (
-    <AppProviders>
-      <PlainFrame className="quran-faces">{data ? <SurahReader {...data} /> : null}</PlainFrame>
-    </AppProviders>
-  );
+  return <PlainFrame className="quran-faces">{data ? <SurahReader {...data} /> : null}</PlainFrame>;
 }

@@ -35,7 +35,7 @@ function showBootStatus(container: HTMLElement, heading: string, body: string): 
   main.style.gap = '10px';
   main.style.padding = '24px';
   main.style.textAlign = 'center';
-  main.style.backgroundColor = 'var(--background, #0f172a)';
+  main.style.backgroundColor = 'var(--background, #121216)';
   main.style.color = 'var(--foreground, #e2e8f0)';
   main.style.fontFamily = 'var(--font-arabic, system-ui, sans-serif)';
 

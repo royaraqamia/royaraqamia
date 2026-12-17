@@ -471,7 +471,7 @@ const SHELL_COLORS = new Map([
   ['roy_ripple_on_primary', '#33FFFFFF'],
   ['roy_ripple_on_surface', '#1FFFFFFF'],
   ['roy_scrim', '#B3000000'],
-  ['roy_launch_background', '#FF0F172A'],
+  ['roy_launch_background', '#FF121216'],
 ]);
 
 describe('renderAndroidColors', () => {

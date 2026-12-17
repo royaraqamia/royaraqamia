@@ -11,7 +11,15 @@
  * intercepted, and only where the router has an answer.
  */
 
-import { forwardRef, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  type AnchorHTMLAttributes,
+  type FocusEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 
 import { useRouter } from './next-navigation';
 
@@ -48,11 +56,29 @@ export interface NativeLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEle
 }
 
 export const Link = forwardRef<HTMLAnchorElement, NativeLinkProps>(function Link(
-  { href, replace, scroll: _scroll, prefetch: _prefetch, onClick, target, children, ...rest },
+  {
+    href,
+    replace,
+    scroll: _scroll,
+    prefetch = false,
+    onClick,
+    onPointerEnter,
+    onPointerDown,
+    onFocus,
+    target,
+    children,
+    ...rest
+  },
   ref
 ) {
   const router = useRouter();
   const hrefString = hrefOf(href);
+
+  useEffect(() => {
+    if (prefetch) router.prefetch(hrefString);
+  }, [prefetch, router, hrefString]);
+
+  const warm = () => router.prefetch(hrefString);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
@@ -70,7 +96,25 @@ export const Link = forwardRef<HTMLAnchorElement, NativeLinkProps>(function Link
   };
 
   return (
-    <a {...rest} ref={ref} href={hrefString} target={target} onClick={handleClick}>
+    <a
+      {...rest}
+      ref={ref}
+      href={hrefString}
+      target={target}
+      onClick={handleClick}
+      onPointerEnter={(event: PointerEvent<HTMLAnchorElement>) => {
+        onPointerEnter?.(event);
+        if (!event.defaultPrevented) warm();
+      }}
+      onPointerDown={(event: PointerEvent<HTMLAnchorElement>) => {
+        onPointerDown?.(event);
+        if (!event.defaultPrevented) warm();
+      }}
+      onFocus={(event: FocusEvent<HTMLAnchorElement>) => {
+        onFocus?.(event);
+        if (!event.defaultPrevented) warm();
+      }}
+    >
       {children}
     </a>
   );

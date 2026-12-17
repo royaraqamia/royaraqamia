@@ -1,8 +1,9 @@
 'use client';
+import '@/app/chats/app.css';
+import '@/app/assistant/app.css';
 
 import { useMemo } from 'react';
 
-import { AppProviders } from '../../app-providers';
 import { ChatStartPageView } from '@/frontend/ui/chats/chat-start-page-view';
 import { toChatPeer } from '@/frontend/ui/chats/chat-peer';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
@@ -23,11 +24,7 @@ function readMembers(signal?: AbortSignal): Promise<PublicUser[]> {
 
 /** `/chats/start`: the site's picker, fed the directory from the device (#2506). */
 export function ChatsStartDocument() {
-  return (
-    <AppProviders>
-      <ChatStartScreen />
-    </AppProviders>
-  );
+  return <ChatStartScreen />;
 }
 
 function ChatStartScreen() {

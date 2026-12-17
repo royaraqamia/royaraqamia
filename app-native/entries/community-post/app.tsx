@@ -1,6 +1,6 @@
 'use client';
+import '@/app/community/app.css';
 
-import { AppProviders } from '../../app-providers';
 import { CommunityFrame } from '@/app/community/_components/community-frame';
 import { CommunityPostView } from '@/app/community/[slug]/community-post-view';
 import { CommunityPostBody } from '@/frontend/ui/community/post-body';
@@ -54,11 +54,7 @@ async function readPost(slug: string, signal?: AbortSignal): Promise<PostRead> {
 
 /** `/community/[slug]`: the site's post, fed by one device read (#2506). */
 export function CommunityPostDocument({ slug }: { slug: string }) {
-  return (
-    <AppProviders>
-      <CommunityPostScreen slug={slug} />
-    </AppProviders>
-  );
+  return <CommunityPostScreen slug={slug} />;
 }
 
 function CommunityPostScreen({ slug }: { slug: string }) {

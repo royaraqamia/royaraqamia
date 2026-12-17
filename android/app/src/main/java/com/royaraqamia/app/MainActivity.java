@@ -363,6 +363,19 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @Override
+                public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                    super.doUpdateVisitedHistory(view, url, isReload);
+                    // Same-document pushState changes do not fire page commits;
+                    // this callback is what keeps the last bundled route current
+                    // so Back from a remote crossing lands where the member was (ADR-0287).
+                    if (url == null || !isOwnDocument(url)) return;
+                    bundledOriginActive = isBundledUrl(url);
+                    if (isBundledDocument(url) && !url.contains("/unavailable.html")) {
+                        lastBundledUrl = url;
+                    }
+                }
+
+                @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     Uri target = request.getUrl();
                     if (isBundledOrigin(target)) {
@@ -622,6 +635,38 @@ public class MainActivity extends BridgeActivity {
                 public void handleOnBackPressed() {
                     Bridge bridge = getBridge();
                     WebView webView = bridge != null ? bridge.getWebView() : null;
+                    if (webView != null && isBundledDocument(webView.getUrl())) {
+                        // The member shell is one document with pushState history
+                        // (ADR-0287). Ask its router whether there is an in-app entry
+                        // to return to; `canGoBack()` is not reliable for Chrome's
+                        // same-document history on every WebView. Return "2" for a
+                        // non-router document (the diagnostics page) so the old
+                        // WebView history path still handles it.
+                        webView.evaluateJavascript(
+                                "(function(){if(typeof window.__royShellRouter==='undefined')return '2';"
+                                        + "var s=window.history.state;"
+                                        + "return (s&&typeof s.__royIndex==='number'&&s.__royIndex>0)?'1':'0';})()",
+                                value -> {
+                                    if (value != null && value.contains("2")) {
+                                        if (webView.canGoBack()) {
+                                            webView.goBack();
+                                            return;
+                                        }
+                                    } else if (value != null && value.contains("1")) {
+                                        webView.evaluateJavascript("window.history.back();", null);
+                                        return;
+                                    }
+                                    String bundledRoot = bundledRootFor(bridge, webView);
+                                    if (bundledRoot != null && !isBundledDocument(webView.getUrl())) {
+                                        clearHistoryOnReturn = true;
+                                        webView.loadUrl(bundledRoot);
+                                        return;
+                                    }
+                                    setResult(DocumentExit.LEAVES_THE_APP);
+                                    finish();
+                                });
+                        return;
+                    }
                     if (webView != null && webView.canGoBack()) {
                         webView.goBack();
                         return;

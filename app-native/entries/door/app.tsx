@@ -1,6 +1,6 @@
 'use client';
+import '@/app/landing.css';
 
-import { AppProviders } from '../../app-providers';
 import { HomePageContent } from '@/frontend/ui/HomePageContent';
 
 /**
@@ -12,9 +12,5 @@ import { HomePageContent } from '@/frontend/ui/HomePageContent';
  * including `/linksnap`, which has no document of its own.
  */
 export function DoorApp() {
-  return (
-    <AppProviders>
-      <HomePageContent />
-    </AppProviders>
-  );
+  return <HomePageContent />;
 }

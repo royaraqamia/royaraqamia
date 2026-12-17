@@ -73,22 +73,19 @@ class BundledRoutes private constructor(
             return "$origin/index.html$search"
         }
 
+        // A tab is the door's query address; every other bundled route is the
+        // shell document carrying the real path in `__route` (ADR-0287).
         if (route.draws == "/") {
-            return "$origin/index.html?tab=${encodeComponent(route.pattern)}"
+            val extra = search.removePrefix("?")
+            val query = "tab=${encodeComponent(route.pattern)}" +
+                if (extra.isEmpty()) "" else "&$extra"
+            return "$origin/index.html?$query"
         }
 
-        val directory = route.draws.trim('/')
         val extra = search.removePrefix("?")
-        val direct =
-            !route.pattern.contains("[") && directory == route.pattern.trim('/')
-        val query =
-            if (direct) {
-                extra
-            } else {
-                val routeParameter = "__route=${encodeComponent(pathname)}"
-                if (extra.isEmpty()) routeParameter else "$routeParameter&$extra"
-            }
-        return "$origin/$directory/index.html" + if (query.isEmpty()) "" else "?$query"
+        val routeParameter = "__route=${encodeComponent(pathname)}"
+        val query = if (extra.isEmpty()) routeParameter else "$routeParameter&$extra"
+        return "$origin/index.html?$query"
     }
 
     /**
@@ -129,7 +126,10 @@ class BundledRoutes private constructor(
                     val entry = bundled.optJSONObject(index) ?: continue
                     val pattern = entry.optString("pattern", "")
                     val draws = entry.optString("draws", "")
-                    if (pattern.startsWith("/") && built.contains(draws)) {
+                    // The member app is one shell document (ADR-0287, ADR-0287):
+                    // every bundled pattern is owned when the build emitted
+                    // that shell. `draws` still tells a page from a tab.
+                    if (pattern.startsWith("/") && built.contains("/")) {
                         routes.add(Route(pattern, draws))
                     }
                 }

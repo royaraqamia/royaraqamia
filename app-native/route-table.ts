@@ -1,17 +1,11 @@
 /**
- * The bundled routes, and the document each one is drawn by (#2505).
+ * The bundled routes, and the shell address each one uses (#2505, ADR-0287).
  *
  * `app-native/routes.json` is the one list the build, the gates and the shell's
- * navigation read. This module is the navigation half: given a path, which
- * bundled document answers it and at what address?
- *
- * Two shapes exist:
- *
- * - **A route with its own document** (`/news`, `/quran/[surah]`) is emitted at
- *   its pattern's directory, so a static pattern is addressed directly and a
- *   dynamic one carries the real route in `?__route=` (`route.ts` reads it).
- * - **A tab** (`/linksnap`) is drawn by the door's document, and its address is
- *   the one the site's redirect writes: `/?tab=/linksnap` (ADR-0156).
+ * navigation read. The member app is one shell document (`/index.html`): every
+ * bundled pattern is drawn by it, in place, through the client router. A tab
+ * (`/linksnap`) keeps the site's redirect address (`/?tab=/linksnap`); every
+ * other route uses its clean site path.
  *
  * A path no bundled route claims is not this module's business: the shim sends
  * it to the live origin, and `MainActivity.webUrlFor` makes the same split for
@@ -31,9 +25,22 @@ const manifest = manifestJson as NativeManifest;
 const BUNDLED: readonly NativeBundledRoute[] = manifest.bundled;
 const DOCUMENTS: readonly NativeDocument[] = manifest.documents;
 
+/** The shell document every bundled route is drawn by. */
+export const SHELL_PATH = '/';
+
 /** Every bundled pattern, in the plan's order. */
 export function bundledRoutes(): readonly NativeBundledRoute[] {
   return BUNDLED;
+}
+
+/** The shell document, when this build emits one. */
+export function shellDocument(): NativeDocument | null {
+  return DOCUMENTS.find((document) => document.path === SHELL_PATH) ?? null;
+}
+
+/** The shell document that draws a bundled route, or null when this build has none. */
+export function documentFor(_route: NativeBundledRoute): NativeDocument | null {
+  return shellDocument();
 }
 
 /** One segment matches a `[name]` pattern segment; everything else is literal. */
@@ -67,44 +74,82 @@ export function matchBundledRoute(pathname: string): NativeBundledRoute | null {
   );
 }
 
-/** The document a route is drawn by, when that document is one this build emits. */
-export function documentFor(route: NativeBundledRoute): NativeDocument | null {
-  return DOCUMENTS.find((document) => document.path === route.draws) ?? null;
+/** The dynamic params a path supplies to its matched pattern. */
+export function routeParams(pattern: string, pathname: string): Record<string, string> {
+  const patternSegments = pattern.split('/').filter(Boolean);
+  const pathSegments = pathname.split('/').filter(Boolean);
+  const params: Record<string, string> = {};
+  patternSegments.forEach((segment, index) => {
+    if (segment.startsWith('[') && segment.endsWith(']')) {
+      const name = segment.slice(1, -1);
+      params[name] = pathSegments[index] ?? '';
+    }
+  });
+  return params;
+}
+
+/** A match plus its params; null when the path is not a bundled route. */
+export type BundledMatch = {
+  route: NativeBundledRoute;
+  params: Record<string, string>;
+};
+
+export function matchBundledRouteWithParams(pathname: string): BundledMatch | null {
+  const route = matchBundledRoute(pathname);
+  if (!route) return null;
+  return { route, params: routeParams(route.pattern, pathname) };
+}
+
+function queryWith(extra: string, key: string, value: string): string {
+  const parts = [extra, `${key}=${value}`].filter((part) => part !== '');
+  return parts.join('&');
 }
 
 /**
- * Where a bundled route is opened: the document's own address on the bundle
- * origin, with `?__route=` whenever the document's directory cannot be read back
- * as the route (a dynamic pattern, or a tab drawn at `/`).
- *
- * Null when the route has no document: a phase that has not built it yet still
- * sends the path to the live origin, which is the page it has always opened.
+ * Where a bundled route is opened as a fresh shell load: the shell document
+ * with the real route in `?__route=` unless the address already carries it.
+ * `route.ts` rewrites the address to the clean site path before the first
+ * render, with no request.
  */
 export function bundleUrlFor(pathname: string, origin: string, search = ''): string | null {
   const route = matchBundledRoute(pathname);
-  if (!route) return null;
-  const document = documentFor(route);
-  if (!document) return null;
+  if (!route || shellDocument() === null) return null;
 
   if (route.pattern === '/') {
     return `${origin}/index.html${search}`;
   }
 
-  // A tab is a query on the door, not a document of its own: `/linksnap` is
+  // A tab is a query on the door, not a route of its own: `/linksnap` is
   // `/?tab=/linksnap`, which is the address the site's redirect writes.
   if (route.draws === '/') {
-    return `${origin}/index.html?tab=${encodeURIComponent(route.pattern)}`;
+    const extra = search.replace(/^\?/, '');
+    return `${origin}/index.html?tab=${encodeURIComponent(route.pattern)}${extra === '' ? '' : `&${extra}`}`;
   }
 
-  const directory = route.draws.replace(/^\/+|\/+$/g, '');
-  // A static pattern's directory reads back as the route (`/news/index.html` →
-  // `/news`); a dynamic one cannot (`[surah]` is not a sura), so the document is
-  // handed the real path instead.
   const extra = search.startsWith('?') ? search.slice(1) : search;
-  const direct =
-    !route.pattern.includes('[') && directory === route.pattern.replace(/^\/+|\/+$/g, '');
-  const query = direct
-    ? extra
-    : `${ROUTE_PARAM}=${encodeURIComponent(pathname)}${extra === '' ? '' : `&${extra}`}`;
-  return `${origin}/${directory}/index.html${query === '' ? '' : `?${query}`}`;
+  const routeQuery = `${ROUTE_PARAM}=${encodeURIComponent(pathname)}`;
+  const query = extra === '' ? routeQuery : `${routeQuery}&${extra}`;
+  return `${origin}/index.html?${query}`;
+}
+
+/**
+ * The in-app address for a bundled path: a clean site path for a page or the
+ * door's `?tab=` address for a tab. Null when the build does not own the path.
+ */
+export function localUrlFor(pathname: string, search = '', hash = ''): string | null {
+  const route = matchBundledRoute(pathname);
+  if (!route || shellDocument() === null) return null;
+
+  if (route.pattern === '/') {
+    return `/${search}${hash}`;
+  }
+
+  if (route.draws === '/') {
+    const extra = search.replace(/^\?/, '');
+    const query = queryWith(extra, 'tab', encodeURIComponent(route.pattern));
+    return `/?${query}${hash}`;
+  }
+
+  const suffix = pathname === '/' ? '' : pathname;
+  return `${suffix}${search}${hash}`;
 }

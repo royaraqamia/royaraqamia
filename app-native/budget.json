@@ -1,6 +1,6 @@
 {
-  "files": 779,
-  "rawBytes": 17392000,
-  "gzipBytes": 5175000,
-  "why": "The ceiling npm run check:native-budget enforces. Reset after one shared Vite build replaced the per-document builds (#2512/#2577): the CI pull-request build measured 17,371,773 raw / 5,162,964 gzip across 779 files, down from 134,234,380 / 39,082,965 across 2,864 files because shared lazy chunks (assistant panel, PDF viewer, markdown and syntax highlighting) are emitted once. The ceiling adds the release workflow's production public values headroom (previously +16,283 raw / +11,770 gzip over a pull-request native build) and is 17,392,000 raw / 5,175,000 gzip."
+  "files": 740,
+  "rawBytes": 17161794,
+  "gzipBytes": 5104444,
+  "why": "The ceiling npm run check:native-budget enforces. Measured in CI for the single-shell app (ADR-0287); local symlinked node_modules can emit a different chunk layout, so the CI number is the ceiling."
 }

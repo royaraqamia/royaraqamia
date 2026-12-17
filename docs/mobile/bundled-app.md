@@ -78,10 +78,11 @@ Two targets, one tree.
 
 - **The web target** stays exactly what it is: Next.js App Router, RSC, Server Actions, Supabase
   cookies, `proxy.ts`.
-- **The app target** compiles the same `frontend/ui/**` into a client-rendered document per route,
-  with no RSC and no Server Actions, into `capacitor-web/`. One entry per route pattern, one manifest
-  naming which routes are local and which are remote, generated from the same list this document
-  carries.
+- **The app target** compiles the same `frontend/ui/**` into one client-rendered shell document
+  (`app-native/entries/shell`), with no RSC and no Server Actions, into `capacitor-web/`. The shell's
+  client router answers every bundle route; the diagnostics instrument is the one separate document.
+  One manifest names which routes are local and which are remote, generated from the same list this
+  document carries ([ADR-0287](../adr/0287-the-app-is-one-shell-document.md)).
 - `server.url` is unset; `webDir` is `capacitor-web/`; `NATIVE_SURFACES_VISIBLE` stays `false`.
 - A **CI graph gate** refuses an app entry that reaches a server-only module, a cookie read, a
   `searchParams` read or a Server Action. This is the gate that keeps the second target from rotting
@@ -89,13 +90,18 @@ Two targets, one tree.
 - An **asset budget** records the raw and gzip size of `capacitor-web/**` and fails on growth beyond
   the recorded ceiling. The spike measured 8.36 MB uncompressed for one surface's worst case
   ([two-origin-spike.md](two-origin-spike.md)).
-- **One build, one asset directory.** All documents compile in a single Vite build into
-  `capacitor-web/assets/`, and `native:build` moves each emitted `<entry>/index.html` to its route
-  directory. Shared lazy chunks — the assistant panel, PDF viewer, markdown and syntax
-  highlighting — are emitted once instead of once per document; the per-document builds duplicated
-  them once per document and pushed the release APK past the 50 MB Supabase Storage free-plan
-  upload limit. Every document addresses `/assets/...` from the bundle root, so clean routes and
-  reloads keep resolving them.
+- **One build, one asset directory.** The shell and the instrument compile in a single Vite build
+  into `capacitor-web/assets/`, and `native:build` places the shell at `capacitor-web/index.html`
+  and the instrument at `capacitor-web/diagnostics/index.html`. Shared lazy chunks — the assistant
+  panel, PDF viewer, markdown and syntax highlighting — are emitted once instead of once per
+  document; the per-document builds duplicated them once per document and pushed the release APK
+  past the 50 MB Supabase Storage free-plan upload limit. Every document addresses `/assets/...`
+  from the bundle root, so clean routes and reloads keep resolving them.
+- **One shell, client-side routes (2026-12-17, ADR-0287).** `app-native/shims/next-navigation.ts` keeps
+  an owned path inside the shell with `history.pushState`; `app-native/shell-router.tsx` swaps the
+  route view inside the one persistent provider stack, preloading route chunks and their CSS on
+  intent and keeping the previous screen until the next is ready. A route path never reloads the
+  WebView document, and the shell background matches the app's `#121216` token.
 - Every route's data read is the one `perf/surfaces.json` already declares. The device tier
   (ADR-0268) is why most of these screens need an entry and no new data layer.
 
