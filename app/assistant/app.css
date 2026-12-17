@@ -18,6 +18,8 @@
 @source '../../frontend/ui/assistant/specialist-card.tsx';
 /* The hub draws the roster's marks and both of the card's edit dialogs. */
 @source '../../frontend/ui/chats/specialist-mark.tsx';
+/* The full-screen reader is lazy-loaded by these surfaces; its utilities live here. */
+@source '../../frontend/ui/viewer';
 @source '../../frontend/ui/chats/specialist-identity-dialog.tsx';
 @source '../../frontend/ui/chats/assistant-avatar-dialog.tsx';
 @source '../../frontend/ui/shared/avatar-upload-dialog.tsx';

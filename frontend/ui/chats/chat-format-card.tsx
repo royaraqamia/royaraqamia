@@ -52,9 +52,11 @@ export function ChatFormatCard({
         </span>
         <span className="truncate text-[11px]">{attachment.fileName}</span>
       </span>
-      <span className="font-digits shrink-0 text-[10px] tabular-nums opacity-70" dir="ltr">
-        {formatAttachmentSize(attachment.byteSize)}
-      </span>
+      {attachment.byteSize > 0 ? (
+        <span className="font-digits shrink-0 text-[10px] tabular-nums opacity-70" dir="ltr">
+          {formatAttachmentSize(attachment.byteSize)}
+        </span>
+      ) : null}
       {!onOpen && <Download size={12} className="shrink-0 opacity-70" aria-hidden />}
     </button>
   );

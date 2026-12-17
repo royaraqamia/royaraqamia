@@ -18,6 +18,7 @@ import type {
   ChatMessage,
 } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { publishedScreen } from '@/frontend/state/screen-context';
 import { beginAssistantTurn, endAssistantTurn, setAssistantPhase } from './assistant-turn';
 import { createPendingTurn, type PendingTurn } from './pending-turn';
@@ -47,6 +48,8 @@ export interface ChatAssistantState {
   toolsUsed: string[];
   /** What the web search read for this answer (ADR-0206). */
   sources: WebSource[];
+  /** Generated files this turn produced so far (ADR-0216, extended). */
+  media: ChatMedia[];
   /**
    * The question this turn is carrying, painted the moment it is sent (#1541).
    * It is the thread's own row once the server names it, and stays on screen
@@ -113,6 +116,7 @@ export function useChatAssistant(
     interrupted,
     toolsUsed,
     sources,
+    media,
     pending,
     error,
   } = state;
@@ -205,6 +209,8 @@ export function useChatAssistant(
               if (event.text) setAssistantPhase(conversationId, { kind: 'writing' });
             } else if (event.type === 'sources') {
               dispatch({ type: 'sourcesSeen', sources: event.sources });
+            } else if (event.type === 'media') {
+              dispatch({ type: 'mediaSeen', media: event.media });
             } else if (event.type === 'tool_start') {
               setAssistantPhase(conversationId, { kind: 'tool', label: event.activity });
             } else if (event.type === 'tool') {
@@ -306,6 +312,8 @@ export function useChatAssistant(
             } else if (event.type === 'error') failure = event.error;
             else if (event.type === 'sources') {
               dispatch({ type: 'sourcesSeen', sources: event.sources });
+            } else if (event.type === 'media') {
+              dispatch({ type: 'mediaSeen', media: event.media });
             } else if (event.type === 'tool_start') {
               dispatch({ type: 'toolStarted', activity: event.activity });
               setAssistantPhase(target, { kind: 'tool', label: event.activity });
@@ -386,6 +394,7 @@ export function useChatAssistant(
     interrupted,
     toolsUsed,
     sources,
+    media,
     pending,
     pendingUrl,
     stop,

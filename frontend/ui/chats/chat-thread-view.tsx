@@ -42,6 +42,7 @@ import {
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
+import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 import {
   DropdownMenu,
@@ -249,6 +250,10 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const isAssistant = thread?.kind === 'agent';
   const threadId = thread?.id ?? null;
 
+  const assistant = useChatAssistant(conversationId, Boolean(isAssistant), () => {
+    void refresh();
+  });
+
   /**
    * The composer's meters, asked for when this screen opens a thread (#2325):
    * this is the screen that stages files and records a note, so it is the one
@@ -270,34 +275,40 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
       ),
     [messages]
   );
-  const viewerItems = useMemo<FileViewerItem[]>(
-    () => [
-      ...threadAttachments.map(({ attachment, conversationId }) => ({
+  const viewerItems = useMemo<FileViewerItem[]>(() => {
+    const items = new Map<string, FileViewerItem>();
+    for (const { attachment, conversationId } of threadAttachments) {
+      items.set(attachment.id, {
         id: attachment.id,
         fileName: attachment.fileName,
         mimeType: attachment.mimeType,
         byteSize: attachment.byteSize,
         conversationId,
         resolveUrl: () => attachmentUrl(attachment),
-      })),
-      // Generated media joins the same swipe gallery: the descriptor already
-      // carries its exact MIME and a same-origin signed-URL route (#2227).
-      ...messages.flatMap((message) => {
-        const media = message.media;
-        if (!media) return [];
-        return [
-          {
-            id: `media:${media.url}`,
-            fileName: chatMediaFileName(media),
-            mimeType: media.mimeType,
-            byteSize: 0,
-            resolveUrl: async () => media.url,
-          },
-        ];
-      }),
-    ],
-    [threadAttachments, messages, attachmentUrl]
-  );
+      });
+    }
+    // Generated media joins the same swipe gallery, stored and still streaming:
+    // each descriptor carries its exact MIME and same-origin signed-URL route.
+    const media = [
+      ...messages.flatMap((message) => chatMediaList(message.media)),
+      ...(assistant.media ?? []),
+    ];
+    for (const item of media) {
+      const id = `media:${item.url}`;
+      if (items.has(id)) continue;
+      const location = chatMediaLocation(item.url);
+      items.set(id, {
+        id,
+        fileName: chatMediaFileName(item),
+        mimeType: item.mimeType,
+        byteSize: item.byteSize ?? 0,
+        ...(location.conversationId ? { conversationId: location.conversationId } : {}),
+        ...(location.path ? { mediaPath: location.path } : {}),
+        resolveUrl: async () => item.url,
+      });
+    }
+    return [...items.values()];
+  }, [threadAttachments, messages, assistant.media, attachmentUrl]);
 
   function openAttachment(attachment: ChatAttachment) {
     const index = viewerItems.findIndex((item) => item.id === attachment.id);
@@ -329,10 +340,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
       alive = false;
     };
   }, [isAssistant, thread?.specialistKey]);
-
-  const assistant = useChatAssistant(conversationId, Boolean(isAssistant), () => {
-    void refresh();
-  });
 
   // A composer that meets the on-screen keyboard is the whole point of the fixed
   // footer: Chrome and the Android shell shrink `100dvh` themselves

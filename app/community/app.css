@@ -9,5 +9,7 @@
 @source './';
 @source '../../frontend/ui/app-shell';
 @source '../../frontend/ui/community';
+/* The full-screen reader is lazy-loaded by these surfaces; its utilities live here. */
+@source '../../frontend/ui/viewer';
 @source '../../frontend/ui/notes';
 @source '../../frontend/ui/plans';

@@ -81,4 +81,22 @@ describe('ChatService.attachmentText', () => {
       cut: null,
     });
   });
+
+  it('extracts a generated document by its conversation-scoped storage path', async () => {
+    const { service, download } = serviceFor();
+    reader.readDocumentText.mockResolvedValue({ text: 'تقرير منشأ', cut: null });
+
+    await expect(
+      service.mediaText(me, 'c-1', 'c-1/generated/doc.pdf', 'application/pdf')
+    ).resolves.toEqual({ text: 'تقرير منشأ', cut: null });
+    expect(download).toHaveBeenCalledWith('c-1/generated/doc.pdf');
+  });
+
+  it('refuses a generated path from another conversation', async () => {
+    const { service, download } = serviceFor();
+    await expect(
+      service.mediaText(me, 'c-1', 'c-2/generated/doc.pdf', 'application/pdf')
+    ).rejects.toMatchObject({ status: 404 });
+    expect(download).not.toHaveBeenCalled();
+  });
 });

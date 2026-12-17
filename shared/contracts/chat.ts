@@ -201,10 +201,11 @@ export interface ChatMessage {
    */
   visualSize?: { width: number; height: number } | null;
   /**
-   * Media the member paid for through a connected app (ADR-0216). The bytes are
-   * ours, the URL is a same-origin route, and a reload draws the same file.
+   * Files the member generated through connected tools (ADR-0216, extended):
+   * image, video, audio or file, up to four per reply. The bytes are ours, each
+   * URL is a same-origin route, and a reload draws the same files.
    */
-  media?: ChatMedia | null;
+  media?: ChatMedia[] | null;
   /**
    * A point the sender shared (ADR-0267). The card's map is drawn by our own
    * route, so the provider's key stays on the server and a deleted line takes
@@ -449,10 +450,11 @@ export type ChatAgentEvent =
   /** A sanitized SVG the page turns into a PNG (ADR-0215). */
   | { type: 'visual'; visual: VisualSpec }
   /**
-   * Member-paid media a connected app produced (ADR-0216). The frame carries
-   * only the stored descriptor; the bytes stay in our bucket.
+   * Generated files a connected tool produced so far in this turn (ADR-0216,
+   * extended). The frame carries the stored descriptors collected so far; the
+   * bytes stay in our bucket.
    */
-  | { type: 'media'; media: ChatMedia }
+  | { type: 'media'; media: ChatMedia[] }
   | { type: 'tool_start'; id: string; name: string; activity: string }
   | { type: 'tool'; id: string; name: string; label: string; ok: boolean }
   /**
@@ -736,7 +738,7 @@ export const ChatMessageSchema = z.object({
     .object({ width: z.number().positive(), height: z.number().positive() })
     .nullable()
     .optional(),
-  media: ChatMediaSchema.nullable().optional(),
+  media: z.array(ChatMediaSchema).max(4).nullable().optional(),
   location: ChatLocationSchema.nullable().optional(),
 });
 

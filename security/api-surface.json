@@ -583,6 +583,13 @@
       "body": "none",
       "telemetry": "none"
     },
+    "app/api/chats/media/text/route.ts": {
+      "who": "member",
+      "whoAt": "backend/controllers/chat.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/chats/members/route.ts": {
       "who": "member",
       "whoAt": "backend/controllers/chat.ts",

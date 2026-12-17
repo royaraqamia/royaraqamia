@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { CHAT_MEDIA_ALT, type ChatMedia } from '@/shared/contracts/chat-media';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { AssistantMedia } from '../assistant-media';
 
 const media = (kind: ChatMedia['kind'], mimeType: string): ChatMedia => ({
@@ -15,7 +15,7 @@ describe('AssistantMedia', () => {
     const onOpen = vi.fn();
     render(<AssistantMedia media={media('image', 'image/png')} onOpen={onOpen} />);
 
-    fireEvent.click(screen.getByRole('button', { name: CHAT_MEDIA_ALT.image }));
+    fireEvent.click(screen.getByRole('button', { name: 'فتح صورة منشأة.png' }));
 
     expect(onOpen).toHaveBeenCalledOnce();
   });
@@ -24,7 +24,7 @@ describe('AssistantMedia', () => {
     const onOpen = vi.fn();
     render(<AssistantMedia media={media('video', 'video/mp4')} onOpen={onOpen} />);
 
-    fireEvent.click(screen.getByRole('button', { name: CHAT_MEDIA_ALT.video }));
+    fireEvent.click(screen.getByRole('button', { name: 'فتح فيديو منشأ.mp4' }));
 
     expect(onOpen).toHaveBeenCalledOnce();
   });
@@ -32,7 +32,52 @@ describe('AssistantMedia', () => {
   it('still draws the inline preview when no surface offers a viewer', () => {
     render(<AssistantMedia media={media('image', 'image/png')} />);
 
-    expect(screen.getByRole('img', { name: CHAT_MEDIA_ALT.image })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'صورة أنشأها التطبيق المرتبط' })).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('draws a generated audio reply as a playable card', () => {
+    render(
+      <AssistantMedia media={[media('audio', 'audio/mpeg')]} conversationId="c-1" messageId="m-1" />
+    );
+
+    expect(screen.getByRole('button', { name: 'تشغيل الملف الصوتي' })).toBeInTheDocument();
+    expect(screen.getByText('تسجيل صوتي منشأ.mp3')).toBeInTheDocument();
+  });
+
+  it('draws a generated file card in the album and opens the same viewer', () => {
+    const onOpen = vi.fn();
+    render(
+      <AssistantMedia
+        media={[
+          {
+            kind: 'file',
+            url: '/api/chats/media?conversationId=c-1&path=report.pdf',
+            mimeType: 'application/pdf',
+            fileName: 'تقرير.pdf',
+            byteSize: 2048,
+          },
+        ]}
+        onOpen={onOpen}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'فتح تقرير.pdf' }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: 'file' }));
+  });
+
+  it('keeps an album of up to four generated pictures as separate doors', () => {
+    const onOpen = vi.fn();
+    const items = ['one.png', 'two.png', 'three.png'].map((name) => ({
+      kind: 'image' as const,
+      url: `/api/chats/media?conversationId=c-1&path=${name}`,
+      mimeType: 'image/png',
+      fileName: name,
+    }));
+    render(<AssistantMedia media={items} onOpen={onOpen} />);
+
+    expect(screen.getAllByRole('button', { name: /^فتح / })).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'فتح two.png' }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ fileName: 'two.png' }));
   });
 });

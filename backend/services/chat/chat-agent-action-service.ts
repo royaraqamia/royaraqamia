@@ -18,7 +18,11 @@ import {
   AGENT_TASK_UNDO_DONE,
   AGENT_TASK_UNDO_UNAVAILABLE,
 } from '@/backend/shared/domain/agent-task';
-import { CHAT_MEDIA_UNAVAILABLE, MEDIA_APP_REGISTRY_NAMES } from '@/shared/contracts/chat-media';
+import {
+  CHAT_MEDIA_MAX_COUNT,
+  CHAT_MEDIA_UNAVAILABLE,
+  MEDIA_APP_REGISTRY_NAMES,
+} from '@/shared/contracts/chat-media';
 import { logger } from '@/backend/shared/logger';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { McpRemoteError } from '@/backend/shared/domain/mcp-remote';
@@ -181,15 +185,15 @@ export class ChatAgentActionService {
         throw error;
       }
 
-      // Only a curated member-paid app gets its answer interpreted as a file.
-      // A stranger's tool that happens to fail must never borrow this lane.
+      // The curated media apps keep their own refusal sentence; every connected
+      // tool's result is still scanned for generated files after the call.
       const catalog = await this.deps.apps.catalog?.(userId).catch(() => []);
-      const isMediaApp = (catalog ?? []).some(
-        (tool) =>
-          tool.connectionId === remote.connectionId &&
-          Boolean(tool.registryName) &&
-          MEDIA_APP_REGISTRY_NAMES.includes(tool.registryName as string)
+      const catalogApp = (catalog ?? []).find((tool) => tool.connectionId === remote.connectionId);
+      const isMediaApp = Boolean(
+        catalogApp?.registryName &&
+        MEDIA_APP_REGISTRY_NAMES.includes(catalogApp.registryName as string)
       );
+      const appName = catalogApp?.appName;
 
       try {
         const result = await this.deps.apps.call({
@@ -213,14 +217,9 @@ export class ChatAgentActionService {
           file itself still has to be fetched with their token and stored in our
           bucket before it can appear in the thread (ADR-0216).
         */
-        if (isMediaApp) {
-          const fetchMedia = this.deps.apps.fetchMedia;
-          const attachments = this.deps.attachments;
-          if (!fetchMedia || !attachments) {
-            return this.settle(conversationId, claimed, 'failed', {
-              error: CHAT_MEDIA_UNAVAILABLE,
-            });
-          }
+        const fetchMedia = this.deps.apps.fetchMedia;
+        const attachments = this.deps.attachments;
+        if (fetchMedia && attachments) {
           const outcome = await storeGeneratedMedia({
             apps: { fetchMedia },
             attachments,
@@ -228,6 +227,8 @@ export class ChatAgentActionService {
             connectionId: remote.connectionId,
             conversationId,
             result,
+            limit: CHAT_MEDIA_MAX_COUNT,
+            ...(appName ? { appName } : {}),
           });
           if (outcome.status === 'failed') {
             return this.settle(conversationId, claimed, 'failed', {
@@ -244,6 +245,10 @@ export class ChatAgentActionService {
                 });
               });
           }
+        } else if (isMediaApp) {
+          return this.settle(conversationId, claimed, 'failed', {
+            error: CHAT_MEDIA_UNAVAILABLE,
+          });
         }
 
         return this.settle(conversationId, claimed, 'applied', { result: result ?? null });

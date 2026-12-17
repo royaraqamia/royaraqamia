@@ -1252,6 +1252,44 @@ export class ChatService {
   }
 
   /**
+   * The words inside a generated document, for the in-app viewer. Same membership
+   * and path-prefix checks as `mediaUrl`, and the same bounded extractor every
+   * uploaded document uses for `attachmentText`.
+   */
+  async mediaText(
+    userId: string,
+    conversationId: string,
+    storagePath: string,
+    mimeType: string
+  ): Promise<{ text: string; cut: string | null }> {
+    await this.assertMember(userId, conversationId);
+    if (!storagePath.startsWith(`${conversationId}/`)) {
+      throw new ChatError(404, 'الملف غير موجود');
+    }
+    if (!chatAttachmentIsDocument(mimeType)) {
+      throw new ChatError(415, 'هذا الملف ليس مستنداً');
+    }
+
+    const deadline = Date.now() + 10_000;
+    try {
+      const reading = await withDocumentSlot(async () => {
+        const bytes = await this.deps.attachments.download(storagePath);
+        return bytes ? readDocumentText(bytes, mimeType) : null;
+      }, deadline);
+      if (!reading) return { text: '', cut: null };
+      return reading;
+    } catch (error) {
+      if (error instanceof DocumentReadBusyError) {
+        throw new ChatError(503, 'القارئ مشغول، حاول مرة أخرى');
+      }
+      if (error instanceof DocumentReadError) {
+        throw new ChatError(422, 'تعذّر قراءة هذا المستند');
+      }
+      throw error;
+    }
+  }
+
+  /**
    * One stored drawing, for the row about to draw it (#2324). The read runs on
    * the caller's own client, so RLS — not this method — decides who may see it:
    * a message in a thread the caller is not in finds nothing.

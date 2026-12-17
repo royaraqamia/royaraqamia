@@ -101,13 +101,16 @@ export class VisualRenderService {
     return { due: ids.length, rendered, failed, skipped };
   }
 
-  private media(conversationId: string, path: string): ChatMedia {
+  private media(conversationId: string, path: string): ChatMedia[] {
     const query = new URLSearchParams({ conversationId, path });
-    return {
-      kind: 'video',
-      url: `${CHAT_MEDIA_ROUTE}?${query.toString()}`,
-      mimeType: 'video/mp4',
-    };
+    return [
+      {
+        kind: 'video',
+        url: `${CHAT_MEDIA_ROUTE}?${query.toString()}`,
+        mimeType: 'video/mp4',
+        fileName: 'فيديو منشأ.mp4',
+      },
+    ];
   }
 
   /** A spec the renderer refuses will never succeed: fail now, say so once. */

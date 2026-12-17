@@ -83,7 +83,7 @@ describe('visual render service (ADR-0215 amendment)', () => {
       VISUAL_CLIP_READY,
       undefined,
       undefined,
-      expect.objectContaining({ kind: 'video', mimeType: 'video/mp4' })
+      [expect.objectContaining({ kind: 'video', mimeType: 'video/mp4' })]
     );
     expect(renders.complete).toHaveBeenCalledWith('r1', 'c1/rendered/r1-1.mp4');
     expect(renders.fail).not.toHaveBeenCalled();

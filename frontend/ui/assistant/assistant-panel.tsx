@@ -53,6 +53,7 @@ import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview'
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
+import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
@@ -246,31 +247,39 @@ export function AssistantPanel({
   });
 
   /** The panel's thread is the same one the route draws, so its files get the same gallery. */
-  const viewerItems = useMemo<FileViewerItem[]>(
-    () =>
-      messages.flatMap((message) => [
-        ...message.attachments.map((attachment) => ({
+  const viewerItems = useMemo<FileViewerItem[]>(() => {
+    const items = new Map<string, FileViewerItem>();
+    for (const message of messages) {
+      for (const attachment of message.attachments) {
+        items.set(attachment.id, {
           id: attachment.id,
           fileName: attachment.fileName,
           mimeType: attachment.mimeType,
           byteSize: attachment.byteSize,
           conversationId: message.conversationId,
           resolveUrl: () => attachmentUrl(attachment),
-        })),
-        ...(message.media
-          ? [
-              {
-                id: `media:${message.media.url}`,
-                fileName: chatMediaFileName(message.media),
-                mimeType: message.media.mimeType,
-                byteSize: 0,
-                resolveUrl: async () => message.media!.url,
-              },
-            ]
-          : []),
-      ]),
-    [messages, attachmentUrl]
-  );
+        });
+      }
+    }
+    for (const media of [
+      ...messages.flatMap((message) => chatMediaList(message.media)),
+      ...(assistant.media ?? []),
+    ]) {
+      const id = `media:${media.url}`;
+      if (items.has(id)) continue;
+      const location = chatMediaLocation(media.url);
+      items.set(id, {
+        id,
+        fileName: chatMediaFileName(media),
+        mimeType: media.mimeType,
+        byteSize: media.byteSize ?? 0,
+        ...(location.conversationId ? { conversationId: location.conversationId } : {}),
+        ...(location.path ? { mediaPath: location.path } : {}),
+        resolveUrl: async () => media.url,
+      });
+    }
+    return [...items.values()];
+  }, [messages, assistant.media, attachmentUrl]);
 
   // The shell's floating player steps aside for this sheet: the sheet draws its
   // own copy above the composer, inside the card.

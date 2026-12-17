@@ -8,3 +8,5 @@
 
 @source '.';
 @source '../../frontend/ui/coding';
+/* The reader is lazy-loaded by a coding diff; its utilities live here. */
+@source '../../frontend/ui/viewer';

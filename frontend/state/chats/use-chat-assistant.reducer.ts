@@ -1,4 +1,5 @@
 import type { ChatAgentAllowance, ChatAgentPhase, ChatMessage } from '@/shared/contracts/chat';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import type { WebSource } from '@/shared/contracts/web-search';
 import { withStoredMessage, type PendingTurn } from './pending-turn';
 
@@ -33,6 +34,8 @@ export interface ChatAssistantTurn {
    * while the answer streams, and the stored row carries the same array.
    */
   sources: WebSource[];
+  /** Generated files the turn produced so far, painted before the stored row. */
+  media: ChatMedia[];
   /**
    * The question as the thread draws it (#1541). It appears on the press and
    * stays until the thread's own read carries the stored row, so the member
@@ -53,6 +56,7 @@ export type ChatAssistantAction =
   | { type: 'toolFinished' }
   | { type: 'toolUsed'; label: string }
   | { type: 'sourcesSeen'; sources: WebSource[] }
+  | { type: 'mediaSeen'; media: ChatMedia[] }
   | { type: 'proposalSeen' }
   | { type: 'pendingDismissed' }
   | { type: 'turnSettled'; failure: string | null; stopped?: boolean };
@@ -67,6 +71,7 @@ export function chatAssistantInitialState(): ChatAssistantTurn {
     interrupted: '',
     toolsUsed: [],
     sources: [],
+    media: [],
     pending: null,
     error: null,
   };
@@ -89,6 +94,7 @@ export function chatAssistantReducer(
         interrupted: '',
         toolsUsed: [],
         sources: [],
+        media: [],
         pending: action.pending,
         error: null,
       };
@@ -126,6 +132,9 @@ export function chatAssistantReducer(
 
     case 'sourcesSeen':
       return { ...state, sources: action.sources };
+
+    case 'mediaSeen':
+      return { ...state, media: action.media };
 
     case 'proposalSeen':
       // The card is the proposal's own record; provenance is what the answer

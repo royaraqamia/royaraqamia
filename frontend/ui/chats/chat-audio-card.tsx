@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, Pause, Play, RotateCcw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
-import { cachedPeaks, fromWirePeaks } from '@/frontend/shared/chat-audio/peaks';
+import {
+  cachedPeaks,
+  decodeChatAudio,
+  fromWirePeaks,
+  rememberPeaks,
+} from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
 import {
   CHAT_AUDIO_SPEEDS,
@@ -56,6 +61,7 @@ export function ChatAudioCard({
   const [url, setUrl] = useState<string | null>(null);
   const [metaDurationMs, setMetaDurationMs] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [decodedPeaks, setDecodedPeaks] = useState<number[]>([]);
   const resolved = useRef<string | null>(null);
   const activeRef = useRef(false);
 
@@ -66,7 +72,8 @@ export function ChatAudioCard({
   const storedPeaks = fromWirePeaks(attachment.peaks);
   const knownPeaks =
     cachedPeaks(attachment.id) ?? (storedPeaks.length > 0 ? storedPeaks : NO_PEAKS);
-  const shownPeaks = active && peaks.length > 0 ? peaks : knownPeaks;
+  const shownPeaks =
+    active && peaks.length > 0 ? peaks : knownPeaks.length > 0 ? knownPeaks : decodedPeaks;
 
   useEffect(() => {
     let live = true;
@@ -97,6 +104,22 @@ export function ChatAudioCard({
       resolved.current = null;
     };
   }, [attachment, conversationId, resolveUrl]);
+
+  // Decode the waveform once the clip's URL exists, so a generated or older
+  // audio card without stored peaks still shows its shape instead of flat bars.
+  useEffect(() => {
+    if (!url || knownPeaks.length > 0) return;
+    let live = true;
+    void decodeChatAudio(url).then((decoded) => {
+      if (!live || !decoded) return;
+      rememberPeaks(attachment.id, decoded.peaks);
+      setDecodedPeaks(decoded.peaks);
+      setMetaDurationMs((current) => (current > 0 ? current : decoded.durationMs));
+    });
+    return () => {
+      live = false;
+    };
+  }, [url, attachment.id, knownPeaks.length]);
 
   function press(): void {
     if (active) {

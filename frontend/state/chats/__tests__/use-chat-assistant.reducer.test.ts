@@ -25,6 +25,7 @@ describe('chatAssistantInitialState', () => {
       interrupted: '',
       toolsUsed: [],
       sources: [],
+      media: [],
       pending: null,
       error: null,
     });

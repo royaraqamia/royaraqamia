@@ -2321,14 +2321,19 @@ describe('member-paid media through a connected app (ADR-0216)', () => {
       'video/mp4'
     );
     expect(events).toContainEqual(
-      expect.objectContaining({ type: 'media', media: expect.objectContaining({ kind: 'video' }) })
+      expect.objectContaining({
+        type: 'media',
+        media: [expect.objectContaining({ kind: 'video' })],
+      })
     );
     const done = events.find((event) => event.type === 'done');
-    expect(done?.type === 'done' && done.message.media).toMatchObject({
-      kind: 'video',
-      mimeType: 'video/mp4',
-    });
-    expect(done?.type === 'done' && done.message.media?.url).toContain('/api/chats/media?');
+    expect(done?.type === 'done' && done.message.media).toMatchObject([
+      {
+        kind: 'video',
+        mimeType: 'video/mp4',
+      },
+    ]);
+    expect(done?.type === 'done' && done.message.media?.[0]?.url).toContain('/api/chats/media?');
   });
 
   it('keeps the text answer and says one Arabic sentence when credits run out', async () => {

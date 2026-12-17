@@ -678,16 +678,18 @@ describe('ChatThreadView pictures', () => {
         ...mineMessage(),
         senderKind: 'agent',
         body: 'صورة من التطبيق',
-        media: {
-          kind: 'image',
-          url: '/api/chats/media?conversationId=c-1&path=generated.webp',
-          mimeType: 'image/webp',
-        },
+        media: [
+          {
+            kind: 'image',
+            url: '/api/chats/media?conversationId=c-1&path=generated.webp',
+            mimeType: 'image/webp',
+          },
+        ],
       },
     ];
 
     render(<ChatThreadView conversationId="c-1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'صورة أنشأها التطبيق المرتبط' }));
+    fireEvent.click(screen.getByRole('button', { name: 'فتح صورة منشأة.webp' }));
 
     const viewer = await screen.findByRole('dialog', { name: 'صورة منشأة.webp' });
     expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();

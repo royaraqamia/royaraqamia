@@ -9,6 +9,8 @@
 
 @source './';
 @source '../../frontend/ui/chats';
+/* The full-screen reader is lazy-loaded by these surfaces; its utilities live here. */
+@source '../../frontend/ui/viewer';
 /* The new-chat picker's roster row. It lives beside the team's copy, and the
    assistant surface compiles it too; this entry is what makes its utilities
    exist on `/chats/start` (#1931). */

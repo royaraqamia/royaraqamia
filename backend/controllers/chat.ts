@@ -658,6 +658,26 @@ export async function getChatMedia(
   );
 }
 
+/** The extractable words in a generated document (ADR-0216, extended). */
+export async function getChatMediaText(
+  conversationId: string,
+  storagePath: string,
+  mimeType: string
+): Promise<HttpResult> {
+  return withAuthenticatedUser(
+    async ({ userId, supabase }) => {
+      const reading = await createSupabaseChatService(supabase).mediaText(
+        userId,
+        conversationId,
+        storagePath,
+        mimeType
+      );
+      return jsonResult(200, { success: true, ...reading }, { headers: NO_STORE });
+    },
+    { mapError: chatFailure('تعذّر قراءة المستند') }
+  );
+}
+
 export async function respondToChat(
   id: string,
   body: Record<string, unknown>,
