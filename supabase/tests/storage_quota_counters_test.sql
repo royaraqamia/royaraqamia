@@ -277,6 +277,8 @@ values (
   50
 );
 
+reset role;
+
 select results_eq(
   $$
     select subject, window_name, bytes
@@ -294,9 +296,13 @@ select results_eq(
   'an attachment insert moves the daily, member lifetime and project counters'
 );
 
+set local role authenticated;
+
 delete from public.chat_attachments
  where storage_path =
    '00000000-0000-0000-0000-000000260201/00000000-0000-0000-0000-000000260503/new.pdf';
+
+reset role;
 
 select results_eq(
   $$
