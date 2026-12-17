@@ -17,6 +17,7 @@ import type {
   ConsultationRepositories,
   CreateBookingCommand,
 } from '@/backend/repositories/consultation';
+import type { RateLimitCheck } from '@/backend/clients/rate-limiter';
 import { mintReferenceCode, mintWithUniqueCode } from '@/shared/reference-code';
 
 export class ConsultationValidationError extends Error {}
@@ -72,8 +73,9 @@ const RPC_VALIDATION_CODES = new Set([
 const EDIT_LIMIT = 20;
 const EDIT_WINDOW_MS = 10 * 60_000;
 
-// 5 bookings per 10 minutes per IP. Deliberately fail-open: an anonymous
-// booking form must keep accepting requests when the limiter is unreachable.
+// 5 bookings per 10 minutes per IP, fail-closed: an anonymous booking form
+// refuses a throttled request when the limiter's store is unreachable rather
+// than silently losing the ceiling.
 const IP_LIMIT = 5;
 const WINDOW_MS = 10 * 60_000;
 
@@ -110,7 +112,7 @@ function errorCode(error: unknown): string {
 
 export interface ConsultationServiceConfig {
   nowIso: () => string;
-  checkRateLimit: (key: string, limit: number, windowMs: number) => Promise<boolean>;
+  checkRateLimit: RateLimitCheck;
   generateReferenceCode: () => string;
   /** Fail-safe: called after the booking is committed, never allowed to throw upstream. */
   notifyAdmins?: ConsultationBookingNotifier;

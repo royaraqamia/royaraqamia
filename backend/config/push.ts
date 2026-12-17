@@ -2,7 +2,7 @@ import * as webpush from 'web-push';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { env } from '@/backend/config/env';
 import { getAdminSupabase } from '@/backend/config/supabase';
-import { checkRateLimit } from '@/backend/config/rate-limiter';
+import { failClosedRateLimitCheck } from '@/backend/config/rate-limiter';
 import type { Database } from '@/backend/models/database.types';
 import { createPushSubscriptionsRepository } from '@/backend/repositories/push/supabase-repository';
 import { createDevicePushTokensRepository } from '@/backend/repositories/push/supabase-device-tokens-repository';
@@ -135,7 +135,7 @@ export function createPushWebhookService(): PushWebhookService {
   return new PushWebhookService({
     notifications: createSupabaseNotificationRepository(getAdminSupabase()),
     notifier: createPushNotifier(),
-    checkRateLimit,
+    checkRateLimit: failClosedRateLimitCheck,
     schedule: runAfter,
     dateKey: damascusDateKey,
   });

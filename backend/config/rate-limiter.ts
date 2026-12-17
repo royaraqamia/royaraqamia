@@ -2,6 +2,7 @@ import {
   createRateLimiter,
   type RateLimiter,
   type RateLimiterOptions,
+  type RateLimitCheck,
   type RateLimitDecision,
 } from '@/backend/clients/rate-limiter';
 import { env } from '@/backend/config/env';
@@ -39,11 +40,13 @@ export function getDefaultRateLimiter(): RateLimiter {
   return defaultRateLimiter;
 }
 
+const FAIL_CLOSED: RateLimiterOptions = { failClosed: true };
+
 export function checkRateLimit(
   key: string,
   limit: number,
   windowMs: number,
-  options?: RateLimiterOptions
+  options: RateLimiterOptions = FAIL_CLOSED
 ): Promise<boolean> {
   return getDefaultRateLimiter().checkRateLimit(key, limit, windowMs, options);
 }
@@ -52,7 +55,7 @@ export function getRateLimitRemaining(
   key: string,
   limit: number,
   windowMs: number,
-  options?: RateLimiterOptions
+  options: RateLimiterOptions = FAIL_CLOSED
 ): Promise<number> {
   return getDefaultRateLimiter().getRateLimitRemaining(key, limit, windowMs, options);
 }
@@ -61,10 +64,18 @@ export function getRateLimitDecision(
   key: string,
   limit: number,
   windowMs: number,
-  options?: RateLimiterOptions
+  options: RateLimiterOptions = FAIL_CLOSED
 ): Promise<RateLimitDecision> {
   return getDefaultRateLimiter().getRateLimitDecision(key, limit, windowMs, options);
 }
+
+/**
+ * The checker a service seam receives. It always names `failClosed: true` at
+ * the composition root, so a service only depends on the whether-it-fits
+ * contract and cannot drop the option from its call site.
+ */
+export const failClosedRateLimitCheck: RateLimitCheck = (key, limit, windowMs) =>
+  checkRateLimit(key, limit, windowMs, FAIL_CLOSED);
 
 export interface RateLimitPolicy {
   key: string;

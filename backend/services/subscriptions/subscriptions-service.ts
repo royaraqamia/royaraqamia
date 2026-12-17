@@ -12,12 +12,13 @@ import {
   type SubscriptionRequestInput,
   type SubscriptionRequestUpdateInput,
 } from '@/shared/contracts/subscriptions';
+import type { RateLimitCheck } from '@/backend/clients/rate-limiter';
 import type { Paginated } from '@/shared/pagination';
 import { mintReferenceCode, mintWithUniqueCode } from '@/shared/reference-code';
 
-// A per-account backstop, deliberately fail-open: a lead form must keep
-// accepting leads if the limiter's store is unreachable. The window is
-// generous because a reader who mistypes a phone number submits twice.
+// A per-account backstop: fail-closed, so a limiter store outage refuses the
+// submission rather than silently removing the ceiling. The window is generous
+// because a reader who mistypes a phone number submits twice.
 const SUBMIT_LIMIT = 5;
 const WINDOW_MS = 10 * 60_000;
 
@@ -56,7 +57,7 @@ export interface SubscriptionRequestNotifier {
 
 export interface SubscriptionRequestServiceDeps {
   repository: SubscriptionRequestsRepository;
-  checkRateLimit: (key: string, limit: number, windowMs: number) => Promise<boolean>;
+  checkRateLimit: RateLimitCheck;
   generateReferenceCode: () => string;
   /** Fail-safe: called after the row is committed, never allowed to throw upstream. */
   notifyAdmins?: SubscriptionRequestNotifier;

@@ -75,7 +75,7 @@ describe('RateLimiterService (in-memory fallback)', () => {
     expect(limiter.limiters.size).toBe(2);
   });
 
-  it('returns true when Redis is configured (fail-open on error)', async () => {
+  it('refuses when Redis is configured, the store errors, and failClosed is omitted', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Redis unreachable')));
 
     const limiter = createRateLimiter({
@@ -83,7 +83,7 @@ describe('RateLimiterService (in-memory fallback)', () => {
       redisToken: 'test-token',
     });
     const result = await limiter.checkRateLimit('redis-key', 5, 60_000);
-    expect(result).toBe(true);
+    expect(result).toBe(false);
   });
 
   it('fails closed (denies) when requested and the backing store errors', async () => {
@@ -95,6 +95,17 @@ describe('RateLimiterService (in-memory fallback)', () => {
     });
     const result = await limiter.checkRateLimit('redis-key', 5, 60_000, { failClosed: true });
     expect(result).toBe(false);
+  });
+
+  it('fails open only when failClosed is explicitly false and the backing store errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Redis unreachable')));
+
+    const limiter = createRateLimiter({
+      redisUrl: 'https://test.upstash.io',
+      redisToken: 'test-token',
+    });
+    const result = await limiter.checkRateLimit('redis-key', 5, 60_000, { failClosed: false });
+    expect(result).toBe(true);
   });
 
   it('reports how long a refused caller has to wait, and nothing on an allowed one', async () => {
@@ -123,6 +134,26 @@ describe('RateLimiterService (in-memory fallback)', () => {
     });
 
     expect(decision).toEqual({ allowed: false, retryAfterMs: 60_000 });
+  });
+
+  it('fails closed on an omitted option for decisions and remaining counts', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Redis unreachable')));
+    const limiter = createRateLimiter({
+      redisUrl: 'https://test.upstash.io',
+      redisToken: 'test-token',
+    });
+
+    expect(await limiter.getRateLimitDecision('redis-key', 5, 60_000)).toEqual({
+      allowed: false,
+      retryAfterMs: 60_000,
+    });
+    expect(await limiter.getRateLimitRemaining('redis-key', 5, 60_000)).toBe(0);
+    expect(
+      await limiter.getRateLimitDecision('redis-key', 5, 60_000, { failClosed: false })
+    ).toEqual({ allowed: true, retryAfterMs: 0 });
+    expect(await limiter.getRateLimitRemaining('redis-key', 5, 60_000, { failClosed: false })).toBe(
+      5
+    );
   });
 
   it('returns remaining count decreasing as requests are made', async () => {

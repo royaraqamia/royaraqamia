@@ -8,12 +8,23 @@ export interface RateLimiterConfig {
 
 export interface RateLimiterOptions {
   /**
-   * When the backing store errors (e.g. Redis unreachable), fail closed by
-   * denying the request instead of allowing it through. Enable this for
-   * security-sensitive paths so a rate-limit outage never disables brute-force
-   * protection silently.
+   * The limiter fails closed by default: when the backing store errors (e.g.
+   * Redis unreachable), the request is refused instead of allowed through, so an
+   * outage never silently removes a brute-force or abuse ceiling. Only an
+   * explicit `false` opts out, and only for a deliberate non-security delivery
+   * throttle where letting the notification through on an outage is the cheaper
+   * failure.
    */
   failClosed?: boolean;
+}
+
+/**
+ * The rate-limit seam a service depends on. The composition root supplies a
+ * checker that is fail-closed on a store outage; the service only asks whether
+ * the request fits its policy, so it cannot forget to pass the option.
+ */
+export interface RateLimitCheck {
+  (key: string, limit: number, windowMs: number): Promise<boolean>;
 }
 
 export interface RateLimitDecision {
@@ -123,7 +134,7 @@ export class RateLimiterService implements RateLimiter {
       const { success } = await limiter.limit(key);
       return success;
     } catch {
-      return options.failClosed ? false : true;
+      return options.failClosed === false;
     }
   }
 
@@ -138,9 +149,9 @@ export class RateLimiterService implements RateLimiter {
       const { success, reset } = await limiter.limit(key);
       return { allowed: success, retryAfterMs: success ? 0 : Math.max(0, reset - Date.now()) };
     } catch {
-      return options.failClosed
-        ? { allowed: false, retryAfterMs: windowMs }
-        : { allowed: true, retryAfterMs: 0 };
+      return options.failClosed === false
+        ? { allowed: true, retryAfterMs: 0 }
+        : { allowed: false, retryAfterMs: windowMs };
     }
   }
 
@@ -155,7 +166,7 @@ export class RateLimiterService implements RateLimiter {
       const { remaining } = await limiter.limit(key);
       return remaining;
     } catch {
-      return options.failClosed ? 0 : limit;
+      return options.failClosed === false ? limit : 0;
     }
   }
 }

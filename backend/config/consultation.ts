@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { getAdminSupabase } from '@/backend/config/supabase';
-import { checkRateLimit } from '@/backend/config/rate-limiter';
+import { failClosedRateLimitCheck } from '@/backend/config/rate-limiter';
 import { createNotificationFanout, type NotificationFanout } from '@/backend/config/notifications';
 import { createConsultationRepositories } from '@/backend/repositories/consultation';
 import {
@@ -19,7 +19,7 @@ import {
 function createService(supabase: SupabaseClient<Database>): ConsultationService {
   return new ConsultationService(createConsultationRepositories(supabase), {
     nowIso: () => new Date().toISOString(),
-    checkRateLimit,
+    checkRateLimit: failClosedRateLimitCheck,
     generateReferenceCode: generateConsultationReferenceCode,
     notifyAdmins: createConsultationBookingNotifier(),
     captureException: (error, options) => Sentry.captureException(error, options),

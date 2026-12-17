@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { getAdminSupabase } from '@/backend/config/supabase';
-import { checkRateLimit } from '@/backend/config/rate-limiter';
+import { failClosedRateLimitCheck } from '@/backend/config/rate-limiter';
 import { createNotificationFanout, type NotificationFanout } from '@/backend/config/notifications';
 import { createTrainingApplicationsRepository } from '@/backend/repositories/training';
 import { createTrainingCohortsRepository } from '@/backend/repositories/training/cohorts';
@@ -25,7 +25,7 @@ export function createDefaultTrainingApplicationService(
 ): TrainingApplicationService {
   return createTrainingApplicationService({
     repository: createTrainingApplicationsRepository(supabase ?? getAdminSupabase()),
-    checkRateLimit,
+    checkRateLimit: failClosedRateLimitCheck,
     generateReferenceCode: generateTrainingReferenceCode,
     isApplicationOpen: () => TRAINING_COURSE.isOpen,
     notifyAdmins: createTrainingApplicationNotifier(),

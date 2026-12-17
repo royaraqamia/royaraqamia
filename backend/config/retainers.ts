@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { getAdminSupabase } from '@/backend/config/supabase';
-import { checkRateLimit } from '@/backend/config/rate-limiter';
+import { failClosedRateLimitCheck } from '@/backend/config/rate-limiter';
 import { createNotificationFanout, type NotificationFanout } from '@/backend/config/notifications';
 import { createRetainersRepository } from '@/backend/repositories/retainers';
 import {
@@ -20,7 +20,7 @@ import {
 export function createDefaultRetainerService(supabase?: SupabaseClient<Database>): RetainerService {
   return createRetainerService({
     repository: createRetainersRepository(supabase ?? getAdminSupabase()),
-    checkRateLimit,
+    checkRateLimit: failClosedRateLimitCheck,
     generateReferenceCode: generateRetainerReferenceCode,
     notifyAdmins: createRetainerNotifier(),
     captureException: (error, options) => Sentry.captureException(error, options),
