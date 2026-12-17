@@ -45,6 +45,7 @@ interface RawResult {
   bytes?: unknown;
   usage?: unknown;
   state?: unknown;
+  payload?: unknown;
 }
 
 const pending = new Map<string, (raw: string) => void>();

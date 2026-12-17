@@ -200,6 +200,40 @@ class SensitiveReadCacheTest {
     }
 
     @Test
+    fun `bootstrap returns bounded recent entries for one identity only`() {
+        val clock = Clock(10_000)
+        val cache = newCache(clock = clock)
+        cache.write("user:u1", "old", 1, "old", 1)
+        clock.now = 20_000
+        cache.write("user:u1", "fresh", 2, """{"ok":true}""", 15_000)
+        cache.write("user:u2", "other", 1, "other", 15_000)
+
+        val first = cache.bootstrap("user:u1", maxAgeMs = SensitiveReadCache.MAX_AGE_MS, now = 20_000)
+        val payload = checkNotNull(first)
+        assertEquals(SensitiveReadCache.BOOTSTRAP_SCHEMA, payload.schema)
+        assertEquals("user:u1", payload.identity)
+        assertEquals(listOf("fresh", "old"), payload.entries.map { it.key })
+        assertEquals(2, payload.entries.first().version)
+        assertEquals(15_000L, payload.entries.first().updatedAt)
+        assertEquals("""{"ok":true}""", payload.entries.first().dataJson)
+        assertTrue(payload.entries.none { it.dataJson.contains("sealed:v1") })
+
+        val bounded = checkNotNull(cache.bootstrap("user:u1", maxAgeMs = 1_000, now = 20_000))
+        assertTrue(bounded.entries.isEmpty())
+        assertNull(cache.bootstrap("not-an-identity"))
+    }
+
+    @Test
+    fun `bootstrap stops at the entry ceiling`() {
+        val cache = newCache()
+        for (index in 0 until SensitiveReadCache.MAX_BOOTSTRAP_ENTRIES + 3) {
+            cache.write("user:u1", "k-${index.toString().padStart(2, '0')}", 1, "d", index.toLong())
+        }
+        val payload = checkNotNull(cache.bootstrap("user:u1", maxAgeMs = SensitiveReadCache.MAX_AGE_MS))
+        assertEquals(SensitiveReadCache.MAX_BOOTSTRAP_ENTRIES, payload.entries.size)
+    }
+
+    @Test
     fun `identities are separate partitions for remove and clear`() {
         val cache = newCache()
         cache.write("guest", "account:memory", 1, "guest", 1)

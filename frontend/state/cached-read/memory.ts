@@ -10,11 +10,15 @@ import type { CachedEntry } from './types';
  * finds it in the same tick. The snapshot and IndexedDB tiers are what survive
  * a reload; this one survives a route change.
  */
+export type MemoryEntryTier = 'memory' | 'bootstrap';
+
 interface MemoryRow<T> extends CachedEntry<T> {
   version: number;
 }
 
 const entries = new Map<string, MemoryRow<unknown>>();
+/** Which rows still carry the cold-start payload's origin (#2609). */
+const bootRows = new Set<string>();
 const listeners = new Set<() => void>();
 let revision = 0;
 let purgeEpoch = 0;
@@ -49,12 +53,45 @@ export function writeMemoryEntry<T>(
   version: number,
   entry: CachedEntry<T>
 ): void {
-  entries.set(groupKey(identity, key), { ...entry, version });
+  const group = groupKey(identity, key);
+  entries.set(group, { ...entry, version });
+  bootRows.delete(group);
   notify();
 }
 
+/**
+ * Seeds one row from the native boot payload before the first route mounts
+ * (#2609). It is memory only, never a snapshot or durable write; the first
+ * paint reports the `bootstrap` tier and the normal revalidation replaces it.
+ */
+export function writeBootEntry<T>(
+  identity: LocalIdentity,
+  key: string,
+  version: number,
+  entry: CachedEntry<T>
+): void {
+  const group = groupKey(identity, key);
+  entries.set(group, { ...entry, version });
+  bootRows.add(group);
+  notify();
+}
+
+/** Which fast tier supplied the row, so diagnostics can tell the boot payload apart. */
+export function readMemoryEntryTier(
+  identity: LocalIdentity,
+  key: string,
+  version: number
+): MemoryEntryTier | null {
+  const group = groupKey(identity, key);
+  const row = entries.get(group);
+  if (!row || row.version !== version) return null;
+  return bootRows.has(group) ? 'bootstrap' : 'memory';
+}
+
 export function removeMemoryEntry(identity: LocalIdentity, key: string): void {
-  if (entries.delete(groupKey(identity, key))) notify();
+  const group = groupKey(identity, key);
+  bootRows.delete(group);
+  if (entries.delete(group)) notify();
 }
 
 /** The current revision, for `useSyncExternalStore` to compare. */
@@ -84,6 +121,7 @@ export function clearMemoryIdentity(identity: LocalIdentity): void {
   for (const key of [...entries.keys()]) {
     if (key.startsWith(prefix)) {
       entries.delete(key);
+      bootRows.delete(key);
       changed = true;
     }
   }
@@ -96,5 +134,6 @@ export function clearMemoryCache(): void {
   purgeEpoch += 1;
   if (entries.size === 0) return;
   entries.clear();
+  bootRows.clear();
   notify();
 }

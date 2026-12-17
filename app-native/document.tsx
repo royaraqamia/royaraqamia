@@ -9,6 +9,8 @@ import {
   systemPrefersDark,
 } from '@/frontend/state/appearance';
 
+import { GUEST_IDENTITY, readPersistedIdentity } from '@/frontend/shared/local-store/identity';
+import { primeBootPayload } from '@/frontend/state/cached-read/boot-payload';
 import { runBundleDeviceMigration } from '@/frontend/shared/local-store/bundle-migrate-client';
 import {
   legacyReadCachePurgeNeeded,
@@ -92,7 +94,7 @@ export function mountDocument(node: React.ReactNode, patterns: string | readonly
   const container = document.getElementById('root');
   if (!container) return;
 
-  const boot = () => {
+  const draw = () => {
     container.replaceChildren();
     // No `StrictMode`: the documents warm chunks and open stores, and the phone
     // pass measures a single launch, not a double-invoked one.
@@ -126,6 +128,16 @@ export function mountDocument(node: React.ReactNode, patterns: string | readonly
     };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(record);
     else record();
+  };
+
+  // #2609: a bridge-capable bundled shell asks the native sealed store for
+  // the current identity's bounded first-paint payload before the root mounts,
+  // so sensitive rows paint from the same React components with no skeleton.
+  // The web and older shells keep the synchronous boot below unchanged.
+  const boot = () => {
+    const priming = primeBootPayload(readPersistedIdentity() ?? GUEST_IDENTITY);
+    if (priming) void priming.finally(draw);
+    else draw();
   };
 
   // #2514: a device upgraded from the old origin has one restore waiting. Let

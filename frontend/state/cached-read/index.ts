@@ -13,10 +13,22 @@ export {
   clearMemoryCache,
   getMemoryRevision,
   readMemoryEntry,
+  readMemoryEntryTier,
   removeMemoryEntry,
   subscribeToMemoryCache,
+  writeBootEntry,
   writeMemoryEntry,
 } from './memory';
+export {
+  BOOT_PAYLOAD_MAX_BYTES,
+  BOOT_PAYLOAD_MAX_ENTRIES,
+  BOOT_PAYLOAD_SCHEMA,
+  parseBootPayload,
+  primeBootPayload,
+  seedBootPayload,
+  type BootPayload,
+  type BootPayloadEntry,
+} from './boot-payload';
 export {
   IDENTITY_FACT_KEY_PREFIX,
   READ_CACHE_MAX_AGE_MS,
