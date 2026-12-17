@@ -1,6 +1,6 @@
 'use client';
+import '@/app/u/app.css';
 
-import { AppProviders } from '../../app-providers';
 import { ProfileFrame } from '@/app/u/_components/profile-frame';
 import { ProfileView } from '@/app/u/[username]/profile-view';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
@@ -25,11 +25,7 @@ function readProfile(handle: string, signal?: AbortSignal): Promise<CommunityMem
 
 /** `/u/[username]`: the site's profile, fed by the device tier (#2506). */
 export function ProfileDocument({ handle }: { handle: string }) {
-  return (
-    <AppProviders>
-      <ProfileScreen handle={decodeHandle(handle)} />
-    </AppProviders>
-  );
+  return <ProfileScreen handle={decodeHandle(handle)} />;
 }
 
 function ProfileScreen({ handle }: { handle: string }) {

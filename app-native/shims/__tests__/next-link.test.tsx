@@ -40,7 +40,11 @@ describe('Link', () => {
     render(<Link href="/?q=athkar">بحث</Link>);
     fireEvent.click(screen.getByText('بحث'));
 
-    expect(window.history.pushState).toHaveBeenCalledWith(null, '', '/?q=athkar');
+    expect(window.history.pushState).toHaveBeenCalledWith(
+      expect.objectContaining({ __royIndex: 1 }),
+      '',
+      '/?q=athkar'
+    );
     expect(window.location.search).toBe('?q=athkar');
   });
 
@@ -52,7 +56,11 @@ describe('Link', () => {
     );
     fireEvent.click(screen.getByText('الأسواق'));
 
-    expect(window.history.replaceState).toHaveBeenCalledWith(null, '', '/?category=markets');
+    expect(window.history.replaceState).toHaveBeenCalledWith(
+      expect.objectContaining({ __royIndex: 0 }),
+      '',
+      '/?category=markets'
+    );
     expect(window.history.pushState).not.toHaveBeenCalled();
   });
 

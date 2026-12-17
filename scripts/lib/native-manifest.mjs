@@ -145,8 +145,14 @@ export function checkManifest({ manifest, appRouteSet, docPatterns, redirects })
     }
   }
 
+  // One shell document answers every member route (ADR-0287, ADR-0287): the
+  // bundled pattern's `draws` still names whether it is a page or the door's
+  // tab address, but the file that paints it is the shell at `/`.
+  const hasShell = manifest.documents.some(
+    (document) => document.path === '/' && document.kind === 'app'
+  );
   for (const route of bundled) {
-    if (!documentPaths.has(route.draws)) {
+    if (!documentPaths.has(route.draws) && !hasShell) {
       problems.push(`${route.pattern} is bundled but no document answers ${route.draws}`);
     }
   }

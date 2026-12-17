@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import manifest from '../routes.json';
-import { bundleUrlFor, documentFor, matchBundledRoute } from '../route-table';
+import {
+  bundleUrlFor,
+  documentFor,
+  localUrlFor,
+  matchBundledRoute,
+  matchBundledRouteWithParams,
+} from '../route-table';
 
 const ORIGIN = 'https://localhost';
 
@@ -35,23 +41,33 @@ describe('matchBundledRoute', () => {
 
 describe('bundleUrlFor', () => {
   it('opens a static route at its own document', () => {
-    expect(bundleUrlFor('/news', ORIGIN)).toBe(`${ORIGIN}/news/index.html`);
+    expect(bundleUrlFor('/news', ORIGIN)).toBe(`${ORIGIN}/index.html?__route=%2Fnews`);
     expect(bundleUrlFor('/news', ORIGIN, '?date=2026-12-14')).toBe(
-      `${ORIGIN}/news/index.html?date=2026-12-14`
+      `${ORIGIN}/index.html?__route=%2Fnews&date=2026-12-14`
     );
   });
 
   it('hands a dynamic document the route it cannot read from its directory', () => {
-    expect(bundleUrlFor('/quran/2', ORIGIN)).toBe(
-      `${ORIGIN}/quran/[surah]/index.html?__route=%2Fquran%2F2`
-    );
+    expect(bundleUrlFor('/quran/2', ORIGIN)).toBe(`${ORIGIN}/index.html?__route=%2Fquran%2F2`);
     expect(bundleUrlFor('/cards/abc/review', ORIGIN, '?step=2')).toBe(
-      `${ORIGIN}/cards/[deckId]/review/index.html?__route=%2Fcards%2Fabc%2Freview&step=2`
+      `${ORIGIN}/index.html?__route=%2Fcards%2Fabc%2Freview&step=2`
     );
   });
 
   it('opens a tab on the door, at the address the site’s redirect writes', () => {
     expect(bundleUrlFor('/linksnap', ORIGIN)).toBe(`${ORIGIN}/index.html?tab=%2Flinksnap`);
+    expect(localUrlFor('/linksnap', '')).toBe('/?tab=%2Flinksnap');
+  });
+
+  it('gives every page its clean site path for in-app navigation', () => {
+    expect(localUrlFor('/news', '?date=2026-12-14')).toBe('/news?date=2026-12-14');
+    expect(localUrlFor('/quran/2', '')).toBe('/quran/2');
+    expect(localUrlFor('/admin', '')).toBeNull();
+  });
+
+  it('extracts dynamic params from a matched path', () => {
+    expect(matchBundledRouteWithParams('/quran/2')?.params).toEqual({ surah: '2' });
+    expect(matchBundledRouteWithParams('/u/sara/followers')?.params).toEqual({ username: 'sara' });
   });
 
   it('opens the door itself at the root document', () => {
@@ -96,9 +112,10 @@ describe('the phase 3 documents', () => {
     }
   });
 
-  it('the manifest names exactly one document per bundled pattern', () => {
+  it('one shell document answers every bundled pattern', () => {
     const paths = manifest.documents.map((document) => document.path);
     expect(new Set(paths).size).toBe(paths.length);
+    expect(paths).toContain('/');
   });
 });
 
@@ -127,7 +144,7 @@ describe('the phase 4 documents', () => {
 
   it('a dynamic member route opens its document with the real path', () => {
     expect(bundleUrlFor('/u/sara/followers', ORIGIN)).toBe(
-      `${ORIGIN}/u/[username]/followers/index.html?__route=%2Fu%2Fsara%2Ffollowers`
+      `${ORIGIN}/index.html?__route=%2Fu%2Fsara%2Ffollowers`
     );
   });
 });
@@ -159,13 +176,15 @@ describe('the phase 5 documents', () => {
 
   it('opens a connection detail with the real path', () => {
     expect(bundleUrlFor('/mcp/apps/abc', ORIGIN)).toBe(
-      `${ORIGIN}/mcp/apps/[id]/index.html?__route=%2Fmcp%2Fapps%2Fabc`
+      `${ORIGIN}/index.html?__route=%2Fmcp%2Fapps%2Fabc`
     );
   });
 
   it('keeps the Assistant’s memory link in the bundle', () => {
-    expect(bundleUrlFor('/account/memory', ORIGIN)).toBe(`${ORIGIN}/account/memory/index.html`);
-    expect(documentFor(matchBundledRoute('/account/memory')!)?.entry).toBe('account-memory');
+    expect(bundleUrlFor('/account/memory', ORIGIN)).toBe(
+      `${ORIGIN}/index.html?__route=%2Faccount%2Fmemory`
+    );
+    expect(documentFor(matchBundledRoute('/account/memory')!)?.entry).toBe('shell');
   });
 
   it('keeps the removed submissions row out of the diagnostics route matrix', () => {
@@ -188,13 +207,13 @@ describe('the phase 8 documents', () => {
 
   it('opens every link-reached route with the real path', () => {
     expect(bundleUrlFor('/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ORIGIN)).toBe(
-      `${ORIGIN}/cards/shared/[token]/index.html?__route=%2Fcards%2Fshared%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+      `${ORIGIN}/index.html?__route=%2Fcards%2Fshared%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
     );
     expect(bundleUrlFor('/linksnap/unlock/secret', ORIGIN)).toBe(
-      `${ORIGIN}/linksnap/unlock/[code]/index.html?__route=%2Flinksnap%2Funlock%2Fsecret`
+      `${ORIGIN}/index.html?__route=%2Flinksnap%2Funlock%2Fsecret`
     );
     expect(bundleUrlFor('/verify/COMP-2026-A1B2C3D4', ORIGIN)).toBe(
-      `${ORIGIN}/verify/[code]/index.html?__route=%2Fverify%2FCOMP-2026-A1B2C3D4`
+      `${ORIGIN}/index.html?__route=%2Fverify%2FCOMP-2026-A1B2C3D4`
     );
   });
 });

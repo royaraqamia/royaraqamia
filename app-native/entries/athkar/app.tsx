@@ -1,6 +1,6 @@
 'use client';
+import '@/app/athkar/app.css';
 
-import { AppProviders } from '../../app-providers';
 import { PlainFrame } from '../../page-frame';
 import { AthkarPage } from '@/frontend/ui/athkar/athkar-page';
 import { AthkarCollectionSchema, type AthkarCollection } from '@/shared/contracts/athkar';
@@ -21,10 +21,8 @@ const collections: Record<'morning' | 'evening', AthkarCollection> = {
 /** `/athkar` (#2505): the vendored sitting, offline. */
 export function AthkarDocument() {
   return (
-    <AppProviders>
-      <PlainFrame>
-        <AthkarPage collections={collections} period="morning" />
-      </PlainFrame>
-    </AppProviders>
+    <PlainFrame>
+      <AthkarPage collections={collections} period="morning" />
+    </PlainFrame>
   );
 }

@@ -4,21 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The shell's half of the bundle's route manifest (#2508). */
+/** The shell's half of the bundle's route manifest (#2508, ADR-0287). */
 class BundledRoutesTest {
     private val manifest =
         """
         {
           "version": 1,
           "documents": [
-            { "path": "/", "entry": "door" },
-            { "path": "/diagnostics", "entry": "diagnostics" },
-            { "path": "/news", "entry": "news" },
-            { "path": "/chats", "entry": "chats" },
-            { "path": "/chats/[id]", "entry": "chats-thread" },
-            { "path": "/community", "entry": "community" },
-            { "path": "/community/[slug]", "entry": "community-post" },
-            { "path": "/quran/[surah]", "entry": "quran-surah" }
+            { "path": "/", "entry": "shell" },
+            { "path": "/diagnostics", "entry": "diagnostics" }
           ],
           "bundled": [
             { "pattern": "/", "draws": "/" },
@@ -37,13 +31,13 @@ class BundledRoutesTest {
     private val routes = BundledRoutes.fromManifest(manifest)
 
     @Test
-    fun `a built static route opens its bundled document`() {
+    fun `a bundled static route opens the shell with its real path`() {
         assertEquals(
-            "https://localhost/news/index.html",
+            "https://localhost/index.html?__route=%2Fnews",
             routes.bundleUrlFor("/news", "", "https://localhost"),
         )
         assertEquals(
-            "https://localhost/news/index.html?date=2026-12-14",
+            "https://localhost/index.html?__route=%2Fnews&date=2026-12-14",
             routes.bundleUrlFor("/news", "?date=2026-12-14", "https://localhost"),
         )
     }
@@ -51,11 +45,11 @@ class BundledRoutesTest {
     @Test
     fun `a dynamic route carries the real path in __route`() {
         assertEquals(
-            "https://localhost/quran/[surah]/index.html?__route=%2Fquran%2F2",
+            "https://localhost/index.html?__route=%2Fquran%2F2",
             routes.bundleUrlFor("/quran/2", "", "https://localhost"),
         )
         assertEquals(
-            "https://localhost/quran/[surah]/index.html?__route=%2Fquran%2F2&tafsir=5",
+            "https://localhost/index.html?__route=%2Fquran%2F2&tafsir=5",
             routes.bundleUrlFor("/quran/2", "?tafsir=5", "https://localhost"),
         )
     }
@@ -73,9 +67,18 @@ class BundledRoutesTest {
     }
 
     @Test
-    fun `a route whose document this build did not emit stays remote`() {
-        assertNull(routes.match("/account"))
-        assertNull(routes.bundleUrlFor("/account", "", "https://localhost"))
+    fun `a manifest without a shell owns no bundled route`() {
+        val noShell =
+            """
+            {
+              "version": 1,
+              "documents": [{ "path": "/diagnostics", "entry": "diagnostics" }],
+              "bundled": [{ "pattern": "/news", "draws": "/news" }]
+            }
+            """.trimIndent()
+        val broken = BundledRoutes.fromManifest(noShell)
+        assertNull(broken.match("/news"))
+        assertNull(broken.bundleUrlFor("/news", "", "https://localhost"))
         assertNull(routes.match("/privacy"))
     }
 
@@ -88,11 +91,11 @@ class BundledRoutesTest {
         assertNull(routes.match("/community/index.html"))
         assertNull(routes.bundleUrlFor("/community/index.html", "", "https://localhost"))
         assertEquals(
-            "https://localhost/chats/index.html",
+            "https://localhost/index.html?__route=%2Fchats",
             routes.bundleUrlFor("/chats", "", "https://localhost"),
         )
         assertEquals(
-            "https://localhost/chats/[id]/index.html?__route=%2Fchats%2Fabc",
+            "https://localhost/index.html?__route=%2Fchats%2Fabc",
             routes.bundleUrlFor("/chats/abc", "", "https://localhost"),
         )
     }

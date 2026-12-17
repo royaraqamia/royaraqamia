@@ -67,12 +67,11 @@
     -->
     <color name="roy_scrim">#B3000000</color>
     <!--
-      The surface the document window paints (#498). Deliberately not the site's
-      background: the document's window (capacitor.config.ts's backgroundColor and
-      the status bar) is #0f172a. The launcher's splash does not paint this one:
-      it paints the generated `roy_background`, which is what the app's own first
-      frame paints, so the splash lifts onto that frame without a colour change
-      (#752).
+      The surface the document window paints (#498, ADR-0287). It matches the
+      site's own background token now: the document window (capacitor.config.ts's
+      backgroundColor and the status bar) and the splash's `roy_background` are
+      #121216, so the splash lifts onto the app's frame and the document with no
+      dark flash.
     -->
-    <color name="roy_launch_background">#FF0F172A</color>
+    <color name="roy_launch_background">#FF121216</color>
 </resources>

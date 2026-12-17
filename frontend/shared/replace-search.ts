@@ -17,4 +17,7 @@ export function replaceSearch(search: string): void {
   url.search = search;
 
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  // The bundled shell answers `usePathname`/`useSearchParams` from its own
+  // location store (ADR-0287); tell it the query changed without a navigation.
+  window.dispatchEvent(new Event('royaraqamia:native-location'));
 }

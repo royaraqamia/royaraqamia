@@ -1,31 +1,23 @@
 /**
- * `next/navigation` for the app target (#2504, #2505).
+ * `next/navigation` for the app target (#2504, #2505, ADR-0287).
  *
- * The bundled document is not under Next's router: it is one HTML document the
- * WebView loaded from `https://localhost`, and Vite compiles the same React tree
- * with no App Router around it. The hooks below answer from the document itself,
- * so a component that reads `usePathname()` keeps working — NewsBoard's filters,
- * the Quran reader's page steps and the strip all do.
+ * The bundled app is one shell document, not one document per route. The hooks
+ * below answer from the document's own location, and navigation between owned
+ * routes is a history write inside that document — the previous screen, the
+ * provider stack and the in-memory caches all stay alive. Only a remote route
+ * (or an external URL) is a crossing to another origin.
  *
- * Navigation is two decisions:
- *
- * - a write to the **same path** is a view of the document (ADR-0156), so it
- *   rewrites the query with the History API and keeps the entry — a filter that
- *   crossed origins would put a paywall link's page in place of the app;
- * - a different path is a **crossing**. An owned route opens its bundled document
- *   (`route-table.ts` names it); a remote route opens the live origin, which is
- *   the page the shell has always drawn. The shell's `webUrlFor` makes the same
- *   split for external links, and Back returns to the bundled route (#2508).
- *
- * `useSyncExternalStore` is what makes a query write re-render the components
- * that read it: `pushState` fires no event of its own.
+ * Same-path query writes keep the existing view contract (ADR-0156); every
+ * other bundled path is a client-side route change. The shell loads and renders
+ * the target route; `targetOf` alone decides local versus crossing, so a test
+ * can describe it without a browser navigation.
  */
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 
 import { isBundledOrigin } from '@/shared/contracts/app-native';
 
-import { bundleUrlFor } from '../route-table';
+import { localUrlFor, matchBundledRouteWithParams } from '../route-table';
 
 /** The live origin the bundle's reads address, inlined by the build. */
 const SITE_ORIGIN = typeof __NATIVE_SITE_ORIGIN__ === 'string' ? __NATIVE_SITE_ORIGIN__ : '';
@@ -53,12 +45,10 @@ export function targetOf(
   // the entry stays.
   if (target.pathname === here.pathname) return { kind: 'local', url: rest };
 
-  // In the bundle, an owned route opens the document that draws it (#2505). On
-  // the site the shim is not used, so this branch is never a second opinion
-  // about a path the live origin already answers.
+  // In the bundle, every owned route is a client-side change in this shell.
   if (isBundledOrigin(here.origin)) {
-    const bundled = bundleUrlFor(target.pathname, here.origin, target.search);
-    if (bundled !== null) return { kind: 'cross', url: bundled };
+    const local = localUrlFor(target.pathname, target.search, target.hash);
+    if (local !== null) return { kind: 'local', url: local };
   }
 
   return { kind: 'cross', url: `${SITE_ORIGIN}${rest}` };
@@ -75,13 +65,46 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-function announce(): void {
+export function announceLocation(): void {
   window.dispatchEvent(new Event(LOCATION_EVENT));
+}
+
+export const ROUTE_INDEX_KEY = '__royIndex';
+
+/**
+ * Gives the shell's first history entry an index so Back can tell "return to
+ * the previous screen" from "leave the app" without trusting WebView.canGoBack
+ * for same-document entries (ADR-0287).
+ */
+export function initialiseHistoryIndex(): void {
+  if (typeof window === 'undefined') return;
+  const current = window.history.state;
+  if (current && typeof current === 'object' && typeof current[ROUTE_INDEX_KEY] === 'number') {
+    return;
+  }
+  const next =
+    current && typeof current === 'object'
+      ? { ...current, [ROUTE_INDEX_KEY]: 0 }
+      : { [ROUTE_INDEX_KEY]: 0 };
+  try {
+    window.history.replaceState(next, '');
+  } catch {
+    // A refused state keeps the plain URL; the router still renders it.
+  }
+}
+
+/** The shell installs this so `useRouter().prefetch` can load a route chunk. */
+type RoutePrefetcher = (url: string) => void;
+let routePrefetcher: RoutePrefetcher | null = null;
+
+export function setRoutePrefetcher(prefetcher: RoutePrefetcher | null): void {
+  routePrefetcher = prefetcher;
 }
 
 /**
  * Resolves `href` and decides where it goes. Same path: rewrite the query and
- * announce it. Anything else: hand the whole navigation to the document.
+ * announce it. A bundled path: keep the document and let the shell router
+ * render it. Anything else: hand the whole navigation to the WebView.
  */
 function navigate(href: string, replace: boolean): void {
   const target = targetOf(href, window.location);
@@ -91,9 +114,18 @@ function navigate(href: string, replace: boolean): void {
     return;
   }
 
-  if (replace) window.history.replaceState(window.history.state, '', target.url);
-  else window.history.pushState(window.history.state, '', target.url);
-  announce();
+  const current = window.history.state;
+  const index =
+    current && typeof current === 'object' && typeof current[ROUTE_INDEX_KEY] === 'number'
+      ? (current[ROUTE_INDEX_KEY] as number)
+      : 0;
+  const next = {
+    ...(current && typeof current === 'object' ? current : {}),
+    [ROUTE_INDEX_KEY]: replace ? index : index + 1,
+  };
+  if (replace) window.history.replaceState(next, '', target.url);
+  else window.history.pushState(next, '', target.url);
+  announceLocation();
 }
 
 export interface NativeRouter {
@@ -102,7 +134,7 @@ export interface NativeRouter {
   back: () => void;
   forward: () => void;
   refresh: () => void;
-  prefetch: () => void;
+  prefetch: (href: string) => void;
 }
 
 export function useRouter(): NativeRouter {
@@ -113,7 +145,10 @@ export function useRouter(): NativeRouter {
   const refresh = useCallback(() => {
     // The document is already the truth: the reads behind it own their state.
   }, []);
-  const prefetch = useCallback(() => {}, []);
+  const prefetch = useCallback((href: string) => {
+    const target = targetOf(href, window.location);
+    if (target.kind === 'local') routePrefetcher?.(target.url);
+  }, []);
 
   // One object for the component's life, as Next's router is. A fresh literal
   // per render makes `useEffect(..., [router])` re-run on every render; in the
@@ -142,11 +177,12 @@ export function useSearchParams(): URLSearchParams {
   return new URLSearchParams(search);
 }
 
-/** The door draws no dynamic segment: every tab is a query, not a path. */
-export function useParams(): Record<string, string | string[]> {
-  return {};
+export function useParams(): Record<string, string> {
+  const pathname = usePathname();
+  return useMemo(() => matchBundledRouteWithParams(pathname)?.params ?? {}, [pathname]);
 }
 
+/** The door draws no selected layout segment: every tab is a query, not a path. */
 export function useSelectedLayoutSegment(): string | null {
   return null;
 }

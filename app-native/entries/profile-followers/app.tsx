@@ -1,8 +1,8 @@
 'use client';
+import '@/app/u/app.css';
 
 import { useSearchParams } from 'next/navigation';
 
-import { AppProviders } from '../../app-providers';
 import { ProfileFrame } from '@/app/u/_components/profile-frame';
 import { FollowListScreen } from '../../screens/follow-list';
 
@@ -23,11 +23,7 @@ function parsePage(value: string | null): number {
 
 /** `/u/[username]/followers`: the site's list, from the private device read (#2506). */
 export function ProfileFollowersDocument({ handle }: { handle: string }) {
-  return (
-    <AppProviders>
-      <ProfileFollowersScreen handle={decodeHandle(handle)} />
-    </AppProviders>
-  );
+  return <ProfileFollowersScreen handle={decodeHandle(handle)} />;
 }
 
 function ProfileFollowersScreen({ handle }: { handle: string }) {

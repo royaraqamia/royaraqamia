@@ -1,6 +1,6 @@
 'use client';
+import '@/app/chats/app.css';
 
-import { AppProviders } from '../../app-providers';
 import { ChatThreadPageView } from '@/frontend/ui/chats/chat-thread-page-view';
 
 /**
@@ -9,9 +9,5 @@ import { ChatThreadPageView } from '@/frontend/ui/chats/chat-thread-page-view';
  * send queues in the outbox until the drain runs (`useChatThread`, ADR-0029).
  */
 export function ChatThreadDocument({ conversationId }: { conversationId: string }) {
-  return (
-    <AppProviders>
-      <ChatThreadPageView conversationId={conversationId} />
-    </AppProviders>
-  );
+  return <ChatThreadPageView conversationId={conversationId} />;
 }

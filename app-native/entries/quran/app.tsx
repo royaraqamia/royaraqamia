@@ -1,6 +1,8 @@
 'use client';
+import '../../quran-fonts.css';
+import '@/app/quran/app.css';
+import '@/app/quran/quran.css';
 
-import { AppProviders } from '../../app-providers';
 import { PlainFrame } from '../../page-frame';
 import { QuranIndexPage } from '@/frontend/ui/quran/quran-index';
 import { pageStarts, type QuranPagesAsset } from '@/shared/contracts/quran-pages';
@@ -32,10 +34,8 @@ const search: QuranSearchRef = {
 
 export function QuranDocument() {
   return (
-    <AppProviders>
-      <PlainFrame className="quran-faces">
-        <QuranIndexPage index={index} search={search} pages={pageStarts(pages)} />
-      </PlainFrame>
-    </AppProviders>
+    <PlainFrame className="quran-faces">
+      <QuranIndexPage index={index} search={search} pages={pageStarts(pages)} />
+    </PlainFrame>
   );
 }
