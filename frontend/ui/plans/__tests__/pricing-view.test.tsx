@@ -276,23 +276,26 @@ describe('PricingView', () => {
     expect(screen.queryByRole('link', { name: 'ابدأ مجَّانًا' })).not.toBeInTheDocument();
   });
 
-  it('holds both plan actions pending until the allowance read is fresh', () => {
+  it('uses the cached plan for both pills before a fresh allowance answer', () => {
     mocks.session.user = { id: 'u1' };
     mocks.usage.state = usage({ plan: 'free' });
     mocks.usage.fresh = false;
-    const { rerender } = render(<PricingView catalog={catalog} />);
+    render(<PricingView catalog={catalog} />);
 
-    expect(screen.queryByRole('link', { name: 'اشترِك الآن' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'ابدأ مجَّانًا' })).not.toBeInTheDocument();
-    expect(screen.getAllByLabelText('جاري تحديد خطَّتك')).toHaveLength(2);
-
-    mocks.usage.fresh = true;
-    rerender(<PricingView catalog={catalog} />);
-
+    expect(screen.getByText('الخطَّة الحاليَّة')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('link', { name: 'اشترِك الآن' })).toHaveAttribute(
       'href',
       '/pricing/subscribe'
     );
+  });
+
+  it('holds both plan actions pending until there is any allowance answer', () => {
+    mocks.session.user = { id: 'u1' };
+    mocks.usage.state = null;
+    render(<PricingView catalog={catalog} />);
+
+    expect(screen.queryByRole('link', { name: 'اشترِك الآن' })).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText('جاري تحديد خطَّتك')).toHaveLength(2);
   });
 
   it('sells the two plans and nothing else', () => {

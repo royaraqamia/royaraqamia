@@ -456,7 +456,7 @@ describe('AssistantPanel', () => {
     expect(await screen.findAllByText('نور')).not.toHaveLength(0);
   });
 
-  it('opens blank offline instead of an error when nothing is cached', async () => {
+  it('opens blank offline with the normal composer instead of an error', async () => {
     conversation.thread = null;
     conversation.messages = [];
     conversation.isLoading = false;
@@ -466,10 +466,9 @@ describe('AssistantPanel', () => {
 
     render(<AssistantPanel open onDismiss={vi.fn()} />);
 
-    expect(await screen.findByText('يتطلَّب الاتصال بالإنترنت')).toBeInTheDocument();
-    expect(document.querySelector('[data-assistant-first-screen]')).toBeNull();
+    expect(await screen.findByRole('textbox', { name: 'اكتب سؤالك...' })).toBeEnabled();
+    expect(screen.queryByText('يتطلَّب الاتصال بالإنترنت')).toBeNull();
     expect(screen.queryByText('تعذّر فتح المحادثة. حاول مرة أخرى.')).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeDisabled();
   });
 
   it('paints a cached conversation read-only offline', async () => {
@@ -499,7 +498,7 @@ describe('AssistantPanel', () => {
 
     expect(await screen.findByText('رسالة محفوظة')).toBeInTheDocument();
     expect(screen.queryByText('تعذّر فتح المحادثة. حاول مرة أخرى.')).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'تعديل الرسالة' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'حذف الرسالة' })).toBeNull();
   });

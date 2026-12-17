@@ -136,21 +136,12 @@ describe('PlanView counters', () => {
     expect(screen.queryByText('قراءة سورة في اليوم')).not.toBeInTheDocument();
     expect(screen.queryByText('إعادة صياغة من لوحة المفاتيح')).not.toBeInTheDocument();
     expect(screen.queryByText('مسح رمز')).not.toBeInTheDocument();
+    // Owned-item meters are gone from the card; only the AI windows stay.
+    expect(screen.queryByText(PLAN_CARD_COPY.capAxis)).not.toBeInTheDocument();
+    expect(screen.queryByText('تطبيقات MCP (شهريًّا)')).not.toBeInTheDocument();
   });
 
-  it('draws the two MCP caps with their monthly labels as standing meters', () => {
-    render(<PlanView />);
-
-    expect(screen.getByRole('progressbar', { name: 'تطبيقات MCP (شهريًّا)' })).toHaveAttribute(
-      'aria-valuenow',
-      '100'
-    );
-    expect(
-      screen.queryByRole('progressbar', { name: 'تطبيقات خارجيَّة (شهريًّا)' })
-    ).not.toBeInTheDocument();
-  });
-
-  it('still shows the plan and its meters when the counters read failed', () => {
+  it('still shows the plan and history when the counters read failed, with no AI block', () => {
     mocks.page.usage = null;
 
     render(<PlanView />);
@@ -158,7 +149,8 @@ describe('PlanView counters', () => {
     expect(
       screen.queryByRole('region', { name: PLAN_CARD_COPY.aiRequestsTitle })
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'تطبيقات MCP (شهريًّا)' })).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText(PLAN_CARD_COPY.capAxis)).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: PLAN_CARD_COPY.historyTitle })).toBeInTheDocument();
   });
 });

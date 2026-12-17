@@ -70,10 +70,6 @@ export function McpConnectionView({
   const connection = notFound ? null : connectionRead.data;
   const failed = connectionRead.failed && !notFound;
   const offline = connectionRead.error instanceof ApiError && connectionRead.error.isNetworkError;
-  // A cached connection stays readable, but every mutation on it waits for the
-  // fresh answer: a stale grant must not look like it may be changed (ADR-0268,
-  // #2409).
-  const actionsVerified = connectionRead.isFresh && !connectionRead.isRefreshing;
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyTool, setBusyTool] = useState<string | null>(null);
@@ -92,7 +88,7 @@ export function McpConnectionView({
   }, [connectionRead]);
 
   const changePermission = async (level: McpPermissionLevel) => {
-    if (!connection || !actionsVerified || level === connection.permissionLevel) return;
+    if (!connection || level === connection.permissionLevel) return;
     setSavingPermission(true);
     setActionError(null);
     const result = await updateMcpConnection(connection.id, { permissionLevel: level });
@@ -105,7 +101,7 @@ export function McpConnectionView({
   };
 
   const toggleEnabled = async () => {
-    if (!connection || !actionsVerified) return;
+    if (!connection) return;
     setSavingEnabled(true);
     setActionError(null);
     const result = await updateMcpConnection(connection.id, { enabled: !connection.enabled });
@@ -123,7 +119,7 @@ export function McpConnectionView({
    * hit a cap is not asked to free one to reconnect an app they already have.
    */
   const reconnect = async () => {
-    if (!connection || !actionsVerified) return;
+    if (!connection) return;
     setReconnecting(true);
     setActionError(null);
     try {
@@ -147,7 +143,7 @@ export function McpConnectionView({
    * does not need a disconnect, and the rotation the security review asks for.
    */
   const replaceKey = async () => {
-    if (!connection || !actionsVerified) return;
+    if (!connection) return;
     const key = newKey.trim();
     if (key.length === 0) return;
     setSavingKey(true);
@@ -165,7 +161,7 @@ export function McpConnectionView({
   };
 
   const toggleTool = async (tool: McpConnectionTool) => {
-    if (!connection || !actionsVerified) return;
+    if (!connection) return;
     setBusyTool(tool.name);
     setActionError(null);
     const result = await setMcpConnectionTool(connection.id, {
@@ -181,7 +177,7 @@ export function McpConnectionView({
   };
 
   const disconnect = async () => {
-    if (!connection || !actionsVerified) return;
+    if (!connection) return;
     setDisconnecting(true);
     setActionError(null);
     const result = await disconnectMcpConnection(connection.id);
@@ -290,7 +286,7 @@ export function McpConnectionView({
                 <button
                   type="button"
                   onClick={() => void reconnect()}
-                  disabled={reconnecting || !actionsVerified}
+                  disabled={reconnecting}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-selected px-3 py-1.5 text-xs font-bold text-selected-foreground transition-safe hover:bg-selected/90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                   {reconnecting ? (
@@ -333,7 +329,7 @@ export function McpConnectionView({
                 aria-checked={connection.enabled}
                 aria-label={name}
                 onClick={() => void toggleEnabled()}
-                disabled={savingEnabled || !actionsVerified}
+                disabled={savingEnabled}
                 className={
                   connection.enabled
                     ? 'inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-safe duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30'
@@ -364,7 +360,7 @@ export function McpConnectionView({
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    disabled={savingPermission || !actionsVerified}
+                    disabled={savingPermission}
                     onClick={() => void changePermission(level)}
                     className={
                       active
@@ -394,7 +390,7 @@ export function McpConnectionView({
                     <button
                       type="button"
                       onClick={() => void reconnect()}
-                      disabled={reconnecting || !actionsVerified}
+                      disabled={reconnecting}
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-border/60 bg-card/60 px-3 py-1.5 text-xs font-bold text-muted-foreground transition-safe duration-150 ease-out hover:border-primary/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                     >
                       {reconnecting ? (
@@ -480,7 +476,7 @@ export function McpConnectionView({
                       <button
                         type="button"
                         onClick={() => void replaceKey()}
-                        disabled={savingKey || newKey.trim().length === 0 || !actionsVerified}
+                        disabled={savingKey || newKey.trim().length === 0}
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card/60 px-3 py-2 text-xs font-bold text-foreground transition-safe duration-150 ease-out hover:border-primary/30 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                       >
                         {savingKey ? (
@@ -564,7 +560,7 @@ export function McpConnectionView({
                       role="switch"
                       aria-checked={tool.enabled}
                       aria-labelledby={`mcp-tool-name-${index}`}
-                      disabled={busyTool !== null || !actionsVerified}
+                      disabled={busyTool !== null}
                       onClick={() => void toggleTool(tool)}
                       className={
                         tool.enabled
@@ -591,7 +587,7 @@ export function McpConnectionView({
             <button
               type="button"
               onClick={() => setConfirmOpen(true)}
-              disabled={disconnecting || !actionsVerified}
+              disabled={disconnecting}
               className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive/90 transition-safe duration-150 ease-out hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
             >
               <Unplug aria-hidden="true" className="h-4 w-4 shrink-0" />

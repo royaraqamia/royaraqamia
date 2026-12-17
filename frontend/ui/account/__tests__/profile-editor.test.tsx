@@ -64,6 +64,30 @@ describe('ProfileEditor presence wording (ADR 0249)', () => {
   });
 });
 
+describe('ProfileEditor offline saves', () => {
+  it('shows the connection error when the name save never reaches the server', async () => {
+    mocks.updateName.mockRejectedValue(
+      new Error('تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.')
+    );
+    render(
+      <ProfileEditor
+        userName="أحمد"
+        userEmail="a@b.test"
+        avatarUrl={null}
+        bio={null}
+        gender={null}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الاسم' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^حفظ$/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'تعذّر الاتصال بالخادم. تحقّق من اتصالك ثم أعد المحاولة.'
+    );
+  });
+});
+
 describe('ProfileEditor bio', () => {
   it('writes the bio from the name dialog and refreshes the session', async () => {
     render(

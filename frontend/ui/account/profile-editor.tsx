@@ -42,12 +42,6 @@ interface ProfileEditorProps {
   avatarUrl: string | null;
   bio: string | null;
   gender: MemberGender | null;
-  /**
-   * The card is a paint of the device's last copy, not a live session (#2399):
-   * the fields read, the doors to edit them do not open, because every write
-   * needs the cookie that is still unresolved or expired.
-   */
-  readOnly?: boolean;
 }
 
 const iconButtonClasses =
@@ -67,14 +61,7 @@ const dialogClassName =
  * [PROFILE_CARD_COPY] (#946), so the app's card is the same card rather than a
  * second set of Arabic that renders alike and compares unequal (ADR-0098).
  */
-export function ProfileEditor({
-  userName,
-  userEmail,
-  avatarUrl,
-  bio,
-  gender,
-  readOnly = false,
-}: ProfileEditorProps) {
+export function ProfileEditor({ userName, userEmail, avatarUrl, bio, gender }: ProfileEditorProps) {
   const { refreshProfile } = useSession();
 
   const [nameDialogOpen, setNameDialogOpen] = useState(false);
@@ -256,7 +243,6 @@ export function ProfileEditor({
         type="button"
         data-visual="account-profile-avatar"
         onClick={() => setAvatarDialogOpen(true)}
-        disabled={readOnly}
         aria-label={showAvatar ? PROFILE_CARD_COPY.editAvatar : PROFILE_CARD_COPY.addAvatar}
         className="group relative h-14 w-14 shrink-0 rounded-full transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:hover:scale-100"
       >
@@ -279,11 +265,9 @@ export function ProfileEditor({
             </span>
           )}
         </span>
-        {!readOnly && (
-          <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
-            <Camera className="size-3" aria-hidden="true" />
-          </span>
-        )}
+        <span className="absolute -bottom-0.5 -inset-e-0.5 flex size-5 items-center justify-center rounded-full border border-selected/20 bg-selected text-selected-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
+          <Camera className="size-3" aria-hidden="true" />
+        </span>
       </button>
 
       <div className="min-w-0 flex-1 text-start">
@@ -299,7 +283,6 @@ export function ProfileEditor({
             onClick={openNameDialog}
             aria-label={PROFILE_CARD_COPY.editName}
             className={cn(iconButtonClasses, 'h-7 w-7 rounded-lg')}
-            hidden={readOnly}
           >
             <Pencil className="size-3.5" aria-hidden="true" />
           </button>
@@ -323,7 +306,7 @@ export function ProfileEditor({
       </div>
 
       <Dialog
-        open={!readOnly && nameDialogOpen}
+        open={nameDialogOpen}
         onOpenChange={(open) => {
           if (!open) closeNameDialog();
         }}
@@ -426,7 +409,7 @@ export function ProfileEditor({
       </Dialog>
 
       <AvatarUploadDialog
-        open={!readOnly && avatarDialogOpen}
+        open={avatarDialogOpen}
         onOpenChange={setAvatarDialogOpen}
         name={userName ?? ''}
         avatarUrl={showAvatar ? avatarUrl : null}

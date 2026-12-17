@@ -11,12 +11,7 @@ import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { usePlanPage } from '@/frontend/state/plans/use-my-plan';
 import { useSession } from '@/frontend/state/session-provider';
 import { formatCount, formatHijriDate } from '@/frontend/shared/format';
-import type {
-  OwnedItemState,
-  PlanActivationMethod,
-  UsageCounterState,
-  UsageState,
-} from '@/shared/contracts/plans';
+import type { PlanActivationMethod, UsageCounterState, UsageState } from '@/shared/contracts/plans';
 
 const PLAN_LABELS = { free: PLAN_CARD_COPY.planFree, pro: PLAN_CARD_COPY.planPro } as const;
 
@@ -33,44 +28,6 @@ function formatMoney(cents: number, currency: string): string {
     maximumFractionDigits: 2,
   });
   return currency === 'USD' ? `$${formatted}` : `${formatted} ${currency}`;
-}
-
-/** One key's standing allowance, as the card draws it. */
-export interface StandingMeter {
-  key: string;
-  label: string;
-  used: number;
-  cap: number;
-  /** [used] as a whole percentage of [cap], capped at 100. */
-  share: number;
-}
-
-/**
- * One meter per owned key the account actually holds something in.
- *
- * The caps are thirteen unrelated keys, and their sum is a number no member can
- * act on: the fullest plain account in production holds two rows, which reads as
- * 3% of a 65-slot total and argues against the next tier instead of describing
- * this account (#1951). A key with no rows draws no meter, because a member who
- * holds nothing in it is not using it; a key with a cap of zero is an Admin's
- * unlimited placeholder and has no division to draw.
- *
- * The sorted order puts the key closest to its wall first, which is the one the
- * member is about to meet. A counted action is not a slot and stays in the AI
- * block; the app's `UsageScreenModel` derives the same meters from the same
- * `limits` body, so both clients draw the same rows (ADR-0098).
- */
-export function standingMeters(limits: OwnedItemState[]): StandingMeter[] {
-  return limits
-    .filter((item) => item.used > 0 && item.cap > 0)
-    .map((item) => ({
-      key: item.key,
-      label: item.label,
-      used: item.used,
-      cap: item.cap,
-      share: Math.min(100, Math.round((item.used / item.cap) * 100)),
-    }))
-    .sort((a, b) => b.share - a.share || b.used - a.used || a.key.localeCompare(b.key));
 }
 
 /** One of the assistant's two windows, as the card draws it. */
@@ -223,21 +180,8 @@ function PlanBody() {
 
   if (!plan) return null;
 
-  const { state, limits, activations } = plan;
+  const { state, activations } = plan;
 
-  /**
-   * One meter per key the account holds. The page used to sum all thirteen caps
-   * into a single share, which read as "how full my plan is" while a real member
-   * holds two rows and the paid ceiling is forty times the free one — a number
-   * that described no decision the member was making (#1951). The heading names
-   * the axis the paid tier changes, in the same words the server's cap refusal
-   * answers with.
-   *
-   * The bar is a div with a `transform` rather than a `<progress>`: the app fills
-   * the same track with `fillMaxWidth(fraction)`, and a recipe only both clients
-   * can draw is the point (ADR-0099).
-   */
-  const meters = standingMeters(limits);
   const aiBars = aiRequestBars(usage?.counters ?? []);
 
   return (
@@ -297,48 +241,9 @@ function PlanBody() {
           </p>
         )}
 
-        {state.unlimited ? (
+        {state.unlimited && (
           <p className="text-fluid-small font-bold text-foreground">{PLAN_CARD_COPY.unlimited}</p>
-        ) : meters.length > 0 ? (
-          <section
-            data-visual="plan-standing"
-            aria-label={PLAN_CARD_COPY.capAxis}
-            className="space-y-2"
-          >
-            <p data-visual="plan-standing-label" className="text-fluid-xs text-muted-foreground">
-              {PLAN_CARD_COPY.capAxis}
-            </p>
-            <ul className="space-y-2">
-              {meters.map((meter) => (
-                <li key={meter.key} data-visual="plan-standing-row" className="space-y-1">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-fluid-xs text-muted-foreground">{meter.label}</span>
-                    <span className="roy-row-value">
-                      {formatCount(meter.used)} / {formatCount(meter.cap)}
-                    </span>
-                  </div>
-                  <div className="roy-progress">
-                    <div
-                      role="progressbar"
-                      aria-label={meter.label}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={meter.share}
-                      className="roy-progress-track"
-                    >
-                      <div
-                        className="roy-progress-fill"
-                        style={{ transform: `scaleX(${meter.share / 100})` }}
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <span className="roy-progress-value">{formatCount(meter.share)}%</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+        )}
 
         {state.plan === 'pro' && state.expiresAt && (
           <p className="text-fluid-xs text-muted-foreground">

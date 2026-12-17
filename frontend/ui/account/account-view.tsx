@@ -26,8 +26,8 @@ export function AccountView() {
   const {
     user,
     isLoading,
-    isUnconfirmed,
     profileName,
+    profileEmail,
     profileAvatarUrl,
     profileBio,
     profileGender,
@@ -42,7 +42,7 @@ export function AccountView() {
         ? metadata.full_name
         : null;
   const userName = profileName?.trim() || metadataName;
-  const userEmail = typeof user?.email === 'string' ? user.email : null;
+  const userEmail = profileEmail ?? (typeof user?.email === 'string' ? user.email : null);
   // The profile row is the source of truth: the editor writes it and can clear
   // it, so we must not fall back to auth metadata or "delete avatar" could not
   // take effect for OAuth accounts.
@@ -51,14 +51,13 @@ export function AccountView() {
   // A skeleton is only for no copy at all (ADR-0268). A profile this device
   // painted is the answer to "whose account is this", so the page draws it while
   // the session check runs; only a first visit with nothing remembered waits.
-  const painted = Boolean(profileName || profileAvatarUrl || profileBio);
+  const painted = Boolean(profileName || profileEmail || profileAvatarUrl || profileBio);
   if (isLoading && !user && !painted) {
     return <AccountSkeleton />;
   }
 
-  // Without a live session the rows stay read-only: the copy is a paint, not a
-  // credential, and every write still needs the live session (ADR-0031, #2399).
-  const readOnly = !user || Boolean(isUnconfirmed);
+  // The cached paint stays the same screen offline: the edit controls open and
+  // the server still decides every write (ADR-0031, #2399).
   const signedIn = Boolean(user);
 
   return (
@@ -79,12 +78,11 @@ export function AccountView() {
           avatarUrl={avatarUrl}
           bio={profileBio}
           gender={profileGender}
-          readOnly={readOnly}
         />
       )}
 
-      {/* Public handle editor — confirmed signed-in members only */}
-      {user && !isUnconfirmed && <UsernameEditor />}
+      {/* Public handle editor — signed-in members, cached or confirmed */}
+      {user && <UsernameEditor />}
 
       {/* The allowance is the account's own data, so the card draws nothing at
           all for a visitor — `/pricing` is where a guest learns what it offers. */}

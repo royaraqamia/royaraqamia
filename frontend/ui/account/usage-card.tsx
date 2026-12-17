@@ -30,7 +30,7 @@ const PLAN_LABELS = {
 export function UsageCard() {
   const { user, isLoading: sessionLoading } = useSession();
   const enabled = Boolean(user) && !sessionLoading;
-  const { state, loading, fresh, refreshing, failed, reload } = useMyUsage(enabled);
+  const { state, loading, failed, reload } = useMyUsage(enabled);
 
   // The last allowance this device painted is the card while the session
   // resolves; the fresh read still waits for a live session (ADR-0268, #2399).
@@ -83,7 +83,7 @@ export function UsageCard() {
           {ACCOUNT_USAGE_COPY.details}
           <ArrowLeft className="size-3.5" aria-hidden="true" />
         </Link>
-        {state?.plan === 'free' && !state.unlimited && fresh && !refreshing && (
+        {state?.plan === 'free' && !state.unlimited && (
           <Link
             href="/pricing"
             className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-4"

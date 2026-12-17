@@ -28,9 +28,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.generated.MeResponseDateCalendar
 import com.royaraqamia.app.shared.DateCalendarState
+import com.royaraqamia.app.shared.NeedsConnectionCopy
 import com.royaraqamia.app.shared.SignInPrompt
 import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
@@ -246,7 +248,7 @@ private fun DateCalendarRow(repository: AccountProfileRepository) {
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(DateCalendarState.current) }
     var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
 
     // The profile read may land after this row first draws; follow it when it does.
     LaunchedEffect(DateCalendarState.current) { selected = DateCalendarState.current }
@@ -299,9 +301,18 @@ private fun DateCalendarRow(repository: AccountProfileRepository) {
                                 is ApiResult.Success -> {
                                     selected = next
                                     DateCalendarState.set(next)
-                                    failed = false
+                                    failed = null
                                 }
-                                is ApiResult.Failure -> failed = true
+                                is ApiResult.Failure ->
+                                    failed =
+                                        when (val error = result.error) {
+                                            is ApiError.Network -> NeedsConnectionCopy.TITLE
+                                            is ApiError.Server ->
+                                                Regex("\"error\"\\s*:\\s*\"([^\"]+)\"").find(error.detail)
+                                                    ?.groupValues?.getOrNull(1)
+                                                    ?: AccountRowsCopy.DATE_CALENDAR_ERROR
+                                            else -> AccountRowsCopy.DATE_CALENDAR_ERROR
+                                        }
                             }
                             saving = false
                         }
@@ -316,8 +327,8 @@ private fun DateCalendarRow(repository: AccountProfileRepository) {
                         else RoyColors.mutedForeground,
                 )
             }
-            if (failed) {
-                Text(text = AccountRowsCopy.DATE_CALENDAR_ERROR, style = type.xs, color = RoyColors.destructive)
+            failed?.let { sentence ->
+                Text(text = sentence, style = type.xs, color = RoyColors.destructive)
             }
         }
     }

@@ -46,7 +46,28 @@ vi.mock('next/navigation', () => ({
 
 import { SessionProvider, useSession } from '@/frontend/state/session-provider';
 import { persistIdentity, userIdentity } from '@/frontend/shared/local-store/identity';
-import { readCachedProfileRaw, writeCachedProfile } from '@/frontend/shared/session-profile-local';
+import {
+  readCachedProfileRaw,
+  writeCachedProfile,
+  type CachedProfile,
+} from '@/frontend/shared/session-profile-local';
+
+function cached(patch: Partial<CachedProfile> = {}): CachedProfile {
+  return {
+    name: null,
+    avatarUrl: null,
+    bio: null,
+    email: null,
+    username: null,
+    gender: null,
+    dateCalendar: 'hijri',
+    isAdmin: false,
+    assistantName: null,
+    assistantVoice: 'feminine',
+    assistantAvatarUrl: null,
+    ...patch,
+  };
+}
 
 function session(userId: string): Session {
   return {
@@ -74,11 +95,29 @@ function me(patch: Partial<MeResponse> = {}): MeResponse {
 }
 
 function Probe() {
-  const { profileName, isLoading, user, hasLiveSession, isUnconfirmed } = useSession();
+  const {
+    profileName,
+    profileEmail,
+    profileUsername,
+    dateCalendar,
+    isAdmin,
+    assistantName,
+    assistantVoice,
+    isLoading,
+    user,
+    hasLiveSession,
+    isUnconfirmed,
+  } = useSession();
 
   return (
     <div>
       <span data-testid="name">{profileName ?? 'none'}</span>
+      <span data-testid="email">{profileEmail ?? 'none'}</span>
+      <span data-testid="username">{profileUsername ?? 'none'}</span>
+      <span data-testid="calendar">{dateCalendar}</span>
+      <span data-testid="admin">{isAdmin ? 'admin' : 'member'}</span>
+      <span data-testid="assistant">{assistantName}</span>
+      <span data-testid="voice">{assistantVoice}</span>
       <span data-testid="user">{user?.id ?? 'none'}</span>
       <span data-testid="loading">{isLoading ? 'loading' : 'settled'}</span>
       <span data-testid="live">{hasLiveSession ? 'live' : 'not-live'}</span>
@@ -111,7 +150,7 @@ afterEach(cleanup);
 describe('the session profile paints from the device', () => {
   it('paints the last profile while the session check is still running', () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: 'كاتب' });
+    writeCachedProfile('u-1', cached({ name: 'أحمد', bio: 'كاتب' }));
     mocks.getSession.mockReturnValue(new Promise(() => {}));
 
     renderBoot();
@@ -123,7 +162,7 @@ describe('the session profile paints from the device', () => {
 
   it('reconciles the device copy with the server answer and rewrites it', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', { name: 'الاسم القديم', avatarUrl: null, bio: null });
+    writeCachedProfile('u-1', cached({ name: 'الاسم القديم' }));
     mocks.getSession.mockResolvedValue(session('u-1'));
     mocks.getMe.mockResolvedValue(me({ name: 'الاسم الجديد', bio: 'نبذة جديدة' }));
 
@@ -137,7 +176,7 @@ describe('the session profile paints from the device', () => {
 
   it('keeps the device copy and the remembered member when the check cannot answer', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: 'كاتب' });
+    writeCachedProfile('u-1', cached({ name: 'أحمد', bio: 'كاتب' }));
     mocks.getSession.mockRejectedValue(new Error('offline'));
 
     renderBoot();
@@ -151,9 +190,36 @@ describe('the session profile paints from the device', () => {
     expect(screen.getByTestId('unconfirmed')).toHaveTextContent('unconfirmed');
   });
 
+  it('keeps every cached account field and the assistant identity offline', async () => {
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile(
+      'u-1',
+      cached({
+        name: 'أحمد',
+        email: 'ahmad@example.com',
+        username: 'ahmad',
+        dateCalendar: 'gregorian',
+        isAdmin: true,
+        assistantName: 'حكيم',
+        assistantVoice: 'masculine',
+      })
+    );
+    mocks.getSession.mockRejectedValue(new Error('offline'));
+
+    renderBoot();
+
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('settled'));
+    expect(screen.getByTestId('email')).toHaveTextContent('ahmad@example.com');
+    expect(screen.getByTestId('username')).toHaveTextContent('ahmad');
+    expect(screen.getByTestId('calendar')).toHaveTextContent('gregorian');
+    expect(screen.getByTestId('admin')).toHaveTextContent('admin');
+    expect(screen.getByTestId('assistant')).toHaveTextContent('حكيم');
+    expect(screen.getByTestId('voice')).toHaveTextContent('masculine');
+  });
+
   it('never paints another account’s profile while the session resolves', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+    writeCachedProfile('u-1', cached({ name: 'أحمد' }));
     mocks.getSession.mockResolvedValue(session('u-2'));
     mocks.getMe.mockReturnValue(new Promise(() => {}));
 
@@ -165,7 +231,7 @@ describe('the session profile paints from the device', () => {
 
   it('purges the device copy when the session expires', async () => {
     persistIdentity(userIdentity('u-1'));
-    writeCachedProfile('u-1', { name: 'أحمد', avatarUrl: null, bio: null });
+    writeCachedProfile('u-1', cached({ name: 'أحمد' }));
     mocks.getSession.mockResolvedValue(session('u-1'));
 
     renderBoot();

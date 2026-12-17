@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   getMcpConnection: vi.fn(),
@@ -94,7 +94,7 @@ describe('the grant a connection was given (#1230)', () => {
     scopes: ['database:read', 'projects:read'],
   };
 
-  it('paints a cached connection but holds every mutation until fresh state answers', async () => {
+  it('paints a cached connection with its controls active while fresh state answers', async () => {
     const active = {
       ...NARROW,
       toolCount: 1,
@@ -119,21 +119,16 @@ describe('the grant a connection was given (#1230)', () => {
 
     render(<McpConnectionView connectionId="connection-1" connected={false} />);
 
-    expect(await screen.findByRole('switch', { name: 'Notion' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'search_ads' })).toBeDisabled();
+    expect(await screen.findByRole('switch', { name: 'Notion' })).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'search_ads' })).toBeEnabled();
     expect(
       screen.getByRole('button', { name: MCP_CONNECTION_COPY.detailDisconnect })
-    ).toBeDisabled();
-    expect(screen.getAllByRole('radio').every((radio) => radio.hasAttribute('disabled'))).toBe(
-      true
+    ).toBeEnabled();
+    expect(screen.getAllByRole('radio').some((radio) => radio.hasAttribute('disabled'))).toBe(
+      false
     );
 
     await act(async () => resolveFresh(active));
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: MCP_CONNECTION_COPY.detailDisconnect })
-      ).toBeEnabled()
-    );
     expect(screen.getByRole('switch', { name: 'Notion' })).toBeEnabled();
     expect(screen.getByRole('switch', { name: 'search_ads' })).toBeEnabled();
   });

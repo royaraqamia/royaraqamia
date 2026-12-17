@@ -32,8 +32,10 @@ import { clearBadgeCounts } from '@/frontend/shared/badge-counts-local';
 import {
   clearCachedProfile,
   parseCachedProfile,
+  patchCachedProfile,
   readCachedProfileRaw,
   toCachedProfile,
+  writeCachedAssistantIdentity,
   writeCachedProfile,
 } from '@/frontend/shared/session-profile-local';
 import { setActiveDateCalendar } from '@/frontend/shared/date-calendar-active';
@@ -57,6 +59,8 @@ interface SessionContextType {
   isAdmin: boolean;
   /** Display name from the user's profile row, or null when unavailable. */
   profileName: string | null;
+  /** Account email from the live session or the device's cached profile. */
+  profileEmail: string | null;
   /** Avatar URL from the user's profile row, or null when unavailable. */
   profileAvatarUrl: string | null;
   /** Public handle from the user's profile row, or null when unavailable. */
@@ -105,6 +109,7 @@ const SessionContext = createContext<SessionContextType>({
   isLoading: true,
   isAdmin: false,
   profileName: null,
+  profileEmail: null,
   profileAvatarUrl: null,
   profileUsername: null,
   profileBio: null,
@@ -325,14 +330,33 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // What the shell paints: the server's answer once it belongs to this identity,
   // the device's last copy before that. Derived during render so the first
   // client frame of a reopen already carries it — seeding through an effect
-  // would paint one empty frame first, which is the flash being fixed.
+  // would paint one empty frame first, which is the flash being fixed. Offline,
+  // the cached entry carries every field the account surfaces draw, so the
+  // offline screen is the same screen, not a stripped-down one.
   const paintedProfile = useMemo(() => {
     if (paintUserId === null) return null;
-    if (state.profileFor !== paintUserId) return cachedProfile;
+    if (state.profileFor === paintUserId) {
+      return {
+        name: state.profileName,
+        avatarUrl: state.profileAvatarUrl,
+        bio: state.profileBio,
+        email: state.user?.email ?? cachedProfile?.email ?? null,
+        username: state.profileUsername,
+        gender: state.profileGender,
+        dateCalendar: state.dateCalendar,
+        isAdmin: state.isAdmin,
+      };
+    }
+    if (!cachedProfile) return null;
     return {
-      name: state.profileName,
-      avatarUrl: state.profileAvatarUrl,
-      bio: state.profileBio,
+      name: cachedProfile.name,
+      avatarUrl: cachedProfile.avatarUrl,
+      bio: cachedProfile.bio,
+      email: cachedProfile.email,
+      username: cachedProfile.username,
+      gender: cachedProfile.gender,
+      dateCalendar: cachedProfile.dateCalendar,
+      isAdmin: cachedProfile.isAdmin,
     };
   }, [paintUserId, state, cachedProfile]);
 
@@ -351,7 +375,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             // The device may have signed this account out while the read was in
             // flight; a late answer must not re-create its entry.
             if (!active || readPersistedIdentity() !== userIdentity(userId)) return;
-            writeCachedProfile(userId, toCachedProfile(me));
+            const previous = parseCachedProfile(readCachedProfileRaw(userId));
+            writeCachedProfile(userId, toCachedProfile(me, previous));
             dispatch({ type: 'profileLoaded', userId, profile: me });
           })
           .catch(() => {
@@ -369,10 +394,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   // One client-side publication point: every display formatter reads this
-  // value, so a switch on the account page changes the whole app at once.
+  // value, so a switch on the account page changes the whole app at once. The
+  // cached profile's choice stands in until the server answers, so an offline
+  // reopen formats its dates the way the online screen did.
+  const paintedDateCalendar =
+    state.profileFor === paintUserId
+      ? state.dateCalendar
+      : (cachedProfile?.dateCalendar ?? state.dateCalendar);
   useEffect(() => {
-    setActiveDateCalendar(state.dateCalendar);
-  }, [state.dateCalendar]);
+    setActiveDateCalendar(paintedDateCalendar);
+  }, [paintedDateCalendar]);
 
   // The assistant's name, face and voice are read once for the session, not per
   // surface (ADR-0229): the panel, the chats row, the account door and the
@@ -454,21 +485,26 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const { getMe } = await import('@/frontend/api/me');
       const me = await getMe();
       // The next boot paints this answer; a failed write costs one network read.
-      writeCachedProfile(userId, toCachedProfile(me));
+      const previous = parseCachedProfile(readCachedProfileRaw(userId));
+      writeCachedProfile(userId, toCachedProfile(me, previous));
       dispatch({ type: 'profileLoaded', userId, profile: me });
     } catch {
       // Keep the last known values when a refresh fails.
     }
   }, [userId]);
 
-  const chooseDateCalendar = useCallback(async (calendar: DateCalendar) => {
-    const { setDateCalendar } = await import('@/frontend/api/account-date-calendar');
-    const result = await setDateCalendar(calendar);
-    if (!result.success || result.dateCalendar !== calendar) {
-      throw new Error(result.error ?? 'تعذّر حفظ الإعداد.');
-    }
-    dispatch({ type: 'dateCalendarChosen', dateCalendar: calendar });
-  }, []);
+  const chooseDateCalendar = useCallback(
+    async (calendar: DateCalendar) => {
+      const { setDateCalendar } = await import('@/frontend/api/account-date-calendar');
+      const result = await setDateCalendar(calendar);
+      if (!result.success || result.dateCalendar !== calendar) {
+        throw new Error(result.error ?? 'تعذّر حفظ الإعداد.');
+      }
+      if (userId) patchCachedProfile(userId, { dateCalendar: calendar });
+      dispatch({ type: 'dateCalendarChosen', dateCalendar: calendar });
+    },
+    [userId]
+  );
 
   const refreshAssistantIdentity = useCallback(async () => {
     if (!userId) return;
@@ -476,6 +512,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const { getAssistantIdentity } = await import('@/frontend/api/assistant-identity');
       const result = await getAssistantIdentity();
       if (result.success && result.identity) {
+        writeCachedAssistantIdentity(userId, result.identity);
         dispatch({ type: 'assistantLoaded', identity: result.identity });
       }
     } catch {
@@ -492,29 +529,44 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const rememberedUserId = identityUserId(persistedIdentity ?? GUEST_IDENTITY);
   const unconfirmedUserId =
     !state.isLoading && state.user === null && rememberedUserId !== null ? rememberedUserId : null;
+  const paintedAssistant = useMemo(() => {
+    if (state.assistantName !== null || !cachedProfile) {
+      return {
+        name: state.assistantName,
+        voice: state.assistantVoice,
+        avatarUrl: state.assistantAvatarUrl,
+      };
+    }
+    return {
+      name: cachedProfile.assistantName,
+      voice: cachedProfile.assistantVoice,
+      avatarUrl: cachedProfile.assistantAvatarUrl,
+    };
+  }, [state.assistantName, state.assistantVoice, state.assistantAvatarUrl, cachedProfile]);
   const value = useMemo(() => {
     const user = state.user ?? (unconfirmedUserId ? ({ id: unconfirmedUserId } as User) : null);
     return {
       user,
       session: state.session,
       isLoading: state.isLoading,
-      isAdmin: state.isAdmin,
+      isAdmin: paintedProfile?.isAdmin ?? false,
       hasLiveSession: state.user !== null,
       isUnconfirmed: unconfirmedUserId !== null,
       // The profile group belongs to the identity being painted: a late answer
       // for the account that just left is held in state but never rendered.
       profileName: paintedProfile?.name ?? null,
+      profileEmail: paintedProfile?.email ?? null,
       profileAvatarUrl: paintedProfile?.avatarUrl ?? null,
-      profileUsername: state.profileUsername,
+      profileUsername: paintedProfile?.username ?? null,
       profileBio: paintedProfile?.bio ?? null,
-      profileGender: state.profileGender,
-      dateCalendar: state.dateCalendar,
+      profileGender: paintedProfile?.gender ?? null,
+      dateCalendar: paintedDateCalendar,
       chatUnread: state.chatUnread,
       chatUnreadFor: state.chatUnreadFor,
       chooseDateCalendar,
-      assistantName: state.assistantName ?? ASSISTANT_DEFAULT_NAME,
-      assistantVoice: state.assistantVoice,
-      assistantAvatarUrl: state.assistantAvatarUrl,
+      assistantName: paintedAssistant.name ?? ASSISTANT_DEFAULT_NAME,
+      assistantVoice: paintedAssistant.voice,
+      assistantAvatarUrl: paintedAssistant.avatarUrl,
       signOut,
       refreshProfile,
       refreshAssistantIdentity,
@@ -523,6 +575,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     state,
     unconfirmedUserId,
     paintedProfile,
+    paintedDateCalendar,
+    paintedAssistant,
     signOut,
     refreshProfile,
     chooseDateCalendar,

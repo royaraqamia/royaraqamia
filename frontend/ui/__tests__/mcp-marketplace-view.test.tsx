@@ -101,7 +101,7 @@ describe('McpMarketplaceView — the catalogue row', () => {
     expect(screen.getAllByRole('button', { name: 'ربط Snag' })).toHaveLength(1);
   });
 
-  it('paints cached rows but holds connect until fresh connection and catalogue answers', async () => {
+  it('paints cached rows with connect active while fresh connection and catalogue answers', async () => {
     const first = render(<McpMarketplaceView tab="external" connect={null} />);
     expect(await screen.findByRole('button', { name: 'ربط Snag' })).toBeEnabled();
     first.unmount();
@@ -121,13 +121,13 @@ describe('McpMarketplaceView — the catalogue row', () => {
 
     render(<McpMarketplaceView tab="external" connect={null} />);
 
-    expect(await screen.findByRole('button', { name: 'ربط Snag' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'ربط Snag' })).toBeEnabled();
 
     await act(async () => {
       resolveConnections([SUPABASE]);
       resolveCatalog(CATALOGUE);
     });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'ربط Snag' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'ربط Snag' })).toBeEnabled();
   });
 });
 

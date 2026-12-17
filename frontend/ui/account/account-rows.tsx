@@ -43,7 +43,7 @@ interface AccountRowsProps {
 function DateCalendarToggle({ signedIn }: { signedIn: boolean }) {
   const { dateCalendar, chooseDateCalendar } = useSession();
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   if (!signedIn) return null;
 
@@ -51,11 +51,15 @@ function DateCalendarToggle({ signedIn }: { signedIn: boolean }) {
 
   async function change(next: boolean) {
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await chooseDateCalendar(next ? 'hijri' : 'gregorian');
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(
+        error instanceof Error && error.message
+          ? error.message
+          : ACCOUNT_ROWS_COPY.dateCalendarError
+      );
     } finally {
       setSaving(false);
     }
@@ -85,7 +89,7 @@ function DateCalendarToggle({ signedIn }: { signedIn: boolean }) {
       </span>
       {failed && (
         <span className="w-full text-xs text-destructive" role="alert">
-          {ACCOUNT_ROWS_COPY.dateCalendarError}
+          {failed}
         </span>
       )}
     </div>

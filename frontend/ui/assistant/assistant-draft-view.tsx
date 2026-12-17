@@ -77,8 +77,6 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const online = useOnlineStatus();
-  const [offlineOpen, setOfflineOpen] = useState(false);
-  const offline = !online || offlineOpen;
   const [available, setAvailable] = useState(true);
   const [allowance, setAllowance] = useState<ChatAgentAllowance | null>(null);
   const [specialistIdentity, setSpecialistIdentity] = useState<AssistantIdentity | null>(null);
@@ -123,14 +121,12 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     void getChatAssistant({ opening: true })
       .then((state) => {
         if (!alive) return;
-        setOfflineOpen(false);
         setAvailable(state.available);
         setAllowance(state.allowance);
       })
       .catch((error: unknown) => {
         if (!alive) return;
         if (!isOnlineNow() || (error instanceof ApiError && error.isNetworkError)) {
-          setOfflineOpen(true);
           setFailure(null);
           return;
         }
@@ -449,7 +445,6 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           placeholder={ASSISTANT_PANEL_COPY.placeholder}
           sendLabel={ASSISTANT_PANEL_COPY.send}
           stopLabel={ASSISTANT_PANEL_COPY.stop}
-          offline={offline}
         />
       }
     >

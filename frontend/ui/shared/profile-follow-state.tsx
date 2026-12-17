@@ -27,15 +27,13 @@ interface ProfileStandingProps {
  *
  * The read is the same `GET /api/users/[username]/follow` the app draws its own
  * header from, through the one member-read hook (`useCachedRead`,
- * ADR-0268). It is the hook's one opt-out: `revalidateBeforePaint` keeps the
- * standing out of the painted copy, because a fifty-fifty guess drawn as a
- * button is the pre-write header ADR-0255 exists to prevent. Nothing is
- * persisted either: a control's state is per viewer and per mount, and the
- * device has no use for it once the screen is gone.
+ * ADR-0268). The last standing this device painted is kept in the identity's
+ * sensitive IndexedDB partition, so an offline reopen draws the same control it
+ * drew online; the server still decides every write on press.
  *
- * `focus` is the second revalidation. A follow written in another tab cannot
- * reach this tab's router cache, and coming back to the tab is the moment the
- * header has to be true again.
+ * `focus` and `online` are the revalidations. A follow written in another tab
+ * cannot reach this tab's router cache, and coming back to the tab is the moment
+ * the header has to be true again.
  */
 function useProfileStanding({ username, memberId }: ProfileStandingProps) {
   const { identity, sessionUserId, hasSession, isUnconfirmed, isLoading } = useLocalIdentity();
@@ -49,11 +47,9 @@ function useProfileStanding({ username, memberId }: ProfileStandingProps) {
     // partitions the tiers.
     key: `follow-standing:${username}`,
     read: () => getFollowState(username),
-    enabled: hasSession && !isSelf,
-    revalidateBeforePaint: true,
+    enabled: (hasSession || isUnconfirmed) && !isSelf,
     sensitive: true,
-    persist: false,
-    revalidateOn: ['focus'],
+    revalidateOn: ['focus', 'online'],
   });
 
   // The read also answers the member's numbers, and they are deliberately not
@@ -116,11 +112,7 @@ export function ProfileFollowButton({
     );
   }
 
-  if (!hasSession) {
-    // A remembered but unconfirmed account keeps its own profile without a
-    // sign-in prompt; another member's control needs the server, so it is
-    // omitted offline rather than guessed.
-    if (isUnconfirmed) return null;
+  if (!hasSession && !isUnconfirmed) {
     return (
       <FollowButton
         username={username}
@@ -159,9 +151,12 @@ export function ProfileFollowButton({
  * would contradict the pending control beside it, and the pair has to agree.
  */
 export function ProfileFollowBadge({ username, memberId }: ProfileStandingProps) {
-  const { data, isRefreshing, isSelf, hasSession } = useProfileStanding({ username, memberId });
+  const { data, isRefreshing, isSelf, hasSession, isUnconfirmed } = useProfileStanding({
+    username,
+    memberId,
+  });
 
-  if (!hasSession || isSelf || isRefreshing || !data?.success) return null;
+  if ((!hasSession && !isUnconfirmed) || isSelf || isRefreshing || !data?.success) return null;
 
   return <FollowBadge state={data.state} followsYou={Boolean(data.followsYou)} />;
 }

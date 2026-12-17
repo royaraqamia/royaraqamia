@@ -446,8 +446,19 @@ class AppGraph private constructor(
                     ),
                 blockedMembers = BlockedMembersRepository(client),
                 memory = MemoryRepository(client),
-                accountProfile = AccountProfileRepository(client, TransportAvatarLoader()),
-                accountUsage = AccountUsageRepository(client),
+                accountProfile =
+                    AccountProfileRepository(
+                        client = client,
+                        avatars = TransportAvatarLoader(),
+                        readCache = sensitiveCache,
+                        identityKey = { session.storeIdentity.key },
+                    ),
+                accountUsage =
+                    AccountUsageRepository(
+                        client = client,
+                        readCache = sensitiveCache,
+                        identityKey = { session.storeIdentity.key },
+                    ),
                 news = NewsRepository(client),
                 newsDigest = NewsDigestRepository(client, publicSnapshots),
                 notifications = NotificationsRepository(client),

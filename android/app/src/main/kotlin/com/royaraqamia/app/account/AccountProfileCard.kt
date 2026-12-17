@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
+import com.royaraqamia.app.shared.NeedsConnectionCopy
 import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
 import com.royaraqamia.app.theme.Recipes
@@ -848,6 +849,9 @@ private fun ApiError.messageOrNull(): String? =
     when (this) {
         is ApiError.Server ->
             Regex("\"error\"\\s*:\\s*\"([^\"]+)\"").find(detail)?.groupValues?.getOrNull(1)
+        // The transport's network detail is an IO exception string, not a
+        // sentence; the shared title names the missing connection instead.
+        is ApiError.Network -> NeedsConnectionCopy.TITLE
         else -> null
     }
 

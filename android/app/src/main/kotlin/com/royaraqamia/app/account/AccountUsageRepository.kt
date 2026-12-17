@@ -1,9 +1,11 @@
 package com.royaraqamia.app.account
 
 import com.royaraqamia.app.api.ApiClient
+import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.generated.MyUsageResponse
 import com.royaraqamia.app.contracts.generated.MyUsageResponseStatePlan
+import com.royaraqamia.app.session.SensitiveReadCache
 
 /** The allowance card's two facts (#947): which plan is in force, and whether it is unlimited. */
 data class AccountUsage(
@@ -25,24 +27,42 @@ data class AccountUsage(
  * of a state and a test can hold "what the route returns" without a socket or a
  * session. It is also the only place that spells the path.
  */
-class AccountUsageRepository(private val client: ApiClient) {
-    suspend fun load(): ApiResult<AccountUsage> =
-        when (val result = client.get<MyUsageResponse>(PATH)) {
-            is ApiResult.Success ->
-                ApiResult.Success(
-                    AccountUsage(
-                        plan = result.value.state.plan.id(),
-                        unlimited = result.value.state.unlimited,
-                    ),
-                )
-            // A failure is passed through as it is: the card decides what a
-            // signed-out read and a server error look like.
-            is ApiResult.Failure -> result
+class AccountUsageRepository(
+    private val client: ApiClient,
+    private val readCache: SensitiveReadCache? = null,
+    private val identityKey: () -> String = { "" },
+) {
+    suspend fun load(): ApiResult<AccountUsage> {
+        val identity = identityKey()
+        return when (val result = client.get<MyUsageResponse>(PATH)) {
+            is ApiResult.Success -> {
+                readCache?.writeAccountJson(identity, CACHE_KEY, result.value)
+                ApiResult.Success(toUsage(result.value))
+            }
+            is ApiResult.Failure ->
+                // Offline paints the last allowance this account saw; every
+                // other failure is passed through as it is.
+                if (result.error is ApiError.Network) {
+                    readCache?.readAccountJson<MyUsageResponse>(identity, CACHE_KEY)?.let {
+                        ApiResult.Success(toUsage(it))
+                    } ?: result
+                } else {
+                    result
+                }
         }
+    }
+
+    private fun toUsage(response: MyUsageResponse): AccountUsage =
+        AccountUsage(
+            plan = response.state.plan.id(),
+            unlimited = response.state.unlimited,
+        )
 
     companion object {
         /** The route the page's `UsageCard` reads. */
         const val PATH = "/api/me/usage"
+
+        private const val CACHE_KEY = "account:usage"
 
         /** The contract id the copy is looked up by; exhaustive so a new plan is a compile error. */
         private fun MyUsageResponseStatePlan.id(): String =
