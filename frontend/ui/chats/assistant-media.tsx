@@ -4,8 +4,8 @@ import {
   CHAT_MEDIA_ALT,
   chatMediaFileName,
   chatMediaList,
-  type ChatMedia,
-} from '@/shared/contracts/chat-media';
+} from '@/shared/contracts/chat-media-constants';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { ChatAudioCard } from './chat-audio-card';

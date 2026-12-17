@@ -46,7 +46,8 @@ import { formatDaySeparator, isNewDay } from './thread-days';
 import { canEditChatMessage } from '@/shared/contracts/chat-constants';
 import type { ChatAttachment, ChatMessage, ChatThread } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
-import { chatMediaList, type ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaList } from '@/shared/contracts/chat-media-constants';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 
 /** The proposal card's words: one copy source for the page and the app (#1182). */
 const ACTION_LABELS: ActionCardLabels = {

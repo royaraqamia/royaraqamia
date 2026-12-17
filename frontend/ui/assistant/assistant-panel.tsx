@@ -53,7 +53,8 @@ import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview'
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
-import { chatMediaList, chatMediaLocation, type ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';

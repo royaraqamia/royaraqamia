@@ -42,7 +42,8 @@ import {
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
-import { chatMediaList, chatMediaLocation, type ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import {
   DropdownMenu,
   DropdownMenuContent,
