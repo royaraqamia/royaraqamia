@@ -174,11 +174,12 @@ describe('private.enforce_storage_quota', () => {
     expect(fn.sql).toMatch(
       /revoke\s+all\s+on\s+function\s+private\.enforce_storage_quota\s*\(\s*\)\s+from\s+public\s*,\s*anon\s*,\s*authenticated/i
     );
-    expect(fn.sql).toMatch(/after\s+insert\s+or\s+update\s+of\s+metadata\s+on\s+storage\.objects/i);
+    expect(fn.sql).toMatch(
+      /after\s+insert\s+or\s+update\s+of\s+metadata\s+or\s+delete\s+on\s+storage\.objects/i
+    );
   });
 
-  it('keeps the lock, the errcode and the sentences the services map', () => {
-    expect(fn.body).toMatch(/pg_advisory_xact_lock\(hashtextextended\(new\.bucket_id/i);
+  it('keeps the errcode and the sentences the services map', () => {
     expect(fn.body).toContain("errcode = '53400'");
     for (const sentence of [
       'post image member storage is full',
@@ -192,11 +193,29 @@ describe('private.enforce_storage_quota', () => {
     }
   });
 
+  it('mutates maintained counters instead of locking the bucket and summing rows', () => {
+    expect(fn.body).not.toMatch(/pg_advisory_xact_lock/i);
+    expect(fn.body).not.toMatch(/\bsum\s*\(/i);
+    expect(fn.body).not.toMatch(/from\s+storage\.objects\s+o/i);
+    expect(fn.body).toMatch(/bump_storage_bucket_usage/i);
+    expect(fn.body).toMatch(/storage_bucket_usage/i);
+    expect(fn.sql).toMatch(/create table if not exists public\.storage_bucket_usage/i);
+    expect(fn.sql).toMatch(/reconcile_storage_quotas/i);
+    expect(fn.sql).toMatch(/rebuild_storage_usage_counters/i);
+  });
+
   it('measures the stored size and counts objects, not app rows', () => {
     expect(fn.body).toMatch(/metadata\s*->>\s*'size'/);
-    expect(fn.body).toMatch(/from\s+storage\.objects\s+o/i);
     expect(fn.body).not.toMatch(/from\s+public\.chat_attachments/i);
     expect(fn.body).not.toMatch(/new\.bucket_id\s*<>/);
+  });
+
+  it('keeps Storage deletion and metadata replay idempotent', () => {
+    expect(fn.sql).toMatch(
+      /after\s+insert\s+or\s+update\s+of\s+metadata\s+or\s+delete\s+on\s+storage\.objects/i
+    );
+    expect(fn.body).toMatch(/v_delta\s*:=\s*v_new_bytes\s*-\s*v_old_bytes/i);
+    expect(fn.body).toMatch(/if\s+v_delta\s*=\s*0\s+then\s+return\s+new/i);
   });
 
   it('attributes chat bytes to the uploader, not the conversation folder', () => {

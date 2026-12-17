@@ -77,6 +77,10 @@ values
 
 set local session_replication_role = origin;
 
+-- The fixtures above bypassed the write trigger; seed the maintained counters
+-- from them the way the cutover migration seeds production.
+select public.rebuild_storage_usage_counters();
+
 -- 1000 per member, 1500 for the project: a 500-byte upload crosses the member
 -- wall, a 600-byte upload by the other member crosses the project wall, and a
 -- 400-byte upload lands exactly on the member ceiling.

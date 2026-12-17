@@ -240,10 +240,20 @@ columns on `app_settings` (`avatar_*`, `post_image_*`, `chat_attachment_*_member
 `npm run check:storage-quotas` fails a pull request that adds a writable bucket without a row.
 
 One trigger, `private.enforce_storage_quota`, fires on `storage.objects` when Storage records an
-object's size, so the bytes it sums are the ones Storage kept rather than the upload's declared
-size. An over-ceiling write raises errcode `53400`, and the service's own check is the preflight
-that turns that refusal into the member's sentence: `public.post_image_allowance()` for images,
-and the chat allowance for attachments.
+object's size (insert, metadata update and delete), so the bytes it counts are the ones Storage kept
+rather than the upload's declared size. It keeps `public.storage_bucket_usage(bucket_id, owner_key,
+bytes)` in step in the same transaction, with one atomic upsert per counter row — no full-bucket sum
+and no bucket-wide advisory lock (#2618). `public.chat_attachment_usage` is the matching meter for
+`public.chat_attachments`, so `public.chat_attachment_allowance()` reads three counter rows instead
+of summing the table. An over-ceiling write raises errcode `53400`, and the service's own check is
+the preflight that turns that refusal into the member's sentence: `public.post_image_allowance()`
+for images, and the chat allowance for attachments.
+
+`public.reconcile_storage_quotas()` compares both counters with `storage.objects` and
+`chat_attachments` and returns a `mismatch_count` plus detail rows; the nightly
+`storage-quota-reconcile` cron runs `public.sweep_storage_quota_counters()`, which prunes old daily
+counter rows and returns the same count. `public.rebuild_storage_usage_counters()` recomputes the
+counters from the ledgers (the cutover migration calls it to seed existing rows).
 
 `chat-attachments` is the one bucket the browser uploads into directly, so for it the trigger —
 not the route — is the boundary. `avatars` and `post-images` have no permissive INSERT policy
