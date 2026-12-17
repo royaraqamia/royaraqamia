@@ -14,6 +14,8 @@ create extension if not exists pgtap;
 
 select plan(21);
 
+select set_config('storage.allow_delete_query', 'true', true);
+
 -- ---------------------------------------------------------------------------
 -- Fixtures
 -- ---------------------------------------------------------------------------

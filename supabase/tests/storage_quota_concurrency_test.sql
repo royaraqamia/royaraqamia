@@ -11,10 +11,11 @@ begin;
 
 create extension if not exists pgtap;
 create extension if not exists dblink;
+grant execute on function dblink_connect_u(text, text) to public;
 
 select plan(9);
 
-select dblink_connect('quota_setup', format('dbname=%s user=postgres password=postgres host=127.0.0.1 port=5432', current_database()));
+select dblink_connect_u('quota_setup', format('dbname=%s', current_database()));
 
 select dblink_exec(
   'quota_setup',
@@ -44,8 +45,8 @@ select dblink_exec(
   $setup$
 );
 
-select dblink_connect('quota_s1', format('dbname=%s user=postgres password=postgres host=127.0.0.1 port=5432', current_database()));
-select dblink_connect('quota_s2', format('dbname=%s user=postgres password=postgres host=127.0.0.1 port=5432', current_database()));
+select dblink_connect_u('quota_s1', format('dbname=%s', current_database()));
+select dblink_connect_u('quota_s2', format('dbname=%s', current_database()));
 
 select dblink_send_query(
   'quota_s1',
@@ -126,8 +127,8 @@ select results_eq(
 select dblink_disconnect('quota_s1');
 select dblink_disconnect('quota_s2');
 
-select dblink_connect('quota_d1', format('dbname=%s user=postgres password=postgres host=127.0.0.1 port=5432', current_database()));
-select dblink_connect('quota_d2', format('dbname=%s user=postgres password=postgres host=127.0.0.1 port=5432', current_database()));
+select dblink_connect_u('quota_d1', format('dbname=%s', current_database()));
+select dblink_connect_u('quota_d2', format('dbname=%s', current_database()));
 
 select dblink_send_query(
   'quota_d1',
@@ -210,8 +211,8 @@ select dblink_disconnect('quota_d2');
 
 -- Hold the project counter row in a real second transaction, then upload from
 -- another: the upload waits on that counter row and completes when it commits.
-select dblink_connect('quota_holder', format('dbname=%s user=postgres password=postgres host=127.0.0.1 port=5432', current_database()));
-select dblink_connect('quota_blocked', format('dbname=%s user=postgres password=postgres host=127.0.0.1 port=5432', current_database()));
+select dblink_connect_u('quota_holder', format('dbname=%s', current_database()));
+select dblink_connect_u('quota_blocked', format('dbname=%s', current_database()));
 
 select dblink_exec('quota_holder', 'begin');
 
