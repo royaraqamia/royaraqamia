@@ -1,6 +1,6 @@
 {
   "files": 740,
-  "rawBytes": 16998978,
-  "gzipBytes": 5044429,
-  "why": "The ceiling npm run check:native-budget enforces. Raising it is a deliberate change with a reason in the pull request."
+  "rawBytes": 17161794,
+  "gzipBytes": 5104444,
+  "why": "The ceiling npm run check:native-budget enforces. Measured in CI for the single-shell app (ADR-0287); local symlinked node_modules can emit a different chunk layout, so the CI number is the ceiling."
 }
