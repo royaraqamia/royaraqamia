@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -19,7 +19,11 @@ import {
   uploadChatAttachment,
 } from '@/frontend/transport/supabase/chat-attachments';
 import { useSession } from '@/frontend/state/session-provider';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { isOnlineNow, useOnlineStatus } from '@/frontend/state/use-online-status';
+import { createPendingTurn, type PendingTurn } from '@/frontend/state/chats/pending-turn';
+import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
+import { PendingMessageRow } from '@/frontend/ui/chats/pending-message-row';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { assistantDraftKey } from '@/frontend/api/drafts/local-store';
 import { CHAT_DRAFT_REMOTE } from '@/frontend/api/chats/drafts';
@@ -65,6 +69,7 @@ const NO_UPLOADED: ChatAttachmentInput[] = [];
 export function AssistantDraftView({ specialistKey }: { specialistKey: string | null }) {
   const router = useRouter();
   const { user, isLoading: sessionLoading, assistantName, assistantVoice } = useSession();
+  const { identity } = useLocalIdentity();
   const goBack = useBackAction('/chats');
   /** The first message survives a reload; the first send clears it. */
   const composerDraft = useComposerDraft(assistantDraftKey(specialistKey), {
@@ -74,6 +79,20 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const setDraft = composerDraft.setValue;
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** The first turn painted before its hidden thread exists. */
+  const [draftPending, setDraftPending] = useState<PendingTurn | null>(null);
+  const draftPreviewsRef = useRef<Record<string, string>>({});
+  const draftResumeRef = useRef<{
+    body: string;
+    files: File[];
+    fresh: File[];
+    held: ChatAttachmentInput[];
+    location?: ChatLocationInput;
+  } | null>(null);
+  const draftPendingUrl = useCallback(
+    async (attachment: { id: string }) => draftPreviewsRef.current[attachment.id] ?? null,
+    []
+  );
   const online = useOnlineStatus();
   const [available, setAvailable] = useState(true);
   const [allowance, setAllowance] = useState<ChatAgentAllowance | null>(null);
@@ -112,6 +131,13 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   const draftHref = specialistKey
     ? `/chats/new?specialist=${encodeURIComponent(specialistKey)}`
     : '/chats/new';
+
+  useEffect(
+    () => () => {
+      for (const url of Object.values(draftPreviewsRef.current)) URL.revokeObjectURL(url);
+    },
+    []
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -289,66 +315,125 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
       );
   }
 
-  async function ask(body: string, files: File[]) {
+  function previewTitle(): string {
+    return specialistKey
+      ? (specialistIdentity?.customName ?? catalogueName ?? specialistKey)
+      : assistantName;
+  }
+
+  function paintPreviews(pending: PendingTurn, files: File[], uploadedCount: number) {
+    for (const [index, attachment] of pending.message.attachments.entries()) {
+      if (index < uploadedCount) continue;
+      const file = files[index - uploadedCount];
+      if (file && typeof URL.createObjectURL === 'function') {
+        draftPreviewsRef.current[attachment.id] = URL.createObjectURL(file);
+      }
+    }
+  }
+
+  function sendDraft(
+    body: string,
+    files: File[],
+    fresh: File[],
+    held: ChatAttachmentInput[],
+    restored: ChatAttachmentInput[],
+    location?: ChatLocationInput
+  ) {
+    const pending = createPendingTurn(threadRef.current ?? '', body, files, restored, location);
+    paintPreviews(pending, files, restored.length);
+    draftResumeRef.current = {
+      body,
+      files,
+      fresh,
+      held,
+      ...(location ? { location } : {}),
+    };
+    setDraftPending(pending);
+    setFailure(null);
+    setSending(true);
+    void composerDraft.clear();
+
+    const generation = sentRef.current;
+    void (async () => {
+      try {
+        const conversationId = await ensureThread();
+        if (!conversationId) {
+          setDraftPending((current) => (current ? { ...current, status: 'failed' } : current));
+          return;
+        }
+        const ready = { ...pending.message, conversationId };
+        setDraftPending((current) =>
+          current ? { ...current, message: { ...current.message, conversationId } } : current
+        );
+        void previewOutgoingMessage(identity, conversationId, ready, {
+          title: previewTitle(),
+          specialistKey,
+        });
+
+        const upload = fresh.filter((file) => !localUploadsRef.current.has(file));
+        const uploadedNow = await Promise.all(
+          upload.map((file) => uploadChatAttachment(conversationId, file))
+        );
+        if (generation !== sentRef.current) {
+          await removeChatAttachmentObjects(
+            uploadedNow.map((attachment) => attachment.storagePath)
+          );
+          return;
+        }
+        const mappedNow = files
+          .map((file) => localUploadsRef.current.get(file))
+          .filter((attachment): attachment is ChatAttachmentInput => Boolean(attachment));
+        const sentAttachments = [...held, ...mappedNow, ...uploadedNow].filter(
+          (attachment, index, all) =>
+            all.findIndex((candidate) => candidate.storagePath === attachment.storagePath) === index
+        );
+
+        if (location) {
+          await startChatAgentTurn(conversationId, body, [], undefined, undefined, location);
+        } else {
+          await startChatAgentTurn(conversationId, body, sentAttachments);
+        }
+        sentRef.current += 1;
+        localUploadsRef.current.clear();
+        draftResumeRef.current = null;
+        setDraftPending(null);
+        void composerDraft.clear();
+        router.replace(`/chats/${conversationId}`);
+      } catch (error) {
+        setFailure(
+          error instanceof Error && error.message ? error.message : ASSISTANT_PANEL_COPY.failed
+        );
+        setDraftPending((current) => (current ? { ...current, status: 'failed' } : current));
+      } finally {
+        setSending(false);
+      }
+    })();
+  }
+
+  function ask(body: string, files: File[]) {
     if (sending) return;
     const question = body.trim();
     const held = uploadedRef.current;
     if (!question && files.length === 0 && held.length === 0) return;
-    setSending(true);
-    setFailure(null);
-    const generation = sentRef.current;
-    try {
-      // A restored draft keeps the thread its files were minted in; a words-only
-      // first message mints one now, exactly as it always did (#2420).
-      const conversationId = await ensureThread();
-      if (!conversationId) return;
-
-      // The files this device uploaded travel as they are; a pick still on the
-      // wire goes through here, and the late draft save discards its duplicate.
-      const fresh = files.filter((file) => !localUploadsRef.current.has(file));
-      const uploadedNow = await Promise.all(
-        fresh.map((file) => uploadChatAttachment(conversationId, file))
-      );
-      if (generation !== sentRef.current) {
-        await removeChatAttachmentObjects(uploadedNow.map((attachment) => attachment.storagePath));
-        return;
-      }
-
-      await startChatAgentTurn(conversationId, question, [...held, ...uploadedNow]);
-      sentRef.current += 1;
-      localUploadsRef.current.clear();
-      void composerDraft.clear();
-      router.replace(`/chats/${conversationId}`);
-    } catch (error) {
-      setFailure(
-        error instanceof Error && error.message ? error.message : ASSISTANT_PANEL_COPY.failed
-      );
-    } finally {
-      setSending(false);
-    }
+    const mapped = new Set(localUploadsRef.current.values());
+    const restored = held.filter((attachment) => !mapped.has(attachment));
+    const fresh = files.filter((file) => !localUploadsRef.current.has(file));
+    sendDraft(question, files, fresh, held, restored);
   }
 
-  /** A shared point mints the draft's hidden thread, starts a turn with it and opens the thread. */
-  async function sendLocation(location: ChatLocationInput) {
+  function retryDraft() {
+    const saved = draftResumeRef.current;
+    if (!saved || sending) return;
+    const mapped = new Set(localUploadsRef.current.values());
+    const restored = saved.held.filter((attachment) => !mapped.has(attachment));
+    sendDraft(saved.body, saved.files, saved.fresh, saved.held, restored, saved.location);
+  }
+
+  /** A shared point paints at once, mints the hidden thread and opens the thread. */
+  function sendLocation(location: ChatLocationInput) {
     if (sending) return false;
-    setSending(true);
-    setFailure(null);
-    try {
-      const conversationId = await ensureThread();
-      if (!conversationId) return false;
-      await startChatAgentTurn(conversationId, '', [], undefined, undefined, location);
-      sentRef.current += 1;
-      void composerDraft.clear();
-      router.replace(`/chats/${conversationId}`);
-      return true;
-    } catch (error) {
-      setFailure(
-        error instanceof Error && error.message ? error.message : ASSISTANT_PANEL_COPY.failed
-      );
-      return false;
-    } finally {
-      setSending(false);
-    }
+    sendDraft('', [], [], [], [], location);
+    return true;
   }
 
   if (sessionLoading) {
@@ -443,11 +528,12 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           placeholder={ASSISTANT_PANEL_COPY.placeholder}
           sendLabel={ASSISTANT_PANEL_COPY.send}
           stopLabel={ASSISTANT_PANEL_COPY.stop}
+          disabled={sending}
         />
       }
     >
       <div className="dialog-scrollbar-touch-none flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {failure && (
+        {failure && !draftPending && (
           <p
             role="alert"
             className="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive"
@@ -455,6 +541,18 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
             {failure}
           </p>
         )}
+        {draftPending ? (
+          <PendingMessageRow
+            message={draftPending.message}
+            status={{
+              status: draftPending.status === 'failed' ? 'failed' : 'queued',
+            }}
+            error={failure}
+            onRetry={retryDraft}
+            threadTitle={previewTitle()}
+            resolveUrl={draftPendingUrl}
+          />
+        ) : null}
         {!available ? (
           <p role="status" className="text-center text-xs text-muted-foreground">
             {ASSISTANT_PANEL_COPY.unavailable}

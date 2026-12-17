@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { ChatAgentAllowance } from '@/shared/contracts/chat';
 
@@ -240,6 +240,35 @@ describe('AssistantDraftView composer', () => {
     );
     expect(api.createAssistantChat).toHaveBeenCalledTimes(1);
     expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chats/c-new'));
+  });
+
+  it('paints the first message before the hidden thread or turn answers', async () => {
+    drafts.read.mockResolvedValue({
+      body: 'كيف حالك؟',
+      attachments: [],
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      conversationId: null,
+    });
+    let openChat!: (value: { success: boolean; conversationId: string }) => void;
+    api.createAssistantChat.mockReturnValue(
+      new Promise((resolve) => {
+        openChat = resolve;
+      })
+    );
+
+    render(<AssistantDraftView specialistKey={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
+
+    expect(await screen.findByText('كيف حالك؟')).toBeInTheDocument();
+    expect(api.startChatAgentTurn).not.toHaveBeenCalled();
+
+    await act(async () => {
+      openChat({ success: true, conversationId: 'c-new' });
+    });
+    await waitFor(() =>
+      expect(api.startChatAgentTurn).toHaveBeenCalledWith('c-new', 'كيف حالك؟', [])
+    );
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/chats/c-new'));
   });
 

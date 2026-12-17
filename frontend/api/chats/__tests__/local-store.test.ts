@@ -268,6 +268,55 @@ describe('ChatsLocalStore queue', () => {
     expect(cached?.lastMessageAt).toBe(queued.createdAt);
   });
 
+  it('queues a draft already in the bucket without uploading it again', async () => {
+    const store = await open();
+    const uploaded = {
+      storagePath: 'c-1/uuid/file.txt',
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      byteSize: 12,
+    };
+
+    const queued = await store.enqueueMessage({
+      conversationId: 'c-1',
+      body: '',
+      senderId: 'u-1',
+      attachments: [{ fileName: uploaded.fileName, mimeType: uploaded.mimeType, uploaded }],
+    });
+
+    expect(queued.attachments[0]).toMatchObject({
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      byteSize: 12,
+    });
+    const [entry] = await store.getOutbox();
+    expect((entry?.payload as ChatSendIntent).attachments?.[0]).toMatchObject({ uploaded });
+    expect(await store.getMedia(localAttachmentMediaKey(queued.attachments[0]!.id)!)).toBeNull();
+  });
+
+  it('gives a brand-new assistant thread a row from its first optimistic line', async () => {
+    const store = await open();
+    const pending: ChatMessage = {
+      ...message('c-agent', 'pending-1', '2026-12-17T10:00:00.000Z'),
+      body: null,
+      attachments: [{ id: 'a-1', fileName: 'voice-note.wav', mimeType: 'audio/wav', byteSize: 12 }],
+    };
+
+    await store.previewMessage('c-agent', pending, { title: 'نور', specialistKey: null });
+
+    const [row] = await store.getThreads();
+    expect(row).toMatchObject({
+      id: 'c-agent',
+      kind: 'agent',
+      title: 'نور',
+      lastMessage: {
+        body: null,
+        hasAttachments: true,
+        attachmentMimeTypes: ['audio/wav'],
+      },
+    });
+  });
+
   it('drops the queue on the sign-out purge', async () => {
     const store = await open();
     await store.enqueueMessage({ conversationId: 'c-1', body: 'مرحبا', senderId: 'u-1' });

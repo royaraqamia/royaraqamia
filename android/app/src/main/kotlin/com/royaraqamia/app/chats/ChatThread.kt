@@ -57,6 +57,8 @@ import coil.compose.AsyncImage
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItem
+import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemAttachmentsItem
+import com.royaraqamia.app.contracts.generated.ChatMessagePageResponseMessagesItemSenderKind
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThread
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadKind
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThreadMeStatus
@@ -77,7 +79,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Duration
+import java.time.Instant
 import java.util.Locale
+import java.util.UUID
 
 /**
  * `/chats/[id]`, as a screen (#819).
@@ -99,6 +103,15 @@ import java.util.Locale
  * here hands its route back to the shell ([onOpenAssistantThread]) instead of
  * drawing a second, worse conversation.
  */
+/** One question or attachment message the screen painted while it is sent. */
+private data class LocalPendingMessage(
+    val message: ChatMessagePageResponseMessagesItem,
+    val body: String,
+    val files: List<ChatComposeFile>,
+    val senderId: String?,
+    val failed: Boolean = false,
+)
+
 @Composable
 fun ChatThread(
     conversationId: String,
@@ -139,6 +152,8 @@ fun ChatThread(
     var markedLine by remember { mutableStateOf<String?>(null) }
     /** The lines the queue still owes, by their client id (#1127). */
     var pendingLines by remember { mutableStateOf<Map<String, ChatPending>>(emptyMap()) }
+    /** The lines painted before their upload or POST answers. */
+    var localPending by remember { mutableStateOf<Map<String, LocalPendingMessage>>(emptyMap()) }
     /** The cursor the newest page answered: what «تحميل الأقدم» reads above it. */
     var cursor by remember { mutableStateOf<String?>(null) }
     var hasOlder by remember { mutableStateOf(false) }
@@ -157,6 +172,16 @@ fun ChatThread(
      */
     val selfId = repository.selfId()
 
+    fun pruneLocalPending(rows: List<ChatMessagePageResponseMessagesItem>) {
+        localPending =
+            localPending.filterNot { (_, pending) ->
+                rows.any { line ->
+                    line.id == pending.message.id ||
+                        (pending.message.clientId != null && line.clientId == pending.message.clientId)
+                }
+            }
+    }
+
     /** One read of the thread and its lines, and the read watermark it stamps. */
     suspend fun load() {
         // The device's copy first (#1127): a reload with no radio keeps the
@@ -166,6 +191,7 @@ fun ChatThread(
         }
         if (messages.isEmpty()) {
             messages = repository.cachedMessages(conversationId)
+            pruneLocalPending(messages)
         }
         pendingLines = repository.pending(conversationId)
 
@@ -181,6 +207,7 @@ fun ChatThread(
                 when (val page = repository.messages(conversationId)) {
                     is ApiResult.Success -> {
                         messages = page.value.messages
+                        pruneLocalPending(page.value.messages)
                         cursor = page.value.nextCursor
                         hasOlder = page.value.nextCursor != null
                         pendingLines = repository.pending(conversationId)
@@ -317,38 +344,89 @@ fun ChatThread(
         }
     }
 
-    fun send() {
-        val text = draft.trim()
-        if ((text.isEmpty() && attached.isEmpty()) || sending) return
+    fun paintLocalPending(
+        text: String,
+        files: List<ChatComposeFile>,
+        senderId: String?,
+    ): String {
+        val clientId = UUID.randomUUID().toString()
+        val message =
+            ChatMessagePageResponseMessagesItem(
+                id = "pending-$clientId",
+                conversationId = conversationId,
+                senderId = senderId,
+                senderKind = ChatMessagePageResponseMessagesItemSenderKind.USER,
+                body = text.ifBlank { null },
+                replyToId = null,
+                editedAt = null,
+                deletedAt = null,
+                createdAt = Instant.now().toString(),
+                clientId = clientId,
+                attachments =
+                    files.mapIndexed { index, file ->
+                        ChatMessagePageResponseMessagesItemAttachmentsItem(
+                            id = "local:$clientId:$index",
+                            fileName = file.fileName,
+                            mimeType = file.mimeType,
+                            byteSize = file.byteSize.toDouble(),
+                        )
+                    },
+            )
+        localPending =
+            localPending + (clientId to LocalPendingMessage(message, text, files, senderId))
+        scope.launch { repository.previewThreadMessage(conversationId, message) }
+        return clientId
+    }
+
+    fun deliverLocalPending(clientId: String) {
+        val entry = localPending[clientId] ?: return
         scope.launch {
             sending = true
-            val senderId = (read as? ChatThreadUiState.Live)?.thread?.me?.userId
             val result =
-                if (attached.isEmpty()) {
-                    repository.send(conversationId, text, senderId = senderId)
+                if (entry.files.isEmpty()) {
+                    repository.send(
+                        conversationId,
+                        entry.body,
+                        senderId = entry.senderId,
+                        clientId = clientId,
+                    )
                 } else {
                     repository.sendWithAttachments(
                         conversationId,
-                        text,
-                        attached,
-                        senderId = senderId,
+                        entry.body,
+                        entry.files,
+                        senderId = entry.senderId,
+                        clientId = clientId,
                     )
                 }
             when (result) {
                 is ApiResult.Success -> {
-                    draft = ""
-                    attached = emptyList()
                     failure = null
                     lastTypingSent = 0
                     publisher?.announce(conversationId, ChatPresence.STOP)
                     load()
+                    pruneLocalPending(messages)
                 }
-                is ApiResult.Failure ->
+                is ApiResult.Failure -> {
                     failure =
                         ChatFailure.sentenceOf(result.error) ?: ChatThreadCopy.REQUEST_FAILED
+                    localPending = localPending + (clientId to entry.copy(failed = true))
+                }
             }
             sending = false
         }
+    }
+
+    fun send() {
+        val text = draft.trim()
+        if ((text.isEmpty() && attached.isEmpty()) || sending) return
+        val files = attached
+        val senderId = (read as? ChatThreadUiState.Live)?.thread?.me?.userId
+        draft = ""
+        attached = emptyList()
+        failure = null
+        val clientId = paintLocalPending(text, files, senderId)
+        deliverLocalPending(clientId)
     }
 
     /**
@@ -358,28 +436,9 @@ fun ChatThread(
      */
     val recorder =
         rememberVoiceNoteRecorder { clip ->
-            scope.launch {
-                sending = true
-                val senderId = (read as? ChatThreadUiState.Live)?.thread?.me?.userId
-                when (
-                    val result =
-                        repository.sendWithAttachments(
-                            conversationId,
-                            "",
-                            listOf(clip),
-                            senderId = senderId,
-                        )
-                ) {
-                    is ApiResult.Success -> {
-                        failure = null
-                        load()
-                    }
-                    is ApiResult.Failure ->
-                        failure =
-                            ChatFailure.sentenceOf(result.error) ?: ChatThreadCopy.REQUEST_FAILED
-                }
-                sending = false
-            }
+            val senderId = (read as? ChatThreadUiState.Live)?.thread?.me?.userId
+            val clientId = paintLocalPending("", listOf(clip), senderId)
+            deliverLocalPending(clientId)
         }
 
     /** A keystroke, throttled at the site's window; a recording outranks it. */
@@ -456,6 +515,19 @@ fun ChatThread(
             else -> null
         }
 
+    val localPendingMessages =
+        localPending.values.map { it.message }.filter { pending ->
+            messages.none { line ->
+                line.id == pending.id ||
+                    (pending.clientId != null && line.clientId == pending.clientId)
+            }
+        }
+    val shownMessages = (messages + localPendingMessages).sortedBy { it.createdAt }
+    val localPendingLines =
+        localPending.mapValues { (_, pending) ->
+            if (pending.failed) ChatPending.Failed else ChatPending.Queued
+        }
+
     Box(modifier = modifier.fillMaxSize()) {
         when (val shown = read) {
             null -> ThreadSkeleton()
@@ -465,7 +537,7 @@ fun ChatThread(
             is ChatThreadUiState.Live ->
                 ThreadBody(
                     thread = shown.thread,
-                    messages = messages,
+                    messages = shownMessages,
                     draft = draft,
                     attached = attached,
                     sending = sending,
@@ -474,13 +546,22 @@ fun ChatThread(
                     editing = editing,
                     saving = saving,
                     pendingLines = pendingLines,
+                    localPendingLines = localPendingLines,
                     presence = presenceText,
                     recorder = recorder,
                     onRetry = { message ->
-                        message.clientId?.let { clientId ->
-                            scope.launch {
-                                repository.retryMessage(conversationId, clientId)
-                                load()
+                        val clientId = message.clientId
+                        if (clientId != null) {
+                            val local = localPending[clientId]
+                            if (local != null && (local.failed || local.files.isNotEmpty())) {
+                                localPending =
+                                    localPending + (clientId to local.copy(failed = false))
+                                deliverLocalPending(clientId)
+                            } else {
+                                scope.launch {
+                                    repository.retryMessage(conversationId, clientId)
+                                    load()
+                                }
                             }
                         }
                     },
@@ -657,6 +738,7 @@ private fun ThreadBody(
     editing: ChatEditTarget?,
     saving: Boolean,
     pendingLines: Map<String, ChatPending>,
+    localPendingLines: Map<String, ChatPending>,
     /** The live line under the name, or null when the peer is idle. */
     presence: String?,
     recorder: VoiceNoteRecorderState,
@@ -717,9 +799,13 @@ private fun ThreadBody(
             onDownload = onDownload,
             onCopy = onCopy,
             pending = { message ->
-                when (pendingLines[message.clientId]) {
-                    ChatPending.Queued -> MessagePending.Queued
-                    ChatPending.Failed -> MessagePending.Failed
+                val local = localPendingLines[message.clientId]
+                val queued = pendingLines[message.clientId]
+                when {
+                    local == ChatPending.Failed || queued == ChatPending.Failed ->
+                        MessagePending.Failed
+                    local == ChatPending.Queued || queued == ChatPending.Queued ->
+                        MessagePending.Queued
                     else -> MessagePending.Sent
                 }
             },

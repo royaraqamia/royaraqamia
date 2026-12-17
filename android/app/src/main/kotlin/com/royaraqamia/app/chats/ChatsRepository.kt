@@ -27,8 +27,14 @@ import com.royaraqamia.app.contracts.generated.ChatOkResponse
 import com.royaraqamia.app.contracts.generated.ChatStartResponse
 import com.royaraqamia.app.contracts.generated.ChatThreadResponse
 import com.royaraqamia.app.contracts.generated.ChatThreadResponseThread
+import com.royaraqamia.app.assistant.AssistantName
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponse
 import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItem
+import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemKind
+import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemLastMessage
+import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemLastMessageSenderKind
+import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemMyStatus
+import com.royaraqamia.app.contracts.generated.ChatThreadsResponseThreadsItemStatus
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.IdentityScopedStore
 import com.royaraqamia.app.store.chats.ChatMessageRow
@@ -76,6 +82,8 @@ data class AssistantTurnStartResponse(
     val success: Boolean = false,
     val turnId: String? = null,
     val error: String? = null,
+    /** The stored question row, painted in place of the local pending line. */
+    val message: ChatMessagePageResponseMessagesItem? = null,
 )
 
 /** Where a line the device still owes stands, as the bubble draws it. */
@@ -265,14 +273,15 @@ class ChatsRepository(
         conversationId: String,
         body: String,
         senderId: String? = null,
+        clientId: String? = null,
     ): ApiResult<Unit> = withContext(Dispatchers.IO) {
-        val dao = dao() ?: return@withContext sendOnline(conversationId, body)
+        val dao = dao() ?: return@withContext sendOnline(conversationId, body, clientId)
 
-        val clientId = clock.uuid()
+        val lineId = clientId ?: clock.uuid()
         val now = clock.nowIso()
         val local =
             ChatMessagePageResponseMessagesItem(
-                id = LOCAL_PREFIX + clientId,
+                id = LOCAL_PREFIX + lineId,
                 conversationId = conversationId,
                 senderId = senderId,
                 senderKind = ChatMessagePageResponseMessagesItemSenderKind.USER,
@@ -281,20 +290,20 @@ class ChatsRepository(
                 editedAt = null,
                 deletedAt = null,
                 createdAt = now,
-                clientId = clientId,
+                clientId = lineId,
                 attachments = emptyList(),
             )
         val outcome =
             dao.commitMessage(
                 messageRow(local),
                 OutboxIntentRow.pending(
-                    id = clientId,
+                    id = lineId,
                     entity = conversationId,
                     type = MESSAGE_SEND,
                     payload =
                         buildJsonObject {
                                 put("conversationId", conversationId)
-                                put("clientId", clientId)
+                                put("clientId", lineId)
                                 put("body", body)
                             }
                             .toString(),
@@ -330,6 +339,7 @@ class ChatsRepository(
         body: String,
         files: List<ChatComposeFile>,
         senderId: String? = null,
+        clientId: String? = null,
     ): ApiResult<Unit> = withContext(Dispatchers.IO) {
         if (files.isEmpty()) return@withContext send(conversationId, body, senderId)
 
@@ -348,11 +358,11 @@ class ChatsRepository(
             }
         }
 
-        val clientId = clock.uuid()
+        val lineId = clientId ?: clock.uuid()
         val payload =
             buildJsonObject {
                     put("body", body)
-                    put("clientId", clientId)
+                    put("clientId", lineId)
                     put(
                         "attachments",
                         buildJsonArray {
@@ -383,8 +393,9 @@ class ChatsRepository(
                 } else {
                     dao()?.applyServerMessage(
                         messageRow(pageItemOf(message)),
-                        LOCAL_PREFIX + clientId,
+                        LOCAL_PREFIX + lineId,
                     )
+                    dao()?.let { patchThreadPreview(it, conversationId, pageItemOf(message)) }
                     ApiResult.Success(Unit)
                 }
             }
@@ -671,8 +682,9 @@ class ChatsRepository(
         screen: ScreenContextInput?,
         onEvent: (com.royaraqamia.app.assistant.AssistantEvent) -> Unit,
         onStopped: (() -> Boolean)? = null,
-        onTurn: (String) -> Unit = {},
+        onTurn: (String, ChatMessagePageResponseMessagesItem?) -> Unit = { _, _ -> },
         location: ChatLocationPoint? = null,
+        clientId: String? = null,
     ): ApiResult<Unit> =
         withContext(Dispatchers.IO) {
             val storage = attachmentStorage
@@ -694,6 +706,7 @@ class ChatsRepository(
             val payload =
                 buildJsonObject {
                         put("body", body)
+                        clientId?.let { put("clientId", it) }
                         screen?.let { put("screen", it.toJsonObject()) }
                         location?.let { point ->
                             put(
@@ -740,7 +753,7 @@ class ChatsRepository(
                             ApiError.Server(400, started.value.error ?: "تعذّر بدء الردّ.")
                         )
                     } else {
-                        onTurn(turnId)
+                        onTurn(turnId, started.value.message)
                         client.streamPost(assistantEventsPath(conversationId, turnId), "{}") { data ->
                             com.royaraqamia.app.assistant.parseAssistantEvent(data)?.let(onEvent)
                         }
@@ -787,8 +800,22 @@ class ChatsRepository(
 
     private fun dao(): ChatsDao? = databases?.forIdentity(identity())?.dao()
 
-    private suspend fun sendOnline(conversationId: String, body: String): ApiResult<Unit> =
-        when (val result = client.post<ChatMessageResponse>(messagesPath(conversationId), textOf(body))) {
+    private suspend fun sendOnline(
+        conversationId: String,
+        body: String,
+        clientId: String? = null,
+    ): ApiResult<Unit> =
+        when (
+            val result =
+                client.post<ChatMessageResponse>(
+                    messagesPath(conversationId),
+                    buildJsonObject {
+                            put("body", body)
+                            clientId?.let { put("clientId", it) }
+                        }
+                        .toString(),
+                )
+        ) {
             is ApiResult.Success ->
                 if (!result.value.success || result.value.message == null) {
                     refused(result.value.error)
@@ -856,6 +883,79 @@ class ChatsRepository(
             }
             .getOrNull()
 
+    /**
+     * Moves the cached list row's preview to one line the sending screen has
+     * painted. A row the list has not cached yet is created for the general
+     * assistant when [assistantFallback] says the line came from its sheet.
+     */
+    suspend fun previewThreadMessage(
+        conversationId: String,
+        message: ChatMessagePageResponseMessagesItem,
+        assistantFallback: Boolean = false,
+    ): Unit = withContext(Dispatchers.IO) {
+        val dao = dao() ?: return@withContext
+        patchThreadPreview(dao, conversationId, message, assistantFallback)
+    }
+
+    private suspend fun patchThreadPreview(
+        dao: ChatsDao,
+        conversationId: String,
+        message: ChatMessagePageResponseMessagesItem,
+        assistantFallback: Boolean = false,
+    ) {
+        val row = dao.thread(conversationId)
+        val existing = row?.let(::decodeThread)
+        val sender =
+            when (message.senderKind) {
+                ChatMessagePageResponseMessagesItemSenderKind.USER ->
+                    ChatThreadsResponseThreadsItemLastMessageSenderKind.USER
+                ChatMessagePageResponseMessagesItemSenderKind.AGENT ->
+                    ChatThreadsResponseThreadsItemLastMessageSenderKind.AGENT
+                ChatMessagePageResponseMessagesItemSenderKind.SYSTEM ->
+                    ChatThreadsResponseThreadsItemLastMessageSenderKind.SYSTEM
+            }
+        val preview =
+            ChatThreadsResponseThreadsItemLastMessage(
+                body = message.body,
+                senderKind = sender,
+                createdAt = message.createdAt,
+                hasAttachments = message.attachments.isNotEmpty(),
+                attachmentMimeTypes = message.attachments.map { it.mimeType },
+                hasLocation = message.location != null,
+                hasVisual = message.hasVisual == true || message.visual != null,
+            )
+        val updated =
+            when {
+                existing != null ->
+                    existing.copy(lastMessage = preview, lastMessageAt = message.createdAt)
+                assistantFallback ->
+                    ChatThreadsResponseThreadsItem(
+                        id = conversationId,
+                        kind = ChatThreadsResponseThreadsItemKind.AGENT,
+                        status = ChatThreadsResponseThreadsItemStatus.ACTIVE,
+                        title = AssistantName.DEFAULT,
+                        counterpart = null,
+                        myStatus = ChatThreadsResponseThreadsItemMyStatus.ACTIVE,
+                        lastMessage = preview,
+                        unreadCount = 0.0,
+                        lastMessageAt = message.createdAt,
+                        createdAt = message.createdAt,
+                    )
+                else -> return
+            }
+        dao.upsertThreads(
+            listOf(
+                ChatThreadRow(
+                    id = conversationId,
+                    json = json.encodeToString(ChatThreadsResponseThreadsItem.serializer(), updated),
+                    lastMessageAt = updated.lastMessageAt,
+                    createdAt = updated.createdAt,
+                    storedAt = nowMillis(),
+                )
+            )
+        )
+    }
+
     private suspend fun saveThreads(rows: List<ChatThreadsResponseThreadsItem>) {
         val dao = dao() ?: return
         prune(dao)
@@ -913,6 +1013,7 @@ class ChatsRepository(
                 .associateBy { it.id }
                 .values
                 .sortedBy { it.createdAt }
+        merged.lastOrNull()?.let { patchThreadPreview(dao, conversationId, it) }
         return merged
     }
 

@@ -46,6 +46,7 @@ import {
   ChatsLocalStore,
   localAttachmentMediaKey,
   type ChatMessageState,
+  type QueuedAttachmentInput,
 } from '@/frontend/api/chats/local-store';
 import { createChatHttpSyncTransport } from '@/frontend/api/chats/sync-transport';
 import {
@@ -66,6 +67,7 @@ import type {
   ChatAttachment,
   ChatAttachmentInput,
   ChatAttachmentQuota,
+  ChatConversationSummary,
   ChatLocationInput,
   ChatMessage,
   ChatThread,
@@ -103,6 +105,38 @@ function scheduleIdle(run: () => void): void {
  */
 const CHAT_ATTACHMENT_URL_FRESH_MS = 40_000;
 
+/** The newest line as the Chats list row draws it. */
+function summaryLastMessageOf(
+  message: ChatMessage
+): NonNullable<ChatConversationSummary['lastMessage']> {
+  const attachments = message.attachments ?? [];
+  return {
+    body: message.body ?? null,
+    senderKind: message.senderKind,
+    createdAt: message.createdAt,
+    hasAttachments: attachments.length > 0,
+    attachmentMimeTypes: attachments.map((attachment) => attachment.mimeType),
+    hasLocation: Boolean(message.location),
+    hasVisual: Boolean(message.visual || message.hasVisual),
+  };
+}
+
+/** One thread header as the list summary it also is, with its newest line. */
+function summaryOfThread(thread: ChatThread, message: ChatMessage): ChatConversationSummary {
+  return {
+    ...thread,
+    lastMessage: summaryLastMessageOf(message),
+    lastMessageAt: message.createdAt,
+  };
+}
+
+function newClientId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export interface ChatThreadState {
   thread: ChatThread | null;
   messages: ChatMessage[];
@@ -130,10 +164,16 @@ export interface ChatThreadState {
   refresh: () => Promise<void>;
   loadOlder: () => Promise<void>;
   /**
-   * `files` are bytes still on this device; `attachments` are objects the draft
-   * already uploaded (#2419), sent without a second upload.
+   * `files` are bytes staged for this line; `uploadedFiles` names the draft
+   * objects some of them were already uploaded as (#2419), and `attachments`
+   * are objects this device holds no bytes for (another device's draft).
    */
-  send: (body: string, files?: File[], attachments?: ChatAttachmentInput[]) => Promise<boolean>;
+  send: (
+    body: string,
+    files?: File[],
+    attachments?: ChatAttachmentInput[],
+    uploadedFiles?: ReadonlyMap<File, ChatAttachmentInput>
+  ) => Promise<boolean>;
   /** Shares the member's point; online only, because a pin expires (ADR-0267). */
   sendLocation: (location: ChatLocationInput) => Promise<boolean>;
   /** Re-arms every refused line and flushes again. */
@@ -257,6 +297,11 @@ export function useChatThread(
   const pageUrlsRef = useRef(new Map<string, { url: string; at: number }>());
   /** A press is in flight before React has re-rendered the disabled composer. */
   const sendingRef = useRef(false);
+  /** A shared point painted before the server answers; its retry keeps the same line. */
+  const locationEntriesRef = useRef(
+    new Map<string, { message: ChatMessage; location: ChatLocationInput }>()
+  );
+  const locationInFlightRef = useRef(new Set<string>());
 
   /** This attachment's URL from the page's own read, when it is still fresh. */
   const pageUrl = useCallback((attachmentId: string): string | null => {
@@ -359,6 +404,10 @@ export function useChatThread(
       if (store) {
         if (nextThread) await store.saveThread(nextThread);
         await store.saveMessages(conversationId, page.messages, { replace: true });
+        if (nextThread) {
+          const newest = page.messages[page.messages.length - 1];
+          await store.saveSummary(newest ? summaryOfThread(nextThread, newest) : nextThread);
+        }
       }
 
       // One request for every file the page names (#2302), before the rows
@@ -440,6 +489,7 @@ export function useChatThread(
       if (last) {
         newestRef.current = last.id;
         markSeen();
+        await storeRef.current?.previewMessage(conversationId, last);
       }
     } catch {
       // A lost hint costs the next one, never the paint.
@@ -713,39 +763,56 @@ export function useChatThread(
    * sweep is the backstop for the cases a browser cannot clean up.
    */
   const send = useCallback(
-    async (body: string, files: File[] = [], attachments: ChatAttachmentInput[] = []) => {
+    async (
+      body: string,
+      files: File[] = [],
+      attachments: ChatAttachmentInput[] = [],
+      uploadedFiles?: ReadonlyMap<File, ChatAttachmentInput>
+    ) => {
       const trimmed = body.trim();
-      if ((!trimmed && files.length === 0 && attachments.length === 0) || sendingRef.current) {
-        return false;
-      }
-      sendingRef.current = true;
-
       const store = storeRef.current;
       const senderId = identityUserId(identity);
+      const uploadedPaths = new Set(
+        files.map((file) => uploadedFiles?.get(file)?.storagePath).filter(Boolean)
+      );
+      const queued: QueuedAttachmentInput[] = [
+        ...files.map((file) => {
+          const uploaded = uploadedFiles?.get(file);
+          return {
+            blob: file,
+            fileName: uploaded?.fileName ?? file.name,
+            mimeType: uploaded?.mimeType ?? (file.type || 'application/octet-stream'),
+            ...(uploaded ? { uploaded } : {}),
+          };
+        }),
+        ...attachments
+          .filter((attachment) => !uploadedPaths.has(attachment.storagePath))
+          .map((attachment) => ({
+            fileName: attachment.fileName,
+            mimeType: attachment.mimeType,
+            uploaded: attachment,
+          })),
+      ];
+
+      if ((!trimmed && queued.length === 0) || sendingRef.current) return false;
+      sendingRef.current = true;
 
       /**
        * A line is queued where it is written (#1033): the store and its replay
-       * intent commit in one transaction — the files' bytes included — so the
-       * bubble appears at once and the outbox uploads and sends it whenever
-       * the connection allows. The composer clears because the write is
-       * durable, not because it was delivered — the clock says which.
+       * intent commit in one transaction — the files' bytes or their already
+       * uploaded descriptors included — so the bubble appears at once and the
+       * outbox uploads and sends it whenever the connection allows. The
+       * composer clears because the write is durable, not because it was
+       * delivered — the clock says which.
        */
-      // The queue carries bytes, not objects already in the bucket. A draft's
-      // uploaded files are online by definition, so they go on the direct path
-      // (#2419); a retry keeps the draft row, and the same objects, until it
-      // lands.
-      if (store && senderId && attachments.length === 0) {
+      if (store && senderId) {
         dispatch({ type: 'sendStarted' });
         try {
           const message = await store.enqueueMessage({
             conversationId,
             body: trimmed,
             senderId,
-            attachments: files.map((file) => ({
-              blob: file,
-              fileName: file.name,
-              mimeType: file.type || 'application/octet-stream',
-            })),
+            attachments: queued,
           });
           dispatch({ type: 'messageAppended', message });
           // The queue and a staged clip are IndexedDB rows the browser may evict
@@ -771,9 +838,16 @@ export function useChatThread(
       const fresh: ChatAttachmentInput[] = [];
       try {
         for (const file of files) {
+          if (uploadedFiles?.get(file)) continue;
           fresh.push(await uploadChatAttachment(conversationId, file));
         }
-        const uploaded = [...attachments, ...fresh];
+        const uploaded = [
+          ...files
+            .map((file) => uploadedFiles?.get(file))
+            .filter((attachment): attachment is ChatAttachmentInput => Boolean(attachment)),
+          ...fresh,
+          ...attachments.filter((attachment) => !uploadedPaths.has(attachment.storagePath)),
+        ];
 
         const result = await sendChatMessage(conversationId, {
           ...(trimmed ? { body: trimmed } : {}),
@@ -788,6 +862,7 @@ export function useChatThread(
 
         dispatch({ type: 'messageAppended', message: result.message });
         void storeRef.current?.saveMessages(conversationId, [result.message]);
+        void storeRef.current?.previewMessage(conversationId, result.message);
         void refresh();
         // The files just spent allowance, so the composer's meters move with
         // them (#2325). A text-only send changes none of them.
@@ -812,36 +887,84 @@ export function useChatThread(
   );
 
   /**
-   * A shared point goes straight to the server, never through the outbox: a
-   * coordinate is true at the moment it is captured, and a replay tomorrow
-   * would pin the member where they no longer are. Offline, the composer shows
-   * the ordinary failed-send sentence instead of a stale pin.
+   * A shared point is painted immediately, but still goes straight to the
+   * server and never through the outbox: a coordinate is true when it is
+   * captured, so a replay tomorrow would pin the member where they no longer
+   * are (ADR-0267). A failure keeps the line on screen with a retry that
+   * reuses the same client id.
    */
-  const sendLocation = useCallback(
-    async (location: ChatLocationInput) => {
-      if (sendingRef.current) return false;
-      sendingRef.current = true;
-      dispatch({ type: 'sendStarted' });
+  const deliverLocation = useCallback(
+    async (clientId: string) => {
+      const entry = locationEntriesRef.current.get(clientId);
+      if (!entry || locationInFlightRef.current.has(clientId)) return false;
+      locationInFlightRef.current.add(clientId);
+      setPending((current) => ({ ...current, [clientId]: { status: 'queued' } }));
+
       try {
-        const result = await sendChatMessage(conversationId, { location });
+        const result = await sendChatMessage(conversationId, { ...entry.location, clientId });
         if (!result.success || !result.message) {
-          dispatch({ type: 'errorSet', message: result.error ?? 'تعذّر إرسال الموقع' });
-          return false;
+          throw new Error(result.error ?? 'تعذّر إرسال الموقع');
         }
-        dispatch({ type: 'messageAppended', message: result.message });
+        locationEntriesRef.current.delete(clientId);
+        setPending((current) => {
+          const next = { ...current };
+          delete next[clientId];
+          return next;
+        });
+        dispatch({ type: 'messageRemoved', messageId: entry.message.id });
+        dispatch({ type: 'messagesMerged', messages: [result.message] });
         void storeRef.current?.saveMessages(conversationId, [result.message]);
-        void refresh();
+        void storeRef.current?.previewMessage(conversationId, result.message);
         void touchLastSeen().catch(() => undefined);
         return true;
       } catch (error) {
-        dispatch({ type: 'errorSet', message: failureOf(error, 'تعذّر إرسال الموقع') });
+        if (error instanceof ApiError && error.status === 402) void loadQuota();
+        const message = failureOf(error, 'تعذّر إرسال الموقع');
+        setPending((current) => ({
+          ...current,
+          [clientId]: { status: 'failed', error: message },
+        }));
         return false;
       } finally {
-        dispatch({ type: 'sendFinished' });
-        sendingRef.current = false;
+        locationInFlightRef.current.delete(clientId);
       }
     },
-    [conversationId, refresh]
+    [conversationId, loadQuota]
+  );
+
+  const sendLocation = useCallback(
+    async (location: ChatLocationInput) => {
+      const senderId = identityUserId(identity);
+      if (!senderId) return false;
+      const clientId = newClientId();
+      const message: ChatMessage = {
+        id: `pending-location-${clientId}`,
+        conversationId,
+        senderId,
+        senderKind: 'user',
+        body: null,
+        replyToId: null,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: new Date().toISOString(),
+        clientId,
+        attachments: [],
+        location: {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy ?? null,
+          label: null,
+        },
+        replyTo: null,
+      };
+      locationEntriesRef.current.set(clientId, { message, location });
+      dispatch({ type: 'messageAppended', message });
+      setPending((current) => ({ ...current, [clientId]: { status: 'queued' } }));
+      void storeRef.current?.previewMessage(conversationId, message);
+      void deliverLocation(clientId);
+      return true;
+    },
+    [conversationId, deliverLocation, identity]
   );
 
   const edit = useCallback(async (messageId: string, body: string) => {
@@ -936,8 +1059,11 @@ export function useChatThread(
    * a refusal is that row, not an exception.
    */
   const retrySend = useCallback(() => {
+    for (const clientId of locationEntriesRef.current.keys()) {
+      if (!locationInFlightRef.current.has(clientId)) void deliverLocation(clientId);
+    }
     void engineRef.current?.retry();
-  }, []);
+  }, [deliverLocation]);
 
   /**
    * A chip opens the bytes on the device when they are there — a queued line's
