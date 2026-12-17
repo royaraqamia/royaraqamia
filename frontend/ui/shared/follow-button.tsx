@@ -19,7 +19,7 @@ import { FOLLOW_BUTTON_COPY } from './follow-button-copy';
 
 interface FollowButtonProps {
   username: string;
-  /** The name the unfollow dialogue says out loud; the handle when there is none. */
+  /** The name the button and unfollow dialogue say out loud; the handle when there is none. */
   name?: string | null;
   /** The member's id, so a blocked profile can lift the block by id. */
   memberId?: string | null;
@@ -100,6 +100,11 @@ export function FollowButton({
   // The hero variant carries the colour and the shadow; the size stays this
   // control's own, so a list row does not grow a landing-page call to action.
   const buttonClass = cn('rounded-full font-bold', size === 'md' && 'h-11 px-6');
+  // A roster repeats this control once per member, so the visible action alone
+  // would announce identically in every row (#2614). Each face's accessible
+  // label keeps the visible words and adds whose button it is.
+  const memberName = displayName(name, username);
+  const withName = (template: string) => template.replace('{name}', memberName);
 
   /**
    * Replaces the render this route already cached with the one the write made
@@ -179,6 +184,7 @@ export function FollowButton({
           variant="hero"
           size="sm"
           className={cn(buttonClass, className)}
+          aria-label={withName(FOLLOW_BUTTON_COPY.followAria)}
           onClick={() => requireSignIn(signInReturnTo ?? `/u/${username}`)}
         >
           {FOLLOW_BUTTON_COPY.follow}
@@ -195,6 +201,11 @@ export function FollowButton({
           size="sm"
           variant="outline"
           className={buttonClass}
+          aria-label={
+            pending === 'unblock'
+              ? withName(FOLLOW_BUTTON_COPY.busyUnblockAria)
+              : withName(FOLLOW_BUTTON_COPY.unblockAria)
+          }
           disabled={pending !== null}
           onClick={() => void run('unblock')}
         >
@@ -205,6 +216,11 @@ export function FollowButton({
           size="sm"
           variant="outline"
           className={buttonClass}
+          aria-label={
+            pending === 'unfollow'
+              ? withName(FOLLOW_BUTTON_COPY.busyUnfollowAria)
+              : withName(FOLLOW_BUTTON_COPY.unfollowAria)
+          }
           disabled={pending !== null}
           onClick={() => setConfirming(true)}
         >
@@ -215,6 +231,11 @@ export function FollowButton({
           size="sm"
           variant="hero"
           className={buttonClass}
+          aria-label={
+            pending === 'follow'
+              ? withName(FOLLOW_BUTTON_COPY.busyFollowAria)
+              : withName(FOLLOW_BUTTON_COPY.followAria)
+          }
           disabled={pending !== null}
           onClick={() => void run('follow')}
         >
@@ -231,9 +252,7 @@ export function FollowButton({
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent className="max-w-sm">
           <DialogTitle>{FOLLOW_BUTTON_COPY.unfollowTitle}</DialogTitle>
-          <DialogDescription>
-            {FOLLOW_BUTTON_COPY.unfollowBody.replace('{name}', displayName(name, username))}
-          </DialogDescription>
+          <DialogDescription>{withName(FOLLOW_BUTTON_COPY.unfollowBody)}</DialogDescription>
           <DialogFooter>
             <Button variant="ghost" className="rounded-full" onClick={() => setConfirming(false)}>
               {FOLLOW_BUTTON_COPY.cancel}

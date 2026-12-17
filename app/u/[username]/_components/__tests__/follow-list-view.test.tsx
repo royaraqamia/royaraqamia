@@ -33,8 +33,10 @@ describe('FollowListView', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'المتابِعون' })).toBeInTheDocument();
     expect(screen.queryByText('عودة إلى الملف')).not.toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'إلغاء المتابعة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'متابعة صالح طالب' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'إلغاء المتابعة Mahmoud Hamada' })
+    ).toBeInTheDocument();
   });
 
   it('says which list is empty rather than drawing a control', () => {

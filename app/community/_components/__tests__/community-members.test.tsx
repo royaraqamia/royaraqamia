@@ -88,8 +88,13 @@ describe('CommunityMembersPanel', () => {
   it('gives a guest a follow control without asking for states', () => {
     render(<CommunityMembersPanel members={roster} signInReturnTo="/community" />);
 
-    const buttons = screen.getAllByRole('button', { name: 'متابعة' });
+    const buttons = screen.getAllByRole('button', { name: /^متابعة / });
     expect(buttons).toHaveLength(roster.length);
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'متابعة صالح طالب',
+      'متابعة Mahmoud Hamada',
+      'متابعة رؤية رقميّة',
+    ]);
     expect(api.fetchMemberFollowStates).not.toHaveBeenCalled();
 
     fireEvent.click(buttons[0]!);
@@ -113,7 +118,7 @@ describe('CommunityMembersPanel', () => {
     render(<CommunityMembersPanel members={roster} />);
 
     expect(api.fetchMemberFollowStates).toHaveBeenCalledWith(['u1', 'u2', 'u3']);
-    expect(screen.queryByRole('button', { name: 'متابعة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^متابعة / })).not.toBeInTheDocument();
     // The viewer's own row holds «أنت» instead of a control.
     expect(document.querySelectorAll('[data-visual="member-follow-pending"]')).toHaveLength(
       roster.length - 1
@@ -136,8 +141,10 @@ describe('CommunityMembersPanel', () => {
 
     render(<CommunityMembersPanel members={roster} />);
 
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'إلغاء المتابعة صالح طالب' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'متابعة Mahmoud Hamada' })).toBeInTheDocument();
     expect(screen.getAllByText('أنت')).toHaveLength(1);
     expect(document.querySelectorAll('[data-visual="member-follow-pending"]')).toHaveLength(0);
   });
@@ -176,7 +183,7 @@ describe('CommunityMembersPanel', () => {
     await waitFor(() => {
       expect(document.querySelectorAll('[data-visual="member-follow-pending"]')).toHaveLength(0);
     });
-    expect(screen.queryByRole('button', { name: 'متابعة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^متابعة / })).not.toBeInTheDocument();
   });
 
   it('waits for the session before drawing the guest control', () => {
@@ -190,7 +197,7 @@ describe('CommunityMembersPanel', () => {
 
     render(<CommunityMembersPanel members={roster} />);
 
-    expect(screen.queryByRole('button', { name: 'متابعة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^متابعة / })).not.toBeInTheDocument();
   });
 
   it('pins the signed-in member first and labels only their row', () => {
@@ -234,8 +241,10 @@ describe('CommunityMembersPanel', () => {
 
     // The viewer's row carries «أنت» in the button's slot, and no button.
     expect(screen.getAllByText('أنت')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'إلغاء المتابعة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'متابعة صالح طالب' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'إلغاء المتابعة Mahmoud Hamada' })
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 
@@ -300,7 +309,9 @@ describe('CommunityRosterStatesProvider', () => {
     );
 
     expect(api.fetchMemberFollowStates).toHaveBeenCalledTimes(1);
-    expect(await screen.findAllByRole('button', { name: 'إلغاء المتابعة' })).toHaveLength(2);
+    expect(
+      await screen.findAllByRole('button', { name: 'إلغاء المتابعة Mahmoud Hamada' })
+    ).toHaveLength(2);
   });
 });
 
@@ -340,7 +351,9 @@ describe('CommunityMembersStrip', () => {
     render(<CommunityMembersStrip members={roster} />);
 
     expect(api.fetchMemberFollowStates).toHaveBeenCalledWith(['u1', 'u2', 'u3']);
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'متابعة صالح طالب' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'إلغاء المتابعة Mahmoud Hamada' })
+    ).toBeInTheDocument();
   });
 });

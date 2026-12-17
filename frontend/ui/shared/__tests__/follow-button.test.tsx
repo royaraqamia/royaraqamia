@@ -30,14 +30,76 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+describe('FollowButton accessible name', () => {
+  it('names the member in the label, falling back to the handle', () => {
+    render(<FollowButton username="sara" initialState="not_following" signedIn />);
+
+    expect(screen.getByRole('button', { name: 'متابعة @sara' })).toHaveTextContent('متابعة');
+  });
+
+  it('uses the member display name when there is one', () => {
+    render(<FollowButton username="sara" name="سارة" initialState="not_following" signedIn />);
+
+    expect(screen.getByRole('button', { name: 'متابعة سارة' })).toHaveTextContent('متابعة');
+  });
+
+  it('gives two roster rows different accessible names', () => {
+    render(
+      <>
+        <FollowButton username="sara" name="سارة" initialState="not_following" signedIn />
+        <FollowButton username="omar" name="عمر" initialState="not_following" signedIn />
+      </>
+    );
+
+    const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(names).toEqual(['متابعة سارة', 'متابعة عمر']);
+    expect(new Set(names).size).toBe(2);
+  });
+
+  it('names the guest follow face and keeps the visible action first', () => {
+    render(
+      <FollowButton username="sara" name="سارة" initialState="not_following" signedIn={false} />
+    );
+
+    const button = screen.getByRole('button', { name: 'متابعة سارة' });
+    expect(button).toHaveTextContent('متابعة');
+    expect(button.getAttribute('aria-label')).toMatch(/^متابعة /);
+  });
+
+  it('names each signed-in face after the visible action', () => {
+    const faces: Array<{ initialState: 'blocked' | 'following' | 'not_following'; name: string }> =
+      [
+        { initialState: 'blocked', name: 'إلغاء الحظر سارة' },
+        { initialState: 'following', name: 'إلغاء المتابعة سارة' },
+        { initialState: 'not_following', name: 'متابعة سارة' },
+      ];
+
+    for (const face of faces) {
+      const { unmount } = render(
+        <FollowButton
+          username="sara"
+          name="سارة"
+          initialState={face.initialState}
+          memberId="m-1"
+          signedIn
+        />
+      );
+      const button = screen.getByRole('button', { name: face.name });
+      expect(button.getAttribute('aria-label')).toBe(face.name);
+      expect(button.getAttribute('aria-label')?.startsWith(button.textContent ?? '\0')).toBe(true);
+      unmount();
+    }
+  });
+});
+
 describe('FollowButton client cache', () => {
   it('refreshes the route after a follow the server accepted', async () => {
     api.followMember.mockResolvedValue({ success: true, state: 'following' });
 
     render(<FollowButton username="sara" initialState="not_following" signedIn />);
-    fireEvent.click(screen.getByRole('button', { name: 'متابعة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'متابعة @sara' }));
 
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة @sara' })).toBeEnabled();
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -45,10 +107,10 @@ describe('FollowButton client cache', () => {
     api.unfollowMember.mockResolvedValue({ success: true, state: 'not_following' });
 
     render(<FollowButton username="sara" initialState="following" signedIn />);
-    fireEvent.click(screen.getByRole('button', { name: 'إلغاء المتابعة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء المتابعة @sara' }));
     fireEvent.click(await screen.findByRole('button', { name: 'نعم، إلغاء المتابعة' }));
 
-    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'متابعة @sara' })).toBeEnabled();
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -56,9 +118,9 @@ describe('FollowButton client cache', () => {
     api.unblockMember.mockResolvedValue(undefined);
 
     render(<FollowButton username="sara" memberId="member-1" initialState="blocked" signedIn />);
-    fireEvent.click(screen.getByRole('button', { name: 'إلغاء الحظر' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء الحظر @sara' }));
 
-    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'متابعة @sara' })).toBeEnabled();
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -70,7 +132,7 @@ describe('FollowButton client cache', () => {
     });
 
     render(<FollowButton username="sara" initialState="not_following" signedIn />);
-    fireEvent.click(screen.getByRole('button', { name: 'متابعة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'متابعة @sara' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('لا يمكن متابعة هذا العضو.');
     expect(router.refresh).not.toHaveBeenCalled();
@@ -83,12 +145,12 @@ describe('FollowButton busy label', () => {
     api.followMember.mockReturnValue(follow.promise);
 
     render(<FollowButton username="sara" initialState="not_following" signedIn />);
-    fireEvent.click(screen.getByRole('button', { name: 'متابعة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'متابعة @sara' }));
 
-    expect(await screen.findByRole('button', { name: 'جاري المتابعة...' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'جاري المتابعة... @sara' })).toBeDisabled();
 
     follow.release({ success: true, state: 'following' });
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة @sara' })).toBeEnabled();
   });
 
   it('names the unfollow while the unfollow is being written', async () => {
@@ -96,13 +158,15 @@ describe('FollowButton busy label', () => {
     api.unfollowMember.mockReturnValue(unfollow.promise);
 
     render(<FollowButton username="sara" initialState="following" signedIn />);
-    fireEvent.click(screen.getByRole('button', { name: 'إلغاء المتابعة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء المتابعة @sara' }));
     fireEvent.click(await screen.findByRole('button', { name: 'نعم، إلغاء المتابعة' }));
 
-    expect(await screen.findByRole('button', { name: 'جاري إلغاء المتابعة...' })).toBeDisabled();
+    expect(
+      await screen.findByRole('button', { name: 'جاري إلغاء المتابعة... @sara' })
+    ).toBeDisabled();
 
     unfollow.release({ success: true, state: 'not_following' });
-    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'متابعة @sara' })).toBeEnabled();
   });
 
   it('names the unblock while the block is being lifted', async () => {
@@ -110,12 +174,12 @@ describe('FollowButton busy label', () => {
     api.unblockMember.mockReturnValue(unblock.promise);
 
     render(<FollowButton username="sara" memberId="member-1" initialState="blocked" signedIn />);
-    fireEvent.click(screen.getByRole('button', { name: 'إلغاء الحظر' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إلغاء الحظر @sara' }));
 
-    expect(await screen.findByRole('button', { name: 'جاري إلغاء الحظر...' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'جاري إلغاء الحظر... @sara' })).toBeDisabled();
     expect(api.unblockMember).toHaveBeenCalledWith('member-1');
 
     unblock.release({ success: true, state: 'not_following' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'متابعة' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'متابعة @sara' })).toBeEnabled());
   });
 });

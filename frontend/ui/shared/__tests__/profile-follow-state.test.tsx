@@ -96,7 +96,7 @@ describe('ProfileFollowButton', () => {
 
     render(<ProfileFollowButton username="sara" memberId="m-1" />);
 
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة @sara' })).toBeEnabled();
     expect(mocks.getFollowState).toHaveBeenCalledWith('sara');
   });
 
@@ -105,7 +105,7 @@ describe('ProfileFollowButton', () => {
 
     render(<ProfileFollowButton username="sara" memberId="m-1" />);
 
-    await screen.findByRole('button', { name: 'متابعة' });
+    await screen.findByRole('button', { name: 'متابعة @sara' });
     expect(mocks.publishFollowCounts).not.toHaveBeenCalled();
   });
 
@@ -113,33 +113,35 @@ describe('ProfileFollowButton', () => {
     mocks.getFollowState.mockResolvedValue(answer({ state: 'following' }));
 
     render(<ProfileFollowButton username="sara" memberId="m-1" />);
-    await screen.findByRole('button', { name: 'إلغاء المتابعة' });
+    await screen.findByRole('button', { name: 'إلغاء المتابعة @sara' });
     cleanup();
 
     mocks.getFollowState.mockResolvedValue(answer({ state: 'not_following' }));
     render(<ProfileFollowButton username="sara" memberId="m-1" />);
 
-    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'متابعة @sara' })).toBeEnabled();
     expect(mocks.getFollowState).toHaveBeenCalledTimes(2);
   });
 
   it('follows another tab’s change when the focus read answers', async () => {
     mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'following' }));
     render(<ProfileFollowButton username="focus-flip" memberId="m-1" />);
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة @focus-flip' })).toBeEnabled();
 
     // Another tab unfollowed; this one regains focus and the server says so.
     mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'not_following' }));
     await returnToTab();
 
-    expect(await screen.findByRole('button', { name: 'متابعة' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'متابعة @focus-flip' })).toBeEnabled();
     expect(mocks.getFollowState).toHaveBeenCalledTimes(2);
   });
 
   it('stands pending while the focus read is in flight, not on its last answer', async () => {
     mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'following' }));
     const { container } = render(<ProfileFollowButton username="focus-pending" memberId="m-1" />);
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+    expect(
+      await screen.findByRole('button', { name: 'إلغاء المتابعة @focus-pending' })
+    ).toBeEnabled();
 
     // The revalidation never answers: the pre-write button must not stay up.
     mocks.getFollowState.mockReturnValue(new Promise(() => {}));
@@ -161,21 +163,23 @@ describe('ProfileFollowButton', () => {
 
     render(<ProfileFollowButton username="sara" memberId="m-1" />);
 
-    expect(screen.getByRole('button', { name: 'متابعة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'متابعة @sara' })).toBeInTheDocument();
     expect(mocks.getFollowState).not.toHaveBeenCalled();
   });
 
   it('draws the cached standing for an unconfirmed member offline', async () => {
     mocks.getFollowState.mockResolvedValueOnce(answer({ state: 'following' }));
     const first = render(<ProfileFollowButton username="offline-sara" memberId="m-1" />);
-    await screen.findByRole('button', { name: 'إلغاء المتابعة' });
+    await screen.findByRole('button', { name: 'إلغاء المتابعة @offline-sara' });
     first.unmount();
 
     asViewer({ sessionUserId: null, hasSession: false, isUnconfirmed: true });
     mocks.getFollowState.mockRejectedValue(new Error('offline'));
     render(<ProfileFollowButton username="offline-sara" memberId="m-1" />);
 
-    expect(await screen.findByRole('button', { name: 'إلغاء المتابعة' })).toBeEnabled();
+    expect(
+      await screen.findByRole('button', { name: 'إلغاء المتابعة @offline-sara' })
+    ).toBeEnabled();
   });
 });
 
