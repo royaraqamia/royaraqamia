@@ -26,6 +26,29 @@ data class SensitiveCacheEntry(
 
 data class SensitiveCacheUsage(val count: Int, val bytes: Long)
 
+/** One decrypted screen read the shell can paint before any page code runs. */
+data class BootstrapEntry(
+    val key: String,
+    val version: Int,
+    val dataJson: String,
+    val updatedAt: Long,
+)
+
+/**
+ * The bounded, versioned first-paint payload (#2609).
+ *
+ * It is built from the same sealed rows the member reads by key, and carries
+ * the entries' stamps so the page can keep its stale marker and still replace
+ * them with a fresher network answer. Nothing here is persisted: the sealed
+ * store stays the source of truth and a sign-out clears it.
+ */
+data class BootstrapPayload(
+    val schema: Int = SensitiveReadCache.BOOTSTRAP_SCHEMA,
+    val identity: String,
+    val generatedAt: Long,
+    val entries: List<BootstrapEntry>,
+)
+
 data class SensitiveCacheRow(
     val identity: String,
     val key: String,
@@ -192,6 +215,39 @@ class SensitiveReadCache(
         return SensitiveCacheUsage(rows.size, rows.sumOf { it.bytes.toLong() })
     }
 
+    /**
+     * The bounded first-paint payload for [identity] (#2609).
+     *
+     * Rows are walked most-recently-accessed first, past the same expiry and
+     * shape rules as [read], and the walk stops at the entry or byte ceiling so
+     * a large partition cannot turn a cold start into a long decrypt. An
+     * unreadable row clears the identity's tier through [read] and reads as a
+     * miss, never as plaintext.
+     */
+    @Synchronized
+    fun bootstrap(
+        identity: String,
+        maxAgeMs: Long = MAX_AGE_MS,
+        now: Long = clock(),
+    ): BootstrapPayload? {
+        if (!isValidIdentity(identity)) return null
+        val entries = mutableListOf<BootstrapEntry>()
+        var bytes = 0
+        for (row in store.rows(identity).sortedByDescending { it.accessedAt }) {
+            if (entries.size >= MAX_BOOTSTRAP_ENTRIES) break
+            val entry = read(identity, row.key, row.version, maxAgeMs) ?: continue
+            val size = entry.dataJson.toByteArray(Charsets.UTF_8).size
+            if (bytes + size > MAX_BOOTSTRAP_BYTES) break
+            bytes += size
+            entries.add(BootstrapEntry(row.key, row.version, entry.dataJson, entry.updatedAt))
+        }
+        return BootstrapPayload(
+            identity = identity,
+            generatedAt = now,
+            entries = entries,
+        )
+    }
+
     /** Drops entries past the list window, keeping live keys and identity facts. */
     @Synchronized
     fun prune(
@@ -240,6 +296,9 @@ class SensitiveReadCache(
         const val MAX_ENTRIES = 200
         const val MAX_BYTES = 50L * 1024L * 1024L
         const val MAX_ENTRY_BYTES = 256 * 1024
+        const val MAX_BOOTSTRAP_ENTRIES = 24
+        const val MAX_BOOTSTRAP_BYTES = 384 * 1024
+        const val BOOTSTRAP_SCHEMA = 1
         const val MAX_AGE_MS = 30L * 24L * 60L * 60L * 1000L
         const val IDENTITY_FACT_PREFIX = "assistant:"
         const val ENVELOPE_PREFIX = "sealed:v1:"

@@ -247,6 +247,43 @@ class ShellReadCacheBridgeTest {
     }
 
     @Test
+    fun `boot payload is identity-scoped, bounded and carries no ciphertext`() {
+        val cache = SensitiveReadCache(MemorySensitiveCacheStore(), ReversibleCipher())
+        cache.write("user:u1", "account:memory", 1, """{"facts":[]}""", 55)
+        cache.write("user:u2", "account:memory", 1, "other", 55)
+        val bridge = bridge(cache)
+
+        val answer =
+            result(
+                bridge.handle(
+                    "bootPayload",
+                    JSONObject()
+                        .put("identity", "user:u1")
+                        .put("maxAgeMs", -1)
+                        .toString(),
+                )
+            )
+        assertTrue(answer.getBoolean("ok"))
+        val payload = answer.getJSONObject("payload")
+        assertEquals(SensitiveReadCache.BOOTSTRAP_SCHEMA, payload.getInt("schema"))
+        assertEquals("user:u1", payload.getString("identity"))
+        val entries = payload.getJSONArray("entries")
+        assertEquals(1, entries.length())
+        val entry = entries.getJSONObject(0)
+        assertEquals("account:memory", entry.getString("key"))
+        assertEquals(1, entry.getInt("version"))
+        assertEquals("""{"facts":[]}""", entry.getString("data"))
+        assertEquals(55L, entry.getLong("updatedAt"))
+        assertFalse(answer.toString().contains("sealed:v1"))
+        assertFalse(answer.toString().contains("other"))
+
+        val invalid =
+            result(bridge.handle("bootPayload", JSONObject().put("identity", "other").toString()))
+        assertFalse(invalid.getBoolean("ok"))
+        assertEquals("invalid", invalid.getString("reason"))
+    }
+
+    @Test
     fun `purge state and record purge move the shell state`() {
         val cache = SensitiveReadCache(MemorySensitiveCacheStore(), ReversibleCipher())
         val bridge = bridge(cache)

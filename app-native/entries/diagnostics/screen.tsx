@@ -28,6 +28,7 @@ import {
  */
 
 const TIER_LABEL: Record<string, string> = {
+  bootstrap: 'حمولة الإقلاع',
   memory: 'ذاكرة',
   snapshot: 'لقطة',
   durable: 'دائم',

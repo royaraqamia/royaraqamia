@@ -101,6 +101,7 @@ class ShellReadCacheBridge(
                     }
                     "prune" -> prune(body)
                     "usage" -> usage(body)
+                    "bootPayload" -> bootPayload(body)
                     "purgeState" -> {
                         val state = runCatching { JSONObject(purgeStatusJson()) }.getOrElse { JSONObject() }
                         JSONObject().put("ok", true).put("state", state)
@@ -147,6 +148,55 @@ class ShellReadCacheBridge(
         return JSONObject().put("ok", true).put("stored", stored).apply {
             if (!stored) put("reason", "refused")
         }
+    }
+
+    /**
+     * The bounded first-paint payload for the shell (#2609). It is the same
+     * decrypted rows a keyed read would answer, scoped to one identity and
+     * never a key or ciphertext; the page seeds only memory from it and still
+     * revalidates and still asks the server before an action.
+     */
+    private fun bootPayload(body: JSONObject): JSONObject {
+        val identity = identityOf(body) ?: return error("invalid")
+        val maxAge =
+            if (!body.has("maxAgeMs") || body.isNull("maxAgeMs")) {
+                SensitiveReadCache.MAX_AGE_MS
+            } else {
+                val raw = (body.opt("maxAgeMs") as? Number)?.toLong() ?: return error("invalid")
+                if (raw < -1) return error("invalid")
+                raw
+            }
+        val now =
+            if (body.has("now") && !body.isNull("now")) {
+                val raw = (body.opt("now") as? Number)?.toLong() ?: return error("invalid")
+                if (raw < 0) return error("invalid")
+                raw
+            } else {
+                null
+            }
+        val payload =
+            if (now == null) cache.bootstrap(identity, maxAge)
+            else cache.bootstrap(identity, maxAge, now)
+        if (payload == null) {
+            return JSONObject().put("ok", true).put("payload", JSONObject.NULL)
+        }
+        val entries = org.json.JSONArray()
+        for (entry in payload.entries) {
+            entries.put(
+                JSONObject()
+                    .put("key", entry.key)
+                    .put("version", entry.version)
+                    .put("data", entry.dataJson)
+                    .put("updatedAt", entry.updatedAt)
+            )
+        }
+        val answer =
+            JSONObject()
+                .put("schema", payload.schema)
+                .put("identity", payload.identity)
+                .put("generatedAt", payload.generatedAt)
+                .put("entries", entries)
+        return JSONObject().put("ok", true).put("payload", answer)
     }
 
     private fun remove(body: JSONObject): JSONObject {

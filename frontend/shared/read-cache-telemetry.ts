@@ -11,7 +11,7 @@
  */
 
 /** The tiers a first paint can come from. `network` is a paint, not a hit. */
-export type ReadCacheTier = 'memory' | 'snapshot' | 'durable' | 'network';
+export type ReadCacheTier = 'bootstrap' | 'memory' | 'snapshot' | 'durable' | 'network';
 
 export interface ReadCachePaint {
   tier: ReadCacheTier;
@@ -29,7 +29,7 @@ export interface ReadCacheTelemetry {
 }
 
 const counters: ReadCacheTelemetry = {
-  paints: { memory: 0, snapshot: 0, durable: 0, network: 0 },
+  paints: { bootstrap: 0, memory: 0, snapshot: 0, durable: 0, network: 0 },
   misses: 0,
   last: null,
 };
@@ -56,7 +56,7 @@ export function readCacheTelemetry(): ReadCacheTelemetry {
 
 /** Drops every counter. The sign-out purge and tests use it. */
 export function resetCacheTelemetry(): void {
-  counters.paints = { memory: 0, snapshot: 0, durable: 0, network: 0 };
+  counters.paints = { bootstrap: 0, memory: 0, snapshot: 0, durable: 0, network: 0 };
   counters.misses = 0;
   counters.last = null;
 }

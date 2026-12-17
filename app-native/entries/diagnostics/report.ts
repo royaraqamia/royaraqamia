@@ -144,7 +144,7 @@ export function reportText(snapshot: DiagnosticsSnapshot): string {
       launch.loadMs === null ? '' : ` · التحميل: ${launch.loadMs} م.ث`
     }`,
     `ذاكرة القراءة: ${cache.last === null ? 'لم تُقرأ' : `${cache.last.tier} بعمر ${cache.last.ageMs} م.ث`}`,
-    `إصابات: ذاكرة ${cache.paints.memory} · لقطة ${cache.paints.snapshot} · دائم ${cache.paints.durable} · شبكة ${cache.paints.network}`,
+    `إصابات: إقلاع ${cache.paints.bootstrap} · ذاكرة ${cache.paints.memory} · لقطة ${cache.paints.snapshot} · دائم ${cache.paints.durable} · شبكة ${cache.paints.network}`,
     `بلا نسخة: ${cache.misses}`,
     `المخزن الدائم: ${
       cache.durable === null

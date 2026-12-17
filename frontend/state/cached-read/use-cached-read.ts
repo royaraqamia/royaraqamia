@@ -15,6 +15,7 @@ import {
   getMemoryPurgeEpoch,
   getMemoryRevision,
   readMemoryEntry,
+  readMemoryEntryTier,
   removeMemoryEntry,
   subscribeToMemoryCache,
   writeMemoryEntry,
@@ -327,7 +328,15 @@ export function useCachedRead<T>(options: CachedReadOptions<T>): CachedReadState
     const best = newer(memoryCopy, sensitiveRef.current ? null : snapshotRef.current);
     // The first paint's measurement (#2406): which of the two fast tiers held
     // the copy, and how old it was. The durable upgrade above reports itself.
-    if (best) noteCachePaint(best === memoryCopy ? 'memory' : 'snapshot', best.updatedAt);
+    if (best) {
+      const tier =
+        best !== memoryCopy
+          ? 'snapshot'
+          : readMemoryEntryTier(identity, key, version) === 'bootstrap'
+            ? 'bootstrap'
+            : 'memory';
+      noteCachePaint(tier, best.updatedAt);
+    }
     // A warm that filled this read moments before the mount (#2400) already
     // asked the server. The mount paints that answer and does not ask again;
     // the stamp is consumed once, so a later mount in the same document

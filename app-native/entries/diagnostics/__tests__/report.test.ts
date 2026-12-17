@@ -24,7 +24,7 @@ const launch: LaunchFacts = {
 };
 
 const cache: CacheFacts = {
-  paints: { memory: 0, snapshot: 1, durable: 0, network: 0 },
+  paints: { bootstrap: 0, memory: 0, snapshot: 1, durable: 0, network: 0 },
   misses: 0,
   last: { tier: 'snapshot', ageMs: 1_500 },
   durable: { count: 3, bytes: 4_096 },
