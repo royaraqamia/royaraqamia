@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import { isDetailRoute } from '@/frontend/shared/local-store/snapshot-route';
+import {
+  forgetNativeSnapshots,
+  readNativeSnapshot,
+  removeNativeSnapshot,
+  usesNativeSnapshotTier,
+  writeNativeSnapshot,
+} from '@/frontend/shared/local-store/snapshot-boot';
 
 /**
  * The last screen a surface painted, kept where the first frame can reach it
@@ -13,11 +20,13 @@ import { isDetailRoute } from '@/frontend/shared/local-store/snapshot-route';
  * device. WhatsApp never does this, because its list is on screen before the app
  * is interactive.
  *
- * So the rows the list *rendered* are written to `localStorage` when they paint,
- * and the next cold mount reads them synchronously — before the store answers —
- * then replaces them wholesale. `localStorage` rather than IndexedDB on purpose:
- * it is synchronous, so the first render can have the rows, which is the entire
- * point.
+ * So the rows the list *rendered* are written when they paint, and the next
+ * cold mount reads them synchronously — before the store answers — then replaces
+ * them wholesale. On the web they live in `localStorage` for that synchronous
+ * read; a bridge-capable bundled shell keeps identity-scoped snapshots in the
+ * sealed native store (#2609, ADR-0289) and seeds the synchronous map from the
+ * bounded boot payload, never a plaintext web copy. The public scope stays in
+ * `localStorage` because it is not identity-scoped and survives sign-out.
  *
  * One scope, one store: a snapshot belongs to the same partition the Local
  * Store uses (`LocalIdentity`), so it can only ever be read by the identity that
@@ -156,13 +165,17 @@ export function readSnapshot<T>(
   scope: SnapshotScope,
   route: string,
   version: number = SNAPSHOT_SCHEMA_VERSION,
-  storage: Storage | null = browserStorage()
+  storage?: Storage | null
 ): T | null {
+  if (storage === undefined && usesNativeSnapshotTier(scope)) {
+    return readNativeSnapshot<T>(scope, route, version);
+  }
+  const target = storage === undefined ? browserStorage() : storage;
   const key = snapshotKey(scope, route);
 
   let raw: string | null;
   try {
-    raw = storage?.getItem(key) ?? null;
+    raw = target?.getItem(key) ?? null;
   } catch {
     return null;
   }
@@ -192,9 +205,11 @@ export function writeSnapshot<T>(
   route: string,
   data: T,
   options: SnapshotWriteOptions<T> = {},
-  storage: Storage | null = browserStorage()
+  storage?: Storage | null
 ): boolean {
-  if (!storage) return false;
+  const native = storage === undefined && usesNativeSnapshotTier(scope);
+  const target = storage === undefined ? browserStorage() : storage;
+  if (!native && !target) return false;
 
   const version = options.version ?? SNAPSHOT_SCHEMA_VERSION;
   const maxBytes = options.maxBytes ?? SNAPSHOT_MAX_BYTES;
@@ -214,11 +229,17 @@ export function writeSnapshot<T>(
     previousBytes = bytes;
 
     if (bytes <= maxBytes) {
+      if (native) {
+        writeNativeSnapshot(scope as LocalIdentity, route, value, version);
+        parsedValues.delete(key);
+        notifySnapshots();
+        return true;
+      }
       try {
         // Another render (or another surface) may already have written exactly
         // this; the write is skipped rather than repeated.
-        if (storage.getItem(key) === payload) return true;
-        storage.setItem(key, payload);
+        if (target!.getItem(key) === payload) return true;
+        target!.setItem(key, payload);
       } catch {
         return false;
       }
@@ -238,13 +259,18 @@ export function writeSnapshot<T>(
 export function removeSnapshot(
   scope: SnapshotScope,
   route: string,
-  storage: Storage | null = browserStorage()
+  storage?: Storage | null
 ): void {
   const key = snapshotKey(scope, route);
-  try {
-    storage?.removeItem(key);
-  } catch {
-    // A store that cannot forget is not worth failing a render over.
+  if (storage === undefined && usesNativeSnapshotTier(scope)) {
+    removeNativeSnapshot(scope, route);
+  } else {
+    const target = storage === undefined ? browserStorage() : storage;
+    try {
+      target?.removeItem(key);
+    } catch {
+      // A store that cannot forget is not worth failing a render over.
+    }
   }
   parsedValues.delete(key);
   notifySnapshots();
@@ -260,23 +286,28 @@ export function removeSnapshot(
  * {@link clearPublicSnapshots} is that half, and {@link clearAllSnapshots} is
  * the hard reset a cache-schema bump and a test both need.
  */
-export function clearSnapshots(storage: Storage | null = browserStorage()): void {
-  if (!storage) return;
-  removeWhere(storage, (key) => !isPublicKey(key));
+export function clearSnapshots(storage?: Storage | null): void {
+  const target = storage === undefined ? browserStorage() : storage;
+  if (storage === undefined) forgetNativeSnapshots();
+  if (!target) return;
+  removeWhere(target, (key) => !isPublicKey(key));
 }
 
 /** Forgets the public scope only: a schema bump, or a test's own reset. */
-export function clearPublicSnapshots(storage: Storage | null = browserStorage()): void {
-  if (!storage) return;
-  removeWhere(storage, isPublicKey);
-  forgetDetailIndex(storage);
+export function clearPublicSnapshots(storage?: Storage | null): void {
+  const target = storage === undefined ? browserStorage() : storage;
+  if (!target) return;
+  removeWhere(target, isPublicKey);
+  forgetDetailIndex(target);
 }
 
 /** Forgets both scopes: the whole store, as one operation. */
-export function clearAllSnapshots(storage: Storage | null = browserStorage()): void {
-  if (!storage) return;
-  removeWhere(storage, () => true);
-  forgetDetailIndex(storage);
+export function clearAllSnapshots(storage?: Storage | null): void {
+  const target = storage === undefined ? browserStorage() : storage;
+  if (storage === undefined) forgetNativeSnapshots();
+  if (!target) return;
+  removeWhere(target, () => true);
+  forgetDetailIndex(target);
 }
 
 /**

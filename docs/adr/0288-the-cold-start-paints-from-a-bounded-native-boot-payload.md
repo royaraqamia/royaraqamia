@@ -38,7 +38,8 @@ even though the device already holds the answer.
 
 - A cold start with cached sensitive rows paints them without a skeleton, and
   an offline revalidation keeps them on screen with the existing stale marker.
-- Local Store IndexedDB rows keep their existing async hydration; a future
-  payload extension can cover them without changing the contract.
+- Local Store IndexedDB rows kept their existing async hydration in this
+  change; [ADR-0289](0289-local-store-snapshots-ride-the-native-boot-payload.md)
+  extends the same payload to the Local Store snapshot rows.
 - An older shell without `bootPayload`, the web origin and the browser keep the
   existing path unchanged.
