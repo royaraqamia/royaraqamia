@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { FileText, User } from 'lucide-react';
 
+import { AvatarImage } from '@/frontend/ui/shared/avatar-image';
 import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { ViewerImageLink } from '@/frontend/ui/viewer/viewer-launcher';
@@ -90,19 +91,24 @@ export function CommunityPostView({ post: p, author, postTags, body }: Community
                     data-visual="community-post-author"
                     className="flex w-fit items-center gap-2.5 hover:opacity-85 transition-opacity duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
-                    {author.avatar_url?.trim() ? (
-                      <BoundedImage
+                    <span className="relative inline-flex size-7 shrink-0">
+                      <AvatarImage
                         src={author.avatar_url}
                         alt={author.name}
                         width={28}
                         height={28}
-                        className="rounded-full object-cover ring-2 ring-primary/20 shrink-0"
+                        sizes="28px"
+                        className="rounded-full object-cover ring-2 ring-primary/20"
+                        fallback={
+                          <span
+                            aria-hidden="true"
+                            className="flex size-7 items-center justify-center rounded-full bg-primary/15 font-medium text-primary"
+                          >
+                            <User className="size-3.5" />
+                          </span>
+                        }
                       />
-                    ) : (
-                      <div className="size-7 rounded-full bg-primary/15 flex items-center justify-center text-primary font-medium shrink-0">
-                        <User className="size-3.5" />
-                      </div>
-                    )}
+                    </span>
                     <span className="flex min-w-0 flex-col text-start">
                       <span className="font-bold text-foreground leading-tight">{author.name}</span>
                       <span className="text-[11px] text-muted-foreground leading-tight">

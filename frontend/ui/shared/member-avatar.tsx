@@ -1,6 +1,6 @@
 import { User } from 'lucide-react';
 import { cn } from '@/frontend/shared/cn';
-import { BoundedImage } from '@/frontend/ui/shared/bounded-image';
+import { AvatarImage } from '@/frontend/ui/shared/avatar-image';
 import { PresenceDot } from '@/frontend/ui/shared/presence-dot';
 
 export type MemberAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -51,29 +51,29 @@ export function MemberAvatar({
 }: MemberAvatarProps) {
   const tokens = SIZES[size];
   const initial = name?.trim()?.charAt(0) ?? null;
+  const fallback = initial ? (
+    <span aria-hidden="true" className={tokens.initial}>
+      {initial}
+    </span>
+  ) : (
+    <User className={cn('text-muted-foreground', tokens.icon)} aria-hidden="true" />
+  );
 
   const content = (
     <span
       className={cn(
-        'flex size-full items-center justify-center overflow-hidden rounded-full bg-muted/60 font-bold text-primary'
+        'relative flex size-full items-center justify-center overflow-hidden rounded-full bg-muted/60 font-bold text-primary'
       )}
     >
-      {avatarUrl?.trim() ? (
-        <BoundedImage
-          src={avatarUrl}
-          alt={name ?? ''}
-          width={96}
-          height={96}
-          sizes={sizes}
-          className="size-full rounded-full object-cover"
-        />
-      ) : initial ? (
-        <span aria-hidden="true" className={tokens.initial}>
-          {initial}
-        </span>
-      ) : (
-        <User className={cn('text-muted-foreground', tokens.icon)} aria-hidden="true" />
-      )}
+      <AvatarImage
+        src={avatarUrl}
+        alt={name ?? ''}
+        width={96}
+        height={96}
+        sizes={sizes}
+        className="rounded-full object-cover"
+        fallback={fallback}
+      />
     </span>
   );
 

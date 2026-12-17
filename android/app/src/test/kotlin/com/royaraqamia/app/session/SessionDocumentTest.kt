@@ -151,6 +151,27 @@ class SessionDocumentTest {
     }
 
     @Test
+    fun `a native sign-in publishes the session into the site jar`() = runBlocking {
+        val jar = FakeCookies(null)
+        val raw =
+            """{"access_token":"app-1","expires_at":3000,"refresh_token":"app-refresh","user":{"id":"user-1"}}"""
+        val session =
+            Session(
+                MemoryTokenStore(),
+                FixedRefresher(RefreshOutcome.Refused),
+                MemoryIdentityStorage(),
+                document = jar,
+            )
+
+        session.signIn(TokenPair("app-1", "app-refresh", "user-1", expiresAt = 3_000, raw = raw))
+
+        assertEquals("the site cookie is written for a remote crossing", 1, jar.writes)
+        assertEquals(raw, jar.session?.raw)
+        assertEquals("app-1", jar.session?.accessToken)
+        assertEquals("user-1", jar.session?.userId)
+    }
+
+    @Test
     fun `a page that signed out signs the app out with it`() = runBlocking {
         val jar = FakeCookies(documentSession())
         val session = Session(MemoryTokenStore(), FixedRefresher(RefreshOutcome.Refused), MemoryIdentityStorage(), document = jar)

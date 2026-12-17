@@ -47,6 +47,21 @@ object NativeAuthProvider {
                     store = store,
                     refresher = SupabaseTokenRefresher(BuildConfig.SUPABASE_AUTH_URL, BuildConfig.SUPABASE_ANON_KEY),
                     identities = com.royaraqamia.app.store.PreferencesIdentityStorage(app),
+                    // The bundle's native session also publishes the site's
+                    // `@supabase/ssr` cookie for the live origin. Remote routes
+                    // (notably `/admin`) are server-authorised pages on
+                    // `https://royaraqamia.com`; without the cookie a member
+                    // signed in on the bundled origin crossed into the site as
+                    // a guest and was redirected to `/auth/login`. A device
+                    // sign-in or refresh writes the cookie, sign-out clears it,
+                    // and a session the live page rotated is adopted before any
+                    // native refresh (#2509, #1194).
+                    document =
+                        AndroidDocumentCookies(
+                            origin = BuildConfig.SITE_URL,
+                            storageKey =
+                                DocumentSessionCookie.storageKey(BuildConfig.SUPABASE_AUTH_URL),
+                        ),
                     readCache = cache,
                     pendingStore = pending,
                 )

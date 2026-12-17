@@ -617,6 +617,14 @@ const AUDIO_CACHE = 'quran-audio-v1';
  */
 const KEPT_PAGES_CACHE = 'quran-text-v1';
 
+/**
+ * Member avatars kept by the page (`frontend/shared/avatar-cache.ts`) in a
+ * bounded bucket of their own. Like the recitation and kept-page buckets, the
+ * worker never reads or writes it; activation keeps it so a release does not
+ * erase the copies that make community and profile avatars render offline.
+ */
+const AVATAR_CACHE = 'royaraqamia-avatars-v1';
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
@@ -636,7 +644,8 @@ self.addEventListener('activate', (event) => {
             key !== CACHE_META_NAME &&
             key !== OFFLINE_REPORT_STORE &&
             key !== AUDIO_CACHE &&
-            key !== KEPT_PAGES_CACHE
+            key !== KEPT_PAGES_CACHE &&
+            key !== AVATAR_CACHE
           ) {
             return caches.delete(key);
           }
