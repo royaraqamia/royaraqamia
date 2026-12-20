@@ -9,8 +9,8 @@ function workflow({
   env = { A_E2E: "${{ secrets.E2E_TEST_EMAIL != '' && '1' || '0' }}" },
   run = [
     'set -euo pipefail',
-    'specs=$(node scripts/check-e2e-wiring.mjs --specs)',
-    'npx playwright test $specs --project=existing-tests',
+    'mapfile -t specs < <(node scripts/check-e2e-wiring.mjs --specs)',
+    'npx playwright test "${specs[@]}" --project=existing-tests',
   ],
 } = {}) {
   const isBlock = run.length > 1;

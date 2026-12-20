@@ -308,7 +308,7 @@ export function main(argv = process.argv.slice(2), log = console.log, error = co
 
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   if (argv.includes('--specs')) {
-    log((manifest.specs ?? []).map((row) => row.spec).join(' '));
+    log((manifest.specs ?? []).map((row) => row.spec).join('\n'));
     return 0;
   }
 

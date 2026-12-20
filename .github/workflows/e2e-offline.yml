@@ -212,8 +212,8 @@ jobs:
       - name: Offline suite
         run: |
           set -euo pipefail
-          specs=$(node scripts/check-e2e-wiring.mjs --specs)
-          npx playwright test $specs \
+          mapfile -t specs < <(node scripts/check-e2e-wiring.mjs --specs)
+          npx playwright test "${specs[@]}" \
             --project=existing-tests \
             --project=responsive-mobile-small \
             --project=responsive-mobile-medium \
