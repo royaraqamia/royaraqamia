@@ -5,10 +5,6 @@
     "file": "frontend/ui/account/account-news-preferences-copy.ts",
     "export": "ACCOUNT_NEWS_PREFERENCES_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/accountnews/AccountNewsPreferencesCopy.kt",
-    "object": "AccountNewsPreferencesCopy"
-  },
   "notes": {
     "source": "The account news checklist's words, in both clients (#950). The page's view (`frontend/ui/account/news-preferences.tsx`) is the reference: every string here was written there first, and moving them into one source is what stops the app retyping them (ADR-0098).",
     "placeholders": "No sentence here carries a value; the categories and regions are the server's own keys, labelled here once for both clients.",

@@ -58,5 +58,5 @@ object CustomTab {
         }
     }
 
-    private const val TAG = "BrowserEscape"
+    private const val TAG = "CustomTab"
 }

@@ -5,10 +5,6 @@
     "file": "frontend/ui/account/account-news-private-copy.ts",
     "export": "ACCOUNT_NEWS_PRIVATE_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/accountnews/AccountNewsPrivateCopy.kt",
-    "object": "AccountNewsPrivateCopy"
-  },
   "notes": {
     "source": "The account news one-list section's words, in both clients (#950, ADR-0130). The page's view (`frontend/ui/account/news-private-sources.tsx`) is the reference: every string here was written there first, and moving them into one source is what stops the app retyping them (ADR-0098).",
     "placeholders": "`{name}` is the row's own name, substituted by each client.",

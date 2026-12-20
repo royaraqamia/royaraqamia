@@ -5,10 +5,6 @@
     "file": "frontend/ui/scan/scan-copy.ts",
     "export": "SCAN_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/scan/ScanCopy.kt",
-    "object": "ScanCopy"
-  },
   "server": {
     "file": "shared/scan/labels.ts",
     "export": "SCAN_COPY",

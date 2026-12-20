@@ -265,9 +265,8 @@ describe('the failure map (ADR-0279, #2477)', () => {
     const store = files.get('frontend/ui/apps/store-copy.ts') ?? '';
     expect(store).toContain('export const MCP_STORE_FAILURES');
     expect(store).toContain("  plan_limit: 'connectPlanLimit',");
-    const native =
-      files.get('android/app/src/main/kotlin/com/royaraqamia/app/mcp/McpStoreCopy.kt') ?? '';
-    expect(native).toContain('val FAILURE_SENTENCES: Map<String, String> =');
-    expect(native).toContain('"plan_limit" to CONNECT_PLAN_LIMIT,');
+    expect(files.has('android/app/src/main/kotlin/com/royaraqamia/app/mcp/McpStoreCopy.kt')).toBe(
+      false
+    );
   });
 });

@@ -75,6 +75,10 @@ describe('the generated vectors', () => {
     );
     const kotlin = await renderKotlin(manifest);
 
+    if (manifest.icons.length === 0) {
+      expect(kotlin).toContain('object LucideVectors');
+      return;
+    }
     for (const icon of manifest.icons) {
       expect(kotlin).toContain(`val ${icon}: ImageVector by lazy {`);
     }

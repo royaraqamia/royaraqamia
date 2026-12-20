@@ -5,10 +5,6 @@
     "file": "frontend/ui/news/news-story-copy.ts",
     "export": "NEWS_STORY_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/news/NewsStoryCopy.kt",
-    "object": "NewsStoryCopy"
-  },
   "notes": {
     "source": "One story card's own words (#926): the source link's label and the sentence a screen reader hears for it. The site renders them in `StoryCard.tsx`, so the app draws the same link from the same source rather than retyping «المصدر».",
     "placeholders": "`sourceAria` carries `{sourceName}`: the publisher's name the card already holds.",

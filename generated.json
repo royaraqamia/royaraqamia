@@ -36,11 +36,6 @@
       "check": "npm run check:copy"
     },
     {
-      "script": "generate-currency.mjs",
-      "owns": ["android/app/src/main/kotlin/com/royaraqamia/app/shared/CurrencySymbols.kt"],
-      "check": "npm run check:currency"
-    },
-    {
       "script": "generate-tokens.mjs",
       "owns": [
         "app/tokens.css",

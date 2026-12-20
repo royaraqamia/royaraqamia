@@ -5,10 +5,6 @@
     "file": "frontend/ui/account/faq-copy.ts",
     "export": "ACCOUNT_FAQ_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountFaqCopy.kt",
-    "object": "AccountFaqCopy"
-  },
   "notes": {
     "source": "The FAQ's questions and answers, in both clients (#949). The site's `frontend/ui/account/faq-view.tsx` is the reference: the list is the same one `faqSchema` builds the JSON-LD from, so an edited answer cannot leave the structured data stale (ADR-0098).",
     "placeholders": "None: a question is a sentence, not a template.",

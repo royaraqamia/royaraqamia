@@ -5,10 +5,6 @@
     "file": "frontend/ui/scan/scan-history-copy.ts",
     "export": "SCAN_HISTORY_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/scan/ScanHistoryCopy.kt",
-    "object": "ScanHistoryCopy"
-  },
   "server": {
     "file": "backend/services/scan-history/scan-history-copy.ts",
     "export": "SCAN_HISTORY_SERVER_COPY"

@@ -5,10 +5,6 @@
     "file": "app/auth/login/sign-in-copy.ts",
     "export": "SIGN_IN_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/auth/SignInCopy.kt",
-    "object": "SignInCopy"
-  },
   "notes": {
     "source": "The sign-in card's words, in both clients (#770). The site's form (`app/auth/login/page.tsx`) is the reference: it is where these labels were first written, and moving them here is what stops the app retyping them (ADR-0098).",
     "placeholders": "None: a sign-in label carries no value. A future one interpolates with `{name}` like every other copy source.",

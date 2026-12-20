@@ -17,6 +17,7 @@ import org.json.JSONObject
  * descriptors.
  */
 object ChatsWriteTransport {
+    const val PRODUCT = "chats"
     const val INTENT = "message.send"
 
     fun requestFor(intent: OutboxIntentRow): WriteRequest? {

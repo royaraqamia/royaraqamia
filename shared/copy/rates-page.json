@@ -5,10 +5,6 @@
     "file": "frontend/ui/rates/rates-page-copy.ts",
     "export": "RATES_PAGE_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/rates/RatesPageCopy.kt",
-    "object": "RatesPageCopy"
-  },
   "server": {
     "file": "backend/services/rates/rates-page-copy.ts",
     "export": "RATES_PAGE_SERVER_COPY"

@@ -5,10 +5,6 @@
     "file": "frontend/ui/shared/sync-status-pill-copy.ts",
     "export": "SYNC_PILL_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/sync/SyncPillCopy.kt",
-    "object": "SyncPillCopy"
-  },
   "notes": {
     "source": "The sync pill's words, in both clients (#649). The site's pill is the reference: it is where the app's sync vocabulary comes from, and only actionable failure states are drawn — automatic progress stays silent.",
     "placeholders": "`{count}` is a number the client substitutes; the site renders it inside the sentence so the punctuation stays in one place.",

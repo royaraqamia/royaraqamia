@@ -5,10 +5,6 @@
     "file": "frontend/ui/community/community-editor-copy.ts",
     "export": "COMMUNITY_EDITOR_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/community/CommunityEditorCopy.kt",
-    "object": "CommunityEditorCopy"
-  },
   "notes": {
     "source": "The community post editor, in both clients (#925). The site's `PostComposerDialog` in edit mode is the reference: its title, its body field and counter, its save control and its four save states live here so neither client spells them.",
     "placeholders": "`counter` carries `{count}` and `{max}`; `tooLong` carries `{max}`. Both clients format the number as ASCII `en-US`, so the sentence never depends on the phone's locale (ADR-0054).",

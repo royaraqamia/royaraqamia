@@ -5,10 +5,6 @@
     "file": "frontend/ui/shared/profile-chat-copy.ts",
     "export": "PROFILE_CHAT_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/profile/ProfileChatCtaCopy.kt",
-    "object": "ProfileChatCtaCopy"
-  },
   "notes": {
     "source": "The one door into a member-to-member conversation: «راسلني» beside the follow button on the member's profile (#1860). It used to be typed into the component; the app draws the same door now, so the word is generated for both. The site draws it in `app/community/_components/member-chat-cta.tsx`.",
     "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `member-chat-cta.tsx` does not render."

@@ -270,6 +270,16 @@ describe('the rendered list', () => {
     expect(rendered).toContain('belongs to the shell frame the visual gate measures');
   });
 
+  it('renders no ported components without leaving extra blank lines', () => {
+    const empty = data();
+    empty.parity = { components: [] };
+
+    const rendered = renderMarkdown(empty);
+    expect(rendered).toContain('0 ported components, listed by the screen they belong to');
+    expect(rendered).toContain('(ADR-0098).\n\n## Where this stands');
+    expect(rendered).not.toContain('\n\n\n## Where this stands');
+  });
+
   it('carries the generated-file header and a relative ADR link', () => {
     const body = renderMarkdown(data());
 

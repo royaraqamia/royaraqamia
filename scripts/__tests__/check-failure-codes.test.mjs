@@ -68,7 +68,7 @@ describe('check:failure-codes', () => {
     const store = sources.find((source) => source.file === 'shared/copy/mcp-store.json');
     expect(store?.route).toBe('backend/controllers/mcp-marketplace.ts');
     expect(store?.codes).toEqual(['blocked', 'expired_state', 'plan_limit']);
-    expect(store?.nativeProperty).toBe('FAILURE_SENTENCES');
+    expect(store?.nativeProperty).toBeUndefined();
   });
 
   it('refuses a code no backend file produces', () => {
@@ -83,14 +83,25 @@ describe('check:failure-codes', () => {
   });
 
   it('refuses a native map the drawing file does not read', () => {
-    const missing = nativeViolations([
+    const missing = nativeViolations(
+      [
+        {
+          file: 'shared/copy/mcp-store.json',
+          codes: ['plan_limit'],
+          nativeProperty: 'FAILURE_SENTENCES',
+          nativeObject: 'McpStoreCopyElsewhere',
+        },
+      ],
+      process.cwd(),
       {
-        file: 'shared/copy/mcp-store.json',
-        codes: ['plan_limit'],
-        nativeProperty: 'FAILURE_SENTENCES',
-        nativeObject: 'McpStoreCopyElsewhere',
-      },
-    ]);
+        components: [
+          {
+            copySource: 'shared/copy/mcp-store.json',
+            native: { component: 'android/MarketplaceTab.kt' },
+          },
+        ],
+      }
+    );
 
     expect(missing.map((row) => row.rule)).toEqual(['native-map-unread']);
     expect(missing[0].text).toContain('McpStoreCopyElsewhere.FAILURE_SENTENCES');

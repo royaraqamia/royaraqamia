@@ -5,10 +5,6 @@
     "file": "app/community/_components/community-feed-copy.ts",
     "export": "COMMUNITY_FEED_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/community/CommunityFeedCopy.kt",
-    "object": "CommunityFeedCopy"
-  },
   "notes": {
     "source": "The feed's own words, in both clients (#658): what an empty feed says, what a feed this device kept says when it cannot refresh, what a failed read says, and the load-more control's label. The site renders them in `community-results.tsx`, which is why that component, and not the island above it, is the app's reference: the island fetches, the results draw.",
     "empty": "`followingEmpty*` is the feed's normal first day - the member follows nobody yet - and `guestEmpty*` is the same page before signing in. They are separate sentences from `emptyTitle`/`emptyBody`, which describe a feed that is genuinely empty rather than a feed waiting on a follow.",

@@ -5,10 +5,6 @@
     "file": "frontend/ui/rates/rates-metals-copy.ts",
     "export": "RATES_METALS_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/rates/RatesMetalsCopy.kt",
-    "object": "RatesMetalsCopy"
-  },
   "notes": {
     "source": "The gold and silver converter's words, in both clients (#658). The site's `frontend/ui/rates/MetalConverter.tsx` is the reference; it repeats the basis, market and result sentences rather than borrowing them, because a copy source belongs to one row and the metals card is drawn on its own.",
     "placeholders": "None: the karat is a number the segmented control draws, not a sentence.",

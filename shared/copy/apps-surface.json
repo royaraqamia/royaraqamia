@@ -5,10 +5,6 @@
     "file": "frontend/ui/apps/apps-copy.ts",
     "export": "APPS_SURFACE_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/shell/AppsSheetCopy.kt",
-    "object": "AppsSheetCopy"
-  },
   "notes": {
     "source": "The one apps surface's words (ADR-0146, ADR-0155, ADR-0159): the three tabs it offers and the search field each of them owns. `frontend/ui/apps/apps-surface.tsx` is the reference — it draws the tabs and the field for both its hosts (the page and the shell's sheet) — so the app's sheet reads these constants instead of retyping them (ADR-0098). The store tab's placeholder is here rather than in `shared/copy/mcp-store.json` because the surface is what draws it: `check:parity` refuses a key its own row's component does not render (#1256).",
     "placeholders": "None: every string here is a whole label. A `{name}` would be the caller's to substitute.",

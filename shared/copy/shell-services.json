@@ -5,10 +5,6 @@
     "file": "frontend/ui/navbar/services-copy.ts",
     "export": "SERVICES_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/shell/ServicesCopy.kt",
-    "object": "ServicesCopy"
-  },
   "notes": {
     "source": "The `التَّطبيقات` sheet and the homepage strip, in both clients (#647, ADR-0146): its trigger, its app names, and the marketplace row under them (#1224, ADR-0155). The ten apps are the ones the site ships, in its order; `marketplace`, `marketplaceSection` and `marketplaceHint` are the one row that leaves for someone else's apps, behind a divider and a section label.",
     "placeholders": "None: every row is a name, not a sentence.",

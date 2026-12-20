@@ -5,10 +5,6 @@
     "file": "frontend/ui/mcp/connection-copy.ts",
     "export": "MCP_CONNECTION_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/mcp/McpConnectionCopy.kt",
-    "object": "McpConnectionCopy"
-  },
   "server": {
     "file": "backend/services/mcp/marketplace/connection-copy.ts",
     "export": "MCP_CONNECTION_SERVER_COPY"

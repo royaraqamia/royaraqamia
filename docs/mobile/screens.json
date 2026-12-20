@@ -9,14 +9,13 @@
     },
     {
       "surface": "chats",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatsScreen.kt",
-      "reason": "Ported (#819) and switched off until it is the page pixel for pixel: the shell hands the route to the document in the meantime (#872, ADR-0117).",
-      "enabled": false
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "home",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/home/HomeScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "marketing",
@@ -85,14 +84,13 @@
     },
     {
       "surface": "athkar",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/athkar/AthkarScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account",
-      "enabled": false,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountScreen.kt",
-      "reason": "The rows and sign-out are drawn (#948), the profile card with its two dialogs is drawn (#946) and the allowance card is drawn (#947); the public handle editor is still the page's, so the surface stays off until it is the whole page."
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account-links",
@@ -106,34 +104,33 @@
     },
     {
       "surface": "account-plan",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/plans/PlanScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account-connected-apps",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/connectedapps/ConnectedAppsScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account-faq",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountFaqScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account-news",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/accountnews/NewsScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account-blocked",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/account/BlockedMembersScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account-memory",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/account/MemoryScreen.kt",
-      "reason": "Ported (#1428) and switched off until it is the page pixel for pixel: the shell hands the route to the document in the meantime (#872, ADR-0117, ADR-0118).",
-      "enabled": false
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "assistant",
@@ -142,48 +139,48 @@
     },
     {
       "surface": "notifications",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/notifications/NotificationsScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "community",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/community/CommunityFeedScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "community-post",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/community/CommunityPostScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "news",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/news/NewsDigestScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "rates",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/rates/RatesScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "verify",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/verify/VerifyScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "verify-code",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/verify/VerifyCodeScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "profile",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/profile/ProfileScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "scan",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/scan/ScanScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "leads",
@@ -217,14 +214,13 @@
     },
     {
       "surface": "mcp-app-detail",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/mcp/ConnectionScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "admin",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/admin/AdminScreen.kt",
-      "enabled": true,
-      "issue": "#1627"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "migrate",

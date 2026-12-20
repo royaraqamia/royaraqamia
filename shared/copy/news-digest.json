@@ -5,10 +5,6 @@
     "file": "frontend/ui/news/news-digest-copy.ts",
     "export": "NEWS_DIGEST_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/news/NewsDigestCopy.kt",
-    "object": "NewsDigestCopy"
-  },
   "server": {
     "file": "backend/services/news/news-digest-copy.ts",
     "export": "NEWS_DIGEST_SERVER_COPY"

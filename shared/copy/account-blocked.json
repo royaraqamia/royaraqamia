@@ -5,10 +5,6 @@
     "file": "frontend/ui/account/blocked-members-copy.ts",
     "export": "BLOCKED_MEMBERS_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/account/BlockedMembersCopy.kt",
-    "object": "BlockedMembersCopy"
-  },
   "server": {
     "file": "backend/services/chat/account-blocked-copy.ts",
     "export": "ACCOUNT_BLOCKED_SERVER_COPY"

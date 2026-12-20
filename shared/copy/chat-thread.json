@@ -5,10 +5,6 @@
     "file": "frontend/ui/chats/chat-thread-copy.ts",
     "export": "CHAT_THREAD_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatThreadCopy.kt",
-    "object": "ChatThreadCopy"
-  },
   "server": {
     "file": "backend/services/chat/chat-thread-copy.ts",
     "export": "CHAT_THREAD_SERVER_COPY"
