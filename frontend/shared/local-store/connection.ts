@@ -53,6 +53,11 @@ export class LocalStoreConnection {
     return this.closing;
   }
 
+  /** The adapter's spelling of {@link isClosing}. */
+  get isClosed(): boolean {
+    return this.closing;
+  }
+
   /**
    * Closes the connection. Idempotent. The underlying `close()` waits for
    * operations already in flight, so it is safe to call at any point.

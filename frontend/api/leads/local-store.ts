@@ -3,12 +3,10 @@ import {
   localStoreName,
   type LocalIdentity,
 } from '@/frontend/shared/local-store/identity';
-import {
-  openLocalStore,
-  transactionDone,
-  type LocalStoreMigration,
-} from '@/frontend/shared/local-store/idb';
+import { openLocalStore, type LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import { LocalStoreConnection } from '@/frontend/shared/local-store/connection';
+import { createIndexedDbAdapter } from '@/frontend/shared/local-store/indexeddb-adapter';
 import {
   OUTBOX_STORE,
   type NewOutboxEntry,
@@ -60,16 +58,17 @@ export const leadsStoreMigrations: readonly LocalStoreMigration[] = [
  * closed connection.
  */
 export class LeadsLocalStore {
-  private readonly connection: LocalStoreConnection;
+  private readonly adapter: LocalStoreAdapter;
   private readonly outbox: OutboxStore;
   private readonly writeListeners = new Set<() => void>();
 
   private constructor(
     db: IDBDatabase,
+    name: string,
     readonly identity: LocalIdentity
   ) {
-    this.connection = new LocalStoreConnection(db);
-    this.outbox = createOutboxAccess(this.connection, () => this.notifyWrites());
+    this.adapter = createIndexedDbAdapter(new LocalStoreConnection(db), name);
+    this.outbox = createOutboxAccess(this.adapter, () => this.notifyWrites());
   }
 
   subscribeWrites(listener: () => void): () => void {
@@ -91,12 +90,9 @@ export class LeadsLocalStore {
     identity: LocalIdentity = GUEST_IDENTITY,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<LeadsLocalStore> {
-    const db = await openLocalStore(
-      localStoreName(PRODUCT, identity),
-      leadsStoreMigrations,
-      factory
-    );
-    return new LeadsLocalStore(db, identity);
+    const name = localStoreName(PRODUCT, identity);
+    const db = await openLocalStore(name, leadsStoreMigrations, factory);
+    return new LeadsLocalStore(db, name, identity);
   }
 
   /**
@@ -104,7 +100,7 @@ export class LeadsLocalStore {
    * operation after this one resolves without touching IndexedDB (#204).
    */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   // --- Outbox ---------------------------------------------------------------
@@ -129,12 +125,7 @@ export class LeadsLocalStore {
       nextAttemptAt: 0,
     };
 
-    const queued = await this.connection.run(async (db) => {
-      const transaction = db.transaction(OUTBOX_STORE, 'readwrite');
-      transaction.objectStore(OUTBOX_STORE).put(entry);
-      await transactionDone(transaction);
-      return true;
-    }, false);
+    const queued = await this.adapter.commitChanges([{ store: OUTBOX_STORE, put: entry }]);
     if (queued) this.notifyWrites();
   }
 

@@ -1,21 +1,12 @@
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import { LocalStoreConnection } from '@/frontend/shared/local-store/connection';
-import { promisifyRequest, transactionDone } from '@/frontend/shared/local-store/idb';
+import { createIndexedDbAdapter } from '@/frontend/shared/local-store/indexeddb-adapter';
 import {
   isDiscardable,
-  OUTBOX_STORE,
   type OutboxEntry,
   type OutboxPage,
 } from '@/frontend/shared/local-store/outbox';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
-
-/**
- * The one operation the Outbox needs from a connection: a gated `run`. A
- * `LocalStoreConnection` and a `LocalStoreLease` both answer it, so the queue
- * works whichever of the two the caller holds.
- */
-export interface LocalStoreRunner {
-  run<T>(operation: (db: IDBDatabase) => Promise<T>, whenClosed: T): Promise<T>;
-}
 
 /**
  * The Outbox half of a Local Store, on its own so a realm that did not create
@@ -31,56 +22,19 @@ export interface LocalStoreRunner {
  * mutation wakes its subscribers exactly as it did before — including the
  * flush-on-write the subscribers do.
  */
-export function createOutboxAccess(
-  connection: LocalStoreRunner,
-  onWrite?: () => void
-): OutboxStore {
-  /**
-   * Queued intents in strict replay order (`seq` ascending): one page when the
-   * caller asks for one, the whole (bounded) queue when it does not (#1653).
-   *
-   * The range is `seq > after`, so a drain reads the writes it has to replay
-   * rather than every row the queue has ever held, and the payloads of rows it
-   * will not touch never leave the database.
-   */
-  const read = (page: OutboxPage = {}): Promise<OutboxEntry[]> =>
-    connection.run(async (db) => {
-      const { after = 0, limit } = page;
-      const transaction = db.transaction(OUTBOX_STORE, 'readonly');
-      const store = transaction.objectStore(OUTBOX_STORE);
-      const range = IDBKeyRange.lowerBound(after, true);
-      const request = limit === undefined ? store.getAll(range) : store.getAll(range, limit);
-      return promisifyRequest(request as IDBRequest<OutboxEntry[]>);
-    }, []);
-
-  /** One readwrite transaction; resolves false when the store is closing (#204). */
-  const mutate = (write: (store: IDBObjectStore) => void): Promise<boolean> =>
-    connection.run(async (db) => {
-      const transaction = db.transaction(OUTBOX_STORE, 'readwrite');
-      write(transaction.objectStore(OUTBOX_STORE));
-      await transactionDone(transaction);
-      return true;
-    }, false);
-
+export function createOutboxAccess(adapter: LocalStoreAdapter, onWrite?: () => void): OutboxStore {
   const patch = async (seq: number, patch: Partial<OutboxEntry>): Promise<void> => {
-    // Two transactions: an IndexedDB transaction auto-commits as soon as it has
-    // no pending requests, so the read must finish in its own before the write.
-    const existing = await connection.run(async (db) => {
-      const transaction = db.transaction(OUTBOX_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(OUTBOX_STORE).get(seq) as IDBRequest<OutboxEntry | undefined>
-      );
-    }, undefined);
+    const existing = await adapter.getOutboxEntry(seq);
     if (!existing) return;
 
-    if (await mutate((store) => store.put({ ...existing, ...patch }))) onWrite?.();
+    if (await adapter.putOutboxEntries([{ ...existing, ...patch }])) onWrite?.();
   };
 
   return {
-    getOutbox: read,
+    getOutbox: (page?: OutboxPage) => adapter.getOutbox(page),
 
     async removeOutbox(seq) {
-      if (await mutate((store) => store.delete(seq))) onWrite?.();
+      if (await adapter.deleteOutboxEntries([seq])) onWrite?.();
     },
 
     patchOutbox: patch,
@@ -92,23 +46,21 @@ export function createOutboxAccess(
      */
     async retryFailedOutbox() {
       const now = Date.now();
-      const refused = (await read()).filter(
+      const refused = (await adapter.getOutbox()).filter(
         (entry) => entry.status === 'failed' || entry.status === 'dead'
       );
       if (refused.length === 0) return;
 
-      const retried = await mutate((store) => {
-        for (const entry of refused) {
-          store.put({
-            ...entry,
-            status: 'pending',
-            attempts: 0,
-            nextAttemptAt: 0,
-            lastError: null,
-            createdAt: now,
-          });
-        }
-      });
+      const retried = await adapter.putOutboxEntries(
+        refused.map((entry) => ({
+          ...entry,
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: 0,
+          lastError: null,
+          createdAt: now,
+        }))
+      );
       if (retried) onWrite?.();
     },
 
@@ -117,12 +69,10 @@ export function createOutboxAccess(
      * server never accepted, and only once the row is `dead` and old enough.
      */
     async discardDead(now: number) {
-      const dead = (await read()).filter((entry) => isDiscardable(entry, now));
+      const dead = (await adapter.getOutbox()).filter((entry) => isDiscardable(entry, now));
       if (dead.length === 0) return 0;
 
-      const discarded = await mutate((store) => {
-        for (const entry of dead) store.delete(entry.seq);
-      });
+      const discarded = await adapter.deleteOutboxEntries(dead.map((entry) => entry.seq));
       if (discarded) onWrite?.();
       return discarded ? dead.length : 0;
     },
@@ -178,5 +128,6 @@ export async function openOutboxAccess(
   });
 
   const connection = new LocalStoreConnection(db);
-  return { store: createOutboxAccess(connection), close: () => connection.close() };
+  const adapter = createIndexedDbAdapter(connection, dbName);
+  return { store: createOutboxAccess(adapter), close: () => connection.close() };
 }

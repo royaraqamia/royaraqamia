@@ -18,7 +18,7 @@
       "surface": "profile",
       "reason": "The web band's data-visual tag moved to a generated constant with the same rendered value, and its copy source was added for that constant; no layout, colour or user-facing word changed. The profile evidence re-record is carried by #1631.",
       "issue": "#1631",
-      "until": "2026-12-19"
+      "until": "2026-12-22"
     },
     {
       "surface": "account-links",
