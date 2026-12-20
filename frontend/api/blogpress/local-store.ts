@@ -19,6 +19,8 @@ import {
 const PRODUCT = 'blogpress';
 const DRAFTS_STORE = 'drafts';
 const MEDIA_STORE = 'media';
+const META_STORE = 'meta';
+const SYNC_CURSOR_KEY = 'syncCursor';
 
 /**
  * A draft attachment whose bytes live in the Local Store before they ever reach
@@ -95,9 +97,10 @@ export interface DraftSaveInput {
 
 /**
  * Forward-only schema. v1 is the rendered drafts; v2 adds the Outbox so a write
- * and its replay-intent commit atomically; v3 adds the attachment blobs.
+ * and its replay-intent commit atomically; v3 adds the attachment blobs; v4
+ * adds the meta store holding the paged sync cursor (#2630).
  */
-export const BLOGPRESS_STORE_VERSION = 3;
+export const BLOGPRESS_STORE_VERSION = 4;
 
 export const blogpressStoreMigrations: readonly LocalStoreMigration[] = [
   {
@@ -119,6 +122,12 @@ export const blogpressStoreMigrations: readonly LocalStoreMigration[] = [
     migrate: (db) => {
       const media = db.createObjectStore(MEDIA_STORE, { keyPath: 'id' });
       media.createIndex('by_post', 'postId');
+    },
+  },
+  {
+    version: 4,
+    migrate: (db) => {
+      db.createObjectStore(META_STORE, { keyPath: 'key' });
     },
   },
 ];
@@ -158,6 +167,7 @@ export class BlogpressLocalStore {
       stores: {
         [DRAFTS_STORE]: 'id',
         [MEDIA_STORE]: 'id',
+        [META_STORE]: 'key',
       },
       factory,
     });
@@ -300,9 +310,46 @@ export class BlogpressLocalStore {
     await this.records.delete(MEDIA_STORE, [id]);
   }
 
-  // --- Seed / merge / claim -------------------------------------------------
+  // --- Server merge & guest claim -------------------------------------------
 
-  /** Seeds the server loader's data once, then the store is authoritative. */
+  /**
+   * Removes the confirmed local drafts while preserving every row that still
+   * has a queued Outbox intent. Called when the server answers `resetRequired`
+   * (cursor predates tombstone retention, or a pre-paging store had no cursor):
+   * rows absent from the authoritative snapshot walk are deletes this device
+   * must forget, while unflushed writes stay authoritative (#2630).
+   */
+  async clearConfirmedPosts(): Promise<void> {
+    const [local, outbox] = await Promise.all([
+      this.records.readAll<BlogpressDraft>(DRAFTS_STORE),
+      this.getOutbox(),
+    ]);
+    const pending = pendingDraftIds(outbox);
+    const ids = local.filter((row) => !pending.has(row.id)).map((row) => row.id);
+    if (ids.length > 0) await this.records.delete(DRAFTS_STORE, ids);
+  }
+
+  // --- Sync cursor ----------------------------------------------------------
+
+  async getSyncCursor(): Promise<string | null> {
+    const row = await this.records.getOne<{ key: string; value: string }>(
+      META_STORE,
+      SYNC_CURSOR_KEY
+    );
+    return row?.value ?? null;
+  }
+
+  async setSyncCursor(value: string | null): Promise<void> {
+    if (value === null) {
+      await this.records.delete(META_STORE, [SYNC_CURSOR_KEY]);
+      return;
+    }
+    await this.records.commit([[META_STORE, { key: SYNC_CURSOR_KEY, value }]]);
+  }
+
+  /**
+   * Seeds the server loader's data once, then the store is authoritative.
+   */
   async seedIfEmpty(posts: readonly Post[]): Promise<void> {
     if (!(await this.isEmpty())) return;
     const now = new Date().toISOString();
@@ -408,7 +455,7 @@ export class BlogpressLocalStore {
 
   /** Empties every owned store (used after a successful claim). */
   async clear(): Promise<void> {
-    await this.records.clear([DRAFTS_STORE, MEDIA_STORE, OUTBOX_STORE]);
+    await this.records.clear([DRAFTS_STORE, MEDIA_STORE, OUTBOX_STORE, META_STORE]);
   }
 
   /** True when the store has received no writes yet (safe to seed). */

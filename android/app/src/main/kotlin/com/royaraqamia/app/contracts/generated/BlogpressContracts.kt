@@ -10,6 +10,9 @@ import kotlinx.serialization.SerialName
 @Serializable
 data class BlogpressSyncSnapshot(
     val posts: List<BlogpressSyncSnapshotPostsItem>,
+    val cursor: String?,
+    val hasMore: Boolean,
+    val resetRequired: Boolean,
 )
 
 @Serializable

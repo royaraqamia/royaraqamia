@@ -31,6 +31,13 @@ const IDENTITY = {
   supabase: {},
 } as unknown as SessionIdentity;
 
+const EMPTY_PAGE = {
+  posts: [],
+  cursor: null,
+  hasMore: false,
+  resetRequired: true,
+};
+
 describe('blogpress sync controller', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -38,18 +45,49 @@ describe('blogpress sync controller', () => {
       user: { id: 'u-1', email: 'a@b.com' },
       supabase: {},
     });
-    mockRepository.listPostsByAuthorIncludingDeleted.mockResolvedValue([]);
+    mockRepository.listPostsByAuthorIncludingDeleted.mockResolvedValue(EMPTY_PAGE);
   });
 
-  it('returns the whole owned snapshot, scoped to the session user', async () => {
+  it('returns one bounded page scoped to the session user', async () => {
     const post = { id: 'p-1', author_id: 'u-1', slug: 'p-1' };
-    mockRepository.listPostsByAuthorIncludingDeleted.mockResolvedValue([post]);
+    const page = {
+      posts: [post],
+      cursor: 'v1.next',
+      hasMore: true,
+      resetRequired: false,
+    };
+    mockRepository.listPostsByAuthorIncludingDeleted.mockResolvedValue(page);
 
     const result = await syncBlogpress(IDENTITY);
 
-    expect(result).toEqual(expect.objectContaining({ status: 200, body: { posts: [post] } }));
+    expect(result).toEqual(expect.objectContaining({ status: 200, body: page }));
     // `no-store` is the authenticated seam's, applied by the descriptor.
-    expect(mockRepository.listPostsByAuthorIncludingDeleted).toHaveBeenCalledWith('u-1');
+    expect(mockRepository.listPostsByAuthorIncludingDeleted).toHaveBeenCalledWith('u-1', {
+      since: null,
+      positions: {},
+    });
+  });
+
+  it('decodes the since cursor before calling the repository', async () => {
+    const token = 'v1.' + Buffer.from(JSON.stringify({})).toString('base64url');
+    await syncBlogpress(IDENTITY, new URLSearchParams({ since: token }));
+
+    expect(mockRepository.listPostsByAuthorIncludingDeleted).toHaveBeenCalledWith('u-1', {
+      since: null,
+      positions: {},
+    });
+  });
+
+  it('refuses an unparseable cursor with 400 before touching the repository', async () => {
+    const result = await syncBlogpress(IDENTITY, new URLSearchParams({ since: 'not-a-date' }));
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 400,
+        body: expect.objectContaining({ success: false }),
+      })
+    );
+    expect(mockRepository.listPostsByAuthorIncludingDeleted).not.toHaveBeenCalled();
   });
 
   it('answers 500 for a data-access failure, so the pull backs off instead of advancing', async () => {

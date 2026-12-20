@@ -12,17 +12,19 @@ import { fileURLToPath } from 'node:url';
  * its cursor is held back — the finding in #2359.
  *
  * The rule is per repository, because that is where the read is written: every
- * repository a sync route reaches that implements `async getSyncSnapshot(` is
- * either bounded (a `limit`/`order` per `select`, page size from
- * `shared/contracts/sync-page.ts`) or a recorded exemption for the pull #2254
- * is converting. A new sync route's pull lands in neither list and fails here,
- * which is the point: the fifth pull must not grow its own paging rule.
+ * route is followed through the handler it actually calls to the repository
+ * pull that handler reaches, and that pull is either bounded (a `limit`/`order`
+ * per `select`, page size from `shared/contracts/sync-page.ts`) or a recorded
+ * exemption for the pull #2254 is converting. A new sync route's pull lands in
+ * neither list and fails here, which is the point: the fifth pull must not grow
+ * its own paging rule.
  *
- * The walk follows imports from the route, so it does not depend on file names:
- * a route that reaches its repository through the controller and the config is
- * found exactly as one that imports it directly. Sync routes are found
- * recursively under `app/**\/api/**\/sync/route.ts`, so a nested surface like
- * LinkSnap's `/linksnap/api/links/sync` is not skipped (#2573).
+ * The walk follows imports from the route, then traces the called controller
+ * function through config and services to the repository method's name; a
+ * repository merely reachable through an unrelated transitive import no longer
+ * masquerades as the route's pull (#2630). Sync routes are found recursively
+ * under `app/**\/api/**\/sync/route.ts`, so a nested surface like LinkSnap's
+ * `/linksnap/api/links/sync` is not skipped (#2573).
  *
  * Run: `npm run check:sync-page-size`.
  */
@@ -34,6 +36,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * Add a route here only after its read carries the page size and the keyset.
  */
 export const BOUNDED = {
+  'backend/repositories/blogpress/posts.ts': 'blogpress',
   'backend/repositories/flashcards/index.ts': 'flashcards',
   'backend/repositories/linksnap/supabase-short-link.ts': 'linksnap',
 };
@@ -52,9 +55,9 @@ export const EXEMPT = {
 const IMPORTS = /(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g;
 
 /** `@/x` is the repository root, `./x` is relative to the importing file. */
-export function resolveSpecifier(from, specifier) {
+export function resolveSpecifier(from, specifier, root = ROOT) {
   let base;
-  if (specifier.startsWith('@/')) base = join(ROOT, specifier.slice(2));
+  if (specifier.startsWith('@/')) base = join(root, specifier.slice(2));
   else if (specifier.startsWith('.')) base = resolve(dirname(from), specifier);
   else return null;
 
@@ -65,8 +68,15 @@ export function resolveSpecifier(from, specifier) {
   return null;
 }
 
+/** The checkout a route belongs to: the part before its `/app/` directory. */
+function rootForRoute(route) {
+  const normalized = route.replace(/\\/g, '/');
+  const at = normalized.indexOf('/app/');
+  return at === -1 ? ROOT : resolve(normalized.slice(0, at));
+}
+
 /** Every file reachable from `seeds` by following the imports that resolve. */
-export function reachableFrom(seeds) {
+export function reachableFrom(seeds, root = ROOT) {
   const seen = new Set();
   const queue = [...seeds];
   while (queue.length > 0) {
@@ -75,7 +85,7 @@ export function reachableFrom(seeds) {
     seen.add(file);
     const source = readFileSync(file, 'utf8');
     for (const match of source.matchAll(IMPORTS)) {
-      const resolved = resolveSpecifier(file, match[1]);
+      const resolved = resolveSpecifier(file, match[1], root);
       if (resolved && !seen.has(resolved)) queue.push(resolved);
     }
   }
@@ -83,34 +93,269 @@ export function reachableFrom(seeds) {
 }
 
 /**
- * The methods the tree names its pull with. HabitFlow's is `getSyncData`; the
- * rest are `getSyncSnapshot`. A pull under a third name would not be seen — add
- * it here rather than letting a new route answer an unbounded set.
+ * The methods the tree names its pull with. HabitFlow's is `getSyncData`;
+ * notes/quran/spendtrack/flashcards use `getSyncSnapshot`; LinkSnap and
+ * BlogPress use their tombstone-inclusive lists. A pull under another name
+ * would not be seen — add it here rather than letting a new route answer an
+ * unbounded set.
  */
-const PULL_SIGNATURES = [
-  'async getSyncSnapshot(',
-  'async getSyncData(',
-  'async listByUserIdIncludingDeleted(',
+const PULL_METHOD_NAMES = [
+  'getSyncSnapshot',
+  'getSyncData',
+  'listByUserIdIncludingDeleted',
+  'listPostsByAuthorIncludingDeleted',
 ];
+const PULL_SIGNATURES = PULL_METHOD_NAMES.map((name) => `async ${name}(`);
+
+/** Calls that are syntax, collections or runtime primitives, never a pull hop. */
+const NOT_A_PULL_HOP = new Set([
+  'if',
+  'for',
+  'while',
+  'switch',
+  'catch',
+  'function',
+  'return',
+  'typeof',
+  'await',
+  'new',
+  'super',
+  'constructor',
+  'then',
+  'finally',
+  'map',
+  'filter',
+  'find',
+  'findIndex',
+  'some',
+  'every',
+  'reduce',
+  'forEach',
+  'push',
+  'pop',
+  'shift',
+  'unshift',
+  'slice',
+  'splice',
+  'concat',
+  'join',
+  'split',
+  'replace',
+  'replaceAll',
+  'trim',
+  'includes',
+  'indexOf',
+  'startsWith',
+  'endsWith',
+  'toLowerCase',
+  'toUpperCase',
+  'hasOwn',
+  'keys',
+  'values',
+  'entries',
+  'assign',
+  'freeze',
+  'parse',
+  'stringify',
+  'safeParse',
+  'String',
+  'Number',
+  'Boolean',
+  'Array',
+  'Object',
+  'Date',
+  'Error',
+  'Promise',
+  'Set',
+  'Map',
+  'RegExp',
+  'JSON',
+  'Math',
+  'URL',
+  'URLSearchParams',
+  'Intl',
+  'Buffer',
+  'defineRoute',
+  'toNextResponse',
+  'jsonResult',
+  'execute',
+  'create',
+  'get',
+  'set',
+  'has',
+  'add',
+  'delete',
+  'update',
+]);
+
+/** The body between the braces at `open`, skipping strings and comments. */
+function braceEnd(source, open) {
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    const char = source[index];
+    const next = source[index + 1];
+    if (char === '/' && next === '/') {
+      while (index < source.length && source[index] !== '\n') index += 1;
+      continue;
+    }
+    if (char === '/' && next === '*') {
+      index += 2;
+      while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) {
+        index += 1;
+      }
+      index += 1;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === '`') {
+      const quote = char;
+      index += 1;
+      while (index < source.length) {
+        if (source[index] === '\\') {
+          index += 2;
+          continue;
+        }
+        if (source[index] === quote) break;
+        index += 1;
+      }
+      continue;
+    }
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+/** The body of a function, method or arrow method definition named `name`. */
+export function functionBodyFor(source, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const declaration = new RegExp(`\\bfunction\\s+${escaped}\\s*\\(`);
+  const declared = declaration.exec(source);
+  let start = declared ? declared.index : -1;
+  if (start === -1) {
+    const method = new RegExp(
+      `(?:^|[^\\w$.])${escaped}\\s*\\(([^)]*)\\)\\s*(?::[^{;]+)?\\{`,
+      'm'
+    ).exec(source);
+    if (method) start = method.index;
+  }
+  if (start === -1) return null;
+  const open = source.indexOf('{', start);
+  if (open === -1) return null;
+  const end = braceEnd(source, open);
+  return end === -1 ? null : source.slice(open, end + 1);
+}
 
 /** The body of the pull method, braces matched, for the bounded check. */
 export function pullBody(source) {
-  const start = PULL_SIGNATURES.map((signature) => source.indexOf(signature)).find(
+  const starts = PULL_SIGNATURES.map((signature) => source.indexOf(signature)).filter(
     (index) => index !== -1
   );
-  if (start === undefined) return null;
+  if (starts.length === 0) return null;
+  const start = Math.min(...starts);
   const open = source.indexOf('{', start);
   if (open === -1) return null;
+  const end = braceEnd(source, open);
+  return end === -1 ? null : source.slice(open, end + 1);
+}
 
-  let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    if (source[index] === '{') depth += 1;
-    else if (source[index] === '}') {
-      depth -= 1;
-      if (depth === 0) return source.slice(open, index + 1);
+/** The pull method names this file implements. */
+function pullMethodNames(source) {
+  return PULL_METHOD_NAMES.filter((name) => source.includes(`async ${name}(`));
+}
+
+/** Parse runtime named imports from one file into their resolved targets. */
+function importsFor(file, root = ROOT) {
+  const source = readFileSync(file, 'utf8');
+  const imports = [];
+  const statement = /^\s*import\s+(type\s+)?([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/gm;
+  for (const match of source.matchAll(statement)) {
+    if (match[1]) continue;
+    const resolved = resolveSpecifier(file, match[3], root);
+    if (!resolved) continue;
+    const bindings = [];
+    const braces = match[2].match(/\{([\s\S]*)\}/);
+    if (braces) {
+      for (const part of braces[1].split(',')) {
+        const raw = part.trim();
+        if (!raw || raw.startsWith('type ')) continue;
+        const bits = raw.split(/\s+as\s+/);
+        bindings.push({ imported: bits[0].trim(), local: (bits[1] ?? bits[0]).trim() });
+      }
+    } else {
+      const clause = match[2].trim();
+      if (clause && !clause.startsWith('*')) {
+        bindings.push({ imported: 'default', local: clause });
+      }
+    }
+    imports.push({ module: match[3], file: resolved, bindings });
+  }
+  return imports;
+}
+
+/** Every function/method name called in a body, minus runtime noise. */
+function calledNamesIn(source) {
+  const names = new Set();
+  for (const match of source.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)) {
+    const name = match[1];
+    if (name.length < 4 || NOT_A_PULL_HOP.has(name)) continue;
+    names.add(name);
+  }
+  return names;
+}
+
+/**
+ * Names called along the route's actual handler chain. Seed from the handler
+ * function the route imports (the controller function it calls), then walk the
+ * definitions of called functions through controllers, config and services.
+ */
+function traceCalledNames(route, reachable, root = ROOT) {
+  const called = new Set();
+  const routeSource = readFileSync(route, 'utf8');
+  const imports = importsFor(route, root);
+  const controllers = imports.filter(
+    (entry) => entry.file && entry.file.includes(join('backend', 'controllers'))
+  );
+  const seeds =
+    controllers.length > 0
+      ? controllers
+      : imports.filter((entry) => entry.file && !entry.file.includes(join('backend', 'transport')));
+  for (const entry of seeds) {
+    for (const binding of entry.bindings) {
+      if (binding.imported === 'default') continue;
+      if (binding.imported.length < 4 || NOT_A_PULL_HOP.has(binding.imported)) continue;
+      const calledLocally = new RegExp(`\\b${binding.local}\\s*\\(`).test(routeSource);
+      if (calledLocally) called.add(binding.imported);
     }
   }
-  return null;
+
+  const processed = new Set();
+  const nonRepository = reachable.filter((file) => !file.includes(join('backend', 'repositories')));
+  let changed = true;
+  for (let round = 0; changed && round < 40; round += 1) {
+    changed = false;
+    for (const file of nonRepository) {
+      const source = readFileSync(file, 'utf8');
+      for (const name of [...called]) {
+        const key = `${file}\0${name}`;
+        if (processed.has(key)) continue;
+        if (!source.includes(`${name}(`)) continue;
+        const body = functionBodyFor(source, name);
+        if (!body) continue;
+        processed.add(key);
+        changed = true;
+        for (const next of calledNamesIn(body)) {
+          if (!called.has(next)) {
+            called.add(next);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  return called;
 }
 
 const occurrences = (text, needle) => text.split(needle).length - 1;
@@ -163,11 +408,15 @@ export function syncRoutes(root = ROOT) {
   return routes.sort();
 }
 
-/** The repository files one route reaches that implement a pull. */
-export function pullFilesFor(route) {
-  return [...reachableFrom([route])].filter((file) => {
+/** The repository files the route's handler actually reads its pull from. */
+export function pullFilesFor(route, root = rootForRoute(route)) {
+  const reachable = [...reachableFrom([route], root)];
+  const called = traceCalledNames(route, reachable, root);
+  return reachable.filter((file) => {
     if (!file.includes(join('backend', 'repositories'))) return false;
-    return pullBody(readFileSync(file, 'utf8')) !== null;
+    const source = readFileSync(file, 'utf8');
+    if (pullBody(source) === null) return false;
+    return pullMethodNames(source).some((name) => called.has(name));
   });
 }
 

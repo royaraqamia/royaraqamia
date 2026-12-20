@@ -26,6 +26,7 @@ import {
   type SessionIdentity,
 } from '@/backend/transport/authenticated-handler';
 import { forbidden } from '@/backend/transport/refusal';
+import { decodeSyncCursor, type SyncCursor } from '@/backend/shared/sync-page';
 import { COMMUNITY_MUTATION_TAGS } from '@/backend/shared/community-cache-tags';
 
 /**
@@ -73,17 +74,28 @@ async function removeOrphanedImages(
 }
 
 /**
- * The BlogPress sync endpoint (ADR-0060): the full owned snapshot for the client
- * pull, including tombstones so another device's delete lands here. The route's
- * member door answers 401 without a session; the pull's callers listen for that
- * on the next open.
+ * The BlogPress sync endpoint (ADR-0060, #2630): one bounded keyset page of
+ * the owned snapshot for the client pull, including tombstones so another
+ * device's delete lands here. The route's member door answers 401 without a
+ * session; the pull's callers listen for that on the next open. A cursor older
+ * than tombstone retention answers `resetRequired` so the client re-snapshots.
  */
-export async function syncBlogpress(identity: SessionIdentity): Promise<HttpResult> {
+export async function syncBlogpress(
+  identity: SessionIdentity,
+  query: URLSearchParams = new URLSearchParams()
+): Promise<HttpResult> {
+  let cursor: SyncCursor;
+  try {
+    cursor = decodeSyncCursor(query.get('since'));
+  } catch {
+    return jsonResult(400, { success: false, error: 'تاريخ المزامنة غير صالح.' });
+  }
+
   const { userId, supabase } = identity;
   return mapHandlerError(async () => {
     const { repository } = createBlogpressPostsModule(supabase);
-    const posts = await repository.listPostsByAuthorIncludingDeleted(userId);
-    return jsonResult(200, { posts });
+    const page = await repository.listPostsByAuthorIncludingDeleted(userId, cursor);
+    return jsonResult(200, page);
   }, BLOGPRESS_FAILURES.sync);
 }
 

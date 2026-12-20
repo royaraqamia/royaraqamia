@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PostSummarySchema } from '@/shared/contracts/community';
+import { POST_BODY_MAX } from './community-constants';
 
 export * from './blogpress-constants';
 export type PostStatus = 'draft' | 'published' | 'scheduled';
@@ -82,19 +83,29 @@ export interface PostAuthor {
  */
 export interface BlogpressSyncSnapshot {
   posts: Post[];
+  /** Opaque keyset position the next page resumes from, or null when done. */
+  cursor: string | null;
+  /** Another bounded page follows: pull again with `cursor`. */
+  hasMore: boolean;
+  /** The cursor predates tombstone retention: clear confirmed rows and re-snapshot. */
+  resetRequired: boolean;
 }
 
 /**
- * `GET /api/community/sync`, as the app decodes it (#952).
+ * `GET /api/community/sync`, as the app decodes it (#952, #2630).
  *
- * The site's pull reads the same route; the app holds the rows it paints from
- * this body, so the shape it holds them from is a schema rather than a retyped
- * Kotlin class. The post projection is the feed's own (`PostSummarySchema`),
- * tombstones included, so a delete made on another device lands in the app's
- * store instead of looking like a row that never existed.
+ * The site's pull reads the same route one bounded keyset page at a time; the
+ * app holds the rows it paints from this body, so the shape it holds them from
+ * is a schema rather than a retyped Kotlin class. The post projection is the
+ * feed's own (`PostSummarySchema`), tombstones included, so a delete made on
+ * another device lands in the app's store instead of looking like a row that
+ * never existed.
  */
 export const BlogpressSyncSnapshotSchema = z.object({
   posts: z.array(PostSummarySchema),
+  cursor: z.string().nullable(),
+  hasMore: z.boolean(),
+  resetRequired: z.boolean(),
 });
 
 export type BlogpressSyncSnapshotBody = z.infer<typeof BlogpressSyncSnapshotSchema>;
@@ -131,7 +142,7 @@ export const BlogpressPostSaveSchema = z.object({
     .string()
     .min(1, 'الرَّابط مطلوب')
     .regex(/^[\w\u0600-\u06FF-]+$/, 'الرَّابط يجب أن يحتوي على أحرف وأرقام وشرطات فقط'),
-  content: z.string(),
+  content: z.string().max(POST_BODY_MAX),
   cover_image: z.string(),
   meta_title: z.string(),
   meta_desc: z.string(),

@@ -3644,6 +3644,7 @@ export type Database = {
           publish_at: string | null;
           published_at: string | null;
           reading_time_minutes: number;
+          server_updated_at: string;
           slug: string;
           source_kind: string | null;
           source_ref: string | null;
@@ -3666,6 +3667,7 @@ export type Database = {
           publish_at?: string | null;
           published_at?: string | null;
           reading_time_minutes?: number;
+          server_updated_at?: string;
           slug: string;
           source_kind?: string | null;
           source_ref?: string | null;
@@ -3688,6 +3690,7 @@ export type Database = {
           publish_at?: string | null;
           published_at?: string | null;
           reading_time_minutes?: number;
+          server_updated_at?: string;
           slug?: string;
           source_kind?: string | null;
           source_ref?: string | null;

@@ -6,5 +6,5 @@ package com.royaraqamia.app.contracts.generated
 
 /** The contract generation this build carries. */
 object ContractGeneration {
-    const val STAMP = "3ccbc9cfb7ae"
+    const val STAMP = "b251c93e7111"
 }

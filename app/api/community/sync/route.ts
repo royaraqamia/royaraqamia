@@ -4,6 +4,6 @@ import { defineRoute } from '@/backend/transport/route';
 export const GET = defineRoute(
   { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
   {
-    handler: async ({ identity }) => syncBlogpress(identity),
+    handler: async ({ identity, request }) => syncBlogpress(identity, request.nextUrl.searchParams),
   }
 );

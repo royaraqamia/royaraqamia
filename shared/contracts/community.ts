@@ -7,6 +7,7 @@ import {
   BULK_POSTS_MAX,
   COMMUNITY_INDEX_CURSOR_MAX_LENGTH,
   COMMUNITY_SEARCH_QUERY_MAX_LENGTH,
+  POST_BODY_MAX,
   POST_COMMENT_MAX_LENGTH,
 } from './community-constants';
 export * from './community-constants';
@@ -305,7 +306,7 @@ export const PostSchema = z.object({
     .string()
     .min(1, 'الرَّابط مطلوب')
     .regex(/^[\w\u0600-\u06FF-]+$/, 'الرَّابط يجب أن يحتوي على أحرف وأرقام وشرطات فقط'),
-  content: z.string().optional(),
+  content: z.string().max(POST_BODY_MAX).optional(),
   cover_image: z.string().optional(),
   meta_title: z.string().max(70).optional(),
   meta_desc: z.string().max(160).optional(),

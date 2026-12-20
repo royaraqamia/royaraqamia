@@ -396,7 +396,10 @@ class BlogpressWritesTest {
               "featured":false,"community_visible":true,"reading_time_minutes":1,
               "created_at":"2026-01-01T00:00:00.000Z","updated_at":"2026-01-02T00:00:00.000Z"
             }
-          ]
+          ],
+          "cursor": null,
+          "hasMore": false,
+          "resetRequired": false
         }
         """
     }
