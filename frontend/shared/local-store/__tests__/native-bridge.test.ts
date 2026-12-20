@@ -806,8 +806,6 @@ describe('the bundled shell native Local Store bridge', () => {
     expect(await store.getLogs('2026-10-01', '2026-10-31')).toHaveLength(2);
 
     await store.restoreFromBackup({
-      version: 1,
-      exportedAt: '2026-10-03T00:00:00.000Z',
       habits: [
         {
           id: 'h2',
@@ -815,7 +813,7 @@ describe('the bundled shell native Local Store bridge', () => {
           frequency: 'daily',
           createdAt: '2026-10-03T00:00:00.000Z',
           archived: false,
-        } as never,
+        },
       ],
       logs: [],
     });
