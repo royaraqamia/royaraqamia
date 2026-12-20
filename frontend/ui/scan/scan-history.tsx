@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { clearScanHistory, getScanHistory } from '@/frontend/api/scan-history';
 import { Button } from '@/frontend/ui/primitives/button';
@@ -24,10 +24,13 @@ import { scanKindLabel } from './scan-labels';
  */
 export function ScanHistory({
   signedIn,
+  userId = null,
   loading,
   reloadToken,
 }: {
   signedIn: boolean;
+  /** The signed-in account whose rows these are; a different id clears the list first. */
+  userId?: string | null;
   /** The session is still being read: draw nothing rather than "sign in". */
   loading: boolean;
   /** Bumped after a scan, so the row it just wrote appears without a reload. */
@@ -38,21 +41,38 @@ export function ScanHistory({
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const requestRef = useRef(0);
 
   const load = useCallback(async () => {
+    const request = requestRef.current + 1;
+    requestRef.current = request;
     setState('loading');
     try {
-      setEntries(await getScanHistory());
+      const rows = await getScanHistory();
+      if (request !== requestRef.current) return;
+      setEntries(rows);
       setState('ready');
     } catch {
+      if (request !== requestRef.current) return;
       setState('failed');
     }
   }, []);
 
   useEffect(() => {
+    // The section belongs to one account. Clear on a sign-out or an account
+    // switch before the next read so the previous member's rows cannot paint,
+    // and invalidate any read still in flight for that previous account.
+    requestRef.current += 1;
+    setEntries([]);
+    setState('idle');
+    setNotice(null);
+    setConfirming(false);
+  }, [signedIn, userId]);
+
+  useEffect(() => {
     if (!signedIn || loading) return;
     void load();
-  }, [load, loading, reloadToken, signedIn]);
+  }, [load, loading, reloadToken, signedIn, userId]);
 
   useEffect(() => {
     setNotice(null);
@@ -62,6 +82,7 @@ export function ScanHistory({
     setClearing(true);
     try {
       await clearScanHistory();
+      requestRef.current += 1;
       setEntries([]);
       setNotice(SCAN_HISTORY_COPY.cleared);
       setState('ready');
@@ -97,7 +118,7 @@ export function ScanHistory({
             {SCAN_HISTORY_COPY.retry}
           </Button>
         </div>
-      ) : state === 'loading' && entries.length === 0 ? null : entries.length === 0 ? (
+      ) : state === 'idle' || state === 'loading' ? null : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">{notice ?? SCAN_HISTORY_COPY.empty}</p>
       ) : (
         <Card>

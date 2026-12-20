@@ -9,6 +9,7 @@ import {
   Flashlight,
   FlashlightOff,
   Loader2,
+  RefreshCw,
   ScanBarcode,
   Square,
   Upload,
@@ -28,7 +29,7 @@ import { ScanHistory } from './scan-history';
 import { identityFromUser } from '@/frontend/shared/local-store/identity';
 import { canRecordLocalUsage, recordLocalUsage } from '@/frontend/shared/plans/plan-limits';
 import { useScannedCertificate } from '@/frontend/state/scan/use-scanned-certificate';
-import { classifyScanPayload } from '@/shared/contracts/scan';
+import { classifyScanPayload, truncateForDisplay } from '@/shared/contracts/scan';
 import { SCAN_COPY } from './scan-copy';
 import { scanFormatLabel, scanKindLabel } from './scan-labels';
 import { computeFrameTransform, displayToFrame, frameToDisplay } from './overlay';
@@ -120,16 +121,24 @@ export function ScanPage() {
   const nextRunRef = useRef(0);
   const cooldownRef = useRef(0);
   const frameErrorsRef = useRef(0);
+  const cameraSessionRef = useRef(0);
+  const facingRef = useRef<'environment' | 'user'>('environment');
+  const stopCameraRef = useRef<() => void>(() => {});
+  const processFileRef = useRef<(file: File) => Promise<void>>(async () => {});
 
   const [status, setStatus] = useState<Status>('idle');
+  const statusRef = useRef<Status>(status);
+  statusRef.current = status;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [hit, setHit] = useState<{ rawValue: string; format: string } | null>(null);
+  const [choices, setChoices] = useState<DetectedCode[] | null>(null);
   const [limitReached, setLimitReached] = useState(false);
   const [historyToken, setHistoryToken] = useState(0);
   const { user, isLoading: sessionLoading } = useSession();
+  const userId = user?.id ?? null;
 
   // The scanner registers its screen and nothing else: a decoded code can be
   // another member's row, so it never becomes a snapshot (ADR-0181, #1420).
@@ -143,6 +152,7 @@ export function ScanPage() {
   useEffect(() => {
     return () => {
       disposedRef.current = true;
+      cameraSessionRef.current += 1;
       runningRef.current = false;
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
       const stream = streamRef.current;
@@ -154,12 +164,46 @@ export function ScanPage() {
     };
   }, []);
 
+  // A backgrounded tab is not a camera session: stop the stream as soon as the
+  // page is hidden, and let a late getUserMedia answer resolve into nothing.
+  useEffect(() => {
+    function stopIfScanning() {
+      if (
+        statusRef.current === 'starting' ||
+        statusRef.current === 'scanning' ||
+        streamRef.current
+      ) {
+        stopCameraRef.current();
+      }
+    }
+    function onVisibility() {
+      if (document.visibilityState === 'hidden' || document.hidden) stopIfScanning();
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', stopIfScanning);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', stopIfScanning);
+    };
+  }, []);
+
+  useEffect(() => {
+    setLimitReached(false);
+  }, [userId]);
+
   function ensureEngine(): Promise<ScanEngine> {
-    enginePromiseRef.current ??= createScanEngine().then((engine) => {
-      engineRef.current = engine;
-      if (disposedRef.current) engine.dispose();
-      return engine;
-    });
+    if (!enginePromiseRef.current) {
+      enginePromiseRef.current = createScanEngine()
+        .then((engine) => {
+          engineRef.current = engine;
+          if (disposedRef.current) engine.dispose();
+          return engine;
+        })
+        .catch((error) => {
+          enginePromiseRef.current = null;
+          throw error;
+        });
+    }
     return enginePromiseRef.current;
   }
 
@@ -245,12 +289,14 @@ export function ScanPage() {
   }
 
   function stopCamera() {
+    cameraSessionRef.current += 1;
     haltLoop();
     stopStream();
     codesRef.current = [];
     clearOverlay();
     setStatus('idle');
   }
+  stopCameraRef.current = stopCamera;
 
   /**
    * One scan is one counted action (ADR-0093). It is counted on the device and
@@ -270,6 +316,7 @@ export function ScanPage() {
       // mid-`scanning` keeps the camera on behind a preview that will never read
       // another frame. Close it exactly as a hit does, then say why.
       stopCamera();
+      setChoices(null);
       setLimitReached(true);
       return;
     }
@@ -278,6 +325,8 @@ export function ScanPage() {
     stopStream();
     if (typeof navigator.vibrate === 'function') navigator.vibrate(60);
     setError(null);
+    setChoices(null);
+    setLimitReached(false);
     setHit({ rawValue: code.rawValue, format: code.format });
     setStatus('result');
 
@@ -349,6 +398,14 @@ export function ScanPage() {
 
   async function startCamera() {
     setError(null);
+    if (!mayScan()) {
+      stopCamera();
+      setLimitReached(true);
+      return;
+    }
+    setLimitReached(false);
+    cameraSessionRef.current += 1;
+    const session = cameraSessionRef.current;
     setStatus('starting');
     frameErrorsRef.current = 0;
 
@@ -363,10 +420,11 @@ export function ScanPage() {
       // still has to be fetched and instantiated, and doing that afterwards
       // drops the first frames on the floor.
       await ensureEngine();
+      if (disposedRef.current || session !== cameraSessionRef.current) return;
 
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: { ideal: 'environment' },
+          facingMode: { ideal: facingRef.current },
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
@@ -374,9 +432,9 @@ export function ScanPage() {
       });
 
       const video = videoRef.current;
-      if (disposedRef.current || !video) {
+      if (disposedRef.current || session !== cameraSessionRef.current || !video) {
         for (const track of stream.getTracks()) track.stop();
-        if (!disposedRef.current) {
+        if (!disposedRef.current && session === cameraSessionRef.current && !video) {
           setStatus('idle');
           setError(SCAN_COPY.previewFailed);
         }
@@ -386,6 +444,11 @@ export function ScanPage() {
       streamRef.current = stream;
       video.srcObject = stream;
       await video.play();
+
+      if (disposedRef.current || session !== cameraSessionRef.current) {
+        stopStream();
+        return;
+      }
 
       const capabilities = stream.getVideoTracks()[0]?.getCapabilities?.() as unknown as
         (MediaTrackCapabilities & { torch?: boolean }) | undefined;
@@ -398,6 +461,7 @@ export function ScanPage() {
       setStatus('scanning');
       scheduleFrame();
     } catch (caught) {
+      if (disposedRef.current || session !== cameraSessionRef.current) return;
       haltLoop();
       stopStream();
       setStatus('idle');
@@ -405,8 +469,15 @@ export function ScanPage() {
     }
   }
 
+  function flipCamera() {
+    facingRef.current = facingRef.current === 'environment' ? 'user' : 'environment';
+    stopCamera();
+    void startCamera();
+  }
+
   function rescan() {
     setHit(null);
+    setChoices(null);
     cooldownRef.current = performance.now() + RESCAN_COOLDOWN_MS;
     void startCamera();
   }
@@ -425,12 +496,8 @@ export function ScanPage() {
     }
   }
 
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    // Clear it so picking the same file twice still fires a change event.
-    event.target.value = '';
-    if (!file) return;
-
+  async function processFile(file: File) {
+    if (busy) return;
     if (!file.type.startsWith('image/')) {
       setError(SCAN_COPY.notAnImage);
       return;
@@ -439,8 +506,14 @@ export function ScanPage() {
       setError(SCAN_COPY.imageTooLarge);
       return;
     }
+    if (!mayScan()) {
+      stopCamera();
+      setLimitReached(true);
+      return;
+    }
 
     setError(null);
+    setChoices(null);
     setBusy(true);
     stopCamera();
 
@@ -448,10 +521,14 @@ export function ScanPage() {
       const engine = await ensureEngine();
       const frame = await imageDataFromFile(file);
       frameSizeRef.current = { width: frame.width, height: frame.height };
-      const codes = await engine.detect(frame);
+      const codes = await engine.detect(frame, { union: true });
       const pick = largestCode(codes);
       if (!pick) {
         setError(SCAN_COPY.noCodeInImage);
+        return;
+      }
+      if (codes.length > 1) {
+        setChoices(codes);
         return;
       }
       accept(pick);
@@ -460,6 +537,15 @@ export function ScanPage() {
     } finally {
       setBusy(false);
     }
+  }
+  processFileRef.current = processFile;
+
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Clear it so picking the same file twice still fires a change event.
+    event.target.value = '';
+    if (!file) return;
+    await processFile(file);
   }
 
   /** A tap picks the box under the finger, which is how several codes are told apart. */
@@ -563,28 +649,43 @@ export function ScanPage() {
               )}
 
               {scanning && (
-                <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 bg-linear-to-t from-black/75 to-transparent p-3">
-                  <p className="text-xs text-white/80" aria-live="polite">
-                    {SCAN_COPY.scanningHint}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    {torchAvailable && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-6 rounded-2xl border-2 border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,0.18)]"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 bg-linear-to-t from-black/75 to-transparent p-3">
+                    <p className="text-xs text-white/80" aria-live="polite">
+                      {SCAN_COPY.scanningHint}
+                    </p>
+                    <div className="flex items-center gap-2">
                       <Button
                         type="button"
                         variant="secondary"
                         size="icon-sm"
-                        aria-label={torchOn ? SCAN_COPY.torchOff : SCAN_COPY.torchOn}
-                        onClick={() => void toggleTorch()}
+                        aria-label={SCAN_COPY.flipCamera}
+                        onClick={flipCamera}
                       >
-                        {torchOn ? <FlashlightOff /> : <Flashlight />}
+                        <RefreshCw />
                       </Button>
-                    )}
-                    <Button type="button" variant="secondary" size="sm" onClick={stopCamera}>
-                      <Square className="size-3.5" />
-                      {SCAN_COPY.stop}
-                    </Button>
+                      {torchAvailable && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="icon-sm"
+                          aria-label={torchOn ? SCAN_COPY.torchOff : SCAN_COPY.torchOn}
+                          onClick={() => void toggleTorch()}
+                        >
+                          {torchOn ? <FlashlightOff /> : <Flashlight />}
+                        </Button>
+                      )}
+                      <Button type="button" variant="secondary" size="sm" onClick={stopCamera}>
+                        <Square className="size-3.5" />
+                        {SCAN_COPY.stop}
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
 
@@ -598,9 +699,43 @@ export function ScanPage() {
               </p>
             )}
 
+            {choices && choices.length > 1 && (
+              <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/30 p-3">
+                <p className="text-sm font-medium">{SCAN_COPY.chooseCode}</p>
+                <div className="flex flex-col gap-2">
+                  {choices.map((choice, index) => (
+                    <Button
+                      key={`${choice.format}-${index}-${choice.rawValue.slice(0, 24)}`}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-10 justify-between gap-3 py-2 text-start"
+                      onClick={() => {
+                        setChoices(null);
+                        accept(choice);
+                      }}
+                    >
+                      <span dir="auto" className="min-w-0 truncate font-mono text-xs">
+                        {truncateForDisplay(choice.rawValue)}
+                      </span>
+                      <span dir="ltr" className="shrink-0 text-[11px] text-muted-foreground">
+                        {scanFormatLabel(choice.format)}
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div
               data-visual="upload"
               className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/70 p-4 text-center"
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                const dropped = event.dataTransfer.files?.[0];
+                if (dropped) void processFileRef.current(dropped);
+              }}
             >
               <p data-visual="upload-hint" className="text-xs text-muted-foreground">
                 {SCAN_COPY.uploadHint}
@@ -610,6 +745,7 @@ export function ScanPage() {
                 type="file"
                 accept="image/*"
                 className="sr-only"
+                tabIndex={-1}
                 aria-label={SCAN_COPY.uploadAria}
                 onChange={(event) => void handleFile(event)}
               />
@@ -637,7 +773,12 @@ export function ScanPage() {
         />
       )}
 
-      <ScanHistory signedIn={user !== null} loading={sessionLoading} reloadToken={historyToken} />
+      <ScanHistory
+        signedIn={user !== null}
+        userId={userId}
+        loading={sessionLoading}
+        reloadToken={historyToken}
+      />
     </div>
   );
 }

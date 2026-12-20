@@ -751,7 +751,23 @@ const PREPARE: Record<
     await page.addInitScript(() => {
       class FixtureBarcodeDetector {
         static async getSupportedFormats() {
-          return ['qr_code'];
+          return [
+            'aztec',
+            'codabar',
+            'code_39',
+            'code_93',
+            'code_128',
+            'data_matrix',
+            'ean_8',
+            'ean_13',
+            'itf',
+            'micro_qr_code',
+            'pdf417',
+            'qr_code',
+            'upc_a',
+            'upc_e',
+            'databar',
+          ];
         }
         async detect() {
           return [

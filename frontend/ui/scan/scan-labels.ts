@@ -40,9 +40,10 @@ export function scanFormatLabel(format: string): string {
 
 /** The action's words, chosen from the destination's scheme. */
 export function scanActionLabel(href: string): string {
-  if (href.startsWith('mailto:')) return SCAN_COPY.actionMail;
-  if (href.startsWith('tel:')) return SCAN_COPY.actionTel;
-  if (href.startsWith('sms:')) return SCAN_COPY.actionSms;
-  if (href.startsWith('geo:')) return SCAN_COPY.actionGeo;
+  const scheme = href.slice(0, href.indexOf(':') + 1).toLowerCase();
+  if (scheme === 'mailto:') return SCAN_COPY.actionMail;
+  if (scheme === 'tel:') return SCAN_COPY.actionTel;
+  if (scheme === 'sms:') return SCAN_COPY.actionSms;
+  if (scheme === 'geo:') return SCAN_COPY.actionGeo;
   return SCAN_COPY.linkAction;
 }

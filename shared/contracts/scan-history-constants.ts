@@ -85,7 +85,9 @@ function domainOf(value: string): string | null {
 
 /** `+963 999 123 456` -> `••• 456`: enough to recognise, not enough to call. */
 function maskedNumber(value: string): string | null {
-  const digits = value.replace(/\D/g, '');
+  const withoutScheme = value.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:/, '');
+  const numberPart = (withoutScheme.split(/[?;]/)[0] ?? '').split(':')[0] ?? '';
+  const digits = numberPart.replace(/\D/g, '');
   return digits.length >= 3 ? `••• ${digits.slice(-3)}` : null;
 }
 

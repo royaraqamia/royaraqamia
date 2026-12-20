@@ -9,8 +9,10 @@
 import { CERT_CODE_REGEX } from './certificate-code';
 
 /**
- * The formats the Scanner asks a detector for: the 2D set plus the common 1D
- * retail and industrial symbologies, so "any QR & barcode" is not a half-truth.
+ * The formats the Scanner asks a detector for: the 2D set (including Micro QR)
+ * plus the common 1D retail and industrial symbologies, so "any QR & barcode"
+ * is not a half-truth. A native detector that lacks some of these runs beside
+ * the WASM fallback rather than dropping the missing formats.
  */
 export const SCAN_FORMATS = [
   'aztec',
@@ -22,6 +24,7 @@ export const SCAN_FORMATS = [
   'ean_8',
   'ean_13',
   'itf',
+  'micro_qr_code',
   'pdf417',
   'qr_code',
   'upc_a',

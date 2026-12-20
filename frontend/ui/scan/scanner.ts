@@ -8,21 +8,33 @@ import { SCAN_FORMATS } from '@/shared/contracts/scan';
 import { SCAN_FIXTURE_PAYLOAD, scanFixtureFrame } from './detector-fixture';
 import type { DetectedCode, ScanFrameRequest, ScanFrameResponse } from './scan-worker';
 
-/** The widest frame handed to a detector while scanning live video. */
+/** The longest side of a frame handed to a detector while scanning live video. */
 export const SCAN_MAX_FRAME_WIDTH = 800;
 
-/** The widest frame handed to a detector for an uploaded image. */
+/** The widest side handed to a detector for an uploaded image. */
 export const SCAN_MAX_UPLOAD_WIDTH = 2000;
 
 /** Largest image we will decode from a file, in bytes. */
 export const SCAN_MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 
+/** The most decoded pixels we will accept from one uploaded file. */
+export const SCAN_MAX_UPLOAD_PIXELS = 40_000_000;
+
+export interface ScanDetectOptions {
+  /**
+   * Ask every engine and merge the answers. Used for an uploaded image, where
+   * one frame must find every code the device can read; live frames stay on the
+   * native fast path and ask the fallback only when needed.
+   */
+  union?: boolean;
+}
+
 export interface ScanEngine {
-  /** Which decoder answered: the browser's own, or our WASM worker. */
-  readonly kind: 'native' | 'wasm';
+  /** Which decoder answered: the browser's own, our WASM worker, or both. */
+  readonly kind: 'native' | 'wasm' | 'hybrid';
   /** One line naming the decoder and the formats it was asked for, for field diagnostics. */
   readonly detail: string;
-  detect(image: ImageData): Promise<DetectedCode[]>;
+  detect(image: ImageData, options?: ScanDetectOptions): Promise<DetectedCode[]>;
   dispose(): void;
 }
 
@@ -113,15 +125,22 @@ function hasBarcodeDetector(): boolean {
   );
 }
 
-async function createNativeEngine(): Promise<ScanEngine | null> {
+async function createNativeEngine(): Promise<{
+  engine: ScanEngine;
+  missing: string[];
+} | null> {
   const Detector = (globalThis as unknown as { BarcodeDetector?: NativeBarcodeDetectorConstructor })
     .BarcodeDetector;
   if (!Detector) return null;
   let formats: string[] = [...SCAN_FORMATS];
+  let missing: string[] = [];
   try {
     const supported = await Detector.getSupportedFormats?.();
     if (supported && supported.length > 0) {
       formats = SCAN_FORMATS.filter((format) => supported.includes(format));
+      missing = SCAN_FORMATS.filter((format) => !supported.includes(format));
+      // A detector that supports none of our formats has nothing to lend us;
+      // a partial one becomes the fast half of a hybrid engine.
       if (formats.length === 0) return null;
     }
   } catch {
@@ -134,14 +153,17 @@ async function createNativeEngine(): Promise<ScanEngine | null> {
     // can be absent, and reading a symbol we know is the only way to find out.
     if (!(await nativeDetectorReadsFixture(detector))) return null;
     return {
-      kind: 'native',
-      detail: `native (${formats.join(', ')})`,
-      async detect(image) {
-        const found = await withDetectTimeout(detector.detect(image));
-        return found.map(toDetectedCode);
-      },
-      dispose() {
-        // Nothing to release: the browser owns the decoder.
+      missing,
+      engine: {
+        kind: 'native',
+        detail: `native (${formats.join(', ')})`,
+        async detect(image) {
+          const found = await withDetectTimeout(detector.detect(image));
+          return found.map(toDetectedCode);
+        },
+        dispose() {
+          // Nothing to release: the browser owns the decoder.
+        },
       },
     };
   } catch {
@@ -150,49 +172,135 @@ async function createNativeEngine(): Promise<ScanEngine | null> {
 }
 
 function createWasmEngine(detail = 'wasm (self-hosted zxing)'): ScanEngine {
-  const worker = new Worker(new URL('./scan-worker.ts', import.meta.url), { type: 'module' });
   const pending = new Map<
     number,
     { resolve: (codes: DetectedCode[]) => void; reject: (error: Error) => void }
   >();
   let nextId = 0;
+  let worker: Worker | null = null;
+  let disposed = false;
 
   function fail(error: Error) {
     for (const entry of pending.values()) entry.reject(error);
     pending.clear();
   }
 
-  worker.onmessage = (event: MessageEvent<ScanFrameResponse>) => {
-    const message = event.data;
-    const entry = pending.get(message.id);
-    if (!entry) return;
-    pending.delete(message.id);
-    if ('error' in message) entry.reject(new Error(message.error));
-    else entry.resolve(message.codes);
-  };
-  worker.onerror = () => fail(new Error('تعذَّر تشغيل محرِّك القراءة.'));
+  function createWorker(): Worker {
+    const next = new Worker(new URL('./scan-worker.ts', import.meta.url), { type: 'module' });
+    next.onmessage = (event: MessageEvent<ScanFrameResponse>) => {
+      const message = event.data;
+      const entry = pending.get(message.id);
+      if (!entry) return;
+      pending.delete(message.id);
+      if ('error' in message) entry.reject(new Error(message.error));
+      else entry.resolve(message.codes);
+    };
+    next.onerror = () => {
+      if (worker === next) worker = null;
+      next.terminate();
+      fail(new Error('تعذَّر تشغيل محرِّك القراءة.'));
+    };
+    next.onmessageerror = () => {
+      if (worker === next) worker = null;
+      next.terminate();
+      fail(new Error('تعذَّرت قراءة رد محرِّك القراءة.'));
+    };
+    return next;
+  }
+
+  function resetWorker(error: Error) {
+    const current = worker;
+    worker = null;
+    if (current) current.terminate();
+    fail(error);
+  }
 
   return {
     kind: 'wasm',
     detail,
     detect(image) {
+      if (disposed) return Promise.reject(new Error('أُوقِف محرِّك القراءة.'));
+      let current: Worker;
+      try {
+        worker ??= createWorker();
+        current = worker;
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error('تعذَّر تشغيل المحرِّك.'));
+      }
       nextId += 1;
       const id = nextId;
-      return new Promise<DetectedCode[]>((resolve, reject) => {
+      const answer = new Promise<DetectedCode[]>((resolve, reject) => {
         pending.set(id, { resolve, reject });
         const request: ScanFrameRequest = { id, image };
         try {
           // The pixel buffer is handed over rather than copied.
-          worker.postMessage(request, [image.data.buffer as ArrayBuffer]);
+          current.postMessage(request, [image.data.buffer as ArrayBuffer]);
         } catch (error) {
           pending.delete(id);
           reject(error instanceof Error ? error : new Error('تعذَّر إرسال الإطار.'));
         }
       });
+      return withDetectTimeout(answer).catch((error: unknown) => {
+        const reason = error instanceof Error ? error : new Error('تعذَّرت قراءة الرَّمز.');
+        // A request still pending here timed out; recycle the worker so the next
+        // attempt gets a fresh module instead of the stalled one.
+        if (pending.delete(id)) resetWorker(reason);
+        throw reason;
+      });
     },
     dispose() {
-      worker.terminate();
+      disposed = true;
+      const current = worker;
+      worker = null;
+      if (current) current.terminate();
       fail(new Error('أُوقِف محرِّك القراءة.'));
+    },
+  };
+}
+
+function mergeCodes(codes: DetectedCode[]): DetectedCode[] {
+  const seen = new Set<string>();
+  const merged: DetectedCode[] = [];
+  for (const code of codes) {
+    const key = `${code.format}:${code.rawValue}:${code.box.x}:${code.box.y}:${code.box.width}:${code.box.height}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(code);
+  }
+  return merged;
+}
+
+function createHybridEngine(
+  native: ScanEngine,
+  fallback: ScanEngine,
+  nativeFormats: readonly string[]
+): ScanEngine {
+  let frames = 0;
+  let nativeUsable = true;
+  return {
+    kind: 'hybrid',
+    detail: `native (${nativeFormats.join(', ')}) + ${fallback.detail}`,
+    async detect(image, options) {
+      const found: DetectedCode[] = [];
+      if (nativeUsable) {
+        try {
+          found.push(...(await native.detect(image, options)));
+        } catch {
+          nativeUsable = false;
+        }
+      }
+      frames += 1;
+      // Uploads ask both engines; live frames keep the native fast path and
+      // ask the fallback for every unsupported-format chance (alternating
+      // frames, so a databar or Micro QR resolves in a fraction of a second).
+      const shouldFallback =
+        !nativeUsable || options?.union === true || (found.length === 0 && frames % 2 === 1);
+      if (shouldFallback) found.push(...(await fallback.detect(image, options)));
+      return mergeCodes(found);
+    },
+    dispose() {
+      native.dispose();
+      fallback.dispose();
     },
   };
 }
@@ -200,13 +308,23 @@ function createWasmEngine(detail = 'wasm (self-hosted zxing)'): ScanEngine {
 /** The best decoder this device can offer. */
 export async function createScanEngine(): Promise<ScanEngine> {
   const native = await createNativeEngine();
-  const engine =
-    native ??
+  let engine: ScanEngine;
+  if (native && native.missing.length === 0) {
+    engine = native.engine;
+  } else if (native) {
+    const fallback = createWasmEngine(`wasm (native lacks ${native.missing.join(', ')})`);
+    engine = createHybridEngine(
+      native.engine,
+      fallback,
+      SCAN_FORMATS.filter((format) => !native.missing.includes(format))
+    );
+  } else {
     // Naming *why* the browser's detector was passed over is the difference
     // between a bug report we can act on and one we cannot.
-    createWasmEngine(
+    engine = createWasmEngine(
       hasBarcodeDetector() ? 'wasm (native detector present, but it failed the check)' : undefined
     );
+  }
 
   // Which decoder a device ended up with is the first thing worth knowing when
   // a camera session reads nothing in the field.
@@ -218,6 +336,15 @@ export async function createScanEngine(): Promise<ScanEngine> {
  * Draws a video frame or a decoded image into a scratch canvas and reads it back
  * as pixels. The canvas is never attached to the document.
  */
+/** The largest frame that fits inside a `maxSide` square, keeping its ratio. */
+export function fitFrameSize(sourceWidth: number, sourceHeight: number, maxSide: number) {
+  const scale = Math.min(1, maxSide / sourceWidth, maxSide / sourceHeight);
+  return {
+    width: Math.max(1, Math.round(sourceWidth * scale)),
+    height: Math.max(1, Math.round(sourceHeight * scale)),
+  };
+}
+
 export class FrameGrabber {
   private readonly canvas = document.createElement('canvas');
   private context: CanvasRenderingContext2D | null = null;
@@ -228,13 +355,11 @@ export class FrameGrabber {
     source: CanvasImageSource,
     sourceWidth: number,
     sourceHeight: number,
-    maxWidth: number
+    maxSide: number
   ): ImageData | null {
     if (!sourceWidth || !sourceHeight) return null;
 
-    const scale = Math.min(1, maxWidth / sourceWidth);
-    const width = Math.max(1, Math.round(sourceWidth * scale));
-    const height = Math.max(1, Math.round(sourceHeight * scale));
+    const { width, height } = fitFrameSize(sourceWidth, sourceHeight, maxSide);
 
     if (this.width !== width || this.height !== height) {
       this.canvas.width = width;
@@ -245,6 +370,12 @@ export class FrameGrabber {
     }
     if (!this.context) return null;
 
+    // A transparent PNG has RGB 0 in its empty pixels; without a white matte
+    // the decoder treats the whole symbol as black and finds nothing.
+    this.context.setTransform(1, 0, 0, 1, 0, 0);
+    this.context.globalAlpha = 1;
+    this.context.fillStyle = '#ffffff';
+    this.context.fillRect(0, 0, width, height);
     this.context.drawImage(source, 0, 0, width, height);
     return this.context.getImageData(0, 0, width, height);
   }
@@ -254,6 +385,10 @@ export class FrameGrabber {
 export async function imageDataFromFile(file: File): Promise<ImageData> {
   const bitmap = await createImageBitmap(file);
   try {
+    if (!bitmap.width || !bitmap.height) throw new Error('تعذَّر قراءة الصُّورة.');
+    if (bitmap.width * bitmap.height > SCAN_MAX_UPLOAD_PIXELS) {
+      throw new Error('الصُّورة أكبر من أن تُقرأ بأمان.');
+    }
     const frame = new FrameGrabber().grab(
       bitmap,
       bitmap.width,

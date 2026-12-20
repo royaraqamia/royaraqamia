@@ -6,6 +6,7 @@ import android.hardware.Camera
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Surface
 import kotlin.math.abs
 
@@ -35,12 +36,13 @@ internal class ScanCameraController(
     private val handler = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
     private var camera: Camera? = null
+    private var lastFrameAt = 0L
 
     /** Opens the camera and starts the preview on [texture], or reports failure. */
-    fun start(texture: SurfaceTexture, displayRotation: Int) {
+    fun start(texture: SurfaceTexture, displayRotation: Int, facingBack: Boolean = true) {
         handler.post {
             try {
-                val (id, opened) = openCamera() ?: throw IllegalStateException("no camera")
+                val (id, opened) = openCamera(facingBack) ?: throw IllegalStateException("no camera")
                 camera = opened
 
                 val parameters = opened.parameters
@@ -55,7 +57,11 @@ internal class ScanCameraController(
                 opened.setPreviewCallbackWithBuffer { data, source ->
                     if (data == null) return@setPreviewCallbackWithBuffer
                     try {
-                        onFrame(data, size.width, size.height)
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastFrameAt >= FRAME_INTERVAL_MS) {
+                            lastFrameAt = now
+                            onFrame(data, size.width, size.height)
+                        }
                     } finally {
                         // The buffer is handed back only after the decoder has
                         // read it, so a frame is never overwritten mid-decode.
@@ -78,16 +84,24 @@ internal class ScanCameraController(
         }
     }
 
-    /** Turns the torch on or off, when the device has one. */
-    fun setTorch(on: Boolean) {
+    /** Turns the torch on or off, when the device has one, and reports whether it took. */
+    fun setTorch(on: Boolean, onResult: (Boolean) -> Unit = {}) {
         handler.post {
-            val opened = camera ?: return@post
-            runCatching {
-                val parameters = opened.parameters
-                parameters.flashMode =
-                    if (on) Camera.Parameters.FLASH_MODE_TORCH else Camera.Parameters.FLASH_MODE_OFF
-                opened.parameters = parameters
-            }
+            val opened = camera
+            val applied =
+                if (opened == null) {
+                    false
+                } else {
+                    runCatching {
+                        val parameters = opened.parameters
+                        parameters.flashMode =
+                            if (on) Camera.Parameters.FLASH_MODE_TORCH
+                            else Camera.Parameters.FLASH_MODE_OFF
+                        opened.parameters = parameters
+                        true
+                    }.getOrDefault(false)
+                }
+            main.post { onResult(applied) }
         }
     }
 
@@ -104,19 +118,22 @@ internal class ScanCameraController(
         thread.quitSafely()
     }
 
-    private fun openCamera(): Pair<Int, Camera>? {
+    private fun openCamera(facingBack: Boolean): Pair<Int, Camera>? {
         val count = Camera.getNumberOfCameras()
         if (count == 0) return null
+        val preferred =
+            if (facingBack) Camera.CameraInfo.CAMERA_FACING_BACK
+            else Camera.CameraInfo.CAMERA_FACING_FRONT
         val info = Camera.CameraInfo()
-        var chosen = 0
+        var fallback = -1
         for (index in 0 until count) {
             Camera.getCameraInfo(index, info)
-            if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) {
-                chosen = index
-                break
+            if (fallback < 0) fallback = index
+            if (info.facing == preferred) {
+                return Camera.open(index)?.let { index to it }
             }
         }
-        return Camera.open(chosen)?.let { chosen to it }
+        return if (fallback >= 0) Camera.open(fallback)?.let { fallback to it } else null
     }
 
     /** A 4:3 preview near 1280 x 960, so the viewfinder's 4:3 box is not stretched. */
@@ -164,5 +181,6 @@ internal class ScanCameraController(
     private companion object {
         const val TARGET_WIDTH = 1280
         const val TARGET_HEIGHT = 960
+        const val FRAME_INTERVAL_MS = 100L
     }
 }

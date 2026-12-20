@@ -86,14 +86,44 @@ describe('ScanPage', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('takes the largest code when several share the frame', async () => {
+  it('lets the visitor choose when several codes share an uploaded image', async () => {
     detect.mockResolvedValue([code('small', 'qr_code', 10), code('large', 'ean_13', 100)]);
 
     render(<ScanPage />);
     uploadAnImage();
 
+    expect(await screen.findByText('اختر رمزًا لقراءته')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /small/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /large/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /large/ }));
+
     await waitFor(() => expect(screen.getByText('large')).toBeInTheDocument());
     expect(screen.queryByText('small')).not.toBeInTheDocument();
+  });
+
+  it('makes a deceptive link ask for a second click before it opens', async () => {
+    detect.mockResolvedValue([code('https://royaraqamia.com@evil.example/verify')]);
+
+    render(<ScanPage />);
+    uploadAnImage();
+
+    const open = await screen.findByRole('link', { name: /فتح الرَّابط/ });
+    fireEvent.click(open);
+
+    expect(await screen.findByRole('link', { name: /فتح الرَّابط على أي حال/ })).toBeInTheDocument();
+  });
+
+  it('labels an uppercase MAILTO payload as an email action', async () => {
+    detect.mockResolvedValue([code('MAILTO:hi@example.com')]);
+
+    render(<ScanPage />);
+    uploadAnImage();
+
+    expect(await screen.findByRole('link', { name: /إرسال بريد/ })).toHaveAttribute(
+      'href',
+      'MAILTO:hi@example.com'
+    );
   });
 
   it('renders the Certificate card for one of our own verification links', async () => {
@@ -215,9 +245,6 @@ describe('ScanPage with the scan allowance spent', () => {
   }
 
   beforeEach(() => {
-    // One guest Scan is the whole daily allowance, so recording one spends it.
-    recordLocalUsage(GUEST_IDENTITY, 'scanner.scan');
-
     // jsdom's frame clock is never driven, so the scan loop would not tick.
     const frame = vi
       .spyOn(window, 'requestAnimationFrame')
@@ -243,6 +270,7 @@ describe('ScanPage with the scan allowance spent', () => {
     // reach the decoder. The pixels are irrelevant: `detect` is faked.
     const context = {
       drawImage: () => {},
+      fillRect: () => {},
       getImageData: () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
       setTransform: () => {},
       clearRect: () => {},
@@ -286,31 +314,58 @@ describe('ScanPage with the scan allowance spent', () => {
     await waitFor(() => expect(screen.getByText('وجِّه الرَّمز داخل الإطار…')).toBeInTheDocument());
   }
 
-  it('stops the stream and returns to the idle frame when a Scan is refused', async () => {
+  it('does not open the camera at all when the allowance is already spent', async () => {
+    window.localStorage.clear();
+    recordLocalUsage(GUEST_IDENTITY, 'scanner.scan');
     const { track, getUserMedia } = openCamera();
     render(<ScanPage />);
 
-    await startScanning();
-    await waitFor(() => expect(track.stop).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل الكاميرا' }));
 
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('alert')).toHaveTextContent('حصَّتك');
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(track.stop).not.toHaveBeenCalled();
+    expect(video().srcObject).toBeNull();
+    expect(screen.queryByText('وجِّه الرَّمز داخل الإطار…')).not.toBeInTheDocument();
+  });
+
+  it('closes the stream and returns to the idle frame when a Scan is refused mid-session', async () => {
+    window.localStorage.clear();
+    let release!: (codes: DetectedCode[]) => void;
+    detect.mockImplementationOnce(
+      () =>
+        new Promise<DetectedCode[]>((resolve) => {
+          release = resolve;
+        })
+    );
+    const { track } = openCamera();
+    render(<ScanPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل الكاميرا' }));
+    await waitFor(() => expect(screen.getByText('وجِّه الرَّمز داخل الإطار…')).toBeInTheDocument());
+
+    recordLocalUsage(GUEST_IDENTITY, 'scanner.scan');
+    release([code('https://example.com/a')]);
+
+    await waitFor(() => expect(track.stop).toHaveBeenCalled());
     expect(video().srcObject).toBeNull();
     expect(screen.queryByText('وجِّه الرَّمز داخل الإطار…')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'تشغيل الكاميرا' })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('حصَّتك');
   });
 
-  it('refuses again and closes the camera again when the visitor retries', async () => {
-    const { track } = openCamera();
+  it('refuses again without reopening the camera when the visitor retries', async () => {
+    window.localStorage.clear();
+    recordLocalUsage(GUEST_IDENTITY, 'scanner.scan');
+    const { getUserMedia } = openCamera();
     render(<ScanPage />);
 
-    await startScanning();
-    await waitFor(() => expect(track.stop).toHaveBeenCalled());
-
     fireEvent.click(screen.getByRole('button', { name: 'تشغيل الكاميرا' }));
-    await waitFor(() => expect(track.stop).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toHaveTextContent('حصَّتك');
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل الكاميرا' }));
 
-    expect(video().srcObject).toBeNull();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('حصَّتك');
     expect(screen.queryByText('وجِّه الرَّمز داخل الإطار…')).not.toBeInTheDocument();
   });
 

@@ -111,6 +111,28 @@ describe('ScanHistory', () => {
     expect(screen.queryByText('cafe.example')).not.toBeInTheDocument();
   });
 
+  it('clears the previous account rows before loading another account', async () => {
+    let resolveB: (entries: ScanHistoryEntry[]) => void = () => {};
+    getScanHistory
+      .mockResolvedValueOnce([entry({ id: 'a', label: 'first-account.example' })])
+      .mockImplementationOnce(
+        () =>
+          new Promise<ScanHistoryEntry[]>((resolve) => {
+            resolveB = resolve;
+          })
+      );
+    const { rerender } = render(
+      <ScanHistory signedIn userId="user-a" loading={false} reloadToken={0} />
+    );
+    expect(await screen.findByText('first-account.example')).toBeInTheDocument();
+
+    rerender(<ScanHistory signedIn userId="user-b" loading={false} reloadToken={0} />);
+
+    expect(screen.queryByText('first-account.example')).not.toBeInTheDocument();
+    resolveB([entry({ id: 'b', label: 'second-account.example' })]);
+    expect(await screen.findByText('second-account.example')).toBeInTheDocument();
+  });
+
   it('reads again when a scan bumps the token', async () => {
     const { rerender } = renderHistory();
 

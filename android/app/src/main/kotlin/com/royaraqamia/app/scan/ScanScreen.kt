@@ -53,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +80,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.theme.LocalRoySpacing
 import com.royaraqamia.app.theme.LocalRoyTypeScale
@@ -154,6 +158,7 @@ fun ScanScreen(
     var busy by remember { mutableStateOf(false) }
     var torchAvailable by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
+    var facingBack by remember { mutableStateOf(true) }
 
     // The history section's own state (ADR-0205). The server owns the dedupe, the
     // count and the day, so a successful write is answered by reading the list
@@ -292,6 +297,24 @@ fun ScanScreen(
         }
     }
 
+    // A backgrounded app is not a camera session. Stop the preview as soon as
+    // the screen leaves the foreground; the visitor restarts it on return.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentStatus = rememberUpdatedState(status)
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                    val now = currentStatus.value
+                    if (now == ScanStatus.Starting || now == ScanStatus.Scanning) {
+                        stopCamera()
+                    }
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val historyState =
         when {
             !signedIn -> ScanHistoryUiState.SignedOut
@@ -318,8 +341,18 @@ fun ScanScreen(
         onStop = ::stopCamera,
         onTorch = {
             val next = !torchOn
-            controller.value?.setTorch(next)
-            torchOn = next
+            val active = controller.value
+            if (active == null) {
+                torchOn = false
+            } else {
+                torchOn = next
+                active.setTorch(next) { applied ->
+                    if (!applied) {
+                        torchOn = false
+                        torchAvailable = false
+                    }
+                }
+            }
         },
         onUpload = { picture.launch("image/*") },
         onRescan = ::startScanning,
@@ -331,31 +364,39 @@ fun ScanScreen(
         onHistoryClear = ::clearHistory,
         onHistoryCancel = { historyConfirming = false },
         modifier = modifier,
+        onFlip = {
+            facingBack = !facingBack
+            stopCamera()
+            startScanning()
+        },
         cameraPreview = {
-            CameraPreview(
-                controller = controller,
-                generation = generation,
-                onReady = {
-                    main.post {
-                        if (controller.value != null && status == ScanStatus.Starting) {
-                            status = ScanStatus.Scanning
+            key(facingBack) {
+                CameraPreview(
+                    controller = controller,
+                    generation = generation,
+                    facingBack = facingBack,
+                    onReady = {
+                        main.post {
+                            if (controller.value != null && status == ScanStatus.Starting) {
+                                status = ScanStatus.Scanning
+                            }
                         }
-                    }
-                },
-                onFailure = {
-                    main.post {
-                        if (controller.value != null) {
-                            stopCamera()
-                            message = ScanCopy.CAMERA_FAILED
+                    },
+                    onFailure = {
+                        main.post {
+                            if (controller.value != null) {
+                                stopCamera()
+                                message = ScanCopy.CAMERA_FAILED
+                            }
                         }
-                    }
-                },
-                onTorchAvailable = { available -> main.post { torchAvailable = available } },
-                onFrame = { luma, width, height ->
-                    val found = ScanDecoder.decodeLuminance(luma, width, height)
-                    if (found != null) main.post { accept(found, fromCamera = true) }
-                },
-            )
+                    },
+                    onTorchAvailable = { available -> main.post { torchAvailable = available } },
+                    onFrame = { luma, width, height ->
+                        val found = ScanDecoder.decodeLuminance(luma, width, height)
+                        if (found != null) main.post { accept(found, fromCamera = true) }
+                    },
+                )
+            }
         },
     )
 }
@@ -399,6 +440,7 @@ internal fun ScanView(
     onHistoryClear: () -> Unit = {},
     onHistoryCancel: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onFlip: () -> Unit = {},
     cameraPreview: @Composable () -> Unit = {},
 ) {
     val spacing = LocalRoySpacing.current
@@ -480,6 +522,19 @@ internal fun ScanView(
                 ) {
                     if (status == ScanStatus.Starting || status == ScanStatus.Scanning) {
                         cameraPreview()
+                    }
+
+                    if (status == ScanStatus.Scanning) {
+                        Box(
+                            modifier =
+                                Modifier.fillMaxWidth(0.86f)
+                                    .aspectRatio(1f)
+                                    .border(
+                                        2.dp,
+                                        Color.White.copy(alpha = 0.7f),
+                                        RoundedCornerShape(16.dp),
+                                    )
+                        )
                     }
 
                     if (status != ScanStatus.Scanning) {
@@ -566,6 +621,13 @@ internal fun ScanView(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                TextButton(onClick = onFlip) {
+                                    Icon(
+                                        imageVector = LucideVectors.RefreshCw,
+                                        contentDescription = ScanCopy.FLIP_CAMERA,
+                                        modifier = Modifier.size(Recipes.Glyph.sm),
+                                    )
+                                }
                                 if (state.torchAvailable) {
                                     TextButton(onClick = onTorch) {
                                         Icon(
@@ -744,6 +806,12 @@ private fun ScanResultCard(
     val action = classification.actionHref
     val actionLabel = classification.actionLabel
     var copied by remember(hit) { mutableStateOf(false) }
+    var copiedField by remember(hit) { mutableStateOf<String?>(null) }
+    var armed by remember(hit) { mutableStateOf(false) }
+    val rowCopy: (String) -> Unit = { value ->
+        onCopy(value)
+        copiedField = value
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag(ScanMetrics.RESULT_CARD),
@@ -813,7 +881,7 @@ private fun ScanResultCard(
                         type.xs.copy(
                             lineHeight = 19.5.sp,
                             fontFamily = FontFamily.Monospace,
-                            textDirection = TextDirection.Ltr,
+                            textDirection = TextDirection.Content,
                         ),
                     color = RoyColors.foreground,
                 )
@@ -840,22 +908,74 @@ private fun ScanResultCard(
             }
 
             classification.wifi?.let { wifi ->
-                DetailRow(ScanCopy.WIFI_NETWORK, wifi.ssid)
-                wifi.password?.let { DetailRow(ScanCopy.WIFI_PASSWORD, it, ltr = true) }
-                wifi.encryption?.let { DetailRow(ScanCopy.WIFI_ENCRYPTION, it, ltr = true) }
+                DetailRow(
+                    ScanCopy.WIFI_NETWORK,
+                    wifi.ssid,
+                    copied = copiedField == wifi.ssid,
+                    onCopy = rowCopy,
+                )
+                wifi.password?.let {
+                    DetailRow(
+                        ScanCopy.WIFI_PASSWORD,
+                        it,
+                        ltr = true,
+                        copied = copiedField == it,
+                        onCopy = rowCopy,
+                    )
+                }
+                wifi.encryption?.let {
+                    DetailRow(
+                        ScanCopy.WIFI_ENCRYPTION,
+                        it,
+                        ltr = true,
+                        copied = copiedField == it,
+                        onCopy = rowCopy,
+                    )
+                }
                 if (wifi.hidden) DetailRow(ScanCopy.WIFI_HIDDEN, ScanCopy.YES)
             }
 
             classification.otp?.let { otp ->
-                otp.issuer?.let { DetailRow(ScanCopy.OTP_ISSUER, it) }
-                otp.label?.let { DetailRow(ScanCopy.OTP_ACCOUNT, it) }
-                DetailRow(ScanCopy.OTP_TYPE, otp.type, ltr = true)
-                DetailRow(ScanCopy.OTP_SECRET, otp.secret, ltr = true)
+                otp.issuer?.let {
+                    DetailRow(
+                        ScanCopy.OTP_ISSUER,
+                        it,
+                        copied = copiedField == it,
+                        onCopy = rowCopy,
+                    )
+                }
+                otp.label?.let {
+                    DetailRow(
+                        ScanCopy.OTP_ACCOUNT,
+                        it,
+                        copied = copiedField == it,
+                        onCopy = rowCopy,
+                    )
+                }
+                DetailRow(
+                    ScanCopy.OTP_TYPE,
+                    otp.type,
+                    ltr = true,
+                    copied = copiedField == otp.type,
+                    onCopy = rowCopy,
+                )
+                DetailRow(
+                    ScanCopy.OTP_SECRET,
+                    otp.secret,
+                    ltr = true,
+                    copied = copiedField == otp.secret,
+                    onCopy = rowCopy,
+                )
             }
 
             if (classification.kind == ScanResultKind.Contact) {
                 ScanClassifier.contactName(classification.value)?.let { name ->
-                    DetailRow(ScanCopy.CONTACT_NAME, name)
+                    DetailRow(
+                        ScanCopy.CONTACT_NAME,
+                        name,
+                        copied = copiedField == name,
+                        onCopy = rowCopy,
+                    )
                 }
             }
 
@@ -868,7 +988,9 @@ private fun ScanResultCard(
                 if (action != null && actionLabel != null) {
                     Button(
                         onClick = {
-                            if (certificateCode != null) {
+                            if (classification.deceptive && !armed) {
+                                armed = true
+                            } else if (certificateCode != null) {
                                 onOpenRoute("/verify/$certificateCode")
                             } else {
                                 onOpenExternal(action)
@@ -879,7 +1001,9 @@ private fun ScanResultCard(
                         contentPadding = PaddingValues(horizontal = 24.dp),
                     ) {
                         Text(
-                            text = actionLabel,
+                            text =
+                                if (classification.deceptive && armed) ScanCopy.OPEN_ANYWAY
+                                else actionLabel,
                             style = type.body.copy(fontWeight = FontWeight.Bold),
                             modifier = Modifier.padding(end = if (action?.startsWith("http") == true) 6.dp else 0.dp),
                         )
@@ -937,7 +1061,13 @@ private fun ScanResultCard(
     }
 }
 @Composable
-private fun DetailRow(label: String, value: String, ltr: Boolean = false) {
+private fun DetailRow(
+    label: String,
+    value: String,
+    ltr: Boolean = false,
+    copied: Boolean = false,
+    onCopy: ((String) -> Unit)? = null,
+) {
     val type = LocalRoyTypeScale.current
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -950,11 +1080,20 @@ private fun DetailRow(label: String, value: String, ltr: Boolean = false) {
             style =
                 type.xs.copy(
                     fontFamily = FontFamily.Monospace,
-                    textDirection = if (ltr) TextDirection.Ltr else TextDirection.Rtl,
+                    textDirection = if (ltr) TextDirection.Ltr else TextDirection.Content,
                 ),
             color = RoyColors.foreground,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
         )
+        if (onCopy != null) {
+            TextButton(onClick = { onCopy(value) }) {
+                Icon(
+                    imageVector = if (copied) LucideVectors.Check else LucideVectors.Copy,
+                    contentDescription = ScanCopy.COPY_ROW.replace("{label}", label),
+                    modifier = Modifier.size(Recipes.Glyph.sm),
+                )
+            }
+        }
     }
 }
 
@@ -1009,6 +1148,7 @@ private fun Notice(
 private fun CameraPreview(
     controller: MutableState<ScanCameraController?>,
     generation: AtomicInteger,
+    facingBack: Boolean,
     onReady: () -> Unit,
     onFailure: () -> Unit,
     onTorchAvailable: (Boolean) -> Unit,
@@ -1051,7 +1191,7 @@ private fun CameraPreview(
                                     },
                                 )
                             controller.value = opened
-                            opened.start(texture, rotation)
+                            opened.start(texture, rotation, facingBack)
                         }
 
                         override fun onSurfaceTextureSizeChanged(

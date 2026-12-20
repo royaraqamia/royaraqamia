@@ -10,9 +10,9 @@
     },
     {
       "surface": "scan",
-      "reason": "The web change is a copy refactor: literals and the contract table's kind and action labels move into one generated copy module with byte-identical rendered values, and the torch label plus the OTP-secret and contact rows are app-side changes that bring the native screen up to the page. No page layout, colour or user-facing word changed, so neither the recorded boxes nor the captures can move. #1707 pairs the two clients and records the visual re-record of the native icons.",
-      "issue": "#1707",
-      "until": "2026-12-21"
+      "reason": "This change alters Scanner behaviour without moving any recorded box or pixel: the frame guide, camera-flip button and multi-code choice list render only while scanning or after a multi-code upload; the result card's live-copy paragraph is screen-reader-only and the second-click wording only appears for deceptive links, which the plain-text fixture never draws; the detail-row copy controls are absent on the fixture payload; and the history clearing fix sits below the measured card. The Android changes add the same scanning-only controls, lifecycle stop, per-field copy rows and adaptive text direction; the recorded at-rest, denied and result states keep the same boxes, words and classes.",
+      "issue": "#932",
+      "until": "2027-01-31"
     },
     {
       "surface": "profile",

@@ -19,19 +19,22 @@ export const SCAN_HISTORY_PATH = '/api/scan/history';
 
 export async function getScanHistory(): Promise<ScanHistoryEntry[]> {
   const result = await request<ScanHistoryResult>(SCAN_HISTORY_PATH, { cache: 'no-store' });
+  if (!result.success) throw new Error(result.error ?? 'تعذّر تحميل سجل المسح.');
   return result.entries ?? [];
 }
 
 /** Count the code once. A failure is the caller's to ignore: a scan still worked. */
 export async function recordScanHistory(record: ScanHistoryRecord): Promise<void> {
-  await request<ScanHistoryRecordResult>(SCAN_HISTORY_PATH, {
+  const result = await request<ScanHistoryRecordResult>(SCAN_HISTORY_PATH, {
     method: 'POST',
     body: JSON.stringify(record),
   });
+  if (!result.success) throw new Error(result.error ?? 'تعذّر حفظ سجل المسح.');
 }
 
 /** The whole list, gone. Answers how many rows went. */
 export async function clearScanHistory(): Promise<number> {
   const result = await request<ScanHistoryClearResult>(SCAN_HISTORY_PATH, { method: 'DELETE' });
+  if (!result.success) throw new Error(result.error ?? 'تعذّر حذف سجل المسح.');
   return result.cleared ?? 0;
 }
