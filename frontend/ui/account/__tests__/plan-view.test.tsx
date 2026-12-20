@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
     loading: false as boolean,
     failed: false as boolean,
     reload: vi.fn(),
-    usage: null as UsageState | null,
   },
 }));
 

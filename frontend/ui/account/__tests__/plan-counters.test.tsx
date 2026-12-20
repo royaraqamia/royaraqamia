@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
     loading: false,
     failed: false,
     reload: vi.fn(),
-    usage: null as UsageState | null,
   },
 }));
 
@@ -80,7 +79,6 @@ beforeEach(() => {
   mocks.session.user = { id: 'u1' };
   mocks.session.isLoading = false;
   mocks.page.plan = plan([...otherCounters, aiMonthly, aiDaily]);
-  mocks.page.usage = state([...otherCounters, aiMonthly, aiDaily]);
   mocks.page.loading = false;
   mocks.page.failed = false;
 });
@@ -141,8 +139,8 @@ describe('PlanView counters', () => {
     expect(screen.queryByText('تطبيقات MCP (شهريًّا)')).not.toBeInTheDocument();
   });
 
-  it('still shows the plan and history when the counters read failed, with no AI block', () => {
-    mocks.page.usage = null;
+  it('draws the plan and history without an AI block when the plan has no assistant counters', () => {
+    mocks.page.plan = plan([...otherCounters]);
 
     render(<PlanView />);
 

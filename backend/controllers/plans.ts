@@ -90,14 +90,20 @@ export async function reportLocalUsage(body: unknown): Promise<HttpResult> {
  * The account's plan page data: the current allowance and the activation
  * history, including the amount and method the operator recorded.
  *
+ * The state read shares the five-minute cache seam with `/api/me/usage`, so a
+ * page that opens inside the window resolves `get_usage_counters` once. A
+ * member's explicit reload passes `fresh` to bypass it once.
+ *
  * Parsed rather than spread: the app decodes this body through a generated type,
  * so a service that drifts from the contract fails here instead of on a device
  * (ADR-0098).
  */
-export async function getMyPlan(): Promise<HttpResult> {
+export async function getMyPlan(fresh = false): Promise<HttpResult> {
   return withAuthenticatedUser(
     async (identity) => {
-      const plan = await createUsageService().myPlan(identity.userId);
+      const cached = fresh ? null : readCachedUsageState(identity.userId);
+      const plan = await createUsageService().myPlan(identity.userId, cached);
+      if (!cached) writeCachedUsageState(identity.userId, plan.state);
       return jsonResult(200, MyPlanResponseSchema.parse({ success: true, ...plan }));
     },
     { whenFailed: { success: false, error: PLAN_CARD_SERVER_COPY.failed } }

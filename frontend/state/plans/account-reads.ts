@@ -16,19 +16,20 @@ export const ACCOUNT_USAGE_KEY = 'account:usage';
 export const ACCOUNT_PLAN_KEY = 'account:plan';
 
 /**
- * The account card's own read, always through the server's cache.
+ * The account card's own read, through the server's cache on mount/focus.
  *
- * The shell's page-load read takes the five-minute cache (`/api/me/usage`); a
- * member who opened this card is asking about the action they just took, so the
- * card and its reload pass `fresh=1`. The URL lives here rather than in
- * `frontend/api/plans.ts` because that module ships in the shell, and a
- * question only this page asks should not cost every route a byte.
+ * Automatic revalidation takes the five-minute cache (`/api/me/usage`); only a
+ * member's explicit reload passes `fresh=true`, asking about the action they
+ * just took. The URL lives here rather than in `frontend/api/plans.ts` because
+ * that module ships in the shell, and a question only this page asks should not
+ * cost every route a byte.
  */
-export async function readAccountUsage(signal?: AbortSignal): Promise<UsageState> {
+export async function readAccountUsage(signal?: AbortSignal, fresh = false): Promise<UsageState> {
   try {
-    const data = await request<{ success: boolean; state: UsageState }>('/api/me/usage?fresh=1', {
-      signal,
-    });
+    const data = await request<{ success: boolean; state: UsageState }>(
+      fresh ? '/api/me/usage?fresh=1' : '/api/me/usage',
+      { signal }
+    );
     return data.state;
   } catch (error) {
     logger.error('Failed to load usage state', { error: String(error) });
@@ -36,9 +37,10 @@ export async function readAccountUsage(signal?: AbortSignal): Promise<UsageState
   }
 }
 
-export async function readAccountPlan(signal?: AbortSignal): Promise<MyPlan> {
+/** The plan page's one read: allowance, counters and grant history together. */
+export async function readAccountPlan(signal?: AbortSignal, fresh = false): Promise<MyPlan> {
   try {
-    return await getMyPlan(signal);
+    return await getMyPlan(fresh, signal);
   } catch (error) {
     logger.error('Failed to load plan details', { error: String(error) });
     throw error;

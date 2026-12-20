@@ -160,10 +160,14 @@ export class UsageService {
     return this.repository.getState(userId);
   }
 
-  /** The account's plan page: the allowance and every grant it came from. */
-  async myPlan(userId: string): Promise<MyPlan> {
+  /**
+   * The account's plan page: the allowance and every grant it came from. A
+   * caller that already holds the cached state passes it so the page does not
+   * pay for `get_usage_counters` a second time.
+   */
+  async myPlan(userId: string, cachedState?: UsageState | null): Promise<MyPlan> {
     const [state, limits, activations] = await Promise.all([
-      this.repository.getState(userId),
+      cachedState ?? this.repository.getState(userId),
       this.repository.getOwnedItemStates(userId),
       this.repository.listActivations(userId),
     ]);
