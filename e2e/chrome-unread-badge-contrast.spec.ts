@@ -65,6 +65,7 @@ async function stubUnreadCounts(page: Page): Promise<void> {
       json: {
         ...body,
         chatUnread: { messages: CHAT_MESSAGES, conversations: CHAT_CONVERSATIONS },
+        notificationsUnread: NOTIFICATION_COUNT,
       },
     });
   });

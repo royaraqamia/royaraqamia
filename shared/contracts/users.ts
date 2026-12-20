@@ -168,6 +168,14 @@ export const MeResponseSchema = z.object({
       conversations: z.number().int().nonnegative(),
     })
     .nullable(),
+  /**
+   * The bell's unread alerts badge, carried by the same shell boot read as
+   * `chatUnread` so the bell opens no second authenticated round trip on a
+   * primary route (#2627). Bounded by the 100-row `notification_unread_count`
+   * SQL cap; unknown — a failed read, or a guest — is `null`, and the bell
+   * keeps its seeded/fallback behaviour.
+   */
+  notificationsUnread: z.number().int().nonnegative().nullable(),
 });
 
 export type MeResponse = z.infer<typeof MeResponseSchema>;

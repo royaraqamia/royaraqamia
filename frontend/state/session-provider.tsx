@@ -76,6 +76,11 @@ interface SessionContextType {
    * `null` when that read carried none.
    */
   chatUnread: { messages: number; conversations: number } | null;
+  /**
+   * The bell's unread alerts badge, from the same boot read as the profile
+   * (#2627), or `null` when that read carried none.
+   */
+  notificationsUnread: number | null;
   /** Whether a live, server-confirmed session exists. */
   hasLiveSession: boolean;
   /**
@@ -85,6 +90,11 @@ interface SessionContextType {
   isUnconfirmed: boolean;
   /** The account the boot read answered for, or `null` before it answers. */
   chatUnreadFor: string | null;
+  /**
+   * The account the boot read answered for, or `null` before it answers. The
+   * bell's badge waits for this rather than issuing its own mount read (#2627).
+   */
+  notificationsUnreadFor: string | null;
   /** Persist the choice, then publish it to every formatter on this client. */
   chooseDateCalendar: (calendar: DateCalendar) => Promise<void>;
   /**
@@ -116,7 +126,9 @@ const SessionContext = createContext<SessionContextType>({
   profileGender: null,
   dateCalendar: 'hijri',
   chatUnread: null,
+  notificationsUnread: null,
   chatUnreadFor: null,
+  notificationsUnreadFor: null,
   hasLiveSession: false,
   isUnconfirmed: false,
   chooseDateCalendar: async () => {},
@@ -566,6 +578,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       dateCalendar: paintedDateCalendar,
       chatUnread: state.chatUnread,
       chatUnreadFor: state.chatUnreadFor,
+      notificationsUnread: state.notificationsUnread,
+      notificationsUnreadFor: state.notificationsUnreadFor,
       chooseDateCalendar,
       assistantName: paintedAssistant.name ?? ASSISTANT_DEFAULT_NAME,
       assistantVoice: paintedAssistant.voice,

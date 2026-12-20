@@ -18,6 +18,7 @@ data class MeResponse(
     val gender: MeResponseGender?,
     val dateCalendar: MeResponseDateCalendar,
     val chatUnread: MeResponseChatUnread?,
+    val notificationsUnread: Long?,
 )
 
 @Serializable

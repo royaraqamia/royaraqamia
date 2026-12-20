@@ -38,6 +38,14 @@ export interface SessionState {
   chatUnreadFor: string | null;
   /** The Chats badge from that same boot read; `null` when it carried none. */
   chatUnread: { messages: number; conversations: number } | null;
+  /**
+   * The account the boot read answered for, or `null` before it answers. The
+   * bell's alerts badge waits for this rather than issuing its own mount read
+   * (#2627).
+   */
+  notificationsUnreadFor: string | null;
+  /** The bell's alerts badge from that same boot read; `null` when it carried none. */
+  notificationsUnread: number | null;
   /** The member's name for their assistant, or null before the read answers. */
   assistantName: string | null;
   /** How the assistant is addressed; the shipped default until the read answers. */
@@ -70,6 +78,8 @@ export function sessionInitialState(): SessionState {
     dateCalendar: DEFAULT_DATE_CALENDAR,
     chatUnreadFor: null,
     chatUnread: null,
+    notificationsUnreadFor: null,
+    notificationsUnread: null,
     assistantName: null,
     assistantVoice: 'feminine',
     assistantAvatarUrl: null,
@@ -103,7 +113,14 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         user: action.session?.user ?? null,
         isLoading: false,
         ...(accountChanged
-          ? { ...NO_PROFILE, isAdmin: false, chatUnreadFor: null, chatUnread: null }
+          ? {
+              ...NO_PROFILE,
+              isAdmin: false,
+              chatUnreadFor: null,
+              chatUnread: null,
+              notificationsUnreadFor: null,
+              notificationsUnread: null,
+            }
           : {}),
       };
     }
@@ -128,10 +145,12 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         profileBio: action.profile.bio ?? null,
         profileGender: action.profile.gender ?? null,
         dateCalendar: action.profile.dateCalendar ?? DEFAULT_DATE_CALENDAR,
-        // The badge rides the same answer, so it is marked answered even when
-        // the count itself is null — that is what makes the bar fall back.
+        // The badges ride the same answer, so each is marked answered even when
+        // the count itself is null — that is what makes the chrome fall back.
         chatUnreadFor: action.userId,
         chatUnread: action.profile.chatUnread ?? null,
+        notificationsUnreadFor: action.userId,
+        notificationsUnread: action.profile.notificationsUnread ?? null,
       };
 
     case 'profileCleared':
@@ -142,6 +161,8 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         dateCalendar: DEFAULT_DATE_CALENDAR,
         chatUnreadFor: null,
         chatUnread: null,
+        notificationsUnreadFor: null,
+        notificationsUnread: null,
       };
 
     case 'dateCalendarChosen':

@@ -90,6 +90,7 @@ function me(patch: Partial<MeResponse> = {}): MeResponse {
     gender: null,
     dateCalendar: 'hijri',
     chatUnread: null,
+    notificationsUnread: null,
     ...patch,
   };
 }
@@ -101,6 +102,8 @@ function Probe() {
     profileUsername,
     dateCalendar,
     isAdmin,
+    notificationsUnread,
+    notificationsUnreadFor,
     assistantName,
     assistantVoice,
     isLoading,
@@ -116,6 +119,8 @@ function Probe() {
       <span data-testid="username">{profileUsername ?? 'none'}</span>
       <span data-testid="calendar">{dateCalendar}</span>
       <span data-testid="admin">{isAdmin ? 'admin' : 'member'}</span>
+      <span data-testid="alerts">{notificationsUnread ?? 'none'}</span>
+      <span data-testid="alerts-for">{notificationsUnreadFor ?? 'none'}</span>
       <span data-testid="assistant">{assistantName}</span>
       <span data-testid="voice">{assistantVoice}</span>
       <span data-testid="user">{user?.id ?? 'none'}</span>
@@ -164,7 +169,9 @@ describe('the session profile paints from the device', () => {
     persistIdentity(userIdentity('u-1'));
     writeCachedProfile('u-1', cached({ name: 'الاسم القديم' }));
     mocks.getSession.mockResolvedValue(session('u-1'));
-    mocks.getMe.mockResolvedValue(me({ name: 'الاسم الجديد', bio: 'نبذة جديدة' }));
+    mocks.getMe.mockResolvedValue(
+      me({ name: 'الاسم الجديد', bio: 'نبذة جديدة', notificationsUnread: 4 })
+    );
 
     renderBoot();
 
@@ -172,6 +179,10 @@ describe('the session profile paints from the device', () => {
     await waitFor(() => expect(screen.getByTestId('name')).toHaveTextContent('الاسم الجديد'));
     expect(readCachedProfileRaw('u-1')).toContain('نبذة جديدة');
     expect(readCachedProfileRaw('u-1')).toContain('الاسم الجديد');
+    // The bell's boot count and the account it answers for are published
+    // together with the profile (#2627).
+    expect(screen.getByTestId('alerts')).toHaveTextContent('4');
+    expect(screen.getByTestId('alerts-for')).toHaveTextContent('u-1');
   });
 
   it('keeps the device copy and the remembered member when the check cannot answer', async () => {

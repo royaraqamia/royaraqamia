@@ -453,10 +453,15 @@ number. Both tables are service-role only, so the command needs `SUPABASE_URL`
 and `SUPABASE_SERVICE_ROLE_KEY`.
 
 **Shell boot expectation.** The signed-in shell reads `chat_unread_totals()`
-(carried by `/api/me`) and `list_chat_threads()`. Both count unread with one
-set-based query over the caller's active participant rows and the partial
-`idx_chat_messages_unread (conversation_id, created_at) WHERE deleted_at IS
-NULL` index, with no per-thread function call (#2547). On the
+and `notification_unread_count()` (both carried by `/api/me`, as `chatUnread`
+and `notificationsUnread`), and `list_chat_threads()`. Both badges ride the one
+boot read so root chrome opens no second authenticated round trip per document
+load; a new root-layout badge joins that payload instead of starting its own
+mount request, and dedicated count endpoints stay for event-driven refresh
+(#2393, #2627). Both queries count unread with one set-based query over the
+caller's rows and the partial `idx_chat_messages_unread (conversation_id,
+created_at) WHERE deleted_at IS NULL` index, with no per-thread function call
+(#2547); `notification_unread_count()` stays bounded to 100 rows. On the
 `db_query_counters` snapshots their `busy` mean must stay flat as a member's
 live thread count grows; a plan that calls a helper once per thread shows up as
 roughly linear growth in the mean and is the regression this expectation
