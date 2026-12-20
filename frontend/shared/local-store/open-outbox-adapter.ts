@@ -1,4 +1,4 @@
-import { isBundledRuntime } from '@/frontend/shared/native-auth';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import { LocalStoreConnection } from '@/frontend/shared/local-store/connection';
 import { localStoreName, type LocalIdentity } from '@/frontend/shared/local-store/identity';
@@ -77,7 +77,7 @@ export async function openOutboxAdapterWithNativeFallback(
   options: OpenOutboxAdapterOptions
 ): Promise<LocalStoreAdapter> {
   const name = localStoreName(options.product, options.identity);
-  if (isBundledRuntime()) {
+  if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
     try {
       const { openShellNativeLocalStoreAdapter } =
         await import('@/frontend/shared/local-store/native-adapter');
