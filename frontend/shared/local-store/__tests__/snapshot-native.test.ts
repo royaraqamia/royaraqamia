@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { userIdentity } from '@/frontend/shared/local-store/identity';
+import { createMemoryLocalStoreAdapter } from '@/frontend/shared/local-store/memory-adapter';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
+import { localStoreName, userIdentity } from '@/frontend/shared/local-store/identity';
 import {
   clearAllSnapshots,
   clearSnapshots,
@@ -11,9 +13,10 @@ import {
   writePublicSnapshot,
   writeSnapshot,
 } from '@/frontend/shared/local-store/snapshot';
-import { BOOT_PAYLOAD_SCHEMA, seedBootPayload } from '@/frontend/state/cached-read/boot-payload';
+import { hydrateNativeSnapshots } from '@/frontend/shared/local-store/snapshot-boot';
 
 const IDENTITY = userIdentity('native-snapshot-test');
+const COLD_IDENTITY = userIdentity('native-snapshot-cold');
 const BUNDLED_ORIGIN = 'https://localhost';
 
 interface Call {
@@ -23,33 +26,60 @@ interface Call {
 
 class SnapshotBridge {
   calls: Call[] = [];
-  rows = new Map<string, string>();
+  partitions = new Map<string, LocalStoreAdapter>();
 
-  private rowKey(payload: Record<string, unknown>): string {
-    return `${String(payload.identity)}\u0000${String(payload.key)}`;
+  private respond(id: string, result: unknown) {
+    const callback = (
+      globalThis as { __royaLocalStoreCallback?: (id: string, raw: string) => void }
+    ).__royaLocalStoreCallback;
+    callback?.(id, JSON.stringify(result));
   }
 
   call = (id: string, method: string, raw: string) => {
     const payload = JSON.parse(raw) as Record<string, unknown>;
     this.calls.push({ method, payload });
-    let result: unknown;
-    if (method === 'store') {
-      this.rows.set(this.rowKey(payload), String(payload.data));
-      result = { ok: true, stored: true };
-    } else if (method === 'remove') {
-      this.rows.delete(this.rowKey(payload));
-      result = { ok: true };
-    } else {
-      result = { ok: true };
+    const name = typeof payload.name === 'string' ? payload.name : '';
+    if (method === 'open') {
+      if (!this.partitions.has(name)) {
+        const stores =
+          typeof payload.stores === 'object' && payload.stores !== null
+            ? (payload.stores as Record<string, string>)
+            : {};
+        this.partitions.set(name, createMemoryLocalStoreAdapter({ name, stores }));
+      }
+      this.respond(id, { ok: true });
+      return;
     }
-    const callback = (globalThis as { __royaReadCacheCallback?: (id: string, raw: string) => void })
-      .__royaReadCacheCallback;
-    callback?.(id, JSON.stringify(result));
+    const adapter = this.partitions.get(name);
+    if (!adapter) {
+      this.respond(id, { ok: false, reason: 'unknown' });
+      return;
+    }
+    void (async () => {
+      if (method === 'readAll') {
+        this.respond(id, { ok: true, rows: await adapter.readAll(String(payload.store)) });
+      } else if (method === 'commitChanges') {
+        this.respond(id, {
+          ok: true,
+          committed: await adapter.commitChanges(payload.changes as never, payload.intent as never),
+        });
+      } else if (method === 'delete') {
+        this.respond(id, {
+          ok: true,
+          deleted: await adapter.delete(String(payload.store), payload.keys as never),
+        });
+      } else if (method === 'close') {
+        adapter.close();
+        this.respond(id, { ok: true });
+      } else {
+        this.respond(id, { ok: false, reason: 'unknown_method' });
+      }
+    })();
   };
 }
 
 function installBridge(bridge: SnapshotBridge) {
-  (globalThis as { RoyShellReadCache?: unknown }).RoyShellReadCache = bridge;
+  (globalThis as { RoyShellLocalStore?: unknown }).RoyShellLocalStore = bridge;
 }
 
 beforeEach(() => {
@@ -60,93 +90,88 @@ beforeEach(() => {
 
 afterEach(() => {
   clearAllSnapshots();
-  Reflect.deleteProperty(globalThis, 'RoyShellReadCache');
-  Reflect.deleteProperty(globalThis, '__royaReadCacheCallback');
+  Reflect.deleteProperty(globalThis, 'RoyShellLocalStore');
+  Reflect.deleteProperty(globalThis, '__royaLocalStoreCallback');
   vi.unstubAllGlobals();
 });
 
 describe('the native Local Store snapshot tier', () => {
-  it('keeps identity snapshots in the sealed bridge without plaintext localStorage', () => {
+  it('keeps identity snapshots in the unified encrypted store without plaintext localStorage', async () => {
     const bridge = new SnapshotBridge();
     installBridge(bridge);
 
     expect(writeSnapshot(IDENTITY, 'notes', { notes: [{ id: 'n1' }] })).toBe(true);
 
     expect(window.localStorage.length).toBe(0);
-    expect(bridge.calls).toHaveLength(1);
-    expect(bridge.calls[0]?.method).toBe('store');
-    expect(bridge.calls[0]?.payload).toMatchObject({
-      identity: IDENTITY,
-      key: 'ls-snapshot:notes',
-      version: 1,
-    });
-    const envelope = JSON.parse(String(bridge.calls[0]?.payload.data));
-    expect(envelope).toEqual({ v: 1, route: 'notes', data: { notes: [{ id: 'n1' }] } });
-
     const first = readSnapshot(IDENTITY, 'notes');
     expect(first).toEqual({ notes: [{ id: 'n1' }] });
     expect(readSnapshot(IDENTITY, 'notes')).toBe(first);
+
+    await vi.waitFor(async () => {
+      const partition = bridge.partitions.get(localStoreName('snapshots', IDENTITY));
+      expect(partition).toBeDefined();
+      expect(await partition!.readAll('snapshots')).toHaveLength(1);
+    });
+    const partition = bridge.partitions.get(localStoreName('snapshots', IDENTITY))!;
+    expect(await partition.readAll('snapshots')).toEqual([
+      expect.objectContaining({
+        v: 1,
+        route: 'notes',
+        data: { notes: [{ id: 'n1' }] },
+      }),
+    ]);
+    expect(bridge.calls.some((call) => call.method === 'commitChanges')).toBe(true);
   });
 
-  it('seeds the synchronous snapshot from the verified cold-start boot payload', () => {
+  it('hydrates the synchronous snapshot from the unified store before paint', async () => {
     const bridge = new SnapshotBridge();
     installBridge(bridge);
-    const applied = seedBootPayload(IDENTITY, {
-      schema: BOOT_PAYLOAD_SCHEMA,
-      identity: IDENTITY,
-      generatedAt: 200,
-      entries: [
-        {
-          key: 'ls-snapshot:notes',
-          version: 1,
-          data: JSON.stringify({ v: 1, route: 'notes', data: { notes: [{ id: 'cold' }] } }),
-          updatedAt: 100,
-        },
-      ],
+    const name = localStoreName('snapshots', COLD_IDENTITY);
+    const partition = createMemoryLocalStoreAdapter({
+      name,
+      stores: { snapshots: 'route' },
     });
+    await partition.commitChanges([
+      {
+        store: 'snapshots',
+        put: { v: 1, route: 'notes', data: { notes: [{ id: 'cold' }] }, updatedAt: 100 },
+      },
+    ]);
+    bridge.partitions.set(name, partition);
 
-    expect(applied).toBe(1);
-    expect(readSnapshot(IDENTITY, 'notes')).toEqual({ notes: [{ id: 'cold' }] });
+    await expect(hydrateNativeSnapshots(COLD_IDENTITY)).resolves.toBe(1);
+    expect(readSnapshot(COLD_IDENTITY, 'notes')).toEqual({ notes: [{ id: 'cold' }] });
     expect(window.localStorage.length).toBe(0);
   });
 
-  it('ignores a boot snapshot whose route does not match its key', () => {
-    installBridge(new SnapshotBridge());
-    seedBootPayload(IDENTITY, {
-      schema: BOOT_PAYLOAD_SCHEMA,
-      identity: IDENTITY,
-      generatedAt: 200,
-      entries: [
-        {
-          key: 'ls-snapshot:notes',
-          version: 1,
-          data: JSON.stringify({ v: 1, route: 'chats', data: { threads: [] } }),
-          updatedAt: 100,
-        },
-      ],
-    });
-
-    expect(readSnapshot(IDENTITY, 'notes')).toBeNull();
-  });
-
-  it('keeps the public scope on localStorage and leaves it across sign-out', () => {
+  it('keeps the public scope on localStorage and leaves it across sign-out', async () => {
     const bridge = new SnapshotBridge();
     installBridge(bridge);
     writePublicSnapshot('/news', { stories: ['digest'] });
     writeSnapshot(IDENTITY, 'habitflow', { habits: ['a'] });
 
-    expect(bridge.calls.map((call) => call.payload.key)).toEqual(['ls-snapshot:habitflow']);
     expect(readPublicSnapshot('/news')).toEqual({ stories: ['digest'] });
     expect(window.localStorage.length).toBeGreaterThan(0);
+    await vi.waitFor(() =>
+      expect(bridge.calls.some((call) => call.method === 'commitChanges')).toBe(true)
+    );
 
     clearSnapshots();
 
     expect(readPublicSnapshot('/news')).toEqual({ stories: ['digest'] });
     expect(readSnapshot(IDENTITY, 'habitflow')).toBeNull();
-    expect(bridge.calls.map((call) => call.method)).toContain('remove');
+    await vi.waitFor(() =>
+      expect(
+        bridge.calls.some(
+          (call) =>
+            call.method === 'commitChanges' &&
+            JSON.stringify(call.payload.changes).includes('"delete"')
+        )
+      ).toBe(true)
+    );
   });
 
-  it('removes a route snapshot from memory and the sealed bridge', () => {
+  it('removes a route snapshot from memory and the unified store', async () => {
     const bridge = new SnapshotBridge();
     installBridge(bridge);
     writeSnapshot(IDENTITY, 'spendtrack', { rows: [1] });
@@ -155,9 +180,14 @@ describe('the native Local Store snapshot tier', () => {
     removeSnapshot(IDENTITY, 'spendtrack');
 
     expect(readSnapshot(IDENTITY, 'spendtrack')).toBeNull();
-    expect(bridge.calls.at(-1)).toMatchObject({
-      method: 'remove',
-      payload: { identity: IDENTITY, key: 'ls-snapshot:spendtrack' },
-    });
+    await vi.waitFor(() =>
+      expect(
+        bridge.calls.some(
+          (call) =>
+            call.method === 'commitChanges' &&
+            JSON.stringify(call.payload.changes).includes('"delete":"spendtrack"')
+        )
+      ).toBe(true)
+    );
   });
 });

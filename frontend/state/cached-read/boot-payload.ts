@@ -1,6 +1,6 @@
 import { isBundledRuntime } from '@/frontend/shared/native-auth';
 import { GUEST_IDENTITY, type LocalIdentity } from '@/frontend/shared/local-store/identity';
-import { seedNativeSnapshot } from '@/frontend/shared/local-store/snapshot-boot';
+import { hydrateNativeSnapshots } from '@/frontend/shared/local-store/snapshot-boot';
 import { writeBootEntry } from './memory';
 import {
   callSensitiveCache,
@@ -148,10 +148,6 @@ export function seedBootPayload(identity: LocalIdentity, payload: BootPayload): 
       continue;
     }
     if (data === undefined) continue;
-    if (entry.key.startsWith('ls-snapshot:')) {
-      if (entry.version === 1 && seedNativeSnapshot(identity, entry.key, data)) applied += 1;
-      continue;
-    }
     writeBootEntry(identity, entry.key, entry.version, { data, updatedAt: entry.updatedAt });
     applied += 1;
   }
@@ -210,13 +206,16 @@ export function primeBootPayload(identity: LocalIdentity = GUEST_IDENTITY): Prom
   }
   if (!isBundledRuntime() || !hasSensitiveCacheBridge()) return null;
 
-  const request = callSensitiveCache('bootPayload', { identity })
-    .then((result) => {
-      if (result.ok !== true) return 0;
-      const payload = parseBootPayload(result.payload);
-      return payload ? seedBootPayload(identity, payload) : 0;
-    })
-    .catch(() => 0);
+  const request = Promise.all([
+    callSensitiveCache('bootPayload', { identity })
+      .then((result) => {
+        if (result.ok !== true) return 0;
+        const payload = parseBootPayload(result.payload);
+        return payload ? seedBootPayload(identity, payload) : 0;
+      })
+      .catch(() => 0),
+    hydrateNativeSnapshots(identity).catch(() => 0),
+  ]).then(([seeded]) => seeded);
   return withTimeout(request, 0);
 }
 
