@@ -241,6 +241,7 @@ export const LinkRowCard = memo(function LinkRowCard({
             onClick={handleAnalyticsToggle}
             type="button"
             data-visual="link-row-analytics"
+            aria-label={LINK_ROW_CARD_COPY.analyticsAction}
             aria-expanded={isExpanded}
             aria-controls={`analytics-panel-${code}`}
             className={cn(
