@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  *
  * The page is the alerts feed alone since ADR-0244: conversations are the Chats
  * destination at `/chats`, and the `?tab=` addresses the old split answered are
- * redirects in `next.config.js`. The feed is fetched on the client, so the
+ * temporary redirects in `proxy.ts`. The feed is fetched on the client, so the
  * document is still rendered per request.
  *
  * Rendered per request, on purpose. The document is identical for everyone, but

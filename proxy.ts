@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 
 import { withAppUpdateGate } from '@/backend/middleware/app-update';
+import { withLegacyNotificationsRedirect } from '@/backend/middleware/legacy-notifications';
 import { updateSession } from '@/backend/middleware/session';
 import { bundledPreflight, withBundledCors } from '@/backend/transport/cors';
 
@@ -22,6 +23,11 @@ import { bundledPreflight, withBundledCors } from '@/backend/transport/cors';
  * per handler that each new screen has to remember.
  */
 export async function proxy(request: NextRequest) {
+  // The retired `/notifications?tab=` addresses (ADR-0244) redirect here, where
+  // the destination URL is built without the query Next would otherwise copy.
+  const legacyRedirect = withLegacyNotificationsRedirect(request);
+  if (legacyRedirect) return legacyRedirect;
+
   // A preflight carries no credentials and asks nothing the gate or the session
   // decides: answer it before either, or a below-floor shell's write would be
   // refused as `426` before the browser ever sent it.

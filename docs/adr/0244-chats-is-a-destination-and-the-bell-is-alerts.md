@@ -16,8 +16,11 @@ now a product, not a corner of notifications.
    control, exactly as `/community/<post>` does.
 2. **The bell is the alerts feed alone.** `/notifications` renders one list and
    no tab state; every notification type still lands there. The old addresses
-   are temporary redirects in `next.config.js`: `?tab=chats` → `/chats` and
-   `?tab=alerts` → `/notifications`. The destination table in
+   are temporary redirects in `proxy.ts` (amended 2026-12-20, moved from
+   `next.config.js` because Next copies the request query onto a redirect
+   destination and `/notifications?tab=alerts` looped on itself):
+   `?tab=chats` → `/chats` and `?tab=alerts` → `/notifications`, both without the
+   retired query. The destination table in
    `shared/contracts/notifications.ts` now ships the final addresses, so a new
    push payload never names a tab that no longer exists.
 3. **The bar badge counts conversations, not messages.**
