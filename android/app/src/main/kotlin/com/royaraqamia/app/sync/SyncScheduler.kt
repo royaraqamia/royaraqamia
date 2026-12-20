@@ -9,7 +9,6 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
 /**
@@ -107,11 +106,6 @@ object SyncScheduler {
             OneTimeWorkRequest.Builder(OutboxDrainWorker::class.java)
                 .setConstraints(networkConstraints())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
-                // A wake is the account saying it moved elsewhere, so this run
-                // pulls as well as drains (ADR-0060). The floor does not: it is
-                // this device's own queue, and asking only about that is what
-                // keeps it from refreshing a token every quarter of an hour.
-                .setInputData(workDataOf(OutboxDrainWorker.KEY_WAKE to true))
                 .addTag(TAG)
                 .build()
 

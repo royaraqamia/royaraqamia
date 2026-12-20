@@ -11,6 +11,10 @@
  * loaded only when this trigger runs, so the product composition root
  * (`frontend/api/sync-products.ts`) never enters a screen's chunk. It shares
  * the page's origin, IndexedDB and `RoyShellAuth` bridge.
+ *
+ * A shell with the unified encrypted Local Store drains those queues natively
+ * through WorkManager (`EncryptedProductOutbox`), so this legacy IndexedDB path
+ * is kept only for older shells without the bridge.
  */
 
 import { isBundledRuntime } from '@/frontend/shared/native-auth';
@@ -58,6 +62,14 @@ function loadDrainScript(): Promise<void> {
 export function runBundleOutboxDrain(): Promise<unknown> | null {
   const authBridge = (globalThis as { RoyShellAuth?: unknown }).RoyShellAuth;
   if (!isBundledRuntime() || typeof authBridge !== 'object' || authBridge === null) {
+    return null;
+  }
+  const localStore = (globalThis as { RoyShellLocalStore?: { call?: unknown } }).RoyShellLocalStore;
+  if (
+    typeof localStore === 'object' &&
+    localStore !== null &&
+    typeof localStore.call === 'function'
+  ) {
     return null;
   }
   if (running) return running;

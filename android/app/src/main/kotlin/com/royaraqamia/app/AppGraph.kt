@@ -102,11 +102,12 @@ import java.net.URLEncoder
  * repository a screen asks — so a screen never learns a URL, a key, a file name
  * or how a token is kept.
  *
- * **One queue per product, one drain for the app** (#653): HabitFlow and
- * SpendTrack each own their rows and their Outbox in their own file, and every
- * path that delivers a queued write — the launch, a reconnection, the worker
- * (#651) — goes through [drainOutbox] rather than naming a product. A second
- * product therefore cannot be added with a queue nothing drains.
+ * **One encrypted store, one drain for the app** (#653, #2620): every product
+ * keeps its rows and Outbox in the unified encrypted Local Store, and every path
+ * that delivers a queued write — the launch, a reconnection, the worker (#651) —
+ * goes through [drainOutbox] rather than naming a product. The old per-product
+ * Room queues belong only to the hidden ports and are not part of the active
+ * shell's drain.
  */
 class AppGraph private constructor(
     val session: Session,
@@ -228,83 +229,52 @@ class AppGraph private constructor(
      */
     suspend fun drainOutbox(): DrainReport {
         // A guest's queues wait for a sign-in rather than being sent as nobody
-        // (ADR-0027), so there is nothing to send and no database worth opening
-        // for a launch that has no identity yet.
+        // (ADR-0027), so there is nothing to send and no store worth opening for
+        // a launch that has no identity yet.
         if (!signedIn) return DrainReport(replayed = 0, pending = 0, failed = 0)
 
-        val habit = habitflow.drain()
-        val spend = spendtrack.drain()
-        val links = linksnap.drain()
-        val notes = notes.drain()
-        val encryptedNoteStore = encryptedNotes.drain()
-        val encryptedSpend = encryptedSpendtrack.drain()
-        val encryptedLinks = encryptedLinksnap.drain()
-        val encryptedCards = encryptedFlashcards.drain()
-        val encryptedHabit = encryptedHabitflow.drain()
-        val encryptedQuranStore = encryptedQuran.drain()
-        val encryptedPosts = encryptedBlogpress.drain()
-        val encryptedChatLines = encryptedChats.drain()
-        val posts = blogpress.drain()
-        val chatLines = chats.drain()
-        val quran = quranStore.drain()
+        // Only the unified encrypted Local Store is the durable source of truth
+        // (#2620): the old per-product native Room queues belong to the hidden
+        // ports and are not part of the active shell's drain.
+        val noteStore = encryptedNotes.drain()
+        val spend = encryptedSpendtrack.drain()
+        val links = encryptedLinksnap.drain()
+        val cards = encryptedFlashcards.drain()
+        val habit = encryptedHabitflow.drain()
+        val quranStore = encryptedQuran.drain()
+        val posts = encryptedBlogpress.drain()
+        val chatLines = encryptedChats.drain()
         return DrainReport(
             replayed =
-                habit.replayed + spend.replayed + links.replayed + notes.replayed +
-                    encryptedNoteStore.replayed + encryptedSpend.replayed +
-                    encryptedLinks.replayed + encryptedCards.replayed +
-                    encryptedHabit.replayed + encryptedQuranStore.replayed +
-                    encryptedPosts.replayed + encryptedChatLines.replayed +
-                    posts.replayed + chatLines.replayed + quran.replayed,
+                noteStore.replayed + spend.replayed + links.replayed + cards.replayed +
+                    habit.replayed + quranStore.replayed + posts.replayed + chatLines.replayed,
             pending =
-                habit.pending + spend.pending + links.pending + notes.pending +
-                    encryptedNoteStore.pending + encryptedSpend.pending +
-                    encryptedLinks.pending + encryptedCards.pending +
-                    encryptedHabit.pending + encryptedQuranStore.pending +
-                    encryptedPosts.pending + encryptedChatLines.pending +
-                    posts.pending + chatLines.pending + quran.pending,
+                noteStore.pending + spend.pending + links.pending + cards.pending +
+                    habit.pending + quranStore.pending + posts.pending + chatLines.pending,
             failed =
-                habit.failed + spend.failed + links.failed + notes.failed +
-                    encryptedNoteStore.failed + encryptedSpend.failed +
-                    encryptedLinks.failed + encryptedCards.failed +
-                    encryptedHabit.failed + encryptedQuranStore.failed +
-                    encryptedPosts.failed + encryptedChatLines.failed +
-                    posts.failed + chatLines.failed + quran.failed,
+                noteStore.failed + spend.failed + links.failed + cards.failed +
+                    habit.failed + quranStore.failed + posts.failed + chatLines.failed,
         )
     }
 
     /** What the device owes, product by product, without sending anything (#651). */
     suspend fun outboxStatus(): DrainReport {
-        val habit = habitflow.outboxStatus()
-        val spend = spendtrack.outboxStatus()
-        val links = linksnap.outboxStatus()
-        val notes = notes.outboxStatus()
-        val encryptedNoteStore = encryptedNotes.status()
-        val encryptedSpend = encryptedSpendtrack.status()
-        val encryptedLinks = encryptedLinksnap.status()
-        val encryptedCards = encryptedFlashcards.status()
-        val encryptedHabit = encryptedHabitflow.status()
-        val encryptedQuranStore = encryptedQuran.status()
-        val encryptedPosts = encryptedBlogpress.status()
-        val encryptedChatLines = encryptedChats.status()
-        val posts = blogpress.outboxStatus()
-        val chatLines = chats.outboxStatus()
-        val quran = quranStore.outboxStatus()
+        val noteStore = encryptedNotes.status()
+        val spend = encryptedSpendtrack.status()
+        val links = encryptedLinksnap.status()
+        val cards = encryptedFlashcards.status()
+        val habit = encryptedHabitflow.status()
+        val quranStore = encryptedQuran.status()
+        val posts = encryptedBlogpress.status()
+        val chatLines = encryptedChats.status()
         return DrainReport(
             replayed = 0,
             pending =
-                habit.pending + spend.pending + links.pending + notes.pending +
-                    encryptedNoteStore.pending + encryptedSpend.pending +
-                    encryptedLinks.pending + encryptedCards.pending +
-                    encryptedHabit.pending + encryptedQuranStore.pending +
-                    encryptedPosts.pending + encryptedChatLines.pending +
-                    posts.pending + chatLines.pending + quran.pending,
+                noteStore.pending + spend.pending + links.pending + cards.pending +
+                    habit.pending + quranStore.pending + posts.pending + chatLines.pending,
             failed =
-                habit.failed + spend.failed + links.failed + notes.failed +
-                    encryptedNoteStore.failed + encryptedSpend.failed +
-                    encryptedLinks.failed + encryptedCards.failed +
-                    encryptedHabit.failed + encryptedQuranStore.failed +
-                    encryptedPosts.failed + encryptedChatLines.failed +
-                    posts.failed + chatLines.failed + quran.failed,
+                noteStore.failed + spend.failed + links.failed + cards.failed +
+                    habit.failed + quranStore.failed + posts.failed + chatLines.failed,
         )
     }
 

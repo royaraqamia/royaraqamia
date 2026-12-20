@@ -7,7 +7,6 @@ import androidx.work.WorkerParameters
 import com.royaraqamia.app.AppGraph
 import com.royaraqamia.app.BuildConfig
 import com.royaraqamia.app.ShellBatteryPrompt
-import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.failure.DrainFailure
 import com.royaraqamia.app.failure.FailureReporter
 import com.royaraqamia.app.net.Connectivity
@@ -16,12 +15,12 @@ import com.royaraqamia.app.store.outbox.DrainReport
 /**
  * Delivers a queued write with the app not in front (#651).
  *
- * This is the app's drain, not the shell's: the queue it replays is the Local
- * Store's Outbox (`HabitflowRepository.drain`), so a habit toggled with no radio
- * reaches the server after a kill, a reboot or a night of doze without the user
- * opening anything. Nothing here builds a WebView — the shell used to load
- * `/sync-flush.html` in a headless one, and that page is now only the installed
- * base's (ADR-0059, retired in the app by #651).
+ * This is the app's drain, not the shell's: the queues it replays are every
+ * product's Outbox in the unified encrypted Local Store (#2620), so a write made
+ * with no radio reaches the server after a kill, a reboot or a night of doze
+ * without the user opening anything. Nothing here builds a WebView — the shell
+ * used to load `/sync-flush.html` in a headless one, and that page is now only
+ * the installed base's (ADR-0059, retired in the app by #651).
  *
  * Four rules, each one the answer to a failure:
  *
@@ -66,16 +65,9 @@ class OutboxDrainWorker(context: Context, params: WorkerParameters) :
 
     private suspend fun deliver(graph: AppGraph): Result {
         val owed = graph.outboxStatus()
-        // A wake is also the account saying it moved elsewhere (ADR-0060), so it
-        // is worth a pull even when this device owes nothing. The floor is not:
-        // it asks only about what this device still has to deliver, so an empty
-        // queue costs a file read and never a refresh token.
-        val woken = inputData.getBoolean(KEY_WAKE, false)
-        // The bundled origin's IndexedDB products are drained by bundle-drain.js
-        // with its own Keystore session (#2509); Notes' unified encrypted Local
-        // Store joins the native queues drained below (#2620). Nothing owed in
-        // any native queue means this worker must not refresh the shared refresh
-        // token — a second writer would spend the single-use chain.
+        // Every active Local Store queue is in the unified encrypted store
+        // (#2620); nothing owed there means this worker must not refresh the
+        // shared refresh token — a second writer would spend the single-use chain.
         if (owed.pending == 0) {
             Log.i(TAG, DrainDecision.of(owed, runAttemptCount).summary)
             return Result.success()
@@ -98,12 +90,6 @@ class OutboxDrainWorker(context: Context, params: WorkerParameters) :
         val decision = DrainDecision.of(report, runAttemptCount)
         Log.i(TAG, decision.summary)
         reportFailure(decision, signedIn = true)
-
-        // A pull after the drain, never before: the queue is this device's news,
-        // and reading the server's copy first would mean merging over it. It is
-        // best-effort — the write is what the schedule exists for, and a pull
-        // that failed is a screen that pulls when it opens.
-        if (woken) pull(graph)
         return result(decision)
     }
 
@@ -131,13 +117,6 @@ class OutboxDrainWorker(context: Context, params: WorkerParameters) :
         )
     }
 
-    /** The wake's other half (ADR-0060), with its failure kept out of the decision. */
-    private suspend fun pull(graph: AppGraph) {
-        when (val pulled = graph.habitflow.pull()) {
-            is ApiResult.Success -> Log.i(TAG, "pulled ${pulled.value} row(s)")
-            is ApiResult.Failure -> Log.i(TAG, "the pull was not answered: ${pulled.error}")
-        }
-    }
 
     /**
      * The decision as WorkManager understands it, with the exemption prompt on
@@ -162,10 +141,5 @@ class OutboxDrainWorker(context: Context, params: WorkerParameters) :
          */
         const val TAG = "RoyOutboxDrain"
 
-        /**
-         * Set by [SyncScheduler.flushSoon]: this run was asked for by a push, so
-         * it also pulls. The floor never sets it.
-         */
-        const val KEY_WAKE = "wake"
     }
 }
