@@ -1,11 +1,11 @@
 {
-  "versionCode": 21700,
-  "versionName": "1.17.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.17.0.apk",
-  "sha256": "90bf9d0ca5dd8a6704ada0324ac608246cfd7b11c4262c810b166eed9e1cd716",
-  "sizeBytes": 22726390,
+  "versionCode": 21800,
+  "versionName": "1.18.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.18.0.apk",
+  "sha256": "4b48d759b26bac700777d9d72827976918b6f18d8943c7254ea1cd7c73c2b66d",
+  "sizeBytes": 22273081,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: فتح لوحة الإدارة من التطبيق دون العودة إلى شاشة تسجيل الدخول.",
-  "releasedAt": "2026-12-17"
+  "notes": "تحسين: تحسينات عامة في الأداء والاستقرار",
+  "releasedAt": "2026-12-20"
 }
