@@ -1,27 +1,22 @@
 import { isBundledRuntime } from '@/frontend/shared/native-auth';
-import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
-import {
-  callSensitiveCache,
-  hasSensitiveCacheBridge,
-} from '@/frontend/state/cached-read/native-cache';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
+import { localStoreName, type LocalIdentity } from '@/frontend/shared/local-store/identity';
 
 /**
- * Native persistence for a Local Store's last painted screen (#2609).
+ * Native persistence for a Local Store's last painted screen (#2609, #2620).
  *
  * The route snapshot (#495) is what lets a product screen paint rows in its
  * first frame. On the web it lives in `localStorage`; a bridge-capable bundled
- * shell keeps identity-scoped snapshots in the same Keystore-backed store as
- * sensitive reads instead, so the bounded boot payload can seed the snapshot
- * map synchronously before the root mounts without a plaintext web copy. The
- * public scope stays in `localStorage` because it is not identity-scoped and
- * survives sign-out.
- *
- * The in-memory map is the synchronous read path: boot seeds it from the
- * verified native payload, and every write updates it in the same tick while
- * the sealed store is updated asynchronously behind it.
+ * shell keeps identity-scoped snapshots in the unified encrypted Local Store
+ * (its own `snapshots__<identity>` partition, not the sensitive-read cache), and
+ * hydrates the synchronous snapshot map from that partition before the root
+ * mounts. The public scope stays in `localStorage` because it is not
+ * identity-scoped and survives sign-out.
  */
 
-export const NATIVE_SNAPSHOT_KEY_PREFIX = 'ls-snapshot:';
+const SNAPSHOT_PRODUCT = 'snapshots';
+const SNAPSHOT_STORE = 'snapshots';
+const MAX_ROUTE_LENGTH = 240;
 
 interface SnapshotEnvelope {
   v: number;
@@ -29,19 +24,25 @@ interface SnapshotEnvelope {
   data: unknown;
 }
 
+interface NativeSnapshotRow extends SnapshotEnvelope {
+  updatedAt: number;
+}
+
 const entries = new Map<string, SnapshotEnvelope>();
+const adapters = new Map<LocalIdentity, Promise<LocalStoreAdapter | null>>();
 
 function mapKey(scope: LocalIdentity, route: string): string {
   return `${scope}\u0000${route}`;
 }
 
-function nativeKey(route: string): string {
-  return `${NATIVE_SNAPSHOT_KEY_PREFIX}${route}`;
+function hasLocalStoreBridge(): boolean {
+  const bridge = (globalThis as { RoyShellLocalStore?: { call?: unknown } }).RoyShellLocalStore;
+  return typeof bridge === 'object' && bridge !== null && typeof bridge.call === 'function';
 }
 
-/** Whether identity-scoped snapshots belong in the shell's native sealed store. */
+/** Whether identity-scoped snapshots belong in the unified native encrypted store. */
 export function usesNativeSnapshotTier(scope: string): scope is LocalIdentity {
-  return scope !== 'public' && isBundledRuntime() && hasSensitiveCacheBridge();
+  return scope !== 'public' && isBundledRuntime() && hasLocalStoreBridge();
 }
 
 function isEnvelope(value: unknown): value is SnapshotEnvelope {
@@ -52,8 +53,28 @@ function isEnvelope(value: unknown): value is SnapshotEnvelope {
     Number.isInteger(row.v) &&
     row.v >= 1 &&
     typeof row.route === 'string' &&
-    row.route.length > 0
+    row.route.length > 0 &&
+    row.route.length <= MAX_ROUTE_LENGTH
   );
+}
+
+function snapshotAdapter(identity: LocalIdentity): Promise<LocalStoreAdapter | null> {
+  const existing = adapters.get(identity);
+  if (existing) return existing;
+  const opening = import('@/frontend/shared/local-store/native-adapter')
+    .then(({ openShellNativeLocalStoreAdapter }) =>
+      openShellNativeLocalStoreAdapter({
+        name: localStoreName(SNAPSHOT_PRODUCT, identity),
+        stores: { [SNAPSHOT_STORE]: 'route' },
+      })
+    )
+    .catch(() => null)
+    .then((adapter) => {
+      if (!adapter) adapters.delete(identity);
+      return adapter;
+    });
+  adapters.set(identity, opening);
+  return opening;
 }
 
 /** The synchronous boot-seeded / live-written snapshot for a route, or null. */
@@ -69,8 +90,9 @@ export function readNativeSnapshot<T>(
 
 /**
  * Updates the synchronous snapshot map and seals the same envelope in the
- * native store. The native write is bookkeeping behind the frame; a refusal
- * leaves the in-memory copy for this process and the next write tries again.
+ * unified Local Store. The native write is bookkeeping behind the frame; a
+ * refusal leaves the in-memory copy for this process and the next write tries
+ * again.
  */
 export function writeNativeSnapshot(
   scope: LocalIdentity,
@@ -80,34 +102,44 @@ export function writeNativeSnapshot(
 ): void {
   const envelope: SnapshotEnvelope = { v: version, route, data };
   entries.set(mapKey(scope, route), envelope);
-  const key = nativeKey(route);
-  if (key.length > 240) return;
-  void callSensitiveCache('store', {
-    identity: scope,
-    key,
-    version: 1,
-    updatedAt: Date.now(),
-    data: JSON.stringify(envelope),
-  }).catch(() => undefined);
+  if (route.length > MAX_ROUTE_LENGTH) return;
+  const row: NativeSnapshotRow = { ...envelope, updatedAt: Date.now() };
+  void snapshotAdapter(scope)
+    .then(async (adapter) => {
+      if (!adapter) return;
+      await adapter.commitChanges([{ store: SNAPSHOT_STORE, put: row }]);
+    })
+    .catch(() => undefined);
 }
 
 /** Forgets one route's native snapshot and removes its sealed row. */
 export function removeNativeSnapshot(scope: LocalIdentity, route: string): void {
   entries.delete(mapKey(scope, route));
-  const key = nativeKey(route);
-  if (key.length > 240) return;
-  void callSensitiveCache('remove', { identity: scope, key }).catch(() => undefined);
+  if (route.length > MAX_ROUTE_LENGTH) return;
+  void snapshotAdapter(scope)
+    .then(async (adapter) => {
+      if (!adapter) return;
+      await adapter.commitChanges([{ store: SNAPSHOT_STORE, delete: route }]);
+    })
+    .catch(() => undefined);
 }
 
-/** Seeds one verified boot-payload entry into the synchronous snapshot map. */
-export function seedNativeSnapshot(identity: LocalIdentity, key: string, value: unknown): boolean {
-  if (!key.startsWith(NATIVE_SNAPSHOT_KEY_PREFIX)) return false;
-  const route = key.slice(NATIVE_SNAPSHOT_KEY_PREFIX.length);
-  if (!route || route.length > 240) return false;
-  if (!isEnvelope(value)) return false;
-  if (value.route !== route) return false;
-  entries.set(mapKey(identity, route), { v: value.v, route, data: value.data });
-  return true;
+/**
+ * Reads the identity's snapshot partition from the unified native store into
+ * the synchronous map. Called before the root mounts on a cold start.
+ */
+export async function hydrateNativeSnapshots(scope: LocalIdentity): Promise<number> {
+  if (!usesNativeSnapshotTier(scope)) return 0;
+  const adapter = await snapshotAdapter(scope);
+  if (!adapter) return 0;
+  const rows = await adapter.readAll<NativeSnapshotRow>(SNAPSHOT_STORE);
+  let applied = 0;
+  for (const row of rows) {
+    if (!isEnvelope(row)) continue;
+    entries.set(mapKey(scope, row.route), { v: row.v, route: row.route, data: row.data });
+    applied += 1;
+  }
+  return applied;
 }
 
 /** Drops every in-memory snapshot row (sign-out, clear, tests). */
@@ -115,11 +147,18 @@ export function forgetNativeSnapshots(): void {
   for (const key of [...entries.keys()]) {
     const [scope, route] = key.split('\u0000');
     entries.delete(key);
-    if (scope && route) {
-      const native = nativeKey(route);
-      if (native.length <= 240) {
-        void callSensitiveCache('remove', { identity: scope, key: native }).catch(() => undefined);
-      }
+    if (scope && route && route.length <= MAX_ROUTE_LENGTH) {
+      const identity = scope as LocalIdentity;
+      void snapshotAdapter(identity)
+        .then(async (adapter) => {
+          if (!adapter) return;
+          await adapter.commitChanges([{ store: SNAPSHOT_STORE, delete: route }]);
+        })
+        .catch(() => undefined);
     }
+  }
+  for (const [identity, opening] of adapters) {
+    adapters.delete(identity);
+    void opening.then((adapter) => adapter?.close()).catch(() => undefined);
   }
 }
