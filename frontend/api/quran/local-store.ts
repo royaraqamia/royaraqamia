@@ -1,12 +1,8 @@
-import { isBundledOrigin } from '@/shared/contracts/app-native';
 import { GUEST_IDENTITY, type LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
-import {
-  openProductStore,
-  type LocalStoreScopeBase,
-  type ProductStoreScope,
-} from '@/frontend/shared/local-store/open-product-store';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
+import { openProductStoreAuto } from '@/frontend/shared/local-store/open-product-store-auto';
 import type { RecordAccess, RecordChange } from '@/frontend/shared/local-store/records';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import {
@@ -143,36 +139,18 @@ export class QuranLocalStore {
     identity: LocalIdentity = GUEST_IDENTITY,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<QuranLocalStore> {
-    const stores = {
-      [READING_POSITION_STORE]: 'key',
-      [BOOKMARKS_STORE]: 'clientId',
-    };
-    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
-      try {
-        const { openProductStoreWithNativeFallback } =
-          await import('@/frontend/shared/local-store/select-product-store');
-        const scope = await openProductStoreWithNativeFallback({
-          product: PRODUCT,
-          identity,
-          migrations: quranStoreMigrations,
-          stores,
-          stampClientId: true,
-          factory,
-          nativeVersion: QURAN_STORE_VERSION,
-          nativeRecordStores: [READING_POSITION_STORE, BOOKMARKS_STORE, META_STORE],
-        });
-        return new QuranLocalStore(scope, identity);
-      } catch {
-        // Fall through to the web IndexedDB path below.
-      }
-    }
-    const scope: ProductStoreScope = await openProductStore({
+    const scope = await openProductStoreAuto({
       product: PRODUCT,
       identity,
       migrations: quranStoreMigrations,
-      stores,
+      stores: {
+        [READING_POSITION_STORE]: 'key',
+        [BOOKMARKS_STORE]: 'clientId',
+      },
       stampClientId: true,
       factory,
+      nativeVersion: QURAN_STORE_VERSION,
+      nativeRecordStores: [READING_POSITION_STORE, BOOKMARKS_STORE, META_STORE],
     });
     return new QuranLocalStore(scope, identity);
   }

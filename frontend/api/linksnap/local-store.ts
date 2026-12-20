@@ -3,7 +3,7 @@ import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
-import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
+import { openProductStoreAuto } from '@/frontend/shared/local-store/open-product-store-auto';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import {
@@ -136,7 +136,7 @@ export class LinksnapLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<LinksnapLocalStore> {
-    const scope = await openProductStoreWithNativeFallback({
+    const scope = await openProductStoreAuto({
       product: PRODUCT,
       identity,
       migrations: linksnapStoreMigrations,

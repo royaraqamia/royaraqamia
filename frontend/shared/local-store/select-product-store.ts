@@ -6,8 +6,8 @@ import {
   openProductStore,
   type AdapterStoreScope,
   type LocalStoreScopeBase,
-  type ProductStoreOptions,
 } from '@/frontend/shared/local-store/open-product-store';
+import type { OpenProductStoreAutoOptions } from '@/frontend/shared/local-store/open-product-store-auto';
 
 /**
  * Opens a product on the native encrypted store when the bundled shell exposes
@@ -19,14 +19,7 @@ import {
  * The native bridge and migration modules load on demand: the web origin and
  * non-migrated products never pay for them in their route chunk.
  */
-export interface OpenProductStoreWithNativeOptions extends Omit<ProductStoreOptions, 'adapter'> {
-  /** Schema marker written after a successful IndexedDB -> native copy. */
-  nativeVersion: number;
-  /** Record stores copied from IndexedDB (the Outbox is copied separately). */
-  nativeRecordStores: readonly string[];
-  /** False for a product with no Outbox store (Drafts); defaults to true. */
-  nativeHasOutbox?: boolean;
-}
+export type OpenProductStoreWithNativeOptions = OpenProductStoreAutoOptions;
 
 async function openNativeAdapter(
   name: string,

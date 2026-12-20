@@ -1,4 +1,3 @@
-import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type {
   ChatAttachment,
   ChatAttachmentInput,
@@ -9,11 +8,8 @@ import type {
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
-import {
-  openProductStore,
-  type LocalStoreScopeBase,
-  type ProductStoreScope,
-} from '@/frontend/shared/local-store/open-product-store';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
+import { openProductStoreAuto } from '@/frontend/shared/local-store/open-product-store-auto';
 import type {
   RecordAccess,
   RecordIntent,
@@ -274,43 +270,20 @@ export class ChatsLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<ChatsLocalStore> {
-    const stores = {
-      [THREADS_STORE]: 'id',
-      [HEADERS_STORE]: 'id',
-      [MESSAGES_STORE]: 'id',
-      [MEDIA_STORE]: 'key',
-      [META_STORE]: 'key',
-    };
-    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
-      try {
-        const { openProductStoreWithNativeFallback } =
-          await import('@/frontend/shared/local-store/select-product-store');
-        const scope = await openProductStoreWithNativeFallback({
-          product: PRODUCT,
-          identity,
-          migrations: chatsStoreMigrations,
-          stores,
-          factory,
-          nativeVersion: CHATS_STORE_VERSION,
-          nativeRecordStores: [
-            THREADS_STORE,
-            HEADERS_STORE,
-            MESSAGES_STORE,
-            MEDIA_STORE,
-            META_STORE,
-          ],
-        });
-        return new ChatsLocalStore(scope, identity);
-      } catch {
-        // Fall through to the web IndexedDB path below.
-      }
-    }
-    const scope: ProductStoreScope = await openProductStore({
+    const scope = await openProductStoreAuto({
       product: PRODUCT,
       identity,
       migrations: chatsStoreMigrations,
-      stores,
+      stores: {
+        [THREADS_STORE]: 'id',
+        [HEADERS_STORE]: 'id',
+        [MESSAGES_STORE]: 'id',
+        [MEDIA_STORE]: 'key',
+        [META_STORE]: 'key',
+      },
       factory,
+      nativeVersion: CHATS_STORE_VERSION,
+      nativeRecordStores: [THREADS_STORE, HEADERS_STORE, MESSAGES_STORE, MEDIA_STORE, META_STORE],
     });
     return new ChatsLocalStore(scope, identity);
   }
