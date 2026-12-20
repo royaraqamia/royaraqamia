@@ -25,6 +25,8 @@ export const ChatMediaSchema = z.strictObject({
   byteSize: z.number().int().nonnegative().optional(),
   /** The connector whose tool produced this file, for attribution. */
   appName: z.string().min(1).max(120).optional(),
+  /** Spoken words for a generated speech clip, when the tool supplies them. */
+  transcript: z.string().min(1).max(20_000).optional(),
 });
 
 export type ChatMedia = z.infer<typeof ChatMediaSchema>;

@@ -456,6 +456,7 @@ data class ChatMessagePageResponseMessagesItemMediaItem(
     val fileName: String? = null,
     val byteSize: Long? = null,
     val appName: String? = null,
+    val transcript: String? = null,
 )
 
 @Serializable
@@ -580,6 +581,7 @@ data class ChatMessageResponseMessageMediaItem(
     val fileName: String? = null,
     val byteSize: Long? = null,
     val appName: String? = null,
+    val transcript: String? = null,
 )
 
 @Serializable

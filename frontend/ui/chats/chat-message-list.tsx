@@ -43,7 +43,7 @@ import { AssistantMedia } from './assistant-media';
 import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-action';
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
-import { canEditChatMessage } from '@/shared/contracts/chat-constants';
+import { canEditChatMessage, chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';
 import type { ChatAttachment, ChatMessage, ChatThread } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { chatMediaList } from '@/shared/contracts/chat-media-constants';
@@ -672,6 +672,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                           onDownload={onDownload}
                           onOpen={onOpen}
                           resolveUrl={resolveAttachmentUrl}
+                          transcript={
+                            chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null
+                          }
                         />
                       </li>
                     );

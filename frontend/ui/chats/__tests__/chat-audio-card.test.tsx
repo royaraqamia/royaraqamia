@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+const api = vi.hoisted(() => ({ getChatAttachmentUrl: vi.fn() }));
+vi.mock('@/frontend/api/chats', () => ({ getChatAttachmentUrl: api.getChatAttachmentUrl }));
+
+import { ChatAudioCard } from '@/frontend/ui/chats/chat-audio-card';
+import { VoiceNotePlayer } from '@/frontend/ui/chats/voice-note-player';
+import { ChatAudioProvider } from '@/frontend/state/chats/chat-audio-context';
+import { resetMediaProgress } from '@/frontend/shared/media-progress';
+import type { ChatAttachment } from '@/shared/contracts/chat';
+
+type FakeAudio = HTMLAudioElement & { __duration?: number; __time?: number; __paused?: boolean };
+
+const ATTACHMENT: ChatAttachment = {
+  id: 'card-audio-1',
+  fileName: 'tour.mp3',
+  mimeType: 'audio/mpeg',
+  byteSize: 200_000,
+};
+
+let playSpy: ReturnType<typeof vi.spyOn>;
+let pauseSpy: ReturnType<typeof vi.spyOn>;
+let currentAudio: FakeAudio | null = null;
+
+beforeEach(() => {
+  resetMediaProgress();
+  api.getChatAttachmentUrl.mockReset();
+  currentAudio = null;
+  Object.defineProperty(HTMLMediaElement.prototype, 'duration', {
+    configurable: true,
+    get(this: FakeAudio) {
+      return this.__duration ?? 60;
+    },
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
+    configurable: true,
+    get(this: FakeAudio) {
+      return this.__time ?? 0;
+    },
+    set(this: FakeAudio, value: number) {
+      this.__time = Number(value);
+    },
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
+    configurable: true,
+    get(this: FakeAudio) {
+      return this.__paused ?? true;
+    },
+  });
+  playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
+    this: FakeAudio
+  ) {
+    currentAudio = this;
+    this.__paused = false;
+    this.dispatchEvent(new Event('play'));
+    return Promise.resolve();
+  });
+  pauseSpy = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (
+    this: FakeAudio
+  ) {
+    this.__paused = true;
+    this.dispatchEvent(new Event('pause'));
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  resetMediaProgress();
+  delete (navigator as { mediaSession?: unknown }).mediaSession;
+  delete (globalThis as { MediaMetadata?: unknown }).MediaMetadata;
+});
+
+function renderCard(overrides: Partial<Parameters<typeof ChatAudioCard>[0]> = {}) {
+  const view = render(
+    <ChatAudioProvider>
+      <ChatAudioCard
+        conversationId="c-1"
+        attachment={ATTACHMENT}
+        messageId="m-1"
+        threadTitle="نور"
+        mine={false}
+        resolveUrl={async () => 'blob:tour'}
+        transcript="جولة في المدينة"
+        {...overrides}
+      />
+    </ChatAudioProvider>
+  );
+  return view;
+}
+
+describe('ChatAudioCard', () => {
+  it('waits for the viewport before minting a URL or decoding audio', async () => {
+    let intersect: (() => void) | null = null;
+    class FakeObserver {
+      root = null;
+      rootMargin = '';
+      thresholds = [];
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(node: Element) {
+        intersect = () =>
+          this.callback(
+            [{ isIntersecting: true, target: node } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver
+          );
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 220,
+      height: 60,
+      top: 2000,
+      bottom: 2060,
+      left: 0,
+      right: 220,
+      x: 0,
+      y: 2000,
+      toJSON: () => ({}),
+    } as DOMRect);
+    const resolveUrl = vi.fn(async () => 'blob:tour');
+    renderCard({ resolveUrl });
+
+    expect(resolveUrl).not.toHaveBeenCalled();
+    expect(document.querySelector('audio')).not.toHaveAttribute('src');
+
+    await act(async () => {
+      intersect?.();
+    });
+
+    await waitFor(() => expect(resolveUrl).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(document.querySelector('audio')).toHaveAttribute('src', 'blob:tour')
+    );
+  });
+
+  it('offers ±10s skips, sleep timer, transcript and played toggle on the inline row', async () => {
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل الملف الصوتي' }));
+    await waitFor(() => expect(playSpy).toHaveBeenCalled());
+    expect(currentAudio).not.toBeNull();
+
+    const audio = currentAudio!;
+    audio.__duration = 60;
+    act(() => {
+      fireEvent.loadedMetadata(audio);
+    });
+    audio.__time = 30;
+    act(() => {
+      fireEvent.timeUpdate(audio);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'تقدّم 10 ثوانٍ' }));
+    expect(audio.__time).toBe(40);
+    fireEvent.click(screen.getByRole('button', { name: 'رجوع 10 ثوانٍ' }));
+    expect(audio.__time).toBe(30);
+
+    expect(screen.queryByText('جولة في المدينة')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'عرض النص' }));
+    expect(screen.getByText('جولة في المدينة')).toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: 'تعليم كمستمع' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'تعليم كمستمع' }));
+    expect(screen.getByRole('button', { name: 'تعليم كغير مستمع' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'مؤقت النوم' }), {
+      target: { value: '5' },
+    });
+    expect(screen.getByRole('combobox', { name: 'مؤقت النوم' })).toHaveValue('5');
+    expect(pauseSpy).not.toHaveBeenCalled();
+  });
+
+  it('adds ±10s, transcript and played controls to the voice note row', async () => {
+    const voice: ChatAttachment = {
+      id: 'voice-1',
+      fileName: 'voice.wav',
+      mimeType: 'audio/wav',
+      byteSize: 96_000,
+    };
+    render(
+      <ChatAudioProvider>
+        <VoiceNotePlayer
+          conversationId="c-1"
+          attachment={voice}
+          messageId="m-voice"
+          threadTitle="نور"
+          mine
+          resolveUrl={async () => 'blob:voice'}
+          transcript="رسالة صوتية"
+        />
+      </ChatAudioProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل الرسالة الصوتية' }));
+    await waitFor(() => expect(playSpy).toHaveBeenCalled());
+    const audio = currentAudio!;
+    audio.__duration = 30;
+    act(() => {
+      fireEvent.loadedMetadata(audio);
+    });
+    audio.__time = 12;
+    act(() => {
+      fireEvent.timeUpdate(audio);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'تقدّم 10 ثوانٍ' }));
+    expect(audio.__time).toBe(22);
+    fireEvent.click(screen.getByRole('button', { name: 'رجوع 10 ثوانٍ' }));
+    expect(audio.__time).toBe(12);
+
+    expect(screen.getByRole('combobox', { name: 'مؤقت النوم' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'عرض النص' }));
+    expect(screen.getByText('رسالة صوتية')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تعليم كمستمع' })).toBeInTheDocument();
+  });
+});

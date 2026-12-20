@@ -63,4 +63,17 @@ export const FILE_VIEWER_COPY = {
   retryPage: 'إعادة عرض الصفحة',
   renderingPage: 'جاري عرض الصفحة',
   documentTools: 'أدوات المستند',
+  // Video viewer
+  videoTimeline: 'شريط تقدّم الفيديو',
+  captions: 'الترجمة',
+  captionsOff: 'إيقاف',
+  pictureInPicture: 'صورة داخل صورة',
+  exitPictureInPicture: 'إغلاق الصورة داخل الصورة',
+  audioOnly: 'الصوت فقط',
+  fullscreen: 'ملء الشاشة',
+  exitFullscreen: 'إنهاء ملء الشاشة',
+  mute: 'كتم الصوت',
+  unmute: 'إلغاء كتم الصوت',
+  videoCompleted: 'تمت المشاهدة',
+  retryVideo: 'إعادة محاولة تشغيل الفيديو',
 } as const;
