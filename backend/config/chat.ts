@@ -6,7 +6,11 @@ import { createBlockListRepository } from '@/backend/repositories/blocks/block-l
 import { createSupabaseChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
 import { createSupabaseAgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
 import { createTurnCeilingAlerter } from '@/backend/config/turn-queue-alert';
-import { createSupabaseTurnWake, type TurnWake } from '@/backend/services/chat/turn-wake';
+import {
+  createSupabaseTurnEventWake,
+  createSupabaseTurnWake,
+  type TurnWake,
+} from '@/backend/services/chat/turn-wake';
 import { turnQueueConfig } from '@/backend/config/turn-queue';
 import { createSupabaseVisualRenderRepository } from '@/backend/repositories/chat/visual-render-repository';
 import { createSupabaseSkillTelemetryRepository } from '@/backend/repositories/chat/skill-telemetry-repository';
@@ -566,12 +570,13 @@ export function createChatTurnWorkerWake(): TurnWake {
   return createSupabaseTurnWake(getAdminSupabase());
 }
 
-/** The event stream's readers: the buffer and the turn's own row. */
+/** The event stream's readers: the buffer, the turn's own row and its Realtime wake. */
 export function createChatTurnEventReader() {
   const admin = getAdminSupabase();
   return {
     events: createSupabaseAgentTurnEventsRepository(admin),
     turns: createSupabaseChatAgentRepository(admin),
+    wake: (turnId: string): TurnWake => createSupabaseTurnEventWake(admin, turnId),
   };
 }
 
