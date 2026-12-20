@@ -8,6 +8,12 @@ import type { AgentTaskUsage, ClaimedAgentTask } from '@/backend/shared/domain/a
 type TaskRow = Database['public']['Tables']['agent_tasks']['Row'];
 type BudgetRow = { remote_calls: number; tokens: number; tool_calls: number };
 
+/** The due-task backlog one tick reads from the database. */
+export interface AgentTaskBacklog {
+  dueCount: number;
+  oldestDueAt: string | null;
+}
+
 /** What a finished attempt writes back onto its run row. */
 export interface AgentTaskRunOutcome {
   tokens: number;
@@ -62,8 +68,14 @@ export interface AgentTaskRepository {
   lastSeenAt(userId: string): Promise<string | null>;
   /** Fails rows whose last lease lapsed, and closes stale run records. */
   reap(): Promise<number>;
-  /** Claims up to `limit` due rows. A second runner gets none of them. */
-  claimDue(limit: number, leaseSeconds: number): Promise<ClaimedAgentTask[]>;
+  /** Claims up to `limit` due rows, optionally only the given kinds. */
+  claimDue(
+    limit: number,
+    leaseSeconds: number,
+    kinds?: AgentTaskKind[]
+  ): Promise<ClaimedAgentTask[]>;
+  /** How many rows are due now, and when the oldest was due. */
+  backlog(kinds?: AgentTaskKind[]): Promise<AgentTaskBacklog>;
   /** True when the member stopped every task they own. */
   memberPaused(userId: string): Promise<boolean>;
   /** What one member has spent in the Damascus day, or the deployment's day. */
@@ -173,14 +185,31 @@ export function createSupabaseAgentTaskRepository(
       return Number(data ?? 0);
     },
 
-    async claimDue(limit, leaseSeconds) {
+    async claimDue(limit, leaseSeconds, kinds) {
       const { data, error } = await supabase.rpc('claim_agent_tasks', {
         p_limit: limit,
         p_lease_seconds: leaseSeconds,
+        p_kinds: kinds ?? null,
       });
       if (error) throw repositoryFailure('agent.tasks.claimDue', error);
 
       return ((data ?? []) as TaskRow[]).filter((row) => Boolean(row.lease_token)).map(toClaimed);
+    },
+
+    async backlog(kinds) {
+      const { data, error } = await supabase.rpc('agent_task_backlog', {
+        p_kinds: kinds ?? null,
+      });
+      if (error) throw repositoryFailure('agent.tasks.backlog', error);
+
+      const row = (Array.isArray(data) ? data[0] : null) as {
+        due_count: number;
+        oldest_due_at: string | null;
+      } | null;
+      return {
+        dueCount: Number(row?.due_count ?? 0),
+        oldestDueAt: row?.oldest_due_at ?? null,
+      };
     },
 
     async memberPaused(userId) {

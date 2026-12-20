@@ -4881,6 +4881,10 @@ export type Database = {
           updated_at: string;
         }[];
       };
+      agent_task_backlog: {
+        Args: { p_kinds?: string[] | null };
+        Returns: { due_count: number; oldest_due_at: string | null }[];
+      };
       agent_task_budget_used: {
         Args: { p_user_id?: string | null };
         Returns: { remote_calls: number; tokens: number; tool_calls: number }[];
@@ -4896,7 +4900,7 @@ export type Database = {
         Returns: string;
       };
       claim_agent_tasks: {
-        Args: { p_lease_seconds?: number; p_limit?: number };
+        Args: { p_kinds?: string[] | null; p_lease_seconds?: number; p_limit?: number };
         Returns: {
           attempts: number;
           budget: Json;

@@ -18,8 +18,9 @@
 #
 # A fourth check, `job-health`, is new here rather than a former Vercel entry:
 # it reads the database scheduler's own run log so a dark pg_cron job is red too
-# (#1744). A fifth, `agent-tasks`, is the assistant's daily scheduled-run sweep
-# (ADR-0184, #1444). A sixth, `chat-threads`, removes empty assistant threads a
+# (#1744). A fifth, `agent-tasks`, is the assistant's scheduled-run fallback
+# and backlog check (#2676): the turn worker drains the queue continuously, and
+# this daily call turns any due rows it left red. A sixth, `chat-threads`, removes empty assistant threads a
 # failed first send minted and never filled (ADR-0242's amendment). All of them
 # authorise themselves the same way.
 #
@@ -42,10 +43,10 @@ on:
     # 04:00 — refresh the MCP catalogue mirror, so the agent at 04:45 reads a
     # fresh page (its own schedule lives in `mcp-catalog-agent.yml`).
     - cron: '0 4 * * *'
-    # 04:30 — drain the assistant's due scheduled runs. The cron is daily on
-    #        purpose (ADR-0184 decision 2); the row's own `next_run_at` decides
-    #        what is due when the sweep claims it. Damascus is UTC+3 in summer
-    #        and UTC+2 in winter, so this lands near the 06:00 example.
+    # 04:30 — check the assistant's scheduled-run queue and drain any due rows
+    #        the continuous turn worker missed (#2676). The worker keeps the
+    #        queue drained all day; this call is the fallback and the health
+    #        check that turns a due backlog red.
     - cron: '30 4 * * *'
     # 06:00 — refresh the market rates before the day's readers arrive.
     - cron: '0 6 * * *'
@@ -186,14 +187,16 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          # The sweep reports what it claimed and what stopped it. An operator
-          # stop or a spent deployment budget is `success: true` with a
-          # `paused`/`stopped` line - a state, not a failed job. A row that
-          # failed on its last attempt is still a 200: it was a run, and the
-          # member has its line.
+          # The sweep reports what it claimed, what stopped it and the due
+          # backlog it left. An operator stop or a spent deployment budget is
+          # `success: true` with a `paused`/`stopped` line - a state, not a
+          # failed job. A row that failed on its last attempt is still a 200:
+          # it was a run, and the member has its line. But a due backlog left
+          # after the tick turns the job red: the continuous worker is meant
+          # to drain it, so rows still waiting are a health problem, not quiet.
           response="$(mktemp)"
           curl -sS --fail-with-body --max-time 120 -o "$response" \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             "${BASE_URL}/api/cron/agent-tasks"
           cat "$response"
-          jq -e '.success' "$response"
+          jq -e '.success and (.paused == true or .stopped == "deployment-budget" or ((.dueAfter // 0) == 0))' "$response"

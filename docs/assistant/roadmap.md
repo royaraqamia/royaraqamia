@@ -26,7 +26,7 @@ Verified against this checkout, not estimated.
 | Attachments       | image, PDF, document, text, voice — read inside the turn                                                                            |
 | Memory            | identity block, cited recall (at most six items) and a rolling thread summary; the last 20 messages hold whatever the budget leaves |
 | Page awareness    | the surface's own snapshot as a system block, capped at 2,400 chars; a resumed turn answers without it (ADR-0181)                   |
-| Scheduling        | A daily sweep claims `agent_tasks` under a lease, with a per-run/per-day budget and two stops (ADR-0184, #1444)                     |
+| Scheduling        | The turn worker drains `agent_tasks` continuously, reminders ahead of model runs, with a measured backlog (ADR-0296, #2676)         |
 | Account awareness | identity block every turn (name, handle, plan, apps). No profile read tool                                                          |
 | Plans             | free 10 turns a day, Pro 40, member and project counters, per-day reset at Damascus midnight                                        |
 
