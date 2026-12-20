@@ -14,14 +14,12 @@ import type {
   FlashcardReview,
   FlashcardsSyncSnapshot,
 } from '@/shared/contracts/flashcards';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
-import {
-  openProductStore,
-  type ProductStoreScope,
-} from '@/frontend/shared/local-store/open-product-store';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
+import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { assertOwnedItemSlot } from '@/frontend/shared/plans/plan-limits';
@@ -92,15 +90,15 @@ export const flashcardsStoreMigrations: readonly LocalStoreMigration[] = [
  * queue keeps working offline and the card moves exactly once.
  */
 export class FlashcardsLocalStore {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
 
   private constructor(
-    scope: ProductStoreScope,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.connection = scope.connection;
+    this.adapter = scope.adapter;
     this.records = scope.records;
     this.outbox = scope.outbox;
   }
@@ -113,7 +111,7 @@ export class FlashcardsLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<FlashcardsLocalStore> {
-    const scope = await openProductStore({
+    const scope = await openProductStoreWithNativeFallback({
       product: PRODUCT,
       identity,
       migrations: flashcardsStoreMigrations,
@@ -124,12 +122,14 @@ export class FlashcardsLocalStore {
         [META_STORE]: 'key',
       },
       factory,
+      nativeVersion: FLASHCARDS_STORE_VERSION,
+      nativeRecordStores: [DECKS_STORE, CARDS_STORE, REVIEWS_STORE, META_STORE],
     });
     return new FlashcardsLocalStore(scope, identity);
   }
 
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   // --- Reads ----------------------------------------------------------------
