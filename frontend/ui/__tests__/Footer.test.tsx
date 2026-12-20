@@ -8,15 +8,12 @@ describe('Footer', () => {
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
   });
 
-  it('carries the copyright line and the social icons, and no logo', () => {
+  it('carries the copyright line, and no social links or logo', () => {
     render(<Footer />);
 
     expect(screen.getByText('رؤيَة رقَميَّة')).toBeInTheDocument();
     expect(screen.getByText(/جميع الحقوق محفوظة/)).toBeInTheDocument();
-
-    for (const label of ['Telegram', 'Instagram', 'LinkedIn']) {
-      expect(screen.getByRole('link', { name: `تابعنا على ${label}` })).toBeInTheDocument();
-    }
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
 
     // The brand button and the contact pills stayed on the homepage's footer.
     expect(screen.queryByRole('link', { name: /contact@royaraqamia/ })).not.toBeInTheDocument();

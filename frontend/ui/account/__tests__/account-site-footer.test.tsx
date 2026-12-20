@@ -19,7 +19,7 @@ describe('AccountSiteFooter', () => {
 
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(screen.getByText('رؤيَة رقَميَّة')).toBeInTheDocument();
-    expect(screen.getByLabelText('تابعنا على Telegram')).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
   it('stays off every page behind the front one', () => {
