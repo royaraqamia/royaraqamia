@@ -8,6 +8,8 @@ import {
   CHAT_PREFETCH_LIMIT,
   attachmentMediaKey,
   cacheChatAttachment,
+  cacheGeneratedMedia,
+  generatedMediaKey,
   prefetchChatAttachments,
 } from '@/frontend/api/chats/media-cache';
 import type { ChatAttachment, ChatMessage } from '@/shared/contracts/chat';
@@ -65,6 +67,25 @@ describe('cacheChatAttachment', () => {
     const cached = await store.getMedia(attachmentMediaKey('a-1'));
     expect(cached).not.toBeNull();
     expect(await cached?.text()).toBe('abc');
+  });
+
+  it('caches a generated media file under its own key', async () => {
+    const store = await open();
+    const fetcher = bytesFetcher('generated');
+    const media = {
+      kind: 'image' as const,
+      url: '/api/chats/media?conversationId=c-1&path=gen.png',
+      mimeType: 'image/png',
+      fileName: 'gen.png',
+    };
+
+    const blob = await cacheGeneratedMedia(store, 'c-1', media, { fetcher });
+
+    expect(blob).not.toBeNull();
+    expect(fetcher.mock.calls).toHaveLength(1);
+    const cached = await store.getMedia(generatedMediaKey(media.url));
+    expect(cached).not.toBeNull();
+    expect(await cached?.text()).toBe('generated');
   });
 
   it('leaves the cache as it was when the download fails', async () => {
