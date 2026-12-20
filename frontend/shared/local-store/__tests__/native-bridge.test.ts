@@ -20,6 +20,7 @@ import {
 } from '@/frontend/shared/local-store/native-adapter';
 import { NotesLocalStore, notesStoreMigrations } from '@/frontend/api/notes/local-store';
 import { DraftsLocalStore, draftsStoreMigrations } from '@/frontend/api/drafts/local-store';
+import { LeadsLocalStore, leadsStoreMigrations } from '@/frontend/api/leads/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -221,6 +222,29 @@ async function seedDraftsIndexedDb(identity = GUEST_IDENTITY): Promise<IDBFactor
   return factory;
 }
 
+async function seedLeadsIndexedDb(identity = GUEST_IDENTITY): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('leads', identity);
+  const lease = await acquireLocalStore(name, leadsStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'lead-intent-1',
+      entity: 'lead',
+      type: 'training.submit',
+      payload: { a: 1 },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -352,6 +376,47 @@ describe('the bundled shell native Local Store bridge', () => {
 
     const store = await DraftsLocalStore.open(GUEST_IDENTITY, factory);
     expect(await store.getDraft('chat:c1')).toMatchObject({ body: 'مسودة' });
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('migrates Leads from IndexedDB Outbox to the native store and keeps replay order', async () => {
+    const factory = await seedLeadsIndexedDb();
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await LeadsLocalStore.open(GUEST_IDENTITY, factory);
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['lead-intent-1']);
+
+    const native = bridge.partitions.get(localStoreName('leads', GUEST_IDENTITY))!;
+    expect(await native.getOutbox()).toHaveLength(1);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('leads', GUEST_IDENTITY),
+      leadsStoreMigrations,
+      factory
+    );
+    expect(await createIndexedDbAdapter(sourceLease, sourceLease.name).getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    await store.enqueue({ entity: 'lead', type: 'retainer.submit', payload: { b: 2 } });
+    const entries = await store.getOutbox();
+    expect(entries.map((entry) => entry.type)).toEqual(['training.submit', 'retainer.submit']);
+    expect(entries[1]?.seq).toBe(2);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps Leads on IndexedDB when native migration fails', async () => {
+    const factory = await seedLeadsIndexedDb();
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await LeadsLocalStore.open(GUEST_IDENTITY, factory);
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['lead-intent-1']);
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);

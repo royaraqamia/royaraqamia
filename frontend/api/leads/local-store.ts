@@ -1,21 +1,16 @@
-import {
-  GUEST_IDENTITY,
-  localStoreName,
-  type LocalIdentity,
-} from '@/frontend/shared/local-store/identity';
-import { openLocalStore, type LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import { GUEST_IDENTITY, type LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
-import { LocalStoreConnection } from '@/frontend/shared/local-store/connection';
-import { createIndexedDbAdapter } from '@/frontend/shared/local-store/indexeddb-adapter';
+import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import { openOutboxAdapterWithNativeFallback } from '@/frontend/shared/local-store/open-outbox-adapter';
 import {
   OUTBOX_STORE,
   type NewOutboxEntry,
   type OutboxEntry,
   type OutboxPage,
 } from '@/frontend/shared/local-store/outbox';
-import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { createOutboxAccess } from '@/frontend/shared/local-store/outbox-access';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
+import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 
 const PRODUCT = 'leads';
 
@@ -63,12 +58,11 @@ export class LeadsLocalStore {
   private readonly writeListeners = new Set<() => void>();
 
   private constructor(
-    db: IDBDatabase,
-    name: string,
+    adapter: LocalStoreAdapter,
     readonly identity: LocalIdentity
   ) {
-    this.adapter = createIndexedDbAdapter(new LocalStoreConnection(db), name);
-    this.outbox = createOutboxAccess(this.adapter, () => this.notifyWrites());
+    this.adapter = adapter;
+    this.outbox = createOutboxAccess(adapter, () => this.notifyWrites());
   }
 
   subscribeWrites(listener: () => void): () => void {
@@ -90,14 +84,19 @@ export class LeadsLocalStore {
     identity: LocalIdentity = GUEST_IDENTITY,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<LeadsLocalStore> {
-    const name = localStoreName(PRODUCT, identity);
-    const db = await openLocalStore(name, leadsStoreMigrations, factory);
-    return new LeadsLocalStore(db, name, identity);
+    const adapter = await openOutboxAdapterWithNativeFallback({
+      product: PRODUCT,
+      identity,
+      migrations: leadsStoreMigrations,
+      factory,
+      nativeVersion: LEADS_STORE_VERSION,
+    });
+    return new LeadsLocalStore(adapter, identity);
   }
 
   /**
    * Closes the connection: work already in flight settles first, and every
-   * operation after this one resolves without touching IndexedDB (#204).
+   * operation after this one resolves without touching the store (#204).
    */
   close(): void {
     this.adapter.close();
