@@ -1,4 +1,4 @@
-import { isBundledRuntime } from '@/frontend/shared/native-auth';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import { acquireLocalStore } from '@/frontend/shared/local-store/connection';
 import { localStoreName } from '@/frontend/shared/local-store/identity';
@@ -32,7 +32,7 @@ async function openNativeAdapter(
   name: string,
   stores: Readonly<Record<string, string>>
 ): Promise<LocalStoreAdapter | null> {
-  if (!isBundledRuntime()) return null;
+  if (typeof location === 'undefined' || !isBundledOrigin(location.origin)) return null;
   try {
     const { openShellNativeLocalStoreAdapter } =
       await import('@/frontend/shared/local-store/native-adapter');

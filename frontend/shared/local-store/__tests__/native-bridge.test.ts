@@ -26,6 +26,10 @@ import {
   spendtrackStoreMigrations,
 } from '@/frontend/api/spendtrack/local-store';
 import { LinksnapLocalStore, linksnapStoreMigrations } from '@/frontend/api/linksnap/local-store';
+import {
+  FlashcardsLocalStore,
+  flashcardsStoreMigrations,
+} from '@/frontend/api/flashcards/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -329,6 +333,60 @@ async function seedLinksnapIndexedDb(identity = userIdentity('u1')): Promise<IDB
   return factory;
 }
 
+async function seedFlashcardsIndexedDb(identity = userIdentity('u1')): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('flashcards', identity);
+  const lease = await acquireLocalStore(name, flashcardsStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'decks',
+      put: {
+        id: 'd1',
+        clientId: 'd1',
+        title: 'عربي',
+        description: '',
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+    },
+    {
+      store: 'cards',
+      put: {
+        id: 'c1',
+        clientId: 'c1',
+        deckId: 'd1',
+        kind: 'basic',
+        front: 'سؤال',
+        back: 'جواب',
+        state: 'new',
+        dueAt: null,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+    },
+    { store: 'meta', put: { key: 'syncCursor', value: 'cursor-1' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'deck',
+      type: 'deck.create',
+      payload: { clientId: 'd1', title: 'عربي' },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -604,6 +662,57 @@ describe('the bundled shell native Local Store bridge', () => {
 
     const store = await LinksnapLocalStore.open(identity, factory);
     expect((await store.getLinks()).map((link) => link.code)).toEqual(['abc123']);
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('migrates Flashcards decks, cards, cursor and Outbox to the native store', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedFlashcardsIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await FlashcardsLocalStore.open(identity, factory);
+    expect((await store.getDecks()).map((deck) => deck.title)).toEqual(['عربي']);
+    expect((await store.getCards('d1')).map((card) => card.front)).toEqual(['سؤال']);
+    expect(await store.getSyncCursor()).toBe('cursor-1');
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+
+    const native = bridge.partitions.get(localStoreName('flashcards', identity))!;
+    expect(await native.readAll('decks')).toHaveLength(1);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('flashcards', identity),
+      flashcardsStoreMigrations,
+      factory
+    );
+    const source = createIndexedDbAdapter(sourceLease, sourceLease.name);
+    expect(await source.readAll('decks')).toEqual([]);
+    expect(await source.getOne('meta', 'syncCursor')).toBeNull();
+    expect(await source.getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    await store.createDeck({ title: 'ثاني' });
+    expect((await store.getDecks()).map((deck) => deck.title)).toEqual(['ثاني', 'عربي']);
+    expect((await store.getOutbox()).map((entry) => entry.type)).toEqual([
+      'deck.create',
+      'deck.create',
+    ]);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps Flashcards on IndexedDB when native migration fails', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedFlashcardsIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await FlashcardsLocalStore.open(identity, factory);
+    expect((await store.getDecks()).map((deck) => deck.title)).toEqual(['عربي']);
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);
