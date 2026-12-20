@@ -63,6 +63,7 @@ import com.royaraqamia.app.store.habitflow.HabitflowRepository
 import com.royaraqamia.app.store.linksnap.KeystoreLinkPasswordCipher
 import com.royaraqamia.app.store.linksnap.LinksnapRepository
 import com.royaraqamia.app.store.linksnap.LinksnapStores
+import com.royaraqamia.app.store.notes.EncryptedNotesOutbox
 import com.royaraqamia.app.store.notes.NotesRepository
 import com.royaraqamia.app.store.notes.NotesStores
 import com.royaraqamia.app.store.outbox.DrainReport
@@ -170,6 +171,7 @@ class AppGraph private constructor(
     private val blogpressDatabases: IdentityScopedStore<BlogpressStores>,
     private val chatsDatabases: IdentityScopedStore<ChatsStores>,
     private val grant: SupabasePasswordGrant,
+    private val encryptedNotes: EncryptedNotesOutbox,
 ) {
     /** Whether a request can be sent right now, without waiting on a refresh. */
     val signedIn: Boolean
@@ -213,19 +215,22 @@ class AppGraph private constructor(
         val spend = spendtrack.drain()
         val links = linksnap.drain()
         val notes = notes.drain()
+        val encryptedNoteStore = encryptedNotes.drain()
         val posts = blogpress.drain()
         val chatLines = chats.drain()
         val quran = quranStore.drain()
         return DrainReport(
             replayed =
-                habit.replayed + spend.replayed + links.replayed + notes.replayed + posts.replayed +
-                    chatLines.replayed + quran.replayed,
+                habit.replayed + spend.replayed + links.replayed + notes.replayed +
+                    encryptedNoteStore.replayed + posts.replayed + chatLines.replayed +
+                    quran.replayed,
             pending =
-                habit.pending + spend.pending + links.pending + notes.pending + posts.pending +
-                    chatLines.pending + quran.pending,
+                habit.pending + spend.pending + links.pending + notes.pending +
+                    encryptedNoteStore.pending + posts.pending + chatLines.pending +
+                    quran.pending,
             failed =
-                habit.failed + spend.failed + links.failed + notes.failed + posts.failed +
-                    chatLines.failed + quran.failed,
+                habit.failed + spend.failed + links.failed + notes.failed +
+                    encryptedNoteStore.failed + posts.failed + chatLines.failed + quran.failed,
         )
     }
 
@@ -235,17 +240,19 @@ class AppGraph private constructor(
         val spend = spendtrack.outboxStatus()
         val links = linksnap.outboxStatus()
         val notes = notes.outboxStatus()
+        val encryptedNoteStore = encryptedNotes.status()
         val posts = blogpress.outboxStatus()
         val chatLines = chats.outboxStatus()
         val quran = quranStore.outboxStatus()
         return DrainReport(
             replayed = 0,
             pending =
-                habit.pending + spend.pending + links.pending + notes.pending + posts.pending +
-                    chatLines.pending + quran.pending,
+                habit.pending + spend.pending + links.pending + notes.pending +
+                    encryptedNoteStore.pending + posts.pending + chatLines.pending +
+                    quran.pending,
             failed =
-                habit.failed + spend.failed + links.failed + notes.failed + posts.failed +
-                    chatLines.failed,
+                habit.failed + spend.failed + links.failed + notes.failed +
+                    encryptedNoteStore.failed + posts.failed + chatLines.failed + quran.failed,
         )
     }
 
@@ -335,8 +342,9 @@ class AppGraph private constructor(
                     documentVisible = { DocumentForeground.visible() },
                     // The headless worker and native shell share the same purge:
                     // a refused refresh there clears the identity's native
-                    // sensitive partition even with no document in front (#2584).
+                    // sensitive and Local Store partitions (#2584, #2620).
                     readCache = sensitiveCache,
+                    localStore = SessionKeyStore.localStore(context),
                 )
             val client = ApiClient(siteUrl, session)
 
@@ -397,6 +405,14 @@ class AppGraph private constructor(
             // learning what the platform already knows (#650).
             val signedIn = { session.signedIn }
             val online = { Connectivity.isOnline(context) }
+            val encryptedNotes =
+                EncryptedNotesOutbox(
+                    store = SessionKeyStore.localStore(context),
+                    identity = { session.storeIdentity },
+                    client = client,
+                    signedIn = signedIn,
+                    online = online,
+                )
 
             // The reader's marks and place (#1751): one Local Store per
             // identity, drained by the app's one Outbox path.
@@ -534,6 +550,7 @@ class AppGraph private constructor(
                 blogpressDatabases = blogpressDatabases,
                 chatsDatabases = chatsDatabases,
                 grant = SupabasePasswordGrant(authUrl, anonKey),
+                encryptedNotes = encryptedNotes,
             )
         }
 

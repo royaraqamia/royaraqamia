@@ -2,6 +2,7 @@ package com.royaraqamia.app.session
 
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.IdentityStorage
+import com.royaraqamia.app.store.local.EncryptedLocalStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -74,6 +75,7 @@ class Session(
     private val documentVisible: () -> Boolean = { false },
     private val readCache: SensitiveReadCache? = null,
     private val pendingStore: TokenStore? = null,
+    private val localStore: EncryptedLocalStore? = null,
 ) {
     /** What a request sends, and the generation it was sent under. */
     data class Attempt(val accessToken: String, val generation: Int)
@@ -251,8 +253,10 @@ class Session(
         val previous = identity ?: remembered
         if (previous != null && previous != adopted) {
             // An account switch ends the previous identity's native sensitive
-            // partition before the new account's rows can open (#2584).
+            // and Local Store partitions before the new account's rows can open
+            // (#2584, #2620).
             readCache?.clearIdentity(previous.key)
+            localStore?.clearIdentity(previous.key)
             runCatching { pendingStore?.clear() }
         }
         identity = adopted
@@ -307,6 +311,9 @@ class Session(
         val leaving = identity ?: remembered
         readCache?.let { cache ->
             if (leaving != null) cache.clearIdentity(leaving.key) else cache.clearAll()
+        }
+        localStore?.let { store ->
+            if (leaving != null) store.clearIdentity(leaving.key) else store.clearAll()
         }
         accessToken = null
         accessExpiresAt = 0

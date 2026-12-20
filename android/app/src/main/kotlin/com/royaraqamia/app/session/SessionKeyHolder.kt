@@ -26,10 +26,17 @@ class SessionKeyHolder(
 ) : SharedKeyCipher {
     private var current: SharedKeyCipher = initial
     private var cache: SensitiveReadCache? = null
+    private var localStoreClear: (() -> Unit)? = null
 
     @Synchronized
     fun attachCache(cache: SensitiveReadCache) {
         this.cache = cache
+    }
+
+    /** The unified Local Store is sealed by this holder too; rotation drops it. */
+    @Synchronized
+    fun attachLocalStore(clear: () -> Unit) {
+        this.localStoreClear = clear
     }
 
     @Synchronized
@@ -67,6 +74,7 @@ class SessionKeyHolder(
             }
         }
         cache?.clearAll()
+        localStoreClear?.invoke()
         current = newCipher
         return KeyRotationResult(preserved, dropped)
     }

@@ -64,6 +64,7 @@ object NativeAuthProvider {
                         ),
                     readCache = cache,
                     pendingStore = pending,
+                    localStore = SessionKeyStore.localStore(app),
                 )
             val auth =
                 NativeAuth(

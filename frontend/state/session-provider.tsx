@@ -240,6 +240,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
               void import('@/frontend/state/cached-read/native-cache')
                 .then(({ nativeClearSensitiveIdentity }) => nativeClearSensitiveIdentity(leaving))
                 .catch(() => undefined);
+              void import('@/frontend/shared/local-store/native-adapter')
+                .then(({ clearNativeLocalStoreIdentity }) => clearNativeLocalStoreIdentity(leaving))
+                .catch(() => undefined);
             }
             clearPersistedIdentity();
             clearSnapshots();

@@ -1,0 +1,294 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createIndexedDbAdapter } from '@/frontend/shared/local-store/indexeddb-adapter';
+import { acquireLocalStore, closeAllLocalStores } from '@/frontend/shared/local-store/connection';
+import {
+  GUEST_IDENTITY,
+  localStoreName,
+  userIdentity,
+} from '@/frontend/shared/local-store/identity';
+import { createMemoryLocalStoreAdapter } from '@/frontend/shared/local-store/memory-adapter';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
+import { OUTBOX_STORE, type OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import {
+  clearNativeLocalStoreIdentity,
+  hasNativeLocalStoreBridge,
+  openShellNativeLocalStoreAdapter,
+  shellLocalStoreBridge,
+} from '@/frontend/shared/local-store/native-adapter';
+import { NotesLocalStore, notesStoreMigrations } from '@/frontend/api/notes/local-store';
+
+const BUNDLED_ORIGIN = 'https://localhost';
+
+interface Call {
+  method: string;
+  payload: Record<string, unknown>;
+}
+
+/**
+ * Stands in for the Android `RoyShellLocalStore` interface: same callback
+ * shape, with each partition backed by the shared in-memory adapter so the
+ * TypeScript callback transport and validation are exercised end to end.
+ */
+class FakeShellLocalStoreBridge {
+  calls: Call[] = [];
+  partitions = new Map<string, LocalStoreAdapter>();
+  refuseCommit = false;
+
+  private respond(id: string, result: unknown) {
+    const callback = (
+      globalThis as { __royaLocalStoreCallback?: (id: string, raw: string) => void }
+    ).__royaLocalStoreCallback;
+    callback?.(id, JSON.stringify(result));
+  }
+
+  call = (id: string, method: string, raw: string) => {
+    const payload = JSON.parse(raw) as Record<string, unknown>;
+    this.calls.push({ method, payload });
+    const name = typeof payload.name === 'string' ? payload.name : '';
+    const adapter = name ? this.partitions.get(name) : undefined;
+    if (method === 'open') {
+      if (!this.partitions.has(name)) {
+        const stores =
+          typeof payload.stores === 'object' && payload.stores !== null
+            ? (payload.stores as Record<string, string>)
+            : {};
+        this.partitions.set(name, createMemoryLocalStoreAdapter({ name, stores }));
+      }
+      this.respond(id, { ok: true });
+      return;
+    }
+    if (method === 'clearIdentity') {
+      const identity = String(payload.identity);
+      let cleared = 0;
+      for (const partition of [...this.partitions.keys()]) {
+        if (partition.endsWith(`__${identity}`)) {
+          this.partitions.delete(partition);
+          cleared += 1;
+        }
+      }
+      this.respond(id, { ok: true, cleared });
+      return;
+    }
+    if (method === 'clearAll') {
+      this.partitions.clear();
+      this.respond(id, { ok: true });
+      return;
+    }
+    if (!adapter) {
+      this.respond(id, { ok: false, reason: 'unknown' });
+      return;
+    }
+    void (async () => {
+      switch (method) {
+        case 'close':
+          this.respond(id, { ok: true });
+          return;
+        case 'readAll':
+          this.respond(id, { ok: true, rows: await adapter.readAll(String(payload.store)) });
+          return;
+        case 'getOne':
+          this.respond(id, {
+            ok: true,
+            row: await adapter.getOne(String(payload.store), payload.key as string),
+          });
+          return;
+        case 'commitChanges':
+          if (this.refuseCommit) {
+            this.respond(id, { ok: true, committed: false });
+            return;
+          }
+          this.respond(id, {
+            ok: true,
+            committed: await adapter.commitChanges(
+              payload.changes as never,
+              payload.intent as never
+            ),
+          });
+          return;
+        case 'delete':
+          this.respond(id, {
+            ok: true,
+            deleted: await adapter.delete(String(payload.store), payload.keys as readonly string[]),
+          });
+          return;
+        case 'clear':
+          this.respond(id, {
+            ok: true,
+            cleared: await adapter.clear(payload.stores as readonly string[]),
+          });
+          return;
+        case 'getOutbox':
+          this.respond(id, {
+            ok: true,
+            entries: await adapter.getOutbox(payload.page as never),
+          });
+          return;
+        case 'getOutboxEntry':
+          this.respond(id, {
+            ok: true,
+            entry: await adapter.getOutboxEntry(Number(payload.seq)),
+          });
+          return;
+        case 'putOutboxEntries':
+          this.respond(id, {
+            ok: true,
+            stored: await adapter.putOutboxEntries(payload.entries as readonly OutboxEntry[]),
+          });
+          return;
+        case 'deleteOutboxEntries':
+          this.respond(id, {
+            ok: true,
+            removed: await adapter.deleteOutboxEntries(payload.seqs as readonly number[]),
+          });
+          return;
+        default:
+          this.respond(id, { ok: false, reason: 'unknown_method' });
+      }
+    })();
+  };
+}
+
+function bundled() {
+  vi.stubGlobal('location', { origin: BUNDLED_ORIGIN });
+}
+
+function web() {
+  vi.stubGlobal('location', { origin: 'https://royaraqamia.com' });
+}
+
+function installBridge(bridge: FakeShellLocalStoreBridge) {
+  vi.stubGlobal('RoyShellLocalStore', bridge);
+}
+
+async function seedNotesIndexedDb(identity = GUEST_IDENTITY): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('notes', identity);
+  const lease = await acquireLocalStore(name, notesStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'notes',
+      put: {
+        clientId: 'note-1',
+        id: 'note-1',
+        body: 'قديمة',
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+    },
+    { store: 'meta', put: { key: 'syncCursor', value: 'cursor-1' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'note',
+      type: 'note.create',
+      payload: { clientId: 'note-1', body: 'قديمة' },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
+beforeEach(() => {
+  vi.unstubAllGlobals();
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, 'RoyShellLocalStore');
+  Reflect.deleteProperty(globalThis, '__royaLocalStoreCallback');
+  vi.unstubAllGlobals();
+});
+
+describe('the bundled shell native Local Store bridge', () => {
+  it('is unavailable on the web and without the shell interface', async () => {
+    web();
+    expect(hasNativeLocalStoreBridge()).toBe(false);
+    expect(await openShellNativeLocalStoreAdapter({ name: 'notes__guest' })).toBeNull();
+
+    bundled();
+    expect(hasNativeLocalStoreBridge()).toBe(false);
+    installBridge(new FakeShellLocalStoreBridge());
+    expect(shellLocalStoreBridge()).toBeDefined();
+    expect(hasNativeLocalStoreBridge()).toBe(true);
+  });
+
+  it('migrates Notes from IndexedDB once, then serves the native store', async () => {
+    const factory = await seedNotesIndexedDb();
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await NotesLocalStore.open(GUEST_IDENTITY, factory);
+    expect((await store.getNotes()).map((note) => note.body)).toEqual(['قديمة']);
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+    expect(await store.getSyncCursor()).toBe('cursor-1');
+
+    // The native partition holds the rows and the source IndexedDB was cleared.
+    const native = bridge.partitions.get(localStoreName('notes', GUEST_IDENTITY))!;
+    expect(await native.readAll('notes')).toHaveLength(1);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('notes', GUEST_IDENTITY),
+      notesStoreMigrations,
+      factory
+    );
+    expect(await createIndexedDbAdapter(sourceLease, sourceLease.name).readAll('notes')).toEqual(
+      []
+    );
+    expect(
+      await createIndexedDbAdapter(sourceLease, sourceLease.name).getOne('meta', 'syncCursor')
+    ).toBeNull();
+    expect(await createIndexedDbAdapter(sourceLease, sourceLease.name).getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    await store.updateNote('note-1', { body: 'جديدة' });
+    expect((await store.getNotes()).map((note) => note.body)).toEqual(['جديدة']);
+    expect((await store.getOutbox()).map((entry) => entry.type)).toEqual([
+      'note.create',
+      'note.update',
+    ]);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps the IndexedDB path when a native migration fails', async () => {
+    const factory = await seedNotesIndexedDb();
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await NotesLocalStore.open(GUEST_IDENTITY, factory);
+    expect((await store.getNotes()).map((note) => note.body)).toEqual(['قديمة']);
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('clears a leaving identity partition through the bridge', async () => {
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+    const identity = userIdentity('u1');
+    const adapter = await openShellNativeLocalStoreAdapter({
+      name: localStoreName('notes', identity),
+      stores: { notes: 'clientId' },
+    });
+    await adapter?.commitChanges([{ store: 'notes', put: { clientId: 'n1', body: 'x' } }]);
+    adapter?.close();
+
+    expect(await clearNativeLocalStoreIdentity(identity)).toBe(true);
+    expect(bridge.partitions.has(localStoreName('notes', identity))).toBe(false);
+    expect(bridge.calls.some((call) => call.method === 'clearIdentity')).toBe(true);
+  });
+});

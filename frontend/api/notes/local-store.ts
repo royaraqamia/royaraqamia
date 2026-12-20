@@ -1,8 +1,11 @@
 import { normalizeNoteBody } from '@/shared/contracts/notes-constants';
 import type { Note, NotesSyncSnapshot } from '@/shared/contracts/notes';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
-import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
+import { localStoreName, type LocalIdentity } from '@/frontend/shared/local-store/identity';
+import { acquireLocalStore } from '@/frontend/shared/local-store/connection';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import { createIndexedDbAdapter } from '@/frontend/shared/local-store/indexeddb-adapter';
+import { migrateLocalStoreToAdapter } from '@/frontend/shared/local-store/migrate-adapter';
 import {
   openProductStore,
   type AdapterStoreScope,
@@ -83,11 +86,30 @@ export class NotesLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<NotesLocalStore> {
+    const stores = { [NOTES_STORE]: 'clientId' };
+    const native = await nativeNotesAdapter(identity, stores);
+
+    if (native) {
+      try {
+        const scope: AdapterStoreScope = await openProductStore({
+          product: PRODUCT,
+          identity,
+          migrations: notesStoreMigrations,
+          stores,
+          adapter: native,
+        });
+        await migrateNotesFromIndexedDb(native, identity, factory);
+        return new NotesLocalStore(scope, identity);
+      } catch {
+        native.close();
+      }
+    }
+
     const scope: ProductStoreScope = await openProductStore({
       product: PRODUCT,
       identity,
       migrations: notesStoreMigrations,
-      stores: { [NOTES_STORE]: 'clientId' },
+      stores,
       factory,
     });
     return new NotesLocalStore(scope, identity);
@@ -332,6 +354,68 @@ export class NotesLocalStore {
   /** Empties every owned store. */
   async clear(): Promise<void> {
     await this.records.clear([NOTES_STORE, OUTBOX_STORE, META_STORE]);
+  }
+}
+
+async function nativeNotesAdapter(
+  identity: LocalIdentity,
+  stores: Record<string, string>
+): Promise<LocalStoreAdapter | null> {
+  try {
+    const { openShellNativeLocalStoreAdapter } =
+      await import('@/frontend/shared/local-store/native-adapter');
+    return await openShellNativeLocalStoreAdapter({
+      name: localStoreName(PRODUCT, identity),
+      stores,
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function indexedDbDatabaseNames(factory: IDBFactory): Promise<readonly string[] | null> {
+  const databases = (factory as IDBFactory & { databases?: () => Promise<{ name?: string }[]> })
+    .databases;
+  if (typeof databases !== 'function') return null;
+  try {
+    const rows = await databases.call(factory);
+    return rows.map((row) => row.name).filter((name): name is string => typeof name === 'string');
+  } catch {
+    return null;
+  }
+}
+
+/** Copies the pre-native IndexedDB Notes partition into the native store once. */
+async function migrateNotesFromIndexedDb(
+  target: LocalStoreAdapter,
+  identity: LocalIdentity,
+  factory: IDBFactory
+): Promise<void> {
+  const name = localStoreName(PRODUCT, identity);
+  const names = await indexedDbDatabaseNames(factory);
+  let lease: Awaited<ReturnType<typeof acquireLocalStore>> | null = null;
+  try {
+    if (names === null || names.includes(name)) {
+      lease = await acquireLocalStore(name, notesStoreMigrations, factory);
+      const source = createIndexedDbAdapter(lease, name);
+      await migrateLocalStoreToAdapter({
+        product: PRODUCT,
+        version: NOTES_STORE_VERSION,
+        recordStores: [NOTES_STORE, META_STORE],
+        source,
+        target,
+      });
+    } else {
+      await migrateLocalStoreToAdapter({
+        product: PRODUCT,
+        version: NOTES_STORE_VERSION,
+        recordStores: [NOTES_STORE, META_STORE],
+        source: null,
+        target,
+      });
+    }
+  } finally {
+    lease?.close();
   }
 }
 

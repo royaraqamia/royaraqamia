@@ -29,4 +29,14 @@ export function purgeReadCache(identity: LocalIdentity | null): void {
     if (identity) void nativeClearSensitiveIdentity(identity).catch(() => undefined);
     else void nativeClearAllSensitive().catch(() => undefined);
   }
+  // The unified native Local Store is per identity too; a sibling sign-out drops
+  // that partition behind the screen that left (#2620, Phase 1).
+  void import('@/frontend/shared/local-store/native-adapter')
+    .then(
+      ({ clearNativeLocalStoreIdentity, clearNativeLocalStoreAll, hasNativeLocalStoreBridge }) => {
+        if (!hasNativeLocalStoreBridge()) return;
+        return identity ? clearNativeLocalStoreIdentity(identity) : clearNativeLocalStoreAll();
+      }
+    )
+    .catch(() => undefined);
 }
