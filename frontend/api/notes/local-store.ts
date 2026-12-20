@@ -1,10 +1,12 @@
 import { normalizeNoteBody } from '@/shared/contracts/notes-constants';
 import type { Note, NotesSyncSnapshot } from '@/shared/contracts/notes';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
 import {
   openProductStore,
+  type AdapterStoreScope,
+  type LocalStoreScopeBase,
   type ProductStoreScope,
 } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
@@ -60,15 +62,15 @@ export const notesStoreMigrations: readonly LocalStoreMigration[] = [
  * transaction; the Sync Engine replays those intents to the server.
  */
 export class NotesLocalStore {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
 
   private constructor(
-    scope: ProductStoreScope,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.connection = scope.connection;
+    this.adapter = scope.adapter;
     this.records = scope.records;
     this.outbox = scope.outbox;
   }
@@ -81,7 +83,7 @@ export class NotesLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<NotesLocalStore> {
-    const scope = await openProductStore({
+    const scope: ProductStoreScope = await openProductStore({
       product: PRODUCT,
       identity,
       migrations: notesStoreMigrations,
@@ -92,12 +94,31 @@ export class NotesLocalStore {
   }
 
   /**
+   * The adapter seam's vertical slice (#2620): the same store on any backend.
+   * The bundled shell's native selection will arrive behind `openProductStore`
+   * once the native side ships; this is how the contract is proven today.
+   */
+  static async openWithAdapter(
+    identity: LocalIdentity,
+    adapter: LocalStoreAdapter
+  ): Promise<NotesLocalStore> {
+    const scope: AdapterStoreScope = await openProductStore({
+      product: PRODUCT,
+      identity,
+      migrations: notesStoreMigrations,
+      stores: { [NOTES_STORE]: 'clientId' },
+      adapter,
+    });
+    return new NotesLocalStore(scope, identity);
+  }
+
+  /**
    * Closes this holder's lease: work already in flight settles first, and every
-   * operation after this resolves without touching IndexedDB (#204). The shared
+   * operation after this resolves without touching the store (#204). The shared
    * connection itself stays open for the document (#494).
    */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   // --- Reads ----------------------------------------------------------------

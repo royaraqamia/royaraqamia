@@ -1,12 +1,14 @@
-import { promisifyRequest, transactionDone } from '@/frontend/shared/local-store/idb';
+import type {
+  LocalStoreAdapter,
+  LocalStoreKey,
+  RecordChange,
+  RecordIntent,
+} from '@/frontend/shared/local-store/adapter';
 import type { LocalStoreMirror } from '@/frontend/shared/local-store/mirror';
-import type { LocalStoreRunner } from '@/frontend/shared/local-store/outbox-access';
-import {
-  admitsWrite,
-  OUTBOX_STORE,
-  type NewOutboxEntry,
-} from '@/frontend/shared/local-store/outbox';
+import type { NewOutboxEntry } from '@/frontend/shared/local-store/outbox';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
+
+export type { RecordChange, RecordIntent } from '@/frontend/shared/local-store/adapter';
 
 /**
  * The record half of a Local Store, on its own for the same reason the Outbox
@@ -16,29 +18,11 @@ import { uuidv7 } from '@/frontend/shared/local-store/uuid';
  * A product store now owns only what is genuinely its own — the store names and
  * key paths, the migration chain, its typed reads and writes, and its `PRODUCT`
  * constant. The transaction, the mirror update in the same tick and the write
- * notification live here once (#494, ADR-0058).
+ * notification live here once (#494, ADR-0058); the storage backend is behind
+ * the adapter seam (#2620).
  */
 
-/** The lease a record access runs against — it knows whether its holder closed (#204). */
-export interface RecordStore extends LocalStoreRunner {
-  /** True once the holder (or its connection) has closed; reads no-op then (#204). */
-  readonly isClosed: boolean;
-}
-
-/** A durable write-intent paired with the mutation that produced it. */
-export interface RecordIntent {
-  entity: string;
-  type: string;
-  payload: unknown;
-}
-
-/** One record write: a `put`, or a `delete` by primary key. */
-export type RecordChange = { store: string; put: unknown } | { store: string; delete: IDBValidKey };
-
-/**
- * The pair form every product but Quran commits: `[store, value]` means a `put`.
- * Kept as tuples because that is the shape the existing call sites write.
- */
+/** The pair form every product but Quran commits: `[store, value]` means a `put`. */
 export type RecordWrites = ReadonlyArray<readonly [store: string, value: unknown]>;
 
 /**
@@ -50,7 +34,7 @@ export interface RecordAccess {
   /** A store's rows, through the mirror when it is hydrated (#494). */
   readAll<T>(store: string): Promise<T[]>;
   /** One row by its primary key; never served from the mirror. */
-  getOne<T>(store: string, key: IDBValidKey): Promise<T | null>;
+  getOne<T>(store: string, key: LocalStoreKey): Promise<T | null>;
   /**
    * Commits `put` pairs and, when present, the Outbox intent atomically.
    *
@@ -62,7 +46,7 @@ export interface RecordAccess {
   /** Like {@link commit}, for writes that mix `put` and `delete` (Quran's merge). */
   commitChanges(changes: readonly RecordChange[], intent?: RecordIntent): Promise<boolean>;
   /** Deletes rows by key; the store's mirror is dropped, not patched row by row. */
-  delete(store: string, keys: readonly IDBValidKey[]): Promise<void>;
+  delete(store: string, keys: readonly LocalStoreKey[]): Promise<void>;
   /** Empties every named store and forgets their mirrors. */
   clear(stores: readonly string[]): Promise<boolean>;
   /** The queued intent for a write, with the store's own stamping rule applied. */
@@ -87,7 +71,7 @@ export interface RecordAccessOptions {
 }
 
 export function createRecordAccess(
-  connection: RecordStore,
+  adapter: LocalStoreAdapter,
   options: RecordAccessOptions
 ): RecordAccess {
   const { mirror } = options;
@@ -117,7 +101,7 @@ export function createRecordAccess(
   };
 
   /**
-   * One readwrite transaction for the records and, when present, their intent.
+   * One atomic backend commit for the records and, when present, their intent.
    * Returns false when the store is closing and nothing was written (#204), so a
    * caller that must not run a follow-up it cannot undo can check first.
    */
@@ -127,60 +111,7 @@ export function createRecordAccess(
   ): Promise<boolean> => {
     if (changes.length === 0 && !intent) return true;
 
-    const stores = [...new Set(changes.map((change) => change.store))];
-    if (intent) stores.push(OUTBOX_STORE);
-
-    const committed = await connection.run(
-      (db) =>
-        new Promise<boolean>((resolve, reject) => {
-          const transaction = db.transaction(stores, 'readwrite');
-          const outbox = intent ? transaction.objectStore(OUTBOX_STORE) : null;
-
-          transaction.oncomplete = () => resolve(true);
-          transaction.onerror = () => reject(transaction.error);
-          // A refusal aborts its own transaction: nothing was written, so the
-          // caller gets false for the same reason a closed store gives it.
-          transaction.onabort = () => resolve(false);
-
-          const write = (): void => {
-            for (const change of changes) {
-              const objectStore = transaction.objectStore(change.store);
-              if ('put' in change) objectStore.put(change.put);
-              else objectStore.delete(change.delete);
-            }
-            if (intent && outbox) outbox.put(entry(intent));
-          };
-
-          if (!intent || !outbox) {
-            write();
-            return;
-          }
-
-          // The cap (#2446) is checked in this transaction, before the row is
-          // written: a refusal past it must leave neither the row nor the
-          // intent, which is the lost write the Outbox exists to prevent. The
-          // probe runs its writes from the cursor's own success callback, so no
-          // microtask boundary lets the transaction auto-commit between the read
-          // and the write.
-          let pending = 0;
-          const probe = outbox.openCursor();
-          probe.onerror = () => reject(probe.error);
-          probe.onsuccess = () => {
-            const cursor = probe.result;
-            if (cursor) {
-              if ((cursor.value as { status?: string }).status === 'pending') pending += 1;
-              cursor.continue();
-              return;
-            }
-            if (!admitsWrite(pending)) {
-              transaction.abort();
-              return;
-            }
-            write();
-          };
-        }),
-      false
-    );
+    const committed = await adapter.commitChanges(changes, intent ? entry(intent) : undefined);
     if (!committed) return false;
 
     // The mirror is updated in the same tick the write commits, so a subscriber
@@ -201,29 +132,20 @@ export function createRecordAccess(
 
   return {
     async readAll<T>(store: string): Promise<T[]> {
-      if (connection.isClosed) return [];
+      if (adapter.isClosed) return [];
 
       // A copy: the mirror's array belongs to every holder, and a caller that
       // sorts its list in place must not reorder the next one.
       const mirrored = mirror.read<T>(store);
       if (mirrored) return [...mirrored];
 
-      const rows = await connection.run(async (db) => {
-        const transaction = db.transaction(store, 'readonly');
-        return promisifyRequest(transaction.objectStore(store).getAll() as IDBRequest<T[]>);
-      }, []);
-      if (!connection.isClosed) mirror.fill(store, rows);
+      const rows = await adapter.readAll<T>(store);
+      if (!adapter.isClosed) mirror.fill(store, rows);
       return rows;
     },
 
-    getOne<T>(store: string, key: IDBValidKey): Promise<T | null> {
-      return connection.run(async (db) => {
-        const transaction = db.transaction(store, 'readonly');
-        const value = await promisifyRequest(
-          transaction.objectStore(store).get(key) as IDBRequest<T | undefined>
-        );
-        return value ?? null;
-      }, null);
+    getOne<T>(store: string, key: LocalStoreKey): Promise<T | null> {
+      return adapter.getOne<T>(store, key);
     },
 
     commit(writes, intent) {
@@ -240,13 +162,7 @@ export function createRecordAccess(
     async delete(store, keys) {
       if (keys.length === 0) return;
 
-      const removed = await connection.run(async (db) => {
-        const transaction = db.transaction(store, 'readwrite');
-        for (const key of keys) transaction.objectStore(store).delete(key);
-        await transactionDone(transaction);
-        return true;
-      }, false);
-      if (!removed) return;
+      if (!(await adapter.delete(store, keys))) return;
 
       // The mirror caches whole stores and has no per-row delete: dropping it
       // costs the next read a re-hydration, which is cheaper than serving a list
@@ -258,13 +174,7 @@ export function createRecordAccess(
     async clear(stores) {
       if (stores.length === 0) return true;
 
-      const cleared = await connection.run(async (db) => {
-        const transaction = db.transaction(stores, 'readwrite');
-        for (const store of stores) transaction.objectStore(store).clear();
-        await transactionDone(transaction);
-        return true;
-      }, false);
-      if (!cleared) return false;
+      if (!(await adapter.clear(stores))) return false;
 
       for (const store of stores) mirror.drop(store);
       notifyWrites();

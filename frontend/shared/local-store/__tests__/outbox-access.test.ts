@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalStoreConnection } from '@/frontend/shared/local-store/connection';
+import { createIndexedDbAdapter } from '@/frontend/shared/local-store/indexeddb-adapter';
 import { openLocalStore, type LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import { createOutboxAccess, openOutboxAccess } from '@/frontend/shared/local-store/outbox-access';
 import { OUTBOX_STORE, type NewOutboxEntry } from '@/frontend/shared/local-store/outbox';
@@ -63,7 +64,7 @@ describe('createOutboxAccess', () => {
     await seed(factory, [entry()]);
     const connection = new LocalStoreConnection(await openLocalStore(DB, MIGRATIONS, factory));
     const onWrite = vi.fn();
-    const outbox = createOutboxAccess(connection, onWrite);
+    const outbox = createOutboxAccess(createIndexedDbAdapter(connection, DB), onWrite);
 
     await outbox.patchOutbox(1, { attempts: 3, lastError: 'boom' });
 
@@ -77,7 +78,7 @@ describe('createOutboxAccess', () => {
     await seed(factory, [entry(), entry({ id: 'intent-2', type: 'probe.update' })]);
     const connection = new LocalStoreConnection(await openLocalStore(DB, MIGRATIONS, factory));
     const onWrite = vi.fn();
-    const outbox = createOutboxAccess(connection, onWrite);
+    const outbox = createOutboxAccess(createIndexedDbAdapter(connection, DB), onWrite);
 
     await outbox.removeOutbox(1);
 
@@ -90,7 +91,7 @@ describe('createOutboxAccess', () => {
     await seed(factory, []);
     const connection = new LocalStoreConnection(await openLocalStore(DB, MIGRATIONS, factory));
     const onWrite = vi.fn();
-    const outbox = createOutboxAccess(connection, onWrite);
+    const outbox = createOutboxAccess(createIndexedDbAdapter(connection, DB), onWrite);
 
     await outbox.patchOutbox(99, { attempts: 1 });
 
@@ -105,7 +106,7 @@ describe('createOutboxAccess', () => {
     ]);
     const connection = new LocalStoreConnection(await openLocalStore(DB, MIGRATIONS, factory));
     const onWrite = vi.fn();
-    const outbox = createOutboxAccess(connection, onWrite);
+    const outbox = createOutboxAccess(createIndexedDbAdapter(connection, DB), onWrite);
 
     await outbox.retryFailedOutbox();
 
@@ -126,7 +127,7 @@ describe('createOutboxAccess', () => {
     await seed(factory, [entry()]);
     const connection = new LocalStoreConnection(await openLocalStore(DB, MIGRATIONS, factory));
     const onWrite = vi.fn();
-    const outbox = createOutboxAccess(connection, onWrite);
+    const outbox = createOutboxAccess(createIndexedDbAdapter(connection, DB), onWrite);
     connection.close();
 
     await expect(outbox.removeOutbox(1)).resolves.toBeUndefined();
