@@ -7,12 +7,14 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 
 /**
- * The daily scheduled-run sweep (ADR-0184, #1444).
+ * The HTTP fallback for the scheduled-run drain (ADR-0184, #1444; #2676).
  *
- * It is called with `CRON_SECRET`, like every other sweep, and it is the only
- * caller of the runner. A deployment whose operator flag is set answers with
- * `paused: true` and claims nothing; the member's stop is read inside the claim
- * itself, so it costs no row here.
+ * It is called with `CRON_SECRET`, like every other sweep, and the long-lived
+ * turn worker runs the same runner continuously. A deployment whose operator
+ * flag is set answers with `paused: true` and claims nothing; the member's stop
+ * is read inside the claim itself, so it costs no row here. The response also
+ * carries the due backlog at the start and end of the tick so the workflow can
+ * turn a queue the worker did not drain red.
  */
 export function authenticateAgentTasks(headers: Headers): BearerIdentity | null {
   return isCronAuthorized(headers) ? { userId: 'cron-agent-tasks', userEmail: '' } : null;

@@ -71,6 +71,23 @@ describe('scheduled job health', () => {
     expect(report.problems).toMatchObject([{ reason: 'no_contract' }]);
   });
 
+  it('fails when due scheduled assistant tasks remain past the drain', () => {
+    const report = evaluateJobHealth([row()], NOW, {
+      dueCount: 3,
+      oldestDueAt: '2026-11-22T09:00:00.000Z',
+    });
+
+    expect(report.healthy).toBe(false);
+    expect(report.agentTasks).toEqual({
+      dueCount: 3,
+      oldestDueAt: '2026-11-22T09:00:00.000Z',
+      oldestDueAgeSeconds: 3 * HOUR,
+    });
+    expect(report.problems).toMatchObject([{ jobname: 'agent-tasks', reason: 'agent-backlog' }]);
+    expect(report.problems[0]?.detail).toContain('3 due row(s)');
+    expect(report.problems[0]?.detail).toContain('3 hours ago');
+  });
+
   it('formats ages with ASCII digits at every boundary', () => {
     expect(formatAge(45)).toBe('45 seconds');
     expect(formatAge(90)).toBe('1 minutes');

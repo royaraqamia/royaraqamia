@@ -13,6 +13,7 @@ import {
   AGENT_TASK_FAILED,
   AGENT_TASK_MEMBER_DAY_BUDGET,
   AGENT_TASK_NO_SESSION,
+  AGENT_TASK_SWEEP_LIMIT,
   type ClaimedAgentTask,
 } from '@/backend/shared/domain/agent-task';
 
@@ -54,7 +55,10 @@ function makeRunner(overrides: Partial<AgentTaskRunnerDeps> = {}) {
     timeZone: vi.fn(async () => 'Asia/Damascus'),
     lastSeenAt: vi.fn(async () => null as string | null),
     reap: vi.fn(async () => 0),
-    claimDue: vi.fn(async () => [] as ClaimedAgentTask[]),
+    claimDue: vi.fn(
+      async (_limit: number, _leaseSeconds: number, _kinds?: string[]) => [] as ClaimedAgentTask[]
+    ),
+    backlog: vi.fn(async () => ({ dueCount: 0, oldestDueAt: null as string | null })),
     memberPaused: vi.fn(async () => false),
     usageForDay: vi.fn(async (_userId: string | null) => ({
       tokens: 0,
@@ -403,5 +407,81 @@ describe('the sweep', () => {
     expect(result).toMatchObject({ claimed: 1, ran: 1, stopped: 'deadline' });
     expect(tasks.claimDue).toHaveBeenCalledTimes(1);
     expect(scheduledRun).not.toHaveBeenCalled();
+  });
+
+  it('claims past the old five-row limit in one tick and reports the empty remainder (#2676)', async () => {
+    const { runner, tasks } = makeRunner();
+    const due = Array.from({ length: AGENT_TASK_SWEEP_LIMIT + 1 }, (_, index) =>
+      claimed({ id: `task-${index + 1}`, kind: 'reminder', prompt: `تذكير ${index + 1}.` })
+    );
+    const queue = [...due];
+    tasks.claimDue.mockImplementation(async (limit: number) => queue.splice(0, limit));
+    tasks.backlog.mockImplementation(async () => ({
+      dueCount: queue.length,
+      oldestDueAt: queue[0]?.nextRunAt ?? null,
+    }));
+
+    const result = await runner.run({ kinds: ['reminder'], deadlineMs: null });
+
+    expect(result).toMatchObject({
+      claimed: AGENT_TASK_SWEEP_LIMIT + 1,
+      ran: AGENT_TASK_SWEEP_LIMIT + 1,
+      dueAtStart: AGENT_TASK_SWEEP_LIMIT + 1,
+      dueAfter: 0,
+      oldestDueAt: null,
+      oldestDueAgeSeconds: null,
+    });
+    expect(tasks.claimDue).toHaveBeenCalledTimes(2);
+    expect(tasks.claimDue).toHaveBeenCalledWith(AGENT_TASK_SWEEP_LIMIT, expect.any(Number), [
+      'reminder',
+    ]);
+  });
+
+  it('drains fifty due reminders in one tick instead of waiting for another day', async () => {
+    const { runner, tasks } = makeRunner();
+    const due = Array.from({ length: 50 }, (_, index) =>
+      claimed({ id: `task-${index + 1}`, kind: 'reminder', prompt: `تذكير ${index + 1}.` })
+    );
+    const queue = [...due];
+    tasks.claimDue.mockImplementation(async (limit: number) => queue.splice(0, limit));
+    tasks.backlog.mockImplementation(async () => ({
+      dueCount: queue.length,
+      oldestDueAt: queue[0]?.nextRunAt ?? null,
+    }));
+
+    const result = await runner.run({ kinds: ['reminder'], deadlineMs: null });
+
+    expect(result).toMatchObject({ claimed: 50, ran: 50, dueAtStart: 50, dueAfter: 0 });
+    expect(tasks.claimDue).toHaveBeenCalledTimes(11);
+  });
+
+  it('reports the remaining due count and oldest due age when the tick budget is spent', async () => {
+    const { runner, tasks } = makeRunner();
+    const due = Array.from({ length: 8 }, (_, index) =>
+      claimed({
+        id: `task-${index + 1}`,
+        kind: 'reminder',
+        prompt: `تذكير ${index + 1}.`,
+        nextRunAt: new Date(NOW.getTime() - (8 - index) * 60_000).toISOString(),
+      })
+    );
+    const queue = [...due];
+    tasks.claimDue.mockImplementation(async (limit: number) => queue.splice(0, limit));
+    tasks.backlog.mockImplementation(async () => ({
+      dueCount: queue.length,
+      oldestDueAt: queue[0]?.nextRunAt ?? null,
+    }));
+
+    const result = await runner.run({ kinds: ['reminder'], deadlineMs: null, maxRows: 6 });
+
+    expect(result).toMatchObject({
+      claimed: 6,
+      ran: 6,
+      dueAtStart: 8,
+      dueAfter: 2,
+      stopped: 'tick-budget',
+      oldestDueAgeSeconds: 120,
+    });
+    expect(result.oldestDueAt).toBe(due[6]?.nextRunAt);
   });
 });

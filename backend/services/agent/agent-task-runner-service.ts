@@ -1,12 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
-import type { AgentTaskRepository } from '@/backend/repositories/agent/agent-task-repository';
+import type {
+  AgentTaskBacklog,
+  AgentTaskRepository,
+} from '@/backend/repositories/agent/agent-task-repository';
 import type { AgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import type { ChatAgentService } from '@/backend/services/chat/chat-agent-service';
 import type { ChatService } from '@/backend/services/chat/chat-service';
 import { logger } from '@/backend/shared/logger';
-import { nextRunAt, type AgentTaskBudget } from '@/shared/contracts/agent-tasks';
+import {
+  nextRunAt,
+  type AgentTaskBudget,
+  type AgentTaskKind,
+} from '@/shared/contracts/agent-tasks';
 import type { PushPayload } from '@/shared/contracts/push';
 import { isOnline } from '@/shared/presence';
 import {
@@ -21,6 +28,8 @@ import {
   AGENT_TASK_MEMBER_DAY_BUDGET,
   AGENT_TASK_NO_SESSION,
   AGENT_TASK_SWEEP_LIMIT,
+  AGENT_TASK_TICK_BUDGET,
+  AGENT_TASK_WORKER_RUN_MS,
   clampTaskBudget,
   createAgentTaskMeter,
   reachedBudget,
@@ -32,20 +41,36 @@ import {
 const SWEEP_IP = 'scheduler';
 
 /**
- * A sweep is one cron call. It has the platform's 60-second ceiling, and a
- * model run already owns most of it, so the last ten seconds are not enough to
- * start another one.
+ * The HTTP fallback is one cron call. It has the platform's 60-second ceiling,
+ * and a model run already owns most of it, so the last fifteen seconds are not
+ * enough to start another one. The worker passes `deadlineMs: null` because it
+ * has no request lifetime to fit into.
  */
 const SWEEP_DEADLINE_MS = 50_000;
 const MIN_MODEL_RUN_MS = 15_000;
 
-/** The ceilings one sweep reads: two days, a batch and a lease. */
+/** What one drain tick may do: its budget, batch size and lease. */
 export interface AgentTaskRunnerLimits {
   memberDay: AgentTaskBudget;
   deploymentDay: AgentTaskBudget;
-  /** Rows one sweep may attempt. */
+  /** Rows one tick may claim before yielding. */
   sweep: number;
+  /** Rows one claim statement asks for. */
+  batch: number;
   leaseSeconds: number;
+}
+
+/** What one drain tick is restricted to. */
+export interface AgentTaskRunOptions {
+  /** Restrict the tick to these task kinds; absent means every kind. */
+  kinds?: AgentTaskKind[];
+  /** Rows this tick may claim; defaults to the runner's tick budget. */
+  maxRows?: number;
+  /**
+   * How long this tick may take, in milliseconds from now. `null` means the
+   * tick is worker-owned and has no request deadline.
+   */
+  deadlineMs?: number | null;
 }
 
 export interface AgentTaskRunnerDeps {
@@ -91,17 +116,28 @@ export interface AgentTaskSweepResult {
   failed: number;
   /** Claims released for another sweep. */
   skipped: number;
+  /** Due rows in this tick's scope when it started. */
+  dueAtStart: number;
+  /** Due rows still waiting when the tick ended. */
+  dueAfter: number;
+  /** When the oldest still-due row was due, or null when none remain. */
+  oldestDueAt: string | null;
+  /** How overdue that oldest row is, in whole seconds. */
+  oldestDueAgeSeconds: number | null;
   /** What stopped the sweep before its batch was full. */
-  stopped: 'deployment-budget' | 'deadline' | null;
+  stopped: 'deployment-budget' | 'deadline' | 'tick-budget' | null;
 }
 
 /**
- * The scheduled-run sweep (ADR-0184 decisions 2, 4, 6 and 7, #1444).
+ * One drain tick of the scheduled-run queue (ADR-0184 decisions 2, 4, 6 and 7,
+ * #1444, #2676).
  *
- * One daily cron calls this. It reaps expired leases, reads the deployment's
- * day, and then claims one row at a time so a slow model run cannot hold four
- * other claims. A row is claimed by a database function, so two sweeps running
- * together never receive the same row.
+ * The long-lived turn worker runs reminders on their own lane and model-bearing
+ * runs on a worker lane, each calling this tick in bounded batches until its
+ * due set is empty or its budget is spent. The HTTP cron remains a fallback and
+ * uses the same tick with a request deadline. Reaping and both operator stops
+ * run once per tick; every claim is one database function, so concurrent ticks
+ * never receive the same row.
  *
  * A run is the member speaking to their own assistant without watching. It
  * therefore has three ceilings the interactive turn does not: the task's tier
@@ -111,11 +147,22 @@ export interface AgentTaskSweepResult {
 export class AgentTaskRunnerService {
   constructor(private readonly deps: AgentTaskRunnerDeps) {}
 
-  async run(): Promise<AgentTaskSweepResult> {
+  /** Abandoned work is reaped even when no due row brought a full tick. */
+  async reap(): Promise<number> {
+    return this.deps.tasks.reap();
+  }
+
+  /** The lightweight idle probe a worker lane makes before a full tick. */
+  async backlog(kinds?: AgentTaskKind[]): Promise<AgentTaskBacklog> {
+    return this.deps.tasks.backlog(kinds);
+  }
+
+  async run(options: AgentTaskRunOptions = {}): Promise<AgentTaskSweepResult> {
     const limits: AgentTaskRunnerLimits = {
       memberDay: this.deps.limits?.memberDay ?? AGENT_TASK_MEMBER_DAY_BUDGET,
       deploymentDay: this.deps.limits?.deploymentDay ?? AGENT_TASK_DEPLOYMENT_DAY_BUDGET,
-      sweep: this.deps.limits?.sweep ?? AGENT_TASK_SWEEP_LIMIT,
+      sweep: this.deps.limits?.sweep ?? AGENT_TASK_TICK_BUDGET,
+      batch: this.deps.limits?.batch ?? AGENT_TASK_SWEEP_LIMIT,
       leaseSeconds: this.deps.limits?.leaseSeconds ?? AGENT_TASK_LEASE_SECONDS,
     };
 
@@ -126,6 +173,10 @@ export class AgentTaskRunnerService {
       ran: 0,
       failed: 0,
       skipped: 0,
+      dueAtStart: 0,
+      dueAfter: 0,
+      oldestDueAt: null,
+      oldestDueAgeSeconds: null,
       stopped: null,
     };
 
@@ -140,63 +191,134 @@ export class AgentTaskRunnerService {
       return { ...result, paused: true };
     }
 
+    const clock = () => (this.deps.now?.() ?? new Date()).getTime();
+    const deadlineMs = options.deadlineMs === undefined ? SWEEP_DEADLINE_MS : options.deadlineMs;
+    const deadline = deadlineMs === null ? null : clock() + deadlineMs;
+    const maxRows = Math.max(1, options.maxRows ?? limits.sweep);
+
     result.reaped = await this.deps.tasks.reap();
+
+    const before = await this.deps.tasks.backlog(options.kinds);
+    result.dueAtStart = before.dueCount;
+    this.applyBacklog(result, before, clock());
 
     // The deployment's day is read before the first claim: a deployment that
     // has spent its budget should not take a lease it cannot run.
     const deploymentUsed = await this.deps.tasks.usageForDay(null);
     if (reachedBudget(deploymentUsed, limits.deploymentDay)) {
-      return { ...result, stopped: 'deployment-budget' };
+      result.stopped = 'deployment-budget';
+      return result;
     }
 
-    const deadline = (this.deps.now?.() ?? new Date()).getTime() + SWEEP_DEADLINE_MS;
-    const clock = () => (this.deps.now?.() ?? new Date()).getTime();
-
-    for (let attempt = 0; attempt < limits.sweep; attempt += 1) {
-      if (clock() >= deadline - MIN_MODEL_RUN_MS) {
+    while (result.claimed < maxRows) {
+      if (deadline !== null && clock() >= deadline - MIN_MODEL_RUN_MS) {
         result.stopped = 'deadline';
         break;
       }
 
-      const [task] = await this.deps.tasks.claimDue(1, limits.leaseSeconds);
-      if (!task) break;
-      result.claimed += 1;
+      const batchLimit = Math.min(limits.batch, maxRows - result.claimed);
+      const batch = await this.deps.tasks.claimDue(batchLimit, limits.leaseSeconds, options.kinds);
+      if (batch.length === 0) break;
 
-      // A reminder needs no provider call, so the deadline is about model runs
-      // only. A task that would need one is released for the next sweep rather
-      // than killed in the middle of its lease.
-      if (task.kind !== 'reminder' && clock() >= deadline - MIN_MODEL_RUN_MS) {
-        await this.deps.tasks.releaseTask(task.id, task.leaseToken, 'يُعاد في الدفعة القادمة.');
-        result.stopped = 'deadline';
-        break;
+      let stop = false;
+      for (let index = 0; index < batch.length; index += 1) {
+        const task = batch[index]!;
+
+        // A reminder needs no provider call, so the deadline is about model
+        // runs only. A task that would need one is released for the next tick
+        // rather than killed in the middle of its lease.
+        if (
+          task.kind !== 'reminder' &&
+          deadline !== null &&
+          clock() >= deadline - MIN_MODEL_RUN_MS
+        ) {
+          await this.releaseUnstarted(batch.slice(index));
+          result.stopped = 'deadline';
+          stop = true;
+          break;
+        }
+
+        result.claimed += 1;
+        const outcome = await this.runOne(task, limits, deadline, clock);
+        if (outcome === 'ran') result.ran += 1;
+        else if (outcome === 'failed') result.failed += 1;
+        else result.skipped += 1;
+
+        // The run just finished wrote its spend, so the deployment's day is
+        // read again before another row is leased.
+        const spentNow = await this.deps.tasks.usageForDay(null);
+        if (reachedBudget(spentNow, limits.deploymentDay)) {
+          await this.releaseUnstarted(batch.slice(index + 1));
+          result.stopped = 'deployment-budget';
+          stop = true;
+          break;
+        }
+
+        if (deadline !== null && clock() >= deadline) {
+          await this.releaseUnstarted(batch.slice(index + 1));
+          result.stopped = 'deadline';
+          stop = true;
+          break;
+        }
+
+        if (result.claimed >= maxRows) {
+          await this.releaseUnstarted(batch.slice(index + 1));
+          result.stopped = 'tick-budget';
+          stop = true;
+          break;
+        }
       }
 
-      const outcome = await this.runOne(task, limits, deadline, clock);
-      if (outcome === 'ran') result.ran += 1;
-      else if (outcome === 'failed') result.failed += 1;
-      else result.skipped += 1;
-
-      // The run just finished wrote its spend, so the deployment's day is read
-      // again before another row is leased.
-      const spentNow = await this.deps.tasks.usageForDay(null);
-      if (reachedBudget(spentNow, limits.deploymentDay)) {
-        result.stopped = 'deployment-budget';
-        break;
-      }
-
-      if (clock() >= deadline) {
-        result.stopped = 'deadline';
-        break;
-      }
+      if (stop) break;
+      if (batch.length < batchLimit) break;
     }
 
+    if (result.stopped === null && deadline !== null && clock() >= deadline - MIN_MODEL_RUN_MS) {
+      result.stopped = 'deadline';
+    }
+
+    const after = await this.deps.tasks.backlog(options.kinds);
+    this.applyBacklog(result, after, clock());
     return result;
+  }
+
+  /** Writes one backlog reading into the tick result, with its age. */
+  private applyBacklog(
+    result: AgentTaskSweepResult,
+    backlog: { dueCount: number; oldestDueAt: string | null },
+    nowMs: number
+  ): void {
+    result.dueAfter = backlog.dueCount;
+    result.oldestDueAt = backlog.oldestDueAt;
+    const dueAt = backlog.oldestDueAt ? Date.parse(backlog.oldestDueAt) : Number.NaN;
+    result.oldestDueAgeSeconds = Number.isNaN(dueAt)
+      ? null
+      : Math.max(0, Math.floor((nowMs - dueAt) / 1000));
+  }
+
+  /** Gives back the claim on rows a tick did not start. */
+  private async releaseUnstarted(tasks: ClaimedAgentTask[]): Promise<void> {
+    for (const task of tasks) {
+      await this.deps.tasks
+        .releaseTask(
+          task.id,
+          task.leaseToken,
+          'يُعاد في الدفعة القادمة.',
+          Math.max(0, task.attempts - 1)
+        )
+        .catch((error: unknown) => {
+          logger.warn('Scheduled task claim could not be released', {
+            task: task.id,
+            error: String(error),
+          });
+        });
+    }
   }
 
   private async runOne(
     task: ClaimedAgentTask,
     limits: AgentTaskRunnerLimits,
-    deadline: number,
+    deadline: number | null,
     clock: () => number
   ): Promise<'ran' | 'failed' | 'skipped'> {
     // The claim already excludes a paused member's rows, but a pause may land
@@ -308,7 +430,10 @@ export class AgentTaskRunnerService {
           kind: task.kind,
           ceiling: task.tierCeiling,
           meter,
-          timeoutMs: Math.max(1_000, deadline - clock() - 5_000),
+          timeoutMs:
+            deadline === null
+              ? AGENT_TASK_WORKER_RUN_MS
+              : Math.max(1_000, deadline - clock() - 5_000),
         },
         {
           supabase: session.supabase,

@@ -4,7 +4,19 @@ import type {
 } from '@/backend/repositories/cron/job-health-repository';
 
 export type JobHealthProblemReason =
-  'no_contract' | 'no_expectation' | 'not_scheduled' | 'never_succeeded' | 'stale';
+  | 'no_contract'
+  | 'no_expectation'
+  | 'not_scheduled'
+  | 'never_succeeded'
+  | 'stale'
+  | 'agent-backlog';
+
+/** The scheduled assistant queue's backlog, read beside the cron jobs. */
+export interface AgentTaskHealth {
+  dueCount: number;
+  oldestDueAt: string | null;
+  oldestDueAgeSeconds: number | null;
+}
 
 export interface JobHealthProblem {
   jobid: number;
@@ -28,6 +40,7 @@ export interface JobHealthReport {
   checkedAt: string;
   jobs: JobHealthJob[];
   problems: JobHealthProblem[];
+  agentTasks: AgentTaskHealth;
 }
 
 const SECONDS_PER_MINUTE = 60;
@@ -52,10 +65,15 @@ export function formatAge(seconds: number): string {
  */
 export function evaluateJobHealth(
   rows: ScheduledJobHealthRow[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  backlog: { dueCount: number; oldestDueAt: string | null } = { dueCount: 0, oldestDueAt: null }
 ): JobHealthReport {
   const problems: JobHealthProblem[] = [];
   const jobs: JobHealthJob[] = [];
+  const oldestDue = backlog.oldestDueAt ? Date.parse(backlog.oldestDueAt) : Number.NaN;
+  const oldestDueAgeSeconds = Number.isNaN(oldestDue)
+    ? null
+    : Math.max(0, Math.floor((now.getTime() - oldestDue) / 1000));
 
   if (rows.length === 0) {
     problems.push({
@@ -63,6 +81,17 @@ export function evaluateJobHealth(
       jobname: null,
       reason: 'no_contract',
       detail: 'no scheduled job expectations were found',
+    });
+  }
+
+  if (backlog.dueCount > 0) {
+    const age =
+      oldestDueAgeSeconds === null ? 'an unknown time' : `${formatAge(oldestDueAgeSeconds)} ago`;
+    problems.push({
+      jobid: 0,
+      jobname: 'agent-tasks',
+      reason: 'agent-backlog',
+      detail: `agent-tasks has ${backlog.dueCount} due row(s), oldest due ${age}`,
     });
   }
 
@@ -125,6 +154,11 @@ export function evaluateJobHealth(
     checkedAt: now.toISOString(),
     jobs,
     problems,
+    agentTasks: {
+      dueCount: backlog.dueCount,
+      oldestDueAt: backlog.oldestDueAt,
+      oldestDueAgeSeconds,
+    },
   };
 }
 
@@ -132,6 +166,10 @@ export class ScheduledJobHealthService {
   constructor(private readonly repository: ScheduledJobHealthRepository) {}
 
   async check(now: Date = new Date()): Promise<JobHealthReport> {
-    return evaluateJobHealth(await this.repository.rows(), now);
+    const [rows, backlog] = await Promise.all([
+      this.repository.rows(),
+      this.repository.agentTaskBacklog(),
+    ]);
+    return evaluateJobHealth(rows, now, backlog);
   }
 }

@@ -23,6 +23,8 @@ export interface ScheduledJobHealthRow {
 
 export interface ScheduledJobHealthRepository {
   rows(): Promise<ScheduledJobHealthRow[]>;
+  /** The scheduled assistant queue's due count and oldest due instant. */
+  agentTaskBacklog(): Promise<{ dueCount: number; oldestDueAt: string | null }>;
 }
 
 export function createScheduledJobHealthRepository(
@@ -33,6 +35,19 @@ export function createScheduledJobHealthRepository(
       const { data, error } = await supabase.rpc('scheduled_job_health_rows');
       if (error) throw repositoryFailure('scheduled_job_health_rows', error);
       return (data ?? []) as ScheduledJobHealthRow[];
+    },
+
+    async agentTaskBacklog() {
+      const { data, error } = await supabase.rpc('agent_task_backlog', { p_kinds: null });
+      if (error) throw repositoryFailure('agent_task_backlog', error);
+      const row = (Array.isArray(data) ? data[0] : null) as {
+        due_count: number;
+        oldest_due_at: string | null;
+      } | null;
+      return {
+        dueCount: Number(row?.due_count ?? 0),
+        oldestDueAt: row?.oldest_due_at ?? null,
+      };
     },
   };
 }

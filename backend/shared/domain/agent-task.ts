@@ -46,8 +46,29 @@ export const AGENT_TASK_MAX_ATTEMPTS = 3;
 /** How long a claim holds a row. A run is capped well under this. */
 export const AGENT_TASK_LEASE_SECONDS = 300;
 
-/** How many rows one sweep claims. The rest wait for the next daily call. */
+/**
+ * How many rows one claim statement asks for. A drain loops batches until the
+ * due set is empty or its tick budget is spent (#2676).
+ */
 export const AGENT_TASK_SWEEP_LIMIT = 5;
+
+/** How many due rows one drain tick claims before yielding. */
+export const AGENT_TASK_TICK_BUDGET = 100;
+
+/**
+ * How long the long-lived worker gives one model-bearing run. It stays under
+ * AGENT_TASK_LEASE_SECONDS so a slow provider cannot outlive its claim.
+ */
+export const AGENT_TASK_WORKER_RUN_MS = 240_000;
+
+/** How often the worker's reminder lane checks for due work when idle. */
+export const AGENT_TASK_WORKER_POLL_MS = 15_000;
+
+/** How many model-bearing task runs one worker process executes at once. */
+export const AGENT_TASK_WORKER_POOL = 2;
+
+/** How often the worker reaps expired leases and stale run records when idle. */
+export const AGENT_TASK_REAP_INTERVAL_MS = 5 * 60_000;
 
 /**
  * What one member's runs may spend in one Damascus day (ADR-0093's day). It is
