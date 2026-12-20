@@ -216,24 +216,18 @@ export class QuranLocalStore {
     const row: ReadingPositionRow = { key: POSITION_KEY, surah, ayah, updatedAt };
 
     // One atomic commit replaces the row and swaps the queued position intent
-    // for a fresh one: delete the superseded intents, put the row, put the new
-    // raw Outbox entry (its seq is assigned by the adapter).
-    const queued = await this.outbox.getOutbox();
-    const changes: Writes = [{ store: READING_POSITION_STORE, put: row }];
-    for (const entry of queued) {
-      if (entry.type === POSITION_INTENT) {
-        changes.push({ store: OUTBOX_STORE, delete: entry.seq });
-      }
-    }
-    changes.push({
-      store: OUTBOX_STORE,
-      put: this.records.entry({
+    // for a fresh one; the adapter removes any superseded singleton intent in
+    // the same transaction, so the operation still starts before teardown can
+    // close the store (#355).
+    await this.records.commitChanges(
+      [{ store: READING_POSITION_STORE, put: row }],
+      {
         entity: 'position',
         type: POSITION_INTENT,
         payload: { surah, ayah, updatedAt },
-      }),
-    });
-    await this.records.commitChanges(changes);
+      },
+      { replaceOutboxTypes: [POSITION_INTENT] }
+    );
   }
 
   // --- Bookmarks -------------------------------------------------------------

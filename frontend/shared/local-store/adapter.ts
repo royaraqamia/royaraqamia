@@ -28,6 +28,16 @@ export interface RecordIntent {
 export type RecordChange =
   { store: string; put: unknown } | { store: string; delete: LocalStoreKey };
 
+/** Options for an atomic record + intent commit. */
+export interface CommitChangesOptions {
+  /**
+   * Outbox intent types this commit replaces: queued entries of these types
+   * are removed in the same transaction before the new intent is written
+   * (singleton intents such as the Quran reading position).
+   */
+  replaceOutboxTypes?: readonly string[];
+}
+
 /**
  * The operations every Local Store backend answers.
  *
@@ -43,12 +53,17 @@ export interface LocalStoreAdapter {
   readAll<T>(store: string): Promise<T[]>;
   getOne<T>(store: string, key: LocalStoreKey): Promise<T | null>;
   /**
-   * Applies `changes` and, when present, `intent` atomically.
+   * Applies `changes`, any replaced singleton intents and, when present,
+   * `intent` atomically.
    *
    * Resolves false when the adapter is closed or the Outbox is at
    * {@link MAX_PENDING} and refused the new intent before its row.
    */
-  commitChanges(changes: readonly RecordChange[], intent?: NewOutboxEntry): Promise<boolean>;
+  commitChanges(
+    changes: readonly RecordChange[],
+    intent?: NewOutboxEntry,
+    options?: CommitChangesOptions
+  ): Promise<boolean>;
   delete(store: string, keys: readonly LocalStoreKey[]): Promise<boolean>;
   clear(stores: readonly string[]): Promise<boolean>;
   getOutbox(page?: OutboxPage): Promise<OutboxEntry[]>;

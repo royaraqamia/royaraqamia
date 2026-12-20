@@ -1,4 +1,5 @@
 import type {
+  CommitChangesOptions,
   LocalStoreAdapter,
   LocalStoreKey,
   RecordChange,
@@ -63,9 +64,6 @@ export function createMemoryLocalStoreAdapter(options: MemoryAdapterOptions): Lo
   const outboxRows = (): OutboxEntry[] =>
     [...storeMap(OUTBOX_STORE).values()].map((row) => row as unknown as OutboxEntry);
 
-  const countPending = (): number =>
-    outboxRows().filter((entry) => entry.status === 'pending').length;
-
   const withOutboxSeq = (value: unknown): Row => {
     const row = clone(value) as Row;
     if (typeof row.seq === 'number') {
@@ -119,13 +117,28 @@ export function createMemoryLocalStoreAdapter(options: MemoryAdapterOptions): Lo
 
     async commitChanges(
       changes: readonly RecordChange[],
-      intent?: NewOutboxEntry
+      intent?: NewOutboxEntry,
+      options?: CommitChangesOptions
     ): Promise<boolean> {
       if (closed) return false;
-      if (changes.length === 0 && !intent) return true;
-      if (intent && !admitsWrite(countPending())) return false;
+      const replacedTypes = new Set(options?.replaceOutboxTypes ?? []);
+      if (changes.length === 0 && !intent && replacedTypes.size === 0) return true;
+      const replacedSeqs = new Set(
+        outboxRows()
+          .filter((entry) => replacedTypes.has(entry.type))
+          .map((entry) => entry.seq)
+      );
+      if (intent) {
+        const pending = outboxRows().filter(
+          (entry) => entry.status === 'pending' && !replacedSeqs.has(entry.seq)
+        ).length;
+        if (!admitsWrite(pending)) return false;
+      }
 
       const writes: Array<{ store: string; mapKey?: string; row?: Row; deleteKey?: string }> = [];
+      for (const seq of replacedSeqs) {
+        writes.push({ store: OUTBOX_STORE, deleteKey: keyId(seq) });
+      }
       for (const change of changes) {
         if ('put' in change) {
           const row =

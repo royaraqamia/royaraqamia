@@ -118,7 +118,8 @@ class FakeShellLocalStoreBridge {
             ok: true,
             committed: await adapter.commitChanges(
               payload.changes as never,
-              payload.intent as never
+              payload.intent as never,
+              { replaceOutboxTypes: payload.replaceOutboxTypes as never }
             ),
           });
           return;

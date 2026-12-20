@@ -1,6 +1,7 @@
 package com.royaraqamia.app.store.local
 
 import com.royaraqamia.app.session.ReadCacheCipher
+import com.royaraqamia.app.store.outbox.OutboxRules
 import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -98,6 +99,80 @@ class EncryptedLocalStoreTest {
         val storedOutbox = checkNotNull(persistence.getOutboxRow(partition, 1))
         assertTrue(storedOutbox.sealedEntry.startsWith(EncryptedLocalStore.ENVELOPE_PREFIX))
         assertFalse(storedOutbox.sealedEntry.contains("secret body"))
+    }
+
+    @Test
+    fun `replaces a queued singleton intent atomically with its row`() {
+        val store = store()
+        val position = JSONObject().put("key", "current").put("surah", 1).put("ayah", 1)
+        val first =
+            JSONObject()
+                .put("id", "p1")
+                .put("entity", "position")
+                .put("type", "position.set")
+                .put("payload", JSONObject().put("ayah", 1))
+                .put("createdAt", 1L)
+                .put("attempts", 0)
+                .put("status", "pending")
+                .put("lastError", JSONObject.NULL)
+                .put("nextAttemptAt", 0L)
+        assertTrue(
+            store.commitChanges(
+                partition,
+                JSONArray().put(put("readingPosition", position)),
+                first,
+            )
+        )
+        val second =
+            JSONObject(first.toString())
+                .put("id", "p2")
+                .put("payload", JSONObject().put("ayah", 2))
+        assertTrue(
+            store.commitChanges(
+                partition,
+                JSONArray().put(put("readingPosition", position.put("ayah", 2))),
+                second,
+                listOf("position.set"),
+            )
+        )
+
+        assertEquals(2, store.getOne(partition, "readingPosition", "current")?.getInt("ayah"))
+        val queued = store.getOutbox(partition, 0, null)
+        assertEquals(1, queued.size)
+        assertEquals(2, queued[0].getJSONObject("payload").getInt("ayah"))
+    }
+
+    @Test
+    fun `replacing the only queued intent passes the pending cap`() {
+        val store = store()
+        repeat(OutboxRules.MAX_PENDING - 1) { index ->
+            assertTrue(
+                store.commitChanges(
+                    partition,
+                    JSONArray(),
+                    intent("intent-$index").put("type", "probe.create"),
+                )
+            )
+        }
+        assertTrue(
+            store.commitChanges(
+                partition,
+                JSONArray(),
+                intent("intent-old").put("type", "position.set"),
+            )
+        )
+        val next = intent("intent-next").put("type", "position.set")
+        assertTrue(
+            store.commitChanges(
+                partition,
+                JSONArray().put(put("readingPosition", JSONObject().put("key", "current").put("ayah", 9))),
+                next,
+                listOf("position.set"),
+            )
+        )
+        val queued = store.getOutbox(partition, 0, null)
+        assertEquals(OutboxRules.MAX_PENDING, queued.size)
+        assertEquals("intent-next", queued.last().getString("id"))
     }
 
     @Test

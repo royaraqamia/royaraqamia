@@ -1,4 +1,5 @@
 import type {
+  CommitChangesOptions,
   LocalStoreAdapter,
   LocalStoreKey,
   RecordChange,
@@ -42,9 +43,17 @@ export interface RecordAccess {
    * queue is at `MAX_PENDING` and refused the new write before its row (#2446).
    * Either way the caller's row is not on disk.
    */
-  commit(writes: RecordWrites, intent?: RecordIntent): Promise<boolean>;
+  commit(
+    writes: RecordWrites,
+    intent?: RecordIntent,
+    options?: CommitChangesOptions
+  ): Promise<boolean>;
   /** Like {@link commit}, for writes that mix `put` and `delete` (Quran's merge). */
-  commitChanges(changes: readonly RecordChange[], intent?: RecordIntent): Promise<boolean>;
+  commitChanges(
+    changes: readonly RecordChange[],
+    intent?: RecordIntent,
+    options?: CommitChangesOptions
+  ): Promise<boolean>;
   /** Deletes rows by key; the store's mirror is dropped, not patched row by row. */
   delete(store: string, keys: readonly LocalStoreKey[]): Promise<void>;
   /** Empties every named store and forgets their mirrors. */
@@ -107,11 +116,18 @@ export function createRecordAccess(
    */
   const apply = async (
     changes: readonly RecordChange[],
-    intent?: RecordIntent
+    intent?: RecordIntent,
+    options?: CommitChangesOptions
   ): Promise<boolean> => {
-    if (changes.length === 0 && !intent) return true;
+    if (changes.length === 0 && !intent && (options?.replaceOutboxTypes?.length ?? 0) === 0) {
+      return true;
+    }
 
-    const committed = await adapter.commitChanges(changes, intent ? entry(intent) : undefined);
+    const committed = await adapter.commitChanges(
+      changes,
+      intent ? entry(intent) : undefined,
+      options
+    );
     if (!committed) return false;
 
     // The mirror is updated in the same tick the write commits, so a subscriber
@@ -148,15 +164,16 @@ export function createRecordAccess(
       return adapter.getOne<T>(store, key);
     },
 
-    commit(writes, intent) {
+    commit(writes, intent, options) {
       return apply(
         writes.map(([store, value]): RecordChange => ({ store, put: value })),
-        intent
+        intent,
+        options
       );
     },
 
-    commitChanges(changes, intent) {
-      return apply(changes, intent);
+    commitChanges(changes, intent, options) {
+      return apply(changes, intent, options);
     },
 
     async delete(store, keys) {

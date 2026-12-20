@@ -129,7 +129,16 @@ class ShellLocalStoreBridge(
             } else {
                 null
             }
-        val committed = localStore.commitChanges(name, changes, intent)
+        val replacedRaw = body.optJSONArray("replaceOutboxTypes")
+        val replacedTypes = mutableListOf<String>()
+        if (replacedRaw != null) {
+            for (index in 0 until replacedRaw.length()) {
+                val type = replacedRaw.optString(index, "")
+                if (type.isEmpty()) return error("invalid")
+                replacedTypes.add(type)
+            }
+        }
+        val committed = localStore.commitChanges(name, changes, intent, replacedTypes)
         return JSONObject().put("ok", true).put("committed", committed)
     }
 
