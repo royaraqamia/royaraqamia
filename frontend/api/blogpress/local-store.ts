@@ -1,9 +1,11 @@
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type { Post, PostStatus } from '@/shared/contracts/blogpress';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import {
   openProductStore,
+  type LocalStoreScopeBase,
   type ProductStoreScope,
 } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
@@ -139,15 +141,15 @@ export const blogpressStoreMigrations: readonly LocalStoreMigration[] = [
  * transaction; the Sync Engine replays those intents to the server (ADR-0027).
  */
 export class BlogpressLocalStore {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
 
   private constructor(
-    scope: ProductStoreScope,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.connection = scope.connection;
+    this.adapter = scope.adapter;
     this.records = scope.records;
     this.outbox = scope.outbox;
   }
@@ -160,15 +162,34 @@ export class BlogpressLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<BlogpressLocalStore> {
-    const scope = await openProductStore({
+    const stores = {
+      [DRAFTS_STORE]: 'id',
+      [MEDIA_STORE]: 'id',
+      [META_STORE]: 'key',
+    };
+    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
+      try {
+        const { openProductStoreWithNativeFallback } =
+          await import('@/frontend/shared/local-store/select-product-store');
+        const scope = await openProductStoreWithNativeFallback({
+          product: PRODUCT,
+          identity,
+          migrations: blogpressStoreMigrations,
+          stores,
+          factory,
+          nativeVersion: BLOGPRESS_STORE_VERSION,
+          nativeRecordStores: [DRAFTS_STORE, MEDIA_STORE, META_STORE],
+        });
+        return new BlogpressLocalStore(scope, identity);
+      } catch {
+        // Fall through to the web IndexedDB path below.
+      }
+    }
+    const scope: ProductStoreScope = await openProductStore({
       product: PRODUCT,
       identity,
       migrations: blogpressStoreMigrations,
-      stores: {
-        [DRAFTS_STORE]: 'id',
-        [MEDIA_STORE]: 'id',
-        [META_STORE]: 'key',
-      },
+      stores,
       factory,
     });
     return new BlogpressLocalStore(scope, identity);
@@ -176,11 +197,11 @@ export class BlogpressLocalStore {
 
   /**
    * Closes this holder's lease: work already in flight settles first, and every
-   * operation after this one resolves without touching IndexedDB (#204). The
+   * operation after this one resolves without touching the store (#204). The
    * shared connection itself stays open for the document (#494).
    */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   // --- Drafts ---------------------------------------------------------------
