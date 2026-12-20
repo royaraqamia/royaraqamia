@@ -58,6 +58,7 @@ export function ChatAttachmentPreview({
   const menu = (
     <ChatInlineMenu
       tone={kind === 'image' || kind === 'video' ? 'overlay' : 'default'}
+      label={attachment.fileName}
       onSave={() => onDownload(attachment)}
       onForward={onForward ? () => onForward(attachment) : undefined}
       onJump={onJump}

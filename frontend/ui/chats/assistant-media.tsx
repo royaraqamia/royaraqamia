@@ -151,6 +151,7 @@ export function AssistantMedia({
           const menu: ReactNode = (
             <ChatInlineMenu
               tone={overlayTone}
+              label={label}
               onSave={onDownloadMedia ? () => onDownloadMedia(item) : undefined}
               onForward={onForward ? () => onForward(item) : undefined}
               onJump={onJump}

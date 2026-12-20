@@ -462,7 +462,7 @@ export function ViewerAudio({
               onClick={toggle}
               aria-label={shownPlaying ? FILE_VIEWER_COPY.pause : FILE_VIEWER_COPY.play}
               aria-pressed={shownPlaying}
-              className="grid size-14 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/30 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="grid size-14 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/30 transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none motion-reduce:active:scale-100"
             >
               {shownPlaying ? (
                 <Pause size={22} aria-hidden="true" />

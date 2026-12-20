@@ -129,7 +129,7 @@ export function VoiceNotePlayer({
   }
 
   const smallControl = cn(
-    'grid size-6 shrink-0 place-items-center rounded-full',
+    'grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
   );
 
@@ -142,7 +142,7 @@ export function VoiceNotePlayer({
           aria-label={playing ? VOICE_COPY.pause : VOICE_COPY.play}
           aria-pressed={playing}
           className={cn(
-            'grid h-8 w-8 shrink-0 place-items-center rounded-full',
+            'grid h-8 w-8 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
             mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
           )}
         >
@@ -166,7 +166,7 @@ export function VoiceNotePlayer({
           onClick={cycleSpeed}
           aria-label={VOICE_COPY.speed}
           className={cn(
-            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums',
+            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
             mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
           )}
         >
@@ -179,7 +179,7 @@ export function VoiceNotePlayer({
             onClick={onDownload}
             aria-label={downloadLabel ?? VOICE_COPY.download}
             className={cn(
-              'grid size-7 shrink-0 place-items-center rounded-full',
+              'grid size-7 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
               mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
             )}
           >

@@ -143,7 +143,7 @@ export function ChatVideoPreview({
         type="button"
         onClick={() => (onOpen ? onOpen(attachment) : onDownload(attachment))}
         aria-label={onOpen ? `${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}` : label}
-        className="relative block w-full overflow-hidden rounded-lg bg-background/20"
+        className="relative block w-full overflow-hidden rounded-lg bg-background/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {preview.frame ? (
           <img

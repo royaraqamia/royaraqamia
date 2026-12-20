@@ -623,7 +623,7 @@ export function ViewerPdf({
                 placeholder={FILE_VIEWER_COPY.searchDocument}
                 aria-label={FILE_VIEWER_COPY.searchDocument}
                 dir="auto"
-                className="min-w-24 flex-1 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                className="min-w-24 flex-1 rounded-lg bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               {searchSummary ? (
                 <span

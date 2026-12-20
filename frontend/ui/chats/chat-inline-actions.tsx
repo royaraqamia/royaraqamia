@@ -46,15 +46,19 @@ export function ChatInlineMenu({
   onForward,
   onJump,
   tone = 'default',
+  label,
   className,
 }: {
   onSave?: () => void;
   onForward?: () => void;
   onJump?: () => void;
   tone?: 'default' | 'overlay';
+  /** The file's name, so the trigger's accessible name identifies the card. */
+  label?: string;
   className?: string;
 }) {
   if (!onSave && !onForward && !onJump) return null;
+  const triggerLabel = [CHAT_INLINE_COPY.moreActions, label?.trim()].filter(Boolean).join(' ');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -62,8 +66,8 @@ export function ChatInlineMenu({
           type="button"
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
-          aria-label={CHAT_INLINE_COPY.moreActions}
-          title={CHAT_INLINE_COPY.moreActions}
+          aria-label={triggerLabel}
+          title={triggerLabel}
           className={cn(
             'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
             tone === 'overlay'
@@ -147,7 +151,7 @@ export function MediaTransferOverlay({
             onRetry();
           }}
           aria-label={CHAT_INLINE_COPY.retry}
-          className="font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="rounded font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           {CHAT_INLINE_COPY.retry}
         </button>
