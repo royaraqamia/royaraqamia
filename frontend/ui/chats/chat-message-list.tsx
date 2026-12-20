@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Check, CircleAlert, Copy, Pencil, Trash } from 'lucide-react';
+import { ArrowDown, Check, CircleAlert, Copy, Pencil, Trash } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import { pendingIsStored } from '@/frontend/state/chats/pending-turn';
@@ -199,6 +199,10 @@ export function ChatMessageList({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   /** Whether the reader is at the bottom: only then may a new line move them. */
   const pinnedRef = useRef(true);
+  /** The reader is away from the newest line: offer the floating way back. */
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  /** A smooth return is running: its scroll events are not the reader leaving. */
+  const jumpingRef = useRef(false);
   /** The line at the top of the list, and the height, from the previous commit. */
   const firstIdRef = useRef<string | null>(null);
   const heightRef = useRef(0);
@@ -318,207 +322,257 @@ export function ChatMessageList({
   const showIntro =
     messages.length === 0 && !pendingTurn && !assistant.isStreaming && !assistant.interrupted;
 
+  /**
+   * The reader left the newest line. The floating button follows the same 96px
+   * threshold as the pin, so it is gone the moment the pin is back.
+   */
+  const handleScroll = useCallback(() => {
+    const element = scrollerRef.current;
+    if (!element) return;
+    const pinned = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
+    if (jumpingRef.current) {
+      if (!pinned) return;
+      jumpingRef.current = false;
+    }
+    pinnedRef.current = pinned;
+    if (atBottom) atBottom.current = pinned;
+    setAwayFromLatest(!pinned);
+  }, [atBottom]);
+
+  /** Walk back to the newest line, keeping the pin while the smooth scroll runs. */
+  const jumpToLatest = useCallback(() => {
+    const element = scrollerRef.current;
+    if (!element) return;
+    jumpingRef.current = true;
+    pinnedRef.current = true;
+    if (atBottom) atBottom.current = true;
+    setAwayFromLatest(false);
+    if (typeof element.scrollTo === 'function') {
+      element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+    } else {
+      element.scrollTop = element.scrollHeight;
+      jumpingRef.current = false;
+    }
+  }, [atBottom]);
+
+  /** A gesture during the return takes the wheel: the reader's position wins. */
+  const cancelJump = useCallback(() => {
+    jumpingRef.current = false;
+  }, []);
+
   return (
-    <div
-      ref={scrollerRef}
-      data-chat-list
-      onScroll={() => {
-        const element = scrollerRef.current;
-        const pinned = element
-          ? element.scrollHeight - element.scrollTop - element.clientHeight < 96
-          : true;
-        pinnedRef.current = pinned;
-        if (atBottom) atBottom.current = pinned;
-      }}
-      className={cn(
-        'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-4 dialog-scrollbar',
-        className
-      )}
-    >
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        role={live ? 'log' : undefined}
-        aria-live={live ? 'polite' : undefined}
-        aria-busy={live ? assistant.isStreaming : undefined}
-        className={cn('flex min-h-full shrink-0 flex-col justify-end gap-2', contentClassName)}
+        ref={scrollerRef}
+        data-chat-list
+        onScroll={handleScroll}
+        onWheel={cancelJump}
+        onTouchStart={cancelJump}
+        onKeyDown={cancelJump}
+        onPointerDown={cancelJump}
+        className={cn(
+          'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-4 dialog-scrollbar',
+          className
+        )}
       >
-        {hasOlder && (
-          <button
-            type="button"
-            onClick={() => void onLoadOlder()}
-            className="mx-auto rounded-lg px-3 py-1 text-xs font-medium text-primary hover:bg-primary/10"
-          >
-            {CHAT_THREAD_COPY.loadOlder}
-          </button>
-        )}
+        <div
+          role={live ? 'log' : undefined}
+          aria-live={live ? 'polite' : undefined}
+          aria-busy={live ? assistant.isStreaming : undefined}
+          className={cn('flex min-h-full shrink-0 flex-col justify-end gap-2', contentClassName)}
+        >
+          {hasOlder && (
+            <button
+              type="button"
+              onClick={() => void onLoadOlder()}
+              className="mx-auto rounded-lg px-3 py-1 text-xs font-medium text-primary hover:bg-primary/10"
+            >
+              {CHAT_THREAD_COPY.loadOlder}
+            </button>
+          )}
 
-        {showIntro && intro
-          ? intro
-          : messages.map((message, index) => {
-              const mine = isMine(message);
-              const action = actionByMessage.get(message.id) ?? null;
-              return (
-                <div key={message.id} className="flex w-full flex-col gap-2">
-                  {isNewDay(messages[index - 1], message) && (
-                    <ChatDaySeparator at={message.createdAt} />
-                  )}
-                  <ChatMessageRow
-                    message={message}
-                    mine={mine}
-                    canDeleteOthers={canDeleteOthers}
-                    threadTitle={thread.title}
-                    receipt={readReceiptOf(thread, message, mine)}
-                    action={action}
-                    canGrant={Boolean(action && grantableTools?.has(action.tool))}
-                    alreadyGranted={Boolean(action && grantedTools?.has(action.tool))}
-                    onGrant={onGrant}
-                    /* A line the server has not accepted yet (#1033). */
-                    state={message.clientId ? pending[message.clientId] : undefined}
-                    onRetry={onRetry}
-                    onResolve={onResolve}
-                    onEditStart={onEditStart}
-                    onDownload={onDownload}
-                    onOpen={onOpen}
-                    onOpenMedia={onOpenMedia}
-                    onForwardItem={onForwardItem}
-                    onJumpToMessage={onJumpToMessage}
-                    resolveMediaUrl={resolveMediaUrl}
-                    onDownloadMedia={onDownloadMedia}
-                    resolveAttachmentUrl={resolveAttachmentUrl}
-                    onDelete={onDelete}
-                    attachmentOnlyLabel={attachmentOnlyLabel}
-                    dismissOnNavigate={dismissOnNavigate}
-                    readOnly={readOnly}
-                  />
-                </div>
-              );
-            })}
+          {showIntro && intro
+            ? intro
+            : messages.map((message, index) => {
+                const mine = isMine(message);
+                const action = actionByMessage.get(message.id) ?? null;
+                return (
+                  <div key={message.id} className="flex w-full flex-col gap-2">
+                    {isNewDay(messages[index - 1], message) && (
+                      <ChatDaySeparator at={message.createdAt} />
+                    )}
+                    <ChatMessageRow
+                      message={message}
+                      mine={mine}
+                      canDeleteOthers={canDeleteOthers}
+                      threadTitle={thread.title}
+                      receipt={readReceiptOf(thread, message, mine)}
+                      action={action}
+                      canGrant={Boolean(action && grantableTools?.has(action.tool))}
+                      alreadyGranted={Boolean(action && grantedTools?.has(action.tool))}
+                      onGrant={onGrant}
+                      /* A line the server has not accepted yet (#1033). */
+                      state={message.clientId ? pending[message.clientId] : undefined}
+                      onRetry={onRetry}
+                      onResolve={onResolve}
+                      onEditStart={onEditStart}
+                      onDownload={onDownload}
+                      onOpen={onOpen}
+                      onOpenMedia={onOpenMedia}
+                      onForwardItem={onForwardItem}
+                      onJumpToMessage={onJumpToMessage}
+                      resolveMediaUrl={resolveMediaUrl}
+                      onDownloadMedia={onDownloadMedia}
+                      resolveAttachmentUrl={resolveAttachmentUrl}
+                      onDelete={onDelete}
+                      attachmentOnlyLabel={attachmentOnlyLabel}
+                      dismissOnNavigate={dismissOnNavigate}
+                      readOnly={readOnly}
+                    />
+                  </div>
+                );
+              })}
 
-        {pendingTurn && (
-          <div className="flex w-full flex-col gap-2">
-            <ChatMessageRow
-              message={pendingTurn.message}
-              mine
-              canDeleteOthers={false}
-              threadTitle={thread.title}
-              receipt={null}
-              action={null}
-              /* The composer's own line, until the thread's read has it. */
-              state={{
-                status: pendingTurn.status === 'failed' ? 'failed' : 'queued',
-                ...(assistant.error ? { error: assistant.error } : {}),
-              }}
-              onRetry={assistant.retryPending}
-              onResolve={async () => null}
-              onEditStart={() => {}}
-              onDownload={onDownload}
-              onOpen={onOpen}
-              onOpenMedia={onOpenMedia}
-              onForwardItem={onForwardItem}
-              onJumpToMessage={onJumpToMessage}
-              resolveMediaUrl={resolveMediaUrl}
-              onDownloadMedia={onDownloadMedia}
-              resolveAttachmentUrl={pendingUrl}
-              onDelete={() => undefined}
-              attachmentOnlyLabel={attachmentOnlyLabel}
-              dismissOnNavigate={dismissOnNavigate}
-            />
-          </div>
-        )}
+          {pendingTurn && (
+            <div className="flex w-full flex-col gap-2">
+              <ChatMessageRow
+                message={pendingTurn.message}
+                mine
+                canDeleteOthers={false}
+                threadTitle={thread.title}
+                receipt={null}
+                action={null}
+                /* The composer's own line, until the thread's read has it. */
+                state={{
+                  status: pendingTurn.status === 'failed' ? 'failed' : 'queued',
+                  ...(assistant.error ? { error: assistant.error } : {}),
+                }}
+                onRetry={assistant.retryPending}
+                onResolve={async () => null}
+                onEditStart={() => {}}
+                onDownload={onDownload}
+                onOpen={onOpen}
+                onOpenMedia={onOpenMedia}
+                onForwardItem={onForwardItem}
+                onJumpToMessage={onJumpToMessage}
+                resolveMediaUrl={resolveMediaUrl}
+                onDownloadMedia={onDownloadMedia}
+                resolveAttachmentUrl={pendingUrl}
+                onDelete={() => undefined}
+                attachmentOnlyLabel={attachmentOnlyLabel}
+                dismissOnNavigate={dismissOnNavigate}
+              />
+            </div>
+          )}
 
-        {/* The turn's state lives in the list too, where the big assistants put
+          {/* The turn's state lives in the list too, where the big assistants put
             it: it appears on the first frame, before the answer has a word, and
             follows each phase until the turn settles. The header keeps its own
             line; this one belongs to the list's log, which already announces a
             turn, so the indicator does not add a second live region (ADR-0173). */}
-        {assistant.isStreaming && (
-          <div className="flex w-full justify-start">
-            <PresenceIndicator
-              label={assistantPhaseText(assistant.phase) ?? ASSISTANT_PANEL_COPY.thinking}
-              className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm"
-              live={false}
-            />
-          </div>
-        )}
+          {assistant.isStreaming && (
+            <div className="flex w-full justify-start">
+              <PresenceIndicator
+                label={assistantPhaseText(assistant.phase) ?? ASSISTANT_PANEL_COPY.thinking}
+                className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm"
+                live={false}
+              />
+            </div>
+          )}
 
-        {/* A peer's own line, in the same bubble as the assistant's: the header
+          {/* A peer's own line, in the same bubble as the assistant's: the header
             keeps its copy, and the log gets the live sentence where the reader is
             already looking. It is not a second live region (ADR-0173). */}
-        {peerPresence && !assistant.isStreaming && (
-          <div className="flex w-full justify-start">
-            <PresenceIndicator
-              label={peerPresence}
-              className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm"
-              live={false}
-            />
-          </div>
-        )}
-
-        {assistant.isStreaming && assistant.streamingText && (
-          <div className="flex w-full flex-col items-start gap-1">
-            <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm leading-relaxed text-foreground shadow-xs dark:bg-muted/70">
-              <p className="whitespace-pre-wrap wrap-anywhere bidi-lines" dir="auto">
-                <ChatBody
-                  text={assistant.streamingText}
-                  sources={assistant.sources}
-                  sourceAnchor="stream"
-                  dismissOnNavigate={dismissOnNavigate}
-                />
-              </p>
+          {peerPresence && !assistant.isStreaming && (
+            <div className="flex w-full justify-start">
+              <PresenceIndicator
+                label={peerPresence}
+                className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm"
+                live={false}
+              />
             </div>
-            <WebSources
-              sources={assistant.sources}
-              anchorPrefix="stream"
-              readNote={!/\[\d{1,2}\]/.test(assistant.streamingText)}
-            />
-          </div>
-        )}
+          )}
 
-        {liveMedia.length > 0 ? (
-          <div className="max-w-[85%] self-start">
-            <AssistantMedia
-              media={liveMedia}
-              conversationId={thread.id}
-              messageId="stream"
-              threadTitle={thread.title}
-              onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
-              resolveMedia={resolveMediaUrl}
-              onDownloadMedia={onDownloadMedia}
-              onForward={onForwardItem ? (media) => onForwardItem(`media:${media.url}`) : undefined}
-              onJump={onJumpToMessage ? () => onJumpToMessage('stream') : undefined}
-            />
-          </div>
-        ) : null}
+          {assistant.isStreaming && assistant.streamingText && (
+            <div className="flex w-full flex-col items-start gap-1">
+              <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm leading-relaxed text-foreground shadow-xs dark:bg-muted/70">
+                <p className="whitespace-pre-wrap wrap-anywhere bidi-lines" dir="auto">
+                  <ChatBody
+                    text={assistant.streamingText}
+                    sources={assistant.sources}
+                    sourceAnchor="stream"
+                    dismissOnNavigate={dismissOnNavigate}
+                  />
+                </p>
+              </div>
+              <WebSources
+                sources={assistant.sources}
+                anchorPrefix="stream"
+                readNote={!/\[\d{1,2}\]/.test(assistant.streamingText)}
+              />
+            </div>
+          )}
 
-        {/* A turn that failed after writing something leaves that text on the
+          {liveMedia.length > 0 ? (
+            <div className="max-w-[85%] self-start">
+              <AssistantMedia
+                media={liveMedia}
+                conversationId={thread.id}
+                messageId="stream"
+                threadTitle={thread.title}
+                onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
+                resolveMedia={resolveMediaUrl}
+                onDownloadMedia={onDownloadMedia}
+                onForward={
+                  onForwardItem ? (media) => onForwardItem(`media:${media.url}`) : undefined
+                }
+                onJump={onJumpToMessage ? () => onJumpToMessage('stream') : undefined}
+              />
+            </div>
+          ) : null}
+
+          {/* A turn that failed after writing something leaves that text on the
             screen, named as unfinished rather than presented as an answer. */}
-        {!assistant.isStreaming && assistant.interrupted && (
-          <div className="flex w-full flex-col items-start gap-1">
-            <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted/60 px-3 py-2 text-sm leading-relaxed text-foreground/80">
-              <p className="whitespace-pre-wrap wrap-anywhere bidi-lines" dir="auto">
-                <ChatBody text={assistant.interrupted} dismissOnNavigate={dismissOnNavigate} />
+          {!assistant.isStreaming && assistant.interrupted && (
+            <div className="flex w-full flex-col items-start gap-1">
+              <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted/60 px-3 py-2 text-sm leading-relaxed text-foreground/80">
+                <p className="whitespace-pre-wrap wrap-anywhere bidi-lines" dir="auto">
+                  <ChatBody text={assistant.interrupted} dismissOnNavigate={dismissOnNavigate} />
+                </p>
+              </div>
+              <p className="text-[11px] italic text-muted-foreground">
+                {ASSISTANT_PANEL_COPY.interrupted}
               </p>
             </div>
-            <p className="text-[11px] italic text-muted-foreground">
-              {ASSISTANT_PANEL_COPY.interrupted}
-            </p>
-          </div>
-        )}
+          )}
 
-        {/* What this turn read, folded under the answer: provenance is what
+          {/* What this turn read, folded under the answer: provenance is what
             explains the answer, not a second live line (#818, ADR-0173). */}
-        {assistant.toolsUsed.length > 0 && (
-          <details className="text-[11px] text-muted-foreground">
-            <summary className="cursor-pointer list-none font-medium">
-              {ASSISTANT_PANEL_COPY.provenance}
-            </summary>
-            <ul className="mt-1 flex flex-col gap-0.5">
-              {assistant.toolsUsed.map((line, at) => (
-                <li key={`${at}-${line}`}>· {line}</li>
-              ))}
-            </ul>
-          </details>
-        )}
+          {assistant.toolsUsed.length > 0 && (
+            <details className="text-[11px] text-muted-foreground">
+              <summary className="cursor-pointer list-none font-medium">
+                {ASSISTANT_PANEL_COPY.provenance}
+              </summary>
+              <ul className="mt-1 flex flex-col gap-0.5">
+                {assistant.toolsUsed.map((line, at) => (
+                  <li key={`${at}-${line}`}>· {line}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       </div>
+
+      {awayFromLatest && (
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          aria-label={CHAT_THREAD_COPY.jumpToLatest}
+          className="absolute inset-x-0 bottom-3 z-10 mx-auto inline-flex size-10 items-center justify-center rounded-full border border-border/70 bg-card text-foreground shadow-md transition-colors hover:bg-muted focus-ring"
+        >
+          <ArrowDown className="size-5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

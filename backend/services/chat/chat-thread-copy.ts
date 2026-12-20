@@ -14,6 +14,7 @@ export const CHAT_THREAD_SERVER_COPY = {
   notFound: 'المحادثة غير موجودة',
   backToChats: 'العودة إلى المحادثات',
   loadOlder: 'تحميل رسائل أقدم',
+  jumpToLatest: 'الانتقال إلى أحدث رسالة',
   options: 'خيارات المحادثة',
   archive: 'أرشفة المحادثة',
   unarchive: 'استعادة المحادثة',
