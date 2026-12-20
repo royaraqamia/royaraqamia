@@ -76,4 +76,15 @@ export const FILE_VIEWER_COPY = {
   unmute: 'إلغاء كتم الصوت',
   videoCompleted: 'تمت المشاهدة',
   retryVideo: 'إعادة محاولة تشغيل الفيديو',
+  // Image viewer
+  imageLoading: 'جاري تحميل الصورة',
+  fileInfo: 'معلومات الملف',
+  metadataSender: 'المرسل',
+  metadataDate: 'التاريخ',
+  metadataSize: 'الحجم',
+  metadataDimensions: 'الأبعاد',
+  jumpToMessage: 'الانتقال إلى الرسالة',
+  galleryItems: 'صور المعرض',
+  downloadStarted: 'تم بدء التنزيل',
+  downloadFailed: 'تعذّر التنزيل',
 } as const;

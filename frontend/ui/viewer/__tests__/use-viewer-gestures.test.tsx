@@ -168,6 +168,21 @@ describe('useViewerGestures', () => {
     expect(handlers.onPrevious).not.toHaveBeenCalled();
   });
 
+  it('pages right-to-left: swipe left goes next and swipe right goes previous', () => {
+    const first = setup();
+    fireEvent.touchStart(first.stage, { touches: [touch(200, 200)] });
+    fireEvent.touchEnd(first.stage, { touches: [], changedTouches: [touch(100, 200)] });
+    expect(first.handlers.onNext).toHaveBeenCalledTimes(1);
+    expect(first.handlers.onPrevious).not.toHaveBeenCalled();
+    first.unmount();
+
+    const second = setup();
+    fireEvent.touchStart(second.stage, { touches: [touch(100, 200)] });
+    fireEvent.touchEnd(second.stage, { touches: [], changedTouches: [touch(200, 200)] });
+    expect(second.handlers.onPrevious).toHaveBeenCalledTimes(1);
+    expect(second.handlers.onNext).not.toHaveBeenCalled();
+  });
+
   it('does not page while the picture is zoomed and being dragged', async () => {
     const { stage, image, handlers } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'in' }));

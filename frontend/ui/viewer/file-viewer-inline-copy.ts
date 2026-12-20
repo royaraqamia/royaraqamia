@@ -9,4 +9,6 @@ export const FILE_VIEWER_INLINE_COPY = {
   chooseChat: 'اختر محادثة',
   forwarded: 'أُرسل الملف إلى المحادثة',
   forwardFailed: 'تعذّر إرسال الملف، حاول مرة أخرى',
+  /** Shown as the sender of the member's own attachments in viewer metadata. */
+  selfSender: 'أنت',
 } as const;

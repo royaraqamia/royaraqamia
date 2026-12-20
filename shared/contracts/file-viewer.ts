@@ -55,6 +55,16 @@ export interface FileViewerItem {
   textTracks?: readonly FileViewerTextTrack[];
   /** Words spoken in a voice note or generated speech, when available. */
   transcript?: string | null;
+  /** The chat line a picture came from, for jump-to-message in the viewer. */
+  messageId?: string;
+  /** Picture dimensions, when known, to reserve the box and read metadata. */
+  width?: number | null;
+  height?: number | null;
+  /** A BlurHash placeholder for a picture whose bytes are still arriving. */
+  blurhash?: string | null;
+  /** Optional attribution shown in the viewer's info panel. */
+  senderName?: string | null;
+  createdAt?: string | null;
   resolveUrl: () => Promise<string | null>;
 }
 
