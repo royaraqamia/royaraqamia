@@ -9,17 +9,15 @@ import type {
 } from '@/shared/contracts/habitflow';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import { assertOwnedItemSlot } from '@/frontend/shared/plans/plan-limits';
-import {
-  promisifyRequest,
-  transactionDone,
-  type LocalStoreMigration,
-} from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
+import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import {
   openProductStore,
+  type LocalStoreScopeBase,
   type ProductStoreScope,
 } from '@/frontend/shared/local-store/open-product-store';
-import type { RecordAccess } from '@/frontend/shared/local-store/records';
+import type { RecordAccess, RecordChange } from '@/frontend/shared/local-store/records';
 import { conflictWinner } from '@/frontend/shared/local-store/conflict';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
@@ -89,15 +87,15 @@ function logKind(value: string | null | undefined): HabitLogKind | undefined {
  * transaction; the Sync Engine (#164) replays those intents to the server.
  */
 export class HabitLocalStore implements HabitRepository {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
 
   private constructor(
-    scope: ProductStoreScope,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.connection = scope.connection;
+    this.adapter = scope.adapter;
     this.records = scope.records;
     this.outbox = scope.outbox;
   }
@@ -115,14 +113,33 @@ export class HabitLocalStore implements HabitRepository {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<HabitLocalStore> {
-    const scope = await openProductStore({
+    const stores = {
+      [HABITS_STORE]: 'id',
+      [LOGS_STORE]: 'id',
+    };
+    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
+      try {
+        const { openProductStoreWithNativeFallback } =
+          await import('@/frontend/shared/local-store/select-product-store');
+        const scope = await openProductStoreWithNativeFallback({
+          product: PRODUCT,
+          identity,
+          migrations: habitStoreMigrations,
+          stores,
+          factory,
+          nativeVersion: HABIT_STORE_VERSION,
+          nativeRecordStores: [HABITS_STORE, LOGS_STORE, META_STORE],
+        });
+        return new HabitLocalStore(scope, identity);
+      } catch {
+        // Fall through to the web IndexedDB path below.
+      }
+    }
+    const scope: ProductStoreScope = await openProductStore({
       product: PRODUCT,
       identity,
       migrations: habitStoreMigrations,
-      stores: {
-        [HABITS_STORE]: 'id',
-        [LOGS_STORE]: 'id',
-      },
+      stores,
       factory,
     });
     return new HabitLocalStore(scope, identity);
@@ -130,22 +147,16 @@ export class HabitLocalStore implements HabitRepository {
 
   /**
    * Closes this holder's lease: work already in flight settles first, and every
-   * operation after this one resolves without touching IndexedDB (#204). The
+   * operation after this one resolves without touching the store (#204). The
    * shared connection itself stays open for the document (#494).
    */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   private async getLog(habitId: string, date: string): Promise<HabitLog | null> {
-    return this.connection.run(async (db) => {
-      const transaction = db.transaction(LOGS_STORE, 'readonly');
-      const index = transaction.objectStore(LOGS_STORE).index('by_habit_date');
-      const row = await promisifyRequest(
-        index.get(IDBKeyRange.only([habitId, date])) as IDBRequest<HabitLog | undefined>
-      );
-      return row ?? null;
-    }, null);
+    const logs = await this.records.readAll<HabitLog>(LOGS_STORE);
+    return logs.find((log) => log.habitId === habitId && log.date === date) ?? null;
   }
 
   async getHabits(): Promise<Habit[]> {
@@ -227,14 +238,10 @@ export class HabitLocalStore implements HabitRepository {
   }
 
   async getLogs(startDate: string, endDate: string): Promise<HabitLog[]> {
-    const rows = await this.connection.run(async (db) => {
-      const transaction = db.transaction(LOGS_STORE, 'readonly');
-      const index = transaction.objectStore(LOGS_STORE).index('by_date');
-      return promisifyRequest(
-        index.getAll(IDBKeyRange.bound(startDate, endDate)) as IDBRequest<HabitLog[]>
-      );
-    }, []);
-    return rows.filter((log) => !log.deletedAt);
+    const rows = await this.records.readAll<HabitLog>(LOGS_STORE);
+    return rows
+      .filter((log) => !log.deletedAt && log.date >= startDate && log.date <= endDate)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   }
 
   async toggleLog(
@@ -419,25 +426,21 @@ export class HabitLocalStore implements HabitRepository {
       deletedAt: null,
     }));
 
-    const restored = await this.connection.run(async (db) => {
-      const transaction = db.transaction([HABITS_STORE, LOGS_STORE, OUTBOX_STORE], 'readwrite');
-      transaction.objectStore(HABITS_STORE).clear();
-      transaction.objectStore(LOGS_STORE).clear();
-      const habitStore = transaction.objectStore(HABITS_STORE);
-      for (const habit of habits) habitStore.put(habit);
-      const logStore = transaction.objectStore(LOGS_STORE);
-      for (const log of logs) logStore.put(log);
-      transaction
-        .objectStore(OUTBOX_STORE)
-        .put(this.records.entry({ entity: 'backup', type: 'backup.restore', payload: input }));
-      await transactionDone(transaction);
-      return true;
-    }, false);
-    if (restored) {
-      this.connection.mirror.fill(HABITS_STORE, habits);
-      this.connection.mirror.fill(LOGS_STORE, logs);
-      this.records.notifyWrites();
-    }
+    const [existingHabits, existingLogs] = await Promise.all([
+      this.records.readAll<Habit>(HABITS_STORE),
+      this.records.readAll<HabitLog>(LOGS_STORE),
+    ]);
+    const changes: RecordChange[] = [
+      ...existingHabits.map((habit): RecordChange => ({ store: HABITS_STORE, delete: habit.id })),
+      ...existingLogs.map((log): RecordChange => ({ store: LOGS_STORE, delete: log.id })),
+      ...habits.map((habit): RecordChange => ({ store: HABITS_STORE, put: habit })),
+      ...logs.map((log): RecordChange => ({ store: LOGS_STORE, put: log })),
+      {
+        store: OUTBOX_STORE,
+        put: this.records.entry({ entity: 'backup', type: 'backup.restore', payload: input }),
+      },
+    ];
+    await this.records.commitChanges(changes);
   }
 
   /** Seeds the server loader's data once, then the store is authoritative. */
