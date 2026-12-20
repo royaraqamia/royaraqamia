@@ -31,6 +31,7 @@ import {
   flashcardsStoreMigrations,
 } from '@/frontend/api/flashcards/local-store';
 import { HabitLocalStore, habitStoreMigrations } from '@/frontend/api/habitflow/local-store';
+import { QuranLocalStore, quranStoreMigrations } from '@/frontend/api/quran/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -443,6 +444,52 @@ async function seedHabitflowIndexedDb(identity = userIdentity('u1')): Promise<ID
   return factory;
 }
 
+async function seedQuranIndexedDb(identity = userIdentity('u1')): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('quran', identity);
+  const lease = await acquireLocalStore(name, quranStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'readingPosition',
+      put: {
+        key: 'current',
+        surah: 1,
+        ayah: 1,
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      },
+    },
+    {
+      store: 'bookmarks',
+      put: {
+        clientId: 'b1',
+        surah: 1,
+        ayah: 1,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+    },
+    { store: 'meta', put: { key: 'syncCursor', value: 'cursor-1' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'bookmark',
+      type: 'bookmark.set',
+      payload: { surah: 1, ayah: 1, deletedAt: null },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -834,6 +881,67 @@ describe('the bundled shell native Local Store bridge', () => {
 
     const store = await HabitLocalStore.open(identity, factory);
     expect((await store.getHabits()).map((habit) => habit.name)).toEqual(['قراءة']);
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('migrates Quran position, bookmarks, cursor and Outbox to the native store', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedQuranIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await QuranLocalStore.open(identity, factory);
+    expect(await store.getReadingPosition()).toMatchObject({ surah: 1, ayah: 1 });
+    expect((await store.listBookmarks()).map((bookmark) => bookmark.clientId)).toEqual(['b1']);
+    expect(await store.getSyncCursor()).toBe('cursor-1');
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+
+    const native = bridge.partitions.get(localStoreName('quran', identity))!;
+    expect(await native.readAll('bookmarks')).toHaveLength(1);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('quran', identity),
+      quranStoreMigrations,
+      factory
+    );
+    const source = createIndexedDbAdapter(sourceLease, sourceLease.name);
+    expect(await source.readAll('bookmarks')).toEqual([]);
+    expect(await source.getOne('meta', 'syncCursor')).toBeNull();
+    expect(await source.getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    await store.saveReadingPosition(2, 5);
+    await store.saveReadingPosition(3, 7);
+    expect(await store.getReadingPosition()).toMatchObject({ surah: 3, ayah: 7 });
+    const positionIntents = (await store.getOutbox()).filter(
+      (entry) => entry.type === 'position.set'
+    );
+    expect(positionIntents).toHaveLength(1);
+    expect(positionIntents[0]?.payload).toMatchObject({ surah: 3, ayah: 7 });
+
+    await store.toggleBookmark(1, 2);
+    expect((await store.listBookmarks()).map((bookmark) => bookmark.ayah)).toEqual([1, 2]);
+    expect((await store.getOutbox()).map((entry) => entry.type)).toEqual([
+      'bookmark.set',
+      'position.set',
+      'bookmark.set',
+    ]);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps Quran on IndexedDB when native migration fails', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedQuranIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await QuranLocalStore.open(identity, factory);
+    expect((await store.listBookmarks()).map((bookmark) => bookmark.clientId)).toEqual(['b1']);
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);

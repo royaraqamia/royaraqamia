@@ -33,7 +33,9 @@ import com.royaraqamia.app.notifications.NotificationsRepository
 import com.royaraqamia.app.plans.UsageRepository
 import com.royaraqamia.app.profile.ProfileRepository
 import com.royaraqamia.app.quran.AssetQuranRepository
+import com.royaraqamia.app.quran.QuranOwnDatabase
 import com.royaraqamia.app.quran.QuranOwnStores
+import com.royaraqamia.app.quran.QuranWriteTransport
 import com.royaraqamia.app.quran.QuranReaderStore
 import com.royaraqamia.app.quran.QuranRepository
 import com.royaraqamia.app.rates.RatesRepository
@@ -184,6 +186,7 @@ class AppGraph private constructor(
     private val encryptedLinksnap: EncryptedProductOutbox,
     private val encryptedFlashcards: EncryptedProductOutbox,
     private val encryptedHabitflow: EncryptedProductOutbox,
+    private val encryptedQuran: EncryptedProductOutbox,
 ) {
     /** Whether a request can be sent right now, without waiting on a refresh. */
     val signedIn: Boolean
@@ -232,6 +235,7 @@ class AppGraph private constructor(
         val encryptedLinks = encryptedLinksnap.drain()
         val encryptedCards = encryptedFlashcards.drain()
         val encryptedHabit = encryptedHabitflow.drain()
+        val encryptedQuranStore = encryptedQuran.drain()
         val posts = blogpress.drain()
         val chatLines = chats.drain()
         val quran = quranStore.drain()
@@ -240,20 +244,20 @@ class AppGraph private constructor(
                 habit.replayed + spend.replayed + links.replayed + notes.replayed +
                     encryptedNoteStore.replayed + encryptedSpend.replayed +
                     encryptedLinks.replayed + encryptedCards.replayed +
-                    encryptedHabit.replayed + posts.replayed + chatLines.replayed +
-                    quran.replayed,
+                    encryptedHabit.replayed + encryptedQuranStore.replayed +
+                    posts.replayed + chatLines.replayed + quran.replayed,
             pending =
                 habit.pending + spend.pending + links.pending + notes.pending +
                     encryptedNoteStore.pending + encryptedSpend.pending +
                     encryptedLinks.pending + encryptedCards.pending +
-                    encryptedHabit.pending + posts.pending + chatLines.pending +
-                    quran.pending,
+                    encryptedHabit.pending + encryptedQuranStore.pending +
+                    posts.pending + chatLines.pending + quran.pending,
             failed =
                 habit.failed + spend.failed + links.failed + notes.failed +
                     encryptedNoteStore.failed + encryptedSpend.failed +
                     encryptedLinks.failed + encryptedCards.failed +
-                    encryptedHabit.failed + posts.failed + chatLines.failed +
-                    quran.failed,
+                    encryptedHabit.failed + encryptedQuranStore.failed +
+                    posts.failed + chatLines.failed + quran.failed,
         )
     }
 
@@ -268,6 +272,7 @@ class AppGraph private constructor(
         val encryptedLinks = encryptedLinksnap.status()
         val encryptedCards = encryptedFlashcards.status()
         val encryptedHabit = encryptedHabitflow.status()
+        val encryptedQuranStore = encryptedQuran.status()
         val posts = blogpress.outboxStatus()
         val chatLines = chats.outboxStatus()
         val quran = quranStore.outboxStatus()
@@ -277,14 +282,14 @@ class AppGraph private constructor(
                 habit.pending + spend.pending + links.pending + notes.pending +
                     encryptedNoteStore.pending + encryptedSpend.pending +
                     encryptedLinks.pending + encryptedCards.pending +
-                    encryptedHabit.pending + posts.pending + chatLines.pending +
-                    quran.pending,
+                    encryptedHabit.pending + encryptedQuranStore.pending +
+                    posts.pending + chatLines.pending + quran.pending,
             failed =
                 habit.failed + spend.failed + links.failed + notes.failed +
                     encryptedNoteStore.failed + encryptedSpend.failed +
                     encryptedLinks.failed + encryptedCards.failed +
-                    encryptedHabit.failed + posts.failed + chatLines.failed +
-                    quran.failed,
+                    encryptedHabit.failed + encryptedQuranStore.failed +
+                    posts.failed + chatLines.failed + quran.failed,
         )
     }
 
@@ -489,6 +494,16 @@ class AppGraph private constructor(
                     online = online,
                     requestFor = HabitWriteTransport::requestFor,
                 )
+            val encryptedQuran =
+                EncryptedProductOutbox(
+                    store = encryptedStore,
+                    product = QuranOwnDatabase.PRODUCT,
+                    identity = { session.storeIdentity },
+                    client = client,
+                    signedIn = signedIn,
+                    online = online,
+                    requestFor = QuranWriteTransport::requestFor,
+                )
 
             // The reader's marks and place (#1751): one Local Store per
             // identity, drained by the app's one Outbox path.
@@ -631,6 +646,7 @@ class AppGraph private constructor(
                 encryptedLinksnap = encryptedLinksnap,
                 encryptedFlashcards = encryptedFlashcards,
                 encryptedHabitflow = encryptedHabitflow,
+                encryptedQuran = encryptedQuran,
             )
         }
 
