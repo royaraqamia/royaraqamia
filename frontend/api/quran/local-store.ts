@@ -1,12 +1,10 @@
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import { GUEST_IDENTITY, type LocalIdentity } from '@/frontend/shared/local-store/identity';
-import {
-  promisifyRequest,
-  transactionDone,
-  type LocalStoreMigration,
-} from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
+import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import {
   openProductStore,
+  type LocalStoreScopeBase,
   type ProductStoreScope,
 } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess, RecordChange } from '@/frontend/shared/local-store/records';
@@ -124,15 +122,15 @@ export function isAyahRef(surah: number, ayah: number): boolean {
  * connection.
  */
 export class QuranLocalStore {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
 
   private constructor(
-    scope: ProductStoreScope,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.connection = scope.connection;
+    this.adapter = scope.adapter;
     this.records = scope.records;
     this.outbox = scope.outbox;
   }
@@ -145,14 +143,34 @@ export class QuranLocalStore {
     identity: LocalIdentity = GUEST_IDENTITY,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<QuranLocalStore> {
-    const scope = await openProductStore({
+    const stores = {
+      [READING_POSITION_STORE]: 'key',
+      [BOOKMARKS_STORE]: 'clientId',
+    };
+    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
+      try {
+        const { openProductStoreWithNativeFallback } =
+          await import('@/frontend/shared/local-store/select-product-store');
+        const scope = await openProductStoreWithNativeFallback({
+          product: PRODUCT,
+          identity,
+          migrations: quranStoreMigrations,
+          stores,
+          stampClientId: true,
+          factory,
+          nativeVersion: QURAN_STORE_VERSION,
+          nativeRecordStores: [READING_POSITION_STORE, BOOKMARKS_STORE, META_STORE],
+        });
+        return new QuranLocalStore(scope, identity);
+      } catch {
+        // Fall through to the web IndexedDB path below.
+      }
+    }
+    const scope: ProductStoreScope = await openProductStore({
       product: PRODUCT,
       identity,
       migrations: quranStoreMigrations,
-      stores: {
-        [READING_POSITION_STORE]: 'key',
-        [BOOKMARKS_STORE]: 'clientId',
-      },
+      stores,
       stampClientId: true,
       factory,
     });
@@ -161,11 +179,11 @@ export class QuranLocalStore {
 
   /**
    * Closes this holder's lease: work already in flight settles first, and every
-   * operation after this one resolves without touching IndexedDB (#204). The
+   * operation after this one resolves without touching the store (#204). The
    * shared connection itself stays open for the document (#494).
    */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   // --- Reading position ------------------------------------------------------
@@ -197,29 +215,19 @@ export class QuranLocalStore {
     const updatedAt = new Date().toISOString();
     const row: ReadingPositionRow = { key: POSITION_KEY, surah, ayah, updatedAt };
 
-    // Hand-rolled rather than `commit`: the same transaction has to read the
-    // queue and delete the intent it supersedes.
-    const committed = await this.connection.run(async (db) => {
-      const transaction = db.transaction([READING_POSITION_STORE, OUTBOX_STORE], 'readwrite');
-      transaction.objectStore(READING_POSITION_STORE).put(row);
-
-      const outbox = transaction.objectStore(OUTBOX_STORE);
-      const queued = await promisifyRequest(outbox.getAll() as IDBRequest<OutboxEntry[]>);
-      for (const entry of queued) {
-        if (entry.type === POSITION_INTENT) outbox.delete(entry.seq);
-      }
-      outbox.put(
-        this.records.entry({
-          entity: 'position',
-          type: POSITION_INTENT,
-          payload: { surah, ayah, updatedAt },
-        })
-      );
-
-      await transactionDone(transaction);
-      return true;
-    }, false);
-    if (committed) this.records.notifyWrites();
+    // One atomic commit replaces the row and swaps the queued position intent
+    // for a fresh one; the adapter removes any superseded singleton intent in
+    // the same transaction, so the operation still starts before teardown can
+    // close the store (#355).
+    await this.records.commitChanges(
+      [{ store: READING_POSITION_STORE, put: row }],
+      {
+        entity: 'position',
+        type: POSITION_INTENT,
+        payload: { surah, ayah, updatedAt },
+      },
+      { replaceOutboxTypes: [POSITION_INTENT] }
+    );
   }
 
   // --- Bookmarks -------------------------------------------------------------
@@ -299,16 +307,8 @@ export class QuranLocalStore {
 
   /** The row for an ayah, tombstoned or not, so a toggle can reuse it. */
   private async findBookmark(surah: number, ayah: number): Promise<Bookmark | null> {
-    return this.connection.run(async (db) => {
-      const transaction = db.transaction(BOOKMARKS_STORE, 'readonly');
-      const value = await promisifyRequest(
-        transaction
-          .objectStore(BOOKMARKS_STORE)
-          .index('by_surah_ayah')
-          .get([surah, ayah]) as IDBRequest<Bookmark | undefined>
-      );
-      return value ?? null;
-    }, null);
+    const rows = await this.readBookmarks();
+    return rows.find((row) => row.surah === surah && row.ayah === ayah) ?? null;
   }
 
   private bookmarkIntent(row: Bookmark): OutboxIntent {

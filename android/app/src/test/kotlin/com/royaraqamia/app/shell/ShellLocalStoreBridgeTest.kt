@@ -120,6 +120,72 @@ class ShellLocalStoreBridgeTest {
     }
 
     @Test
+    fun `replaces a queued singleton intent through commitChanges`() {
+        val bridge = bridge()
+        assertTrue(
+            result(
+                bridge.handle(
+                    "open",
+                    """{"name":"quran__guest","stores":{"readingPosition":"key"}}""",
+                )
+            ).getBoolean("ok")
+        )
+        fun intent(id: String, ayah: Int): JSONObject =
+            JSONObject()
+                .put("id", id)
+                .put("entity", "position")
+                .put("type", "position.set")
+                .put("payload", JSONObject().put("ayah", ayah))
+                .put("createdAt", 1L)
+                .put("attempts", 0)
+                .put("status", "pending")
+                .put("lastError", JSONObject.NULL)
+                .put("nextAttemptAt", 0L)
+        fun commit(ayah: Int, id: String, replace: Boolean): JSONObject =
+            result(
+                bridge.handle(
+                    "commitChanges",
+                    JSONObject()
+                        .put("name", "quran__guest")
+                        .put(
+                            "changes",
+                            JSONArray().put(
+                                JSONObject()
+                                    .put("store", "readingPosition")
+                                    .put(
+                                        "put",
+                                        JSONObject().put("key", "current").put("ayah", ayah),
+                                    )
+                            ),
+                        )
+                        .put("intent", intent(id, ayah))
+                        .apply {
+                            if (replace) {
+                                put("replaceOutboxTypes", JSONArray().put("position.set"))
+                            }
+                        }
+                        .toString(),
+                )
+            )
+        assertTrue(commit(1, "p1", false).getBoolean("committed"))
+        assertTrue(commit(2, "p2", true).getBoolean("committed"))
+        val outbox = result(bridge.handle("getOutbox", """{"name":"quran__guest"}"""))
+        assertEquals(1, outbox.getJSONArray("entries").length())
+        assertEquals("p2", outbox.getJSONArray("entries").getJSONObject(0).getString("id"))
+        assertEquals(
+            2,
+            result(
+                bridge.handle(
+                    "getOne",
+                    """{"name":"quran__guest","store":"readingPosition","key":"current"}""",
+                )
+            )
+                .getJSONObject("row")
+                .getInt("ayah"),
+        )
+    }
+
+    @Test
     fun `validates names, stores, keys and methods`() {
         val bridge = bridge()
         for (payload in listOf(

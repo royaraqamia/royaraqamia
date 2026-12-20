@@ -93,7 +93,10 @@ const ADAPTERS: readonly AdapterCase[] = [
         close: async () => undefined,
         readAll: (request) => inner.readAll(request.store),
         getOne: (request) => inner.getOne(request.store, request.key),
-        commitChanges: (request) => inner.commitChanges(request.changes, request.intent),
+        commitChanges: (request) =>
+          inner.commitChanges(request.changes, request.intent, {
+            replaceOutboxTypes: request.replaceOutboxTypes,
+          }),
         delete: (request) => inner.delete(request.store, request.keys),
         clear: (request) => inner.clear(request.stores),
         getOutbox: (request) => inner.getOutbox(request.page),
@@ -256,6 +259,37 @@ for (const backend of ADAPTERS) {
         expect(refused).toBe(false);
         expect(await adapter.getOne(RECORDS_STORE, 'refused')).toBeNull();
         expect(await adapter.getOutbox()).toHaveLength(MAX_PENDING);
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it('replaces a queued singleton intent atomically with its row', async () => {
+      const { adapter, cleanup } = await backend.open();
+      try {
+        const records = recordsFor(adapter);
+        await records.commit([[RECORDS_STORE, { id: 'position', body: 'one' }]], {
+          entity: 'position',
+          type: 'position.set',
+          payload: { ayah: 1 },
+        });
+        await records.commit(
+          [[RECORDS_STORE, { id: 'position', body: 'two' }]],
+          {
+            entity: 'position',
+            type: 'position.set',
+            payload: { ayah: 2 },
+          },
+          { replaceOutboxTypes: ['position.set'] }
+        );
+
+        expect(await records.getOne(RECORDS_STORE, 'position')).toEqual({
+          id: 'position',
+          body: 'two',
+        });
+        const queued = await adapter.getOutbox();
+        expect(queued).toHaveLength(1);
+        expect(queued[0]?.payload).toEqual({ ayah: 2 });
       } finally {
         await cleanup();
       }

@@ -83,18 +83,22 @@ export function createIndexedDbAdapter(
       }, null);
     },
 
-    commitChanges(changes, intent) {
+    commitChanges(changes, intent, options) {
       if (connection.isClosed) return Promise.resolve(false);
-      if (changes.length === 0 && !intent) return Promise.resolve(true);
+      const replacedTypes = new Set(options?.replaceOutboxTypes ?? []);
+      if (changes.length === 0 && !intent && replacedTypes.size === 0) {
+        return Promise.resolve(true);
+      }
 
       const stores = [...new Set(changes.map((change) => change.store))];
-      if (intent) stores.push(OUTBOX_STORE);
+      if (intent || replacedTypes.size > 0) stores.push(OUTBOX_STORE);
 
       return connection.run(
         (db) =>
           new Promise<boolean>((resolve, reject) => {
             const transaction = db.transaction(stores, 'readwrite');
-            const outbox = intent ? transaction.objectStore(OUTBOX_STORE) : null;
+            const outbox =
+              intent || replacedTypes.size > 0 ? transaction.objectStore(OUTBOX_STORE) : null;
 
             transaction.oncomplete = () => resolve(true);
             transaction.onerror = () => reject(transaction.error);
@@ -111,28 +115,33 @@ export function createIndexedDbAdapter(
               if (intent && outbox) outbox.put(intent);
             };
 
-            if (!intent || !outbox) {
+            if ((!intent && replacedTypes.size === 0) || !outbox) {
               write();
               return;
             }
 
             // The cap (#2446) is checked in this transaction, before the row is
-            // written: a refusal past it must leave neither the row nor the
-            // intent, which is the lost write the Outbox exists to prevent. The
-            // probe runs its writes from the cursor's own success callback, so no
-            // microtask boundary lets the transaction auto-commit between the read
-            // and the write.
+            // written, and after singleton intent replacement so replacing a
+            // queued position never refuses at the cap. A refusal aborts the
+            // transaction, leaving neither the row nor the intent. The probe runs
+            // its writes from the cursor's own success callback, so no microtask
+            // boundary lets the transaction auto-commit between the read and the
+            // write.
             let pending = 0;
             const probe = outbox.openCursor();
             probe.onerror = () => reject(probe.error);
             probe.onsuccess = () => {
               const cursor = probe.result;
               if (cursor) {
-                if ((cursor.value as { status?: string }).status === 'pending') pending += 1;
+                const value = cursor.value as { status?: string; type?: string };
+                if (intent && !replacedTypes.has(value.type ?? '') && value.status === 'pending') {
+                  pending += 1;
+                }
+                if (replacedTypes.has(value.type ?? '')) cursor.delete();
                 cursor.continue();
                 return;
               }
-              if (!admitsWrite(pending)) {
+              if (intent && !admitsWrite(pending)) {
                 transaction.abort();
                 return;
               }

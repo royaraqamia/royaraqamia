@@ -232,15 +232,31 @@ class EncryptedLocalStore(
     }
 
     @Synchronized
-    fun commitChanges(partition: String, changes: JSONArray, intent: JSONObject? = null): Boolean {
+    fun commitChanges(
+        partition: String,
+        changes: JSONArray,
+        intent: JSONObject? = null,
+        replaceOutboxTypes: Collection<String> = emptyList(),
+    ): Boolean {
         if (!isValidPartition(partition)) return false
-        if (changes.length() == 0 && intent == null) return true
+        val replacedTypes = replaceOutboxTypes.toSet()
+        if (changes.length() == 0 && intent == null && replacedTypes.isEmpty()) return true
         return try {
             persistence.transaction {
+                if (replacedTypes.isNotEmpty()) {
+                    val replacedSeqs =
+                        persistence.listOutbox(partition, 0, null).mapNotNull { row ->
+                            val entry = decryptOutbox(partition, row) ?: return@mapNotNull null
+                            if (replacedTypes.contains(entry.optString("type"))) row.seq else null
+                        }
+                    if (replacedSeqs.isNotEmpty()) {
+                        persistence.deleteOutboxRows(partition, replacedSeqs)
+                    }
+                }
                 if (intent != null &&
                     persistence.countOutbox(partition, "pending") >= OutboxRules.MAX_PENDING
                 ) {
-                    return@transaction false
+                    throw IllegalStateException("outbox cap reached")
                 }
 
                 for (index in 0 until changes.length()) {

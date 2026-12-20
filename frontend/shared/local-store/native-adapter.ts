@@ -1,5 +1,6 @@
 import { isBundledRuntime } from '@/frontend/shared/native-auth';
 import type {
+  CommitChangesOptions,
   LocalStoreAdapter,
   LocalStoreKey,
   RecordChange,
@@ -35,6 +36,7 @@ export interface NativeLocalStoreBridge {
     name: string;
     changes: readonly RecordChange[];
     intent?: NewOutboxEntry;
+    replaceOutboxTypes?: readonly string[];
   }): Promise<boolean>;
   delete(request: {
     name: string;
@@ -193,6 +195,7 @@ export async function openShellNativeLocalStoreAdapter(
         name: commitRequest.name,
         changes: commitRequest.changes,
         intent: commitRequest.intent,
+        replaceOutboxTypes: commitRequest.replaceOutboxTypes,
       });
       return result.committed === true;
     },
@@ -285,9 +288,14 @@ export async function openNativeLocalStoreAdapter(
       return (await bridge.getOne({ name, store, key })) as T | null;
     },
 
-    async commitChanges(changes, intent): Promise<boolean> {
+    async commitChanges(changes, intent, options?: CommitChangesOptions): Promise<boolean> {
       if (closed) return false;
-      return bridge.commitChanges({ name, changes, intent });
+      return bridge.commitChanges({
+        name,
+        changes,
+        intent,
+        replaceOutboxTypes: options?.replaceOutboxTypes,
+      });
     },
 
     async delete(store: string, keys: readonly LocalStoreKey[]): Promise<boolean> {

@@ -123,10 +123,10 @@ describe('migrateLocalStoreToAdapter', () => {
       get isClosed() {
         return inner.isClosed;
       },
-      async commitChanges(changes, entry) {
+      async commitChanges(changes, entry, options) {
         calls += 1;
         if (calls === 2) throw new Error('process killed');
-        return inner.commitChanges(changes, entry);
+        return inner.commitChanges(changes, entry, options);
       },
     };
 
