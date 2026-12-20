@@ -1,10 +1,9 @@
-package com.royaraqamia.app.store.notes
+package com.royaraqamia.app.store.local
 
 import com.royaraqamia.app.api.ApiClient
 import com.royaraqamia.app.contracts.ApiError
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.store.Identity
-import com.royaraqamia.app.store.local.EncryptedLocalStore
 import com.royaraqamia.app.store.localStoreName
 import com.royaraqamia.app.store.outbox.DrainReport
 import com.royaraqamia.app.store.outbox.OutboxDrainer
@@ -12,8 +11,7 @@ import com.royaraqamia.app.store.outbox.OutboxIntentRow
 import com.royaraqamia.app.store.outbox.OutboxQueue
 import com.royaraqamia.app.store.outbox.OutboxRules
 import com.royaraqamia.app.store.outbox.SendOutcome
-import com.royaraqamia.app.store.outbox.WriteClock
-import com.royaraqamia.app.store.outbox.SystemWriteClock
+import com.royaraqamia.app.store.outbox.WriteRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,28 +19,31 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * The background half of Notes' native encrypted Local Store (#2620, Phase 1).
+ * The background half of a product's native encrypted Local Store (#2620,
+ * Phase 1/2).
  *
  * The page drains its own Outbox while open; this lets the app's existing
  * WorkManager drain (`OutboxDrainWorker` -> `AppGraph.drainOutbox`) replay a
- * note queued in the unified encrypted store while the document is closed. It
- * reads the same sealed `notes__<identity>` partition the web UI writes through
- * `RoyShellLocalStore` and sends through `NotesWriteTransport`, so the server
- * keeps one endpoint contract and the queue keeps one replay order.
+ * queued write from the unified encrypted store while the document is closed.
+ * It reads the same sealed `<product>__<identity>` partition the web UI writes
+ * through `RoyShellLocalStore` and sends through the product's existing native
+ * write transport, so the server keeps one endpoint contract and the queue
+ * keeps one replay order.
  */
-class EncryptedNotesOutbox(
+class EncryptedProductOutbox(
     private val store: EncryptedLocalStore,
+    private val product: String,
     private val identity: () -> Identity,
     private val client: ApiClient,
     private val signedIn: () -> Boolean,
     private val online: () -> Boolean = { true },
-    private val clock: WriteClock = SystemWriteClock,
+    private val requestFor: (OutboxIntentRow) -> WriteRequest,
     private val random: () -> Double = { Math.random() },
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val drainMutex = Mutex()
 
-    private fun partition(): String = localStoreName(NotesDatabase.PRODUCT, identity())
+    private fun partition(): String = localStoreName(product, identity())
 
     private fun report(replayed: Int = 0, partition: String = partition()): DrainReport =
         if (identity() is Identity.Guest) {
@@ -67,7 +68,7 @@ class EncryptedNotesOutbox(
             drainMutex.withLock {
                 if (!signedIn() || !online()) return@withLock report()
                 val expected = identity()
-                val partition = localStoreName(NotesDatabase.PRODUCT, expected)
+                val partition = localStoreName(product, expected)
                 val queue =
                     object : OutboxQueue {
                         override suspend fun page(after: Long, limit: Int): List<OutboxIntentRow> =
@@ -117,7 +118,7 @@ class EncryptedNotesOutbox(
 
     private suspend fun send(entry: OutboxIntentRow): SendOutcome {
         val request =
-            runCatching { NotesWriteTransport.requestFor(entry) }.getOrNull()
+            runCatching { requestFor(entry) }.getOrNull()
                 ?: return SendOutcome.Permanent
         return when (val answer = client.send(request.method, request.path, request.body)) {
             is ApiResult.Success -> SendOutcome.Accepted
