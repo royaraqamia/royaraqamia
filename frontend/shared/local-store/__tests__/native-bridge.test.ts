@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { Blob as NodeBlob } from 'node:buffer';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +33,10 @@ import {
 } from '@/frontend/api/flashcards/local-store';
 import { HabitLocalStore, habitStoreMigrations } from '@/frontend/api/habitflow/local-store';
 import { QuranLocalStore, quranStoreMigrations } from '@/frontend/api/quran/local-store';
+import {
+  BlogpressLocalStore,
+  blogpressStoreMigrations,
+} from '@/frontend/api/blogpress/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -491,6 +496,80 @@ async function seedQuranIndexedDb(identity = userIdentity('u1')): Promise<IDBFac
   return factory;
 }
 
+async function seedBlogpressIndexedDb(identity = userIdentity('u1')): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('blogpress', identity);
+  const lease = await acquireLocalStore(name, blogpressStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'drafts',
+      put: {
+        id: 'p1',
+        clientId: 'p1',
+        slug: 'first',
+        content: 'قديم',
+        status: 'draft',
+        coverImage: '',
+        metaTitle: '',
+        metaDesc: '',
+        publishAt: null,
+        publishedAt: null,
+        viewCount: 0,
+        featured: false,
+        communityVisible: true,
+        readingTimeMinutes: 0,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        isNew: true,
+        deletedAt: null,
+      },
+    },
+    {
+      store: 'media',
+      put: {
+        id: 'm1',
+        postId: 'p1',
+        fileName: 'a.png',
+        mimeType: 'image/png',
+        blob: new NodeBlob(['hello image'], { type: 'image/png' }) as unknown as Blob,
+        status: 'pending',
+        url: null,
+      },
+    },
+    { store: 'meta', put: { key: 'syncCursor', value: 'cursor-1' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'post',
+      type: 'post.save',
+      payload: { id: 'p1', slug: 'first' },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
+async function readBlobText(blob: Blob): Promise<string> {
+  const buffer =
+    typeof blob.arrayBuffer === 'function'
+      ? await blob.arrayBuffer()
+      : await new Promise<ArrayBuffer>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as ArrayBuffer);
+          reader.onerror = () => reject(reader.error ?? new Error('blob read failed'));
+          reader.readAsArrayBuffer(blob);
+        });
+  return new TextDecoder().decode(buffer);
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -943,6 +1022,83 @@ describe('the bundled shell native Local Store bridge', () => {
 
     const store = await QuranLocalStore.open(identity, factory);
     expect((await store.listBookmarks()).map((bookmark) => bookmark.clientId)).toEqual(['b1']);
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+  it('migrates BlogPress drafts, media blobs, cursor and Outbox to the native store', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedBlogpressIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await BlogpressLocalStore.open(identity, factory);
+    expect((await store.getDrafts()).map((draft) => draft.slug)).toEqual(['first']);
+    expect(await store.getSyncCursor()).toBe('cursor-1');
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+    const media = await store.getMedia('m1');
+    expect(media?.blob).toBeInstanceOf(Blob);
+    expect(media?.blob.type).toBe('image/png');
+    expect(await readBlobText(media!.blob)).toBe('hello image');
+
+    const native = bridge.partitions.get(localStoreName('blogpress', identity))!;
+    expect(await native.readAll('drafts')).toHaveLength(1);
+    const encoded = (await native.readAll('media')) as Array<{ blob: unknown }>;
+    expect(encoded).toHaveLength(1);
+    expect(encoded[0]?.blob).toMatchObject({ __royaLocalStoreBlob: 1, type: 'image/png' });
+
+    const sourceLease = await acquireLocalStore(
+      localStoreName('blogpress', identity),
+      blogpressStoreMigrations,
+      factory
+    );
+    const source = createIndexedDbAdapter(sourceLease, sourceLease.name);
+    expect(await source.readAll('drafts')).toEqual([]);
+    expect(await source.readAll('media')).toEqual([]);
+    expect(await source.getOne('meta', 'syncCursor')).toBeNull();
+    expect(await source.getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    await store.saveDraft({
+      id: 'p1',
+      slug: 'updated',
+      content: 'جديد',
+      coverImage: '',
+      metaTitle: '',
+      metaDesc: '',
+    });
+    expect((await store.getDraft('p1'))?.slug).toBe('updated');
+
+    const added = await store.putMedia({
+      postId: 'p1',
+      fileName: 'new.txt',
+      mimeType: 'text/plain',
+      blob: new Blob(['محتوى'], { type: 'text/plain' }),
+    });
+    const roundtrip = await store.getMedia(added.id);
+    expect(roundtrip?.blob).toBeInstanceOf(Blob);
+    expect(roundtrip?.blob.type).toBe('text/plain');
+    expect(await readBlobText(roundtrip!.blob)).toBe('محتوى');
+    expect((await store.getPendingMedia()).map((row) => row.id)).toContain(added.id);
+
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps BlogPress on IndexedDB when native migration fails', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedBlogpressIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await BlogpressLocalStore.open(identity, factory);
+    expect((await store.getDrafts()).map((draft) => draft.slug)).toEqual(['first']);
+    const media = await store.getMedia('m1');
+    expect(media?.blob.type).toBe('image/png');
+    expect(await readBlobText(media!.blob)).toBe('hello image');
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);
