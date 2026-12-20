@@ -247,7 +247,7 @@ export function ChatAudioCard({
         <span className="min-w-0 flex-1 truncate text-[11px] leading-4" dir="auto">
           {attachment.fileName}
         </span>
-        {near && !url && !failed ? <MediaLoadingPill /> : null}
+        {near && !url ? <MediaLoadingPill /> : null}
         <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
         {menu}
       </span>

@@ -36,7 +36,7 @@ globalThis.IntersectionObserver = class IntersectionObserver {
   readonly root!: Element | Document | null;
   readonly rootMargin!: string;
   readonly thresholds!: ReadonlyArray<number>;
-  constructor() {
+  constructor(_callback?: IntersectionObserverCallback, _options?: IntersectionObserverInit) {
     this.root = null;
     this.rootMargin = '';
     this.thresholds = [];
@@ -53,6 +53,7 @@ globalThis.IntersectionObserver = class IntersectionObserver {
 // `ResizeObserver`, which jsdom does not implement. Without this a suite that
 // opens a picker dies on mount rather than on its assertion.
 globalThis.ResizeObserver = class ResizeObserver {
+  constructor(_callback?: ResizeObserverCallback) {}
   observe() {}
   unobserve() {}
   disconnect() {}

@@ -361,13 +361,11 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       // idle event the stop itself emits.
       if (state.status === 'idle') {
         if (engine === 'native') {
-          if (active && active.attachment.id === state.id) {
-            const durationMs =
-              state.duration > 0 ? state.duration * 1_000 : playbackRef.current.durationMs;
-            const positionMs = state.position * 1_000;
-            if (durationMs > 0 && positionMs > 0) {
-              saveMediaPosition(active.attachment.id, positionMs, durationMs);
-            }
+          const durationMs =
+            state.duration > 0 ? state.duration * 1_000 : playbackRef.current.durationMs;
+          const positionMs = state.position * 1_000;
+          if (durationMs > 0 && positionMs > 0) {
+            saveMediaPosition(active.attachment.id, positionMs, durationMs);
           }
           engineRef.current = 'none';
           nativeRef.current?.stop();
@@ -390,7 +388,6 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       });
       if (
         state.status === 'playing' &&
-        active &&
         durationMs > 0 &&
         positionMs > 0 &&
         Date.now() - lastSavedRef.current > 2_000
