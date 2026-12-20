@@ -60,7 +60,9 @@ import com.royaraqamia.app.store.blogpress.BlogpressDatabase
 import com.royaraqamia.app.store.blogpress.BlogpressRepository
 import com.royaraqamia.app.store.blogpress.BlogpressStores
 import com.royaraqamia.app.store.blogpress.BlogpressWriteTransport
+import com.royaraqamia.app.store.chats.ChatsDatabase
 import com.royaraqamia.app.store.chats.ChatsStores
+import com.royaraqamia.app.store.chats.ChatsWriteTransport
 import com.royaraqamia.app.store.habitflow.HabitDatabase
 import com.royaraqamia.app.store.habitflow.HabitStores
 import com.royaraqamia.app.store.habitflow.HabitflowRepository
@@ -190,6 +192,7 @@ class AppGraph private constructor(
     private val encryptedHabitflow: EncryptedProductOutbox,
     private val encryptedQuran: EncryptedProductOutbox,
     private val encryptedBlogpress: EncryptedProductOutbox,
+    private val encryptedChats: EncryptedProductOutbox,
 ) {
     /** Whether a request can be sent right now, without waiting on a refresh. */
     val signedIn: Boolean
@@ -240,6 +243,7 @@ class AppGraph private constructor(
         val encryptedHabit = encryptedHabitflow.drain()
         val encryptedQuranStore = encryptedQuran.drain()
         val encryptedPosts = encryptedBlogpress.drain()
+        val encryptedChatLines = encryptedChats.drain()
         val posts = blogpress.drain()
         val chatLines = chats.drain()
         val quran = quranStore.drain()
@@ -249,22 +253,22 @@ class AppGraph private constructor(
                     encryptedNoteStore.replayed + encryptedSpend.replayed +
                     encryptedLinks.replayed + encryptedCards.replayed +
                     encryptedHabit.replayed + encryptedQuranStore.replayed +
-                    encryptedPosts.replayed + posts.replayed + chatLines.replayed +
-                    quran.replayed,
+                    encryptedPosts.replayed + encryptedChatLines.replayed +
+                    posts.replayed + chatLines.replayed + quran.replayed,
             pending =
                 habit.pending + spend.pending + links.pending + notes.pending +
                     encryptedNoteStore.pending + encryptedSpend.pending +
                     encryptedLinks.pending + encryptedCards.pending +
                     encryptedHabit.pending + encryptedQuranStore.pending +
-                    encryptedPosts.pending + posts.pending + chatLines.pending +
-                    quran.pending,
+                    encryptedPosts.pending + encryptedChatLines.pending +
+                    posts.pending + chatLines.pending + quran.pending,
             failed =
                 habit.failed + spend.failed + links.failed + notes.failed +
                     encryptedNoteStore.failed + encryptedSpend.failed +
                     encryptedLinks.failed + encryptedCards.failed +
                     encryptedHabit.failed + encryptedQuranStore.failed +
-                    encryptedPosts.failed + posts.failed + chatLines.failed +
-                    quran.failed,
+                    encryptedPosts.failed + encryptedChatLines.failed +
+                    posts.failed + chatLines.failed + quran.failed,
         )
     }
 
@@ -281,6 +285,7 @@ class AppGraph private constructor(
         val encryptedHabit = encryptedHabitflow.status()
         val encryptedQuranStore = encryptedQuran.status()
         val encryptedPosts = encryptedBlogpress.status()
+        val encryptedChatLines = encryptedChats.status()
         val posts = blogpress.outboxStatus()
         val chatLines = chats.outboxStatus()
         val quran = quranStore.outboxStatus()
@@ -291,15 +296,15 @@ class AppGraph private constructor(
                     encryptedNoteStore.pending + encryptedSpend.pending +
                     encryptedLinks.pending + encryptedCards.pending +
                     encryptedHabit.pending + encryptedQuranStore.pending +
-                    encryptedPosts.pending + posts.pending + chatLines.pending +
-                    quran.pending,
+                    encryptedPosts.pending + encryptedChatLines.pending +
+                    posts.pending + chatLines.pending + quran.pending,
             failed =
                 habit.failed + spend.failed + links.failed + notes.failed +
                     encryptedNoteStore.failed + encryptedSpend.failed +
                     encryptedLinks.failed + encryptedCards.failed +
                     encryptedHabit.failed + encryptedQuranStore.failed +
-                    encryptedPosts.failed + posts.failed + chatLines.failed +
-                    quran.failed,
+                    encryptedPosts.failed + encryptedChatLines.failed +
+                    posts.failed + chatLines.failed + quran.failed,
         )
     }
 
@@ -524,6 +529,16 @@ class AppGraph private constructor(
                     online = online,
                     requestFor = BlogpressWriteTransport::requestFor,
                 )
+            val encryptedChats =
+                EncryptedProductOutbox(
+                    store = encryptedStore,
+                    product = ChatsDatabase.PRODUCT,
+                    identity = { session.storeIdentity },
+                    client = client,
+                    signedIn = signedIn,
+                    online = online,
+                    requestFor = ChatsWriteTransport::requestFor,
+                )
 
             // The reader's marks and place (#1751): one Local Store per
             // identity, drained by the app's one Outbox path.
@@ -668,6 +683,7 @@ class AppGraph private constructor(
                 encryptedHabitflow = encryptedHabitflow,
                 encryptedQuran = encryptedQuran,
                 encryptedBlogpress = encryptedBlogpress,
+                encryptedChats = encryptedChats,
             )
         }
 

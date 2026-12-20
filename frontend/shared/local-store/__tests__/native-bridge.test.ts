@@ -37,6 +37,7 @@ import {
   BlogpressLocalStore,
   blogpressStoreMigrations,
 } from '@/frontend/api/blogpress/local-store';
+import { ChatsLocalStore, chatsStoreMigrations } from '@/frontend/api/chats/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -570,6 +571,102 @@ async function readBlobText(blob: Blob): Promise<string> {
   return new TextDecoder().decode(buffer);
 }
 
+async function seedChatsIndexedDb(identity = userIdentity('u1')): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('chats', identity);
+  const lease = await acquireLocalStore(name, chatsStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'threads',
+      put: {
+        id: 'c-1',
+        kind: 'direct',
+        status: 'active',
+        title: 'دردشة',
+        lastMessageAt: '2026-10-01T00:00:00.000Z',
+        createdAt: '2026-10-01T00:00:00.000Z',
+      },
+    },
+    {
+      store: 'headers',
+      put: {
+        id: 'c-1',
+        kind: 'direct',
+        status: 'active',
+        title: 'دردشة',
+        participants: [],
+        lastMessageAt: '2026-10-01T00:00:00.000Z',
+        createdAt: '2026-10-01T00:00:00.000Z',
+      },
+    },
+    {
+      store: 'messages',
+      put: {
+        id: 'm-1',
+        conversationId: 'c-1',
+        senderId: 'u-1',
+        senderKind: 'user',
+        body: 'الأولى',
+        replyToId: null,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        attachments: [],
+        replyTo: null,
+      },
+    },
+    {
+      store: 'messages',
+      put: {
+        id: 'm-2',
+        conversationId: 'c-1',
+        senderId: 'u-1',
+        senderKind: 'user',
+        body: 'الثانية',
+        replyToId: null,
+        editedAt: null,
+        deletedAt: null,
+        createdAt: '2026-10-01T00:01:00.000Z',
+        attachments: [],
+        replyTo: null,
+      },
+    },
+    {
+      store: 'media',
+      put: {
+        key: 'k1',
+        clientId: null,
+        conversationId: 'c-1',
+        fileName: 'a.txt',
+        mimeType: 'text/plain',
+        bytes: 5,
+        blob: new NodeBlob(['hello'], { type: 'text/plain' }) as unknown as Blob,
+        kind: 'attachment',
+        storedAt: 1,
+        lastUsedAt: 1,
+      },
+    },
+    { store: 'meta', put: { key: 'note', value: 'kept' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'chat_message',
+      type: 'message.send',
+      payload: { conversationId: 'c-1', body: 'مرحبا', clientId: 'client-1' },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -1099,6 +1196,89 @@ describe('the bundled shell native Local Store bridge', () => {
     const media = await store.getMedia('m1');
     expect(media?.blob.type).toBe('image/png');
     expect(await readBlobText(media!.blob)).toBe('hello image');
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+  it('migrates Chats threads, headers, messages, media, meta and Outbox to the native store', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedChatsIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await ChatsLocalStore.open(identity, factory);
+    expect((await store.getThreads()).map((row) => row.id)).toEqual(['c-1']);
+    expect((await store.getThread('c-1'))?.title).toBe('دردشة');
+    expect((await store.getMessages('c-1')).map((row) => row.id)).toEqual(['m-1', 'm-2']);
+    const media = await store.getMedia('k1');
+    expect(media?.type).toBe('text/plain');
+    expect(await readBlobText(media!)).toBe('hello');
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+
+    const native = bridge.partitions.get(localStoreName('chats', identity))!;
+    expect(await native.readAll('headers')).toHaveLength(1);
+    expect(await native.getOne('meta', 'note')).toEqual({ key: 'note', value: 'kept' });
+    const encoded = (await native.readAll('media')) as Array<{ blob: unknown }>;
+    expect(encoded).toHaveLength(1);
+    expect(encoded[0]?.blob).toMatchObject({ __royaLocalStoreBlob: 1, type: 'text/plain' });
+
+    const sourceLease = await acquireLocalStore(
+      localStoreName('chats', identity),
+      chatsStoreMigrations,
+      factory
+    );
+    const source = createIndexedDbAdapter(sourceLease, sourceLease.name);
+    expect(await source.readAll('threads')).toEqual([]);
+    expect(await source.readAll('headers')).toEqual([]);
+    expect(await source.readAll('messages')).toEqual([]);
+    expect(await source.readAll('media')).toEqual([]);
+    expect(await source.getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    const header = (await store.getThread('c-1'))!;
+    await store.saveThread({ ...header, title: 'محدث' });
+    expect((await store.getThread('c-1'))?.title).toBe('محدث');
+    await store.patchMessage('m-1', { body: 'معدلة' });
+    expect((await store.getMessages('c-1'))[0]?.body).toBe('معدلة');
+
+    await store.saveMedia({
+      key: 'k2',
+      clientId: null,
+      conversationId: 'c-1',
+      fileName: 'b.txt',
+      mimeType: 'text/plain',
+      bytes: 3,
+      blob: new Blob(['abc'], { type: 'text/plain' }),
+      kind: 'attachment',
+      storedAt: 1,
+      lastUsedAt: 1,
+    });
+    const added = await store.getMedia('k2');
+    expect(added?.type).toBe('text/plain');
+    expect(await readBlobText(added!)).toBe('abc');
+
+    await store.getMedia('k1', 999);
+    expect(await native.getOne('media', 'k1')).toMatchObject({ lastUsedAt: 999 });
+
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps Chats on IndexedDB when native migration fails', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedChatsIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await ChatsLocalStore.open(identity, factory);
+    expect((await store.getThreads()).map((row) => row.id)).toEqual(['c-1']);
+    expect((await store.getMessages('c-1')).map((row) => row.id)).toEqual(['m-1', 'm-2']);
+    const media = await store.getMedia('k1');
+    expect(media?.type).toBe('text/plain');
+    expect(await readBlobText(media!)).toBe('hello');
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);

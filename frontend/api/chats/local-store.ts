@@ -1,3 +1,4 @@
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type {
   ChatAttachment,
   ChatAttachmentInput,
@@ -6,14 +7,11 @@ import type {
   ChatThread,
 } from '@/shared/contracts/chat';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
-import {
-  promisifyRequest,
-  transactionDone,
-  type LocalStoreMigration,
-} from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
+import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import {
   openProductStore,
+  type LocalStoreScopeBase,
   type ProductStoreScope,
 } from '@/frontend/shared/local-store/open-product-store';
 import type {
@@ -255,15 +253,15 @@ function summaryWithMessage(
  * never accepted.
  */
 export class ChatsLocalStore {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
 
   private constructor(
-    scope: ProductStoreScope,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.connection = scope.connection;
+    this.adapter = scope.adapter;
     this.records = scope.records;
     this.outbox = scope.outbox;
   }
@@ -276,11 +274,42 @@ export class ChatsLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<ChatsLocalStore> {
-    const scope = await openProductStore({
+    const stores = {
+      [THREADS_STORE]: 'id',
+      [HEADERS_STORE]: 'id',
+      [MESSAGES_STORE]: 'id',
+      [MEDIA_STORE]: 'key',
+      [META_STORE]: 'key',
+    };
+    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
+      try {
+        const { openProductStoreWithNativeFallback } =
+          await import('@/frontend/shared/local-store/select-product-store');
+        const scope = await openProductStoreWithNativeFallback({
+          product: PRODUCT,
+          identity,
+          migrations: chatsStoreMigrations,
+          stores,
+          factory,
+          nativeVersion: CHATS_STORE_VERSION,
+          nativeRecordStores: [
+            THREADS_STORE,
+            HEADERS_STORE,
+            MESSAGES_STORE,
+            MEDIA_STORE,
+            META_STORE,
+          ],
+        });
+        return new ChatsLocalStore(scope, identity);
+      } catch {
+        // Fall through to the web IndexedDB path below.
+      }
+    }
+    const scope: ProductStoreScope = await openProductStore({
       product: PRODUCT,
       identity,
       migrations: chatsStoreMigrations,
-      stores: { [THREADS_STORE]: 'id' },
+      stores,
       factory,
     });
     return new ChatsLocalStore(scope, identity);
@@ -288,7 +317,7 @@ export class ChatsLocalStore {
 
   /** Closes this holder's lease; the shared connection stays open (#494). */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   /** The store's unchanged call shape: a write with no intent (#1033). */
@@ -318,13 +347,7 @@ export class ChatsLocalStore {
    * a summary has no `participants`, and drawing it as a thread crashes.
    */
   async getThread(id: string): Promise<ChatThread | null> {
-    const row = await this.connection.run(async (db) => {
-      const transaction = db.transaction(HEADERS_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(HEADERS_STORE).get(id) as IDBRequest<ChatThread | undefined>
-      );
-    }, undefined);
-    return row ?? null;
+    return this.records.getOne<ChatThread>(HEADERS_STORE, id);
   }
 
   /** The newest `CHAT_MESSAGE_WINDOW` messages of a thread, oldest first. */
@@ -332,15 +355,11 @@ export class ChatsLocalStore {
     conversationId: string,
     limit: number = CHAT_MESSAGE_WINDOW
   ): Promise<ChatMessage[]> {
-    const rows = await this.connection.run(async (db) => {
-      const transaction = db.transaction(MESSAGES_STORE, 'readonly');
-      const index = transaction.objectStore(MESSAGES_STORE).index('by_conversation');
-      // A prefix range: every key that starts with the conversation id.
-      const range = IDBKeyRange.bound([conversationId], [conversationId, []]);
-      return promisifyRequest(index.getAll(range) as IDBRequest<ChatMessage[]>);
-    }, []);
-
-    return rows.sort(byCreatedAsc).slice(-limit);
+    const rows = await this.records.readAll<ChatMessage>(MESSAGES_STORE);
+    return rows
+      .filter((row) => row.conversationId === conversationId)
+      .sort(byCreatedAsc)
+      .slice(-limit);
   }
 
   // --- Writes ---------------------------------------------------------------
@@ -403,12 +422,7 @@ export class ChatsLocalStore {
 
   /** Records one message — an edit or the line a send answered. */
   async patchMessage(id: string, patch: Partial<ChatMessage>): Promise<void> {
-    const existing = await this.connection.run(async (db) => {
-      const transaction = db.transaction(MESSAGES_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(MESSAGES_STORE).get(id) as IDBRequest<ChatMessage | undefined>
-      );
-    }, undefined);
+    const existing = await this.records.getOne<ChatMessage>(MESSAGES_STORE, id);
     if (!existing) return;
     await this.commit([[MESSAGES_STORE, { ...existing, ...patch }]]);
   }
@@ -525,12 +539,7 @@ export class ChatsLocalStore {
     // make a flush look like the member wrote something. A failed timestamp is
     // not a failed read — the bytes are what was asked for.
     try {
-      await this.connection.run(async (db) => {
-        const transaction = db.transaction(MEDIA_STORE, 'readwrite');
-        transaction.objectStore(MEDIA_STORE).put({ ...row, lastUsedAt: now });
-        await transactionDone(transaction);
-        return true;
-      }, false);
+      await this.adapter.commitChanges([{ store: MEDIA_STORE, put: { ...row, lastUsedAt: now } }]);
     } catch {
       // Eviction falls back to the timestamp it already had.
     }
@@ -621,22 +630,12 @@ export class ChatsLocalStore {
     return keys;
   }
 
-  private readMedia(key: string): Promise<StoredMedia | undefined> {
-    return this.connection.run(async (db) => {
-      const transaction = db.transaction(MEDIA_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(MEDIA_STORE).get(key) as IDBRequest<StoredMedia | undefined>
-      );
-    }, undefined);
+  private async readMedia(key: string): Promise<StoredMedia | undefined> {
+    return (await this.adapter.getOne<StoredMedia>(MEDIA_STORE, key)) ?? undefined;
   }
 
   private readAllMedia(): Promise<StoredMedia[]> {
-    return this.connection.run(async (db) => {
-      const transaction = db.transaction(MEDIA_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(MEDIA_STORE).getAll() as IDBRequest<StoredMedia[]>
-      );
-    }, []);
+    return this.adapter.readAll<StoredMedia>(MEDIA_STORE);
   }
 
   /**
@@ -645,14 +644,7 @@ export class ChatsLocalStore {
    * and the open thread cannot disagree about what was last said.
    */
   private async patchPreview(conversationId: string, message: ChatMessage): Promise<void> {
-    const row = await this.connection.run(async (db) => {
-      const transaction = db.transaction(THREADS_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(THREADS_STORE).get(conversationId) as IDBRequest<
-          ChatConversationSummary | undefined
-        >
-      );
-    }, undefined);
+    const row = await this.records.getOne<ChatConversationSummary>(THREADS_STORE, conversationId);
     if (!row) return;
 
     await this.commit([[THREADS_STORE, summaryWithMessage(row, message)]]);
@@ -668,14 +660,7 @@ export class ChatsLocalStore {
     message: ChatMessage,
     fallback?: { title: string; specialistKey?: string | null }
   ): Promise<void> {
-    const row = await this.connection.run(async (db) => {
-      const transaction = db.transaction(THREADS_STORE, 'readonly');
-      return promisifyRequest(
-        transaction.objectStore(THREADS_STORE).get(conversationId) as IDBRequest<
-          ChatConversationSummary | undefined
-        >
-      );
-    }, undefined);
+    const row = await this.records.getOne<ChatConversationSummary>(THREADS_STORE, conversationId);
 
     if (row) {
       await this.commit([[THREADS_STORE, summaryWithMessage(row, message)]]);
@@ -783,14 +768,10 @@ export class ChatsLocalStore {
     keep: readonly ChatMessage[] = []
   ): Promise<void> {
     const kept = new Set(keep.map((message) => message.id));
-    const rows = await this.connection.run(async (db) => {
-      const transaction = db.transaction(MESSAGES_STORE, 'readonly');
-      const index = transaction.objectStore(MESSAGES_STORE).index('by_conversation');
-      const range = IDBKeyRange.bound([conversationId], [conversationId, []]);
-      return promisifyRequest(index.getAllKeys(range) as IDBRequest<IDBValidKey[]>);
-    }, []);
-
-    const keys = rows.filter((key) => !kept.has(String(key)));
+    const rows = await this.records.readAll<ChatMessage>(MESSAGES_STORE);
+    const keys = rows
+      .filter((row) => row.conversationId === conversationId && !kept.has(row.id))
+      .map((row) => row.id);
     if (keys.length > 0) await this.records.delete(MESSAGES_STORE, keys);
   }
 
@@ -803,27 +784,9 @@ export class ChatsLocalStore {
   async prune(now: number = Date.now()): Promise<void> {
     const cutoff = new Date(now - CHAT_RETENTION_MS).toISOString();
 
-    const expired = await this.connection.run(async (db) => {
-      const transaction = db.transaction(MESSAGES_STORE, 'readwrite');
-      const index = transaction.objectStore(MESSAGES_STORE).index('by_created');
-      const keys: IDBValidKey[] = [];
-      await new Promise<void>((resolve, reject) => {
-        const request = index.openKeyCursor(IDBKeyRange.upperBound(cutoff));
-        request.onerror = () => reject(request.error ?? new Error('chats message sweep failed'));
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          keys.push(cursor.primaryKey);
-          cursor.continue();
-        };
-      });
-      for (const key of keys) transaction.objectStore(MESSAGES_STORE).delete(key);
-      await transactionDone(transaction);
-      return keys;
-    }, []);
+    const messages = await this.records.readAll<ChatMessage>(MESSAGES_STORE);
+    const expired = messages.filter((row) => row.createdAt <= cutoff).map((row) => row.id);
+    if (expired.length > 0) await this.records.delete(MESSAGES_STORE, expired);
 
     const threads = await this.records.readAll<StoredThread>(THREADS_STORE);
     const stale = threads

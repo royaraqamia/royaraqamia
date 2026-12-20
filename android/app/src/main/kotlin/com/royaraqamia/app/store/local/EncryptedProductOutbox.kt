@@ -37,7 +37,7 @@ class EncryptedProductOutbox(
     private val client: ApiClient,
     private val signedIn: () -> Boolean,
     private val online: () -> Boolean = { true },
-    private val requestFor: (OutboxIntentRow) -> WriteRequest,
+    private val requestFor: (OutboxIntentRow) -> WriteRequest?,
     private val random: () -> Double = { Math.random() },
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
@@ -118,8 +118,14 @@ class EncryptedProductOutbox(
 
     private suspend fun send(entry: OutboxIntentRow): SendOutcome {
         val request =
-            runCatching { requestFor(entry) }.getOrNull()
-                ?: return SendOutcome.Permanent
+            try {
+                requestFor(entry)
+            } catch (_: Exception) {
+                return SendOutcome.Permanent
+            }
+        // Null means the page has to finish this intent first (for example a
+        // chat attachment whose bytes it still owns): keep it queued, not dead.
+        if (request == null) return SendOutcome.Transient
         return when (val answer = client.send(request.method, request.path, request.body)) {
             is ApiResult.Success -> SendOutcome.Accepted
             is ApiResult.Failure ->
