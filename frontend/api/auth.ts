@@ -165,6 +165,13 @@ export async function signOutSession(): Promise<void> {
       // A shell without the bridge keeps the web path; the session sign-out
       // already cleared what it could.
     }
+    try {
+      const { clearNativeLocalStoreIdentity } =
+        await import('@/frontend/shared/local-store/native-adapter');
+      await clearNativeLocalStoreIdentity(identity);
+    } catch {
+      // Same bridge-absence tolerance for the native Local Store partition.
+    }
   }
   if (identity) {
     clearCachedProfile(identityUserId(identity));
@@ -208,6 +215,13 @@ export async function logout(): Promise<void> {
       const { nativeClearSensitiveIdentity } =
         await import('@/frontend/state/cached-read/native-cache');
       await nativeClearSensitiveIdentity(identity);
+    } catch {
+      // Same bridge-absence tolerance as `signOutSession`.
+    }
+    try {
+      const { clearNativeLocalStoreIdentity } =
+        await import('@/frontend/shared/local-store/native-adapter');
+      await clearNativeLocalStoreIdentity(identity);
     } catch {
       // Same bridge-absence tolerance as `signOutSession`.
     }

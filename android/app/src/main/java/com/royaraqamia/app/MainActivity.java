@@ -36,9 +36,11 @@ import com.royaraqamia.app.shell.NavigationLog;
 import com.royaraqamia.app.shell.RemoteFallback;
 import com.royaraqamia.app.shell.ShellActivity;
 import com.royaraqamia.app.shell.ShellMigrationBridge;
+import com.royaraqamia.app.shell.ShellLocalStoreBridge;
 import com.royaraqamia.app.shell.ShellReadCacheBridge;
 import com.royaraqamia.app.session.DocumentForeground;
 import com.royaraqamia.app.session.NativeAuthProvider;
+import com.royaraqamia.app.session.SessionKeyStore;
 import com.royaraqamia.app.session.ShellAuthBridge;
 import com.royaraqamia.app.sync.SyncScheduler;
 import com.royaraqamia.app.update.BundleUpdateNotifier;
@@ -100,6 +102,7 @@ public class MainActivity extends BridgeActivity {
     private ShellAuthBridge authBridge;
     private ShellMigrationBridge migrationBridge;
     private ShellReadCacheBridge readCacheBridge;
+    private ShellLocalStoreBridge localStoreBridge;
 
     /**
      * Whether the document in front is the bundled origin. The read-cache bridge
@@ -258,6 +261,9 @@ public class MainActivity extends BridgeActivity {
         // The bundled sensitive read cache (#2584, ADR-0285): sealed under the
         // session Keystore key and reachable only from https://localhost.
         installReadCacheBridge(getBridge());
+        // The unified encrypted Local Store (#2620, Phase 1): the same Keystore
+        // holder seals Notes' rows and Outbox, also only on https://localhost.
+        installLocalStoreBridge(getBridge());
         // `addJavascriptInterface` is a property of the WebView, not of a page, so
         // the interfaces above are only ours while our document is loaded.
         guardShellBridges(getBridge());
@@ -884,6 +890,28 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
+     * Exposes `RoyShellLocalStore` to the bundled document (#2620, Phase 1).
+     *
+     * Same asynchronous callback shape as the read-cache bridge. It is attached
+     * only while the bundled origin is loaded and the bridge refuses any call
+     * from elsewhere.
+     */
+    private void installLocalStoreBridge(@Nullable Bridge bridge) {
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+
+        localStoreBridge = new ShellLocalStoreBridge(
+            SessionKeyStore.localStore(this),
+            script -> {
+                WebView target = getBridge() != null ? getBridge().getWebView() : null;
+                if (target != null) target.post(() -> target.evaluateJavascript(script, null));
+            },
+            () -> bundledOriginActive
+        );
+        webView.addJavascriptInterface(localStoreBridge, ShellLocalStoreBridge.NAME);
+    }
+
+    /**
      * Exposes `RoyShellUpdate.required()` and `.offer()` to the page (#503).
      *
      * An owned API below the supported floor answers `426`; the page's transport
@@ -965,6 +993,7 @@ public class MainActivity extends BridgeActivity {
             webView.removeJavascriptInterface(ShellAuthBridge.NAME);
             webView.removeJavascriptInterface(ShellMigrationBridge.NAME);
             webView.removeJavascriptInterface(ShellReadCacheBridge.NAME);
+            webView.removeJavascriptInterface(ShellLocalStoreBridge.NAME);
             return;
         }
 
@@ -992,6 +1021,11 @@ public class MainActivity extends BridgeActivity {
             // The Keystore cache is for the bundled origin only; the remote site
             // keeps the web path and never receives this interface.
             webView.removeJavascriptInterface(ShellReadCacheBridge.NAME);
+        }
+        if (bundled && localStoreBridge != null) {
+            webView.addJavascriptInterface(localStoreBridge, ShellLocalStoreBridge.NAME);
+        } else {
+            webView.removeJavascriptInterface(ShellLocalStoreBridge.NAME);
         }
     }
 
@@ -1106,6 +1140,10 @@ public class MainActivity extends BridgeActivity {
         if (readCacheBridge != null) {
             readCacheBridge.close();
             readCacheBridge = null;
+        }
+        if (localStoreBridge != null) {
+            localStoreBridge.close();
+            localStoreBridge = null;
         }
         bundledOriginActive = false;
         super.onDestroy();

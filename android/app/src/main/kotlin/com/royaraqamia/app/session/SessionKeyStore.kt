@@ -1,6 +1,8 @@
 package com.royaraqamia.app.session
 
 import android.content.Context
+import com.royaraqamia.app.store.local.EncryptedLocalStore
+import com.royaraqamia.app.store.local.SqliteLocalStorePersistence
 
 /**
  * The process's one shared key holder and sensitive-read cache (#2584).
@@ -17,6 +19,9 @@ object SessionKeyStore {
     @Volatile
     private var cache: SensitiveReadCache? = null
 
+    @Volatile
+    private var localStore: EncryptedLocalStore? = null
+
     @JvmStatic
     @Synchronized
     fun holder(context: Context): SessionKeyHolder = ensure(context).first
@@ -25,10 +30,17 @@ object SessionKeyStore {
     @Synchronized
     fun cache(context: Context): SensitiveReadCache = ensure(context).second
 
-    private fun ensure(context: Context): Pair<SessionKeyHolder, SensitiveReadCache> {
+    @JvmStatic
+    @Synchronized
+    fun localStore(context: Context): EncryptedLocalStore = ensure(context).third
+
+    private fun ensure(context: Context): Triple<SessionKeyHolder, SensitiveReadCache, EncryptedLocalStore> {
         val existingHolder = holder
         val existingCache = cache
-        if (existingHolder != null && existingCache != null) return existingHolder to existingCache
+        val existingLocal = localStore
+        if (existingHolder != null && existingCache != null && existingLocal != null) {
+            return Triple(existingHolder, existingCache, existingLocal)
+        }
 
         val app = context.applicationContext
         val createdHolder =
@@ -38,9 +50,12 @@ object SessionKeyStore {
             )
         val createdCache = SensitiveReadCache(SqliteSensitiveCacheStore(app), createdHolder)
         createdHolder.attachCache(createdCache)
+        val createdLocal = EncryptedLocalStore(SqliteLocalStorePersistence(app), createdHolder)
+        createdHolder.attachLocalStore { createdLocal.clearAll() }
         holder = createdHolder
         cache = createdCache
-        return createdHolder to createdCache
+        localStore = createdLocal
+        return Triple(createdHolder, createdCache, createdLocal)
     }
 
     /** Tests use this between cases; the process never needs to drop the holder. */
@@ -49,5 +64,6 @@ object SessionKeyStore {
     fun resetForTests() {
         holder = null
         cache = null
+        localStore = null
     }
 }

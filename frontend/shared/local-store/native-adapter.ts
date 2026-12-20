@@ -1,18 +1,20 @@
+import { isBundledRuntime } from '@/frontend/shared/native-auth';
 import type {
   LocalStoreAdapter,
   LocalStoreKey,
   RecordChange,
 } from '@/frontend/shared/local-store/adapter';
 import type { NewOutboxEntry, OutboxEntry, OutboxPage } from '@/frontend/shared/local-store/outbox';
+import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 
 /**
  * The native encrypted adapter skeleton (#2620).
  *
  * The seam is the narrow asynchronous bridge every operation crosses; the
- * bundled shell will install a bridge backed by the Keystore-keyed native
- * database in Phase 1, and no product store changes when it does. Until that
- * bridge is selected, the web origin keeps `indexeddb-adapter.ts` and older
- * shells without a bridge keep their existing path.
+ * bundled shell installs a bridge backed by the Keystore-keyed native database,
+ * and no product store changes when it does. Until that bridge is selected, the
+ * web origin keeps `indexeddb-adapter.ts` and older shells without a bridge keep
+ * their existing path.
  *
  * Nothing here calls a synchronous bridge method: the main thread only awaits
  * promises, matching the no-blocking-JS-bridge rule in #2620.
@@ -44,6 +46,206 @@ export interface NativeLocalStoreBridge {
   getOutboxEntry(request: { name: string; seq: number }): Promise<OutboxEntry | null>;
   putOutboxEntries(request: { name: string; entries: readonly OutboxEntry[] }): Promise<boolean>;
   deleteOutboxEntries(request: { name: string; seqs: readonly number[] }): Promise<boolean>;
+}
+
+/** The callback bridge the Android shell exposes as `window.RoyShellLocalStore`. */
+export interface ShellLocalStoreBridge {
+  call?: (id: string, method: string, payload: string) => void;
+}
+
+interface NativeCallbackHolder {
+  __royaLocalStoreCallback?: (id: string, raw: string) => void;
+}
+
+interface RawNativeResult {
+  ok?: unknown;
+  reason?: unknown;
+  rows?: unknown;
+  row?: unknown;
+  committed?: unknown;
+  deleted?: unknown;
+  cleared?: unknown;
+  entries?: unknown;
+  entry?: unknown;
+  stored?: unknown;
+  removed?: unknown;
+}
+
+const pending = new Map<string, (raw: string) => void>();
+let sequence = 0;
+
+export function shellLocalStoreBridge(): ShellLocalStoreBridge | undefined {
+  const candidate = (globalThis as { RoyShellLocalStore?: ShellLocalStoreBridge })
+    .RoyShellLocalStore;
+  return typeof candidate === 'object' && candidate !== null ? candidate : undefined;
+}
+
+/** Whether the bundled shell exposes the encrypted Local Store bridge. */
+export function hasNativeLocalStoreBridge(): boolean {
+  return isBundledRuntime() && typeof shellLocalStoreBridge()?.call === 'function';
+}
+
+function installCallback(): void {
+  const holder = globalThis as NativeCallbackHolder;
+  if (typeof holder.__royaLocalStoreCallback === 'function') return;
+  holder.__royaLocalStoreCallback = (id: string, raw: string) => {
+    const resolve = pending.get(id);
+    if (!resolve) return;
+    pending.delete(id);
+    resolve(typeof raw === 'string' ? raw : '');
+  };
+}
+
+function parseResult(raw: string): RawNativeResult {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'object' && parsed !== null) return parsed as RawNativeResult;
+  } catch {
+    // A malformed native answer is a refused operation, never a throw into paint.
+  }
+  return { ok: false, reason: 'failed' };
+}
+
+function callShellLocalStore(
+  bridge: ShellLocalStoreBridge,
+  method: string,
+  payload: Record<string, unknown>
+): Promise<RawNativeResult> {
+  if (typeof bridge.call !== 'function')
+    return Promise.resolve({ ok: false, reason: 'unavailable' });
+  installCallback();
+  const id = `roya-local-store-${++sequence}`;
+  return new Promise<RawNativeResult>((resolve) => {
+    pending.set(id, (raw) => resolve(parseResult(raw)));
+    try {
+      bridge.call?.(id, method, JSON.stringify(payload));
+    } catch {
+      pending.delete(id);
+      resolve({ ok: false, reason: 'failed' });
+    }
+  });
+}
+
+async function callRequired(
+  bridge: ShellLocalStoreBridge,
+  method: string,
+  payload: Record<string, unknown>
+): Promise<RawNativeResult> {
+  const result = await callShellLocalStore(bridge, method, payload);
+  if (result.ok !== true) throw new Error(`native local store ${method} refused`);
+  return result;
+}
+
+/** Purges every partition belonging to one identity on the native store. */
+export async function clearNativeLocalStoreIdentity(identity: LocalIdentity): Promise<boolean> {
+  if (!hasNativeLocalStoreBridge()) return false;
+  const bridge = shellLocalStoreBridge();
+  if (!bridge) return false;
+  const result = await callShellLocalStore(bridge, 'clearIdentity', { identity });
+  return result.ok === true;
+}
+
+/** Purges every native Local Store partition (a sign-out with no known identity). */
+export async function clearNativeLocalStoreAll(): Promise<boolean> {
+  if (!hasNativeLocalStoreBridge()) return false;
+  const bridge = shellLocalStoreBridge();
+  if (!bridge) return false;
+  const result = await callShellLocalStore(bridge, 'clearAll', {});
+  return result.ok === true;
+}
+
+/**
+ * Opens the bundled shell's native encrypted partition through the callback
+ * bridge. Returns null on the web, in an older shell without the interface, or
+ * when the native side refuses the open — the caller keeps its IndexedDB path.
+ */
+export async function openShellNativeLocalStoreAdapter(
+  request: NativeLocalStoreOpenRequest
+): Promise<LocalStoreAdapter | null> {
+  if (!hasNativeLocalStoreBridge()) return null;
+  const shell = shellLocalStoreBridge();
+  if (!shell) return null;
+
+  const bridge: NativeLocalStoreBridge = {
+    async open(openRequest) {
+      await callRequired(shell, 'open', { name: openRequest.name, stores: openRequest.stores });
+    },
+    async close(closeRequest) {
+      await callRequired(shell, 'close', closeRequest).catch(() => undefined);
+    },
+    async readAll(readRequest) {
+      const result = await callRequired(shell, 'readAll', {
+        name: readRequest.name,
+        store: readRequest.store,
+      });
+      return Array.isArray(result.rows) ? result.rows : [];
+    },
+    async getOne(oneRequest) {
+      const result = await callRequired(shell, 'getOne', {
+        name: oneRequest.name,
+        store: oneRequest.store,
+        key: oneRequest.key,
+      });
+      return result.row === undefined ? null : result.row;
+    },
+    async commitChanges(commitRequest) {
+      const result = await callRequired(shell, 'commitChanges', {
+        name: commitRequest.name,
+        changes: commitRequest.changes,
+        intent: commitRequest.intent,
+      });
+      return result.committed === true;
+    },
+    async delete(deleteRequest) {
+      const result = await callRequired(shell, 'delete', {
+        name: deleteRequest.name,
+        store: deleteRequest.store,
+        keys: deleteRequest.keys,
+      });
+      return result.deleted === true;
+    },
+    async clear(clearRequest) {
+      const result = await callRequired(shell, 'clear', {
+        name: clearRequest.name,
+        stores: clearRequest.stores,
+      });
+      return result.cleared === true;
+    },
+    async getOutbox(outboxRequest) {
+      const result = await callRequired(shell, 'getOutbox', {
+        name: outboxRequest.name,
+        page: outboxRequest.page,
+      });
+      return Array.isArray(result.entries) ? (result.entries as OutboxEntry[]) : [];
+    },
+    async getOutboxEntry(entryRequest) {
+      const result = await callRequired(shell, 'getOutboxEntry', {
+        name: entryRequest.name,
+        seq: entryRequest.seq,
+      });
+      return result.entry === undefined ? null : (result.entry as OutboxEntry | null);
+    },
+    async putOutboxEntries(putRequest) {
+      const result = await callRequired(shell, 'putOutboxEntries', {
+        name: putRequest.name,
+        entries: putRequest.entries,
+      });
+      return result.stored === true;
+    },
+    async deleteOutboxEntries(deleteRequest) {
+      const result = await callRequired(shell, 'deleteOutboxEntries', {
+        name: deleteRequest.name,
+        seqs: deleteRequest.seqs,
+      });
+      return result.removed === true;
+    },
+  };
+
+  try {
+    return await openNativeLocalStoreAdapter(bridge, request);
+  } catch {
+    return null;
+  }
 }
 
 /**

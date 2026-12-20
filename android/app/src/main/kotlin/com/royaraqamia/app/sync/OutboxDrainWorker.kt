@@ -71,9 +71,10 @@ class OutboxDrainWorker(context: Context, params: WorkerParameters) :
         // it asks only about what this device still has to deliver, so an empty
         // queue costs a file read and never a refresh token.
         val woken = inputData.getBoolean(KEY_WAKE, false)
-        // The bundled origin's Outbox is IndexedDB, drained by bundle-drain.js
-        // with its own Keystore session (#2509). Nothing owed in the old native
-        // SQLite stores means this worker must not refresh the shared refresh
+        // The bundled origin's IndexedDB products are drained by bundle-drain.js
+        // with its own Keystore session (#2509); Notes' unified encrypted Local
+        // Store joins the native queues drained below (#2620). Nothing owed in
+        // any native queue means this worker must not refresh the shared refresh
         // token — a second writer would spend the single-use chain.
         if (owed.pending == 0) {
             Log.i(TAG, DrainDecision.of(owed, runAttemptCount).summary)
