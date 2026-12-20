@@ -11,7 +11,7 @@ import {
 } from '@/frontend/shared/local-store/identity';
 import { createMemoryLocalStoreAdapter } from '@/frontend/shared/local-store/memory-adapter';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
-import { OUTBOX_STORE, type OutboxEntry } from '@/frontend/shared/local-store/outbox';
+import type { OutboxEntry } from '@/frontend/shared/local-store/outbox';
 import {
   clearNativeLocalStoreIdentity,
   hasNativeLocalStoreBridge,
