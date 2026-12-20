@@ -124,7 +124,7 @@ export function PlanView() {
  */
 function PlanBody() {
   const gate = useAccountGate();
-  const { plan, failed, reload, usage } = usePlanPage(gate === 'member');
+  const { plan, failed, reload } = usePlanPage(gate === 'member');
   const list = useAccountScreen<MyPlan>({
     data: plan ? [plan] : null,
     answered: plan !== null,
@@ -190,7 +190,7 @@ function PlanBody() {
 
   const { state, activations } = activePlan;
 
-  const aiBars = aiRequestBars(usage?.counters ?? []);
+  const aiBars = aiRequestBars(state.counters);
 
   return (
     <div data-visual="plan-body" className="space-y-4">
