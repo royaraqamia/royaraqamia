@@ -41,6 +41,14 @@ import { ViewerVideo } from './renderers/video';
 
 export type { FileViewerItem } from '@/shared/contracts/file-viewer';
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return target.closest('[contenteditable="true"], [role="search"], [role="toolbar"]') !== null;
+}
+
 interface FileViewerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -199,6 +207,17 @@ export function FileViewer({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
+      // The PDF toolbar and search live inside the viewer; arrow keys there
+      // belong to the field or the document, not the gallery behind it.
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        isEditableTarget(event.target)
+      ) {
+        return;
+      }
       if (event.key === 'ArrowLeft') {
         // RTL gallery: a swipe or arrow towards the start goes back.
         event.preventDefault();
@@ -284,7 +303,15 @@ export function FileViewer({
       case 'video':
         return <ViewerVideo url={url!} name={item.fileName} onError={() => setFailed(true)} />;
       case 'pdf':
-        return <ViewerPdf url={url!} name={item.fileName} onError={() => setFailed(true)} />;
+        return (
+          <ViewerPdf
+            key={item.id}
+            url={url!}
+            name={item.fileName}
+            onError={() => setFailed(true)}
+            onCancel={() => onOpenChange(false)}
+          />
+        );
       case 'code':
       case 'document':
         return (

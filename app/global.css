@@ -2396,3 +2396,22 @@ body:has([data-secondary-header]) #main-content {
 .viewer-text-layer ::selection {
   background: color-mix(in srgb, var(--primary) 35%, transparent);
 }
+
+/* Search hits sit behind the transparent text layer's glyphs, so the canvas
+   text stays crisp while every match is visible on the page. */
+.viewer-text-layer mark.viewer-search-hit {
+  color: transparent;
+  background: rgba(250, 204, 21, 0.5);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(202, 138, 4, 0.35);
+}
+
+.viewer-text-layer mark.viewer-search-hit-active {
+  background: rgba(249, 115, 22, 0.72);
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.55);
+}
+
+/* The thumbnail rail scrolls independently of the pages. */
+.viewer-thumbnails {
+  scrollbar-width: thin;
+}
