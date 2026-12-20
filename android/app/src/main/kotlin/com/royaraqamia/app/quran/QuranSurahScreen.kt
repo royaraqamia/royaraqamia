@@ -102,7 +102,7 @@ fun QuranSurahScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val viewportHeight = with(LocalDensity.current) { maxHeight.toPx() }
 
-        fun currentAyah(): Int = quranCurrentAyah(cardTops, scroll.value, viewportHeight)
+        fun currentAyah(): Int = quranCurrentAyah(cardTops, scroll.value.toFloat(), viewportHeight)
 
         LaunchedEffect(scroll.value, cardTops) {
             if (cardTops.isEmpty()) return@LaunchedEffect
