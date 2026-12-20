@@ -134,6 +134,24 @@ describe('proxy', () => {
     expect(mockGetSession).not.toHaveBeenCalled();
   });
 
+  it('resolves the legacy ?tab= addresses in one hop without the retired query', async () => {
+    mockNextUrl.pathname = '/notifications';
+    mockNextUrl.searchParams = new URLSearchParams('tab=alerts');
+    mockRequest.url = 'https://royaraqamia.com/notifications?tab=alerts';
+
+    const { proxy } = await import('@/proxy');
+    const alerts = await proxy(mockRequest as never);
+    expect(alerts.status).toBe(307);
+    expect(alerts.headers.get('location')).toBe('https://royaraqamia.com/notifications');
+
+    mockNextUrl.searchParams = new URLSearchParams('tab=chats');
+    mockRequest.url = 'https://royaraqamia.com/notifications?tab=chats';
+    const chats = await proxy(mockRequest as never);
+    expect(chats.status).toBe(307);
+    expect(chats.headers.get('location')).toBe('https://royaraqamia.com/chats');
+    expect(mockGetSession).not.toHaveBeenCalled();
+  });
+
   it('makes every API answer readable by the bundle, and only the bundle', async () => {
     mockRequest.headers = new Headers({ origin: 'https://localhost' });
     mockNextUrl.pathname = '/api/chats';
