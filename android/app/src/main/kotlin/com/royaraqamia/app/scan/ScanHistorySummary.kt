@@ -71,9 +71,17 @@ object ScanHistorySummary {
 
     /** `+963 999 123 456` -> `••• 456`: enough to recognise, not enough to call. */
     private fun maskedNumber(value: String): String? {
+        // The number is the part before `?body=`, `;` or a `:` separator; digits
+        // in the message itself must never move the mask.
+        val numberPart =
+            value
+                .substringAfter(':', "")
+                .substringBefore('?')
+                .substringBefore(';')
+                .substringBefore(':')
         // ASCII digits on purpose: the page strips `\D`, which does not include
         // Arabic-Indic numerals, so the two would otherwise keep different tails.
-        val digits = value.filter { it in '0'..'9' }
+        val digits = numberPart.filter { it in '0'..'9' }
         return if (digits.length >= 3) MASK + digits.takeLast(3) else null
     }
 

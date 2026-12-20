@@ -5,7 +5,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SCAN_FIXTURE_PAYLOAD } from '@/frontend/ui/scan/detector-fixture';
-import { createScanEngine } from '@/frontend/ui/scan/scanner';
+import { createScanEngine, fitFrameSize } from '@/frontend/ui/scan/scanner';
+import { SCAN_FORMATS } from '@/shared/contracts/scan';
 
 class FakeImageData {
   readonly data: Uint8ClampedArray;
@@ -38,7 +39,10 @@ function nativeReading(rawValue: string, format = 'qr_code') {
 
 function stubNativeDetector(
   behaviour: DetectorBehaviour,
-  { formats = ['qr_code', 'ean_13'], extra = [] as unknown[] } = {}
+  {
+    formats = [...SCAN_FORMATS],
+    extra = [] as unknown[],
+  }: { formats?: string[]; extra?: unknown[] } = {}
 ) {
   const detect = vi.fn((source: unknown) => {
     void source;
@@ -130,6 +134,17 @@ describe('createScanEngine', () => {
     expect(engine.kind).toBe('wasm');
   });
 
+  it('combines a partial native detector with the WASM worker instead of dropping formats', async () => {
+    stubNativeDetector('reads', { formats: ['qr_code', 'ean_13'] });
+
+    const engine = await createScanEngine();
+
+    expect(engine.kind).toBe('hybrid');
+    expect(engine.detail).toContain('native');
+    expect(engine.detail).toContain('code_128');
+    expect(engine.detail).toContain('wasm');
+  });
+
   it('reports a native detection in frame coordinates', async () => {
     stubNativeDetector('reads');
 
@@ -153,5 +168,44 @@ describe('createScanEngine', () => {
     const [asked] = detect.mock.calls[0] as unknown as [ImageData];
     expect(asked.width).toBe(asked.height);
     expect(asked.width).toBeGreaterThan(100);
+  });
+});
+
+describe('createScanEngine worker recovery', () => {
+  it('times out a stalled worker, terminates it, and rejects instead of hanging', async () => {
+    vi.useFakeTimers();
+    let terminated = 0;
+    class StalledWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: unknown) => void) | null = null;
+      onmessageerror: ((event: unknown) => void) | null = null;
+      postMessage() {}
+      terminate() {
+        terminated += 1;
+      }
+    }
+    vi.stubGlobal('Worker', StalledWorker);
+    vi.stubGlobal('BarcodeDetector', undefined);
+
+    const engine = await createScanEngine();
+    expect(engine.kind).toBe('wasm');
+
+    const pending = engine.detect(new FakeImageData(8, 8) as unknown as ImageData);
+    const rejection = expect(pending).rejects.toThrow('انتهت مهلة');
+    await vi.advanceTimersByTimeAsync(4500);
+
+    await rejection;
+    expect(terminated).toBe(1);
+  });
+});
+
+describe('fitFrameSize', () => {
+  it('fits the long side inside the bound without changing the ratio', () => {
+    expect(fitFrameSize(4000, 3000, 2000)).toEqual({ width: 2000, height: 1500 });
+    expect(fitFrameSize(1080, 30000, 2000)).toEqual({ width: 72, height: 2000 });
+  });
+
+  it('leaves a frame smaller than the bound untouched', () => {
+    expect(fitFrameSize(320, 240, 800)).toEqual({ width: 320, height: 240 });
   });
 });

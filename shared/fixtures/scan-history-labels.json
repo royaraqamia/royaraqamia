@@ -24,12 +24,12 @@
     "absent": ["+963999123456", "999123"]
   },
   {
-    "payload": "sms:+963999123456?body=hello",
+    "payload": "sms:+963999123456?body=hello123",
     "format": "qr_code",
     "nativeFormat": "QR_CODE",
     "kind": "sms",
     "label": "••• 456",
-    "absent": ["+963999123456", "hello"]
+    "absent": ["+963999123456", "hello123"]
   },
   {
     "payload": "WIFI:T:WPA;S:CafeGuest;P:hunter2-secret;;",

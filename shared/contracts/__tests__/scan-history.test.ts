@@ -54,6 +54,7 @@ describe('scanHistoryRecord', () => {
   it('masks a phone number to its last three digits', () => {
     expect(record('tel:+963999123456').label).toBe('••• 456');
     expect(record('sms:+963999123456?body=hello').label).toBe('••• 456');
+    expect(record('sms:+963999123456?body=call123').label).toBe('••• 456');
   });
 
   it('keeps a Wi-Fi network name and never its password', () => {

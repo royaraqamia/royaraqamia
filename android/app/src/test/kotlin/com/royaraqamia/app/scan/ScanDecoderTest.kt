@@ -98,6 +98,22 @@ class ScanDecoderTest {
     }
 
     @Test
+    fun `composites a transparent background over white`() {
+        val matrix = VerifyQrCode.matrix(payload)!!
+        val width = matrix.width
+        val pixels =
+            IntArray(width * width) { index ->
+                if (matrix.get(index % width, index / width)) 0xFF000000.toInt()
+                else 0x00000000
+            }
+
+        val hit = ScanDecoder.decodePixels(pixels, width, width)
+
+        assertNotNull(hit)
+        assertEquals(payload, hit!!.rawValue)
+    }
+
+    @Test
     fun `finds nothing in a blank frame`() {
         assertNull(ScanDecoder.decodePixels(IntArray(64 * 64) { 0xFFFFFFFF.toInt() }, 64, 64))
     }

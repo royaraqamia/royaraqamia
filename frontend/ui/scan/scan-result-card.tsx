@@ -28,7 +28,7 @@ import { Card, CardContent } from '@/frontend/ui/primitives/card';
 import type { ScannedCertificateState } from '@/frontend/state/scan/use-scanned-certificate';
 import { contactName, truncateForDisplay, type ScanClassification } from '@/shared/contracts/scan';
 import { SCAN_COPY } from './scan-copy';
-import { scanActionLabel, scanKindLabel } from './scan-labels';
+import { scanKindLabel } from './scan-labels';
 
 /**
  * The Certificate card belongs to the verify surface and drags its motion
@@ -134,6 +134,7 @@ export function ScanResultCard({
   onRescan: () => void;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
 
   const KindIcon = KIND_ICONS[classification.kind];
   const rows = detailRows(classification);
@@ -152,6 +153,9 @@ export function ScanResultCard({
   return (
     <Card data-visual="result-card">
       <CardContent className="flex flex-col gap-4">
+        <p role="status" aria-live="polite" className="sr-only">
+          {copied ? SCAN_COPY.copied : ''}
+        </p>
         <div data-visual="result-badges" className="flex flex-wrap items-center gap-2">
           <Badge variant="glow" className="gap-1.5">
             <KindIcon className="size-3.5" />
@@ -258,8 +262,14 @@ export function ScanResultCard({
                 {...(isExternalLink
                   ? { target: '_blank', rel: 'noopener noreferrer external' }
                   : {})}
+                onClick={(event) => {
+                  if (classification.deceptive && !armed) {
+                    event.preventDefault();
+                    setArmed(true);
+                  }
+                }}
               >
-                {scanActionLabel(classification.actionHref)}
+                {armed ? SCAN_COPY.openAnyway : classification.actionLabel}
                 {isExternalLink && <ExternalLink />}
               </a>
             </Button>
