@@ -301,7 +301,17 @@ export function FileViewer({
           />
         );
       case 'video':
-        return <ViewerVideo url={url!} name={item.fileName} onError={() => setFailed(true)} />;
+        return (
+          <ViewerVideo
+            key={item.id}
+            id={item.id}
+            url={url!}
+            name={item.fileName}
+            tracks={item.textTracks}
+            resolveUrl={item.resolveUrl}
+            onError={() => setFailed(true)}
+          />
+        );
       case 'pdf':
         return (
           <ViewerPdf

@@ -32,6 +32,15 @@ export function fileViewerTextFits(text: string): boolean {
   return text.length * 2 <= FILE_VIEWER_TEXT_MAX_BYTES;
 }
 
+/** A subtitle track a viewer can attach to a video when the file carries one. */
+export interface FileViewerTextTrack {
+  src: string;
+  label: string;
+  /** BCP 47 language code, e.g. `ar` or `en`. */
+  language: string;
+  default?: boolean;
+}
+
 /** One file a viewer can open. Its bytes are resolved only when it is shown. */
 export interface FileViewerItem {
   id: string;
@@ -42,6 +51,8 @@ export interface FileViewerItem {
   conversationId?: string;
   /** Set for a generated document, whose text route takes a storage path. */
   mediaPath?: string;
+  /** Sidecar captions/subtitles when the attachment carries them. */
+  textTracks?: readonly FileViewerTextTrack[];
   resolveUrl: () => Promise<string | null>;
 }
 
