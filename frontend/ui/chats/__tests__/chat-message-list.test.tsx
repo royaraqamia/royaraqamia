@@ -471,6 +471,77 @@ describe('ChatMessageList', () => {
     expect(top).toBe(400);
   });
 
+  it('offers a floating way back when the reader scrolls up, and takes it to the newest line', () => {
+    const atBottom = { current: true };
+    const { container } = render(
+      list([message({ id: 'm-1', body: 'أولاً' }), message({ id: 'm-2', body: 'ثانياً' })], {
+        atBottom,
+      })
+    );
+    const scroller = container.querySelector('[data-chat-list]') as HTMLElement;
+    let top = 0;
+    const scrollTo = vi.fn();
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      },
+    });
+    Object.defineProperty(scroller, 'scrollTo', { configurable: true, value: scrollTo });
+
+    expect(screen.queryByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest })).toBeNull();
+
+    top = 100;
+    fireEvent.scroll(scroller);
+    expect(atBottom.current).toBe(false);
+    const jump = screen.getByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest });
+
+    fireEvent.click(jump);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' });
+    expect(atBottom.current).toBe(true);
+    expect(screen.queryByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest })).toBeNull();
+
+    // The smooth return's own scroll events do not bring the button back...
+    top = 300;
+    fireEvent.scroll(scroller);
+    expect(screen.queryByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest })).toBeNull();
+
+    // ...and once it arrives, scrolling away again offers it again.
+    top = 600;
+    fireEvent.scroll(scroller);
+    top = 100;
+    fireEvent.scroll(scroller);
+    expect(screen.getByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest })).toBeInTheDocument();
+  });
+
+  it('lets a gesture during the smooth return keep the reader where they scroll', () => {
+    const { container } = render(list([message({ id: 'm-1', body: 'أولاً' })]));
+    const scroller = container.querySelector('[data-chat-list]') as HTMLElement;
+    let top = 100;
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      },
+    });
+    Object.defineProperty(scroller, 'scrollTo', { configurable: true, value: vi.fn() });
+
+    fireEvent.scroll(scroller);
+    fireEvent.click(screen.getByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest }));
+    expect(screen.queryByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest })).toBeNull();
+
+    top = 100;
+    fireEvent.wheel(scroller);
+    fireEvent.scroll(scroller);
+    expect(screen.getByRole('button', { name: CHAT_THREAD_COPY.jumpToLatest })).toBeInTheDocument();
+  });
+
   it('is a polite log by default, because the list owns the announcement', () => {
     const { container } = render(list([message({ id: 'm-1', body: 'مرحبا' })]));
 
