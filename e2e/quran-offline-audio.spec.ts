@@ -185,12 +185,15 @@ test('keeps and plays from Cache Storage where the browser has no OPFS', async (
   const player = page.getByRole('region', { name: 'تلاوة السُّورة' });
   await expect(player).toHaveAttribute('data-audio-state', 'none');
 
-  await page.getByRole('button', { name: /حفظ التِّلاوة/ }).click();
+  // Play is the keep: the first Ayah streams and the rest is stored behind it.
+  await page.getByRole('button', { name: 'استمع للسُّورة' }).click();
+  await expect(player).toHaveAttribute('data-audio-state', 'complete', { timeout: 30_000 });
 
   expect(await page.evaluate(async () => (await caches.keys()).includes('quran-audio-v1'))).toBe(
     true
   );
 
+  await page.getByRole('button', { name: 'إيقاف التِّلاوة' }).click();
   recitation.goOffline();
   await context.setOffline(true);
 

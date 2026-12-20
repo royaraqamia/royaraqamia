@@ -238,6 +238,12 @@ jobs:
       - name: Visual Drift
         run: npm run check:visual-drift -- --base ${{ github.event.pull_request.base.sha || 'HEAD~1' }}
 
+      # The offline E2E suite's membership is one manifest (e2e/offline-suite.json):
+      # every spec is wired with its env flag or excluded with a reason, and the
+      # workflow's path filter, env block and Playwright invocation agree with it.
+      - name: Offline E2E Wiring Matches The Manifest
+        run: npm run check:e2e-wiring
+
       - name: Lint
         run: npm run lint
 

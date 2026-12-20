@@ -22,10 +22,13 @@ name: 'E2E: Offline'
 # on Pro: its owned-item caps are the easy way to turn a run into a false red
 # (ADR-0075, and the "Prepare the test account" step below).
 #
-# Every offline spec is wired in except `e2e/lead-offline.spec.ts`, which is left
-# out on purpose: it writes a Project Request the suite has no way to remove, and
-# the account has no route to clear one. The project here is the dedicated dev
-# project, never production: this job creates accounts and public posts.
+# Membership is declared in `e2e/offline-suite.json` (checked by
+# `npm run check:e2e-wiring`): every wired spec with its env flag and source
+# globs, and every excluded spec with its reason. `e2e/lead-offline.spec.ts` is
+# left out on purpose: it writes a Project Request the suite has no way to
+# remove, and the account has no route to clear one. The project here is the
+# dedicated dev project, never production: this job creates accounts and public
+# posts.
 #
 # `--workers=1` is not a workaround for flakiness, it is the shape of this suite:
 # every test signs in as the same account, and the login endpoint allows five
@@ -58,13 +61,19 @@ on:
       - 'frontend/api/quran/**'
       - 'frontend/api/chats/**'
       - 'frontend/api/drafts/**'
+      - 'frontend/api/notes/**'
+      - 'frontend/api/linksnap/**'
+      - 'frontend/api/blogpress/**'
       - 'frontend/ui/chats/**'
+      - 'frontend/ui/quran/**'
+      - 'frontend/ui/community/**'
       - 'frontend/ui/primitives/dialog.tsx'
       - 'frontend/ui/assistant/**'
       - 'frontend/ui/notes/**'
-      - 'e2e/dialog-focus-return.spec.ts'
-      - 'e2e/composer-drafts.spec.ts'
       - 'app/chats/**'
+      - 'app/community/**'
+      - 'app/notes/**'
+      - 'app/quran/**'
       - 'app/notifications/**'
       - 'frontend/api/sync-products.ts'
       - 'frontend/api/sw-outbox.ts'
@@ -87,6 +96,9 @@ on:
       - 'e2e/setup-test-user.ts'
       - 'e2e/sign-in.ts'
       - 'e2e/worker-control.ts'
+      - 'e2e/dialog-focus-return.spec.ts'
+      - 'e2e/composer-drafts.spec.ts'
+      - 'e2e/view-return.spec.ts'
       - 'e2e/public-offline.spec.ts'
       - 'e2e/responsive-offline.spec.ts'
       - 'e2e/perf-paint.spec.ts'
@@ -97,11 +109,14 @@ on:
       - 'e2e/sync-flush.spec.ts'
       - 'e2e/sync-chaos.spec.ts'
       - 'e2e/linksnap-offline.spec.ts'
-      - 'e2e/blogpress-offline.spec.ts'
       - 'e2e/chats-offline.spec.ts'
+      - 'e2e/comment-edit.spec.ts'
+      - 'e2e/chat-edit-delete.spec.ts'
+      - 'e2e/chat-external-link.spec.ts'
       - 'e2e/quran-sync.spec.ts'
-      - 'e2e/worker-control.ts'
-      - 'e2e/sign-in.ts'
+      - 'e2e/quran-offline-audio.spec.ts'
+      - 'e2e/notes-offline.spec.ts'
+      - 'e2e/notes.spec.ts'
       - 'frontend/shared/perf-marks.ts'
       - 'frontend/ui/AppPerfObserver.tsx'
       - 'shared/contracts/app-perf-limits.ts'
@@ -111,6 +126,8 @@ on:
       - 'perf/paint-budget.json'
       - 'perf/paint-baseline.json'
       - 'perf/cached-read-budget.json'
+      - 'e2e/offline-suite.json'
+      - 'scripts/check-e2e-wiring.mjs'
       - 'playwright.config.ts'
       - '.github/workflows/e2e-offline.yml'
   # The paint gate's relative half needs a floor recorded on the runner that
@@ -193,31 +210,16 @@ jobs:
       # there. All of them in this single invocation keeps the matrix at one
       # production build.
       - name: Offline suite
-        run: >
-          npx playwright test
-          e2e/dialog-focus-return.spec.ts
-          e2e/public-offline.spec.ts
-          e2e/view-return.spec.ts
-          e2e/responsive-offline.spec.ts
-          e2e/perf-paint.spec.ts
-          e2e/cached-revisit.spec.ts
-          e2e/spendtrack-offline.spec.ts
-          e2e/habitflow-sync-resume.spec.ts
-          e2e/linksnap-offline.spec.ts
-          e2e/chats-offline.spec.ts
-          e2e/composer-drafts.spec.ts
-          e2e/product-offline-render.spec.ts
-          e2e/quran-sync.spec.ts
-          e2e/notes-offline.spec.ts
-          e2e/notes.spec.ts
-          e2e/sync-chaos.spec.ts
-          e2e/sync-flush.spec.ts
-          --project=existing-tests
-          --project=responsive-mobile-small
-          --project=responsive-mobile-medium
-          --project=responsive-mobile-large
-          --project=responsive-tablet
-          --workers=1
+        run: |
+          set -euo pipefail
+          mapfile -t specs < <(node scripts/check-e2e-wiring.mjs --specs)
+          npx playwright test "${specs[@]}" \
+            --project=existing-tests \
+            --project=responsive-mobile-small \
+            --project=responsive-mobile-medium \
+            --project=responsive-mobile-large \
+            --project=responsive-tablet \
+            --workers=1
         env:
           PUBLIC_OFFLINE_E2E: '1'
           # The paint gate (#558, #2021). It measures the same marks the field
