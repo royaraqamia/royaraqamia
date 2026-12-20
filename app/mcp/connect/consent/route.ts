@@ -11,14 +11,17 @@ import { McpOAuthError } from '@/backend/services/mcp/oauth-provider';
 import { encryptBridgeSession } from '@/backend/shared/mcp-token-crypto';
 import { isSameOrigin, getClientIp } from '@/backend/transport/http';
 import { checkRateLimitApi } from '@/backend/middleware/http';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
 import { mcpConsentRateLimitPolicy } from '@/backend/config/rate-limiter';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
+import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport/multipart';
 import { parseScopes, effectiveScopes } from '@/backend/services/mcp/scope';
 import { createPlanGate } from '@/backend/config/plans';
 import { OWNED_ITEMS } from '@/shared/contracts/plans.constants';
 import {
   authorizationPath,
   loginRedirectUrl,
+  MCP_OAUTH_FORM_MAX_BYTES,
   oauthErrorRedirect,
   noStore,
   readAuthorizationRequest,
@@ -53,7 +56,20 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const form = await req.formData();
+  let form: FormData;
+  try {
+    form = await readMultipartWithin(req, MCP_OAUTH_FORM_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof MultipartTooLargeError) {
+      return toNextResponse(
+        jsonResult(413, { success: false, error: HTTP_FAILURE_COPY.bodyTooLarge })
+      );
+    }
+    return NextResponse.json(
+      { error: 'invalid_request', error_description: 'Malformed request body' },
+      { status: 400, headers: noStore() }
+    );
+  }
   const action = form.get('action');
   const request = readAuthorizationRequest(form);
   const state = request.state ?? '';

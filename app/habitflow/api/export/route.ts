@@ -1,6 +1,7 @@
-import { toNextResponse } from '@/backend/transport/http-result';
 import { exportHabitsCsv } from '@/backend/controllers/habitflow';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await exportHabitsCsv());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => exportHabitsCsv() }
+);

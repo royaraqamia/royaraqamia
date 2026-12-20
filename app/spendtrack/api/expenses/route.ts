@@ -1,14 +1,16 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { createExpense, getExpenses } from '@/backend/controllers/spendtrack';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await getExpenses(searchParams));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => getExpenses(new URL(request.url).searchParams),
+  }
+);
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  const result = await createExpense(body);
-  return toNextResponse(result);
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ body }) => createExpense((body ?? {}) as Record<string, unknown>),
+  }
+);

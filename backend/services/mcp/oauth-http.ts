@@ -23,6 +23,9 @@ export function noStore(): Record<string, string> {
   return { 'Cache-Control': 'no-store' };
 }
 
+/** The OAuth form bodies are small credentials, never files. */
+export const MCP_OAUTH_FORM_MAX_BYTES = 64 * 1024;
+
 export function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',

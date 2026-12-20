@@ -1,8 +1,9 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { syncSpendtrack } from '@/backend/controllers/spendtrack';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await syncSpendtrack(searchParams));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => syncSpendtrack(new URL(request.url).searchParams),
+  }
+);

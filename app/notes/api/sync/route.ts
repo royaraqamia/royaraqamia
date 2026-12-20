@@ -1,9 +1,9 @@
-import { NextRequest } from 'next/server';
-
 import { syncNotes } from '@/backend/controllers/notes';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await syncNotes(searchParams));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => syncNotes(new URL(request.url).searchParams),
+  }
+);

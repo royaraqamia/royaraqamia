@@ -64,6 +64,12 @@ export const POST = defineRoute(
   the dated list in `security/api-surface-exemptions.json`. A migrated route
   that is still listed fails, a group that matches no route fails, and the whole
   list fails on its expiry date — so the migration can only move forward.
+- The gate walks every `app/**/route.ts`, not only `app/api/**` (#2628): the
+  internal apps, auth API, MCP OAuth routes, short-link redirect, metadata and
+  download handlers are on the same manifest and exemption contract. A route
+  handler cannot read a JSON or multipart body without `readJsonWithin` /
+  `readMultipartWithin`; a new body read outside `app/api` cannot join the
+  `#2101` ratchet.
 
 The seam refuses an incomplete declaration at module load — `limiter: 'ip'`
 without `limiters.ip`, `who: 'token'` without `authenticate` — which surfaces as
@@ -71,6 +77,11 @@ a build failure, not a request that silently runs uncapped.
 
 ## Consequences
 
+- The gate covers every App Router handler (#2628): the 69 handlers outside
+  `app/api` now have manifest rows. The 43 internal-app handlers moved behind
+  `defineRoute` and the short-link redirect did too; the auth, MCP OAuth,
+  metadata, download and three linksnap routes remain dated exemptions with
+  bounded body reads and their credential/limiter ordering made explicit.
 - Five routes are migrated in this change: the community group's public reads
   (`index`, `search`, `following`), its engagement read and its comment read and
   write. Their rows are rendered, and the two bounded JSON routes leave the

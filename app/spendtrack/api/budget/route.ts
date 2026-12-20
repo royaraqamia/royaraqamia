@@ -1,23 +1,36 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { getBudget, setBudget, deleteBudget } from '@/backend/controllers/spendtrack';
+import { deleteBudget, getBudget, setBudget } from '@/backend/controllers/spendtrack';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const categoryId = searchParams.get('categoryId') ?? undefined;
-  return toNextResponse(await getBudget(searchParams.get('month') ?? '', categoryId));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => {
+      const { searchParams } = new URL(request.url);
+      return getBudget(
+        searchParams.get('month') ?? '',
+        searchParams.get('categoryId') ?? undefined
+      );
+    },
+  }
+);
 
-export async function PUT(req: NextRequest) {
-  const body = await req.json();
-  const result = await setBudget(body);
-  return toNextResponse(result);
-}
+export const PUT = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ body }) => setBudget((body ?? {}) as Record<string, unknown>),
+  }
+);
 
-export async function DELETE(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const categoryId = searchParams.get('categoryId') ?? undefined;
-  const body = await req.json().catch(() => ({}));
-  const result = await deleteBudget(searchParams.get('month') ?? '', categoryId, body);
-  return toNextResponse(result);
-}
+export const DELETE = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ request, body }) => {
+      const { searchParams } = new URL(request.url);
+      return deleteBudget(
+        searchParams.get('month') ?? '',
+        searchParams.get('categoryId') ?? undefined,
+        (body ?? {}) as Record<string, unknown>
+      );
+    },
+  }
+);

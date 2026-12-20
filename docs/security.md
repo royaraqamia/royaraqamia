@@ -61,8 +61,13 @@ strip it.
 
 ## Who may call each API route
 
-`security/api-surface.json` carries one row per `app/api/**/route.ts`, and
-`npm run check:public-surface` keeps it true (#2462).
+`security/api-surface.json` carries one row per `app/**/route.ts` (every App
+Router handler, not only `app/api/**`), and `npm run check:public-surface` keeps
+it true (#2462, #2628). That includes the internal apps under `app/cards/api`,
+`app/habitflow/api`, `app/linksnap/api`, `app/notes/api`, `app/quran/api` and
+`app/spendtrack/api`, the auth API and callback, the MCP OAuth and transport
+routes, the short-link redirect, `.well-known` metadata, `llms.txt` and the
+Android download route.
 
 A migrated route declares its policy once, in a `defineRoute` descriptor
 (`backend/transport/route.ts`), and the seam installs it: the credential door,
@@ -71,7 +76,9 @@ handler (#2470, ADR-0278). The check renders that route's row from the
 descriptor (`--write` rewrites it), so the row and the code cannot disagree, and
 a route that still exports a raw `GET`/`POST` fails until it is migrated or
 listed in `security/api-surface-exemptions.json` — a dated list that may only
-shrink.
+shrink. A multipart body must go through `readMultipartWithin`; a JSON body
+must go through `readJsonWithin` (the `#2101` ratchet remains only for the
+legacy `app/api` routes still being migrated).
 
 The rows that remain hand-written describe a controller-owned policy — sometimes
 four modules deep, inside a service the controller reaches through a factory —

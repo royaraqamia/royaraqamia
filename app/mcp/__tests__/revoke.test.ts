@@ -42,6 +42,7 @@ function makeReq(fields: Record<string, string> = {}): NextRequest {
   return {
     url: 'http://localhost/mcp/revoke',
     headers: new Headers({ 'cf-ray': '8f3c-test', 'cf-connecting-ip': IP }),
+    bodyUsed: true,
     formData: async () => form,
   } as unknown as NextRequest;
 }

@@ -115,6 +115,38 @@
     {
       "prefix": "app/api/version/",
       "reason": "the app update routes have not moved to `defineRoute` yet"
+    },
+    {
+      "prefix": "app/android-download/",
+      "reason": "the APK download route answers a streamed Response with range headers, not a JSON result"
+    },
+    {
+      "prefix": "app/auth/",
+      "reason": "the auth API and OAuth callback keep cookie-carrying redirect responses and the auth service's email/IP ceilings; their body reads are bounded"
+    },
+    {
+      "prefix": "app/llms.txt/",
+      "reason": "the agent table of contents is a static text Response, not a JSON result"
+    },
+    {
+      "prefix": "app/linksnap/api/availability/",
+      "reason": "the slug-availability route's ceiling stays in the controller, after its session/bearer guard"
+    },
+    {
+      "prefix": "app/linksnap/api/shorten/",
+      "reason": "the shorten ceiling keys on the optional resolved identity in the controller; the route now runs identity, ceiling and bounded body in that order"
+    },
+    {
+      "prefix": "app/linksnap/api/unlock/",
+      "reason": "the unlock ceiling stays in the controller with its after() click write; the route now runs the ceiling before the bounded body"
+    },
+    {
+      "prefix": "app/mcp/",
+      "reason": "the MCP OAuth and data-plane routes answer Response, redirect or stream objects; they keep the limiter before the bounded body"
+    },
+    {
+      "prefix": "app/.well-known/",
+      "reason": "the OAuth discovery documents are metadata Responses with CORS headers, not JSON results"
     }
   ]
 }

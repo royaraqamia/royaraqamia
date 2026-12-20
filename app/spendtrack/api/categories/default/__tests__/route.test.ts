@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
 
 interface RawRow {
   [key: string]: unknown;
@@ -133,7 +134,8 @@ beforeEach(() => {
 
 describe('GET /spendtrack/api/categories/default', () => {
   it('returns only ownerless live defaults without member ids in the response keys', async () => {
-    const response = await GET();
+    const request = new NextRequest('http://localhost/spendtrack/api/categories/default');
+    const response = await GET(request, { params: Promise.resolve({}) });
     const body = (await response.json()) as { categories: Array<Record<string, unknown>> };
 
     expect(response.status).toBe(200);
@@ -150,7 +152,8 @@ describe('GET /spendtrack/api/categories/default', () => {
   });
 
   it('selects an explicit projection and requires user_id to be null', async () => {
-    await GET();
+    const request = new NextRequest('http://localhost/spendtrack/api/categories/default');
+    await GET(request, { params: Promise.resolve({}) });
 
     const call = calls.find((entry) => entry.table === 'categories');
     expect(call?.select).toBeDefined();

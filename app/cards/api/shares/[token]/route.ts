@@ -1,6 +1,5 @@
 import { deckSharePreviewRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { getSharedDeckPreview, revokeDeckShare } from '@/backend/controllers/flashcards';
-import { toNextResponse } from '@/backend/transport/http-result';
 import {
   defineRoute,
   type RouteFacts,
@@ -33,7 +32,9 @@ export const GET = defineTokenRoute(
 );
 
 /** Revoking a link: the token stops answering, and its snapshot is wiped. */
-export async function DELETE(_req: Request, { params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  return toNextResponse(await revokeDeckShare(token));
-}
+export const DELETE = defineTokenRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ params }) => revokeDeckShare(params.token),
+  }
+);

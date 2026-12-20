@@ -1,8 +1,14 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { bulkLinkAction } from '@/backend/controllers/linksnap';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await bulkLinkAction(req.headers.get('Authorization'), body ?? {}));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    door: 'either',
+    handler: async ({ request, body }) =>
+      bulkLinkAction(
+        request.headers.get('Authorization'),
+        (body ?? {}) as { action?: unknown; codes?: unknown; expiresAt?: unknown }
+      ),
+  }
+);

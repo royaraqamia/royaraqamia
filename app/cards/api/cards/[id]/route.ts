@@ -1,20 +1,40 @@
-import { NextRequest } from 'next/server';
-
 import { deleteCard, updateCard } from '@/backend/controllers/flashcards';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { parseBody } from '@/backend/transport/request-body';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 import { FlashcardDeleteSchema, FlashcardUpdateSchema } from '@/shared/contracts/flashcards';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const parsed = parseBody(FlashcardUpdateSchema, await req.json().catch(() => null));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await updateCard(id, parsed.data));
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const parsed = parseBody(FlashcardDeleteSchema, await req.json().catch(() => ({})));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await deleteCard(id, parsed.data));
-}
+export const PATCH = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) => {
+      const parsed = parseBody(FlashcardUpdateSchema, body);
+      if (!parsed.ok) return parsed.result;
+      return updateCard(params.id, parsed.data);
+    },
+  }
+);
+
+export const DELETE = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) => {
+      const parsed = parseBody(FlashcardDeleteSchema, body === undefined ? {} : body);
+      if (!parsed.ok) return parsed.result;
+      return deleteCard(params.id, parsed.data);
+    },
+  }
+);

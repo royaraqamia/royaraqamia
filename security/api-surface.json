@@ -76,6 +76,30 @@
     ]
   },
   "routes": {
+    "app/.well-known/oauth-authorization-server/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/.well-known/oauth-protected-resource/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/[code]/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/android-download/[file]/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/account/assistant/audit/route.ts": {
       "who": "member",
       "whoAt": "backend/controllers/agent-action-audit.ts",
@@ -1571,6 +1595,457 @@
     },
     "app/api/version/route.ts": {
       "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/auth/api/google/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/services/auth/auth-service.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/auth/api/login/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/services/auth/auth-service.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/auth/api/logout/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/auth/api/resend-otp/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/services/auth/auth-service.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/auth/api/reset-password/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/services/auth/auth-service.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/auth/api/session/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/auth/api/signup/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/services/auth/auth-service.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/auth/api/update-password/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/services/auth/auth-service.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/auth/api/verify-otp/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/services/auth/auth-service.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/auth/callback/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/cards/api/cards/[id]/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/cards/api/cards/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/cards/api/decks/[id]/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/cards/api/decks/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/cards/api/import/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "multipart",
+      "telemetry": "none"
+    },
+    "app/cards/api/reviews/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/cards/api/shares/[token]/copy/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/cards/api/shares/[token]/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/transport/route.ts",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/cards/api/shares/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/cards/api/sync/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/auth/user/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/backup/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/export/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/habits/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/logs/kind/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/logs/note/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/logs/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/habitflow/api/sync/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/admin/moderate/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/admin/stats/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/analytics/[code]/export/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/analytics/[code]/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/availability/route.ts": {
+      "who": "member",
+      "whoAt": "backend/controllers/linksnap.ts",
+      "limiter": "ip",
+      "limiterAt": "backend/controllers/linksnap.ts",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/links/bulk/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/links/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/links/sync/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/shorten/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/controllers/linksnap.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/linksnap/api/unlock/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "backend/controllers/linksnap.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/llms.txt/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/mcp/authorize/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "app/mcp/authorize/route.ts",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/mcp/callback/route.ts": {
+      "who": "member",
+      "whoAt": "backend/controllers/mcp-marketplace.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/mcp/connect/consent/route.ts": {
+      "who": "token",
+      "whoAt": "backend/shared/mcp-token-crypto.ts",
+      "limiter": "ip",
+      "limiterAt": "app/mcp/connect/consent/route.ts",
+      "body": "multipart",
+      "telemetry": "none"
+    },
+    "app/mcp/icon/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "app/mcp/icon/route.ts",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/mcp/register/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "app/mcp/register/route.ts",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/mcp/revoke/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "app/mcp/revoke/route.ts",
+      "body": "multipart",
+      "telemetry": "none"
+    },
+    "app/mcp/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "app/mcp/route.ts",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/mcp/token/route.ts": {
+      "who": "public",
+      "limiter": "ip",
+      "limiterAt": "app/mcp/token/route.ts",
+      "body": "multipart",
+      "telemetry": "none"
+    },
+    "app/notes/api/notes/[id]/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/notes/api/notes/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/notes/api/sync/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/quran/api/bookmarks/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/quran/api/position/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/quran/api/sync/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/budget/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/categories/[id]/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/categories/default/route.ts": {
+      "who": "public",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/categories/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/expenses/[id]/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/expenses/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/export/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/import/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/recurring/[id]/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/recurring/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/settings/currency/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/spendtrack/api/sync/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
       "limiter": "none",
       "body": "none",
       "telemetry": "none"

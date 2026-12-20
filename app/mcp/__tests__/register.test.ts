@@ -14,8 +14,14 @@ vi.mock('@/backend/config/mcp', () => ({
 import { POST } from '@/app/mcp/register/route';
 
 function makeReq(body: unknown): NextRequest {
+  const text = JSON.stringify(body);
   return {
-    json: vi.fn().mockResolvedValue(body),
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    }),
     headers: new Headers(),
   } as unknown as NextRequest;
 }

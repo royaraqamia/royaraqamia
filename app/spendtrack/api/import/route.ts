@@ -1,9 +1,9 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { importExpenses } from '@/backend/controllers/spendtrack';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const result = await importExpenses(body);
-  return toNextResponse(result);
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ body }) => importExpenses((body ?? {}) as Record<string, unknown>),
+  }
+);

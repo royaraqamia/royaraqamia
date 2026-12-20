@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getAuthUserInfo } from '@/backend/controllers/habitflow';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(_req: NextRequest) {
-  return toNextResponse(await getAuthUserInfo());
-}
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => getAuthUserInfo() }
+);

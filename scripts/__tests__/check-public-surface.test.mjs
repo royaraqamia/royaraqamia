@@ -49,13 +49,14 @@ const row = (overrides = {}) => ({
 const route = (body) => `export async function POST(req) {\n${body}\n}\n`;
 
 describe('route discovery', () => {
-  it('finds every route file and reads its body kind', () => {
+  it('finds every route file, inside and outside app/api, and reads its body kind', () => {
     const root = makeRepo({
       'app/api/one/route.ts': route('  return req.json();'),
       'app/api/two/route.ts': route('  return req.text();'),
       'app/api/three/route.ts': route('  const form = await readMultipartWithin(req, 10);'),
       'app/api/four/route.ts': route('  return NextResponse.json({ ok: true });'),
       'app/api/four/page.tsx': 'export default function Page() { return null; }',
+      'app/cards/api/five/route.ts': route('  return readJsonWithin(req, 10);'),
     });
 
     expect(apiRoutes(root)).toEqual([
@@ -63,13 +64,72 @@ describe('route discovery', () => {
       'app/api/one/route.ts',
       'app/api/three/route.ts',
       'app/api/two/route.ts',
+      'app/cards/api/five/route.ts',
     ]);
     expect(bodyKind('app/api/one/route.ts', root)).toBe('json');
     expect(bodyKind('app/api/two/route.ts', root)).toBe('json');
     expect(bodyKind('app/api/three/route.ts', root)).toBe('multipart');
     expect(bodyKind('app/api/four/route.ts', root)).toBe('none');
+    expect(bodyKind('app/cards/api/five/route.ts', root)).toBe('json');
     expect(bodyBounded('app/api/three/route.ts', root)).toBe(true);
+    expect(bodyBounded('app/cards/api/five/route.ts', root)).toBe(true);
     expect(bodyBounded('app/api/one/route.ts', root)).toBe(false);
+  });
+
+  it('fails a route outside app/api that has no row or exemption', () => {
+    const root = makeRepo({ 'app/cards/api/one/route.ts': route('  return null;') });
+
+    const missing = checkSurface({ manifest: manifest({}), repoRoot: root, exemptions: null });
+    expect(missing.some((error) => error.includes('app/cards/api/one/route.ts: has no row'))).toBe(
+      true
+    );
+    expect(missing.some((error) => error.includes('still exports a raw method'))).toBe(true);
+
+    const exempt = checkSurface({
+      manifest: manifest({ 'app/cards/api/one/route.ts': row() }),
+      repoRoot: root,
+      exemptions: {
+        issue: 2470,
+        expires: '2027-06-30',
+        groups: [{ prefix: 'app/cards/api/', reason: 'migrating' }],
+      },
+    });
+    expect(exempt).toEqual([]);
+  });
+
+  it('fails a route outside app/api that reads a body without the bounded reader', () => {
+    const root = makeRepo({
+      'app/cards/api/json/route.ts': route('  return req.json();'),
+      'app/cards/api/form/route.ts': route('  return req.formData();'),
+      'app/cards/api/bounded/route.ts': route('  return readJsonWithin(req, 10);'),
+      'app/cards/api/bounded-form/route.ts': route('  return readMultipartWithin(req, 10);'),
+    });
+    const rows = {
+      'app/cards/api/json/route.ts': row({ body: 'json' }),
+      'app/cards/api/form/route.ts': row({ body: 'multipart' }),
+      'app/cards/api/bounded/route.ts': row({ body: 'json' }),
+      'app/cards/api/bounded-form/route.ts': row({ body: 'multipart' }),
+    };
+    // Even naming the route on #2101's ratchet cannot excuse a body outside app/api.
+    const errors = validate({
+      manifest: manifest(rows, {
+        unbounded: { issue: 2101, routes: ['app/cards/api/json/route.ts'] },
+      }),
+      repoRoot: root,
+    });
+
+    expect(
+      errors.some((error) => error.includes('app/cards/api/json/route.ts: reads a JSON body'))
+    ).toBe(true);
+    expect(
+      errors.some((error) =>
+        error.includes('app/cards/api/form/route.ts: reads a multipart body without')
+      )
+    ).toBe(true);
+    expect(errors.some((error) => error.includes('app/cards/api/bounded/route.ts'))).toBe(false);
+    expect(errors.some((error) => error.includes('app/cards/api/bounded-form/route.ts'))).toBe(
+      false
+    );
   });
 
   it('reads who can reach a file from its weakest method', () => {
@@ -284,9 +344,12 @@ describe('manifest validation', () => {
     );
   });
 
-  it('passes the real tree', () => {
+  it('passes the real tree and enumerates every route it carries', () => {
     const raw = readFileSync(MANIFEST, 'utf8');
-    expect(checkSurface({ manifest: JSON.parse(raw), raw })).toEqual([]);
+    const manifest = JSON.parse(raw);
+    expect(checkSurface({ manifest, raw })).toEqual([]);
+    expect(apiRoutes()).toEqual(Object.keys(manifest.routes).sort());
+    expect(apiRoutes().some((route) => !route.startsWith('app/api/'))).toBe(true);
   });
 });
 

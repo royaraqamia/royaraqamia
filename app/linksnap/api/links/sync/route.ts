@@ -1,8 +1,11 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { listLinksForSync } from '@/backend/controllers/linksnap';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await listLinksForSync(req.headers.get('Authorization'), searchParams));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    door: 'either',
+    handler: async ({ request }) =>
+      listLinksForSync(request.headers.get('Authorization'), new URL(request.url).searchParams),
+  }
+);

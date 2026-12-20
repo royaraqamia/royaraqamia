@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 const mockResolveSession = vi.fn();
 const mockDeleteNote = vi.fn();
@@ -34,14 +34,31 @@ const UPDATED_AT = '2026-10-17T08:30:00.000Z';
 
 /** A request whose body is whatever `json` resolves or rejects with. */
 function makeReq(json: () => Promise<unknown>): NextRequest {
-  return { json: vi.fn(json), headers: new Headers() } as unknown as NextRequest;
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        const value = await json();
+        if (value !== undefined) {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(value)));
+        }
+      } catch {
+        // A rejected read models an absent body.
+      }
+      controller.close();
+    },
+  });
+  return {
+    body,
+    url: 'http://localhost/notes/api',
+    headers: new Headers(),
+  } as unknown as NextRequest;
 }
 
 function params(id = NOTE_ID) {
   return { params: Promise.resolve({ id }) };
 }
 
-function readBody<T>(res: NextResponse): T {
+function readBody<T>(res: Response): T {
   return (res as unknown as { body: T }).body;
 }
 

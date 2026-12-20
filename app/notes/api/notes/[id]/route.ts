@@ -1,23 +1,42 @@
-import { NextRequest } from 'next/server';
-
 import { deleteNote, updateNote } from '@/backend/controllers/notes';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { parseBody } from '@/backend/transport/request-body';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 import { NoteDeleteSchema, NoteUpdateSchema } from '@/shared/contracts/notes';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const parsed = parseBody(NoteUpdateSchema, await req.json().catch(() => null));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await updateNote(id, parsed.data));
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  // A delete may legitimately carry no body at all, so a failed read is an
-  // empty one — but a body that *is* there is validated before the repository
-  // sees it, rather than cast (a `null` body used to reach `offlineMeta`).
-  const parsed = parseBody(NoteDeleteSchema, await req.json().catch(() => ({})));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await deleteNote(id, parsed.data));
-}
+export const PATCH = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) => {
+      const parsed = parseBody(NoteUpdateSchema, body);
+      if (!parsed.ok) return parsed.result;
+      return updateNote(params.id, parsed.data);
+    },
+  }
+);
+
+export const DELETE = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) => {
+      // A delete may legitimately carry no body at all, so an empty one is
+      // `{}` — but a JSON `null` is still validated and refused.
+      const parsed = parseBody(NoteDeleteSchema, body === undefined ? {} : body);
+      if (!parsed.ok) return parsed.result;
+      return deleteNote(params.id, parsed.data);
+    },
+  }
+);

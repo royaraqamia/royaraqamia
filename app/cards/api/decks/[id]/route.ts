@@ -1,20 +1,40 @@
-import { NextRequest } from 'next/server';
-
 import { deleteDeck, updateDeck } from '@/backend/controllers/flashcards';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { parseBody } from '@/backend/transport/request-body';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 import { DeckDeleteSchema, DeckUpdateSchema } from '@/shared/contracts/flashcards';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const parsed = parseBody(DeckUpdateSchema, await req.json().catch(() => null));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await updateDeck(id, parsed.data));
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const parsed = parseBody(DeckDeleteSchema, await req.json().catch(() => ({})));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await deleteDeck(id, parsed.data));
-}
+export const PATCH = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) => {
+      const parsed = parseBody(DeckUpdateSchema, body);
+      if (!parsed.ok) return parsed.result;
+      return updateDeck(params.id, parsed.data);
+    },
+  }
+);
+
+export const DELETE = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) => {
+      const parsed = parseBody(DeckDeleteSchema, body === undefined ? {} : body);
+      if (!parsed.ok) return parsed.result;
+      return deleteDeck(params.id, parsed.data);
+    },
+  }
+);

@@ -1,12 +1,15 @@
-import { NextRequest } from 'next/server';
-
 import { createDeck } from '@/backend/controllers/flashcards';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { parseBody } from '@/backend/transport/request-body';
+import { defineRoute } from '@/backend/transport/route';
 import { DeckWriteSchema } from '@/shared/contracts/flashcards';
 
-export async function POST(req: NextRequest) {
-  const parsed = parseBody(DeckWriteSchema, await req.json().catch(() => null));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await createDeck(parsed.data));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ body }) => {
+      const parsed = parseBody(DeckWriteSchema, body);
+      if (!parsed.ok) return parsed.result;
+      return createDeck(parsed.data);
+    },
+  }
+);
