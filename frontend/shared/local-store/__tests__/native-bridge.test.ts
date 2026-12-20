@@ -21,6 +21,10 @@ import {
 import { NotesLocalStore, notesStoreMigrations } from '@/frontend/api/notes/local-store';
 import { DraftsLocalStore, draftsStoreMigrations } from '@/frontend/api/drafts/local-store';
 import { LeadsLocalStore, leadsStoreMigrations } from '@/frontend/api/leads/local-store';
+import {
+  SpendtrackLocalStore,
+  spendtrackStoreMigrations,
+} from '@/frontend/api/spendtrack/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -245,6 +249,45 @@ async function seedLeadsIndexedDb(identity = GUEST_IDENTITY): Promise<IDBFactory
   return factory;
 }
 
+async function seedSpendtrackIndexedDb(identity = userIdentity('u1')): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('spendtrack', identity);
+  const lease = await acquireLocalStore(name, spendtrackStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'categories',
+      put: {
+        id: 'c1',
+        clientId: 'c1',
+        user_id: 'u1',
+        name: 'طعام',
+        colorHex: '#10b981',
+        created_at: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+    },
+    { store: 'meta', put: { key: 'syncCursor', value: 'cursor-1' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'category',
+      type: 'category.create',
+      payload: { clientId: 'c1', name: 'طعام' },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -417,6 +460,59 @@ describe('the bundled shell native Local Store bridge', () => {
 
     const store = await LeadsLocalStore.open(GUEST_IDENTITY, factory);
     expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['lead-intent-1']);
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('migrates SpendTrack records, cursor and Outbox to the native store', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedSpendtrackIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await SpendtrackLocalStore.open(identity, factory);
+    expect((await store.getCategories()).map((category) => category.name)).toEqual(['طعام']);
+    expect(await store.getSyncCursor()).toBe('cursor-1');
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+
+    const native = bridge.partitions.get(localStoreName('spendtrack', identity))!;
+    expect(await native.readAll('categories')).toHaveLength(1);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('spendtrack', identity),
+      spendtrackStoreMigrations,
+      factory
+    );
+    const source = createIndexedDbAdapter(sourceLease, sourceLease.name);
+    expect(await source.readAll('categories')).toEqual([]);
+    expect(await source.getOne('meta', 'syncCursor')).toBeNull();
+    expect(await source.getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    await store.createCategory({ name: 'مواصلات', colorHex: '#111111' });
+    expect((await store.getCategories()).map((category) => category.name)).toEqual([
+      'طعام',
+      'مواصلات',
+    ]);
+    expect((await store.getOutbox()).map((entry) => entry.type)).toEqual([
+      'category.create',
+      'category.create',
+    ]);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps SpendTrack on IndexedDB when native migration fails', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedSpendtrackIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await SpendtrackLocalStore.open(identity, factory);
+    expect((await store.getCategories()).map((category) => category.name)).toEqual(['طعام']);
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);
