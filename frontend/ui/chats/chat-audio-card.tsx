@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, FileText, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
@@ -20,6 +20,11 @@ import type { ChatAttachment } from '@/shared/contracts/chat';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
 import { MediaPlayedButton, SleepTimerSelect } from '@/frontend/ui/chat-audio/audio-controls';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
+import {
+  MediaLoadingPill,
+  MediaTransferOverlay,
+  type InlineTransferState,
+} from './chat-inline-actions';
 import { CHAT_FILE_PREVIEWS_COPY } from './chat-file-previews-copy';
 import { VOICE_COPY } from './voice-copy';
 import { revokePreviewUrl } from './video-first-frame';
@@ -48,6 +53,9 @@ export function ChatAudioCard({
   onDownload,
   downloadLabel,
   transcript,
+  menu,
+  transferState,
+  onRetryTransfer,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -58,6 +66,9 @@ export function ChatAudioCard({
   onDownload?: () => void;
   downloadLabel?: string;
   transcript?: string | null;
+  menu?: ReactNode;
+  transferState?: InlineTransferState;
+  onRetryTransfer?: () => void;
 }) {
   const {
     track,
@@ -232,8 +243,13 @@ export function ChatAudioCard({
       onTouchStart={() => setNear(true)}
       className="flex w-full min-w-52 flex-col gap-1"
     >
-      <span className="truncate text-[11px] leading-4" dir="auto">
-        {attachment.fileName}
+      <span className="flex items-center gap-1">
+        <span className="min-w-0 flex-1 truncate text-[11px] leading-4" dir="auto">
+          {attachment.fileName}
+        </span>
+        {near && !url && !failed ? <MediaLoadingPill /> : null}
+        <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
+        {menu}
       </span>
 
       <div className="flex items-center gap-1.5">

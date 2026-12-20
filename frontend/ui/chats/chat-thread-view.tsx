@@ -184,6 +184,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     sendLocation,
     retrySend,
     attachmentUrl,
+    mediaUrl,
     edit,
     remove,
     respond,
@@ -350,7 +351,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
             }
           : {}),
         ...(item.transcript ? { transcript: item.transcript } : {}),
-        resolveUrl: async () => item.url,
+        resolveUrl: () => mediaUrl(item),
       });
     }
     return [...items.values()];
@@ -362,6 +363,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     peerName,
     user?.id,
     attachmentUrl,
+    mediaUrl,
   ]);
 
   function openAttachment(attachment: ChatAttachment) {
@@ -717,6 +719,15 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     window.location.assign(url);
   }
 
+  async function handleDownloadMedia(media: ChatMedia) {
+    const url = await mediaUrl(media);
+    if (!url) {
+      setNotice(CHAT_THREAD_COPY.downloadFailed);
+      return;
+    }
+    window.location.assign(url);
+  }
+
   /**
    * Forwarding copies the file: a link to the original attachment would make
    * the recipient depend on a thread they are not in, so the bytes go through
@@ -943,6 +954,13 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onOpen={openAttachment}
         onOpenMedia={openMedia}
         resolveAttachmentUrl={attachmentUrl}
+        resolveMediaUrl={mediaUrl}
+        onDownloadMedia={(media) => void handleDownloadMedia(media)}
+        onForwardItem={(itemId) => {
+          const found = viewerItems.find((entry) => entry.id === itemId);
+          if (found) setForwardItem(found);
+        }}
+        onJumpToMessage={(messageId) => focusChatMessage(messageId)}
         className="dialog-scrollbar-touch-none"
         atBottom={atBottomRef}
         focusMessageId={focusMessageId}
