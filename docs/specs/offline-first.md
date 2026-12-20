@@ -184,9 +184,12 @@ Honest list of what stands between us and the bar, each with the file that shows
    open item on the device side is delivery badges, and each product gains its native background path
    with the screen that ports it.
 2. **The offline e2e suite's owned-data half runs in CI, and the sign-in is paced to the product's
-   own limit.** Every spec is `test.skip(!ENABLED)` behind its own env flag; the `E2E: Offline` workflow
-   sets them for every wired spec except `lead-offline`, which stays out because it writes a row the
-   suite cannot remove, and runs them serially. Serial is necessary but not sufficient: the login
+   own limit.** Every owned-data spec is `test.skip(!ENABLED)` behind its own env flag, and the
+   suite's membership is declared once in `e2e/offline-suite.json` (checked by
+   `npm run check:e2e-wiring`): the `E2E: Offline` workflow takes its spec list from that manifest,
+   sets the flags for every wired spec, and records the intentional omissions with their reasons —
+   `lead-offline`, which stays out because it writes a row the suite cannot remove, and
+   `spendtrack-multidevice`, which needs two signed-in devices — and runs the wired specs serially. Serial is necessary but not sufficient: the login
    endpoint allows five attempts per email per minute and seven specs signed in inside half a minute, so
    the sixth and seventh came back as a 400 whose message is the rate limit — red for a reason that
    looked like the product and was the suite (#386). Every sign-in now goes through `e2e/sign-in.ts`,

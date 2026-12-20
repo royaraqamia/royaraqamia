@@ -1,0 +1,409 @@
+{
+  "schemaVersion": 1,
+  "specs": [
+    {
+      "spec": "e2e/dialog-focus-return.spec.ts",
+      "env": null,
+      "sources": ["frontend/ui/primitives/dialog.tsx", "frontend/ui/assistant/**"]
+    },
+    {
+      "spec": "e2e/public-offline.spec.ts",
+      "env": "PUBLIC_OFFLINE_E2E",
+      "sources": [
+        "public/sw.js",
+        "public/sw-routing.js",
+        "scripts/generate-sw-precache.mjs",
+        "frontend/shared/local-store/**",
+        "frontend/ui/shared/lazy-chunk.ts"
+      ]
+    },
+    {
+      "spec": "e2e/view-return.spec.ts",
+      "env": null,
+      "sources": ["frontend/state/**"]
+    },
+    {
+      "spec": "e2e/responsive-offline.spec.ts",
+      "env": "PUBLIC_OFFLINE_E2E",
+      "sources": [
+        "public/sw.js",
+        "frontend/shared/local-store/**",
+        "frontend/ui/shared/lazy-chunk.ts"
+      ]
+    },
+    {
+      "spec": "e2e/perf-paint.spec.ts",
+      "env": "PAINT_E2E",
+      "sources": [
+        "frontend/shared/perf-marks.ts",
+        "frontend/ui/AppPerfObserver.tsx",
+        "shared/contracts/app-perf-limits.ts",
+        "scripts/paint-budget.ts",
+        "scripts/perf-paint.mjs",
+        "perf/paint-budget.json",
+        "perf/paint-baseline.json"
+      ]
+    },
+    {
+      "spec": "e2e/cached-revisit.spec.ts",
+      "env": "CACHED_REVISIT_E2E",
+      "sources": [
+        "scripts/cached-read-budget.ts",
+        "perf/cached-read-budget.json",
+        "frontend/shared/local-store/**"
+      ]
+    },
+    {
+      "spec": "e2e/spendtrack-offline.spec.ts",
+      "env": "SPENDTRACK_OFFLINE_E2E",
+      "sources": ["frontend/api/spendtrack/**", "frontend/ui/spendtrack/**", "app/spendtrack/**"]
+    },
+    {
+      "spec": "e2e/habitflow-sync-resume.spec.ts",
+      "env": "HABITFLOW_SYNC_E2E",
+      "sources": ["frontend/api/habitflow/**", "frontend/ui/habitflow/**", "app/habitflow/**"]
+    },
+    {
+      "spec": "e2e/linksnap-offline.spec.ts",
+      "env": "LINKSNAP_OFFLINE_E2E",
+      "sources": ["frontend/api/linksnap/**", "frontend/ui/linksnap/**", "app/linksnap/**"]
+    },
+    {
+      "spec": "e2e/chats-offline.spec.ts",
+      "env": "CHATS_OFFLINE_E2E",
+      "sources": ["frontend/api/chats/**", "frontend/ui/chats/**", "app/chats/**"]
+    },
+    {
+      "spec": "e2e/composer-drafts.spec.ts",
+      "env": "CHATS_OFFLINE_E2E",
+      "sources": ["frontend/api/drafts/**", "frontend/ui/chats/**", "app/chats/**"]
+    },
+    {
+      "spec": "e2e/product-offline-render.spec.ts",
+      "env": "PRODUCT_OFFLINE_E2E",
+      "sources": [
+        "frontend/api/sync-products.ts",
+        "frontend/api/sw-outbox.ts",
+        "frontend/api/sync-flush.ts",
+        "frontend/api/sync-flush-entry.ts",
+        "frontend/shared/local-store/drain-entry.ts",
+        "public/sync-flush.html",
+        "scripts/build-sync-flush.mjs",
+        "scripts/build-sw-outbox.mjs"
+      ]
+    },
+    {
+      "spec": "e2e/quran-sync.spec.ts",
+      "env": "QURAN_SYNC_E2E",
+      "sources": ["frontend/api/quran/**", "frontend/ui/quran/**", "app/quran/**"]
+    },
+    {
+      "spec": "e2e/notes-offline.spec.ts",
+      "env": "NOTES_OFFLINE_E2E",
+      "sources": ["frontend/api/notes/**", "frontend/ui/notes/**", "app/notes/**"]
+    },
+    {
+      "spec": "e2e/notes.spec.ts",
+      "env": null,
+      "sources": ["frontend/ui/notes/**", "app/notes/**", "frontend/shared/local-store/**"]
+    },
+    {
+      "spec": "e2e/sync-chaos.spec.ts",
+      "env": "SYNC_CHAOS_E2E",
+      "sources": [
+        "frontend/api/habitflow/**",
+        "frontend/api/sw-outbox.ts",
+        "frontend/api/sync-flush.ts",
+        "frontend/shared/local-store/**",
+        "scripts/build-sync-flush.mjs"
+      ]
+    },
+    {
+      "spec": "e2e/sync-flush.spec.ts",
+      "env": "SYNC_FLUSH_E2E",
+      "sources": [
+        "frontend/api/sync-products.ts",
+        "frontend/api/sw-outbox.ts",
+        "frontend/api/sync-flush.ts",
+        "frontend/api/sync-flush-entry.ts",
+        "frontend/shared/local-store/**",
+        "frontend/shared/persistent-storage.ts",
+        "public/sync-flush.html",
+        "scripts/build-sync-flush.mjs",
+        "frontend/api/habitflow/**"
+      ]
+    },
+    {
+      "spec": "e2e/comment-edit.spec.ts",
+      "env": "BLOGPRESS_OFFLINE_E2E",
+      "sources": ["frontend/api/blogpress/**", "app/community/**", "frontend/ui/community/**"]
+    },
+    {
+      "spec": "e2e/chat-edit-delete.spec.ts",
+      "env": "CHATS_OFFLINE_E2E",
+      "sources": ["frontend/api/chats/**", "frontend/ui/chats/**", "app/chats/**"]
+    },
+    {
+      "spec": "e2e/chat-external-link.spec.ts",
+      "env": "CHATS_OFFLINE_E2E",
+      "sources": ["frontend/ui/chats/**", "app/chats/**"]
+    },
+    {
+      "spec": "e2e/quran-offline-audio.spec.ts",
+      "env": null,
+      "sources": [
+        "frontend/api/quran/**",
+        "frontend/ui/quran/**",
+        "app/quran/**",
+        "public/sw.js",
+        "public/sw-routing.js"
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "spec": "e2e/account-first-paint.spec.ts",
+      "reason": "Account list first-paint regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/account-gated-read.spec.ts",
+      "reason": "Account gated-read regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/account-links-control-names.spec.ts",
+      "reason": "Accessible-name regression for owned-link controls; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/app-chrome.spec.ts",
+      "reason": "App-chrome layout regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/appearance.spec.ts",
+      "reason": "Appearance/theme preference regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/assistant-badge-css.spec.ts",
+      "reason": "Assistant badge styling regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/assistant-first-screen.spec.ts",
+      "reason": "Assistant first-screen regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/assistant-header-door.spec.ts",
+      "reason": "Assistant header navigation regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/assistant-roster-cache.spec.ts",
+      "reason": "Assistant roster cache regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/assistant-turn-outlives-request.spec.ts",
+      "reason": "Assistant turn lifecycle regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/assistant-warm-up.spec.ts",
+      "reason": "Assistant chunk warm-up regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/athkar.spec.ts",
+      "reason": "Athkar reading-surface smoke spec; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/back-control.spec.ts",
+      "reason": "Back-navigation stack regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/chat-thread-media.spec.ts",
+      "reason": "Chat media weight and scrolling measurement; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/chats-new-door-weight.spec.ts",
+      "reason": "Chat new-door weight measurement; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/chrome-prefetch.spec.ts",
+      "reason": "Chrome prefetch policy measurement; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/chrome-trigger-contrast.spec.ts",
+      "reason": "Chrome trigger contrast regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/chrome-unread-badge-contrast.spec.ts",
+      "reason": "Unread badge contrast regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/coding-new-task.spec.ts",
+      "reason": "Coding new-task form regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/community-hub-door.spec.ts",
+      "reason": "Community hub guest-door regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/community-rail.spec.ts",
+      "reason": "Community members rail layout regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/composer-keyboard.spec.ts",
+      "reason": "Composer on-screen keyboard regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/composer-toolbar-order.spec.ts",
+      "reason": "Editor toolbar order regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/csp-connect.spec.ts",
+      "reason": "CSP connect-src policy regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/device-migration.spec.ts",
+      "reason": "Old-origin migration page regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/filled-control-contrast.spec.ts",
+      "reason": "Control contrast regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/flashcards-deck-weight.spec.ts",
+      "reason": "Flashcard deck weight regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/follow-control-names.spec.ts",
+      "reason": "Follow-control accessible-name regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/habitflow-date-url.spec.ts",
+      "reason": "HabitFlow date URL regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/home-apps.spec.ts",
+      "reason": "Homepage app-strip regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/lead-offline.spec.ts",
+      "reason": "Writes a Project Request the suite has no way to remove and the test account has no route to clear one; kept as a documented exclusion in the workflow header."
+    },
+    {
+      "spec": "e2e/mcp-control-names.spec.ts",
+      "reason": "MCP control accessible-name regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/mcp-detail-branches.spec.ts",
+      "reason": "MCP detail-route branch regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/mcp-guide-anchors.spec.ts",
+      "reason": "MCP guide anchor regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/notes-refresh.spec.ts",
+      "reason": "Notes refresh-notice regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/notifications-page.spec.ts",
+      "reason": "Notifications destination regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/perf-pages.spec.ts",
+      "reason": "Gated behind PERF_PAGES=1 and run by the performance measurement job, not the offline suite."
+    },
+    {
+      "spec": "e2e/plan-card-recipe.spec.ts",
+      "reason": "Plan card recipe rendering regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/push.spec.ts",
+      "reason": "Needs a headed browser and a live push subscription (PUSH_E2E=1), which this headless offline job cannot provide."
+    },
+    {
+      "spec": "e2e/quran-audio.spec.ts",
+      "reason": "Quran audio playback regression; offline audio is covered by quran-offline-audio."
+    },
+    {
+      "spec": "e2e/quran-counts.spec.ts",
+      "reason": "Quran ayah-count copy regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/quran-marks.spec.ts",
+      "reason": "Quran silent-letter mark regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/quran-mushaf-markers.spec.ts",
+      "reason": "Quran Mushaf marker regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/quran-reader-paint.spec.ts",
+      "reason": "Quran reader first-paint measurement; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/quran-reader.spec.ts",
+      "reason": "Quran reader state regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/quran-search.spec.ts",
+      "reason": "Quran search browser regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/quran-tafsir-url.spec.ts",
+      "reason": "Quran tafsir URL regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/rates-failure.spec.ts",
+      "reason": "Rates failure-state regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/rates-live-region.spec.ts",
+      "reason": "Rates status-message regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/rates-picker-a11y.spec.ts",
+      "reason": "Rates picker accessibility regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/rates-result-precision.spec.ts",
+      "reason": "Rates result-precision regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/rates-url.spec.ts",
+      "reason": "Rates URL-state regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/responsive-overlay-back.spec.ts",
+      "reason": "Overlay back-navigation regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/scan.spec.ts",
+      "reason": "QR scan upload regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/search-placeholder-contrast.spec.ts",
+      "reason": "Search placeholder contrast regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/spendtrack-multidevice.spec.ts",
+      "reason": "Two-device reconciliation needing two signed-in contexts; kept as a documented exclusion because spendtrack-offline and the sync unit tests cover the same contract."
+    },
+    {
+      "spec": "e2e/strip-arrange-touch.spec.ts",
+      "reason": "Home-strip touch arrange regression; not an offline persistence scenario."
+    },
+    {
+      "spec": "e2e/sw-update.spec.ts",
+      "reason": "Runs in its own E2E: Worker Swap workflow (.github/workflows/e2e-sw-update.yml), not the offline suite."
+    },
+    {
+      "spec": "e2e/visual-baseline.spec.ts",
+      "reason": "Runs in the Visual Baseline workflow (.github/workflows/visual-baseline.yml), not the offline suite."
+    },
+    {
+      "spec": "e2e/visual-contract-comment-dock.spec.ts",
+      "reason": "Belongs to the visual-gate project (check:visual / visual:capture), not the offline suite."
+    },
+    {
+      "spec": "e2e/visual-contract.spec.ts",
+      "reason": "Belongs to the visual-gate project (check:visual / visual:capture), not the offline suite."
+    }
+  ]
+}
