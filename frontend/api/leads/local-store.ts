@@ -1,21 +1,16 @@
-import {
-  GUEST_IDENTITY,
-  localStoreName,
-  type LocalIdentity,
-} from '@/frontend/shared/local-store/identity';
-import { openLocalStore, type LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
-import { LocalStoreConnection } from '@/frontend/shared/local-store/connection';
-import { createIndexedDbAdapter } from '@/frontend/shared/local-store/indexeddb-adapter';
+import { GUEST_IDENTITY, type LocalIdentity } from '@/frontend/shared/local-store/identity';
+import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
 import {
   OUTBOX_STORE,
   type NewOutboxEntry,
   type OutboxEntry,
   type OutboxPage,
 } from '@/frontend/shared/local-store/outbox';
-import { uuidv7 } from '@/frontend/shared/local-store/uuid';
-import { createOutboxAccess } from '@/frontend/shared/local-store/outbox-access';
+import type { RecordAccess } from '@/frontend/shared/local-store/records';
+import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
+import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 
 const PRODUCT = 'leads';
 
@@ -58,28 +53,21 @@ export const leadsStoreMigrations: readonly LocalStoreMigration[] = [
  * closed connection.
  */
 export class LeadsLocalStore {
-  private readonly adapter: LocalStoreAdapter;
+  private readonly scope: LocalStoreScopeBase;
+  private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
-  private readonly writeListeners = new Set<() => void>();
 
   private constructor(
-    db: IDBDatabase,
-    name: string,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.adapter = createIndexedDbAdapter(new LocalStoreConnection(db), name);
-    this.outbox = createOutboxAccess(this.adapter, () => this.notifyWrites());
+    this.scope = scope;
+    this.records = scope.records;
+    this.outbox = scope.outbox;
   }
 
   subscribeWrites(listener: () => void): () => void {
-    this.writeListeners.add(listener);
-    return () => {
-      this.writeListeners.delete(listener);
-    };
-  }
-
-  private notifyWrites(): void {
-    for (const listener of this.writeListeners) listener();
+    return this.records.subscribeWrites(listener);
   }
 
   /**
@@ -90,17 +78,24 @@ export class LeadsLocalStore {
     identity: LocalIdentity = GUEST_IDENTITY,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<LeadsLocalStore> {
-    const name = localStoreName(PRODUCT, identity);
-    const db = await openLocalStore(name, leadsStoreMigrations, factory);
-    return new LeadsLocalStore(db, name, identity);
+    const scope = await openProductStoreWithNativeFallback({
+      product: PRODUCT,
+      identity,
+      migrations: leadsStoreMigrations,
+      factory,
+      nativeVersion: LEADS_STORE_VERSION,
+      nativeRecordStores: [],
+      nativeHasOutbox: true,
+    });
+    return new LeadsLocalStore(scope, identity);
   }
 
   /**
    * Closes the connection: work already in flight settles first, and every
-   * operation after this one resolves without touching IndexedDB (#204).
+   * operation after this one resolves without touching the store (#204).
    */
   close(): void {
-    this.adapter.close();
+    this.scope.close();
   }
 
   // --- Outbox ---------------------------------------------------------------
@@ -125,8 +120,7 @@ export class LeadsLocalStore {
       nextAttemptAt: 0,
     };
 
-    const queued = await this.adapter.commitChanges([{ store: OUTBOX_STORE, put: entry }]);
-    if (queued) this.notifyWrites();
+    await this.records.commitChanges([{ store: OUTBOX_STORE, put: entry }]);
   }
 
   async removeOutbox(seq: number): Promise<void> {
