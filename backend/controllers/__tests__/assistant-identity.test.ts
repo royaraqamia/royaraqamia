@@ -42,26 +42,18 @@ vi.mock('@/backend/services/chat/specialist-catalogue', () => ({
   specialistByKey: (key: string) => (key === 'dentist' ? { key } : null),
 }));
 
-vi.mock('@/backend/transport/session-handler', () => ({
-  withAuthenticatedUser: async (
-    fn: (session: { userId: string; supabase: unknown }) => unknown,
-    options?: { mapError?: (error: unknown) => unknown }
-  ) => {
-    try {
-      return await fn({ userId: 'user-1', supabase: {} });
-    } catch (error) {
-      return options?.mapError ? options.mapError(error) : Promise.reject(error);
-    }
-  },
-}));
-
-vi.mock('@/backend/middleware/http', () => ({ checkRateLimitApi: vi.fn(async () => null) }));
-
 import {
   readAssistantIdentity,
   resetAssistantIdentity,
   saveAssistantIdentity,
 } from '@/backend/controllers/assistant-identity';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
+
+const IDENTITY = {
+  userId: 'user-1',
+  userEmail: 'member@example.com',
+  supabase: {},
+} as unknown as SessionIdentity;
 
 const HEADERS = new Headers({ 'sec-fetch-site': 'same-origin' });
 const BODY = {
@@ -80,7 +72,9 @@ function body(result: Awaited<ReturnType<typeof readAssistantIdentity>>) {
 /** The API refuses a bad key or name itself, before any row is touched. */
 describe('the keyed assistant identity API', () => {
   it('refuses a reserved name for a specialist before the service runs', async () => {
-    const result = body(await saveAssistantIdentity({ ...BODY, name: 'نور' }, HEADERS, 'dentist'));
+    const result = body(
+      await saveAssistantIdentity(IDENTITY, { ...BODY, name: 'نور' }, HEADERS, 'dentist')
+    );
 
     expect(result.status).toBe(400);
     expect(result.body).toMatchObject({ success: false, error: 'هذا الاسم محجوز' });
@@ -88,7 +82,7 @@ describe('the keyed assistant identity API', () => {
   });
 
   it('refuses a key outside the catalogue', async () => {
-    const result = body(await saveAssistantIdentity(BODY, HEADERS, 'ghost'));
+    const result = body(await saveAssistantIdentity(IDENTITY, BODY, HEADERS, 'ghost'));
 
     expect(result.status).toBe(400);
     expect(result.body).toMatchObject({ success: false });
@@ -96,7 +90,7 @@ describe('the keyed assistant identity API', () => {
   });
 
   it('forwards a good key and body in one write', async () => {
-    const result = body(await saveAssistantIdentity(BODY, HEADERS, 'dentist'));
+    const result = body(await saveAssistantIdentity(IDENTITY, BODY, HEADERS, 'dentist'));
 
     expect(result.status).toBe(200);
     expect(mocks.save).toHaveBeenCalledWith('user-1', 'dentist', BODY, expect.any(String));
@@ -106,9 +100,9 @@ describe('the keyed assistant identity API', () => {
     mocks.read.mockResolvedValue({ name: 'حكيم' });
     mocks.reset.mockResolvedValue({ name: 'نور' });
 
-    expect(body(await readAssistantIdentity('dentist')).status).toBe(200);
+    expect(body(await readAssistantIdentity(IDENTITY, 'dentist')).status).toBe(200);
     expect(mocks.read).toHaveBeenCalledWith('user-1', 'dentist');
-    expect(body(await resetAssistantIdentity(HEADERS, 'dentist')).status).toBe(200);
+    expect(body(await resetAssistantIdentity(IDENTITY, HEADERS, 'dentist')).status).toBe(200);
     expect(mocks.reset).toHaveBeenCalledWith('user-1', 'dentist');
   });
 });

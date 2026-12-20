@@ -1,7 +1,5 @@
-import { NextRequest } from 'next/server';
-
 import { getChatAssistant, startChatAssistant } from '@/backend/controllers/chat';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * The assistant thread and the state before it exists.
@@ -12,12 +10,20 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * also projects the first screen's questions from the tool registry. Neither is
  * an error when the answer is "off" or "spent".
  */
-export async function GET(req: NextRequest) {
-  const opening = req.nextUrl.searchParams.get('opening') === '1';
-  const eventId = req.nextUrl.searchParams.get('event') ?? undefined;
-  return toNextResponse(await getChatAssistant({ opening, eventId }));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => {
+      const opening = request.nextUrl.searchParams.get('opening') === '1';
+      const eventId = request.nextUrl.searchParams.get('event') ?? undefined;
+      return getChatAssistant(identity, { opening, eventId });
+    },
+  }
+);
 
-export async function POST(req: NextRequest) {
-  return toNextResponse(await startChatAssistant(req.headers));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => startChatAssistant(identity, request.headers),
+  }
+);

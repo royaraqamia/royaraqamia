@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
-
 import { claimCodingLocalPair } from '@/backend/controllers/coding';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
+import { codingPairClaimRateLimitPolicy } from '@/backend/config/rate-limiter';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 import { ClaimCodingLocalPairSchema } from '@/shared/contracts/coding-agent';
 
 export const runtime = 'nodejs';
@@ -12,10 +12,16 @@ export const dynamic = 'force-dynamic';
  * member's device, and the one-time code in the body is the credential. Only
  * its digest is stored, and it is cleared the moment it is spent.
  */
-export async function POST(req: NextRequest) {
-  const parsed = ClaimCodingLocalPairSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return toNextResponse(jsonResult(400, { success: false, error: 'طلب غير صالح' }));
+export const POST = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'json', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => codingPairClaimRateLimitPolicy(ip) },
+    handler: async ({ body }) => {
+      const parsed = ClaimCodingLocalPairSchema.safeParse(body ?? null);
+      if (!parsed.success) {
+        return jsonResult(400, { success: false, error: 'طلب غير صالح' });
+      }
+      return claimCodingLocalPair(parsed.data);
+    },
   }
-  return toNextResponse(await claimCodingLocalPair(req.headers, parsed.data));
-}
+);

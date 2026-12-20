@@ -6,35 +6,8 @@ const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 const mockDelete = vi.fn();
 const mockVerify = vi.fn();
-const mockGetAuthUser = vi.fn();
-const mockSyncAdminAllowlistMirror = vi.fn();
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
-
-vi.mock('@/backend/config/env', () => ({
-  env: { adminEmails: ['admin@example.com'] },
-}));
-
-vi.mock('@/backend/config/admin-allowlist', () => ({
-  syncAdminAllowlistMirror: (emails: string[]) => mockSyncAdminAllowlistMirror(emails),
-}));
-
-vi.mock('@/backend/config/identity', async () => {
-  const { identityDouble } = await import('@/backend/identity/__tests__/test-double');
-  return identityDouble({
-    session: async () => {
-      const { user, supabase } = await mockGetAuthUser();
-      return { user, client: supabase };
-    },
-    admin: async () => {
-      const { user, supabase } = await mockGetAuthUser();
-      if (!user) return { kind: 'anonymous' };
-      if (user.email !== 'admin@example.com') return { kind: 'forbidden' };
-      await mockSyncAdminAllowlistMirror(['admin@example.com']);
-      return { kind: 'admin', identity: { user, client: supabase } };
-    },
-  });
-});
 
 vi.mock('@/backend/config/certificates', () => ({
   createAdminCertificatesService: () => ({
@@ -61,6 +34,7 @@ import {
   CertificateValidationError,
 } from '@/backend/services/certificates/certificates-service';
 import { RepositoryError } from '@/backend/shared/repository-error';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
 
 const CERTIFICATE = {
   id: 'cert-1',
@@ -80,12 +54,11 @@ const FORM_DATA = {
   issue_date: '2026-01-01',
 };
 
-const ADMIN_SESSION = {
-  user: { id: 'admin-1', email: 'admin@example.com' },
+const ADMIN_IDENTITY = {
+  userId: 'admin-1',
+  userEmail: 'admin@example.com',
   supabase: {},
-};
-const NON_ADMIN_SESSION = { user: { id: 'u-2', email: 'user@example.com' }, supabase: {} };
-const SIGNED_OUT = { user: null, supabase: {} };
+} as unknown as AdminIdentity;
 
 async function readBody<T>(result: Awaited<ReturnType<typeof listCertificates>>): Promise<T> {
   if ('redirect' in result) {
@@ -96,8 +69,6 @@ async function readBody<T>(result: Awaited<ReturnType<typeof listCertificates>>)
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetAuthUser.mockResolvedValue(ADMIN_SESSION);
-  mockSyncAdminAllowlistMirror.mockResolvedValue(undefined);
   mockList.mockResolvedValue({ data: [CERTIFICATE], total: 1 });
   mockGetById.mockResolvedValue(CERTIFICATE);
   mockCreate.mockResolvedValue(CERTIFICATE);
@@ -107,27 +78,8 @@ beforeEach(() => {
 });
 
 describe('listCertificates', () => {
-  it('returns 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await listCertificates(1, 20, '');
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockList).not.toHaveBeenCalled();
-  });
-
-  it('returns 403 for a signed-in non-admin and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await listCertificates(1, 20, '');
-
-    expect(result).toMatchObject({ status: 403 });
-    expect(mockList).not.toHaveBeenCalled();
-    expect(mockSyncAdminAllowlistMirror).not.toHaveBeenCalled();
-  });
-
   it('returns the frozen success payload for an admin', async () => {
-    const result = await listCertificates(2, 10, 'أحمد');
+    const result = await listCertificates(ADMIN_IDENTITY, 2, 10, 'أحمد');
 
     expect(result.status).toBe(200);
     await expect(readBody<{ data: unknown[]; total: number }>(result)).resolves.toEqual({
@@ -135,18 +87,17 @@ describe('listCertificates', () => {
       total: 1,
     });
     expect(mockList).toHaveBeenCalledWith(2, 10, 'أحمد');
-    expect(mockSyncAdminAllowlistMirror).toHaveBeenCalledWith(['admin@example.com']);
   });
 
   it('turns a negative page and page size into the first page at the default size', async () => {
-    const result = await listCertificates(-5, -6, '');
+    const result = await listCertificates(ADMIN_IDENTITY, -5, -6, '');
 
     expect(result.status).toBe(200);
     expect(mockList).toHaveBeenCalledWith(1, 20, '');
   });
 
   it('clamps an oversized page size to the shared maximum', async () => {
-    await listCertificates(1, 1_000_000, '');
+    await listCertificates(ADMIN_IDENTITY, 1, 1_000_000, '');
 
     expect(mockList).toHaveBeenCalledWith(1, 100, '');
   });
@@ -154,7 +105,7 @@ describe('listCertificates', () => {
   it('returns a readable 500 on a genuine failure', async () => {
     mockList.mockRejectedValue(new Error('db down'));
 
-    const result = await listCertificates(1, 20, '');
+    const result = await listCertificates(ADMIN_IDENTITY, 1, 20, '');
 
     expect(result).toMatchObject({
       status: 500,
@@ -164,26 +115,8 @@ describe('listCertificates', () => {
 });
 
 describe('getCertificateById', () => {
-  it('returns 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await getCertificateById('cert-1');
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockGetById).not.toHaveBeenCalled();
-  });
-
-  it('returns 403 for a signed-in non-admin and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await getCertificateById('cert-1');
-
-    expect(result).toMatchObject({ status: 403 });
-    expect(mockGetById).not.toHaveBeenCalled();
-  });
-
   it('returns the certificate for an admin', async () => {
-    const result = await getCertificateById('cert-1');
+    const result = await getCertificateById(ADMIN_IDENTITY, 'cert-1');
 
     expect(result).toMatchObject({ status: 200, body: CERTIFICATE });
   });
@@ -191,7 +124,7 @@ describe('getCertificateById', () => {
   it('returns null for a missing certificate instead of a rejection', async () => {
     mockGetById.mockResolvedValue(null);
 
-    const result = await getCertificateById('missing');
+    const result = await getCertificateById(ADMIN_IDENTITY, 'missing');
 
     expect(result).toMatchObject({ status: 200, body: null });
   });
@@ -199,7 +132,7 @@ describe('getCertificateById', () => {
   it('returns a readable 500 on a genuine failure', async () => {
     mockGetById.mockRejectedValue(new Error('db down'));
 
-    const result = await getCertificateById('cert-1');
+    const result = await getCertificateById(ADMIN_IDENTITY, 'cert-1');
 
     expect(result).toMatchObject({
       status: 500,
@@ -209,26 +142,8 @@ describe('getCertificateById', () => {
 });
 
 describe('createCertificate', () => {
-  it('returns 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await createCertificate({ formData: FORM_DATA });
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockCreate).not.toHaveBeenCalled();
-  });
-
-  it('returns 403 for a signed-in non-admin and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await createCertificate({ formData: FORM_DATA });
-
-    expect(result).toMatchObject({ status: 403 });
-    expect(mockCreate).not.toHaveBeenCalled();
-  });
-
   it('created the certificate as the admin and returns the frozen payload', async () => {
-    const result = await createCertificate({
+    const result = await createCertificate(ADMIN_IDENTITY, {
       formData: FORM_DATA,
       customCode: 'COMP-2026-ABCDEFGH',
     });
@@ -242,7 +157,7 @@ describe('createCertificate', () => {
       new CertificateValidationError({ student_name: 'اسم الطالب قصير جداً' })
     );
 
-    const result = await createCertificate({ formData: FORM_DATA });
+    const result = await createCertificate(ADMIN_IDENTITY, { formData: FORM_DATA });
 
     expect(result).toMatchObject({
       status: 400,
@@ -253,7 +168,7 @@ describe('createCertificate', () => {
   it('maps a code-format error to 400', async () => {
     mockCreate.mockRejectedValue(new CertificateCodeFormatError());
 
-    const result = await createCertificate({ formData: FORM_DATA });
+    const result = await createCertificate(ADMIN_IDENTITY, { formData: FORM_DATA });
 
     expect(result).toMatchObject({ status: 400, body: { success: false } });
   });
@@ -261,7 +176,7 @@ describe('createCertificate', () => {
   it('maps a duplicate code to 409', async () => {
     mockCreate.mockRejectedValue(new CertificateDuplicateCodeError());
 
-    const result = await createCertificate({ formData: FORM_DATA });
+    const result = await createCertificate(ADMIN_IDENTITY, { formData: FORM_DATA });
 
     expect(result).toMatchObject({ status: 409, body: { success: false } });
   });
@@ -269,7 +184,7 @@ describe('createCertificate', () => {
   it('returns the operation-specific 500 on a genuine failure', async () => {
     mockCreate.mockRejectedValue(new Error('db down'));
 
-    const result = await createCertificate({ formData: FORM_DATA });
+    const result = await createCertificate(ADMIN_IDENTITY, { formData: FORM_DATA });
 
     expect(result).toMatchObject({
       status: 500,
@@ -279,26 +194,8 @@ describe('createCertificate', () => {
 });
 
 describe('updateCertificate', () => {
-  it('returns 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await updateCertificate('cert-1', FORM_DATA);
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
-  it('returns 403 for a signed-in non-admin and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await updateCertificate('cert-1', FORM_DATA);
-
-    expect(result).toMatchObject({ status: 403 });
-    expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
   it('returns the frozen success payload for an admin', async () => {
-    const result = await updateCertificate('cert-1', FORM_DATA);
+    const result = await updateCertificate(ADMIN_IDENTITY, 'cert-1', FORM_DATA);
 
     expect(result).toMatchObject({ status: 200, body: { success: true, data: CERTIFICATE } });
     expect(mockUpdate).toHaveBeenCalledWith('cert-1', FORM_DATA);
@@ -309,7 +206,7 @@ describe('updateCertificate', () => {
       new CertificateValidationError({ course_name: 'اسم الدورة قصير جداً' })
     );
 
-    const result = await updateCertificate('cert-1', FORM_DATA);
+    const result = await updateCertificate(ADMIN_IDENTITY, 'cert-1', FORM_DATA);
 
     expect(result).toMatchObject({
       status: 400,
@@ -320,7 +217,7 @@ describe('updateCertificate', () => {
   it('returns the operation-specific 500 on a genuine failure', async () => {
     mockUpdate.mockRejectedValue(new Error('db down'));
 
-    const result = await updateCertificate('cert-1', FORM_DATA);
+    const result = await updateCertificate(ADMIN_IDENTITY, 'cert-1', FORM_DATA);
 
     expect(result).toMatchObject({
       status: 500,
@@ -330,26 +227,8 @@ describe('updateCertificate', () => {
 });
 
 describe('deleteCertificate', () => {
-  it('returns 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await deleteCertificate('cert-1');
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockDelete).not.toHaveBeenCalled();
-  });
-
-  it('returns 403 for a signed-in non-admin and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await deleteCertificate('cert-1');
-
-    expect(result).toMatchObject({ status: 403 });
-    expect(mockDelete).not.toHaveBeenCalled();
-  });
-
   it('returns the frozen success payload for an admin', async () => {
-    const result = await deleteCertificate('cert-1');
+    const result = await deleteCertificate(ADMIN_IDENTITY, 'cert-1');
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
     expect(mockDelete).toHaveBeenCalledWith('cert-1');
@@ -358,7 +237,7 @@ describe('deleteCertificate', () => {
   it('returns the operation-specific 500 on a genuine failure', async () => {
     mockDelete.mockRejectedValue(new Error('db down'));
 
-    const result = await deleteCertificate('cert-1');
+    const result = await deleteCertificate(ADMIN_IDENTITY, 'cert-1');
 
     expect(result).toMatchObject({
       status: 500,
@@ -375,7 +254,6 @@ describe('verifyCertificateWithinCeiling', () => {
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
     expect(mockVerify).toHaveBeenCalledWith('COMP-2026-ABCDEFGH', report);
-    expect(mockGetAuthUser).not.toHaveBeenCalled();
   });
 
   it('answers 200 with a failure body when verification throws', async () => {

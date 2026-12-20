@@ -1,13 +1,23 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { subscribePush, unsubscribePush } from '@/backend/controllers/push';
+import {
+  pushSubscribeRateLimitPolicy,
+  subscribePush,
+  unsubscribePush,
+} from '@/backend/controllers/push';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  return toNextResponse(await subscribePush(body, req.headers));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'subject', body: 'json', telemetry: 'none' },
+  {
+    limiters: { subject: (identity) => pushSubscribeRateLimitPolicy(identity.userId) },
+    handler: async ({ identity, body, request }) =>
+      subscribePush(identity, body ?? {}, request.headers),
+  }
+);
 
-export async function DELETE(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  return toNextResponse(await unsubscribePush(body, req.headers));
-}
+export const DELETE = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body, request }) =>
+      unsubscribePush(identity, body ?? {}, request.headers),
+  }
+);

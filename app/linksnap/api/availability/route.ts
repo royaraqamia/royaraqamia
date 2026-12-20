@@ -1,15 +1,13 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { slugAvailabilityRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { checkCodeAvailability } from '@/backend/controllers/linksnap';
-import { getClientIp } from '@/backend/transport/http';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(
-    await checkCodeAvailability(
-      req.headers.get('Authorization'),
-      getClientIp(req),
-      searchParams.get('code')
-    )
-  );
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    door: 'either',
+    limiters: { ip: (ip) => slugAvailabilityRateLimitPolicy(ip) },
+    handler: async ({ identity, request }) =>
+      checkCodeAvailability(identity, new URL(request.url).searchParams.get('code')),
+  }
+);

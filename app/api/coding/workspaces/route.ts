@@ -1,25 +1,32 @@
-import { NextRequest } from 'next/server';
-
 import { addCodingWorkspace, listCodingWorkspaces } from '@/backend/controllers/coding';
 import { isSameOrigin } from '@/backend/transport/http';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
+import { jsonResult } from '@/backend/transport/http-result';
 import { forbidden } from '@/backend/transport/refusal';
+import { defineRoute } from '@/backend/transport/route';
 import { CreateCodingWorkspaceSchema } from '@/shared/contracts/coding-agent';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
-  return toNextResponse(await listCodingWorkspaces(req.headers));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity }) => listCodingWorkspaces(identity),
+  }
+);
 
-export async function POST(req: NextRequest) {
-  if (!isSameOrigin(req.headers)) {
-    return toNextResponse(forbidden());
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, request, body }) => {
+      if (!isSameOrigin(request.headers)) {
+        return forbidden();
+      }
+      const parsed = CreateCodingWorkspaceSchema.safeParse(body ?? null);
+      if (!parsed.success) {
+        return jsonResult(400, { success: false, error: 'طلب غير صالح' });
+      }
+      return addCodingWorkspace(identity, parsed.data);
+    },
   }
-  const parsed = CreateCodingWorkspaceSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return toNextResponse(jsonResult(400, { success: false, error: 'طلب غير صالح' }));
-  }
-  return toNextResponse(await addCodingWorkspace(req.headers, parsed.data));
-}
+);

@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { logout } from '@/backend/controllers/auth';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(_req: NextRequest) {
-  return toNextResponse(await logout());
-}
+export const POST = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => logout() }
+);

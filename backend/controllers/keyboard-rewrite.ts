@@ -5,10 +5,13 @@ import {
 } from '@/backend/config/keyboard';
 import { KEYBOARD_REWRITE_COPY } from '@/backend/copy/keyboard-rewrite';
 import { AppError } from '@/backend/shared/errors';
+import {
+  mapHandlerError,
+  type BearerIdentity,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
-import { withKeyboardCredential } from '@/backend/transport/keyboard-token-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import {
   KEYBOARD_REWRITE_SCOPE,
@@ -19,6 +22,7 @@ import { USAGE_COUNTERS } from '@/shared/contracts/plans.constants';
 import {
   KEYBOARD_CREDENTIAL_TTL_SECONDS,
   mintKeyboardCredential,
+  verifyKeyboardCredential,
 } from '@/backend/services/keyboard/rewrite-credential';
 
 /**
@@ -31,13 +35,24 @@ import {
  * spend if the single provider call fails or times out.
  */
 
+/**
+ * The token door's verifier, for the route descriptor (#2470). Only the
+ * short-lived rewrite credential is accepted; the seam owns the order and 401.
+ */
+export function authenticateKeyboardRewrite(authorization: string | null): BearerIdentity | null {
+  const credential = verifyKeyboardCredential(authorization);
+  return credential ? { userId: credential.userId, userEmail: '' } : null;
+}
+
 /** Mint the credential after an explicit consent tap on the signed-in site. */
 export async function grantKeyboardRewrite(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }
@@ -63,9 +78,10 @@ export async function grantKeyboardRewrite(
 
 /** One bounded rewrite. The composing text is the only content in the request. */
 export async function rewriteKeyboardText(
-  body: Record<string, unknown>,
-  authorization: string | null
+  identity: BearerIdentity,
+  body: Record<string, unknown>
 ): Promise<HttpResult> {
+  const { userId } = identity;
   const parsed = KeyboardRewriteRequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(400, {
@@ -74,9 +90,8 @@ export async function rewriteKeyboardText(
     });
   }
 
-  return withKeyboardCredential(
-    authorization,
-    async ({ userId }) => {
+  return mapHandlerError(
+    async () => {
       const service = createKeyboardRewriteService();
       if (!service) {
         return jsonResult(503, { success: false, error: keyboardUnavailable() });

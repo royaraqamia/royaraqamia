@@ -89,6 +89,12 @@ export interface RateLimitPolicy {
    * refuse, not remove the ceiling.
    */
   failClosed: boolean;
+  /**
+   * When the ceiling refuses, answer with `Retry-After` seconds derived from
+   * the limiter's own decision (the push subscribe window): a client that
+   * retries on its own schedule stays refused instead of waiting out the window.
+   */
+  retryAfter?: boolean;
 }
 
 const SHORTEN_WINDOW_MS = 10 * 60 * 1000;

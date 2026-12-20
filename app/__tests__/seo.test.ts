@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import { NextRequest } from 'next/server';
 
 import robots from '@/app/robots';
 import { GET } from '@/app/llms.txt/route';
@@ -69,7 +70,7 @@ describe('public SEO contract', () => {
   });
 
   it('publishes only canonical document paths in llms.txt', async () => {
-    const response = GET();
+    const response = await GET(new NextRequest('https://royaraqamia.com/llms.txt'));
     expect(response.status).toBe(200);
     const body = await response.text();
 

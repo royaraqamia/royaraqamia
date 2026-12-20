@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getMe } from '@/backend/controllers/me';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(_req: NextRequest) {
-  return toNextResponse(await getMe());
-}
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => getMe() }
+);

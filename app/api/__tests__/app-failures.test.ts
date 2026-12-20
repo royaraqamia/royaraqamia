@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { NextRequest, NextResponse } from 'next/server';
+
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
+
+import type { NextRequest } from 'next/server';
 
 vi.mock('next/server', () => ({
   NextResponse: {
@@ -11,12 +14,16 @@ vi.mock('next/server', () => ({
   },
 }));
 
-const mockCheckRateLimitApi = vi.fn();
+const mockCheckRateLimit = vi.fn();
 const mockRecord = vi.fn();
 
-vi.mock('@/backend/middleware/http', () => ({
-  checkRateLimitApi: (config: unknown) => mockCheckRateLimitApi(config),
-}));
+vi.mock('@/backend/config/rate-limiter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/backend/config/rate-limiter')>();
+  return {
+    ...actual,
+    checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
+  };
+});
 vi.mock('@/backend/shared/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -28,14 +35,19 @@ import { POST } from '@/app/api/app-failures/route';
 
 const IP = '203.0.113.7';
 
-function request(body: unknown): NextRequest {
-  return {
-    json: async () => body,
-    headers: new Headers({ 'cf-ray': '8f3c-test', 'cf-connecting-ip': IP }),
-  } as unknown as NextRequest;
+function request(payload: unknown): NextRequest {
+  return new Request('https://site.example/api/app-failures', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'cf-ray': '8f3c-test',
+      'cf-connecting-ip': IP,
+    },
+    body: typeof payload === 'string' ? payload : JSON.stringify(payload),
+  }) as unknown as NextRequest;
 }
 
-function body(res: NextResponse): unknown {
+function body(res: Response): unknown {
   return (res as unknown as { data: unknown }).data;
 }
 
@@ -53,7 +65,7 @@ const CRASH = {
 describe('POST /api/app-failures', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockCheckRateLimitApi.mockResolvedValue(null);
+    mockCheckRateLimit.mockResolvedValue(true);
   });
 
   it('accepts a report the app actually sends', async () => {
@@ -62,36 +74,28 @@ describe('POST /api/app-failures', () => {
     expect(res.status).toBe(200);
     expect(body(res)).toEqual({ success: true });
     expect(mockRecord).toHaveBeenCalledWith(CRASH);
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith(
-      expect.objectContaining({ key: `app-failure:${IP}`, limit: 30 })
-    );
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(`app-failure:${IP}`, 30, 60_000, {
+      failClosed: true,
+    });
   });
 
-  it('answers 400 for a body the contract refuses, before it spends a bucket', async () => {
+  it('answers 400 for a body the contract refuses, after the ceiling', async () => {
     const res = await POST(request({ ...CRASH, contracts: 'HEAD' }));
 
     expect(res.status).toBe(400);
     expect(body(res)).toEqual({ success: false, error: 'تقرير عطل غير صالح.' });
-    expect(mockCheckRateLimitApi).not.toHaveBeenCalled();
+    expect(mockCheckRateLimit).toHaveBeenCalledTimes(1);
     expect(mockRecord).not.toHaveBeenCalled();
   });
 
   it('answers 400 when the body is not JSON at all', async () => {
-    const broken = {
-      json: async () => Promise.reject(new Error('bad json')),
-      headers: new Headers({ 'cf-ray': '8f3c-test', 'cf-connecting-ip': IP }),
-    } as unknown as NextRequest;
-
-    const res = await POST(broken);
+    const res = await POST(request('{not json'));
 
     expect(res.status).toBe(400);
   });
 
   it('answers 429 when the limiter refuses, and files nothing', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: 'limited' },
-    });
+    mockCheckRateLimit.mockResolvedValue(false);
 
     const res = await POST(request(CRASH));
 

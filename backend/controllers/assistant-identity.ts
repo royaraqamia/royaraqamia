@@ -1,11 +1,9 @@
 import { createSupabaseAssistantIdentityService } from '@/backend/config/chat';
-import { avatarUploadRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { AppError } from '@/backend/shared/errors';
 import { NO_STORE } from '@/backend/transport/cache-policy';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import {
   isKnownAssistantKey,
@@ -42,9 +40,10 @@ function identityFailure(fallback: string) {
 }
 
 /** One read for the hub, Chats list and thread headers: no request per specialist. */
-export async function listAssistantIdentities(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function listAssistantIdentities(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       const identities: Record<string, AssistantIdentity> =
         await createSupabaseAssistantIdentityService(supabase).list(userId);
       return jsonResult(200, { success: true, identities }, { headers: NO_STORE });
@@ -61,17 +60,19 @@ function unknownKey(assistantKey: string): HttpResult | null {
 }
 
 export async function readAssistantIdentity(
+  identity: SessionIdentity,
   assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
-      const identity = await createSupabaseAssistantIdentityService(supabase).read(
+      const assistant = await createSupabaseAssistantIdentityService(supabase).read(
         userId,
         assistantKey
       );
-      const body: AssistantIdentityResult = { success: true, identity };
+      const body: AssistantIdentityResult = { success: true, identity: assistant };
       return jsonResult(200, body, { headers: NO_STORE });
     },
     { mapError: identityFailure(FAILED) }
@@ -79,24 +80,26 @@ export async function readAssistantIdentity(
 }
 
 export async function saveAssistantIdentity(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers,
   assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
 
-      const identity = await createSupabaseAssistantIdentityService(supabase).save(
+      const assistant = await createSupabaseAssistantIdentityService(supabase).save(
         userId,
         body,
         assistantKey
       );
-      const answer: AssistantIdentityResult = { success: true, identity };
+      const answer: AssistantIdentityResult = { success: true, identity: assistant };
       return jsonResult(200, answer, { headers: NO_STORE });
     },
     { mapError: identityFailure(FAILED) }
@@ -104,22 +107,24 @@ export async function saveAssistantIdentity(
 }
 
 export async function resetAssistantIdentity(
+  identity: SessionIdentity,
   headers: Headers,
   assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
 
-      const identity = await createSupabaseAssistantIdentityService(supabase).reset(
+      const assistant = await createSupabaseAssistantIdentityService(supabase).reset(
         userId,
         assistantKey
       );
-      const answer: AssistantIdentityResult = { success: true, identity };
+      const answer: AssistantIdentityResult = { success: true, identity: assistant };
       return jsonResult(200, answer, { headers: NO_STORE });
     },
     { mapError: identityFailure(FAILED) }
@@ -129,23 +134,23 @@ export async function resetAssistantIdentity(
 /**
  * `POST /api/account/assistant/avatars/[key]`: store this key's face and answer
  * the whole identity, so the dialog needs no second read (ADR-0228). The bucket
- * and the size limits are the member avatar's, not a second policy.
+ * and the size limits are the member avatar's, not a second policy. The
+ * descriptor's subject ceiling runs before this handler.
  */
 export async function uploadAssistantAvatar(
+  identity: SessionIdentity,
   formData: FormData,
   headers: Headers,
   assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
-
-      const rateLimitResult = await checkRateLimitApi(avatarUploadRateLimitPolicy(userId));
-      if (rateLimitResult) return rateLimitResult;
 
       const file = formData.get('file');
       if (!(file instanceof File)) {
@@ -153,12 +158,12 @@ export async function uploadAssistantAvatar(
       }
 
       try {
-        const identity = await createSupabaseAssistantIdentityService(supabase).updateAvatar(
+        const assistant = await createSupabaseAssistantIdentityService(supabase).updateAvatar(
           userId,
           file,
           assistantKey
         );
-        const answer: AssistantIdentityResult = { success: true, identity };
+        const answer: AssistantIdentityResult = { success: true, identity: assistant };
         return jsonResult(200, answer, { headers: NO_STORE });
       } catch (error) {
         if (error instanceof AvatarValidationError) {
@@ -173,22 +178,24 @@ export async function uploadAssistantAvatar(
 
 /** `DELETE /api/account/assistant/avatars/[key]`: this key's face back to the orb. */
 export async function removeAssistantAvatar(
+  identity: SessionIdentity,
   headers: Headers,
   assistantKey: string = ASSISTANT_KEY_DEFAULT
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }
       const refused = unknownKey(assistantKey);
       if (refused) return refused;
 
-      const identity = await createSupabaseAssistantIdentityService(supabase).removeAvatar(
+      const assistant = await createSupabaseAssistantIdentityService(supabase).removeAvatar(
         userId,
         assistantKey
       );
-      const answer: AssistantIdentityResult = { success: true, identity };
+      const answer: AssistantIdentityResult = { success: true, identity: assistant };
       return jsonResult(200, answer, { headers: NO_STORE });
     },
     { mapError: identityFailure(FAILED) }

@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const mockGetAuthUser = vi.fn();
-const mockCheckRateLimit = vi.fn();
-const mockGetRateLimitDecision = vi.fn();
 const mockSubscribe = vi.fn();
 const mockUnsubscribe = vi.fn();
 const mockCreatePushSubscriptionService = vi.fn();
@@ -11,24 +8,11 @@ const mockDeviceUnregister = vi.fn();
 const mockCreatePushDeviceService = vi.fn();
 const mockWebhookHandle = vi.fn();
 const mockSendWake = vi.fn();
-const mockEnv: { origin: string; pushWebhookToken?: string } = {
-  origin: 'https://royaraqamia.com',
-  pushWebhookToken: 'webhook-secret',
-};
-
-vi.mock('@/backend/config/identity', async () => {
-  const { identityDouble } = await import('@/backend/identity/__tests__/test-double');
-  return identityDouble({
-    session: async () => {
-      const { user, supabase } = await mockGetAuthUser();
-      return { user, client: supabase };
-    },
-  });
-});
-
-vi.mock('@/backend/config/rate-limiter', () => ({
-  checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
-  getRateLimitDecision: (...args: unknown[]) => mockGetRateLimitDecision(...args),
+const { mockEnv } = vi.hoisted(() => ({
+  mockEnv: { origin: 'https://royaraqamia.com', pushWebhookToken: 'webhook-secret' } as {
+    origin: string;
+    pushWebhookToken?: string;
+  },
 }));
 
 vi.mock('@/backend/config/env', () => ({
@@ -49,6 +33,21 @@ vi.mock('@/backend/config/push', () => ({
   runAfter: (fn: () => void) => void fn(),
 }));
 
+import {
+  authenticatePushWebhook,
+  pushDeviceRateLimitPolicy,
+  pushSubscribeRateLimitPolicy,
+  pushWakeRateLimitPolicy,
+  registerDeviceToken,
+  subscribePush,
+  unregisterDeviceToken,
+  unsubscribePush,
+  wakeDevices,
+  webhookPush,
+} from '@/backend/controllers/push';
+
+const IDENTITY = { userId: 'u-1', userEmail: 'u@example.com', supabase: {} } as never;
+
 const validBody = {
   endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
   expirationTime: null,
@@ -63,19 +62,66 @@ function crossOriginHeaders(): Headers {
   return new Headers({ 'sec-fetch-site': 'cross-site' });
 }
 
-async function importControllers() {
-  return import('@/backend/controllers/push');
-}
+describe('push rate-limit policies', () => {
+  it('keys the subscribe policy with Retry-After support', () => {
+    expect(pushSubscribeRateLimitPolicy('u-1')).toMatchObject({
+      key: 'push:subscribe:u-1',
+      limit: 20,
+      windowMs: 3600_000,
+      failClosed: true,
+      retryAfter: true,
+    });
+  });
+
+  it('keys the device and wake policies per member', () => {
+    expect(pushDeviceRateLimitPolicy('u-1')).toMatchObject({
+      key: 'push:device:u-1',
+      limit: 20,
+      windowMs: 3600_000,
+      failClosed: true,
+    });
+    expect(pushWakeRateLimitPolicy('u-1')).toMatchObject({
+      key: 'push:wake:u-1',
+      limit: 60,
+      windowMs: 3600_000,
+      failClosed: true,
+    });
+  });
+});
+
+describe('authenticatePushWebhook', () => {
+  beforeEach(() => {
+    mockEnv.pushWebhookToken = 'webhook-secret';
+  });
+
+  it('accepts the configured bearer token', async () => {
+    const identity = await authenticatePushWebhook(
+      new Request('http://localhost/api/push/webhook', {
+        headers: { authorization: 'Bearer webhook-secret' },
+      })
+    );
+    expect(identity).toEqual({ userId: 'push-webhook', userEmail: '' });
+  });
+
+  it('refuses missing, wrong, non-Bearer and unconfigured credentials', async () => {
+    const make = (authorization?: string) =>
+      new Request('http://localhost/api/push/webhook', {
+        headers: authorization === undefined ? {} : { authorization },
+      });
+
+    expect(await authenticatePushWebhook(make())).toBeNull();
+    expect(await authenticatePushWebhook(make('Bearer wrong-secret'))).toBeNull();
+    expect(await authenticatePushWebhook(make('webhook-secret'))).toBeNull();
+
+    mockEnv.pushWebhookToken = undefined;
+    expect(await authenticatePushWebhook(make('Bearer anything'))).toBeNull();
+    mockEnv.pushWebhookToken = 'webhook-secret';
+  });
+});
 
 describe('push controller', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue({
-      user: { id: 'u-1' },
-      supabase: {},
-    });
-    mockCheckRateLimit.mockResolvedValue(true);
-    mockGetRateLimitDecision.mockResolvedValue({ allowed: true, retryAfterMs: 0 });
     mockSubscribe.mockResolvedValue(undefined);
     mockUnsubscribe.mockResolvedValue(undefined);
     mockDeviceRegister.mockResolvedValue(undefined);
@@ -85,30 +131,16 @@ describe('push controller', () => {
   });
 
   describe('subscribePush', () => {
-    it('returns 401 when unauthenticated', async () => {
-      mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
-      const { subscribePush } = await importControllers();
-
-      const result = await subscribePush(validBody, sameOriginHeaders());
-
-      expect(result.status).toBe(401);
-      expect(result).toMatchObject({ body: expect.objectContaining({ code: 'session_expired' }) });
-      expect(mockSubscribe).not.toHaveBeenCalled();
-    });
-
     it('rejects cross-site requests with 403', async () => {
-      const { subscribePush } = await importControllers();
-
-      const result = await subscribePush(validBody, crossOriginHeaders());
+      const result = await subscribePush(IDENTITY, validBody, crossOriginHeaders());
 
       expect(result.status).toBe(403);
       expect(mockSubscribe).not.toHaveBeenCalled();
     });
 
     it('accepts requests whose Origin matches the site URL', async () => {
-      const { subscribePush } = await importControllers();
-
       const result = await subscribePush(
+        IDENTITY,
         validBody,
         new Headers({ origin: 'https://royaraqamia.com' })
       );
@@ -117,42 +149,19 @@ describe('push controller', () => {
     });
 
     it('returns 400 for an invalid subscription body', async () => {
-      const { subscribePush } = await importControllers();
-
-      const result = await subscribePush({ endpoint: 'not-a-url', keys: {} }, sameOriginHeaders());
+      const result = await subscribePush(
+        IDENTITY,
+        { endpoint: 'not-a-url', keys: {} },
+        sameOriginHeaders()
+      );
 
       expect(result.status).toBe(400);
       expect(mockSubscribe).not.toHaveBeenCalled();
     });
 
-    it('returns 429 with a code and the wait the limiter still needs', async () => {
-      mockGetRateLimitDecision.mockResolvedValue({ allowed: false, retryAfterMs: 90_000 });
-      const { subscribePush } = await importControllers();
-
-      const result = await subscribePush(validBody, sameOriginHeaders());
-
-      expect(result).toMatchObject({
-        status: 429,
-        body: expect.objectContaining({ success: false, code: 'rate_limited' }),
-        headers: { 'Retry-After': '90' },
-      });
-      expect(mockGetRateLimitDecision).toHaveBeenCalledWith('push:subscribe:u-1', 20, 3600_000);
-      expect(mockSubscribe).not.toHaveBeenCalled();
-    });
-
-    it('never sends a Retry-After of zero', async () => {
-      mockGetRateLimitDecision.mockResolvedValue({ allowed: false, retryAfterMs: 0 });
-      const { subscribePush } = await importControllers();
-
-      const result = await subscribePush(validBody, sameOriginHeaders());
-
-      expect(result).toMatchObject({ headers: { 'Retry-After': '1' } });
-    });
-
-    it('uses the session user id (never a client-supplied id)', async () => {
-      const { subscribePush } = await importControllers();
-
+    it('uses the identity user id (never a client-supplied id)', async () => {
       const result = await subscribePush(
+        IDENTITY,
         { ...validBody, user_id: 'attacker-id' },
         sameOriginHeaders()
       );
@@ -170,9 +179,7 @@ describe('push controller', () => {
     });
 
     it('passes the request user-agent through', async () => {
-      const { subscribePush } = await importControllers();
-
-      await subscribePush(validBody, sameOriginHeaders());
+      await subscribePush(IDENTITY, validBody, sameOriginHeaders());
 
       expect(mockSubscribe).toHaveBeenCalledWith(
         'u-1',
@@ -180,188 +187,105 @@ describe('push controller', () => {
       );
     });
 
-    it('routes the subscribe through the subscription service, taking the owner from the session', async () => {
-      const { subscribePush } = await importControllers();
-
-      const result = await subscribePush(validBody, sameOriginHeaders());
-
-      expect(result.status).toBe(200);
-      // The cap lives behind this service, so the controller must not write the
-      // row itself: a direct upsert would let rotation debris accumulate.
-      expect(mockSubscribe).toHaveBeenCalledTimes(1);
-      expect(mockSubscribe.mock.calls[0]?.[0]).toBe('u-1');
-    });
-
     it('returns 500 when the repository upsert fails', async () => {
       mockSubscribe.mockRejectedValue(new Error('db down'));
-      const { subscribePush } = await importControllers();
 
-      const result = await subscribePush(validBody, sameOriginHeaders());
+      const result = await subscribePush(IDENTITY, validBody, sameOriginHeaders());
 
       expect(result.status).toBe(500);
     });
   });
 
   describe('unsubscribePush', () => {
-    it('returns 401 when unauthenticated', async () => {
-      mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
-      const { unsubscribePush } = await importControllers();
-
-      const result = await unsubscribePush({ endpoint: validBody.endpoint }, sameOriginHeaders());
-
-      expect(result.status).toBe(401);
-      expect(mockUnsubscribe).not.toHaveBeenCalled();
-    });
-
     it('rejects cross-site requests with 403', async () => {
-      const { unsubscribePush } = await importControllers();
-
-      const result = await unsubscribePush({ endpoint: validBody.endpoint }, crossOriginHeaders());
+      const result = await unsubscribePush(
+        IDENTITY,
+        { endpoint: validBody.endpoint },
+        crossOriginHeaders()
+      );
 
       expect(result.status).toBe(403);
       expect(mockUnsubscribe).not.toHaveBeenCalled();
     });
 
     it('returns 400 for an invalid endpoint', async () => {
-      const { unsubscribePush } = await importControllers();
-
-      const result = await unsubscribePush({ endpoint: 'garbage' }, sameOriginHeaders());
+      const result = await unsubscribePush(IDENTITY, { endpoint: 'garbage' }, sameOriginHeaders());
 
       expect(result.status).toBe(400);
       expect(mockUnsubscribe).not.toHaveBeenCalled();
     });
 
-    it('deletes scoped to the session user', async () => {
-      const { unsubscribePush } = await importControllers();
-
-      const result = await unsubscribePush({ endpoint: validBody.endpoint }, sameOriginHeaders());
+    it('deletes scoped to the identity user and keeps the caller-scoped client', async () => {
+      const result = await unsubscribePush(
+        IDENTITY,
+        { endpoint: validBody.endpoint },
+        sameOriginHeaders()
+      );
 
       expect(result.status).toBe(200);
       expect(mockUnsubscribe).toHaveBeenCalledWith('u-1', validBody.endpoint);
-    });
-
-    it('keeps the caller-scoped client: RLS is the owner guarantee', async () => {
-      const { unsubscribePush } = await importControllers();
-
-      await unsubscribePush({ endpoint: validBody.endpoint }, sameOriginHeaders());
-
       expect(mockCreatePushSubscriptionService).toHaveBeenCalledWith({});
     });
   });
 
   describe('wakeDevices', () => {
-    it('returns 401 when unauthenticated', async () => {
-      mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
-      const { wakeDevices } = await importControllers();
-
-      const result = await wakeDevices({}, sameOriginHeaders());
-
-      expect(result.status).toBe(401);
-      expect(mockSendWake).not.toHaveBeenCalled();
-    });
-
     it('rejects cross-site requests with 403', async () => {
-      const { wakeDevices } = await importControllers();
-
-      const result = await wakeDevices({}, crossOriginHeaders());
+      const result = await wakeDevices(IDENTITY, {}, crossOriginHeaders());
 
       expect(result.status).toBe(403);
       expect(mockSendWake).not.toHaveBeenCalled();
     });
 
     it('wakes the caller’s own account, leaving the writer out', async () => {
-      const { wakeDevices } = await importControllers();
-
-      const result = await wakeDevices({ token: 'device-a' }, sameOriginHeaders());
+      const result = await wakeDevices(IDENTITY, { token: 'device-a' }, sameOriginHeaders());
 
       expect(result.status).toBe(202);
-      expect(mockCheckRateLimit).toHaveBeenCalledWith('push:wake:u-1', 60, 3600_000);
       expect(mockSendWake).toHaveBeenCalledWith('u-1', { excludeToken: 'device-a' });
     });
 
     it('accepts a body with no token, which is how a browser tab wakes the account', async () => {
-      const { wakeDevices } = await importControllers();
-
-      const result = await wakeDevices({}, sameOriginHeaders());
+      const result = await wakeDevices(IDENTITY, {}, sameOriginHeaders());
 
       expect(result.status).toBe(202);
       expect(mockSendWake).toHaveBeenCalledWith('u-1', { excludeToken: undefined });
     });
 
     it('returns 400 for a malformed token', async () => {
-      const { wakeDevices } = await importControllers();
-
-      expect((await wakeDevices({ token: '' }, sameOriginHeaders())).status).toBe(400);
-      expect((await wakeDevices({ token: 42 }, sameOriginHeaders())).status).toBe(400);
+      expect((await wakeDevices(IDENTITY, { token: '' }, sameOriginHeaders())).status).toBe(400);
+      expect((await wakeDevices(IDENTITY, { token: 42 }, sameOriginHeaders())).status).toBe(400);
       expect(mockSendWake).not.toHaveBeenCalled();
-    });
-
-    it('refuses a device that wakes the account too often', async () => {
-      mockCheckRateLimit.mockResolvedValue(false);
-      const { wakeDevices } = await importControllers();
-
-      const result = await wakeDevices({}, sameOriginHeaders());
-
-      expect(result.status).toBe(429);
-      expect(mockSendWake).not.toHaveBeenCalled();
-    });
-
-    it('returns 500 when the session lookup throws', async () => {
-      mockGetAuthUser.mockRejectedValue(new Error('supabase down'));
-      const { wakeDevices } = await importControllers();
-
-      expect((await wakeDevices({}, sameOriginHeaders())).status).toBe(500);
     });
   });
 
   describe('registerDeviceToken', () => {
     const deviceBody = { token: 'test-token' };
 
-    it('returns 401 when unauthenticated', async () => {
-      mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
-      const { registerDeviceToken } = await importControllers();
-
-      const result = await registerDeviceToken(deviceBody, sameOriginHeaders());
-
-      expect(result.status).toBe(401);
-      expect(mockDeviceRegister).not.toHaveBeenCalled();
-    });
-
     it('rejects cross-site requests with 403', async () => {
-      const { registerDeviceToken } = await importControllers();
-
-      const result = await registerDeviceToken(deviceBody, crossOriginHeaders());
+      const result = await registerDeviceToken(IDENTITY, deviceBody, crossOriginHeaders());
 
       expect(result.status).toBe(403);
       expect(mockDeviceRegister).not.toHaveBeenCalled();
     });
 
     it('returns 400 for an invalid token', async () => {
-      const { registerDeviceToken } = await importControllers();
-
-      expect((await registerDeviceToken({ token: '' }, sameOriginHeaders())).status).toBe(400);
-      expect((await registerDeviceToken({}, sameOriginHeaders())).status).toBe(400);
+      expect((await registerDeviceToken(IDENTITY, { token: '' }, sameOriginHeaders())).status).toBe(
+        400
+      );
+      expect((await registerDeviceToken(IDENTITY, {}, sameOriginHeaders())).status).toBe(400);
       expect(
-        (await registerDeviceToken({ token: 'x', platform: 'windows' }, sameOriginHeaders())).status
+        (
+          await registerDeviceToken(
+            IDENTITY,
+            { token: 'x', platform: 'windows' },
+            sameOriginHeaders()
+          )
+        ).status
       ).toBe(400);
       expect(mockDeviceRegister).not.toHaveBeenCalled();
     });
 
-    it('returns 429 when the rate limit is exceeded', async () => {
-      mockCheckRateLimit.mockResolvedValue(false);
-      const { registerDeviceToken } = await importControllers();
-
-      const result = await registerDeviceToken(deviceBody, sameOriginHeaders());
-
-      expect(result.status).toBe(429);
-      expect(mockCheckRateLimit).toHaveBeenCalledWith('push:device:u-1', 20, 3600_000);
-      expect(mockDeviceRegister).not.toHaveBeenCalled();
-    });
-
-    it('registers the token against the session user with the default platform', async () => {
-      const { registerDeviceToken } = await importControllers();
-
-      const result = await registerDeviceToken(deviceBody, sameOriginHeaders());
+    it('registers the token against the identity user with the default platform', async () => {
+      const result = await registerDeviceToken(IDENTITY, deviceBody, sameOriginHeaders());
 
       expect(result.status).toBe(200);
       expect(mockDeviceRegister).toHaveBeenCalledWith('u-1', {
@@ -371,18 +295,18 @@ describe('push controller', () => {
       });
     });
 
-    it('uses the session user id even when the body names another owner', async () => {
-      const { registerDeviceToken } = await importControllers();
-
-      await registerDeviceToken({ ...deviceBody, user_id: 'attacker-id' }, sameOriginHeaders());
+    it('uses the identity user id even when the body names another owner', async () => {
+      await registerDeviceToken(
+        IDENTITY,
+        { ...deviceBody, user_id: 'attacker-id' },
+        sameOriginHeaders()
+      );
 
       expect(mockDeviceRegister.mock.calls[0]?.[0]).toBe('u-1');
     });
 
     it('accepts an explicit platform', async () => {
-      const { registerDeviceToken } = await importControllers();
-
-      await registerDeviceToken({ ...deviceBody, platform: 'ios' }, sameOriginHeaders());
+      await registerDeviceToken(IDENTITY, { ...deviceBody, platform: 'ios' }, sameOriginHeaders());
 
       expect(mockDeviceRegister).toHaveBeenCalledWith(
         'u-1',
@@ -392,45 +316,30 @@ describe('push controller', () => {
 
     it('returns 500 when the repository write fails', async () => {
       mockDeviceRegister.mockRejectedValue(new Error('db down'));
-      const { registerDeviceToken } = await importControllers();
 
-      expect((await registerDeviceToken(deviceBody, sameOriginHeaders())).status).toBe(500);
+      expect((await registerDeviceToken(IDENTITY, deviceBody, sameOriginHeaders())).status).toBe(
+        500
+      );
     });
   });
 
   describe('unregisterDeviceToken', () => {
     const deviceBody = { token: 'test-token' };
 
-    it('returns 401 when unauthenticated', async () => {
-      mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
-      const { unregisterDeviceToken } = await importControllers();
-
-      const result = await unregisterDeviceToken(deviceBody, sameOriginHeaders());
-
-      expect(result.status).toBe(401);
-      expect(mockDeviceUnregister).not.toHaveBeenCalled();
-    });
-
     it('rejects cross-site requests with 403', async () => {
-      const { unregisterDeviceToken } = await importControllers();
-
-      const result = await unregisterDeviceToken(deviceBody, crossOriginHeaders());
+      const result = await unregisterDeviceToken(IDENTITY, deviceBody, crossOriginHeaders());
 
       expect(result.status).toBe(403);
       expect(mockDeviceUnregister).not.toHaveBeenCalled();
     });
 
     it('returns 400 for an invalid body', async () => {
-      const { unregisterDeviceToken } = await importControllers();
-
-      expect((await unregisterDeviceToken({}, sameOriginHeaders())).status).toBe(400);
+      expect((await unregisterDeviceToken(IDENTITY, {}, sameOriginHeaders())).status).toBe(400);
       expect(mockDeviceUnregister).not.toHaveBeenCalled();
     });
 
-    it('deletes scoped to the session user', async () => {
-      const { unregisterDeviceToken } = await importControllers();
-
-      const result = await unregisterDeviceToken(deviceBody, sameOriginHeaders());
+    it('deletes scoped to the identity user', async () => {
+      const result = await unregisterDeviceToken(IDENTITY, deviceBody, sameOriginHeaders());
 
       expect(result.status).toBe(200);
       expect(mockDeviceUnregister).toHaveBeenCalledWith('u-1', deviceBody.token);
@@ -438,9 +347,10 @@ describe('push controller', () => {
 
     it('returns 500 when the delete fails', async () => {
       mockDeviceUnregister.mockRejectedValue(new Error('db down'));
-      const { unregisterDeviceToken } = await importControllers();
 
-      expect((await unregisterDeviceToken(deviceBody, sameOriginHeaders())).status).toBe(500);
+      expect((await unregisterDeviceToken(IDENTITY, deviceBody, sameOriginHeaders())).status).toBe(
+        500
+      );
     });
   });
 
@@ -448,53 +358,8 @@ describe('push controller', () => {
     const n1 = '9f0d8b3e-6b2a-4d4c-9f1e-2c3d4e5f6a7b';
     const n2 = 'b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e';
 
-    function bearerHeaders(token = mockEnv.pushWebhookToken): Headers {
-      return new Headers({ authorization: `Bearer ${token}` });
-    }
-
-    it('returns 401 when the bearer token is missing', async () => {
-      const { webhookPush } = await importControllers();
-
-      const result = await webhookPush({ notification_ids: [n1] }, new Headers());
-
-      expect(result.status).toBe(401);
-      expect(mockWebhookHandle).not.toHaveBeenCalled();
-    });
-
-    it('returns 401 for a wrong token', async () => {
-      const { webhookPush } = await importControllers();
-
-      const result = await webhookPush({ notification_ids: [n1] }, bearerHeaders('wrong-secret'));
-
-      expect(result.status).toBe(401);
-      expect(mockWebhookHandle).not.toHaveBeenCalled();
-    });
-
-    it('returns 401 when the token is not Bearer-formatted', async () => {
-      const { webhookPush } = await importControllers();
-
-      const result = await webhookPush(
-        { notification_ids: [n1] },
-        new Headers({ authorization: mockEnv.pushWebhookToken ?? '' })
-      );
-
-      expect(result.status).toBe(401);
-    });
-
-    it('returns 401 when the server token is unconfigured', async () => {
-      mockEnv.pushWebhookToken = undefined;
-      const { webhookPush } = await importControllers();
-
-      const result = await webhookPush({ notification_ids: [n1] }, bearerHeaders('anything'));
-
-      expect(result.status).toBe(401);
-      mockEnv.pushWebhookToken = 'webhook-secret';
-    });
-
     it('returns 400 for an invalid body', async () => {
-      const { webhookPush } = await importControllers();
-
-      const result = await webhookPush({ notification_ids: ['not-a-uuid'] }, bearerHeaders());
+      const result = await webhookPush({ notification_ids: ['not-a-uuid'] });
 
       expect(result.status).toBe(400);
       expect(mockWebhookHandle).not.toHaveBeenCalled();
@@ -502,9 +367,8 @@ describe('push controller', () => {
 
     it('passes the notification ids to one service call and reports its count', async () => {
       mockWebhookHandle.mockResolvedValue({ notified: 2 });
-      const { webhookPush } = await importControllers();
 
-      const result = await webhookPush({ notification_ids: [n1, n1, n2] }, bearerHeaders());
+      const result = await webhookPush({ notification_ids: [n1, n1, n2] });
 
       expect(result).toEqual({ status: 202, body: { success: true, notified: 2 } });
       expect(mockWebhookHandle).toHaveBeenCalledTimes(1);
@@ -513,20 +377,16 @@ describe('push controller', () => {
 
     it('returns 202 with zero notifications when nobody was notified', async () => {
       mockWebhookHandle.mockResolvedValue({ notified: 0 });
-      const { webhookPush } = await importControllers();
 
-      const result = await webhookPush({ notification_ids: [n1] }, bearerHeaders());
-
-      expect(result).toEqual(
+      await expect(webhookPush({ notification_ids: [n1] })).resolves.toEqual(
         expect.objectContaining({ status: 202, body: { success: true, notified: 0 } })
       );
     });
 
     it('returns 500 when the service fails', async () => {
       mockWebhookHandle.mockRejectedValue(new Error('redis down'));
-      const { webhookPush } = await importControllers();
 
-      const result = await webhookPush({ notification_ids: [n1] }, bearerHeaders());
+      const result = await webhookPush({ notification_ids: [n1] });
 
       expect(result.status).toBe(500);
     });

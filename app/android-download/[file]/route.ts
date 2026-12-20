@@ -1,6 +1,10 @@
-import type { NextRequest } from 'next/server';
-
 import { apkDownload } from '@/backend/services/android/apk-download';
+import {
+  defineStreamRoute,
+  type RouteFacts,
+  type RouteOutcome,
+  type StreamRouteOptions,
+} from '@/backend/transport/route';
 
 /**
  * `/android-download/<file>`: the origin's half of the APK download.
@@ -17,23 +21,36 @@ import { apkDownload } from '@/backend/services/android/apk-download';
  */
 export const runtime = 'nodejs';
 
-type Context = { params: Promise<{ file: string }> };
+type FileParams = { file: string };
 
-export async function GET(request: NextRequest, { params }: Context) {
-  const { file } = await params;
-  return apkDownload({
-    file,
-    range: request.headers.get('range'),
-    base: process.env.NEXT_PUBLIC_SUPABASE_URL,
-  });
+function defineFileRoute<const F extends RouteFacts>(
+  facts: F,
+  options: StreamRouteOptions<F, FileParams, RouteOutcome>
+) {
+  return defineStreamRoute<F, FileParams, RouteOutcome>(facts, options);
 }
 
-export async function HEAD(request: NextRequest, { params }: Context) {
-  const { file } = await params;
-  return apkDownload({
-    file,
-    range: request.headers.get('range'),
-    base: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    head: true,
-  });
-}
+export const GET = defineFileRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request, params }) =>
+      apkDownload({
+        file: params.file,
+        range: request.headers.get('range'),
+        base: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      }),
+  }
+);
+
+export const HEAD = defineFileRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request, params }) =>
+      apkDownload({
+        file: params.file,
+        range: request.headers.get('range'),
+        base: process.env.NEXT_PUBLIC_SUPABASE_URL,
+        head: true,
+      }),
+  }
+);

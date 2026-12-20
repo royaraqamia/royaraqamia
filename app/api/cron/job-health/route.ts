@@ -1,11 +1,16 @@
-import { NextRequest } from 'next/server';
-
-import { checkScheduledJobHealth } from '@/backend/controllers/job-health';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  authenticateScheduledJobHealth,
+  checkScheduledJobHealth,
+} from '@/backend/controllers/job-health';
+import { defineRoute } from '@/backend/transport/route';
 
 /** The database scheduler's heartbeat, authorised like every other sweep. */
 export const runtime = 'nodejs';
 
-export async function GET(req: NextRequest) {
-  return toNextResponse(await checkScheduledJobHealth(req.headers));
-}
+export const GET = defineRoute(
+  { who: 'token', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    authenticate: async (request) => authenticateScheduledJobHealth(request.headers),
+    handler: async () => checkScheduledJobHealth(),
+  }
+);

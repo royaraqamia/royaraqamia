@@ -52,19 +52,6 @@ export interface SignInWithOAuthOptions {
 
 const OTP_ATTEMPT_CAS_MAX_RETRIES = 3;
 
-// Per-IP ceilings run alongside the per-email limits. They are deliberately
-// looser than the per-email limits (shared NAT / offices), but they stop a
-// distributed attacker from sidestepping the per-email buckets by rotating the
-// target address or the casing of a single address.
-const IP_RATE_LIMITS = {
-  signup: { limit: 10, windowMs: 60 * 60 * 1000 },
-  login: { limit: 30, windowMs: 60 * 1000 },
-  verify: { limit: 30, windowMs: 60 * 1000 },
-  resend: { limit: 5, windowMs: 60 * 1000 },
-  reset: { limit: 10, windowMs: 60 * 60 * 1000 },
-  update: { limit: 30, windowMs: 60 * 1000 },
-} as const;
-
 const BREACHED_PASSWORD_MESSAGE =
   'كلمة المرور هذه ظهرت في تسريبات بيانات معروفة. يرجى اختيار كلمة مرور أخرى.';
 
@@ -127,7 +114,6 @@ export class AuthService {
     password: string;
     redirectTo: string | null;
     turnstileToken: string;
-    ipAddress?: string | null;
   }): Promise<SignupResult> {
     const email = normalizeEmail(input.email);
     const parsed = SignupSchema.safeParse({
@@ -150,10 +136,6 @@ export class AuthService {
       { failClosed: true }
     );
     if (!signupRateOk) {
-      return { ok: false, message: 'تم تجاوز الحد الأقصى للمحاولات. يرجى المحاولة لاحقاً' };
-    }
-
-    if (await this.isIpRateLimited('signup', input.ipAddress)) {
       return { ok: false, message: 'تم تجاوز الحد الأقصى للمحاولات. يرجى المحاولة لاحقاً' };
     }
 
@@ -225,7 +207,6 @@ export class AuthService {
     password: string;
     redirectTo: string | null;
     turnstileToken: string;
-    ipAddress?: string | null;
   }): Promise<LoginResult> {
     const email = normalizeEmail(input.email);
     const parsed = LoginSchema.safeParse({ email, password: input.password });
@@ -241,13 +222,6 @@ export class AuthService {
       failClosed: true,
     });
     if (!loginRateOk) {
-      return {
-        ok: false,
-        message: 'تم تجاوز الحد الأقصى لمحاولات الدُّخول. يرجى المحاولة بعد دقيقة',
-      };
-    }
-
-    if (await this.isIpRateLimited('login', input.ipAddress)) {
       return {
         ok: false,
         message: 'تم تجاوز الحد الأقصى لمحاولات الدُّخول. يرجى المحاولة بعد دقيقة',
@@ -298,7 +272,6 @@ export class AuthService {
     email: string;
     otp: string;
     redirectTo: string | null;
-    ipAddress?: string | null;
   }): Promise<VerifyOtpResult> {
     const email = normalizeEmail(input.email);
     const verifyRateOk = await this.rateLimiter.checkRateLimit(
@@ -308,13 +281,6 @@ export class AuthService {
       { failClosed: true }
     );
     if (!verifyRateOk) {
-      return {
-        ok: false,
-        message: 'تم تجاوز عدد محاولات التحقق المسموح بها. يرجى المحاولة لاحقاً',
-      };
-    }
-
-    if (await this.isIpRateLimited('verify', input.ipAddress)) {
       return {
         ok: false,
         message: 'تم تجاوز عدد محاولات التحقق المسموح بها. يرجى المحاولة لاحقاً',
@@ -386,11 +352,7 @@ export class AuthService {
     return { ok: true, redirectUrl: safeRedirect(input.redirectTo), consumedPendingLogin };
   }
 
-  async resendOtp(input: {
-    email: string;
-    turnstileToken: string;
-    ipAddress?: string | null;
-  }): Promise<SimpleResult> {
+  async resendOtp(input: { email: string; turnstileToken: string }): Promise<SimpleResult> {
     const email = normalizeEmail(input.email);
 
     if (!(await this.verifyTurnstile(input.turnstileToken))) {
@@ -404,10 +366,6 @@ export class AuthService {
       { failClosed: true }
     );
     if (!resendRateOk) {
-      return { ok: false, message: 'يرجى الانتظار قبل إعادة الإرسال' };
-    }
-
-    if (await this.isIpRateLimited('resend', input.ipAddress)) {
       return { ok: false, message: 'يرجى الانتظار قبل إعادة الإرسال' };
     }
 
@@ -440,7 +398,6 @@ export class AuthService {
     email: string;
     redirectTo?: string | null;
     turnstileToken: string;
-    ipAddress?: string | null;
   }): Promise<SimpleResult> {
     const email = normalizeEmail(input.email);
 
@@ -452,10 +409,6 @@ export class AuthService {
       failClosed: true,
     });
     if (!resetRateOk) {
-      return { ok: false, message: 'تم تجاوز الحد الأقصى للمحاولات. يرجى المحاولة لاحقاً' };
-    }
-
-    if (await this.isIpRateLimited('reset', input.ipAddress)) {
       return { ok: false, message: 'تم تجاوز الحد الأقصى للمحاولات. يرجى المحاولة لاحقاً' };
     }
 
@@ -505,7 +458,6 @@ export class AuthService {
     token: string;
     email: string;
     redirectTo: string | null;
-    ipAddress?: string | null;
   }): Promise<UpdatePasswordResult> {
     if (input.password !== input.confirmPassword) {
       return { ok: false, message: 'كلمة المرور غير متطابقة' };
@@ -524,13 +476,6 @@ export class AuthService {
       { failClosed: true }
     );
     if (!verifyRateOk) {
-      return {
-        ok: false,
-        message: 'تم تجاوز عدد محاولات التحقق المسموح بها. يرجى المحاولة لاحقاً',
-      };
-    }
-
-    if (await this.isIpRateLimited('update', input.ipAddress)) {
       return {
         ok: false,
         message: 'تم تجاوز عدد محاولات التحقق المسموح بها. يرجى المحاولة لاحقاً',
@@ -576,25 +521,6 @@ export class AuthService {
 
   async logout(): Promise<void> {
     await this.gateway.signOut();
-  }
-
-  /**
-   * Applies the per-IP ceiling for a scope. Returns false when no IP is
-   * available (e.g. internal callers), so the per-email limits still apply.
-   */
-  private async isIpRateLimited(
-    scope: keyof typeof IP_RATE_LIMITS,
-    ipAddress: string | null | undefined
-  ): Promise<boolean> {
-    if (!ipAddress) return false;
-    const { limit, windowMs } = IP_RATE_LIMITS[scope];
-    const allowed = await this.rateLimiter.checkRateLimit(
-      `${scope}_ip:${ipAddress}`,
-      limit,
-      windowMs,
-      { failClosed: true }
-    );
-    return !allowed;
   }
 
   /**

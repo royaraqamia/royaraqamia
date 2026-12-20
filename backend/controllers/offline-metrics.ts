@@ -1,7 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { offlineServeRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { logger } from '@/backend/shared/logger';
 import {
   OfflineServeReportSchema,
@@ -28,20 +26,14 @@ const OFFLINE_REGRESSION_DOORS = new Set<OfflineServeDoor>([
  * deliberately carries no URL, no user and no client id — the door class and
  * three tallies are the whole record, so the log is safe to grep and to keep.
  *
- * The body is the only input and it is validated before the rate limit so a
- * malformed script cannot spend a bucket; the limiter is fail-closed, so a
+ * The descriptor's IP ceiling is fail-closed and runs before this handler, so a
  * limiter outage drops the signal rather than opening an unbounded write path.
  */
-export async function recordOfflineServe(body: unknown, ip: string): Promise<HttpResult> {
+export async function recordOfflineServe(body: unknown): Promise<HttpResult> {
   const parsed = OfflineServeReportSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(400, { success: false, error: 'تقرير غير صالح.' });
   }
-
-  const rateLimited = await checkRateLimitApi({
-    ...offlineServeRateLimitPolicy(ip),
-  });
-  if (rateLimited) return rateLimited;
 
   const { version, door, cache } = parsed.data;
   logger.info('[offline-serve]', { version, door, cache });

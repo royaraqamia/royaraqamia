@@ -1,21 +1,30 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { getClientIp } from '@/backend/transport/http';
-import { listProjectRequests, submitProjectRequest } from '@/backend/controllers/project-requests';
+import {
+  listProjectRequests,
+  projectRequestSubmitRateLimitPolicy,
+  submitProjectRequest,
+} from '@/backend/controllers/project-requests';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(
-    await listProjectRequests(
-      Number(searchParams.get('page') ?? '1') || 1,
-      Number(searchParams.get('pageSize') ?? '20') || 20,
-      searchParams.get('status'),
-      searchParams.get('search')
-    )
-  );
-}
+export const GET = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => {
+      const { searchParams } = request.nextUrl;
+      return listProjectRequests(
+        identity,
+        Number(searchParams.get('page') ?? '1') || 1,
+        Number(searchParams.get('pageSize') ?? '20') || 20,
+        searchParams.get('status'),
+        searchParams.get('search')
+      );
+    },
+  }
+);
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await submitProjectRequest(body, getClientIp(req)));
-}
+export const POST = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'json', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => projectRequestSubmitRateLimitPolicy(ip) },
+    handler: async ({ body, ip }) => submitProjectRequest(body ?? null, ip),
+  }
+);

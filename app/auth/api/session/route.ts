@@ -1,6 +1,7 @@
-import { toNextResponse } from '@/backend/transport/http-result';
 import { readSession } from '@/backend/controllers/session';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await readSession());
-}
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => readSession() }
+);

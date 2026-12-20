@@ -2,11 +2,9 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { NextRequest } from 'next/server';
 import { createMcpServer } from '@/backend/services/mcp/tools/registry';
 import { authenticateMcpRequest } from '@/backend/middleware/mcp-auth';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { getClientIp } from '@/backend/transport/http';
 import { mcpDataPlaneRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { corsHeaders, optionsResponse } from '@/backend/services/mcp/oauth-http';
+import { defineStreamRoute } from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,11 +24,6 @@ export const maxDuration = 60;
  */
 
 async function handleRequest(request: NextRequest): Promise<Response> {
-  const rateLimited = await checkRateLimitApi({
-    ...mcpDataPlaneRateLimitPolicy(getClientIp(request)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
-
   const auth = await authenticateMcpRequest(request);
   if (auth instanceof Response) return auth;
 
@@ -56,13 +49,20 @@ function withCorsHeaders(response: Response): Response {
   });
 }
 
-export async function OPTIONS(): Promise<Response> {
-  return optionsResponse();
-}
+export const OPTIONS = defineStreamRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async () => optionsResponse(),
+  }
+);
 
-export async function POST(request: NextRequest): Promise<Response> {
-  return withCorsHeaders(await handleRequest(request));
-}
+export const POST = defineStreamRoute(
+  { who: 'public', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => mcpDataPlaneRateLimitPolicy(ip) },
+    handler: async ({ request }) => withCorsHeaders(await handleRequest(request)),
+  }
+);
 
 /**
  * A stateless server has nothing to push, so the standalone SSE stream that the
@@ -80,32 +80,40 @@ export async function POST(request: NextRequest): Promise<Response> {
  * not offer an SSE stream MUST reply to GET with 405. Clients then stay on
  * POST, which is all a stateless server needs. Measured after deploy: Vercel
  * does not cache a 405 (`X-Vercel-Cache: MISS`), so a lingering client still
- * costs one invocation per reconnect — but a few milliseconds of CPU instead of
- * a function pinned for 60 seconds, which is what the budget was paying for.
+ * costs one invocation per reconnect — but a few milliseconds of CPU instead of a
+ * function pinned for 60 seconds, which is what the budget was paying for.
  */
-export function GET(): Response {
-  return withCorsHeaders(
-    new Response(
-      JSON.stringify({
-        jsonrpc: '2.0',
-        id: null,
-        error: {
-          code: -32000,
-          message: 'This MCP server does not offer an SSE stream. Use POST.',
-        },
-      }),
-      {
-        status: 405,
-        headers: {
-          Allow: 'POST, DELETE, OPTIONS',
-          'Content-Type': 'application/json',
-          'Cache-Control': 'public, s-maxage=3600',
-        },
-      }
-    )
-  );
-}
+export const GET = defineStreamRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async () =>
+      withCorsHeaders(
+        new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: null,
+            error: {
+              code: -32000,
+              message: 'This MCP server does not offer an SSE stream. Use POST.',
+            },
+          }),
+          {
+            status: 405,
+            headers: {
+              Allow: 'POST, DELETE, OPTIONS',
+              'Content-Type': 'application/json',
+              'Cache-Control': 'public, s-maxage=3600',
+            },
+          }
+        )
+      ),
+  }
+);
 
-export async function DELETE(request: NextRequest): Promise<Response> {
-  return withCorsHeaders(await handleRequest(request));
-}
+export const DELETE = defineStreamRoute(
+  { who: 'public', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => mcpDataPlaneRateLimitPolicy(ip) },
+    handler: async ({ request }) => withCorsHeaders(await handleRequest(request)),
+  }
+);

@@ -6,18 +6,19 @@ import {
   createCodingServiceForUser,
   resolveCodingRunner,
   startCodingConnect,
-  type CodingRunnerAuth,
 } from '@/backend/config/coding';
 import { env } from '@/backend/config/env';
-import { codingPairClaimRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { checkRateLimitApi, errorResultAt } from '@/backend/middleware/http';
+import { errorResultAt } from '@/backend/middleware/http';
 import type { CodingService } from '@/backend/services/coding/coding-service';
 import { logger } from '@/backend/shared/logger';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { clientAddress, isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
-import { forbidden, unauthorized } from '@/backend/transport/refusal';
+import {
+  mapHandlerError,
+  type BearerIdentity,
+  type HandlerPolicy,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import type {
   ClaimCodingLocalPairInput,
   CodingRunnerLlmRequest,
@@ -31,14 +32,13 @@ import type {
 /**
  * The coding agent's HTTP surface (ADR-0219).
  *
- * Member endpoints go through the session seam; runner endpoints never do. A
- * runner proves possession of the one-time token by sending it as a bearer, and
- * the config resolves its digest to the task it belongs to.
+ * Member endpoints take the identity the route seam resolved; runner endpoints
+ * never do. A runner proves possession of the one-time token by sending it as a
+ * bearer, and the verifier resolves its digest to the task it belongs to.
  */
 
 const Id = z.string().uuid();
 const mapCodingError = errorResultAt(400, 'تعذّر إكمال الطلب.');
-const UNAUTHORIZED = unauthorized();
 
 function codingUrl(search: Record<string, string>): string {
   const url = new URL('/coding', env.origin);
@@ -50,20 +50,21 @@ function redirectToCoding(search: Record<string, string>): HttpResult {
   return { status: 303, redirect: codingUrl(search) };
 }
 
-async function withRunner(
-  headers: Headers,
-  run: (auth: CodingRunnerAuth, service: CodingService) => Promise<HttpResult>
-): Promise<HttpResult> {
-  let auth: CodingRunnerAuth | null;
-  try {
-    auth = await resolveCodingRunner(headers);
-  } catch {
-    return UNAUTHORIZED;
-  }
-  if (!auth) return UNAUTHORIZED;
+/**
+ * The connect callback's refusal policy: a missing session still lands back in
+ * the coding page rather than on the JSON 401 envelope, exactly as before the
+ * credential door moved to the route seam (#2470).
+ */
+export const codingConnectErrors: HandlerPolicy = {
+  whenUnauthenticated: () => redirectToCoding({ error: 'signin' }),
+  mapError: () => redirectToCoding({ error: 'failed' }),
+};
 
+async function withRunnerErrors(
+  run: (service: CodingService) => Promise<HttpResult>
+): Promise<HttpResult> {
   try {
-    const result = await run(auth, createCodingRunnerService());
+    const result = await run(createCodingRunnerService());
     return 'redirect' in result
       ? result
       : { ...result, headers: { ...result.headers, ...NO_STORE } };
@@ -73,9 +74,10 @@ async function withRunner(
   }
 }
 
-export async function listCodingWorkspaces(_headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) =>
+export async function listCodingWorkspaces(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
       jsonResult(200, await createCodingServiceForUser(supabase).listWorkspaces(userId), {
         headers: NO_STORE,
       }),
@@ -83,9 +85,10 @@ export async function listCodingWorkspaces(_headers: Headers): Promise<HttpResul
   );
 }
 
-export async function listCodingRepos(_headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) =>
+export async function listCodingRepos(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
       jsonResult(200, await createCodingServiceForUser(supabase).listAvailableRepos(userId), {
         headers: NO_STORE,
       }),
@@ -94,29 +97,27 @@ export async function listCodingRepos(_headers: Headers): Promise<HttpResult> {
 }
 
 export async function addCodingWorkspace(
-  headers: Headers,
+  identity: SessionIdentity,
   input: CreateCodingWorkspaceInput
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
-      return jsonResult(
-        200,
-        await createCodingServiceForUser(supabase).addWorkspace(userId, input)
-      );
-    },
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
+      jsonResult(200, await createCodingServiceForUser(supabase).addWorkspace(userId, input)),
     { mapError: mapCodingError }
   );
 }
 
-export async function deleteCodingWorkspace(_headers: Headers, id: string): Promise<HttpResult> {
+export async function deleteCodingWorkspace(
+  identity: SessionIdentity,
+  id: string
+): Promise<HttpResult> {
   if (!Id.safeParse(id).success) {
     return jsonResult(400, { success: false, error: 'معرّف مساحة العمل غير صالح.' });
   }
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       await createCodingServiceForUser(supabase).removeWorkspace(userId, id);
       return jsonResult(200, { success: true });
     },
@@ -125,11 +126,12 @@ export async function deleteCodingWorkspace(_headers: Headers, id: string): Prom
 }
 
 export async function listCodingTasks(
-  _headers: Headers,
+  identity: SessionIdentity,
   query: CodingTaskListQuery
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) =>
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
       jsonResult(200, await createCodingServiceForUser(supabase).listTasks(userId, query), {
         headers: NO_STORE,
       }),
@@ -138,26 +140,24 @@ export async function listCodingTasks(
 }
 
 export async function createCodingTask(
-  headers: Headers,
+  identity: SessionIdentity,
   input: CreateCodingTaskInput
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
-      return jsonResult(201, await createCodingServiceForUser(supabase).createTask(userId, input));
-    },
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
+      jsonResult(201, await createCodingServiceForUser(supabase).createTask(userId, input)),
     { mapError: mapCodingError }
   );
 }
 
-export async function getCodingTask(_headers: Headers, id: string): Promise<HttpResult> {
+export async function getCodingTask(identity: SessionIdentity, id: string): Promise<HttpResult> {
   if (!Id.safeParse(id).success) {
     return jsonResult(400, { success: false, error: 'معرّف المهمة غير صالح.' });
   }
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) =>
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
       jsonResult(200, await createCodingServiceForUser(supabase).getTask(userId, id), {
         headers: NO_STORE,
       }),
@@ -165,23 +165,19 @@ export async function getCodingTask(_headers: Headers, id: string): Promise<Http
   );
 }
 
-export async function cancelCodingTask(headers: Headers, id: string): Promise<HttpResult> {
+export async function cancelCodingTask(identity: SessionIdentity, id: string): Promise<HttpResult> {
   if (!Id.safeParse(id).success) {
     return jsonResult(400, { success: false, error: 'معرّف المهمة غير صالح.' });
   }
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
-      return jsonResult(200, await createCodingServiceForUser(supabase).cancelTask(userId, id));
-    },
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => jsonResult(200, await createCodingServiceForUser(supabase).cancelTask(userId, id)),
     { mapError: mapCodingError }
   );
 }
 
 export async function decideCodingStep(
-  headers: Headers,
+  identity: SessionIdentity,
   taskId: string,
   stepId: string,
   input: DecideCodingStepInput
@@ -189,33 +185,30 @@ export async function decideCodingStep(
   if (!Id.safeParse(taskId).success || !Id.safeParse(stepId).success) {
     return jsonResult(400, { success: false, error: 'معرّف الخطوة غير صالح.' });
   }
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
-      return jsonResult(
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
+      jsonResult(
         200,
         await createCodingServiceForUser(supabase).decideStep(userId, taskId, stepId, input)
-      );
-    },
+      ),
     { mapError: mapCodingError }
   );
 }
 
 /** Runner: read the task spec and the member's latest decision. */
-export async function getRunnerTask(headers: Headers): Promise<HttpResult> {
-  return withRunner(headers, async ({ rawToken }, service) =>
+export async function getRunnerTask(rawToken: string): Promise<HttpResult> {
+  return withRunnerErrors(async (service) =>
     jsonResult(200, await service.runnerTask(rawToken), { headers: NO_STORE })
   );
 }
 
 /** Runner: checkpoint a step and add its token usage. */
 export async function updateRunnerTask(
-  headers: Headers,
+  rawToken: string,
   update: CodingRunnerUpdate
 ): Promise<HttpResult> {
-  return withRunner(headers, async ({ rawToken }, service) => {
+  return withRunnerErrors(async (service) => {
     await service.runnerUpdate(rawToken, update);
     return jsonResult(200, { success: true });
   });
@@ -223,37 +216,33 @@ export async function updateRunnerTask(
 
 /** Runner: one model answer through the control plane's key. */
 export async function llmForRunner(
-  headers: Headers,
+  rawToken: string,
   request: CodingRunnerLlmRequest
 ): Promise<HttpResult> {
-  return withRunner(headers, async ({ rawToken }, service) =>
+  return withRunnerErrors(async (service) =>
     jsonResult(200, await service.runnerLlm(rawToken, request))
   );
 }
 
 /** The local companion's member surface: a code now, a grant row afterwards. */
 export async function createCodingLocalPair(
-  headers: Headers,
+  identity: SessionIdentity,
   input: { deviceLabel: string }
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
-      return jsonResult(
-        200,
-        await createCodingServiceForUser(supabase).createLocalPair(userId, input),
-        { headers: NO_STORE }
-      );
-    },
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
+      jsonResult(200, await createCodingServiceForUser(supabase).createLocalPair(userId, input), {
+        headers: NO_STORE,
+      }),
     { mapError: mapCodingError }
   );
 }
 
-export async function listCodingLocalGrants(_headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) =>
+export async function listCodingLocalGrants(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () =>
       jsonResult(200, await createCodingServiceForUser(supabase).listLocalGrants(userId), {
         headers: NO_STORE,
       }),
@@ -261,15 +250,16 @@ export async function listCodingLocalGrants(_headers: Headers): Promise<HttpResu
   );
 }
 
-export async function revokeCodingLocalGrant(headers: Headers, id: string): Promise<HttpResult> {
+export async function revokeCodingLocalGrant(
+  identity: SessionIdentity,
+  id: string
+): Promise<HttpResult> {
   if (!Id.safeParse(id).success) {
     return jsonResult(400, { success: false, error: 'معرّف الجهاز غير صالح.' });
   }
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       await createCodingServiceForUser(supabase).revokeLocalGrant(userId, id);
       return jsonResult(200, { success: true });
     },
@@ -277,11 +267,29 @@ export async function revokeCodingLocalGrant(headers: Headers, id: string): Prom
   );
 }
 
-/** A bearer on this route is a device grant, not a task callback. */
-function bearerToken(headers: Headers): string | null {
+/**
+ * The companion's bearer extraction. The verifier and the handler both need the
+ * raw token; the check itself lives in the verifier below, not in the handler.
+ */
+export function codingBearerToken(headers: Headers): string | null {
   const match = /^Bearer\s+(.+)$/i.exec((headers.get('authorization') ?? '').trim());
   const raw = match?.[1]?.trim() ?? '';
   return raw.length >= 20 ? raw : null;
+}
+
+/** Token door verifier for the companion polling for a local task (#2470). */
+export function authenticateCodingDeviceGrant(headers: Headers): BearerIdentity | null {
+  return codingBearerToken(headers) ? { userId: 'coding-local-companion', userEmail: '' } : null;
+}
+
+/** Token door verifier for the runner callbacks: the task's own bearer (#2470). */
+export async function authenticateCodingRunner(headers: Headers): Promise<BearerIdentity | null> {
+  try {
+    const auth = await resolveCodingRunner(headers);
+    return auth ? { userId: auth.userId, userEmail: '' } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -289,16 +297,7 @@ function bearerToken(headers: Headers): string | null {
  * one-time pairing code and the revocable grant token are the credentials, and
  * both are hashed at rest.
  */
-export async function claimCodingLocalPair(
-  headers: Headers,
-  input: ClaimCodingLocalPairInput
-): Promise<HttpResult> {
-  const limited = await checkRateLimitApi(codingPairClaimRateLimitPolicy(clientAddress(headers)));
-  if (limited) {
-    return 'redirect' in limited
-      ? limited
-      : { ...limited, headers: { ...limited.headers, ...NO_STORE } };
-  }
+export async function claimCodingLocalPair(input: ClaimCodingLocalPairInput): Promise<HttpResult> {
   try {
     const result = await createCodingRunnerService().claimLocalPair(input);
     return { ...jsonResult(200, result), headers: { ...NO_STORE } };
@@ -308,11 +307,9 @@ export async function claimCodingLocalPair(
   }
 }
 
-export async function claimCodingLocalTask(headers: Headers): Promise<HttpResult> {
-  const raw = bearerToken(headers);
-  if (!raw) return UNAUTHORIZED;
+export async function claimCodingLocalTask(rawToken: string): Promise<HttpResult> {
   try {
-    const task = await createCodingRunnerService().claimLocalTask(raw);
+    const task = await createCodingRunnerService().claimLocalTask(rawToken);
     return task
       ? { ...jsonResult(200, task), headers: { ...NO_STORE } }
       : { ...jsonResult(200, null), headers: { ...NO_STORE } };
@@ -323,21 +320,21 @@ export async function claimCodingLocalTask(headers: Headers): Promise<HttpResult
 }
 
 /** GitHub App connect: start and callback. No token ever enters a URL. */
-export async function startCodingConnectHandler(headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      if (!isSameOrigin(headers)) {
-        return forbidden();
-      }
-      return jsonResult(200, await startCodingConnect(userId), { headers: NO_STORE });
-    },
+export async function startCodingConnectHandler(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => jsonResult(200, await startCodingConnect(userId), { headers: NO_STORE }),
     { mapError: mapCodingError }
   );
 }
 
-export async function finishCodingConnect(params: URLSearchParams): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function finishCodingConnect(
+  identity: SessionIdentity,
+  params: URLSearchParams
+): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       const state = params.get('state') ?? '';
       const code = params.get('code') ?? '';
       if (params.get('error')) return redirectToCoding({ error: 'denied' });
@@ -351,9 +348,6 @@ export async function finishCodingConnect(params: URLSearchParams): Promise<Http
         return redirectToCoding({ error: 'failed' });
       }
     },
-    {
-      whenUnauthenticated: () => redirectToCoding({ error: 'signin' }),
-      mapError: () => redirectToCoding({ error: 'failed' }),
-    }
+    { mapError: () => redirectToCoding({ error: 'failed' }) }
   );
 }

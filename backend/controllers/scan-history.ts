@@ -1,10 +1,8 @@
 import { createScanHistoryService } from '@/backend/config/scan-history';
-import { scanHistoryRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { SCAN_HISTORY_SERVER_COPY } from '@/backend/services/scan-history/scan-history-copy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import {
   ScanHistoryRecordSchema,
@@ -33,9 +31,10 @@ function refusedSameOrigin(): HttpResult {
 }
 
 /** The list, newest read first. */
-export async function listScanHistory(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function listScanHistory(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const entries = await createScanHistoryService(supabase).list(userId);
       const body: ScanHistoryResult = { success: true, entries };
       return jsonResult(200, body);
@@ -46,15 +45,14 @@ export async function listScanHistory(): Promise<HttpResult> {
 
 /** One code, counted. A code scanned twice is one row saying "2". */
 export async function recordScan(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) return refusedSameOrigin();
-
-      const rateLimitResult = await checkRateLimitApi(scanHistoryRateLimitPolicy(userId));
-      if (rateLimitResult) return rateLimitResult;
 
       const parsed = ScanHistoryRecordSchema.safeParse(body);
       if (!parsed.success) {
@@ -73,13 +71,14 @@ export async function recordScan(
 }
 
 /** The member's own list, gone. Answers how many rows went. */
-export async function clearScanHistory(headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function clearScanHistory(
+  identity: SessionIdentity,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) return refusedSameOrigin();
-
-      const rateLimitResult = await checkRateLimitApi(scanHistoryRateLimitPolicy(userId));
-      if (rateLimitResult) return rateLimitResult;
 
       const cleared = await createScanHistoryService(supabase).clear(userId);
       const answer: ScanHistoryClearResult = { success: true, cleared };

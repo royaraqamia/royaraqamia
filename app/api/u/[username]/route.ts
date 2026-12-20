@@ -1,6 +1,10 @@
-import type { NextRequest } from 'next/server';
 import { getCommunityMember } from '@/backend/controllers/community';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
 /**
  * One public member profile, for the app's profile screen (#927).
@@ -11,10 +15,16 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * interpretation of the rows. The handle is decoded and validated by the
  * controller before it reaches the loader, and a guest reads it with no session.
  */
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ username: string }> }
+type UsernameParams = { username: string };
+
+function defineUsernameRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, UsernameParams, RouteOutcome>
 ) {
-  const { username } = await params;
-  return toNextResponse(await getCommunityMember(username));
+  return defineRoute<F, UsernameParams>(facts, options);
 }
+
+export const GET = defineUsernameRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ params }) => getCommunityMember(params.username) }
+);

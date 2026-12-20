@@ -120,6 +120,12 @@ export interface SubmitApplicationContext {
   ip: string;
   /** Present when a signed-in visitor applies; applications never require auth. */
   userId?: string | null;
+  /**
+   * The HTTP route's descriptor already ran the per-IP ceiling before the body
+   * was read (#2470); direct service callers leave this unset. The global
+   * capacity ceiling still runs either way.
+   */
+  ipRateLimitChecked?: boolean;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -190,12 +196,14 @@ export class TrainingApplicationService {
       if (existing) return existing;
     }
 
-    const ipAllowed = await this.deps.checkRateLimit(
-      `training-apply:${context.ip}`,
-      IP_LIMIT,
-      WINDOW_MS
-    );
-    if (!ipAllowed) throw new TrainingApplicationRateLimitError();
+    if (!context.ipRateLimitChecked) {
+      const ipAllowed = await this.deps.checkRateLimit(
+        `training-apply:${context.ip}`,
+        IP_LIMIT,
+        WINDOW_MS
+      );
+      if (!ipAllowed) throw new TrainingApplicationRateLimitError();
+    }
 
     const globalAllowed = await this.deps.checkRateLimit(
       GLOBAL_RATE_LIMIT_KEY,
@@ -254,14 +262,17 @@ export class TrainingApplicationService {
   async updateOwned(
     userId: string,
     id: string,
-    input: TrainingApplicationEditInput
+    input: TrainingApplicationEditInput,
+    options: { rateLimitChecked?: boolean } = {}
   ): Promise<TrainingApplication> {
-    const allowed = await this.deps.checkRateLimit(
-      `training-edit:${userId}`,
-      EDIT_LIMIT,
-      EDIT_WINDOW_MS
-    );
-    if (!allowed) throw new TrainingApplicationRateLimitError();
+    if (!options.rateLimitChecked) {
+      const allowed = await this.deps.checkRateLimit(
+        `training-edit:${userId}`,
+        EDIT_LIMIT,
+        EDIT_WINDOW_MS
+      );
+      if (!allowed) throw new TrainingApplicationRateLimitError();
+    }
 
     const existing = await this.deps.repository.getById(id);
     // A missing row and a row owned by someone else are both absent to this

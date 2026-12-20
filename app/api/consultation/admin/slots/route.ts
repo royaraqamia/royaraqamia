@@ -1,13 +1,17 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { adminCreateSlot, adminListSlots } from '@/backend/controllers/consultation';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await adminListSlots(searchParams.get('from')));
-}
+export const GET = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) =>
+      adminListSlots(identity, request.nextUrl.searchParams.get('from')),
+  }
+);
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await adminCreateSlot(body));
-}
+export const POST = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) => adminCreateSlot(identity, body ?? null),
+  }
+);

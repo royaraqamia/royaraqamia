@@ -1,25 +1,39 @@
-import { NextRequest } from 'next/server';
-
 import { decideCodingStep } from '@/backend/controllers/coding';
 import { isSameOrigin } from '@/backend/transport/http';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
+import { jsonResult } from '@/backend/transport/http-result';
 import { forbidden } from '@/backend/transport/refusal';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 import { DecideCodingStepSchema } from '@/shared/contracts/coding-agent';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string; stepId: string }> }
+type StepParams = { id: string; stepId: string };
+
+function defineStepRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, StepParams, RouteOutcome>
 ) {
-  if (!isSameOrigin(req.headers)) {
-    return toNextResponse(forbidden());
-  }
-  const parsed = DecideCodingStepSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return toNextResponse(jsonResult(400, { success: false, error: 'طلب غير صالح' }));
-  }
-  const { id, stepId } = await params;
-  return toNextResponse(await decideCodingStep(req.headers, id, stepId, parsed.data));
+  return defineRoute<F, StepParams>(facts, options);
 }
+
+export const POST = defineStepRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, request, params, body }) => {
+      if (!isSameOrigin(request.headers)) {
+        return forbidden();
+      }
+      const parsed = DecideCodingStepSchema.safeParse(body ?? null);
+      if (!parsed.success) {
+        return jsonResult(400, { success: false, error: 'طلب غير صالح' });
+      }
+      return decideCodingStep(identity, params.id, params.stepId, parsed.data);
+    },
+  }
+);

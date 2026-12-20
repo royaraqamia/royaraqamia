@@ -1,13 +1,20 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { usernameAvailabilityRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { checkUsernameAvailability, updateUsername } from '@/backend/controllers/profile';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await checkUsernameAvailability(searchParams.get('username')));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'subject', body: 'none', telemetry: 'none' },
+  {
+    limiters: { subject: (identity) => usernameAvailabilityRateLimitPolicy(identity.userId) },
+    handler: async ({ identity, request }) =>
+      checkUsernameAvailability(identity, request.nextUrl.searchParams.get('username')),
+  }
+);
 
-export async function PATCH(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await updateUsername(body));
-}
+export const PATCH = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) =>
+      updateUsername(identity, (body ?? {}) as Record<string, unknown>),
+  }
+);

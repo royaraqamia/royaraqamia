@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KEYBOARD_REWRITE_COPY } from '@/backend/copy/keyboard-rewrite';
+import type { BearerIdentity, SessionIdentity } from '@/backend/transport/authenticated-handler';
 import type { HttpResult } from '@/backend/transport/http-result';
 import { mintKeyboardCredential } from '@/backend/services/keyboard/rewrite-credential';
 import {
@@ -12,7 +13,6 @@ const USER = '11111111-2222-4333-8444-555555555555';
 const REPLY = vi.fn();
 const RECORD_USAGE = vi.fn();
 const RELEASE_USAGE = vi.fn();
-const RESOLVE_SESSION = vi.fn();
 
 vi.mock('@/backend/clients/ai-chat', () => ({
   createAiChatClient: () => ({ reply: (...args: unknown[]) => REPLY(...args), model: 'test' }),
@@ -25,15 +25,18 @@ vi.mock('@/backend/config/supabase', () => ({
   }),
 }));
 
-vi.mock('@/backend/config/identity', () => ({
-  identity: {
-    resolveSession: () => RESOLVE_SESSION(),
-    resolveBearer: vi.fn(),
-  },
-}));
+import {
+  authenticateKeyboardRewrite,
+  grantKeyboardRewrite,
+  rewriteKeyboardText,
+} from '@/backend/controllers/keyboard-rewrite';
 
-import { grantKeyboardRewrite, rewriteKeyboardText } from '@/backend/controllers/keyboard-rewrite';
-
+const IDENTITY = {
+  userId: USER,
+  userEmail: 'member@example.com',
+  supabase: {},
+} as unknown as SessionIdentity;
+const BEARER_IDENTITY: BearerIdentity = { userId: USER, userEmail: '' };
 const HEADERS = new Headers({ 'sec-fetch-site': 'same-origin' });
 
 function json(result: HttpResult) {
@@ -48,10 +51,6 @@ function credential(): string {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('KEYBOARD_REWRITE_SECRET', 'test-keyboard-secret');
-  RESOLVE_SESSION.mockResolvedValue({
-    user: { id: USER, email: 'member@example.com' },
-    client: {},
-  });
   REPLY.mockResolvedValue('نص أوضح.');
   RECORD_USAGE.mockResolvedValue({
     data: {
@@ -78,7 +77,7 @@ afterEach(() => {
 
 describe('POST /api/keyboard/credential', () => {
   it('mints a rewrite-only token only after explicit consent on a signed-in session', async () => {
-    const res = json(await grantKeyboardRewrite({ consent: true }, HEADERS));
+    const res = json(await grantKeyboardRewrite(IDENTITY, { consent: true }, HEADERS));
     const result = res.body as {
       success: boolean;
       token: string;
@@ -91,14 +90,14 @@ describe('POST /api/keyboard/credential', () => {
     expect(result.token).toContain('.');
     expect(result.scope).toBe('keyboard.rewrite');
     expect(result.expiresIn).toBeGreaterThan(0);
-    expect(RESOLVE_SESSION).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a consent body that was never explicitly granted and a cross-origin post', async () => {
-    const noConsent = await grantKeyboardRewrite({ consent: false }, HEADERS);
+    const noConsent = await grantKeyboardRewrite(IDENTITY, { consent: false }, HEADERS);
     expect(noConsent.status).toBe(400);
 
     const crossOrigin = await grantKeyboardRewrite(
+      IDENTITY,
       { consent: true },
       new Headers({ origin: 'https://elsewhere.example' })
     );
@@ -110,32 +109,24 @@ describe('POST /api/keyboard/credential', () => {
     vi.stubEnv('KEYBOARD_REWRITE_SECRET', '');
     vi.stubEnv('MCP_TOKEN_ENCRYPTION_KEY', '');
 
-    expect((await grantKeyboardRewrite({ consent: true }, HEADERS)).status).toBe(503);
+    expect((await grantKeyboardRewrite(IDENTITY, { consent: true }, HEADERS)).status).toBe(503);
   });
 });
 
 describe('POST /api/keyboard/rewrite', () => {
-  it('accepts only the scoped credential, never the web session', async () => {
-    const guest = await rewriteKeyboardText({ text: 'مرحبا' }, null);
-    expect(guest.status).toBe(401);
-
-    const cookieOnly = await rewriteKeyboardText({ text: 'مرحبا' }, 'sb-access-token=secret');
-    expect(cookieOnly.status).toBe(401);
-
-    const memberSession = await rewriteKeyboardText(
-      { text: 'مرحبا' },
-      'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature'
-    );
-    expect(memberSession.status).toBe(401);
-    expect(RESOLVE_SESSION).not.toHaveBeenCalled();
-    expect(REPLY).not.toHaveBeenCalled();
+  it('accepts only the scoped credential, never the web session', () => {
+    expect(authenticateKeyboardRewrite(null)).toBeNull();
+    expect(authenticateKeyboardRewrite('sb-access-token=secret')).toBeNull();
+    expect(
+      authenticateKeyboardRewrite('Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature')
+    ).toBeNull();
+    expect(authenticateKeyboardRewrite(credential())).toEqual(BEARER_IDENTITY);
   });
 
   it('caps the composing text before a counter is reserved', async () => {
-    const result = await rewriteKeyboardText(
-      { text: 'خ'.repeat(MAX_REWRITE_INPUT_CHARS + 1) },
-      credential()
-    );
+    const result = await rewriteKeyboardText(BEARER_IDENTITY, {
+      text: 'خ'.repeat(MAX_REWRITE_INPUT_CHARS + 1),
+    });
     expect(result.status).toBe(400);
     expect(RECORD_USAGE).not.toHaveBeenCalled();
     expect(REPLY).not.toHaveBeenCalled();
@@ -143,7 +134,7 @@ describe('POST /api/keyboard/rewrite', () => {
 
   it('caps the model answer and releases the count when it is too long', async () => {
     REPLY.mockResolvedValueOnce('خ'.repeat(MAX_REWRITE_OUTPUT_CHARS + 1));
-    const result = await rewriteKeyboardText({ text: 'مرحبا' }, credential());
+    const result = await rewriteKeyboardText(BEARER_IDENTITY, { text: 'مرحبا' });
 
     expect(result.status).toBe(502);
     expect((json(result).body as { error?: string }).error).toBe(KEYBOARD_REWRITE_COPY.failure);
@@ -153,11 +144,11 @@ describe('POST /api/keyboard/rewrite', () => {
 
   it('releases the count on a provider failure and spends it on a success', async () => {
     REPLY.mockRejectedValueOnce(new Error('provider timeout'));
-    const failed = await rewriteKeyboardText({ text: 'مرحبا' }, credential());
+    const failed = await rewriteKeyboardText(BEARER_IDENTITY, { text: 'مرحبا' });
     expect(failed.status).toBe(502);
     expect(RELEASE_USAGE).toHaveBeenCalledTimes(1);
 
-    const ok = await rewriteKeyboardText({ text: 'مرحبا' }, credential());
+    const ok = await rewriteKeyboardText(BEARER_IDENTITY, { text: 'مرحبا' });
     expect(ok.status).toBe(200);
     expect((json(ok).body as { suggestion?: string }).suggestion).toBe('نص أوضح.');
     expect(RECORD_USAGE).toHaveBeenCalledTimes(2);
@@ -165,7 +156,7 @@ describe('POST /api/keyboard/rewrite', () => {
   });
 
   it('makes exactly one provider call with no tools and passes only the composing text', async () => {
-    await rewriteKeyboardText({ text: 'النص الحالي فقط' }, credential());
+    await rewriteKeyboardText(BEARER_IDENTITY, { text: 'النص الحالي فقط' });
 
     expect(REPLY).toHaveBeenCalledTimes(1);
     const [messages] = REPLY.mock.calls[0] as [Array<{ role: string; content: string }>];

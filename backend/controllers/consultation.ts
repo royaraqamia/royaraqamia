@@ -12,8 +12,9 @@ import {
   type ConsultationBooking,
 } from '@/shared/contracts/consultation';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAdminUser } from '@/backend/transport/admin-handler';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import type { RateLimitPolicy } from '@/backend/config/rate-limiter';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { planRefusalResult } from '@/backend/middleware/http';
 import {
@@ -35,6 +36,38 @@ import {
   SlotReservedError,
   SlotTakenError,
 } from '@/backend/services/consultation/consultation-service';
+
+// ------------------------------------------------------------
+// Rate ceilings installed by the route descriptors (#2470)
+// ------------------------------------------------------------
+
+const BOOKING_IP_LIMIT = 5;
+const BOOKING_WINDOW_MS = 10 * 60_000;
+const EDIT_LIMIT = 20;
+const EDIT_WINDOW_MS = 10 * 60_000;
+const BOOKING_RATE_LIMIT_MESSAGE = 'تم تجاوز الحد المسموح من الطلبات. الرجاء المحاولة بعد قليل.';
+
+/** The public booking form's per-IP ceiling. */
+export function consultationBookingRateLimitPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `consultation-booking:${ip}`,
+    limit: BOOKING_IP_LIMIT,
+    windowMs: BOOKING_WINDOW_MS,
+    message: BOOKING_RATE_LIMIT_MESSAGE,
+    failClosed: true,
+  };
+}
+
+/** A signed-in booker's own edit ceiling. */
+export function consultationBookingEditRateLimitPolicy(userId: string): RateLimitPolicy {
+  return {
+    key: `consultation-edit:${userId}`,
+    limit: EDIT_LIMIT,
+    windowMs: EDIT_WINDOW_MS,
+    message: BOOKING_RATE_LIMIT_MESSAGE,
+    failClosed: true,
+  };
+}
 
 // ------------------------------------------------------------
 // Helpers
@@ -108,6 +141,7 @@ export async function createBooking(body: unknown, ip: string): Promise<HttpResu
     const booking = await createPublicConsultationService().createBooking(parsed.data, {
       ip,
       userId: user?.id ?? null,
+      rateLimitChecked: true,
     });
     return jsonResult(200, {
       success: true,
@@ -141,10 +175,10 @@ interface MyBookingResult {
 }
 
 /** The signed-in booker's own consultations, for the account submissions page. */
-export async function listMyConsultationBookings(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      const data = await createPublicConsultationService().listMyBookings(userId);
+export async function listMyConsultationBookings(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const data = await createPublicConsultationService().listMyBookings(identity.userId);
       return jsonResult(200, { success: true, data } satisfies MyBookingsResult);
     },
     { whenFailed: { success: false, error: 'تعذّر تحميل حجوزاتك.' } }
@@ -152,9 +186,14 @@ export async function listMyConsultationBookings(): Promise<HttpResult> {
 }
 
 /** Edits one booking the booker owns; a guessed id yields the same `404`. */
-export async function updateMyConsultationBooking(id: string, body: unknown): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function updateMyConsultationBooking(
+  identity: SessionIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const parsed = UpdateBookingSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(400, {
@@ -164,7 +203,12 @@ export async function updateMyConsultationBooking(id: string, body: unknown): Pr
         } satisfies MyBookingResult);
       }
 
-      const data = await createPublicConsultationService().updateMyBooking(userId, id, parsed.data);
+      const data = await createPublicConsultationService().updateMyBooking(
+        userId,
+        id,
+        parsed.data,
+        { rateLimitChecked: true }
+      );
       return jsonResult(200, { success: true, data } satisfies MyBookingResult);
     },
     {
@@ -213,11 +257,12 @@ const BOOKING_STATUSES = new Set(['pending', 'confirmed', 'rejected', 'cancelled
 const BOOKINGS_PAGE_SIZE = 50;
 
 export async function adminListBookings(
+  _identity: AdminIdentity,
   page: number,
   pageSize: number,
   status?: string | null
 ): Promise<HttpResult> {
-  return withAdminUser(
+  return mapHandlerError(
     async () => {
       const validStatus =
         status && BOOKING_STATUSES.has(status) ? (status as ConsultationBookingStatus) : undefined;
@@ -233,8 +278,12 @@ export async function adminListBookings(
   );
 }
 
-export async function adminBookingAction(bookingId: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminBookingAction(
+  _identity: AdminIdentity,
+  bookingId: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = BookingActionSchema.safeParse(body);
       if (!parsed.success) {
@@ -253,8 +302,11 @@ export async function adminBookingAction(bookingId: string, body: unknown): Prom
   );
 }
 
-export async function adminListSlots(from?: string | null): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminListSlots(
+  _identity: AdminIdentity,
+  from?: string | null
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const slots = await createAdminConsultationService().adminListSlots(from ?? undefined);
       return jsonResult(200, { slots });
@@ -263,8 +315,11 @@ export async function adminListSlots(from?: string | null): Promise<HttpResult> 
   );
 }
 
-export async function adminCreateSlot(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminCreateSlot(
+  _identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = SlotCreateSchema.safeParse(body);
       if (!parsed.success) {
@@ -285,8 +340,11 @@ export async function adminCreateSlot(body: unknown): Promise<HttpResult> {
   );
 }
 
-export async function adminDeleteSlot(slotId: string): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminDeleteSlot(
+  _identity: AdminIdentity,
+  slotId: string
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       await createAdminConsultationService().adminDeleteSlot(slotId);
       return jsonResult(200, { success: true });
@@ -298,8 +356,8 @@ export async function adminDeleteSlot(slotId: string): Promise<HttpResult> {
   );
 }
 
-export async function adminListPackages(): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminListPackages(_identity: AdminIdentity): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const packages = await createAdminConsultationService().adminListPackages();
       return jsonResult(200, { packages });
@@ -308,8 +366,11 @@ export async function adminListPackages(): Promise<HttpResult> {
   );
 }
 
-export async function adminCreatePackage(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminCreatePackage(
+  _identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = PackageUpsertSchema.safeParse(body);
       if (!parsed.success) {
@@ -331,8 +392,12 @@ export async function adminCreatePackage(body: unknown): Promise<HttpResult> {
   );
 }
 
-export async function adminUpdatePackage(packageId: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminUpdatePackage(
+  _identity: AdminIdentity,
+  packageId: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = PackageUpsertSchema.safeParse(body);
       if (!parsed.success) {
@@ -354,8 +419,11 @@ export async function adminUpdatePackage(packageId: string, body: unknown): Prom
   );
 }
 
-export async function adminDeletePackage(packageId: string): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminDeletePackage(
+  _identity: AdminIdentity,
+  packageId: string
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       await createAdminConsultationService().adminDeletePackage(packageId);
       return jsonResult(200, { success: true }, { tags: [CONSULTATION_TAGS.packages] });
@@ -367,8 +435,11 @@ export async function adminDeletePackage(packageId: string): Promise<HttpResult>
   );
 }
 
-export async function adminSaveSettings(body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function adminSaveSettings(
+  _identity: AdminIdentity,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = ConsultationSettingsSchema.partial().safeParse(body);
       if (!parsed.success || Object.keys(parsed.data).length === 0) {

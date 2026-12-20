@@ -9,13 +9,14 @@ function readBody<T>(res: Response): T {
 
 const mockGetAuthenticatedUser = vi.fn();
 const mockGetSessionUser = vi.fn();
-const mockCheckRateLimitApi = vi.fn();
+const mockCheckRateLimit = vi.fn();
 const mockGetClientIp = vi.fn();
 const mockGetErrorMessage = vi.fn((err: unknown) =>
   err instanceof Error ? err.message : 'حدث خطأ غير متوقع.'
 );
 
 const mockShorten = { execute: vi.fn() };
+const mockAvailability = { execute: vi.fn() };
 const mockListLinks = { execute: vi.fn() };
 const mockUpdateLink = { execute: vi.fn() };
 const mockDeleteLink = { execute: vi.fn() };
@@ -58,9 +59,13 @@ vi.mock('@/backend/config/identity', async () => {
   });
 });
 
-vi.mock('@/backend/middleware/http', () => ({
-  checkRateLimitApi: (config: unknown) => mockCheckRateLimitApi(config),
-}));
+vi.mock('@/backend/config/rate-limiter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/backend/config/rate-limiter')>();
+  return {
+    ...actual,
+    checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
+  };
+});
 
 vi.mock('@/backend/transport/http', () => ({
   getClientIp: (req: unknown) => mockGetClientIp(req),
@@ -73,6 +78,7 @@ vi.mock('@/backend/shared/errors', async (importOriginal) => {
 
 vi.mock('@/backend/config/linksnap', () => ({
   createShortenUrlService: () => mockShorten,
+  createCheckCodeAvailabilityService: () => mockAvailability,
   createListLinksService: () => mockListLinks,
   createUpdateLinkService: () => mockUpdateLink,
   createDeleteLinkService: () => mockDeleteLink,
@@ -94,6 +100,7 @@ vi.mock('@/backend/config/plans', () => ({
 }));
 
 import { POST as shortenPOST } from '@/app/linksnap/api/shorten/route';
+import { GET as availabilityGET } from '@/app/linksnap/api/availability/route';
 import {
   GET as linksGET,
   PATCH as linksPATCH,
@@ -139,7 +146,7 @@ const shortLink = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetClientIp.mockReturnValue('127.0.0.1');
-  mockCheckRateLimitApi.mockResolvedValue(null);
+  mockCheckRateLimit.mockResolvedValue(true);
   mockGetSessionUser.mockResolvedValue(null);
 });
 
@@ -167,9 +174,9 @@ describe('POST /linksnap/api/shorten', () => {
       status: 'active',
       clientId: null,
     });
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith(
-      expect.objectContaining({ key: 'shorten:u-1', limit: 50, windowMs: 600_000 })
-    );
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('shorten:u-1', 50, 600_000, {
+      failClosed: true,
+    });
   });
 
   it('shortens a URL for an anonymous user (lower limit)', async () => {
@@ -179,17 +186,14 @@ describe('POST /linksnap/api/shorten', () => {
     const res = await shortenPOST(makeReq({ originalUrl: 'https://example.com' }));
 
     expect(res.status).toBe(200);
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith(
-      expect.objectContaining({ key: 'shorten:127.0.0.1', limit: 5, windowMs: 600_000 })
-    );
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('shorten:127.0.0.1', 5, 600_000, {
+      failClosed: true,
+    });
   });
 
   it('returns 429 when rate limited', async () => {
     mockGetAuthenticatedUser.mockResolvedValue(null);
-    mockCheckRateLimitApi.mockResolvedValue({
-      data: { success: false, error: 'limited' },
-      status: 429,
-    });
+    mockCheckRateLimit.mockResolvedValue(false);
 
     const res = await shortenPOST(makeReq({ originalUrl: 'https://example.com' }));
 
@@ -205,6 +209,34 @@ describe('POST /linksnap/api/shorten', () => {
 
     expect(res.status).toBe(400);
     expect(readBody(res)).toEqual({ success: false, error: 'URL cannot be empty.' });
+  });
+});
+
+describe('GET /linksnap/api/availability', () => {
+  it('returns 401 without authentication before counting the ceiling', async () => {
+    mockGetAuthenticatedUser.mockResolvedValue(null);
+    mockGetSessionUser.mockResolvedValue(null);
+
+    const res = await availabilityGET(makeReq());
+
+    expect(res.status).toBe(401);
+    expect(mockCheckRateLimit).not.toHaveBeenCalled();
+  });
+
+  it('checks availability for the code under the IP ceiling', async () => {
+    mockGetAuthenticatedUser.mockResolvedValue({ id: 'u-1', email: 'a@b.com' });
+    mockAvailability.execute.mockResolvedValue({ code: 'abc123', available: true });
+
+    const res = await availabilityGET(makeReq());
+
+    expect(res.status).toBe(200);
+    expect(readBody(res)).toEqual({
+      success: true,
+      availability: { code: 'abc123', available: true },
+    });
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('slug-availability:127.0.0.1', 60, 60_000, {
+      failClosed: true,
+    });
   });
 });
 
@@ -554,13 +586,13 @@ describe('POST /linksnap/api/unlock', () => {
 
     expect(res.status).toBe(200);
     expect(readBody(res)).toEqual({ success: true, originalUrl: 'https://example.com' });
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith(
-      expect.objectContaining({ key: 'link-unlock:127.0.0.1' })
-    );
+    expect(mockCheckRateLimit).toHaveBeenCalledWith('link-unlock:127.0.0.1', 15, 600_000, {
+      failClosed: true,
+    });
   });
 
   it('returns 429 when rate limited', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({ data: { success: false }, status: 429 });
+    mockCheckRateLimit.mockResolvedValue(false);
 
     const res = await unlockPOST(makeReq({ code: 'abc123', password: 'x' }));
 

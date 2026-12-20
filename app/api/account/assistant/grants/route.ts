@@ -1,7 +1,5 @@
-import { NextRequest } from 'next/server';
-
 import { grantAgentTool, readAgentToolGrants } from '@/backend/controllers/agent-tool-grants';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * `GET /api/account/assistant/grants`: the member's live tool grants and the
@@ -10,11 +8,15 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * `POST` grants one tier-1 tool the member has already seen run. A tier-2 or
  * tier-3 tool is refused here by the service, not only by the UI.
  */
-export async function GET() {
-  return toNextResponse(await readAgentToolGrants());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ identity }) => readAgentToolGrants(identity) }
+);
 
-export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await grantAgentTool(body, req.headers));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body, request }) =>
+      grantAgentTool(identity, (body ?? {}) as Record<string, unknown>, request.headers),
+  }
+);

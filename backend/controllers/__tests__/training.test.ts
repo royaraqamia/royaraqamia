@@ -6,29 +6,15 @@ const mockUpdate = vi.fn();
 const mockListMine = vi.fn();
 const mockUpdateOwned = vi.fn();
 const mockEnroll = vi.fn();
-const mockGetSession = vi.fn();
 const mockGetOptionalUser = vi.fn();
-const mockGetAuthUser = vi.fn();
-const mockSyncAdminAllowlistMirror = vi.fn();
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
-
-vi.mock('@/backend/config/admin-allowlist', () => ({
-  syncAdminAllowlistMirror: (emails: string[]) => mockSyncAdminAllowlistMirror(emails),
-}));
 
 vi.mock('@/backend/config/identity', async () => {
   const { identityDouble } = await import('@/backend/identity/__tests__/test-double');
   return identityDouble({
-    session: () => mockGetSession(),
+    session: async () => ({ user: null, client: null }),
     optional: () => mockGetOptionalUser(),
-    admin: async () => {
-      const { user, client } = await mockGetAuthUser();
-      if (!user) return { kind: 'anonymous' };
-      if (user.email !== 'admin@example.com') return { kind: 'forbidden' };
-      await mockSyncAdminAllowlistMirror(['admin@example.com']);
-      return { kind: 'admin', identity: { user, client } };
-    },
   });
 });
 
@@ -60,6 +46,8 @@ import {
   listMyTrainingApplications,
   listTrainingApplications,
   submitTrainingApplication,
+  trainingApplicationEditRateLimitPolicy,
+  trainingApplicationRateLimitPolicy,
   updateMyTrainingApplication,
   updateTrainingApplication,
 } from '@/backend/controllers/training';
@@ -70,7 +58,8 @@ import {
   TrainingApplicationNotFoundError,
   TrainingApplicationRateLimitError,
 } from '@/backend/services/training/training-application-service';
-import { forbidden } from '@/backend/transport/refusal';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
 
 const VALID_BODY = {
   course_slug: 'build-digital-products',
@@ -85,17 +74,44 @@ const APPLICATION = {
   status: 'new',
 };
 
-const ADMIN_SESSION = { user: { id: 'admin-1', email: 'admin@example.com' }, client: {} };
-const NON_ADMIN_SESSION = { user: { id: 'user-2', email: 'user@example.com' }, client: {} };
-const SIGNED_OUT = { user: null, client: {} };
+const ADMIN_IDENTITY = {
+  userId: 'admin-1',
+  userEmail: 'admin@example.com',
+  supabase: {},
+} as unknown as AdminIdentity;
+const USER_IDENTITY = {
+  userId: 'user-9',
+  userEmail: 'user@example.com',
+  supabase: {},
+} as unknown as SessionIdentity;
+
+describe('training controller: rate-limit policies', () => {
+  it('keys the public application ceiling per IP and fail-closed', () => {
+    expect(trainingApplicationRateLimitPolicy('1.2.3.4')).toEqual({
+      key: 'training-apply:1.2.3.4',
+      limit: 300,
+      windowMs: 600_000,
+      message: 'تم تجاوز الحد المسموح من المحاولات. الرجاء المحاولة بعد قليل.',
+      failClosed: true,
+    });
+  });
+
+  it('keys the applicant edit ceiling per user and fail-closed', () => {
+    expect(trainingApplicationEditRateLimitPolicy('user-9')).toEqual({
+      key: 'training-edit:user-9',
+      limit: 20,
+      windowMs: 600_000,
+      message: 'تم تجاوز الحد المسموح من المحاولات. الرجاء المحاولة بعد قليل.',
+      failClosed: true,
+    });
+  });
+});
 
 describe('training controller: submitTrainingApplication', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetOptionalUser.mockResolvedValue({ user: null, client: null });
     mockSubmit.mockResolvedValue(APPLICATION);
-    mockGetAuthUser.mockResolvedValue(ADMIN_SESSION);
-    mockSyncAdminAllowlistMirror.mockResolvedValue(undefined);
     mockList.mockResolvedValue({ data: [], total: 0 });
     mockUpdate.mockResolvedValue(APPLICATION);
   });
@@ -122,10 +138,14 @@ describe('training controller: submitTrainingApplication', () => {
     });
   });
 
-  it('attributes an anonymous submission to no user', async () => {
+  it('attributes an anonymous submission to no user and marks the IP ceiling checked', async () => {
     await submitTrainingApplication(VALID_BODY, '1.1.1.1');
 
-    expect(mockSubmit).toHaveBeenCalledWith(expect.anything(), { ip: '1.1.1.1', userId: null });
+    expect(mockSubmit).toHaveBeenCalledWith(expect.anything(), {
+      ip: '1.1.1.1',
+      userId: null,
+      ipRateLimitChecked: true,
+    });
   });
 
   it('attributes a signed-in submission to the session user', async () => {
@@ -133,7 +153,11 @@ describe('training controller: submitTrainingApplication', () => {
 
     await submitTrainingApplication(VALID_BODY, '1.1.1.1');
 
-    expect(mockSubmit).toHaveBeenCalledWith(expect.anything(), { ip: '1.1.1.1', userId: 'user-9' });
+    expect(mockSubmit).toHaveBeenCalledWith(expect.anything(), {
+      ip: '1.1.1.1',
+      userId: 'user-9',
+      ipRateLimitChecked: true,
+    });
   });
 
   it('maps a closed course to 400', async () => {
@@ -165,51 +189,29 @@ describe('training controller: submitTrainingApplication', () => {
 describe('training controller: listTrainingApplications', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue(ADMIN_SESSION);
-    mockSyncAdminAllowlistMirror.mockResolvedValue(undefined);
     mockList.mockResolvedValue({ data: [APPLICATION], total: 1 });
   });
 
   it('returns rows for an admin', async () => {
-    const result = await listTrainingApplications(1, 20);
+    const result = await listTrainingApplications(ADMIN_IDENTITY, 1, 20);
 
     expect(result).toMatchObject({ status: 200, body: { total: 1 } });
-    expect(mockSyncAdminAllowlistMirror).toHaveBeenCalledWith(['admin@example.com']);
-  });
-
-  it('answers 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await listTrainingApplications(1, 20);
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockList).not.toHaveBeenCalled();
-    expect(mockSyncAdminAllowlistMirror).not.toHaveBeenCalled();
-  });
-
-  it('answers 403 for a signed-in non-admin without querying', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await listTrainingApplications(1, 20);
-
-    expect(result).toMatchObject({ status: 403, body: forbidden().body });
-    expect(mockList).not.toHaveBeenCalled();
   });
 
   it('passes a known status filter through', async () => {
-    await listTrainingApplications(1, 20, 'contacted');
+    await listTrainingApplications(ADMIN_IDENTITY, 1, 20, 'contacted');
 
     expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ status: 'contacted' }));
   });
 
   it('drops an unknown status filter instead of failing', async () => {
-    await listTrainingApplications(1, 20, 'archived');
+    await listTrainingApplications(ADMIN_IDENTITY, 1, 20, 'archived');
 
     expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ status: undefined }));
   });
 
   it('clamps a hostile page size', async () => {
-    await listTrainingApplications(1, 100000);
+    await listTrainingApplications(ADMIN_IDENTITY, 1, 100000);
 
     expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 100 }));
   });
@@ -217,7 +219,7 @@ describe('training controller: listTrainingApplications', () => {
   it('answers a readable 500 on a genuine failure', async () => {
     mockList.mockRejectedValue(new Error('db down'));
 
-    const result = await listTrainingApplications(1, 20);
+    const result = await listTrainingApplications(ADMIN_IDENTITY, 1, 20);
 
     expect(result).toMatchObject({
       status: 500,
@@ -229,38 +231,22 @@ describe('training controller: listTrainingApplications', () => {
 describe('training controller: updateTrainingApplication', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue(ADMIN_SESSION);
-    mockSyncAdminAllowlistMirror.mockResolvedValue(undefined);
     mockUpdate.mockResolvedValue(APPLICATION);
   });
 
-  it('answers 401 when signed out before validating the body and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await updateTrainingApplication('app-1', { status: 'archived' });
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
-  it('answers 403 for a signed-in non-admin without querying', async () => {
-    mockGetAuthUser.mockResolvedValue(NON_ADMIN_SESSION);
-
-    const result = await updateTrainingApplication('app-1', { status: 'contacted' });
-
-    expect(result).toMatchObject({ status: 403 });
-    expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
   it('rejects an unknown status', async () => {
-    const result = await updateTrainingApplication('app-1', { status: 'archived' });
+    const result = await updateTrainingApplication(ADMIN_IDENTITY, 'app-1', {
+      status: 'archived',
+    });
 
     expect(result).toMatchObject({ status: 400, body: { success: false } });
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it('returns the updated row', async () => {
-    const result = await updateTrainingApplication('app-1', { status: 'contacted' });
+    const result = await updateTrainingApplication(ADMIN_IDENTITY, 'app-1', {
+      status: 'contacted',
+    });
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
   });
@@ -268,7 +254,9 @@ describe('training controller: updateTrainingApplication', () => {
   it('maps a missing application to 404', async () => {
     mockUpdate.mockRejectedValue(new TrainingApplicationNotFoundError());
 
-    const result = await updateTrainingApplication('missing', { status: 'contacted' });
+    const result = await updateTrainingApplication(ADMIN_IDENTITY, 'missing', {
+      status: 'contacted',
+    });
 
     expect(result).toMatchObject({ status: 404, body: { success: false } });
   });
@@ -276,7 +264,9 @@ describe('training controller: updateTrainingApplication', () => {
   it('maps an enrolled application to the typed 409 conflict', async () => {
     mockUpdate.mockRejectedValue(new TrainingApplicationEnrolledError());
 
-    const result = await updateTrainingApplication('app-1', { status: 'contacted' });
+    const result = await updateTrainingApplication(ADMIN_IDENTITY, 'app-1', {
+      status: 'contacted',
+    });
 
     expect(result).toMatchObject({ status: 409, body: { success: false } });
   });
@@ -284,7 +274,9 @@ describe('training controller: updateTrainingApplication', () => {
   it('answers a readable 500 on a genuine failure', async () => {
     mockUpdate.mockRejectedValue(new Error('db down'));
 
-    const result = await updateTrainingApplication('app-1', { status: 'contacted' });
+    const result = await updateTrainingApplication(ADMIN_IDENTITY, 'app-1', {
+      status: 'contacted',
+    });
 
     expect(result).toMatchObject({
       status: 500,
@@ -293,34 +285,23 @@ describe('training controller: updateTrainingApplication', () => {
   });
 });
 
-const USER_SESSION = { user: { id: 'user-9', email: 'user@example.com' }, client: {} };
-
 describe('training controller: enrollTrainingApplication', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue(ADMIN_SESSION);
-    mockSyncAdminAllowlistMirror.mockResolvedValue(undefined);
     mockEnroll.mockResolvedValue(APPLICATION);
   });
 
-  it('answers 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await enrollTrainingApplication('app-1', { cohort_id: VALID_BODY.cohort_id });
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockEnroll).not.toHaveBeenCalled();
-  });
-
   it('rejects a missing cohort_id with a field error', async () => {
-    const result = await enrollTrainingApplication('app-1', {});
+    const result = await enrollTrainingApplication(ADMIN_IDENTITY, 'app-1', {});
 
     expect(result).toMatchObject({ status: 400, body: { success: false } });
     expect(mockEnroll).not.toHaveBeenCalled();
   });
 
   it('enrolls with the chosen cohort', async () => {
-    const result = await enrollTrainingApplication('app-1', { cohort_id: VALID_BODY.cohort_id });
+    const result = await enrollTrainingApplication(ADMIN_IDENTITY, 'app-1', {
+      cohort_id: VALID_BODY.cohort_id,
+    });
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
     expect(mockEnroll).toHaveBeenCalledWith('app-1', VALID_BODY.cohort_id);
@@ -329,7 +310,9 @@ describe('training controller: enrollTrainingApplication', () => {
   it('maps a cohort from another course to a typed 400, not a 500', async () => {
     mockEnroll.mockRejectedValue(new CohortCourseMismatchError());
 
-    const result = await enrollTrainingApplication('app-1', { cohort_id: VALID_BODY.cohort_id });
+    const result = await enrollTrainingApplication(ADMIN_IDENTITY, 'app-1', {
+      cohort_id: VALID_BODY.cohort_id,
+    });
 
     expect(result).toMatchObject({
       status: 400,
@@ -341,21 +324,11 @@ describe('training controller: enrollTrainingApplication', () => {
 describe('training controller: listMyTrainingApplications', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetSession.mockResolvedValue(USER_SESSION);
     mockListMine.mockResolvedValue([APPLICATION]);
   });
 
-  it('answers 401 when signed out and never reaches the service', async () => {
-    mockGetSession.mockResolvedValue(SIGNED_OUT);
-
-    const result = await listMyTrainingApplications();
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockListMine).not.toHaveBeenCalled();
-  });
-
-  it('reads the applications scoped to the session user', async () => {
-    const result = await listMyTrainingApplications();
+  it('reads the applications scoped to the resolved identity', async () => {
+    const result = await listMyTrainingApplications(USER_IDENTITY);
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
     expect(mockListMine).toHaveBeenCalledWith('user-9');
@@ -365,41 +338,34 @@ describe('training controller: listMyTrainingApplications', () => {
 describe('training controller: updateMyTrainingApplication', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetSession.mockResolvedValue(USER_SESSION);
     mockUpdateOwned.mockResolvedValue(APPLICATION);
   });
 
-  it('answers 401 when signed out before validating the body', async () => {
-    mockGetSession.mockResolvedValue(SIGNED_OUT);
-
-    const result = await updateMyTrainingApplication('app-1', VALID_BODY);
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockUpdateOwned).not.toHaveBeenCalled();
-  });
-
   it('rejects an invalid body with field errors and never calls the service', async () => {
-    const result = await updateMyTrainingApplication('app-1', { course_slug: 'x' });
+    const result = await updateMyTrainingApplication(USER_IDENTITY, 'app-1', {
+      course_slug: 'x',
+    });
 
     expect(result).toMatchObject({ status: 400, body: { success: false } });
     expect(mockUpdateOwned).not.toHaveBeenCalled();
   });
 
-  it('edits the application as the session user', async () => {
-    const result = await updateMyTrainingApplication('app-1', VALID_BODY);
+  it('edits the application as the resolved user with the ceiling pre-checked', async () => {
+    const result = await updateMyTrainingApplication(USER_IDENTITY, 'app-1', VALID_BODY);
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
     expect(mockUpdateOwned).toHaveBeenCalledWith(
       'user-9',
       'app-1',
-      expect.objectContaining({ cohort_id: VALID_BODY.cohort_id })
+      expect.objectContaining({ cohort_id: VALID_BODY.cohort_id }),
+      { rateLimitChecked: true }
     );
   });
 
   it('maps a request the visitor does not own to 404', async () => {
     mockUpdateOwned.mockRejectedValue(new TrainingApplicationNotFoundError());
 
-    const result = await updateMyTrainingApplication('app-1', VALID_BODY);
+    const result = await updateMyTrainingApplication(USER_IDENTITY, 'app-1', VALID_BODY);
 
     expect(result).toMatchObject({ status: 404, body: { success: false } });
   });
@@ -407,7 +373,7 @@ describe('training controller: updateMyTrainingApplication', () => {
   it('maps an enrolled cohort change to 409', async () => {
     mockUpdateOwned.mockRejectedValue(new TrainingApplicationEnrolledError());
 
-    const result = await updateMyTrainingApplication('app-1', VALID_BODY);
+    const result = await updateMyTrainingApplication(USER_IDENTITY, 'app-1', VALID_BODY);
 
     expect(result).toMatchObject({ status: 409, body: { success: false } });
   });
@@ -415,7 +381,7 @@ describe('training controller: updateMyTrainingApplication', () => {
   it('maps an edit rate limit to 429', async () => {
     mockUpdateOwned.mockRejectedValue(new TrainingApplicationRateLimitError());
 
-    const result = await updateMyTrainingApplication('app-1', VALID_BODY);
+    const result = await updateMyTrainingApplication(USER_IDENTITY, 'app-1', VALID_BODY);
 
     expect(result).toMatchObject({ status: 429, body: { success: false } });
   });

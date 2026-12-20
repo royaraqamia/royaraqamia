@@ -1,9 +1,15 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { getClientIp } from '@/backend/transport/http';
-import { createBooking } from '@/backend/controllers/consultation';
+import {
+  consultationBookingRateLimitPolicy,
+  createBooking,
+} from '@/backend/controllers/consultation';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await createBooking(body, getClientIp(req)));
-}
+export const POST = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'json', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => consultationBookingRateLimitPolicy(ip) },
+    whenLimited: (message) => jsonResult(429, { success: false, error: message }),
+    handler: async ({ body, ip }) => createBooking(body ?? null, ip),
+  }
+);

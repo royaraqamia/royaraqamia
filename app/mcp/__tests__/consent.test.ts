@@ -19,6 +19,11 @@ vi.mock('@/backend/config/env', () => ({
   },
 }));
 
+vi.mock('@/backend/config/rate-limiter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/backend/config/rate-limiter')>();
+  return { ...actual, checkRateLimit: vi.fn(async () => true) };
+});
+
 // The route runs the real OAuth provider against the mocked store, so these
 // specs exercise the shared authorization-request policy, not a copy of it.
 vi.mock('@/backend/config/mcp', async () => {

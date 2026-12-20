@@ -6,9 +6,9 @@ import {
   mcpCallbackUrl,
 } from '@/backend/config/mcp';
 import { env } from '@/backend/config/env';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { isSameOrigin } from '@/backend/transport/http';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import { McpConnectError } from '@/backend/services/mcp/marketplace/connect-service';
 import { ACCOUNT_CONNECTED_APPS_SERVER_COPY } from '@/backend/services/mcp/marketplace/connected-apps-copy';
@@ -54,16 +54,29 @@ function appUrl(path: string, search: Record<string, string> = {}): string {
   return url.toString();
 }
 
-export async function startMcpConnection(headers: Headers, body: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+/** Where a signed-out callback lands, so the seam answers a redirect, not a 401. */
+export function mcpCallbackSignedOut(): HttpResult {
+  return {
+    status: 303,
+    redirect: appUrl(MARKETPLACE_PATH, { tab: 'apps', connect: 'signin' }),
+  };
+}
+
+export async function startMcpConnection(
+  identity: SessionIdentity,
+  headers: Headers,
+  body: unknown
+): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
 
       let parsed: z.infer<typeof StartBodySchema>;
       try {
-        parsed = StartBodySchema.parse(JSON.parse(body === '' ? '{}' : body));
+        parsed = StartBodySchema.parse(body ?? {});
       } catch {
         return jsonResult(400, {
           success: false,
@@ -115,9 +128,13 @@ export async function startMcpConnection(headers: Headers, body: string): Promis
  * including failure: the member is looking at a browser tab that a stranger's
  * consent page sent them to, and a JSON body there is a dead end.
  */
-export async function completeMcpConnection(params: URLSearchParams): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function completeMcpConnection(
+  identity: SessionIdentity,
+  params: URLSearchParams
+): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       const state = params.get('state') ?? '';
       const code = params.get('code') ?? '';
       const denied = params.get('error');
@@ -176,12 +193,6 @@ export async function completeMcpConnection(params: URLSearchParams): Promise<Ht
       }
     },
     {
-      // A signed-out callback lands on the screen with its own sentence rather
-      // than a 401 in a browser tab the member did not open by hand.
-      whenUnauthenticated: (): HttpResult => ({
-        status: 303,
-        redirect: appUrl(MARKETPLACE_PATH, { tab: 'apps', connect: 'signin' }),
-      }),
       whenFailed: { success: false, error: 'تعذّر إتمام الربط.' },
     }
   );
@@ -199,18 +210,19 @@ export async function completeMcpConnection(params: URLSearchParams): Promise<Ht
  */
 
 /** A JSON body, parsed or `400`. Shared by the three writes below. */
-function parseBody<T>(schema: z.ZodType<T>, body: string): T | null {
+function parseBody<T>(schema: z.ZodType<T>, body: unknown): T | null {
   try {
-    const parsed = schema.safeParse(JSON.parse(body === '' ? '{}' : body));
+    const parsed = schema.safeParse(body === undefined ? {} : body);
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
 }
 
-export async function listMcpConnections(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function listMcpConnections(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       const data = await createDefaultMcpConnectionService().list(userId);
       return jsonResult(200, { success: true, data } satisfies McpConnectionListResult, {
         headers: { 'Cache-Control': 'no-store' },
@@ -220,9 +232,13 @@ export async function listMcpConnections(): Promise<HttpResult> {
   );
 }
 
-export async function getMcpConnection(connectionId: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function getMcpConnection(
+  identity: SessionIdentity,
+  connectionId: string
+): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       const connection = await createDefaultMcpConnectionService().detail(userId, connectionId);
       if (!connection) {
         return jsonResult(404, {
@@ -242,12 +258,14 @@ export async function getMcpConnection(connectionId: string): Promise<HttpResult
 }
 
 export async function updateMcpConnection(
+  identity: SessionIdentity,
   connectionId: string,
   headers: Headers,
-  body: string
+  body: unknown
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -313,11 +331,13 @@ export async function updateMcpConnection(
 }
 
 export async function disconnectMcpConnection(
+  identity: SessionIdentity,
   connectionId: string,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -338,12 +358,14 @@ export async function disconnectMcpConnection(
 }
 
 export async function updateMcpConnectionTool(
+  identity: SessionIdentity,
   connectionId: string,
   headers: Headers,
-  body: string
+  body: unknown
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }

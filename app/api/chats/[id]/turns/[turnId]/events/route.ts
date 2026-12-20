@@ -1,6 +1,19 @@
-import { NextRequest } from 'next/server';
-
 import { streamChatTurnEvents } from '@/backend/controllers/chat';
+import {
+  defineStreamRoute,
+  type RouteFacts,
+  type RouteOutcome,
+  type StreamRouteOptions,
+} from '@/backend/transport/route';
+
+type TurnParams = { id: string; turnId: string };
+
+function defineTurnEventsRoute<const F extends RouteFacts>(
+  facts: F,
+  options: StreamRouteOptions<F, TurnParams, RouteOutcome>
+) {
+  return defineStreamRoute<F, TurnParams>(facts, options);
+}
 
 /**
  * The durable event stream (ADR-0233 decision 3).
@@ -13,17 +26,34 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 600;
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string; turnId: string }> }
-) {
-  const { id, turnId } = await params;
-  const after = req.nextUrl.searchParams.get('after') ?? undefined;
-  return streamChatTurnEvents(id, turnId, req.headers, after);
-}
+export const GET = defineTurnEventsRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, request }) =>
+      streamChatTurnEvents(
+        identity,
+        params.id,
+        params.turnId,
+        request.headers,
+        request.nextUrl.searchParams.get('after') ?? undefined
+      ),
+  }
+);
 
 /**
  * The app's stream transport issues a POST with an empty body. The cursor still
  * travels in `?after=`, so a reconnected app replays from where it stopped.
  */
-export const POST = GET;
+export const POST = defineTurnEventsRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, request }) =>
+      streamChatTurnEvents(
+        identity,
+        params.id,
+        params.turnId,
+        request.headers,
+        request.nextUrl.searchParams.get('after') ?? undefined
+      ),
+  }
+);

@@ -6,14 +6,13 @@ const mocks = vi.hoisted(() => ({
   listActivations: vi.fn(),
 }));
 
-vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
+const IDENTITY = {
+  userId: 'user-1',
+  userEmail: 'member@example.com',
+  supabase: {} as never,
+};
 
-vi.mock('@/backend/config/identity', async () => {
-  const { identityDouble } = await import('@/backend/identity/__tests__/test-double');
-  return identityDouble({
-    session: async () => ({ user: { id: 'user-1', email: 'member@example.com' }, client: {} }),
-  });
-});
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
 
 vi.mock('@/backend/config/plans', async () => {
   const { UsageService } = await import('@/backend/services/plans/usage-service');
@@ -54,32 +53,32 @@ afterEach(() => {
 
 describe('the plan and usage reads share one cached state', () => {
   it('resolves get_usage_counters once per cache window across both routes', async () => {
-    expect((await getMyPlan()).status).toBe(200);
-    expect((await getMyUsage()).status).toBe(200);
-    expect((await getMyPlan()).status).toBe(200);
+    expect((await getMyPlan(IDENTITY)).status).toBe(200);
+    expect((await getMyUsage(IDENTITY)).status).toBe(200);
+    expect((await getMyPlan(IDENTITY)).status).toBe(200);
 
     expect(mocks.getState).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(new Date('2026-12-20T00:05:01.000Z'));
-    expect((await getMyPlan()).status).toBe(200);
+    expect((await getMyPlan(IDENTITY)).status).toBe(200);
     expect(mocks.getState).toHaveBeenCalledTimes(2);
   });
 
   it('bypasses the cache once on an explicit plan reload only', async () => {
-    expect((await getMyPlan()).status).toBe(200);
-    expect((await getMyPlan()).status).toBe(200);
+    expect((await getMyPlan(IDENTITY)).status).toBe(200);
+    expect((await getMyPlan(IDENTITY)).status).toBe(200);
     expect(mocks.getState).toHaveBeenCalledTimes(1);
 
-    expect((await getMyPlan(true)).status).toBe(200);
+    expect((await getMyPlan(IDENTITY, true)).status).toBe(200);
     expect(mocks.getState).toHaveBeenCalledTimes(2);
   });
 
   it('bypasses the cache once on an explicit usage reload only', async () => {
-    expect((await getMyPlan()).status).toBe(200);
-    expect((await getMyUsage()).status).toBe(200);
+    expect((await getMyPlan(IDENTITY)).status).toBe(200);
+    expect((await getMyUsage(IDENTITY)).status).toBe(200);
     expect(mocks.getState).toHaveBeenCalledTimes(1);
 
-    expect((await getMyUsage(true)).status).toBe(200);
+    expect((await getMyUsage(IDENTITY, true)).status).toBe(200);
     expect(mocks.getState).toHaveBeenCalledTimes(2);
   });
 });

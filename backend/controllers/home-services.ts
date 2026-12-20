@@ -1,10 +1,11 @@
 import { createHomeServicesService } from '@/backend/config/users';
-import { homeServicesRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { messageError } from '@/backend/transport/authenticated-handler';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import {
+  mapHandlerError,
+  messageError,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import {
   UpdateHomeServicesSchema,
@@ -26,9 +27,10 @@ import {
  * rather than a promise.
  */
 
-export async function listHomeServices(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function listHomeServices(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const data = await createHomeServicesService(supabase).list(userId);
       return jsonResult(200, { success: true, data } satisfies HomeServicesResult);
     },
@@ -37,17 +39,16 @@ export async function listHomeServices(): Promise<HttpResult> {
 }
 
 export async function replaceHomeServices(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
-
-      const rateLimitResult = await checkRateLimitApi(homeServicesRateLimitPolicy(userId));
-      if (rateLimitResult) return rateLimitResult;
 
       const parsed = UpdateHomeServicesSchema.safeParse(body);
       if (!parsed.success) {

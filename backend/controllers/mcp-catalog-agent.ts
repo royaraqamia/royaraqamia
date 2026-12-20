@@ -3,9 +3,9 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createDefaultMcpCatalogAgentService } from '@/backend/config/mcp';
 import { McpCatalogAgentError } from '@/backend/services/mcp/marketplace/catalog-agent';
 import { McpCatalogError } from '@/backend/services/mcp/marketplace/catalog-service';
+import type { BearerIdentity } from '@/backend/transport/authenticated-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { unauthorized } from '@/backend/transport/refusal';
 import { McpCatalogAgentRequestSchema } from '@/shared/contracts/mcp-catalog-agent';
 
 /**
@@ -33,19 +33,17 @@ function bearerMatches(headers: Headers): boolean {
   return timingSafeEqual(received, wanted);
 }
 
-export async function runMcpCatalogAgent(headers: Headers, body: string): Promise<HttpResult> {
-  if (!bearerMatches(headers)) {
-    return unauthorized();
-  }
+/** Token door verifier for the catalogue agent (#2470). */
+export function authenticateMcpCatalogAgent(headers: Headers): BearerIdentity | null {
+  return bearerMatches(headers) ? { userId: 'mcp-catalog-agent', userEmail: '' } : null;
+}
 
-  let payload: unknown;
-  try {
-    payload = JSON.parse(body);
-  } catch {
+export async function runMcpCatalogAgent(body: unknown): Promise<HttpResult> {
+  if (body === null || body === undefined) {
     return jsonResult(400, { success: false, error: 'invalid_body' }, { headers: NO_STORE });
   }
 
-  const parsed = McpCatalogAgentRequestSchema.safeParse(payload);
+  const parsed = McpCatalogAgentRequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(
       400,

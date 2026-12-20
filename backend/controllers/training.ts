@@ -1,8 +1,9 @@
 import * as Sentry from '@sentry/nextjs';
 import { createStatusGuard, parseAdminListQuery } from '@/backend/controllers/admin-list';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { RateLimitPolicy } from '@/backend/config/rate-limiter';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { planRefusalResult } from '@/backend/middleware/http';
 import { createDefaultTrainingApplicationService } from '@/backend/config/training';
@@ -44,6 +45,38 @@ interface ApplicationActionResult {
 
 const isApplicationStatus = createStatusGuard(TRAINING_APPLICATION_STATUSES);
 
+// ------------------------------------------------------------
+// Rate ceilings installed by the route descriptors (#2470)
+// ------------------------------------------------------------
+
+const APPLICATION_IP_LIMIT = 300;
+const APPLICATION_EDIT_LIMIT = 20;
+const APPLICATION_WINDOW_MS = 10 * 60_000;
+const APPLICATION_RATE_LIMIT_MESSAGE =
+  'تم تجاوز الحد المسموح من المحاولات. الرجاء المحاولة بعد قليل.';
+
+/** The public application form's per-IP ceiling. */
+export function trainingApplicationRateLimitPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `training-apply:${ip}`,
+    limit: APPLICATION_IP_LIMIT,
+    windowMs: APPLICATION_WINDOW_MS,
+    message: APPLICATION_RATE_LIMIT_MESSAGE,
+    failClosed: true,
+  };
+}
+
+/** A signed-in applicant's own edit ceiling. */
+export function trainingApplicationEditRateLimitPolicy(userId: string): RateLimitPolicy {
+  return {
+    key: `training-edit:${userId}`,
+    limit: APPLICATION_EDIT_LIMIT,
+    windowMs: APPLICATION_WINDOW_MS,
+    message: APPLICATION_RATE_LIMIT_MESSAGE,
+    failClosed: true,
+  };
+}
+
 /**
  * Public and unauthenticated by design: prospective students are the coldest
  * audience on the site and requiring an account would cost the lead. Protected
@@ -65,6 +98,7 @@ export async function submitTrainingApplication(body: unknown, ip: string): Prom
     const application = await createDefaultTrainingApplicationService().submit(parsed.data, {
       ip,
       userId: user?.id ?? null,
+      ipRateLimitChecked: true,
     });
 
     return jsonResult(200, {
@@ -174,10 +208,10 @@ interface MyApplicationsResult {
  * The signed-in applicant's own applications. Account-gated rather than
  * anonymous: the account is what proves ownership.
  */
-export async function listMyTrainingApplications(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      const data = await createDefaultTrainingApplicationService().listMine(userId);
+export async function listMyTrainingApplications(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const data = await createDefaultTrainingApplicationService().listMine(identity.userId);
       return jsonResult(200, { success: true, data } satisfies MyApplicationsResult);
     },
     { whenFailed: { success: false, error: 'تعذّر تحميل طلباتك.' } }
@@ -185,9 +219,14 @@ export async function listMyTrainingApplications(): Promise<HttpResult> {
 }
 
 /** Edits one application the applicant owns; a guessed id yields the same `404`. */
-export async function updateMyTrainingApplication(id: string, body: unknown): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function updateMyTrainingApplication(
+  identity: SessionIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const parsed = TrainingApplicationEditSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(400, {
@@ -200,7 +239,8 @@ export async function updateMyTrainingApplication(id: string, body: unknown): Pr
       const data = await createDefaultTrainingApplicationService().updateOwned(
         userId,
         id,
-        parsed.data
+        parsed.data,
+        { rateLimitChecked: true }
       );
       return jsonResult(200, { success: true, data } satisfies ApplicationActionResult);
     },
@@ -212,12 +252,13 @@ export async function updateMyTrainingApplication(id: string, body: unknown): Pr
 }
 
 export async function listTrainingApplications(
+  _identity: AdminIdentity,
   page: number,
   pageSize: number,
   status?: string | null,
   search?: string | null
 ): Promise<HttpResult> {
-  return withAdminUser(
+  return mapHandlerError(
     async () => {
       const result = await createDefaultTrainingApplicationService().list(
         parseAdminListQuery(page, pageSize, status, search, isApplicationStatus)
@@ -228,8 +269,12 @@ export async function listTrainingApplications(
   );
 }
 
-export async function updateTrainingApplication(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function updateTrainingApplication(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = TrainingApplicationUpdateSchema.safeParse(body);
       if (!parsed.success) {
@@ -254,8 +299,12 @@ export async function updateTrainingApplication(id: string, body: unknown): Prom
  * Enrolls an application into a cohort, claiming a seat. An explicit action, not
  * a status flip: the seat is scarce and must not be consumed by a dropdown write.
  */
-export async function enrollTrainingApplication(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function enrollTrainingApplication(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = TrainingApplicationEnrollSchema.safeParse(body);
       if (!parsed.success) {
@@ -280,8 +329,12 @@ export async function enrollTrainingApplication(id: string, body: unknown): Prom
 }
 
 /** Releases a seat: moves the application out of `enrolled` and frees capacity. */
-export async function releaseTrainingApplication(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function releaseTrainingApplication(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = TrainingApplicationReleaseSchema.safeParse(body);
       if (!parsed.success) {

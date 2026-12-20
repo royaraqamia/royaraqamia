@@ -10,7 +10,7 @@ vi.mock('@/backend/config/observability', () => ({
   createQueryCostService: () => ({ report }),
 }));
 
-import { getQueryCostReport } from '@/backend/controllers/perf-cost';
+import { authenticatePerfCost, getQueryCostReport } from '@/backend/controllers/perf-cost';
 
 function jsonBody(result: Awaited<ReturnType<typeof getQueryCostReport>>) {
   if ('redirect' in result) throw new Error('unexpected redirect');
@@ -22,17 +22,16 @@ function params(overrides: Record<string, string> = {}) {
 }
 
 describe('the cost dashboard route', () => {
-  it('refuses a caller without the internal secret', async () => {
+  it('accepts only the cron credential at the token door', () => {
     authorized.mockReturnValueOnce(false);
+    expect(authenticatePerfCost(new Headers())).toBeNull();
 
-    const result = await getQueryCostReport(new Headers(), params());
-
-    expect(result.status).toBe(401);
-    expect(report).not.toHaveBeenCalled();
+    authorized.mockReturnValueOnce(true);
+    expect(authenticatePerfCost(new Headers())).toEqual({ userId: 'cron', userEmail: '' });
   });
 
   it('refuses an impossible day before reading either table', async () => {
-    const result = await getQueryCostReport(new Headers(), params({ dayB: '2026-02-30' }));
+    const result = await getQueryCostReport(params({ dayB: '2026-02-30' }));
 
     expect(result.status).toBe(400);
     expect(report).not.toHaveBeenCalled();
@@ -48,7 +47,7 @@ describe('the cost dashboard route', () => {
       origin: [],
     });
 
-    const result = await getQueryCostReport(new Headers(), params({ query: 'notifications' }));
+    const result = await getQueryCostReport(params({ query: 'notifications' }));
 
     expect(result.status).toBe(200);
     expect(report).toHaveBeenCalledWith({

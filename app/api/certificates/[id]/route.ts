@@ -1,23 +1,43 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import {
   deleteCertificate,
   getCertificateById,
   updateCertificate,
 } from '@/backend/controllers/certificates';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
+import type { CertificateIntakeInput } from '@/shared/contracts/certificates';
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return toNextResponse(await getCertificateById(id));
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
 
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await updateCertificate(id, body));
-}
+export const GET = defineIdRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params }) => getCertificateById(identity, params.id),
+  }
+);
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return toNextResponse(await deleteCertificate(id));
-}
+export const PATCH = defineIdRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, body }) =>
+      updateCertificate(identity, params.id, (body ?? null) as CertificateIntakeInput),
+  }
+);
+
+export const DELETE = defineIdRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params }) => deleteCertificate(identity, params.id),
+  }
+);

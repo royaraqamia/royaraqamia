@@ -1,10 +1,6 @@
-import { NextRequest } from 'next/server';
-
 import { createDefaultMcpIconService } from '@/backend/config/mcp';
 import { mcpMarketplaceIconRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { getClientIp } from '@/backend/transport/http';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineStreamRoute } from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 
@@ -19,30 +15,31 @@ export const runtime = 'nodejs';
  * A missing row and a failed fetch are the same 404, and the screen draws its
  * monogram tile; the difference is worth a log, not a member-facing error.
  */
-export async function GET(req: NextRequest) {
-  const rateLimited = await checkRateLimitApi({
-    ...mcpMarketplaceIconRateLimitPolicy(getClientIp(req)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
+export const GET = defineStreamRoute(
+  { who: 'public', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => mcpMarketplaceIconRateLimitPolicy(ip) },
+    handler: async ({ request }) => {
+      const name = request.nextUrl.searchParams.get('name') ?? '';
+      const icon = await createDefaultMcpIconService().get(name);
 
-  const name = req.nextUrl.searchParams.get('name') ?? '';
-  const icon = await createDefaultMcpIconService().get(name);
+      if (!icon) {
+        return new Response(null, {
+          status: 404,
+          headers: { 'cache-control': 'public, max-age=60' },
+        });
+      }
 
-  if (!icon) {
-    return new Response(null, {
-      status: 404,
-      headers: { 'cache-control': 'public, max-age=60' },
-    });
-  }
-
-  return new Response(icon.bytes.slice().buffer as ArrayBuffer, {
-    headers: {
-      'content-type': icon.mime,
-      'cache-control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800',
-      'x-content-type-options': 'nosniff',
-      // An SVG is a document. Sandboxing it means a mark that carries a script
-      // cannot act with our origin if someone opens the URL directly.
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      return new Response(icon.bytes.slice().buffer as ArrayBuffer, {
+        headers: {
+          'content-type': icon.mime,
+          'cache-control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800',
+          'x-content-type-options': 'nosniff',
+          // An SVG is a document. Sandboxing it means a mark that carries a script
+          // cannot act with our origin if someone opens the URL directly.
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        },
+      });
     },
-  });
-}
+  }
+);

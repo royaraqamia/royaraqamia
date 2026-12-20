@@ -1,17 +1,15 @@
-import { NextResponse, type NextRequest } from 'next/server';
 import { identity } from '@/backend/config/identity';
+import { newsBoardRateLimitPolicy } from '@/backend/config/rate-limiter';
 import {
   loadNewsBoard,
   NewsBoardReadError,
   parseNewsQuery,
   type NewsViewer,
 } from '@/backend/loaders/news';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { newsBoardRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { applyNewsCardLimit, resolveNewsCardCap } from '@/backend/services/news/card-limit';
-import { getClientIp } from '@/backend/transport/http';
 import { NO_STORE, PUBLIC_CACHEABLE } from '@/backend/transport/cache-policy';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 import type { NewsBoard } from '@/shared/contracts/news';
 
 /**
@@ -42,43 +40,47 @@ import type { NewsBoard } from '@/shared/contracts/news';
  * client's failure path names the failure and leaves the saved snapshot alone,
  * where an empty 200 would have replaced it (#620).
  */
-export async function GET(request: NextRequest) {
-  const params = request.nextUrl.searchParams;
-  const query = parseNewsQuery({
-    q: params.get('q') ?? undefined,
-    category: params.get('category') ?? undefined,
-    date: params.get('date') ?? undefined,
-  });
+export const GET = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => newsBoardRateLimitPolicy(ip) },
+    handler: async ({ request }) => {
+      const params = request.nextUrl.searchParams;
+      const query = parseNewsQuery({
+        q: params.get('q') ?? undefined,
+        category: params.get('category') ?? undefined,
+        date: params.get('date') ?? undefined,
+      });
 
-  const rateLimited = await checkRateLimitApi({
-    ...newsBoardRateLimitPolicy(getClientIp(request)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
+      const viewer = await resolveViewer();
+      let board: NewsBoard;
+      try {
+        board = await loadNewsBoard(
+          { q: query.q, category: query.category, date: query.date },
+          viewer
+        );
+      } catch (error) {
+        if (error instanceof NewsBoardReadError) {
+          return jsonResult(503, { success: false, error: error.message }, { headers: NO_STORE });
+        }
+        throw error;
+      }
 
-  const viewer = await resolveViewer();
-  let board: NewsBoard;
-  try {
-    board = await loadNewsBoard({ q: query.q, category: query.category, date: query.date }, viewer);
-  } catch (error) {
-    if (error instanceof NewsBoardReadError) {
-      return NextResponse.json<{ success: false; error: string }>(
-        { success: false, error: error.message },
-        { status: 503, headers: NO_STORE }
+      // The page is always served; only the number of story cards follows the plan
+      // (ADR-0093). A visitor sees one, Free five, Pro fifty.
+      const cap = await resolveNewsCardCap(viewer?.userId ?? null);
+      const answered = applyNewsCardLimit(board, cap, viewer === null);
+
+      return jsonResult(
+        200,
+        { board: answered },
+        {
+          headers: answered.readerScoped || answered.cards !== null ? NO_STORE : PUBLIC_CACHEABLE,
+        }
       );
-    }
-    throw error;
+    },
   }
-
-  // The page is always served; only the number of story cards follows the plan
-  // (ADR-0093). A visitor sees one, Free five, Pro fifty.
-  const cap = await resolveNewsCardCap(viewer?.userId ?? null);
-  const answered = applyNewsCardLimit(board, cap, viewer === null);
-
-  return NextResponse.json<{ board: NewsBoard }>(
-    { board: answered },
-    { headers: answered.readerScoped || answered.cards !== null ? NO_STORE : PUBLIC_CACHEABLE }
-  );
-}
+);
 
 /**
  * The session this request already carries. Resolved here rather than inside the

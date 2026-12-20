@@ -1,8 +1,8 @@
 import { createDefaultMcpConnectedAppService } from '@/backend/config/mcp';
 import { ACCOUNT_CONNECTED_APPS_SERVER_COPY } from '@/backend/services/mcp/marketplace/connected-apps-copy';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { isSameOrigin } from '@/backend/transport/http';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import type {
   McpConnectedAppActionResult,
@@ -19,9 +19,10 @@ import type {
  * a user has no way to address a grant they own but hold no secret for.
  */
 
-export async function listMcpConnectedApps(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function listMcpConnectedApps(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       const data = await createDefaultMcpConnectedAppService().list(userId);
       return jsonResult(200, { success: true, data } satisfies McpConnectedAppListResult);
     },
@@ -36,11 +37,13 @@ export async function listMcpConnectedApps(): Promise<HttpResult> {
  * client_ids.
  */
 export async function disconnectMcpConnectedApp(
+  identity: SessionIdentity,
   clientId: string,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -53,9 +56,13 @@ export async function disconnectMcpConnectedApp(
 }
 
 /** Disconnects every MCP client the user has. Leaves their site session alone. */
-export async function disconnectAllMcpConnectedApps(headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function disconnectAllMcpConnectedApps(
+  identity: SessionIdentity,
+  headers: Headers
+): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }

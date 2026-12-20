@@ -1,13 +1,17 @@
-import { type NextRequest } from 'next/server';
-
 import { getMyNewsSources, updateMyNewsSources } from '@/backend/controllers/news';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await getMyNewsSources());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity }) => getMyNewsSources(identity),
+  }
+);
 
-export async function PUT(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  return toNextResponse(await updateMyNewsSources(body, req.headers));
-}
+export const PUT = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, request, body }) =>
+      updateMyNewsSources(identity, request.headers, body ?? {}),
+  }
+);

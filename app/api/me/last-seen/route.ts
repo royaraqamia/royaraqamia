@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
 import { touchLastSeen } from '@/backend/controllers/profile';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  return toNextResponse(await touchLastSeen(req.headers));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ identity, request }) => touchLastSeen(identity, request.headers) }
+);

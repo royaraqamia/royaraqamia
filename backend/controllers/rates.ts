@@ -5,16 +5,21 @@ import { RATES_PAGE_SERVER_COPY } from '@/backend/services/rates/rates-page-copy
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { loadRatesBoard } from '@/backend/loaders/rates';
 import { RATES_MUTATION_TAGS } from '@/backend/shared/rates-cache-tags';
+import type { BearerIdentity } from '@/backend/transport/authenticated-handler';
 import { NO_STORE, PUBLIC_CACHEABLE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { unauthorized } from '@/backend/transport/refusal';
 import { RateSeriesQuerySchema } from '@/shared/contracts/rates';
 
-export async function refreshRates(headers: Headers): Promise<HttpResult> {
-  if (!isCronAuthorized(headers)) {
-    return unauthorized();
-  }
+/**
+ * The token door's verifier, for the route descriptor (#2470). A valid cron
+ * secret becomes the one identity this surface has; the seam owns the order
+ * and the 401, so the controller below is only the refresh.
+ */
+export function authenticateRatesRefresh(headers: Headers): BearerIdentity | null {
+  return isCronAuthorized(headers) ? { userId: 'cron', userEmail: '' } : null;
+}
 
+export async function refreshRates(): Promise<HttpResult> {
   try {
     const result = await createRatesService(getAdminSupabase()).refresh();
     return jsonResult(

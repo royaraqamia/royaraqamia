@@ -1,16 +1,17 @@
-import { type NextRequest } from 'next/server';
-
 import {
   listMySubscriptionRequests,
   submitSubscriptionRequest,
 } from '@/backend/controllers/subscriptions';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await listMySubscriptionRequests());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ identity }) => listMySubscriptionRequests(identity) }
+);
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  return toNextResponse(await submitSubscriptionRequest(body));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) => submitSubscriptionRequest(identity, body ?? {}),
+  }
+);

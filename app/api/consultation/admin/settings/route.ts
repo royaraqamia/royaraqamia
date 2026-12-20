@@ -1,9 +1,9 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { adminSaveSettings } from '@/backend/controllers/consultation';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function PUT(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  const result = await adminSaveSettings(body);
-  return toNextResponse(result);
-}
+export const PUT = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) => adminSaveSettings(identity, body ?? null),
+  }
+);

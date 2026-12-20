@@ -1,7 +1,6 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { getClientIp } from '@/backend/transport/http';
+import { appPerfRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { recordAppPerf } from '@/backend/controllers/app-perf';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * The client's launch and tap beacon (#487). It is never cached and never read:
@@ -15,7 +14,10 @@ import { recordAppPerf } from '@/backend/controllers/app-perf';
  * response carries no cacheable state: the beacon is telemetry, not an endpoint
  * a page may read (ADR-0074, ADR-0284).
  */
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  return toNextResponse(await recordAppPerf(body, getClientIp(req)));
-}
+export const POST = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'json', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => appPerfRateLimitPolicy(ip) },
+    handler: async ({ body }) => recordAppPerf(body ?? null),
+  }
+);

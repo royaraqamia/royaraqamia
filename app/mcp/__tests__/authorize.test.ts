@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 import type { McpOAuthRepository } from '@/backend/repositories/mcp/mcp-oauth-repository';
 import { env } from '@/backend/config/env';
 
@@ -8,10 +8,16 @@ const mocks = vi.hoisted(() => ({
   saveAuthCode: vi.fn(),
   getUser: vi.fn(),
   getSession: vi.fn(),
-  checkRateLimitApi: vi.fn(),
+  checkRateLimit: vi.fn(),
 }));
 
-vi.mock('@/backend/middleware/http', () => ({ checkRateLimitApi: mocks.checkRateLimitApi }));
+vi.mock('@/backend/config/rate-limiter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/backend/config/rate-limiter')>();
+  return {
+    ...actual,
+    checkRateLimit: (...args: unknown[]) => mocks.checkRateLimit(...args),
+  };
+});
 
 // The route runs the real OAuth provider against the mocked store, so these
 // specs exercise the shared authorization-request policy, not a copy of it.
@@ -62,22 +68,19 @@ function makeReq(query: Record<string, string>): NextRequest {
   } as unknown as NextRequest;
 }
 
-async function readBody(res: NextResponse): Promise<{ error: string }> {
+async function readBody(res: Response): Promise<{ error: string }> {
   return (await res.json()) as { error: string };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.checkRateLimitApi.mockResolvedValue(null);
+  mocks.checkRateLimit.mockResolvedValue(true);
   mocks.getClient.mockResolvedValue(client);
 });
 
 describe('GET /mcp/authorize — rate limiting', () => {
   it('returns 429 without a client lookup or a getUser when the limit is exceeded', async () => {
-    mocks.checkRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: 'limited' },
-    });
+    mocks.checkRateLimit.mockResolvedValue(false);
 
     const res = await GET(
       makeReq({
@@ -99,14 +102,10 @@ describe('GET /mcp/authorize — rate limiting', () => {
 
     await GET(makeReq({ response_type: 'code', client_id: 'client-1' }));
 
-    expect(mocks.checkRateLimitApi).toHaveBeenCalledWith({
-      key: `mcp-authorize:${IP}`,
-      limit: 30,
-      windowMs: 10 * 60 * 1000,
-      message: expect.any(String),
+    expect(mocks.checkRateLimit).toHaveBeenCalledWith(`mcp-authorize:${IP}`, 30, 10 * 60 * 1000, {
       failClosed: true,
     });
-    expect(mocks.checkRateLimitApi.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocks.checkRateLimit.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.getClient.mock.invocationCallOrder[0] as number
     );
   });

@@ -1,10 +1,6 @@
-import { NextRequest } from 'next/server';
-
 import { startMcpConnection } from '@/backend/controllers/mcp-marketplace';
 import { mcpMarketplaceStartRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { getClientIp } from '@/backend/transport/http';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 
@@ -16,11 +12,11 @@ export const runtime = 'nodejs';
  * navigation the client makes deliberately, and a 302 from a fetch would be
  * followed by the wrong actor.
  */
-export async function POST(req: NextRequest) {
-  const rateLimited = await checkRateLimitApi({
-    ...mcpMarketplaceStartRateLimitPolicy(getClientIp(req)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
-
-  return toNextResponse(await startMcpConnection(req.headers, await req.text()));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'ip', body: 'json', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => mcpMarketplaceStartRateLimitPolicy(ip) },
+    handler: async ({ identity, request, body }) =>
+      startMcpConnection(identity, request.headers, body),
+  }
+);

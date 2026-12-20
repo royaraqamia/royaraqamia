@@ -1,7 +1,10 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { refreshRates } from '@/backend/controllers/rates';
+import { authenticateRatesRefresh, refreshRates } from '@/backend/controllers/rates';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  return toNextResponse(await refreshRates(req.headers));
-}
+export const GET = defineRoute(
+  { who: 'token', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    authenticate: async (request) => authenticateRatesRefresh(request.headers),
+    handler: async () => refreshRates(),
+  }
+);

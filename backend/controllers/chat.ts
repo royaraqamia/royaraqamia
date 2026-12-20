@@ -22,12 +22,13 @@ import { logger } from '@/backend/shared/logger';
 import { planRefusalResult } from '@/backend/middleware/http';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import {
-  withAuthenticatedStream,
-  withAuthenticatedUser,
-} from '@/backend/transport/session-handler';
-import { isSameOrigin, clientAddress } from '@/backend/transport/http';
+  mapHandlerError,
+  type BearerIdentity,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
+import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, toNextResponse, type HttpResult } from '@/backend/transport/http-result';
-import { forbidden, unauthorized } from '@/backend/transport/refusal';
+import { forbidden } from '@/backend/transport/refusal';
 import { assistantOpening } from '@/backend/services/chat/assistant-opening';
 import { tailTurnEvents } from '@/backend/services/chat/turn-event-tail';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
@@ -131,9 +132,13 @@ function threadPage(search: URLSearchParams) {
   };
 }
 
-export async function listChatThreads(search: URLSearchParams): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function listChatThreads(
+  identity: SessionIdentity,
+  search: URLSearchParams
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const { threads, nextCursor } = await createSupabaseChatService(supabase).listThreads(
         userId,
         threadPage(search)
@@ -154,9 +159,10 @@ export async function listChatThreads(search: URLSearchParams): Promise<HttpResu
  * The hub's archive (#2012): the same rows the tab hides, through the same
  * projection. Bounded, because the live cap bounds how many a member can hold.
  */
-export async function listArchivedChatThreads(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function listArchivedChatThreads(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const { threads } = await createSupabaseChatService(supabase).listArchivedThreads(userId);
       return jsonResult(
         200,
@@ -175,9 +181,10 @@ export async function listArchivedChatThreads(): Promise<HttpResult> {
  * from one aggregate, so the bell and the bar never open the list. `count` keeps
  * its old message meaning; the Chats tab draws `conversations` (ADR-0244).
  */
-export async function getChatUnreadCount(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ supabase }) => {
+export async function getChatUnreadCount(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { supabase } = identity;
       const { messages, conversations } =
         await createSupabaseChatService(supabase).chatUnreadTotals();
       return jsonResult(200, { count: messages, conversations }, { headers: NO_STORE });
@@ -186,9 +193,14 @@ export async function getChatUnreadCount(): Promise<HttpResult> {
   );
 }
 
-export async function getChatThread(id: string, withQuota = true): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function getChatThread(
+  identity: SessionIdentity,
+  id: string,
+  withQuota = true
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const thread = await createSupabaseChatService(supabase).getThread(userId, id, {
         withQuota,
       });
@@ -216,9 +228,13 @@ export async function getChatThread(id: string, withQuota = true): Promise<HttpR
  * them, so the screen that stages a file asks here — one read on the screen that
  * needs it, and none on the screens that only read.
  */
-export async function getChatAttachmentQuota(id: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function getChatAttachmentQuota(
+  identity: SessionIdentity,
+  id: string
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const quota = await createSupabaseChatService(supabase).getAttachmentQuota(userId, id);
       return jsonResult(
         200,
@@ -240,9 +256,10 @@ export async function getChatAttachmentQuota(id: string): Promise<HttpResult> {
  * used as a display poll without turning a read into a write every 30 seconds.
  * The same membership check as `getChatThread` runs here: the service owns it.
  */
-export async function getChatPresence(id: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function getChatPresence(identity: SessionIdentity, id: string): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       // The poll reads a peer's watermark, not the composer's meters (#2325).
       const thread = await createSupabaseChatService(supabase).getThread(userId, id, {
         withQuota: false,
@@ -266,11 +283,13 @@ export async function getChatPresence(id: string): Promise<HttpResult> {
 }
 
 export async function startChat(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -316,11 +335,13 @@ export async function startChat(
  * route entirely (#526, ADR-0113).
  */
 export async function createChatGroup(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -345,12 +366,14 @@ export async function createChatGroup(
 
 /** Invite more members into a group the caller is active in. */
 export async function addChatMembers(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -376,6 +399,7 @@ export async function addChatMembers(
 }
 
 export async function listChatMessages(
+  identity: SessionIdentity,
   id: string,
   cursor: string | null,
   after: string | null = null,
@@ -387,8 +411,9 @@ export async function listChatMessages(
   /** Ask for the composer's quota with that header; the site leaves it out (#2325). */
   withQuota = true
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       // A cursor is a timestamp the client echoes back; anything else is not a
       // thread read. `after` is new (#2262) and validated the same way `before`
       // is trusted today, so a malformed value is a page start, not a filter.
@@ -418,9 +443,13 @@ export async function listChatMessages(
  * SVG; the row that is about to draw it asks here, and RLS answers whether the
  * caller may see the thread it belongs to.
  */
-export async function getChatMessageVisual(messageId: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ supabase }) => {
+export async function getChatMessageVisual(
+  identity: SessionIdentity,
+  messageId: string
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { supabase } = identity;
       const visual = await createSupabaseChatService(supabase).messageVisual(messageId);
       if (!visual) {
         return jsonResult(404, { success: false, error: 'الرسم غير موجود' }, { headers: NO_STORE });
@@ -432,12 +461,14 @@ export async function getChatMessageVisual(messageId: string): Promise<HttpResul
 }
 
 export async function sendChatMessage(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -478,7 +509,11 @@ export async function sendChatMessage(
  * shared-cached: a point belongs to one conversation, so only the member's own
  * browser keeps it.
  */
-export async function getChatLocationMap(req: NextRequest): Promise<Response> {
+export async function getChatLocationMap(
+  identity: SessionIdentity,
+  req: NextRequest
+): Promise<Response> {
+  const { userId, supabase } = identity;
   const parsed = ChatLocationMapQuerySchema.safeParse({
     conversationId: req.nextUrl.searchParams.get('conversationId') ?? undefined,
     messageId: req.nextUrl.searchParams.get('messageId') ?? undefined,
@@ -492,35 +527,35 @@ export async function getChatLocationMap(req: NextRequest): Promise<Response> {
     );
   }
 
-  return withAuthenticatedStream(async ({ userId, supabase }) => {
-    try {
-      const map = await createSupabaseChatService(supabase).locationMap(userId, parsed.data);
-      return new Response(map.bytes as unknown as BodyInit, {
-        status: 200,
-        headers: {
-          'Content-Type': map.contentType,
-          'Content-Length': String(map.bytes.byteLength),
-          'Cache-Control': 'private, max-age=86400, immutable',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
-    } catch (error) {
-      const status = error instanceof ChatError ? error.status : 500;
-      const message = error instanceof ChatError ? error.message : 'تعذّر تحميل الخريطة';
-      return toNextResponse(
-        jsonResult(status, { success: false, error: message }, { headers: NO_STORE })
-      );
-    }
-  });
+  try {
+    const map = await createSupabaseChatService(supabase).locationMap(userId, parsed.data);
+    return new Response(map.bytes as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        'Content-Type': map.contentType,
+        'Content-Length': String(map.bytes.byteLength),
+        'Cache-Control': 'private, max-age=86400, immutable',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  } catch (error) {
+    const status = error instanceof ChatError ? error.status : 500;
+    const message = error instanceof ChatError ? error.message : 'تعذّر تحميل الخريطة';
+    return toNextResponse(
+      jsonResult(status, { success: false, error: message }, { headers: NO_STORE })
+    );
+  }
 }
 
 export async function editChatMessage(
+  identity: SessionIdentity,
   messageId: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -545,9 +580,14 @@ export async function editChatMessage(
   );
 }
 
-export async function deleteChatMessage(messageId: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function deleteChatMessage(
+  identity: SessionIdentity,
+  messageId: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -565,11 +605,13 @@ export async function deleteChatMessage(messageId: string, headers: Headers): Pr
  * so a copy taken from the response reads nothing by the time it is replayed.
  */
 export async function getChatAttachment(
+  identity: SessionIdentity,
   conversationId: string,
   attachmentId: string
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const file = await createSupabaseChatService(supabase).attachmentUrl(
         userId,
         conversationId,
@@ -598,11 +640,13 @@ export async function getChatAttachment(
  * what a thread's first paint asks for, so ten pictures cost one request.
  */
 export async function getChatAttachments(
+  identity: SessionIdentity,
   conversationId: string,
   attachmentIds: string[]
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (attachmentIds.length === 0 || attachmentIds.length > CHAT_ATTACHMENT_BATCH_LIMIT) {
         return jsonResult(400, { success: false, error: 'طلب غير صالح' }, { headers: NO_STORE });
       }
@@ -620,11 +664,13 @@ export async function getChatAttachments(
 
 /** The viewer's document read: the same extractor a turn uses, under its caps. */
 export async function getChatAttachmentText(
+  identity: SessionIdentity,
   conversationId: string,
   attachmentId: string
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const reading = await createSupabaseChatService(supabase).attachmentText(
         userId,
         conversationId,
@@ -643,11 +689,13 @@ export async function getChatAttachmentText(
  * same file without a token or a link that can die somewhere else.
  */
 export async function getChatMedia(
+  identity: SessionIdentity,
   conversationId: string,
   storagePath: string
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const url = await createSupabaseChatService(supabase).mediaUrl(
         userId,
         conversationId,
@@ -661,12 +709,14 @@ export async function getChatMedia(
 
 /** The extractable words in a generated document (ADR-0216, extended). */
 export async function getChatMediaText(
+  identity: SessionIdentity,
   conversationId: string,
   storagePath: string,
   mimeType: string
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const reading = await createSupabaseChatService(supabase).mediaText(
         userId,
         conversationId,
@@ -680,12 +730,14 @@ export async function getChatMediaText(
 }
 
 export async function respondToChat(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -707,9 +759,14 @@ export async function respondToChat(
 }
 
 /** The requester takes a pending request back; it closes for both sides. */
-export async function withdrawChat(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function withdrawChat(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -722,9 +779,14 @@ export async function withdrawChat(id: string, headers: Headers): Promise<HttpRe
 }
 
 /** Ask again on a closed thread: the same conversation goes back to waiting. */
-export async function requestChat(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function requestChat(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -736,9 +798,14 @@ export async function requestChat(id: string, headers: Headers): Promise<HttpRes
   );
 }
 
-export async function leaveChat(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function leaveChat(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -755,21 +822,31 @@ export async function leaveChat(id: string, headers: Headers): Promise<HttpResul
  * delete, so the thread and its messages stay; the list read hides it and the
  * specialist cap counts only live threads.
  */
-export async function archiveChat(id: string, headers: Headers): Promise<HttpResult> {
-  return setChatArchived(id, true, headers);
+export async function archiveChat(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return setChatArchived(identity, id, true, headers);
 }
 
-export async function unarchiveChat(id: string, headers: Headers): Promise<HttpResult> {
-  return setChatArchived(id, false, headers);
+export async function unarchiveChat(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return setChatArchived(identity, id, false, headers);
 }
 
 async function setChatArchived(
+  identity: SessionIdentity,
   id: string,
   archived: boolean,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -782,12 +859,14 @@ async function setChatArchived(
 }
 
 export async function markChatRead(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -809,12 +888,14 @@ export async function markChatRead(
 }
 
 export async function reportChat(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -840,11 +921,13 @@ export async function reportChat(
 }
 
 export async function blockChatUser(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -864,9 +947,14 @@ export async function blockChatUser(
   );
 }
 
-export async function unblockChatUser(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function unblockChatUser(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -878,9 +966,10 @@ export async function unblockChatUser(id: string, headers: Headers): Promise<Htt
   );
 }
 
-export async function listBlockedChatUsers(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function listBlockedChatUsers(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const blocked = await createSupabaseChatService(supabase).listBlocked(userId);
       return jsonResult(200, { success: true, blocked }, { headers: NO_STORE });
     },
@@ -889,9 +978,13 @@ export async function listBlockedChatUsers(): Promise<HttpResult> {
 }
 
 /** Members you can start a thread with — the "new chat" picker's search. */
-export async function searchChatMembers(query: string | null): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function searchChatMembers(
+  identity: SessionIdentity,
+  query: string | null
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!query) return jsonResult(200, { success: true, members: [] }, { headers: NO_STORE });
       const members = await createSupabaseChatService(supabase).searchMembers(userId, query);
       return jsonResult(200, { success: true, members }, { headers: NO_STORE });
@@ -901,9 +994,13 @@ export async function searchChatMembers(query: string | null): Promise<HttpResul
 }
 
 /** The pre-chat screen: the member a handle names, and the thread already open. */
-export async function previewChat(to: string | null): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function previewChat(
+  identity: SessionIdentity,
+  to: string | null
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const preview = await createSupabaseChatService(supabase).preview(userId, to ?? '');
       return jsonResult(
         200,
@@ -924,9 +1021,13 @@ export async function previewChat(to: string | null): Promise<HttpResult> {
  * assistant is off or spent; the thread stays readable and the composer names
  * the state.
  */
-export async function startChatAssistant(headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function startChatAssistant(
+  identity: SessionIdentity,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -949,9 +1050,13 @@ export async function startChatAssistant(headers: Headers): Promise<HttpResult> 
  * excluded from the cap until a message lands, so an abandoned send leaves
  * nothing a member can reach.
  */
-export async function createAssistantChat(headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function createAssistantChat(
+  identity: SessionIdentity,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -969,9 +1074,10 @@ export async function createAssistantChat(headers: Headers): Promise<HttpResult>
  * because the answer is the member's own, and small enough that it does not
  * grow with the roster.
  */
-export async function listTeamSpecialists(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function listTeamSpecialists(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const connectedApps = await createSpecialistConnectionsService().list(userId);
       return jsonResult(
         200,
@@ -990,11 +1096,13 @@ export async function listTeamSpecialists(): Promise<HttpResult> {
  * general assistant behind the member's back.
  */
 export async function startSpecialistChat(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -1038,10 +1146,12 @@ export async function startSpecialistChat(
  * read records `first_screen.shown` once, keyed by the client's event id.
  */
 export async function getChatAssistant(
+  identity: SessionIdentity,
   options: { opening?: boolean; eventId?: string } = {}
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const state = await createSupabaseChatAgentService(supabase).state(userId);
       const opening = options.opening
         ? await assistantOpening(userId, supabase, createChatAgentToolsDeps(supabase))
@@ -1075,11 +1185,13 @@ export async function getChatAssistant(
  * once keeps its status and its one sentence; nothing here carries the answer.
  */
 export async function startChatAgentTurn(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(async ({ userId, supabase }) => {
+  return mapHandlerError(async () => {
+    const { userId, supabase } = identity;
     if (!isSameOrigin(headers)) {
       return forbidden();
     }
@@ -1124,86 +1236,93 @@ function turnFailure(error: unknown): HttpResult {
  * runner owns the turn and keeps writing to the buffer.
  */
 export async function streamChatTurnEvents(
+  identity: SessionIdentity,
   id: string,
   turnId: string,
   headers: Headers,
   afterParam?: string
 ): Promise<Response> {
-  return withAuthenticatedStream(async ({ userId, supabase }) => {
-    const chats = createSupabaseChatService(supabase);
-    const thread = await chats.getThread(userId, id);
-    if (!thread) {
-      return toNextResponse(
-        jsonResult(
-          404,
-          { success: false, error: CHAT_THREAD_SERVER_COPY.notFound },
-          { headers: NO_STORE }
-        )
-      );
-    }
+  const { userId, supabase } = identity;
+  const chats = createSupabaseChatService(supabase);
+  const thread = await chats.getThread(userId, id);
+  if (!thread) {
+    return toNextResponse(
+      jsonResult(
+        404,
+        { success: false, error: CHAT_THREAD_SERVER_COPY.notFound },
+        { headers: NO_STORE }
+      )
+    );
+  }
 
-    const { events, turns, wake } = createChatTurnEventReader();
-    const turn = await turns.findTurn(turnId, id);
-    if (!turn) {
-      return toNextResponse(
-        jsonResult(404, { success: false, error: 'الدور غير موجود' }, { headers: NO_STORE })
-      );
-    }
+  const { events, turns, wake } = createChatTurnEventReader();
+  const turn = await turns.findTurn(turnId, id);
+  if (!turn) {
+    return toNextResponse(
+      jsonResult(404, { success: false, error: 'الدور غير موجود' }, { headers: NO_STORE })
+    );
+  }
 
-    const cursorHeader = headers.get('last-event-id') ?? afterParam ?? '0';
-    const cursor = Number.parseInt(cursorHeader, 10) || 0;
-    const encoder = new TextEncoder();
-    const streamWake = wake(turnId);
-    const abort = new AbortController();
+  const cursorHeader = headers.get('last-event-id') ?? afterParam ?? '0';
+  const cursor = Number.parseInt(cursorHeader, 10) || 0;
+  const encoder = new TextEncoder();
+  const streamWake = wake(turnId);
+  const abort = new AbortController();
 
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        for await (const frame of tailTurnEvents({
+          turnId,
+          cursor,
+          events,
+          wake: streamWake,
+          signal: abort.signal,
+          latestAnswer: async () => {
+            const page = await chats.listMessages(userId, id, null);
+            return [...page.messages].reverse().find((line) => line.senderKind === 'agent') ?? null;
+          },
+        })) {
+          if (abort.signal.aborted) break;
+          const idLine = frame.seq === undefined ? '' : `id: ${frame.seq}\n`;
+          controller.enqueue(encoder.encode(`${idLine}data: ${JSON.stringify(frame.event)}\n\n`));
+        }
+        controller.close();
+      } catch {
         try {
-          for await (const frame of tailTurnEvents({
-            turnId,
-            cursor,
-            events,
-            wake: streamWake,
-            signal: abort.signal,
-            latestAnswer: async () => {
-              const page = await chats.listMessages(userId, id, null);
-              return (
-                [...page.messages].reverse().find((line) => line.senderKind === 'agent') ?? null
-              );
-            },
-          })) {
-            if (abort.signal.aborted) break;
-            const idLine = frame.seq === undefined ? '' : `id: ${frame.seq}\n`;
-            controller.enqueue(encoder.encode(`${idLine}data: ${JSON.stringify(frame.event)}\n\n`));
-          }
           controller.close();
         } catch {
-          try {
-            controller.close();
-          } catch {
-            // The reader already went away.
-          }
-        } finally {
-          streamWake.close();
+          // The reader already went away.
         }
-      },
-      // The reader leaving is not a cancellation. Closing only releases this
-      // response's wake channel; the runner still owns the turn until it settles.
-      cancel() {
-        abort.abort();
+      } finally {
         streamWake.close();
-      },
-    });
-
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-store, no-transform',
-        Connection: 'keep-alive',
-        'X-Accel-Buffering': 'no',
-      },
-    });
+      }
+    },
+    // The reader leaving is not a cancellation. Closing only releases this
+    // response's wake channel; the runner still owns the turn until it settles.
+    cancel() {
+      abort.abort();
+      streamWake.close();
+    },
   });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+
+/**
+ * The cron door's verifier, for the route descriptors (#2470). The cron secret
+ * is the one credential these sweeps accept; the seam owns the order and the
+ * `401`, so the controllers below are only the work.
+ */
+export function authenticateCron(headers: Headers): BearerIdentity | null {
+  return isCronAuthorized(headers) ? { userId: 'cron', userEmail: '' } : null;
 }
 
 /**
@@ -1214,11 +1333,7 @@ export async function streamChatTurnEvents(
  * capped at 55 seconds and this function's ceiling is 60; a backlog drains one
  * wake a minute, which is exactly the case it exists for.
  */
-export async function runChatAgentTurns(headers: Headers): Promise<HttpResult> {
-  if (!isCronAuthorized(headers)) {
-    return unauthorized();
-  }
-
+export async function runChatAgentTurns(): Promise<HttpResult> {
   try {
     // The worker is the owner of queued turns. This wake is only a safety net:
     // while the worker is down it drains one turn through the same runner, then
@@ -1250,11 +1365,7 @@ export async function runChatAgentTurns(headers: Headers): Promise<HttpResult> {
  * pass plus the encode is bounded under this function's ceiling; a backlog
  * drains one wake a minute, which is exactly the case it exists for.
  */
-export async function runVisualRenders(headers: Headers): Promise<HttpResult> {
-  if (!isCronAuthorized(headers)) {
-    return unauthorized();
-  }
-
+export async function runVisualRenders(): Promise<HttpResult> {
   try {
     const result = await createVisualRenderService().run(1);
     return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
@@ -1282,12 +1393,15 @@ export async function runVisualRenders(headers: Headers): Promise<HttpResult> {
  * resolution and the caller asked for a second.
  */
 export async function confirmChatAgentAction(
+  identity: SessionIdentity,
   id: string,
   actionId: string,
+  ip: string,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -1296,7 +1410,7 @@ export async function confirmChatAgentAction(
         userId,
         id,
         actionId,
-        { supabase, ip: clientAddress(headers) }
+        { supabase, ip }
       );
 
       return jsonResult(
@@ -1328,12 +1442,14 @@ export async function confirmChatAgentAction(
 
 /** Declining writes `rejected` and nothing else happens. */
 export async function rejectChatAgentAction(
+  identity: SessionIdentity,
   id: string,
   actionId: string,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -1375,11 +1491,13 @@ function reasonOf(action: ChatAgentAction): string | undefined {
  * reason and leaves a terminal event for every reader that comes back.
  */
 export async function stopChatAgentTurn(
+  identity: SessionIdentity,
   id: string,
   turnId: string,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(async ({ userId, supabase }) => {
+  return mapHandlerError(async () => {
+    const { userId, supabase } = identity;
     if (!isSameOrigin(headers)) {
       return forbidden();
     }

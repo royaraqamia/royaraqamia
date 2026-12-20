@@ -1,9 +1,12 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getMyUsage } from '@/backend/controllers/plans';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  // `fresh` is the account card's reload: it bypasses the instance's
-  // five-minute cache, while the shell's page-load read takes it.
-  return toNextResponse(await getMyUsage(req.nextUrl.searchParams.has('fresh')));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    // `fresh` is the account card's reload: it bypasses the instance's
+    // five-minute cache, while the shell's page-load read takes it.
+    handler: async ({ identity, request }) =>
+      getMyUsage(identity, request.nextUrl.searchParams.has('fresh')),
+  }
+);

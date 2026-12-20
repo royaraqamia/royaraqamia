@@ -1,13 +1,18 @@
-import { NextRequest } from 'next/server';
-
 import { listChatThreads, startChat } from '@/backend/controllers/chat';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  return toNextResponse(await listChatThreads(req.nextUrl.searchParams));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) =>
+      listChatThreads(identity, request.nextUrl.searchParams),
+  }
+);
 
-export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await startChat(body, req.headers));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body, request }) =>
+      startChat(identity, (body ?? {}) as Record<string, unknown>, request.headers),
+  }
+);

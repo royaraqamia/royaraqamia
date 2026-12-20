@@ -5,6 +5,7 @@ const session = vi.fn();
 const admin = vi.fn();
 const bearerUser = vi.fn();
 const checkRateLimit = vi.fn();
+const getRateLimitDecision = vi.fn();
 const captureMessage = vi.fn();
 const readMultipart = vi.fn();
 
@@ -38,6 +39,7 @@ vi.mock('@/backend/config/rate-limiter', async (importOriginal) => {
   return {
     ...actual,
     checkRateLimit: (...args: unknown[]) => checkRateLimit(...args),
+    getRateLimitDecision: (...args: unknown[]) => getRateLimitDecision(...args),
   };
 });
 
@@ -92,6 +94,7 @@ beforeEach(() => {
   admin.mockResolvedValue(ADMIN);
   bearerUser.mockResolvedValue(null);
   checkRateLimit.mockResolvedValue(true);
+  getRateLimitDecision.mockResolvedValue({ allowed: true, retryAfterMs: 0 });
   readMultipart.mockResolvedValue(new FormData());
 });
 
@@ -382,6 +385,29 @@ describe('defineRoute ceilings', () => {
     );
 
     expect(response.status).toBe(400);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('adds Retry-After from the limiter decision for a policy that asks for it', async () => {
+    getRateLimitDecision.mockResolvedValue({ allowed: false, retryAfterMs: 90_000 });
+    const handler = vi.fn(async () => jsonResult(200, { ok: true }));
+    const POST = defineRoute(
+      { who: 'public', limiter: 'ip', body: 'json', telemetry: 'none' },
+      {
+        handler,
+        limiters: { ip: (ip) => ({ ...ipPolicy(ip), retryAfter: true }) },
+      }
+    );
+
+    const response = await POST(request('/api/test', { method: 'POST' }), {
+      params: Promise.resolve({}),
+    });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('90');
+    expect(getRateLimitDecision).toHaveBeenCalledWith('test:203.0.113.9', 1, 60_000, {
+      failClosed: true,
+    });
     expect(handler).not.toHaveBeenCalled();
   });
 

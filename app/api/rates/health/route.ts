@@ -1,6 +1,7 @@
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getRatesHealth } from '@/backend/controllers/rates';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await getRatesHealth());
-}
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => getRatesHealth() }
+);

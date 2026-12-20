@@ -1,6 +1,9 @@
-import { toNextResponse } from '@/backend/transport/http-result';
 import { listAvailableSlots } from '@/backend/controllers/consultation';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await listAvailableSlots());
-}
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async () => listAvailableSlots(),
+  }
+);

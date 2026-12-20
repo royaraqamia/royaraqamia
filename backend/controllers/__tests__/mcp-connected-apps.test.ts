@@ -3,14 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockList = vi.fn();
 const mockDisconnect = vi.fn();
 const mockDisconnectAll = vi.fn();
-const mockGetAuthUser = vi.fn();
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
-
-vi.mock('@/backend/config/identity', async () => {
-  const { identityDouble } = await import('@/backend/identity/__tests__/test-double');
-  return identityDouble({ session: async () => mockGetAuthUser() });
-});
 
 vi.mock('@/backend/config/mcp', () => ({
   createDefaultMcpConnectedAppService: () => ({
@@ -25,12 +19,16 @@ import {
   disconnectMcpConnectedApp,
   listMcpConnectedApps,
 } from '@/backend/controllers/mcp-connected-apps';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
 
 const SAME_ORIGIN = new Headers({ 'sec-fetch-site': 'same-origin' });
 const CROSS_SITE = new Headers({ 'sec-fetch-site': 'cross-site' });
 
-const SESSION = { user: { id: 'user-1', email: 'user@example.com' }, client: {} };
-const SIGNED_OUT = { user: null, client: {} };
+const IDENTITY = {
+  userId: 'user-1',
+  userEmail: 'user@example.com',
+  supabase: {},
+} as unknown as SessionIdentity;
 
 const CONNECTED_APPS = [
   {
@@ -44,30 +42,20 @@ const CONNECTED_APPS = [
 describe('mcp-connected-apps controller: listMcpConnectedApps', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue(SESSION);
     mockList.mockResolvedValue(CONNECTED_APPS);
   });
 
   it('returns the signed-in user’s grants', async () => {
-    const result = await listMcpConnectedApps();
+    const result = await listMcpConnectedApps(IDENTITY);
 
     expect(result).toMatchObject({ status: 200, body: { success: true, data: CONNECTED_APPS } });
     expect(mockList).toHaveBeenCalledWith('user-1');
   });
 
-  it('answers 401 when signed out and never reaches the service', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await listMcpConnectedApps();
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockList).not.toHaveBeenCalled();
-  });
-
   it('answers a readable 500 on a genuine failure', async () => {
     mockList.mockRejectedValue(new Error('db down'));
 
-    const result = await listMcpConnectedApps();
+    const result = await listMcpConnectedApps(IDENTITY);
 
     expect(result).toMatchObject({
       status: 500,
@@ -79,19 +67,18 @@ describe('mcp-connected-apps controller: listMcpConnectedApps', () => {
 describe('mcp-connected-apps controller: disconnectMcpConnectedApp', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue(SESSION);
     mockDisconnect.mockResolvedValue(undefined);
   });
 
   it('disconnects the addressed client for the session user', async () => {
-    const result = await disconnectMcpConnectedApp('client-1', SAME_ORIGIN);
+    const result = await disconnectMcpConnectedApp(IDENTITY, 'client-1', SAME_ORIGIN);
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
     expect(mockDisconnect).toHaveBeenCalledWith('user-1', 'client-1');
   });
 
   it('refuses a cross-site request before touching the grant', async () => {
-    const result = await disconnectMcpConnectedApp('client-1', CROSS_SITE);
+    const result = await disconnectMcpConnectedApp(IDENTITY, 'client-1', CROSS_SITE);
 
     expect(result).toMatchObject({
       status: 403,
@@ -100,19 +87,10 @@ describe('mcp-connected-apps controller: disconnectMcpConnectedApp', () => {
     expect(mockDisconnect).not.toHaveBeenCalled();
   });
 
-  it('answers 401 when signed out', async () => {
-    mockGetAuthUser.mockResolvedValue(SIGNED_OUT);
-
-    const result = await disconnectMcpConnectedApp('client-1', SAME_ORIGIN);
-
-    expect(result).toMatchObject({ status: 401 });
-    expect(mockDisconnect).not.toHaveBeenCalled();
-  });
-
   it('reports a failure instead of a silent success', async () => {
     mockDisconnect.mockRejectedValue(new Error('shred failed'));
 
-    const result = await disconnectMcpConnectedApp('client-1', SAME_ORIGIN);
+    const result = await disconnectMcpConnectedApp(IDENTITY, 'client-1', SAME_ORIGIN);
 
     expect(result).toMatchObject({
       status: 500,
@@ -124,19 +102,18 @@ describe('mcp-connected-apps controller: disconnectMcpConnectedApp', () => {
 describe('mcp-connected-apps controller: disconnectAllMcpConnectedApps', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue(SESSION);
     mockDisconnectAll.mockResolvedValue(undefined);
   });
 
   it('disconnects every client the session user has', async () => {
-    const result = await disconnectAllMcpConnectedApps(SAME_ORIGIN);
+    const result = await disconnectAllMcpConnectedApps(IDENTITY, SAME_ORIGIN);
 
     expect(result).toMatchObject({ status: 200, body: { success: true } });
     expect(mockDisconnectAll).toHaveBeenCalledWith('user-1');
   });
 
   it('refuses a cross-site request', async () => {
-    const result = await disconnectAllMcpConnectedApps(CROSS_SITE);
+    const result = await disconnectAllMcpConnectedApps(IDENTITY, CROSS_SITE);
 
     expect(result).toMatchObject({ status: 403 });
     expect(mockDisconnectAll).not.toHaveBeenCalled();
@@ -145,7 +122,7 @@ describe('mcp-connected-apps controller: disconnectAllMcpConnectedApps', () => {
   it('reports a failure instead of a silent success', async () => {
     mockDisconnectAll.mockRejectedValue(new Error('shred failed'));
 
-    const result = await disconnectAllMcpConnectedApps(SAME_ORIGIN);
+    const result = await disconnectAllMcpConnectedApps(IDENTITY, SAME_ORIGIN);
 
     expect(result).toMatchObject({
       status: 500,

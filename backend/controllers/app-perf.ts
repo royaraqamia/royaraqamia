@@ -1,6 +1,4 @@
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { appPerfRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { createAppPerfService } from '@/backend/config/observability';
 import { logger } from '@/backend/shared/logger';
 import { AppPerfReportSchema } from '@/shared/contracts/app-perf';
@@ -23,20 +21,14 @@ const PERF_SAMPLE_RATE = 0.1;
  * row is best-effort: a database that refuses the write drops the sample and
  * still answers 200, because the client never waits for this beacon.
  *
- * The body is validated before the rate limit so a malformed client cannot
- * spend a bucket, and the limiter is fail-closed: a limiter outage drops a
- * sample rather than opening an unbounded write path.
+ * The descriptor's IP ceiling is fail-closed and runs before this handler: a
+ * limiter outage drops a sample rather than opening an unbounded write path.
  */
-export async function recordAppPerf(body: unknown, ip: string): Promise<HttpResult> {
+export async function recordAppPerf(body: unknown): Promise<HttpResult> {
   const parsed = AppPerfReportSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(400, { success: false, error: 'تقرير أداء غير صالح.' });
   }
-
-  const rateLimited = await checkRateLimitApi({
-    ...appPerfRateLimitPolicy(ip),
-  });
-  if (rateLimited) return rateLimited;
 
   const report = parsed.data;
 

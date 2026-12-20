@@ -2,9 +2,9 @@ import * as Sentry from '@sentry/nextjs';
 
 import { createChatThreadSweepService } from '@/backend/config/chat';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
+import type { BearerIdentity } from '@/backend/transport/authenticated-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * The daily sweep of empty assistant threads and expired composer drafts: a
@@ -19,11 +19,11 @@ import { unauthorized } from '@/backend/transport/refusal';
  * flight. A draft is the exception: it keeps its thread alive for its own
  * thirty-day life.
  */
-export async function sweepChatThreads(headers: Headers): Promise<HttpResult> {
-  if (!isCronAuthorized(headers)) {
-    return unauthorized();
-  }
+export function authenticateChatThreadSweep(headers: Headers): BearerIdentity | null {
+  return isCronAuthorized(headers) ? { userId: 'cron-chat-threads', userEmail: '' } : null;
+}
 
+export async function sweepChatThreads(): Promise<HttpResult> {
   try {
     const result = await createChatThreadSweepService().run();
     if (!result.complete) {

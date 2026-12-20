@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 
 import { readImageVariant } from '@/backend/services/images/image-variant-cache';
 import { imageVariantKey, optimizeImage } from '@/backend/services/images/optimize-image';
+import { defineStreamRoute } from '@/backend/transport/route';
 
 /**
  * The decode slot lives around the work this route does, so concurrent first
@@ -33,41 +34,46 @@ function variantHeaders(contentType: string, etag: string): Record<string, strin
   };
 }
 
-export async function GET(req: NextRequest) {
-  const params = req.nextUrl.searchParams;
-  const request = {
-    src: params.get('url') ?? '',
-    width: Number(params.get('w') ?? 0),
-    quality: Number(params.get('q') ?? 0),
-    accept: req.headers.get('accept') ?? '',
-  };
+export const GET = defineStreamRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request: req }) => {
+      const params = req.nextUrl.searchParams;
+      const request = {
+        src: params.get('url') ?? '',
+        width: Number(params.get('w') ?? 0),
+        quality: Number(params.get('q') ?? 0),
+        accept: req.headers.get('accept') ?? '',
+      };
 
-  // Answered before any fetch or decode: a revalidation of a variant this
-  // process already encoded is a 304 with no work behind it (#2259).
-  const key = imageVariantKey(request);
-  const cached = key ? readImageVariant(key) : null;
-  if (cached) {
-    const headers = variantHeaders(cached.contentType, cached.etag);
-    if (req.headers.get('if-none-match') === cached.etag) {
-      return new Response(null, { status: 304, headers });
-    }
-    return new Response(new Uint8Array(cached.bytes), { status: 200, headers });
+      // Answered before any fetch or decode: a revalidation of a variant this
+      // process already encoded is a 304 with no work behind it (#2259).
+      const key = imageVariantKey(request);
+      const cached = key ? readImageVariant(key) : null;
+      if (cached) {
+        const headers = variantHeaders(cached.contentType, cached.etag);
+        if (req.headers.get('if-none-match') === cached.etag) {
+          return new Response(null, { status: 304, headers });
+        }
+        return new Response(new Uint8Array(cached.bytes), { status: 200, headers });
+      }
+
+      const result = await optimizeImage(request);
+
+      if (!result.ok) {
+        return NextResponse.json(
+          { error: 'الصورة غير متاحة' },
+          { status: result.status, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+
+      const headers = variantHeaders(result.contentType, result.etag);
+
+      if (req.headers.get('if-none-match') === result.etag) {
+        return new Response(null, { status: 304, headers });
+      }
+
+      return new Response(new Uint8Array(result.bytes), { status: 200, headers });
+    },
   }
-
-  const result = await optimizeImage(request);
-
-  if (!result.ok) {
-    return NextResponse.json(
-      { error: 'الصورة غير متاحة' },
-      { status: result.status, headers: { 'Cache-Control': 'no-store' } }
-    );
-  }
-
-  const headers = variantHeaders(result.contentType, result.etag);
-
-  if (req.headers.get('if-none-match') === result.etag) {
-    return new Response(null, { status: 304, headers });
-  }
-
-  return new Response(new Uint8Array(result.bytes), { status: 200, headers });
-}
+);

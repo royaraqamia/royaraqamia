@@ -1,14 +1,12 @@
-import { sanitizeNewsQuery } from '@/shared/contracts/news-constants';
-import { NextResponse, type NextRequest } from 'next/server';
 import { identity } from '@/backend/config/identity';
-import { loadNewsSearch } from '@/backend/loaders/news';
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { newsSearchRateLimitPolicy } from '@/backend/config/rate-limiter';
+import { loadNewsSearch } from '@/backend/loaders/news';
 import { resolveNewsCardCap } from '@/backend/services/news/card-limit';
-import { getClientIp } from '@/backend/transport/http';
 import { NO_STORE } from '@/backend/transport/cache-policy';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 import { newsSearchQuerySchema, type NewsSearchSuggestions } from '@/shared/contracts/news';
+import { sanitizeNewsQuery } from '@/shared/contracts/news-constants';
 
 /**
  * Story suggestions for the news search combobox.
@@ -25,39 +23,41 @@ import { newsSearchQuerySchema, type NewsSearchSuggestions } from '@/shared/cont
  * The term is sanitised before the repository builds its `ilike` filter, so a
  * comma or quote cannot reach PostgREST as filter syntax.
  */
-export async function GET(request: NextRequest) {
-  const parsed = newsSearchQuerySchema.safeParse({
-    q: request.nextUrl.searchParams.get('q') ?? '',
-  });
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: parsed.error.issues[0]?.message ?? 'عبارة البحث غير صالحة.',
-      },
-      { status: 400, headers: NO_STORE }
-    );
+export const GET = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => newsSearchRateLimitPolicy(ip) },
+    handler: async ({ request }) => {
+      const parsed = newsSearchQuerySchema.safeParse({
+        q: request.nextUrl.searchParams.get('q') ?? '',
+      });
+      if (!parsed.success) {
+        return jsonResult(
+          400,
+          {
+            success: false,
+            error: parsed.error.issues[0]?.message ?? 'عبارة البحث غير صالحة.',
+          },
+          { headers: NO_STORE }
+        );
+      }
+
+      // A query of punctuation only is blank once sanitised: the same "no search"
+      // answer, still without any I/O.
+      const query = sanitizeNewsQuery(parsed.data.q);
+      if (!query) {
+        return jsonResult(200, { hits: [] }, { headers: NO_STORE });
+      }
+
+      // An anonymous caller cannot ask the database for their allowance, so the
+      // resolver answers the visitor number; an unreadable cap falls back to Free.
+      const cap = await resolveNewsCardCap(await resolveViewerId());
+      const result: NewsSearchSuggestions = await loadNewsSearch(query, cap);
+
+      return jsonResult(200, result, { headers: NO_STORE });
+    },
   }
-
-  // A query of punctuation only is blank once sanitised: the same "no search"
-  // answer, still without any I/O.
-  const query = sanitizeNewsQuery(parsed.data.q);
-  if (!query) {
-    return NextResponse.json({ hits: [] }, { headers: NO_STORE });
-  }
-
-  const rateLimited = await checkRateLimitApi({
-    ...newsSearchRateLimitPolicy(getClientIp(request)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
-
-  // An anonymous caller cannot ask the database for their allowance, so the
-  // resolver answers the visitor number; an unreadable cap falls back to Free.
-  const cap = await resolveNewsCardCap(await resolveViewerId());
-  const result: NewsSearchSuggestions = await loadNewsSearch(query, cap);
-
-  return NextResponse.json(result, { headers: NO_STORE });
-}
+);
 
 /**
  * The session this request already carries, if any. Suggestions only need to

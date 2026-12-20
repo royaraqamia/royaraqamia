@@ -9,11 +9,13 @@ import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import { logger } from '@/backend/shared/logger';
 import { zodFieldErrors } from '@/backend/shared/zod-field-errors';
 import type { AdminIdentity } from '@/backend/transport/admin-handler';
-import { mapHandlerError } from '@/backend/transport/authenticated-handler';
+import {
+  mapHandlerError,
+  type BearerIdentity,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
-import { unauthorized } from '@/backend/transport/refusal';
 import {
   McpCatalogAdminUpdateSchema,
   McpCatalogProbeSchema,
@@ -30,12 +32,16 @@ import {
  * authorisation, parsing, and turning a failure into a sentence.
  */
 
-/** The mirror. `CRON_SECRET` is the only credential, as for every sweep. */
-export async function syncMcpCatalog(headers: Headers): Promise<HttpResult> {
-  if (!isCronAuthorized(headers)) {
-    return unauthorized();
-  }
+/**
+ * The token door's verifier, for the route descriptor (#2470). `CRON_SECRET` is
+ * the only credential, as for every sweep; the seam owns the order and the 401.
+ */
+export function authenticateMcpCatalogCron(headers: Headers): BearerIdentity | null {
+  return isCronAuthorized(headers) ? { userId: 'cron-mcp-catalog', userEmail: '' } : null;
+}
 
+/** The mirror. */
+export async function syncMcpCatalog(): Promise<HttpResult> {
   try {
     const result = await createDefaultMcpCatalogService().sync();
     // A run that reached the end twice without closing its window is a failed
@@ -65,11 +71,14 @@ export async function syncMcpCatalog(headers: Headers): Promise<HttpResult> {
  * probed **after** the answer is flushed: a member's search must not wait on five
  * strangers' servers, and the next look at the row has its verdict.
  */
-export async function searchMcpCatalog(query: {
-  q?: string | null;
-  cursor?: string | null;
-}): Promise<HttpResult> {
-  return withAuthenticatedUser(
+export async function searchMcpCatalog(
+  _identity: SessionIdentity,
+  query: {
+    q?: string | null;
+    cursor?: string | null;
+  }
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = McpCatalogSearchQuerySchema.safeParse({
         q: query.q ?? '',
