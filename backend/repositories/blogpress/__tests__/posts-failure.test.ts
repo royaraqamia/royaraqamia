@@ -17,7 +17,7 @@ vi.mock('@sentry/nextjs', () => ({ captureException }));
 function makeClient(result: unknown, rpcResult: unknown = { error: null }) {
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
-  for (const method of ['select', 'eq', 'or', 'order', 'range', 'in', 'is']) {
+  for (const method of ['select', 'eq', 'or', 'order', 'range', 'in', 'is', 'limit']) {
     builder[method] = vi.fn(chain);
   }
   builder.single = vi.fn(() => Promise.resolve(result));
@@ -50,6 +50,7 @@ const POST = {
   reading_time_minutes: 1,
   created_at: '2026-08-01T10:00:00.000Z',
   updated_at: '2026-08-01T10:00:00.000Z',
+  server_updated_at: '2026-08-01T10:00:00.000Z',
 };
 
 describe('blogpress posts repository failure contract', () => {
@@ -143,11 +144,16 @@ describe('blogpress posts repository failure contract', () => {
     );
   });
 
-  it('returns tombstone rows in the sync snapshot read, filtered by author only', async () => {
+  it('returns tombstone rows in one bounded sync page, filtered by author only', async () => {
     const { client } = makeClient({ data: [POST], error: null });
-    const repo = createPostsRepository(client);
+    const repo = createPostsRepository(client, () => Date.parse('2026-12-16T00:00:00.000Z'));
 
-    await expect(repo.listPostsByAuthorIncludingDeleted('u-1')).resolves.toEqual([POST]);
+    const page = await repo.listPostsByAuthorIncludingDeleted('u-1');
+
+    expect(page.posts).toEqual([POST]);
+    expect(page.hasMore).toBe(false);
+    expect(page.resetRequired).toBe(true);
+    expect(page.cursor).toBeTruthy();
     const from = (client as unknown as { from: ReturnType<typeof vi.fn> }).from.mock;
     expect(from.calls[0]).toEqual(['posts']);
   });

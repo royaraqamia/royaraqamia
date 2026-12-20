@@ -168,4 +168,27 @@ describe('BlogpressLocalStore', () => {
     account.close();
     guest.close();
   });
+
+  it('persists the sync cursor and clears only confirmed rows on re-snapshot (#2630)', async () => {
+    const store = await open();
+    await store.seedIfEmpty([post({ id: 'confirmed', slug: 'confirmed' })]);
+    await store.saveDraft({
+      id: 'pending',
+      slug: 'pending',
+      content: 'مسوَّدة معلَّقة',
+      coverImage: '',
+      metaTitle: '',
+      metaDesc: '',
+    });
+
+    await store.setSyncCursor('v1.cursor');
+    expect(await store.getSyncCursor()).toBe('v1.cursor');
+
+    await store.clearConfirmedPosts();
+    expect((await store.getDrafts()).map((draft) => draft.id)).toEqual(['pending']);
+
+    await store.setSyncCursor(null);
+    expect(await store.getSyncCursor()).toBeNull();
+    store.close();
+  });
 });

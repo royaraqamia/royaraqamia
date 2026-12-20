@@ -33,11 +33,24 @@ export async function restorePost(snapshot: RestorePostSnapshot): Promise<void> 
 }
 
 /**
- * Owned snapshot (incl. tombstones) for the client pull (ADR-0060). The merge
- * is the store's own LWW, so a re-read of the whole set is idempotent.
+ * One bounded page of the owned snapshot (incl. tombstones) for the client
+ * pull (ADR-0060, #2630). The merge is the store's own pending-aware LWW, so a
+ * page re-read is idempotent; the caller is `pull.ts`, which follows pages and
+ * persists the cursor in the Local Store.
  */
-export async function getSyncSnapshot(): Promise<BlogpressSyncSnapshot> {
-  return request<BlogpressSyncSnapshot>('/api/community/sync');
+export async function getSyncSnapshot(cursor?: string | null): Promise<BlogpressSyncSnapshot> {
+  const params = new URLSearchParams();
+  if (cursor) params.set('since', cursor);
+  const qs = params.toString();
+  const data = await request<Partial<BlogpressSyncSnapshot>>(
+    `/api/community/sync${qs ? `?${qs}` : ''}`
+  );
+  return {
+    posts: data.posts ?? [],
+    cursor: data.cursor ?? null,
+    hasMore: Boolean(data.hasMore),
+    resetRequired: Boolean(data.resetRequired),
+  };
 }
 
 /**

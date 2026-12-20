@@ -3,6 +3,15 @@
 /** The longest comment the composer accepts, and the column's own check. */
 export const POST_COMMENT_MAX_LENGTH = 2000;
 
+/**
+ * The longest post body the write contract accepts (#2630), in characters.
+ *
+ * Far below the 1 MiB JSON transport ceiling: a sync page carries at most
+ * `SYNC_PAGE_SIZE` rows, so bounding one body is what keeps a full page a
+ * page rather than hundreds of MiB. The database check matches this number.
+ */
+export const POST_BODY_MAX = 64 * 1024;
+
 /** One page of a thread, newest first; the cursor belongs to the server. */
 export const POST_COMMENTS_PAGE_SIZE = 20;
 

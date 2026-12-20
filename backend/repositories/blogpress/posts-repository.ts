@@ -13,6 +13,16 @@ import type {
   PostStatus,
 } from '@/shared/contracts/blogpress';
 import type { PostInput } from '@/shared/contracts/community';
+import type { SyncCursor } from '@/backend/shared/sync-page';
+
+/** One bounded, tombstone-inclusive page of the BlogPress sync snapshot (#2630). */
+export interface PostsSyncPage {
+  posts: Post[];
+  cursor: string | null;
+  hasMore: boolean;
+  /** The incoming cursor was absent or predates tombstone retention: re-snapshot. */
+  resetRequired: boolean;
+}
 
 export interface PostsRepository {
   getPublishedPosts(
@@ -63,12 +73,16 @@ export interface PostsRepository {
   incrementPostViewCount(postId: string): Promise<void>;
   listPostsByAuthor(authorId: string, categorySlug?: string): Promise<Post[]>;
   /**
-   * The whole owned snapshot for the client pull (ADR-0060), deliberately
-   * unfiltered by `deleted_at`: a tombstone is part of the snapshot so a delete
-   * made on another device can land here. Untagged, unsorted beyond
-   * `updated_at` — the store is LWW per row and never renders a page from this.
+   * One bounded keyset page of the owned snapshot for the client pull
+   * (ADR-0060, #2630), deliberately unfiltered by `deleted_at`: a tombstone is
+   * part of the snapshot so a delete made on another device can land here.
+   * Ordered by the server-owned `(server_updated_at, id)` pair; a cursor older
+   * than tombstone retention answers `resetRequired` so the client re-snapshots.
    */
-  listPostsByAuthorIncludingDeleted(authorId: string): Promise<Post[]>;
+  listPostsByAuthorIncludingDeleted(
+    authorId: string,
+    cursor?: SyncCursor | null
+  ): Promise<PostsSyncPage>;
   getPostExcerptById(id: string): Promise<string | null>;
   getPostForUser(id: string, userId: string): Promise<Post | null>;
   /**

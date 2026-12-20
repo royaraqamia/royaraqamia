@@ -15,7 +15,17 @@ import type {
   PostStatus,
 } from '@/shared/contracts/blogpress';
 import type { PostInput } from '@/shared/contracts/community';
-import type { PostsRepository } from '@/backend/repositories/blogpress/posts-repository';
+import type {
+  PostsRepository,
+  PostsSyncPage,
+} from '@/backend/repositories/blogpress/posts-repository';
+import {
+  afterSyncPosition,
+  encodeSyncCursor,
+  positionFor,
+  type SyncCursor,
+} from '@/backend/shared/sync-page';
+import { SYNC_PAGE_SIZE, SYNC_TOMBSTONE_RETENTION_MS } from '@/shared/contracts/sync-page';
 import { decodeFeedCursor, encodeFeedCursor, feedCursorFilter } from './feed-cursor';
 import { estimateReadingTime, postExcerpt } from '@/shared/reading-time';
 import { sanitizeOrFilterTerm } from '@/backend/shared/postgrest-or-filter';
@@ -31,7 +41,10 @@ const POST_SUMMARY_COLUMNS =
 
 type Client = SupabaseClient<Database>;
 
-export function createPostsRepository(supabase: Client): PostsRepository {
+export function createPostsRepository(
+  supabase: Client,
+  now: () => number = Date.now
+): PostsRepository {
   async function resolveCategoryIdBySlug(slug: string): Promise<string | null> {
     const { data, error } = await supabase
       .from('community_categories')
@@ -468,16 +481,47 @@ export function createPostsRepository(supabase: Client): PostsRepository {
       return (data as Post[]) ?? [];
     },
 
-    async listPostsByAuthorIncludingDeleted(authorId: string): Promise<Post[]> {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('*')
-        .eq('author_id', authorId)
-        .order('updated_at', { ascending: false });
+    async listPostsByAuthorIncludingDeleted(
+      authorId: string,
+      cursor?: SyncCursor | null
+    ): Promise<PostsSyncPage> {
+      const nowMs = now();
+      const issuedAt = new Date(nowMs).toISOString();
+      const position = cursor ? positionFor(cursor, 'posts') : null;
+      const expired =
+        position !== null &&
+        (position.issuedAt === undefined ||
+          Date.parse(position.issuedAt) < nowMs - SYNC_TOMBSTONE_RETENTION_MS);
+      const resetRequired = position === null || expired;
+      const resume = resetRequired ? null : position;
+
+      let query = supabase.from('posts').select('*').eq('author_id', authorId);
+      if (resume) query = query.or(afterSyncPosition(resume, 'id'));
+
+      // One row past the page tells `hasMore` without a count query.
+      const { data, error } = await query
+        .order('server_updated_at', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(SYNC_PAGE_SIZE + 1);
 
       if (error) throw repositoryFailure('blogpress.listPostsByAuthorIncludingDeleted', error);
 
-      return (data as Post[]) ?? [];
+      const rows = (data ?? []) as Array<Post & { server_updated_at: string }>;
+      const hasMore = rows.length > SYNC_PAGE_SIZE;
+      const pageRows = hasMore ? rows.slice(0, SYNC_PAGE_SIZE) : rows;
+      const last = pageRows.at(-1);
+      const nextPosition = last
+        ? { stamp: last.server_updated_at, id: last.id, issuedAt }
+        : resume
+          ? { ...resume, issuedAt }
+          : null;
+
+      return {
+        posts: pageRows,
+        cursor: encodeSyncCursor({ posts: nextPosition }),
+        hasMore,
+        resetRequired,
+      };
     },
 
     async getPostExcerptById(id: string): Promise<string | null> {
