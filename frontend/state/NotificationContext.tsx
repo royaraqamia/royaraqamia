@@ -56,9 +56,14 @@ const NO_SUBSCRIBE = () => () => {};
  * saw on the first client frame instead of a bell with nothing on it. The seed
  * is a paint, not a claim: every read settles it, and a failed read keeps the
  * last number rather than claiming zero.
+ *
+ * The initial count rides `/api/me` with the profile and Chats badge (#2627),
+ * so a signed-in page boot opens no second authenticated request for the bell.
+ * The dedicated count read remains for Realtime changes, the notifications page
+ * and the fallback when the boot carried no count.
  */
 export function NotificationProvider({ children }: { children: ReactNode }) {
-  const { user, isLoading } = useSession();
+  const { user, isLoading, notificationsUnread, notificationsUnreadFor } = useSession();
   const userId = user?.id ?? null;
   // The pointer SessionProvider already keeps, so the bell paints before the
   // session check answers; the read below still waits for the id.
@@ -77,46 +82,79 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       () => null
     ) ?? 0;
 
-  const [count, setCount] = useState<number | null>(null);
+  // The count is kept with the account it describes, so a switch cannot paint
+  // the previous member's badge while the next boot read is still out.
+  const [observed, setObserved] = useState<{ userId: string; count: number } | null>(null);
+  const observedCount = observed && observed.userId === userId ? observed.count : null;
+  // The answer `/api/me` already carried for this account and page life (#2627).
+  const bootCount =
+    userId !== null && notificationsUnreadFor === userId ? notificationsUnread : null;
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A live read or the boot answer settles this account once per page life, so
+  // a Realtime refresh that lands before `/api/me` is not overwritten by it.
+  const bootConsumedFor = useRef<string | null>(null);
+
+  const settle = useCallback(
+    (next: number) => {
+      if (!userId) return;
+      setObserved({ userId, count: next });
+      // The server's answer is the next boot's copy. An optimistic correction
+      // is not written: it is not a count the server confirmed.
+      writeBadgeCount(userId, 'notifications', next);
+    },
+    [userId]
+  );
 
   const setUnreadCount = useCallback(
     (next: number | ((current: number) => number)) => {
-      setCount((current) => {
+      if (!userId) return;
+      setObserved((current) => {
+        const currentCount = current && current.userId === userId ? current.count : null;
         // The derived seed is the number on screen when no read has landed yet.
-        const base = current ?? seeded;
-        return Math.max(0, typeof next === 'function' ? next(base) : next);
+        const base = currentCount ?? bootCount ?? seeded;
+        return {
+          userId,
+          count: Math.max(0, typeof next === 'function' ? next(base) : next),
+        };
       });
     },
-    [seeded]
+    [userId, bootCount, seeded]
   );
 
   const refresh = useCallback(async () => {
     if (!userId) {
-      setCount(null);
+      setObserved(null);
       return;
     }
+    // A read in flight or landed for this account supersedes the boot's answer.
+    bootConsumedFor.current = userId;
 
     try {
       const next = await getUnreadCount();
-      setCount(next);
-      // The server's answer is the next boot's copy. An optimistic correction
-      // is not written: it is not a count the server confirmed.
-      writeBadgeCount(userId, 'notifications', next);
+      settle(next);
     } catch {
       // A failed count read keeps the last number; the next event or mount asks
       // again.
     }
-  }, [userId]);
+  }, [userId, settle]);
 
   useEffect(() => {
     if (!userId) {
-      setCount(null);
+      bootConsumedFor.current = null;
+      setObserved(null);
       return;
     }
+    if (notificationsUnreadFor !== userId) return;
+    if (bootConsumedFor.current === userId) return;
+    bootConsumedFor.current = userId;
 
+    if (notificationsUnread !== null) {
+      settle(notificationsUnread);
+      return;
+    }
+    // A failed or absent boot field keeps the bell's own read as its fallback.
     void refresh();
-  }, [userId, refresh]);
+  }, [userId, notificationsUnreadFor, notificationsUnread, settle, refresh]);
 
   useEffect(() => {
     if (!user) return;
@@ -156,8 +194,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [user, refresh]);
 
   const value = useMemo(
-    () => ({ unreadCount: count ?? seeded, refresh, setUnreadCount }),
-    [count, seeded, refresh, setUnreadCount]
+    () => ({
+      unreadCount: observedCount ?? bootCount ?? seeded,
+      refresh,
+      setUnreadCount,
+    }),
+    [observedCount, bootCount, seeded, refresh, setUnreadCount]
   );
 
   return (

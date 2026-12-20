@@ -1,4 +1,5 @@
 import { createChatUnreadReader } from '@/backend/config/chat-unread';
+import { createNotificationUnreadReader } from '@/backend/config/notifications-unread';
 import { env } from '@/backend/config/env';
 import {
   createDateCalendarService,
@@ -18,10 +19,11 @@ import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar
  * accounts whose auth metadata predates the signup name (or was never set by an
  * OAuth provider).
  *
- * The same answer carries the Chats badge (#2393): the bar is root chrome and
- * this read already happens once per page life, so the count rides it instead
- * of a second authenticated round trip mounted by the tab bar. A failed or
- * absent count is `null`; the bar then reads its own aggregate.
+ * The same answer carries the Chats badge (#2393) and the bell's unread alerts
+ * badge (#2627): the chrome is root-mounted and this read already happens once
+ * per page life, so both counts ride it instead of second and third
+ * authenticated round trips. A failed or absent count is `null`; each badge
+ * then reads its own aggregate.
  */
 export async function getMe(): Promise<HttpResult> {
   const { user, client } = await getOptionalUser();
@@ -33,10 +35,11 @@ export async function getMe(): Promise<HttpResult> {
   let gender: 'masculine' | 'feminine' | null = null;
   let dateCalendar: DateCalendar = DEFAULT_DATE_CALENDAR;
   let chatUnread: { messages: number; conversations: number } | null = null;
+  let notificationsUnread: number | null = null;
   if (user) {
-    // The profile, calendar and badge are independent reads; the shell boot
+    // The profile, calendar and badges are independent reads; the shell boot
     // should pay the slowest one, not their sum (#2547).
-    const [profile, calendar, unread] = await Promise.all([
+    const [profile, calendar, unread, unreadNotifications] = await Promise.all([
       (async () => {
         try {
           return await createServerUserProfileRepository().getById(user.id);
@@ -55,6 +58,16 @@ export async function getMe(): Promise<HttpResult> {
             }
           })()
         : Promise.resolve(null),
+      client
+        ? (async () => {
+            try {
+              return await createNotificationUnreadReader(client).read(user.id);
+            } catch {
+              // A count that could not be read is not "nothing unread".
+              return null;
+            }
+          })()
+        : Promise.resolve(null),
     ]);
 
     name = profile?.name?.trim() ? profile.name : null;
@@ -64,6 +77,7 @@ export async function getMe(): Promise<HttpResult> {
     gender = profile?.gender ?? null;
     dateCalendar = calendar;
     chatUnread = unread;
+    notificationsUnread = unreadNotifications;
   }
 
   return jsonResult(
@@ -82,6 +96,7 @@ export async function getMe(): Promise<HttpResult> {
       // shipped default because they have no account to store one on.
       dateCalendar,
       chatUnread,
+      notificationsUnread,
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );

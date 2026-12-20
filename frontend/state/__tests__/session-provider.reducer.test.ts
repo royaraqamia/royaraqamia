@@ -28,6 +28,7 @@ function profile(patch: Partial<MeResponse> = {}): MeResponse {
     gender: null,
     dateCalendar: 'hijri',
     chatUnread: null,
+    notificationsUnread: null,
     ...patch,
   };
 }
@@ -52,6 +53,8 @@ describe('sessionInitialState', () => {
       dateCalendar: 'hijri',
       chatUnreadFor: null,
       chatUnread: null,
+      notificationsUnreadFor: null,
+      notificationsUnread: null,
       assistantName: null,
       assistantVoice: 'feminine',
       assistantAvatarUrl: null,
@@ -141,6 +144,32 @@ describe('the profile read', () => {
     expect(chosen.profileName).toBe(loaded.profileName);
   });
 
+  it('carries both chrome badges and marks the boot answer for the account', () => {
+    const loaded = sessionReducer(signedIn, {
+      type: 'profileLoaded',
+      userId: 'u-1',
+      profile: profile({
+        chatUnread: { messages: 9, conversations: 3 },
+        notificationsUnread: 4,
+      }),
+    });
+
+    expect(loaded).toMatchObject({
+      chatUnreadFor: 'u-1',
+      chatUnread: { messages: 9, conversations: 3 },
+      notificationsUnreadFor: 'u-1',
+      notificationsUnread: 4,
+    });
+
+    expect(
+      sessionReducer(signedIn, {
+        type: 'profileLoaded',
+        userId: 'u-1',
+        profile: profile({ notificationsUnread: null }),
+      })
+    ).toMatchObject({ notificationsUnreadFor: 'u-1', notificationsUnread: null });
+  });
+
   it('clears the admin flag and the fields when nobody is signed in', () => {
     const previous = stateOf({
       profileFor: 'u-1',
@@ -158,6 +187,8 @@ describe('the profile read', () => {
       profileAvatarUrl: null,
       profileUsername: null,
       profileBio: null,
+      notificationsUnreadFor: null,
+      notificationsUnread: null,
     });
   });
 
@@ -165,12 +196,20 @@ describe('the profile read', () => {
     const loaded = sessionReducer(signedIn, {
       type: 'profileLoaded',
       userId: 'u-1',
-      profile: profile({ name: 'أحمد' }),
+      profile: profile({
+        name: 'أحمد',
+        chatUnread: { messages: 9, conversations: 3 },
+        notificationsUnread: 4,
+      }),
     });
 
     expect(sessionReducer(loaded, { type: 'resolved', session: session('u-2') })).toMatchObject({
       profileFor: null,
       profileName: null,
+      chatUnreadFor: null,
+      chatUnread: null,
+      notificationsUnreadFor: null,
+      notificationsUnread: null,
     });
   });
 
