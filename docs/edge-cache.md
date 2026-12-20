@@ -27,7 +27,7 @@ HTML and is `private, no-store` for a reason (ADR-0176).
 Expression:
 
 ```text
-(http.request.method eq "GET" and (http.request.uri.path eq "/" or http.request.uri.path eq "/community" or http.request.uri.path in {"/terms" "/privacy" "/security" "/pricing" "/app-info" "/mcp/guide" "/verify" "/chats" "/chats/start" "/cards" "/notes" "/habitflow" "/spendtrack" "/news" "/rates"} or (starts_with(http.request.uri.path, "/community/") and not starts_with(http.request.uri.path, "/community/following")) or (starts_with(http.request.uri.path, "/quran/") and not starts_with(http.request.uri.path, "/quran/api/")) or starts_with(http.request.uri.path, "/athkar/") or starts_with(http.request.uri.path, "/verify/")))
+(http.request.method eq "GET" and (http.request.uri.path eq "/" or http.request.uri.path eq "/community" or http.request.uri.path in {"/terms" "/privacy" "/security" "/pricing" "/app-info" "/mcp/guide" "/verify" "/chats" "/chats/start" "/cards" "/notes" "/habitflow" "/spendtrack" "/scan" "/quran" "/athkar" "/news" "/rates"} or (starts_with(http.request.uri.path, "/community/") and not starts_with(http.request.uri.path, "/community/following")) or (starts_with(http.request.uri.path, "/quran/") and not starts_with(http.request.uri.path, "/quran/api/")) or starts_with(http.request.uri.path, "/athkar/") or starts_with(http.request.uri.path, "/verify/")))
 ```
 
 | Path                                                                     | What it is                                                     | Origin TTL  |
@@ -35,13 +35,13 @@ Expression:
 | `/`                                                                      | the door, prerendered; every `?tab=` variant is the same shell | 1 h         |
 | `/terms`, `/privacy`, `/security`, `/pricing`, `/app-info`, `/mcp/guide` | static documents                                               | 1 y / 5 min |
 | `/community`, `/community/<slug>`                                        | the public hub and published posts (ISR)                       | 5 min       |
-| `/quran/<surah>`, `/quran/tafsir/**`, `/quran/search/**`                 | static pages and vendored data                                 | 1 y         |
-| `/athkar/evening`                                                        | static                                                         | 1 y         |
+| `/quran`, `/quran/<surah>`, `/quran/tafsir/**`, `/quran/search/**`       | the reader root, static surah pages and vendored data          | 1 y         |
+| `/athkar`, `/athkar/evening`                                             | the athkar roots, static collections                           | 1 y         |
 | `/verify`, `/verify/<code>`                                              | public certificates                                            | 1 y / 1 min |
 | `/chats`                                                                 | the conversation list, a data-free prerendered shell           | 1 y         |
 | `/chats/start`                                                           | the public visible-directory picker (ISR)                      | 5 min       |
 | `/cards`                                                                 | the flashcards surface, a data-free prerendered shell          | 1 y         |
-| `/notes`, `/habitflow`, `/spendtrack`                                    | the product roots, data-free prerendered shells                | 1 y         |
+| `/notes`, `/habitflow`, `/spendtrack`, `/scan`                           | the product roots, data-free prerendered shells                | 1 y         |
 | `/news`, `/rates`                                                        | the readers; `/rates` refreshes hourly                         | 1 y / 1 h   |
 
 Four boundaries are deliberate:
@@ -50,8 +50,10 @@ Four boundaries are deliberate:
   the member's own feed is per-viewer and `private, no-store` (#2045). `/community/explore` is a 308
   to the hub and is not listed.
 - the `/quran/` branch excludes `/quran/api/`; everything else under it is public bytes.
-- `/quran` and `/athkar` are not documents: they are 307s to `/?tab=/quran` and `/?tab=/athkar`, and
-  the door they land on is the cached `/`. The verifier does not ask them to be `HIT`.
+- `/quran`, `/athkar` and `/scan` are matched **exactly** and cached as their own 200 documents
+  (#2666). `/quran` and `/athkar` used to be 307s to `/?tab=/quran` and `/?tab=/athkar`; both
+  roots now prerender, and `/scan` ships no public child routes, so no `/scan/` prefix is listed.
+  The `/quran/` branch still excludes `/quran/api/`; `/athkar/` covers its collection routes.
 - `/chats` and `/cards` are matched **exactly**, never as prefixes. The chats surface ships four
   documents and only two are public: `/chats/[id]` is the member's thread and `/chats/new` is the
   composer whose `?to=` names a person, so a `/chats/` prefix would store one viewer's conversation
@@ -63,8 +65,9 @@ Four boundaries are deliberate:
 
 The rows above and the expression are generated by hand from `perf/surfaces.json`; the table in
 `docs/specs/surfaces.md` is the same decision rendered, and `npm run check:surfaces` fails when a
-route marked `public` is not probed by the verifier below, when a probed path has no verdict, and
-when a `public` row describes a route that cannot prerender.
+route marked `public` is not probed by the verifier below, when a probed path has no verdict, when
+a `public` row describes a route that cannot prerender, and when a `never` row is a `force-static`
+document or has no redirect, per-address/request screen, form or explicit source-backed reason.
 
 ### 2. Optimized images
 

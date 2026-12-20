@@ -224,6 +224,86 @@ export function stripComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 }
 
+const FORCE_STATIC_MARKER = /\bdynamic\s*=\s*['"]force-static['"]/;
+const REDIRECT_CALL = /\b(?:permanentRedirect|redirect)\s*\(/;
+const REQUEST_READ_MARKER =
+  /\b(?:getOptionalUser|getAuthUser|requireAuth|geoCountry|useSearchParams)\s*\(|\bsearchParams\b/;
+const FORM_MARKER = /<form\b|\b[A-Z]\w*(?:Form|Flow)\b/;
+const WEIGHT_SAMPLE_MARKER = /weight-sample:\s*(\S+)/;
+
+/**
+ * Whether a `never` verdict is justified by the route's source (#2666).
+ *
+ * `never` is for documents the edge must not mint: a redirect, an address- or
+ * request-shaped screen, or a form. A route whose source declares
+ * `dynamic = 'force-static'` is the opposite — a crawlable static 200 document
+ * — and was the exact way `/quran`, `/athkar` and `/scan` sat uncached while
+ * the matrix called them redirects. An exception needs an explicit reason and
+ * a source token that proves the row still describes the same screen.
+ */
+export function neverVerdict(route, surface, repoRoot = ROOT) {
+  const pathname = route.split('?')[0] || '/';
+  const sources = routeSources(pathname, join(repoRoot, 'app'));
+  const sourceTexts = sources
+    .filter((file) => existsSync(file))
+    .map((file) => {
+      const raw = readFileSync(file, 'utf8');
+      return { file, source: stripComments(raw), raw };
+    });
+
+  for (const { file, source } of sourceTexts) {
+    if (FORCE_STATIC_MARKER.test(source)) {
+      return {
+        ok: false,
+        reason: `${relative(repoRoot, file)} declares dynamic = 'force-static' — a static 200 document belongs on the public side with a probe and a rule, not edge: never`,
+      };
+    }
+  }
+
+  const explicit = surface.edgeNever?.[route];
+  if (explicit !== undefined) {
+    if (
+      !explicit ||
+      typeof explicit !== 'object' ||
+      typeof explicit.reason !== 'string' ||
+      explicit.reason.trim().length === 0 ||
+      typeof explicit.evidence !== 'string' ||
+      explicit.evidence.trim().length === 0
+    ) {
+      return {
+        ok: false,
+        reason: 'edgeNever needs a non-empty reason and a source evidence token',
+      };
+    }
+    if (!sourceTexts.some(({ source }) => source.includes(explicit.evidence))) {
+      return {
+        ok: false,
+        reason: `edgeNever evidence "${explicit.evidence}" does not appear in the route source`,
+      };
+    }
+    return { ok: true, reason: 'explicit reason' };
+  }
+
+  if (/\[[^\]]+\]/.test(pathname)) return { ok: true, reason: 'dynamic route segment' };
+  if (dynamicMarker(sources)) return { ok: true, reason: 'renders per request' };
+
+  const pageSource = sourceTexts.map(({ source }) => source).join('\n');
+  if (REDIRECT_CALL.test(pageSource)) return { ok: true, reason: 'redirects' };
+  if (REQUEST_READ_MARKER.test(pageSource)) return { ok: true, reason: 'reads request state' };
+  if (FORM_MARKER.test(pageSource)) return { ok: true, reason: 'form screen' };
+  const rawPageSource = sourceTexts.map(({ raw }) => raw).join('\n');
+  const sample = rawPageSource.match(WEIGHT_SAMPLE_MARKER)?.[1];
+  if (sample && /\[[^\]]+\]/.test(sample)) {
+    return { ok: true, reason: `weight sample of ${sample}` };
+  }
+
+  return {
+    ok: false,
+    reason:
+      'is not a redirect, a per-address/request screen or a form in its source — make it public with a probe and a rule, or record an edgeNever { reason, evidence } in perf/surfaces.json',
+  };
+}
+
 /** Whether the source can be prerendered; returns the marker that stops it. */
 export function dynamicMarker(sources) {
   for (const file of sources) {
@@ -414,6 +494,38 @@ function checkEdgeVerdicts(surface, errors) {
 }
 
 /**
+ * A `never` verdict has to be earned by the route's source (#2666): a
+ * force-static 200 document may not sit on the uncached side of the matrix,
+ * and every other never row must be a redirect, a per-address/request screen,
+ * a form, or carry an explicit reason whose evidence token is in the source.
+ */
+function checkNeverVerdicts(surface, repoRoot, errors) {
+  const neverRoutes = (surface.routes ?? []).filter(
+    (route) => edgeVerdictFor(surface, route) === 'never'
+  );
+  const reasons = surface.edgeNever;
+  if (reasons !== undefined) {
+    if (!reasons || typeof reasons !== 'object' || Array.isArray(reasons)) {
+      errors.push(`surface "${surface.id}": edgeNever must be a route → { reason, evidence } map`);
+    } else {
+      for (const route of Object.keys(reasons)) {
+        if (!neverRoutes.includes(route)) {
+          errors.push(
+            `surface "${surface.id}": edgeNever names ${route}, which is not marked edge: never`
+          );
+        }
+      }
+    }
+  }
+  for (const route of neverRoutes) {
+    const verdict = neverVerdict(route, surface, repoRoot);
+    if (!verdict.ok) {
+      errors.push(`surface "${surface.id}" marks ${route} edge: never, but ${verdict.reason}`);
+    }
+  }
+}
+
+/**
  * The probe list and the matrix have to be the same decision (#2451): a public
  * row without a probe leaves the dashboard free to forget the rule, and a probe
  * whose row is not public says the check is measuring something the matrix
@@ -478,6 +590,7 @@ export function validate({
     seenIds.add(surface.id);
     checkEnums(surface, errors);
     checkEdgeVerdicts(surface, errors);
+    checkNeverVerdicts(surface, repoRoot, errors);
 
     for (const spec of surface.specs ?? []) {
       if (!existsSync(join(repoRoot, spec))) {

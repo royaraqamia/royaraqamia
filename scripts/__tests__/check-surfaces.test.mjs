@@ -312,6 +312,107 @@ describe('matrix validation', () => {
     expect(bad.some((error) => error.includes('must be one of'))).toBe(true);
   });
 
+  it('refuses a never verdict on a force-static document (#2666)', () => {
+    const root = makeRepo({
+      'app/root/page.tsx': "export const dynamic = 'force-static';",
+    });
+    const matrix = {
+      surfaces: [surface({ id: 'root', routes: ['/root'], edge: 'never' })],
+    };
+    const routes = ['/root'];
+
+    const errors = validate({ matrix, repoRoot: root, routes });
+    expect(errors.some((error) => error.includes('force-static'))).toBe(true);
+
+    expect(
+      validate({
+        matrix: { surfaces: [surface({ id: 'root', routes: ['/root'], edge: 'public' })] },
+        repoRoot: root,
+        routes,
+        probes: { public: ['/root'], private: [] },
+      })
+    ).toEqual([]);
+  });
+
+  it('requires a never verdict to be source-justified or carry a source-backed reason (#2666)', () => {
+    const root = makeRepo({
+      'app/plain/page.tsx': 'export default function Page() { return null; }',
+      'app/form/page.tsx': 'export default function Page() { return <form />; }',
+      'app/redir/page.tsx': "import { redirect } from 'next/navigation'; redirect('/');",
+      'app/read/page.tsx': 'export default async function Page() { const q = await searchParams; }',
+    });
+    const matrix = {
+      surfaces: [
+        surface({ id: 'plain', routes: ['/plain'], edge: 'never', shell: 'none' }),
+        surface({ id: 'form', routes: ['/form'], edge: 'never', shell: 'none' }),
+        surface({ id: 'redir', routes: ['/redir'], edge: 'never', shell: 'none' }),
+        surface({ id: 'read', routes: ['/read'], edge: 'never', shell: 'none' }),
+      ],
+    };
+    const routes = ['/plain', '/form', '/redir', '/read'];
+
+    const missing = validate({ matrix, repoRoot: root, routes });
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toContain('/plain');
+    expect(missing[0]).toContain('edge: never');
+
+    const badEvidence = validate({
+      matrix: {
+        surfaces: [
+          surface({
+            id: 'plain',
+            routes: ['/plain'],
+            edge: 'never',
+            shell: 'none',
+            edgeNever: { '/plain': { reason: 'a special screen', evidence: 'AbsentComponent' } },
+          }),
+          ...matrix.surfaces.slice(1),
+        ],
+      },
+      repoRoot: root,
+      routes,
+    });
+    expect(badEvidence.some((error) => error.includes('does not appear'))).toBe(true);
+
+    const justified = validate({
+      matrix: {
+        surfaces: [
+          surface({
+            id: 'plain',
+            routes: ['/plain'],
+            edge: 'never',
+            shell: 'none',
+            edgeNever: { '/plain': { reason: 'a special screen', evidence: 'function Page' } },
+          }),
+          ...matrix.surfaces.slice(1),
+        ],
+      },
+      repoRoot: root,
+      routes,
+    });
+    expect(justified).toEqual([]);
+
+    const misplaced = validate({
+      matrix: {
+        surfaces: [
+          surface({
+            id: 'one',
+            routes: ['/plain'],
+            edge: 'public',
+            shell: 'none',
+            edgeNever: { '/plain': { reason: 'x', evidence: 'Page' } },
+          }),
+          surface({ id: 'form', routes: ['/form'], edge: 'private', shell: 'none' }),
+          surface({ id: 'redir', routes: ['/redir'], edge: 'private', shell: 'none' }),
+          surface({ id: 'read', routes: ['/read'], edge: 'private', shell: 'none' }),
+        ],
+      },
+      repoRoot: root,
+      routes,
+    });
+    expect(misplaced.some((error) => error.includes('not marked edge: never'))).toBe(true);
+  });
+
   it('refuses a public verdict on a route that renders per viewer', () => {
     const root = makeRepo({
       'app/one/page.tsx': 'export default function Page() { return null; }',
