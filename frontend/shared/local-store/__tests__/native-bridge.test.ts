@@ -19,6 +19,8 @@ import {
   shellLocalStoreBridge,
 } from '@/frontend/shared/local-store/native-adapter';
 import { NotesLocalStore, notesStoreMigrations } from '@/frontend/api/notes/local-store';
+import { DraftsLocalStore, draftsStoreMigrations } from '@/frontend/api/drafts/local-store';
+import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
 
@@ -200,6 +202,25 @@ async function seedNotesIndexedDb(identity = GUEST_IDENTITY): Promise<IDBFactory
   return factory;
 }
 
+async function seedDraftsIndexedDb(identity = GUEST_IDENTITY): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('drafts', identity);
+  const lease = await acquireLocalStore(name, draftsStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'drafts',
+      put: { key: 'chat:c1', scope: 'chat', body: 'مسودة', updatedAt: 1000 },
+    },
+    {
+      store: 'drafts',
+      put: { key: 'post:new', scope: 'post', body: 'منشور', updatedAt: 2000 },
+    },
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -290,5 +311,49 @@ describe('the bundled shell native Local Store bridge', () => {
     expect(await clearNativeLocalStoreIdentity(identity)).toBe(true);
     expect(bridge.partitions.has(localStoreName('notes', identity))).toBe(false);
     expect(bridge.calls.some((call) => call.method === 'clearIdentity')).toBe(true);
+  });
+
+  it('migrates Drafts from IndexedDB to the native store and prunes there', async () => {
+    const factory = await seedDraftsIndexedDb();
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await DraftsLocalStore.open(GUEST_IDENTITY, factory);
+    expect(await store.getDraft('chat:c1')).toMatchObject({ body: 'مسودة', scope: 'chat' });
+    expect(await store.getDraft('post:new')).toMatchObject({ body: 'منشور', scope: 'post' });
+
+    const native = bridge.partitions.get(localStoreName('drafts', GUEST_IDENTITY))!;
+    expect(await native.readAll('drafts')).toHaveLength(2);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('drafts', GUEST_IDENTITY),
+      draftsStoreMigrations,
+      factory
+    );
+    expect(await createIndexedDbAdapter(sourceLease, sourceLease.name).readAll('drafts')).toEqual(
+      []
+    );
+    sourceLease.close();
+
+    await store.saveDraft('note:new', 'ملاحظة جديدة', 3000);
+    expect(await store.getDraft('note:new')).toMatchObject({ body: 'ملاحظة جديدة' });
+    expect(await store.prune(3000 + COMPOSER_DRAFT_RETENTION_MS + 1)).toBe(3);
+    expect((await native.readAll('drafts')).length).toBe(0);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps Drafts on IndexedDB when native migration fails', async () => {
+    const factory = await seedDraftsIndexedDb();
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await DraftsLocalStore.open(GUEST_IDENTITY, factory);
+    expect(await store.getDraft('chat:c1')).toMatchObject({ body: 'مسودة' });
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
   });
 });

@@ -22,6 +22,8 @@ export interface MigrateLocalStoreOptions {
   version: number;
   /** Record stores to copy (excluding the Outbox store). */
   recordStores: readonly string[];
+  /** False for a product with no Outbox store (Drafts); defaults to true. */
+  hasOutbox?: boolean;
   source: LocalStoreAdapter | null;
   target: LocalStoreAdapter;
   /** Clear the source stores after the marker lands (default true). */
@@ -49,10 +51,11 @@ function markerKey(product: string): string {
 
 async function cleanupSource(
   source: LocalStoreAdapter | null,
-  recordStores: readonly string[]
+  recordStores: readonly string[],
+  hasOutbox: boolean
 ): Promise<void> {
   if (!source) return;
-  const stores = [...new Set([...recordStores, OUTBOX_STORE])];
+  const stores = hasOutbox ? [...new Set([...recordStores, OUTBOX_STORE])] : [...recordStores];
   await source.clear(stores);
 }
 
@@ -61,10 +64,11 @@ export async function migrateLocalStoreToAdapter(
 ): Promise<LocalStoreMigrationResult> {
   const { product, version, recordStores, source, target } = options;
   const cleanup = options.cleanupSource ?? true;
+  const hasOutbox = options.hasOutbox ?? true;
   const key = markerKey(product);
   const existing = await target.getOne<MigrationMarker>(LOCAL_STORE_META_STORE, key);
   if (existing && typeof existing.version === 'number' && existing.version >= version) {
-    if (cleanup) await cleanupSource(source, recordStores);
+    if (cleanup) await cleanupSource(source, recordStores, hasOutbox);
     return { migrated: false, records: 0, outbox: 0 };
   }
 
@@ -78,7 +82,7 @@ export async function migrateLocalStoreToAdapter(
       records += rows.length;
     }
 
-    const outbox = await source.getOutbox();
+    const outbox = hasOutbox ? await source.getOutbox() : [];
     if (outbox.length > 0) {
       if (!(await target.putOutboxEntries(outbox))) {
         throw new Error('local store migration refused the Outbox');
@@ -95,7 +99,7 @@ export async function migrateLocalStoreToAdapter(
     if (!(await target.commitChanges([{ store: LOCAL_STORE_META_STORE, put: marker }]))) {
       throw new Error('local store migration could not write its marker');
     }
-    if (cleanup) await cleanupSource(source, recordStores);
+    if (cleanup) await cleanupSource(source, recordStores, hasOutbox);
     return { migrated: true, records, outbox: outbox.length };
   }
 
