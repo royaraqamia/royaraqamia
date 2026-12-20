@@ -27,7 +27,6 @@ function createService(
   overrides: {
     record?: OtpRecordData | null;
     rateLimitAllowed?: boolean;
-    ipRateLimitAllowed?: boolean;
     turnstileAllowed?: boolean;
     breachedPassword?: boolean;
   } = {}
@@ -50,13 +49,7 @@ function createService(
     markTokenAsUsed: vi.fn().mockResolvedValue(true),
   };
   const rateLimiter = {
-    checkRateLimit: vi
-      .fn()
-      .mockImplementation(async (key: string) =>
-        overrides.ipRateLimitAllowed === false && String(key).includes('_ip:')
-          ? false
-          : (overrides.rateLimitAllowed ?? true)
-      ),
+    checkRateLimit: vi.fn().mockImplementation(async () => overrides.rateLimitAllowed ?? true),
     getRateLimitRemaining: vi.fn().mockResolvedValue(5),
     getRateLimitDecision: vi.fn().mockResolvedValue({ allowed: true, retryAfterMs: 0 }),
   };
@@ -915,100 +908,5 @@ describe('AuthService.updatePassword', () => {
     if (!result.ok) expect(result.message).toContain('تسريبات');
     expect(passwordBreachChecker.isBreached).toHaveBeenCalledWith('Password1!');
     expect(passwordResetTokenRepository.markTokenAsUsed).not.toHaveBeenCalled();
-  });
-});
-
-describe('AuthService per-IP rate limits', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('blocks login when the per-IP ceiling is exceeded', async () => {
-    const { service, rateLimiter, gateway } = createService({ ipRateLimitAllowed: false });
-    const result = await service.login({
-      email: 'user@example.com',
-      password: 'hunter2',
-      redirectTo: null,
-      turnstileToken: 'token',
-      ipAddress: '203.0.113.7',
-    });
-    expect(result).toMatchObject({ ok: false });
-    expect(rateLimiter.checkRateLimit).toHaveBeenCalledWith('login_ip:203.0.113.7', 30, 60_000, {
-      failClosed: true,
-    });
-    expect(gateway.signInWithPassword).not.toHaveBeenCalled();
-  });
-
-  it('blocks signup when the per-IP ceiling is exceeded', async () => {
-    const { service, gateway } = createService({ ipRateLimitAllowed: false });
-    const result = await service.signup({
-      name: 'منتج',
-      email: 'user@example.com',
-      password: 'Hunter2!',
-      redirectTo: null,
-      turnstileToken: 'token',
-      ipAddress: '203.0.113.7',
-    });
-    expect(result).toMatchObject({ ok: false });
-    expect(gateway.signUp).not.toHaveBeenCalled();
-  });
-
-  it('blocks OTP verification when the per-IP ceiling is exceeded', async () => {
-    const { service } = createService({ ipRateLimitAllowed: false });
-    const result = await service.verifyOtp({
-      email: 'user@example.com',
-      otp: '123456',
-      redirectTo: null,
-      ipAddress: '203.0.113.7',
-    });
-    expect(result.ok).toBe(false);
-  });
-
-  it('blocks OTP resend when the per-IP ceiling is exceeded', async () => {
-    const { service } = createService({ ipRateLimitAllowed: false });
-    const result = await service.resendOtp({
-      email: 'user@example.com',
-      turnstileToken: 'token',
-      ipAddress: '203.0.113.7',
-    });
-    expect(result.ok).toBe(false);
-  });
-
-  it('blocks password reset when the per-IP ceiling is exceeded', async () => {
-    const { service, gateway } = createService({ ipRateLimitAllowed: false });
-    const result = await service.resetPassword({
-      email: 'user@example.com',
-      turnstileToken: 'token',
-      ipAddress: '203.0.113.7',
-    });
-    expect(result.ok).toBe(false);
-    expect(gateway.getUserByEmail).not.toHaveBeenCalled();
-  });
-
-  it('blocks update-password when the per-IP ceiling is exceeded', async () => {
-    const { service } = createService({ ipRateLimitAllowed: false });
-    const result = await service.updatePassword({
-      password: 'Password1!',
-      confirmPassword: 'Password1!',
-      token: 'reset-token-123',
-      email: 'user@example.com',
-      redirectTo: null,
-      ipAddress: '203.0.113.7',
-    });
-    expect(result.ok).toBe(false);
-  });
-
-  it('applies no IP limit when no IP is provided', async () => {
-    const { service, rateLimiter } = createService();
-    await service.login({
-      email: 'user@example.com',
-      password: 'hunter2',
-      redirectTo: null,
-      turnstileToken: 'token',
-    });
-    const ipCalls = vi
-      .mocked(rateLimiter.checkRateLimit)
-      .mock.calls.filter(([key]) => String(key).includes('_ip:'));
-    expect(ipCalls).toHaveLength(0);
   });
 });

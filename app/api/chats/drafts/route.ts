@@ -1,18 +1,29 @@
-import { NextRequest } from 'next/server';
-
 import { deleteChatDraft, getChatDraft, saveChatDraft } from '@/backend/controllers/chat-drafts';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { CONTENT_BODY_MAX_BYTES } from '@/backend/transport/json-body';
+import { defineRoute } from '@/backend/transport/route';
 
 /** One composer's unsent words, shared by the member's devices. */
-export async function GET(req: NextRequest) {
-  return toNextResponse(await getChatDraft(req.nextUrl.searchParams.get('scope')));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) =>
+      getChatDraft(identity, request.nextUrl.searchParams.get('scope')),
+  }
+);
 
-export async function PUT(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await saveChatDraft(body, req.headers));
-}
+export const PUT = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    bodyMaxBytes: CONTENT_BODY_MAX_BYTES,
+    handler: async ({ identity, body, request }) =>
+      saveChatDraft(identity, (body ?? {}) as Record<string, unknown>, request.headers),
+  }
+);
 
-export async function DELETE(req: NextRequest) {
-  return toNextResponse(await deleteChatDraft(req.nextUrl.searchParams.get('scope'), req.headers));
-}
+export const DELETE = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) =>
+      deleteChatDraft(identity, request.nextUrl.searchParams.get('scope'), request.headers),
+  }
+);

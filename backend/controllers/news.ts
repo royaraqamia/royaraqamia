@@ -5,14 +5,15 @@ import {
   createNewsSourceRequestsServiceFor,
 } from '@/backend/config/news';
 import { createUsageService } from '@/backend/config/plans';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { newsSourceRequestRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { AppError, getErrorMessage } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
-import { messageError } from '@/backend/transport/authenticated-handler';
+import {
+  mapHandlerError,
+  messageError,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import { PLAN_QUOTAS } from '@/shared/contracts/plans';
 import { newsSourcePreferencesSchema, newsSourceRequestSchema } from '@/shared/contracts/news';
@@ -33,9 +34,10 @@ function serviceErrorResponse(error: unknown, log: string): HttpResult {
  * but which sources an account kept is not, and returning both in one call is
  * what lets the settings page stay a data-free shell (ADR-0031).
  */
-export async function getMyNewsSources(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function getMyNewsSources(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       const service = createNewsPreferencesServiceFor(supabase);
       const [sources, preferences] = await Promise.all([
         createNewsCatalogueFor(supabase).list(),
@@ -52,9 +54,14 @@ export async function getMyNewsSources(): Promise<HttpResult> {
   );
 }
 
-export async function updateMyNewsSources(body: unknown, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function updateMyNewsSources(
+  identity: SessionIdentity,
+  headers: Headers,
+  body: unknown
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -97,9 +104,10 @@ export async function updateMyNewsSources(body: unknown, headers: Headers): Prom
  * The ceiling travels with the list because it is the one place a reader has to
  * see "1 من 1" before they try to add a second.
  */
-export async function getMyNewsPrivateSources(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function getMyNewsPrivateSources(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       const summary = await createNewsPrivateSourcesServiceFor(supabase).list(userId);
       return jsonResult(200, { success: true, ...summary });
     },
@@ -108,9 +116,14 @@ export async function getMyNewsPrivateSources(): Promise<HttpResult> {
 }
 
 /** Removes one of the reader's own sources; the row is theirs by policy. */
-export async function deleteMyNewsPrivateSource(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function deleteMyNewsPrivateSource(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -133,9 +146,14 @@ export async function deleteMyNewsPrivateSource(id: string, headers: Headers): P
  * feed has a request to remove and no source, and the reader should not have to
  * know which table their link is in (ADR-0130).
  */
-export async function cancelMyNewsSourceRequest(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function cancelMyNewsSourceRequest(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -158,17 +176,16 @@ export async function cancelMyNewsSourceRequest(id: string, headers: Headers): P
  * because that queue is what the worker spends its outbound requests on.
  */
 export async function submitNewsSourceRequest(
-  body: unknown,
-  headers: Headers
+  identity: SessionIdentity,
+  headers: Headers,
+  body: unknown
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
-
-      const rateLimited = await checkRateLimitApi(newsSourceRequestRateLimitPolicy(userId));
-      if (rateLimited) return rateLimited;
 
       const parsed = newsSourceRequestSchema.safeParse(body);
       if (!parsed.success) {

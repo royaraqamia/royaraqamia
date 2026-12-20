@@ -1,6 +1,5 @@
 import { timingSafeEqual } from 'crypto';
-import { getAuthUser } from '@/backend/middleware/auth-guard';
-import { checkRateLimit, getRateLimitDecision } from '@/backend/config/rate-limiter';
+import type { RateLimitPolicy } from '@/backend/config/rate-limiter';
 import {
   createFcmPushService,
   createPushDeviceService,
@@ -17,9 +16,10 @@ import {
   PushWakeSchema,
   PushWebhookSchema,
 } from '@/shared/contracts/push';
+import type { BearerIdentity, SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { forbidden, unauthorized } from '@/backend/transport/refusal';
+import { forbidden } from '@/backend/transport/refusal';
 
 const SUBSCRIBE_RATE_LIMIT = 20;
 const SUBSCRIBE_RATE_WINDOW_MS = 3600_000;
@@ -28,9 +28,55 @@ const DEVICE_RATE_WINDOW_MS = 3600_000;
 const WAKE_RATE_LIMIT = 60;
 const WAKE_RATE_WINDOW_MS = 3600_000;
 
-/** `Retry-After` is whole seconds, and never 0: a client must wait at least a moment. */
-function retryAfterSeconds(retryAfterMs: number): string {
-  return String(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+/** The push ceilings installed by the route descriptors (#2470). */
+export function pushSubscribeRateLimitPolicy(userId: string): RateLimitPolicy {
+  return {
+    key: `push:subscribe:${userId}`,
+    limit: SUBSCRIBE_RATE_LIMIT,
+    windowMs: SUBSCRIBE_RATE_WINDOW_MS,
+    message: 'تم تجاوز حد الاشتراك في الإشعارات',
+    failClosed: true,
+    retryAfter: true,
+  };
+}
+
+export function pushDeviceRateLimitPolicy(userId: string): RateLimitPolicy {
+  return {
+    key: `push:device:${userId}`,
+    limit: DEVICE_RATE_LIMIT,
+    windowMs: DEVICE_RATE_WINDOW_MS,
+    message: 'تم تجاوز حد تسجيل الأجهزة',
+    failClosed: true,
+  };
+}
+
+export function pushWakeRateLimitPolicy(userId: string): RateLimitPolicy {
+  return {
+    key: `push:wake:${userId}`,
+    limit: WAKE_RATE_LIMIT,
+    windowMs: WAKE_RATE_WINDOW_MS,
+    message: 'تم تجاوز حد التنبيه',
+    failClosed: true,
+  };
+}
+
+/**
+ * The push-webhook bearer credential, moved out of the handler so the route
+ * descriptor owns the ordering and the 401 (#2470).
+ */
+export async function authenticatePushWebhook(request: Request): Promise<BearerIdentity | null> {
+  const expected = env.pushWebhookToken;
+  const supplied = request.headers.get('authorization') ?? '';
+  const token = supplied.startsWith('Bearer ') ? supplied.slice('Bearer '.length) : '';
+  if (
+    !expected ||
+    token.length === 0 ||
+    token.length !== expected.length ||
+    !timingSafeEqual(Buffer.from(token), Buffer.from(expected))
+  ) {
+    return null;
+  }
+  return { userId: 'push-webhook', userEmail: '' };
 }
 
 /**
@@ -42,12 +88,12 @@ function retryAfterSeconds(retryAfterMs: number): string {
  * that "own rows only" RLS cannot express. The owner is still taken from the
  * session, never from the body.
  */
-export async function subscribePush(body: unknown, headers: Headers): Promise<HttpResult> {
+export async function subscribePush(
+  identity: SessionIdentity,
+  body: unknown,
+  headers: Headers
+): Promise<HttpResult> {
   try {
-    const { user } = await getAuthUser();
-    if (!user) {
-      return unauthorized({ code: 'session_expired' });
-    }
     if (!isSameOrigin(headers)) {
       return forbidden();
     }
@@ -57,23 +103,8 @@ export async function subscribePush(body: unknown, headers: Headers): Promise<Ht
       return jsonResult(400, { success: false, error: 'بيانات الاشتراك غير صحيحة' });
     }
 
-    const decision = await getRateLimitDecision(
-      `push:subscribe:${user.id}`,
-      SUBSCRIBE_RATE_LIMIT,
-      SUBSCRIBE_RATE_WINDOW_MS
-    );
-    if (!decision.allowed) {
-      // The wait travels with the refusal: a client that retries on its own
-      // schedule keeps a sliding window full and locks itself out for good.
-      return jsonResult(
-        429,
-        { success: false, code: 'rate_limited', error: 'تم تجاوز حد الاشتراك في الإشعارات' },
-        { headers: { 'Retry-After': retryAfterSeconds(decision.retryAfterMs) } }
-      );
-    }
-
     // user_id always comes from the session, never from the client body.
-    await createPushSubscriptionService().subscribe(user.id, {
+    await createPushSubscriptionService().subscribe(identity.userId, {
       endpoint: parsed.data.endpoint,
       p256dh: parsed.data.keys.p256dh,
       auth: parsed.data.keys.auth,
@@ -86,12 +117,12 @@ export async function subscribePush(body: unknown, headers: Headers): Promise<Ht
   }
 }
 
-export async function unsubscribePush(body: unknown, headers: Headers): Promise<HttpResult> {
+export async function unsubscribePush(
+  identity: SessionIdentity,
+  body: unknown,
+  headers: Headers
+): Promise<HttpResult> {
   try {
-    const { user, supabase } = await getAuthUser();
-    if (!user) {
-      return unauthorized();
-    }
     if (!isSameOrigin(headers)) {
       return forbidden();
     }
@@ -101,7 +132,10 @@ export async function unsubscribePush(body: unknown, headers: Headers): Promise<
       return jsonResult(400, { success: false, error: 'بيانات إلغاء الاشتراك غير صحيحة' });
     }
 
-    await createPushSubscriptionService(supabase).unsubscribe(user.id, parsed.data.endpoint);
+    await createPushSubscriptionService(identity.supabase).unsubscribe(
+      identity.userId,
+      parsed.data.endpoint
+    );
 
     return jsonResult(200, { success: true });
   } catch {
@@ -117,12 +151,12 @@ export async function unsubscribePush(body: unknown, headers: Headers): Promise<
  * row has to change owner — a hand-over that "own rows only" RLS cannot express.
  * The owner is still taken from the session, never from the body.
  */
-export async function registerDeviceToken(body: unknown, headers: Headers): Promise<HttpResult> {
+export async function registerDeviceToken(
+  identity: SessionIdentity,
+  body: unknown,
+  headers: Headers
+): Promise<HttpResult> {
   try {
-    const { user } = await getAuthUser();
-    if (!user) {
-      return unauthorized();
-    }
     if (!isSameOrigin(headers)) {
       return forbidden();
     }
@@ -132,16 +166,7 @@ export async function registerDeviceToken(body: unknown, headers: Headers): Prom
       return jsonResult(400, { success: false, error: 'بيانات الجهاز غير صحيحة' });
     }
 
-    const allowed = await checkRateLimit(
-      `push:device:${user.id}`,
-      DEVICE_RATE_LIMIT,
-      DEVICE_RATE_WINDOW_MS
-    );
-    if (!allowed) {
-      return jsonResult(429, { success: false, error: 'تم تجاوز حد تسجيل الأجهزة' });
-    }
-
-    await createPushDeviceService().register(user.id, {
+    await createPushDeviceService().register(identity.userId, {
       token: parsed.data.token,
       platform: parsed.data.platform,
       userAgent: headers.get('user-agent'),
@@ -158,12 +183,12 @@ export async function registerDeviceToken(body: unknown, headers: Headers): Prom
  * does not inherit their notifications. Caller-scoped: RLS is the guarantee that
  * this can only ever delete the caller's own row.
  */
-export async function unregisterDeviceToken(body: unknown, headers: Headers): Promise<HttpResult> {
+export async function unregisterDeviceToken(
+  identity: SessionIdentity,
+  body: unknown,
+  headers: Headers
+): Promise<HttpResult> {
   try {
-    const { user, supabase } = await getAuthUser();
-    if (!user) {
-      return unauthorized();
-    }
     if (!isSameOrigin(headers)) {
       return forbidden();
     }
@@ -173,7 +198,7 @@ export async function unregisterDeviceToken(body: unknown, headers: Headers): Pr
       return jsonResult(400, { success: false, error: 'بيانات الجهاز غير صحيحة' });
     }
 
-    await createPushDeviceService(supabase).unregister(user.id, parsed.data.token);
+    await createPushDeviceService(identity.supabase).unregister(identity.userId, parsed.data.token);
 
     return jsonResult(200, { success: true });
   } catch {
@@ -190,12 +215,12 @@ export async function unregisterDeviceToken(body: unknown, headers: Headers): Pr
  * their own devices' battery — which is why the guard is a per-user rate limit
  * rather than a role, and why it never fans out to anyone but the caller.
  */
-export async function wakeDevices(body: unknown, headers: Headers): Promise<HttpResult> {
+export async function wakeDevices(
+  identity: SessionIdentity,
+  body: unknown,
+  headers: Headers
+): Promise<HttpResult> {
   try {
-    const { user } = await getAuthUser();
-    if (!user) {
-      return unauthorized();
-    }
     if (!isSameOrigin(headers)) {
       return forbidden();
     }
@@ -205,17 +230,10 @@ export async function wakeDevices(body: unknown, headers: Headers): Promise<Http
       return jsonResult(400, { success: false, error: 'بيانات غير صحيحة' });
     }
 
-    const allowed = await checkRateLimit(
-      `push:wake:${user.id}`,
-      WAKE_RATE_LIMIT,
-      WAKE_RATE_WINDOW_MS
-    );
-    if (!allowed) {
-      return jsonResult(429, { success: false, error: 'تم تجاوز حد التنبيه' });
-    }
-
     runAfter(() => {
-      void createFcmPushService().sendWakeToUser(user.id, { excludeToken: parsed.data.token });
+      void createFcmPushService().sendWakeToUser(identity.userId, {
+        excludeToken: parsed.data.token,
+      });
     });
 
     return jsonResult(202, { success: true });
@@ -226,27 +244,16 @@ export async function wakeDevices(body: unknown, headers: Headers): Promise<Http
 
 /**
  * Webhook for DB-side producers (pg_net → habit reminders). The DB POSTs the
- * ids of the bell rows it just wrote; this verifies the shared bearer token and
- * hands them to one service that dedupes per user per day and fans out the push.
+ * ids of the bell rows it just wrote; the route descriptor verifies the shared
+ * bearer token and hands them to one service that dedupes per user per day and
+ * fans out the push.
  *
  * The day is Damascus, the one the reminder selection fires on: on the UTC day
  * the key would flip at 03:00 local, handing a user a second reminder in one day
  * — or collapsing two days into one.
  */
-export async function webhookPush(body: unknown, headers: Headers): Promise<HttpResult> {
+export async function webhookPush(body: unknown): Promise<HttpResult> {
   try {
-    const expected = env.pushWebhookToken;
-    const supplied = headers.get('authorization') ?? '';
-    const token = supplied.startsWith('Bearer ') ? supplied.slice('Bearer '.length) : '';
-    if (
-      !expected ||
-      token.length === 0 ||
-      token.length !== expected.length ||
-      !timingSafeEqual(Buffer.from(token), Buffer.from(expected))
-    ) {
-      return unauthorized();
-    }
-
     const parsed = PushWebhookSchema.safeParse(body);
     if (!parsed.success) {
       return jsonResult(400, { success: false, error: 'بيانات غير صحيحة' });

@@ -1,5 +1,6 @@
 import { getRatesBoard } from '@/backend/controllers/rates';
 import { toNextResponse } from '@/backend/transport/http-result';
+import { defineStreamRoute } from '@/backend/transport/route';
 
 /**
  * The rates board, for the app (#658).
@@ -16,11 +17,16 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * The bundled app's document reads it from `https://localhost`; the crossing is
  * derived once in `proxy.ts` (#2506, `backend/transport/cors`).
  */
-export async function GET() {
-  const response = toNextResponse(await getRatesBoard());
-  response.headers.set(
-    'Cache-Control',
-    'public, max-age=0, s-maxage=300, stale-while-revalidate=600'
-  );
-  return response;
-}
+export const GET = defineStreamRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async () => {
+      const response = toNextResponse(await getRatesBoard());
+      response.headers.set(
+        'Cache-Control',
+        'public, max-age=0, s-maxage=300, stale-while-revalidate=600'
+      );
+      return response;
+    },
+  }
+);

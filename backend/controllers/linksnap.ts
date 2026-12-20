@@ -1,4 +1,3 @@
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { createPlanGate } from '@/backend/config/plans';
 import { AppError, describeError, getErrorMessage } from '@/backend/shared/errors';
 import { OWNED_ITEMS } from '@/shared/contracts/plans';
@@ -19,11 +18,6 @@ import {
   createRedirectUrlService,
 } from '@/backend/config/linksnap';
 import {
-  shortenRateLimitPolicy,
-  slugAvailabilityRateLimitPolicy,
-  unlockRateLimitPolicy,
-} from '@/backend/config/rate-limiter';
-import {
   type DeferredWork,
   ShortLinkRedirectError,
 } from '@/backend/services/linksnap/redirect-url';
@@ -31,6 +25,7 @@ import { getLinkStatus } from '@/backend/services/linksnap/link-status';
 import { hashAnonymousSubject } from '@/backend/services/plans/plan-gate';
 import type { AnalyticsDateRange } from '@/backend/repositories/linksnap/analytics-repository';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
+import { mapHandlerError, type BearerIdentity } from '@/backend/transport/authenticated-handler';
 import {
   resolveOptionalMember,
   withSessionOrBearerUser,
@@ -244,22 +239,21 @@ export async function deleteLink(
 }
 
 export async function checkCodeAvailability(
-  authorization: string | null,
-  ip: string,
+  _identity: BearerIdentity,
   code: string | null
 ): Promise<HttpResult> {
-  return requireUser(authorization, 'Error in slug availability API route:', async () => {
-    const rateLimitResult = await checkRateLimitApi(slugAvailabilityRateLimitPolicy(ip));
-    if (rateLimitResult) return rateLimitResult;
+  return mapHandlerError(
+    async () => {
+      if (!code) {
+        return jsonResult(200, { success: true, availability: { code: '', available: false } });
+      }
 
-    if (!code) {
-      return jsonResult(200, { success: true, availability: { code: '', available: false } });
-    }
+      const availability = await createCheckCodeAvailabilityService().execute(code);
 
-    const availability = await createCheckCodeAvailabilityService().execute(code);
-
-    return jsonResult(200, { success: true, availability });
-  });
+      return jsonResult(200, { success: true, availability });
+    },
+    { mapError: (err) => errorResponse(err, 'Error in slug availability API route:') }
+  );
 }
 
 export async function shortenUrl(
@@ -274,7 +268,7 @@ export async function shortenUrl(
     updatedAt?: unknown;
   },
   visitorKey: string | null = null,
-  options: { skipRateLimit?: boolean; userId?: string | null } = {}
+  options: { userId?: string | null } = {}
 ): Promise<HttpResult> {
   try {
     const { originalUrl, customCode } = body;
@@ -286,11 +280,6 @@ export async function shortenUrl(
       options.userId !== undefined
         ? options.userId
         : ((await resolveOptionalMember(authorization))?.id ?? null);
-
-    if (!options.skipRateLimit) {
-      const rateLimitResult = await checkRateLimitApi(shortenRateLimitPolicy(userId, ip));
-      if (rateLimitResult) return rateLimitResult;
-    }
 
     const plan = createPlanGate();
     const shorten = createShortenUrlService();
@@ -490,17 +479,10 @@ export async function redirectShortCode(
 }
 
 export async function unlockLinkPassword(
-  ip: string,
   body: { code?: unknown; password?: unknown },
-  defer?: DeferredWork,
-  options: { skipRateLimit?: boolean } = {}
+  defer?: DeferredWork
 ): Promise<HttpResult> {
   try {
-    if (!options.skipRateLimit) {
-      const rateLimitResult = await checkRateLimitApi(unlockRateLimitPolicy(ip));
-      if (rateLimitResult) return rateLimitResult;
-    }
-
     if (typeof body.code !== 'string' || typeof body.password !== 'string') {
       throw new AppError('رمز الرَّابط وكلمة المرور مطلوبان.', 400);
     }

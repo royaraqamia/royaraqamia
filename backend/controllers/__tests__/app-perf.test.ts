@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockCheckRateLimitApi = vi.fn();
 const mockInfo = vi.fn();
 const mockRecord = vi.fn();
 
-vi.mock('@/backend/middleware/http', () => ({
-  checkRateLimitApi: (config: unknown) => mockCheckRateLimitApi(config),
-}));
 vi.mock('@/backend/shared/logger', () => ({
   logger: { info: (...args: unknown[]) => mockInfo(...args), warn: vi.fn(), error: vi.fn() },
 }));
@@ -16,7 +12,6 @@ vi.mock('@/backend/config/observability', () => ({
 
 import { recordAppPerf } from '@/backend/controllers/app-perf';
 
-const IP = '1.2.3.4';
 const LAUNCH = {
   version: 1,
   kind: 'launch',
@@ -41,7 +36,6 @@ describe('recordAppPerf', () => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
     vi.spyOn(Math, 'random').mockReturnValue(0.05);
-    mockCheckRateLimitApi.mockResolvedValue(null);
     mockRecord.mockResolvedValue(undefined);
   });
 
@@ -50,7 +44,7 @@ describe('recordAppPerf', () => {
   });
 
   it('writes a launch as one log line with the platform, the flag and both durations', async () => {
-    const result = await recordAppPerf(LAUNCH, IP);
+    const result = await recordAppPerf(LAUNCH);
 
     expect(result).toEqual({ status: 200, body: { success: true } });
     expect(mockInfo).toHaveBeenCalledWith('[app-perf]', {
@@ -76,7 +70,7 @@ describe('recordAppPerf', () => {
       cache: { hit: true, ageMs: 1500 },
     };
 
-    await recordAppPerf(launch, IP);
+    await recordAppPerf(launch);
 
     expect(mockInfo).toHaveBeenCalledWith(
       '[app-perf]',
@@ -90,7 +84,7 @@ describe('recordAppPerf', () => {
   });
 
   it('writes a tap as one log line with the single duration', async () => {
-    await recordAppPerf(TAP, IP);
+    await recordAppPerf(TAP);
 
     expect(mockInfo).toHaveBeenCalledWith('[app-perf]', {
       version: 1,
@@ -103,7 +97,7 @@ describe('recordAppPerf', () => {
 
   it('writes field vitals as one log line with no page or user context', async () => {
     // One report in ten is kept; this one is inside the sample.
-    await recordAppPerf({ ...VITALS, url: '/account', userId: 'x' }, IP);
+    await recordAppPerf({ ...VITALS, url: '/account', userId: 'x' });
 
     expect(mockInfo).toHaveBeenCalledWith('[app-perf]', {
       version: 1,
@@ -126,7 +120,7 @@ describe('recordAppPerf', () => {
     async (_kind, report) => {
       vi.spyOn(Math, 'random').mockReturnValue(0.5);
 
-      const result = await recordAppPerf(report, IP);
+      const result = await recordAppPerf(report);
 
       expect(result).toEqual({ status: 200, body: { success: true } });
       expect(mockInfo).not.toHaveBeenCalled();
@@ -135,7 +129,7 @@ describe('recordAppPerf', () => {
   );
 
   it('records nothing a reporter did not send', async () => {
-    await recordAppPerf({ ...LAUNCH, url: '/habitflow', userId: 'x', sessionId: 'y' }, IP);
+    await recordAppPerf({ ...LAUNCH, url: '/habitflow', userId: 'x', sessionId: 'y' });
 
     // The schema strips unknown keys, so a stray URL, user or session cannot reach the log.
     const context = mockInfo.mock.calls[0]?.[1] as Record<string, unknown>;
@@ -153,7 +147,7 @@ describe('recordAppPerf', () => {
     ]);
   });
 
-  it('rejects anything outside the contract before it spends a bucket', async () => {
+  it('rejects anything outside the contract', async () => {
     for (const body of [
       null,
       {},
@@ -169,24 +163,10 @@ describe('recordAppPerf', () => {
       { ...LAUNCH, cache: { hit: true, ageMs: -5 } },
       { ...LAUNCH, cache: { hit: true, ageMs: 30 * 24 * 60 * 60 * 1000 + 1 } },
     ]) {
-      const result = await recordAppPerf(body, IP);
+      const result = await recordAppPerf(body);
       expect(result.status).toBe(400);
     }
 
-    expect(mockCheckRateLimitApi).not.toHaveBeenCalled();
-    expect(mockInfo).not.toHaveBeenCalled();
-    expect(mockRecord).not.toHaveBeenCalled();
-  });
-
-  it('denies when the limiter fails closed', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: 'limited' },
-    });
-
-    const result = await recordAppPerf(LAUNCH, IP);
-
-    expect(result.status).toBe(429);
     expect(mockInfo).not.toHaveBeenCalled();
     expect(mockRecord).not.toHaveBeenCalled();
   });
@@ -194,25 +174,12 @@ describe('recordAppPerf', () => {
   it('answers 200 when the sink refuses the row, because the beacon is droppable', async () => {
     mockRecord.mockRejectedValue(new Error('perf_samples is unavailable'));
 
-    const result = await recordAppPerf(LAUNCH, IP);
+    const result = await recordAppPerf(LAUNCH);
 
     expect(result).toEqual({ status: 200, body: { success: true } });
     expect(mockInfo).toHaveBeenCalledWith(
       '[app-perf]',
       expect.objectContaining({ kind: 'launch' })
-    );
-  });
-
-  it('counts the beacon per IP and closes the bucket on a limiter outage', async () => {
-    await recordAppPerf(LAUNCH, IP);
-
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: `app-perf:${IP}`,
-        limit: 60,
-        windowMs: 60_000,
-        failClosed: true,
-      })
     );
   });
 });

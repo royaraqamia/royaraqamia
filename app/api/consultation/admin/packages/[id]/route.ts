@@ -1,16 +1,31 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { adminDeletePackage, adminUpdatePackage } from '@/backend/controllers/consultation';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const body = await req.json().catch(() => null);
-  const result = await adminUpdatePackage(id, body);
-  return toNextResponse(result);
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const result = await adminDeletePackage(id);
-  return toNextResponse(result);
-}
+export const PATCH = defineIdRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, body }) =>
+      adminUpdatePackage(identity, params.id, body ?? null),
+  }
+);
+
+export const DELETE = defineIdRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params }) => adminDeletePackage(identity, params.id),
+  }
+);

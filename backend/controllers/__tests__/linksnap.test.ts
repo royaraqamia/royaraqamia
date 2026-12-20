@@ -412,11 +412,7 @@ describe('unlockLinkPassword', () => {
     mockUnlock.execute.mockResolvedValue('https://example.com');
     const defer = vi.fn();
 
-    const result = await unlockLinkPassword(
-      '1.2.3.4',
-      { code: 'abc123', password: 's3cret' },
-      defer
-    );
+    const result = await unlockLinkPassword({ code: 'abc123', password: 's3cret' }, defer);
 
     expect(result).toEqual({
       status: 200,

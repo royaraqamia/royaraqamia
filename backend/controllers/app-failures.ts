@@ -1,6 +1,4 @@
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { appFailureRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { createAppFailureService } from '@/backend/config/observability';
 import { logger } from '@/backend/shared/logger';
 import { AppFailureReportRequestSchema } from '@/shared/contracts/app-failures';
@@ -14,25 +12,18 @@ import { AppFailureReportRequestSchema } from '@/shared/contracts/app-failures';
  * that fails leaves nothing at all unless it says so. Three rules follow from
  * that and are not preferences:
  *
- * - **The report is validated before the limiter**, so a malformed client cannot
- *   spend a bucket — the same order `/api/app-perf` uses.
  * - **The limiter is fail-closed.** A crash loop that outruns the bucket loses a
  *   sample; an unbounded write path is worse, and the app's own queue keeps what
- *   it could not send.
+ *   it could not send. The descriptor's IP ceiling runs before this handler.
  * - **The body carries no identity and no free text** (see the contract), so the
  *   log line below is safe to grep and to keep, like the perf and offline
  *   beacons.
  */
-export async function recordAppFailure(body: unknown, ip: string): Promise<HttpResult> {
+export async function recordAppFailure(body: unknown): Promise<HttpResult> {
   const parsed = AppFailureReportRequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(400, { success: false, error: 'تقرير عطل غير صالح.' });
   }
-
-  const rateLimited = await checkRateLimitApi({
-    ...appFailureRateLimitPolicy(ip),
-  });
-  if (rateLimited) return rateLimited;
 
   const report = parsed.data;
   createAppFailureService().record(report);

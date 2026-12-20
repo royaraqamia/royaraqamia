@@ -3,9 +3,10 @@ import type { NextRequest } from 'next/server';
 
 const mockRegister = vi.fn();
 
-vi.mock('@/backend/middleware/http', () => ({
-  checkRateLimitApi: vi.fn().mockResolvedValue(null),
-}));
+vi.mock('@/backend/config/rate-limiter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/backend/config/rate-limiter')>();
+  return { ...actual, checkRateLimit: vi.fn(async () => true) };
+});
 
 vi.mock('@/backend/config/mcp', () => ({
   createDefaultMcpOAuthProvider: () => ({ registerClient: mockRegister }),

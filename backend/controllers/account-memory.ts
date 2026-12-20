@@ -2,9 +2,9 @@ import { createAgentMemoryFor } from '@/backend/config/agent-memory';
 import { AppError } from '@/backend/shared/errors';
 import { MEMORY_PAGE_MAX, MEMORY_PAGE_SIZE } from '@/backend/shared/domain/agent-memory';
 import { NO_STORE } from '@/backend/transport/cache-policy';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import {
   AgentMemoryEditSchema,
@@ -51,11 +51,13 @@ function refusedSameOrigin(): HttpResult {
  * cannot turn this into a bulk read (#1936).
  */
 export async function readAgentMemory(
+  identity: SessionIdentity,
   before: string | null = null,
   requestedLimit?: number
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       const memories = createAgentMemoryFor(supabase);
       const limit = Number.isFinite(requestedLimit)
         ? Math.min(MEMORY_PAGE_MAX, Math.max(1, Math.floor(requestedLimit as number)))
@@ -79,12 +81,14 @@ export async function readAgentMemory(
 
 /** One fact's text or kind. A row that is not the caller's is a 404, not a 403. */
 export async function editAgentMemory(
+  identity: SessionIdentity,
   id: string,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) return refusedSameOrigin();
 
       const parsed = AgentMemoryEditSchema.safeParse(body);
@@ -103,9 +107,14 @@ export async function editAgentMemory(
 }
 
 /** Forget one fact: the row and its vector, in one transaction. */
-export async function forgetAgentMemory(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ supabase }) => {
+export async function forgetAgentMemory(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  const { supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) return refusedSameOrigin();
 
       const forgotten = await createAgentMemoryFor(supabase).forget(id);
@@ -120,11 +129,13 @@ export async function forgetAgentMemory(id: string, headers: Headers): Promise<H
 
 /** The per-scope switches. */
 export async function saveAgentMemorySettings(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) return refusedSameOrigin();
 
       const parsed = AgentMemorySettingsPatchSchema.safeParse(body);
@@ -149,9 +160,10 @@ export async function saveAgentMemorySettings(
  * A member who wants to read what is remembered has the page; a member who wants
  * to take it elsewhere has this.
  */
-export async function exportAgentMemory(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function exportAgentMemory(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       const memories = createAgentMemoryFor(supabase);
       const [facts, settings] = await Promise.all([
         memories.all(userId),
@@ -181,11 +193,13 @@ export async function exportAgentMemory(): Promise<HttpResult> {
  * which is a different sentence from a failure and must not read as one.
  */
 export async function forgetConversationMemory(
+  identity: SessionIdentity,
   conversationId: string,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ supabase }) => {
+  const { supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) return refusedSameOrigin();
 
       const forgotten = await createAgentMemoryFor(supabase).forgetThread(conversationId);

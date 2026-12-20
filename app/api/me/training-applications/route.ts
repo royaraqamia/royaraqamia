@@ -1,6 +1,9 @@
-import { toNextResponse } from '@/backend/transport/http-result';
 import { listMyTrainingApplications } from '@/backend/controllers/training';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await listMyTrainingApplications());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity }) => listMyTrainingApplications(identity),
+  }
+);

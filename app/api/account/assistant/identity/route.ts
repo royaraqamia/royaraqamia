@@ -1,11 +1,9 @@
-import { NextRequest } from 'next/server';
-
 import {
   readAssistantIdentity,
   resetAssistantIdentity,
   saveAssistantIdentity,
 } from '@/backend/controllers/assistant-identity';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * `GET /api/account/assistant/identity`: the general assistant's identity — the
@@ -16,15 +14,22 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * and answers the deployment's default. All three answer `no-store`: a name
  * belongs to one member.
  */
-export async function GET() {
-  return toNextResponse(await readAssistantIdentity());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ identity }) => readAssistantIdentity(identity) }
+);
 
-export async function PUT(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await saveAssistantIdentity(body, req.headers));
-}
+export const PUT = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body, request }) =>
+      saveAssistantIdentity(identity, (body ?? {}) as Record<string, unknown>, request.headers),
+  }
+);
 
-export async function DELETE(req: NextRequest) {
-  return toNextResponse(await resetAssistantIdentity(req.headers));
-}
+export const DELETE = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => resetAssistantIdentity(identity, request.headers),
+  }
+);

@@ -1,10 +1,6 @@
-import { NextRequest } from 'next/server';
-
 import { searchMcpCatalog } from '@/backend/controllers/mcp-catalog';
 import { mcpMarketplaceSearchRateLimitPolicy } from '@/backend/config/rate-limiter';
-import { checkRateLimitApi } from '@/backend/middleware/http';
-import { getClientIp } from '@/backend/transport/http';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 
@@ -15,17 +11,16 @@ export const runtime = 'nodejs';
  * `null` is the last page, exactly as the community feed spells it, so both
  * lists page the same way.
  */
-export async function GET(req: NextRequest) {
-  const rateLimited = await checkRateLimitApi({
-    ...mcpMarketplaceSearchRateLimitPolicy(getClientIp(req)),
-  });
-  if (rateLimited) return toNextResponse(rateLimited);
-
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(
-    await searchMcpCatalog({
-      q: searchParams.get('q'),
-      cursor: searchParams.get('cursor'),
-    })
-  );
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'ip', body: 'none', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => mcpMarketplaceSearchRateLimitPolicy(ip) },
+    handler: async ({ identity, request }) => {
+      const { searchParams } = new URL(request.url);
+      return searchMcpCatalog(identity, {
+        q: searchParams.get('q'),
+        cursor: searchParams.get('cursor'),
+      });
+    },
+  }
+);

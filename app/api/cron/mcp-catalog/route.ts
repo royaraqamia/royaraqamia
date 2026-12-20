@@ -1,7 +1,5 @@
-import { NextRequest } from 'next/server';
-
-import { syncMcpCatalog } from '@/backend/controllers/mcp-catalog';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { authenticateMcpCatalogCron, syncMcpCatalog } from '@/backend/controllers/mcp-catalog';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * The catalogue mirror (ADR-0155, phase 2 / #1223). `CRON_SECRET` authorises it,
@@ -14,6 +12,10 @@ import { toNextResponse } from '@/backend/transport/http-result';
 export const maxDuration = 60;
 export const runtime = 'nodejs';
 
-export async function GET(req: NextRequest) {
-  return toNextResponse(await syncMcpCatalog(req.headers));
-}
+export const GET = defineRoute(
+  { who: 'token', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    authenticate: async (request) => authenticateMcpCatalogCron(request.headers),
+    handler: async () => syncMcpCatalog(),
+  }
+);

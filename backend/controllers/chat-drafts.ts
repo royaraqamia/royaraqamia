@@ -7,7 +7,7 @@ import { NO_STORE } from '@/backend/transport/cache-policy';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { forbidden } from '@/backend/transport/refusal';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { ChatDraftSaveSchema } from '@/shared/contracts/chat';
 
 /** A draft refusal is a sentence the composer shows, not a thrown error. */
@@ -29,13 +29,17 @@ function draftFailure(fallback: string) {
 }
 
 /** One scope's draft, or null when the member has not started a sentence. */
-export async function getChatDraft(scope: string | null): Promise<HttpResult> {
+export async function getChatDraft(
+  identity: SessionIdentity,
+  scope: string | null
+): Promise<HttpResult> {
   if (!scope) {
     return jsonResult(400, { success: false, error: 'مسودة غير صالحة' }, { headers: NO_STORE });
   }
 
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       const draft = await createSupabaseChatDraftService(supabase).read(userId, scope);
       return jsonResult(200, { success: true, draft }, { headers: NO_STORE });
     },
@@ -45,11 +49,13 @@ export async function getChatDraft(scope: string | null): Promise<HttpResult> {
 
 /** Save the words as they stand; an empty body removes the row. */
 export async function saveChatDraft(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) return forbidden();
 
       const parsed = ChatDraftSaveSchema.safeParse(body);
@@ -69,13 +75,18 @@ export async function saveChatDraft(
 }
 
 /** The words were sent (or wiped): forget them on this device and the server. */
-export async function deleteChatDraft(scope: string | null, headers: Headers): Promise<HttpResult> {
+export async function deleteChatDraft(
+  identity: SessionIdentity,
+  scope: string | null,
+  headers: Headers
+): Promise<HttpResult> {
   if (!scope) {
     return jsonResult(400, { success: false, error: 'مسودة غير صالحة' }, { headers: NO_STORE });
   }
 
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) return forbidden();
 
       await createSupabaseChatDraftService(supabase).clear(userId, scope);

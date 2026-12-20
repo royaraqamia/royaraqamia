@@ -2,9 +2,9 @@ import * as Sentry from '@sentry/nextjs';
 
 import { createChatAttachmentSweepService } from '@/backend/config/chat';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
+import type { BearerIdentity } from '@/backend/transport/authenticated-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * The daily attachment sweep: objects the bucket holds that no message claims.
@@ -13,11 +13,11 @@ import { unauthorized } from '@/backend/transport/refusal';
  * read it through — the one place in chats where staff-side access is the
  * point, and it never looks at a message, only at paths (ADR-0113).
  */
-export async function sweepChatAttachments(headers: Headers): Promise<HttpResult> {
-  if (!isCronAuthorized(headers)) {
-    return unauthorized();
-  }
+export function authenticateChatAttachmentSweep(headers: Headers): BearerIdentity | null {
+  return isCronAuthorized(headers) ? { userId: 'cron-chat-attachments', userEmail: '' } : null;
+}
 
+export async function sweepChatAttachments(): Promise<HttpResult> {
   try {
     const result = await createChatAttachmentSweepService().run();
     if (!result.complete) {

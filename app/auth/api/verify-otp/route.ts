@@ -1,26 +1,13 @@
-import { NextRequest } from 'next/server';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
-import { getClientIp } from '@/backend/transport/http';
-import { verifyOtp } from '@/backend/controllers/auth';
-import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
-import { JsonBodyTooLargeError, readJsonWithin } from '@/backend/transport/json-body';
+import { authIpRateLimitPolicy, verifyOtp } from '@/backend/controllers/auth';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-async function readBody(req: NextRequest): Promise<Record<string, unknown> | Response> {
-  try {
-    const body = await readJsonWithin(req);
-    return body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  } catch (error) {
-    if (error instanceof JsonBodyTooLargeError) {
-      return toNextResponse(
-        jsonResult(413, { success: false, error: HTTP_FAILURE_COPY.bodyTooLarge })
-      );
-    }
-    return {};
+export const POST = defineRoute(
+  { who: 'public', limiter: 'ip', body: 'json', telemetry: 'none' },
+  {
+    limiters: { ip: (ip) => authIpRateLimitPolicy('verify', ip) },
+    whenLimited: (message) => jsonResult(400, { error: message }),
+    handler: async ({ body }) =>
+      verifyOtp(body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : {}),
   }
-}
-
-export async function POST(req: NextRequest) {
-  const body = await readBody(req);
-  if (body instanceof Response) return body;
-  return toNextResponse(await verifyOtp(body, getClientIp(req)));
-}
+);

@@ -1,7 +1,7 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getUnreadNotificationCount } from '@/backend/controllers/notifications';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(_req: NextRequest) {
-  return toNextResponse(await getUnreadNotificationCount());
-}
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => getUnreadNotificationCount() }
+);

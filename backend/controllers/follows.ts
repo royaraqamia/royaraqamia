@@ -1,11 +1,27 @@
 import { createFollowsService } from '@/backend/config/follows';
+import type { RateLimitPolicy } from '@/backend/config/rate-limiter';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import { FollowRefusedError } from '@/backend/services/users/follows-service';
 import { UsernameSchema } from '@/shared/contracts/users';
-import type { FollowToggleResponse } from '@/shared/contracts/follows';
+import {
+  FOLLOW_WRITE_LIMIT,
+  FOLLOW_WRITE_WINDOW_MS,
+  type FollowToggleResponse,
+} from '@/shared/contracts/follows';
+
+/** The follow write ceiling, installed by the route descriptor (#2470). */
+export function followWriteRateLimitPolicy(userId: string): RateLimitPolicy {
+  return {
+    key: `follow:${userId}`,
+    limit: FOLLOW_WRITE_LIMIT,
+    windowMs: FOLLOW_WRITE_WINDOW_MS,
+    message: 'محاولات كثيرة في وقت قصير. أعد المحاولة بعد دقيقة.',
+    failClosed: true,
+  };
+}
 
 /**
  * Follow and unfollow, one handle at a time.
@@ -20,12 +36,20 @@ import type { FollowToggleResponse } from '@/shared/contracts/follows';
  * is no cached document holding a count that this write could make stale. The
  * roster's names live under their own tag and a follow does not change a name.
  */
-export async function followMember(username: string, headers: Headers): Promise<HttpResult> {
-  return write(username, headers, 'follow');
+export async function followMember(
+  identity: SessionIdentity,
+  username: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return write(identity, username, headers, 'follow');
 }
 
-export async function unfollowMember(username: string, headers: Headers): Promise<HttpResult> {
-  return write(username, headers, 'unfollow');
+export async function unfollowMember(
+  identity: SessionIdentity,
+  username: string,
+  headers: Headers
+): Promise<HttpResult> {
+  return write(identity, username, headers, 'unfollow');
 }
 
 /**
@@ -40,9 +64,13 @@ export async function unfollowMember(username: string, headers: Headers): Promis
  * contract for all three calls, and it is never cached: the answer is one
  * viewer's edge.
  */
-export async function getFollowState(username: string): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function getFollowState(
+  identity: SessionIdentity,
+  username: string
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const parsed = UsernameSchema.safeParse(username);
       if (!parsed.success) {
         return jsonResult(400, {
@@ -82,12 +110,14 @@ export async function getFollowState(username: string): Promise<HttpResult> {
 }
 
 async function write(
+  identity: SessionIdentity,
   username: string,
   headers: Headers,
   action: 'follow' | 'unfollow'
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden({ extra: { state: 'not_following' } });
       }
@@ -106,8 +136,8 @@ async function write(
       try {
         const result =
           action === 'follow'
-            ? await service.follow(userId, parsed.data)
-            : await service.unfollow(userId, parsed.data);
+            ? await service.followWithinCeiling(userId, parsed.data)
+            : await service.unfollowWithinCeiling(userId, parsed.data);
 
         const body: FollowToggleResponse = {
           success: result.state !== 'blocked',

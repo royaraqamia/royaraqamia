@@ -1,12 +1,14 @@
-import { NextRequest } from 'next/server';
-
+import { avatarUploadRateLimitPolicy } from '@/backend/config/rate-limiter';
 import {
   removeAssistantAvatar,
   uploadAssistantAvatar,
 } from '@/backend/controllers/assistant-identity';
-import { NO_STORE } from '@/backend/transport/cache-policy';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
-import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport/multipart';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 import { AVATAR_MAX_BYTES } from '@/shared/contracts/users-constants';
 
 /**
@@ -14,28 +16,29 @@ import { AVATAR_MAX_BYTES } from '@/shared/contracts/users-constants';
  * same bucket and under the same size ceiling as the member's own avatar. The
  * multipart guard is identical to the legacy route; only the row differs.
  */
-type Context = { params: Promise<{ key: string }> };
+type KeyParams = { key: string };
 
-export async function POST(req: NextRequest, { params }: Context) {
-  const { key } = await params;
-  try {
-    const formData = await readMultipartWithin(req, AVATAR_MAX_BYTES);
-    return toNextResponse(await uploadAssistantAvatar(formData, req.headers, key));
-  } catch (error) {
-    if (error instanceof MultipartTooLargeError) {
-      return toNextResponse(
-        jsonResult(
-          413,
-          { success: false, error: 'يجب أن تكون الصورة أقل من 5 ميغابايت' },
-          { headers: NO_STORE }
-        )
-      );
-    }
-    throw error;
+function defineKeyRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, KeyParams, RouteOutcome>
+) {
+  return defineRoute<F, KeyParams>(facts, options);
+}
+
+export const POST = defineKeyRoute(
+  { who: 'member', limiter: 'subject', body: 'multipart', telemetry: 'none' },
+  {
+    bodyMaxBytes: AVATAR_MAX_BYTES,
+    limiters: { subject: (identity) => avatarUploadRateLimitPolicy(identity.userId) },
+    handler: async ({ identity, params, body, request }) =>
+      uploadAssistantAvatar(identity, body, request.headers, params.key),
   }
-}
+);
 
-export async function DELETE(req: NextRequest, { params }: Context) {
-  const { key } = await params;
-  return toNextResponse(await removeAssistantAvatar(req.headers, key));
-}
+export const DELETE = defineKeyRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, request }) =>
+      removeAssistantAvatar(identity, request.headers, params.key),
+  }
+);

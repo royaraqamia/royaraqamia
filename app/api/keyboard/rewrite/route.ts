@@ -1,7 +1,8 @@
-import { NextRequest } from 'next/server';
-
-import { rewriteKeyboardText } from '@/backend/controllers/keyboard-rewrite';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  authenticateKeyboardRewrite,
+  rewriteKeyboardText,
+} from '@/backend/controllers/keyboard-rewrite';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * The keyboard's only network action (ADR-0220 decision 2).
@@ -11,7 +12,12 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * whole body; the controller caps both sides, spends the member's allowance and
  * releases it if the one provider call fails.
  */
-export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await rewriteKeyboardText(body, req.headers.get('authorization')));
-}
+export const POST = defineRoute(
+  { who: 'token', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    authenticate: async (request) =>
+      authenticateKeyboardRewrite(request.headers.get('authorization')),
+    handler: async ({ identity, body }) =>
+      rewriteKeyboardText(identity, (body ?? {}) as Record<string, unknown>),
+  }
+);

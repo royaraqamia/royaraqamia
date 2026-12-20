@@ -1,7 +1,5 @@
-import { NextRequest } from 'next/server';
-
-import { runAgentTasks } from '@/backend/controllers/agent-tasks';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { authenticateAgentTasks, runAgentTasks } from '@/backend/controllers/agent-tasks';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * The daily scheduled-run sweep (ADR-0184, #1444). Vercel Cron calls it once a
@@ -16,6 +14,10 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) {
-  return toNextResponse(await runAgentTasks(req.headers));
-}
+export const GET = defineRoute(
+  { who: 'token', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    authenticate: async (request) => authenticateAgentTasks(request.headers),
+    handler: async () => runAgentTasks(),
+  }
+);

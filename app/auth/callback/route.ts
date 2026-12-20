@@ -1,6 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
+
 import { completeOAuthSignIn } from '@/backend/controllers/auth';
 import { env } from '@/backend/config/env';
+import { defineStreamRoute } from '@/backend/transport/route';
 
 /**
  * Where Supabase returns the browser after Google's consent screen: it is the
@@ -17,10 +19,15 @@ import { env } from '@/backend/config/env';
  */
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
-  const { location } = await completeOAuthSignIn(req.nextUrl.searchParams);
-  // `env.origin`, not `req.nextUrl.origin`: a self-hosted server reports the
-  // address it listens on, and this redirect was sending every completed
-  // sign-in to https://localhost:10000 (ADR-0178).
-  return NextResponse.redirect(new URL(location, env.origin));
-}
+export const GET = defineStreamRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => {
+      const { location } = await completeOAuthSignIn(request.nextUrl.searchParams);
+      // `env.origin`, not `req.nextUrl.origin`: a self-hosted server reports the
+      // address it listens on, and this redirect was sending every completed
+      // sign-in to https://localhost:10000 (ADR-0178).
+      return NextResponse.redirect(new URL(location, env.origin));
+    },
+  }
+);

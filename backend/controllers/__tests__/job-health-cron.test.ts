@@ -11,7 +11,10 @@ vi.mock('@/backend/config/job-health', () => ({
   createScheduledJobHealthService: () => ({ check }),
 }));
 
-import { checkScheduledJobHealth } from '@/backend/controllers/job-health';
+import {
+  authenticateScheduledJobHealth,
+  checkScheduledJobHealth,
+} from '@/backend/controllers/job-health';
 
 function jsonBody(result: Awaited<ReturnType<typeof checkScheduledJobHealth>>) {
   if ('redirect' in result) throw new Error('unexpected redirect');
@@ -19,12 +22,12 @@ function jsonBody(result: Awaited<ReturnType<typeof checkScheduledJobHealth>>) {
 }
 
 describe('the scheduled job health route', () => {
-  it('refuses a caller without the cron secret', async () => {
+  it('refuses a caller without the cron secret', () => {
     authorized.mockReturnValueOnce(false);
 
-    const result = await checkScheduledJobHealth(new Headers());
+    const identity = authenticateScheduledJobHealth(new Headers());
 
-    expect(result.status).toBe(401);
+    expect(identity).toBeNull();
     expect(check).not.toHaveBeenCalled();
   });
 
@@ -43,7 +46,7 @@ describe('the scheduled job health route', () => {
       ],
     });
 
-    const result = await checkScheduledJobHealth(new Headers());
+    const result = await checkScheduledJobHealth();
 
     expect(result.status).toBe(503);
     expect(jsonBody(result)).toMatchObject({
@@ -65,7 +68,7 @@ describe('the scheduled job health route', () => {
       problems: [],
     });
 
-    const result = await checkScheduledJobHealth(new Headers());
+    const result = await checkScheduledJobHealth();
 
     expect(result.status).toBe(200);
     expect(jsonBody(result)).toMatchObject({ success: true, healthy: true });

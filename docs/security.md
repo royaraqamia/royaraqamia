@@ -69,46 +69,37 @@ it true (#2462, #2628). That includes the internal apps under `app/cards/api`,
 routes, the short-link redirect, `.well-known` metadata, `llms.txt` and the
 Android download route.
 
-A migrated route declares its policy once, in a `defineRoute` descriptor
-(`backend/transport/route.ts`), and the seam installs it: the credential door,
-the ceiling, the bounded body read and the closed report all run before the
-handler (#2470, ADR-0278). The check renders that route's row from the
-descriptor (`--write` rewrites it), so the row and the code cannot disagree, and
-a route that still exports a raw `GET`/`POST` fails until it is migrated or
-listed in `security/api-surface-exemptions.json` — a dated list that may only
-shrink. A multipart body must go through `readMultipartWithin`; a JSON body
-must go through `readJsonWithin` (the `#2101` ratchet remains only for the
-legacy `app/api` routes still being migrated).
+Every route declares its policy once, in a `defineRoute` or `defineStreamRoute`
+descriptor (`backend/transport/route.ts`), and the seam installs it: the
+credential door, the ceiling, the bounded body read and the closed report all
+run before the handler (#2470, ADR-0278). The check renders every row from its
+descriptor (`--write` rewrites the manifest), so the row and the code cannot
+disagree. Every handler is on a descriptor now, the dated exemption list is
+gone, and a route that exports a raw `GET`/`POST` fails the check. A multipart
+body goes through `readMultipartWithin` and a JSON body through `readJsonWithin`
+(installed by the seam), so the `#2101` ratchet is empty.
 
-The rows that remain hand-written describe a controller-owned policy — sometimes
-four modules deep, inside a service the controller reaches through a factory —
-and a row names the site that carries it:
+The rendered row describes the seam's four facts:
 
 - `who` — `public`, `member`, `admin` or `token`, read from the **weakest**
   exported method: a file whose `GET` is public and whose `POST` is admin is a
   public surface with an admin door, and reading it as admin would hide it from
   the public rules. `public` means a guest is answered; a handler that reads an
   identity and refuses with `unauthorized()` is `member`.
-- `whoAt` — the module that applies the guard, required whenever `who` is not
-  public, and verified to be on the route's import chain.
-- `limiter` — `ip`, `subject`, `ip+code` or `none`, with `limiterAt` naming the
-  module that runs `checkRateLimit*`. The site can be deeper than the controller
-  when a service owns the counter — the certificate verifier's ceiling is an
-  injected dependency — so `limiterAt` is verified on the route's import chain.
-  `none` is a reviewed statement, so the check fails it the moment the handler
+- `whoAt` — `backend/transport/route.ts`, the seam that installs the guard
+  whenever `who` is not public.
+- `limiter` — `ip`, `subject`, `ip+code` or `none`, with `limiterAt` naming
+  `backend/transport/route.ts`, the seam that runs the ceiling before the body.
+  `none` is a reviewed statement, so the check fails it if the route itself
   gains a limiter.
-- `body` — `json`, `multipart` or `none`. A multipart read must go through
-  `readMultipartWithin`, which refuses past a ceiling before it parses. JSON has
-  no such reader yet (#2101), so today's unbounded reads are listed exactly in
-  `unbounded.routes`: the check fails a route that reads a body unbounded
-  without being listed, and an entry that has since become bounded — the list
-  can only shrink.
-- `telemetry` — `outcome` when the handler reports a closed shape (`report({ kind })`,
-  or a `captureMessage` with no `extra` bag, ADR-0276), with `telemetryAt`
-  naming the module. Today only the certificate verifier does.
+- `body` — `json`, `multipart` or `none`, read by the seam through the bounded
+  reader; a direct `request.json()`/`formData()` in a descriptor route fails.
+- `telemetry` — `outcome` when the handler reports a closed shape through the
+  seam (`report({ kind, scope? })`, ADR-0276), with `telemetryAt` naming
+  `backend/transport/route.ts`.
 
-A new route lands with its row (or, once migrated, with the descriptor that
-renders it), and a deleted route drops it. The check runs in Code Quality, and
+A new route lands with its descriptor and its rendered row, and a deleted route
+drops it. The check runs in Code Quality, and
 `scripts/__tests__/check-public-surface.test.mjs` holds one fixture per failure.
 
 ## Member read policy (device cache)

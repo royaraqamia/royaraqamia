@@ -1,5 +1,6 @@
 import { buildProtectedResourceMetadata } from '@/backend/services/mcp/oauth-metadata';
 import { corsHeaders, noStore } from '@/backend/services/mcp/oauth-http';
+import { defineStreamRoute } from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 
@@ -9,12 +10,19 @@ export const runtime = 'nodejs';
  * beside this one for what the request-derived version advertised in
  * production.
  */
-export async function GET() {
-  return Response.json(buildProtectedResourceMetadata(), {
-    headers: { ...corsHeaders(), ...noStore() },
-  });
-}
+export const GET = defineStreamRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async () =>
+      Response.json(buildProtectedResourceMetadata(), {
+        headers: { ...corsHeaders(), ...noStore() },
+      }),
+  }
+);
 
-export async function OPTIONS() {
-  return new Response(null, { status: 204, headers: corsHeaders() });
-}
+export const OPTIONS = defineStreamRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async () => new Response(null, { status: 204, headers: corsHeaders() }),
+  }
+);

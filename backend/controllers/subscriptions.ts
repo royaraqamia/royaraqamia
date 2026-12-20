@@ -1,8 +1,8 @@
 import * as Sentry from '@sentry/nextjs';
 import { createStatusGuard, parseAdminListQuery } from '@/backend/controllers/admin-list';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
 import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { createDefaultSubscriptionRequestService } from '@/backend/config/subscriptions';
 import {
   SubscriptionRequestNotFoundError,
@@ -39,7 +39,10 @@ const isSubscriptionRequestStatus = createStatusGuard(SUBSCRIPTION_REQUEST_STATU
  * lead forms: nothing is charged on the site and an Admin activates the plan on
  * an account id, so a request without an account could never be acted on.
  */
-export async function submitSubscriptionRequest(body: unknown): Promise<HttpResult> {
+export async function submitSubscriptionRequest(
+  identity: SessionIdentity,
+  body: unknown
+): Promise<HttpResult> {
   const parsed = SubscriptionRequestSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResult(400, {
@@ -49,8 +52,9 @@ export async function submitSubscriptionRequest(body: unknown): Promise<HttpResu
     } satisfies SubscriptionRequestActionResult);
   }
 
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       // A payload that names an account is a replayed offline submission: it may
       // only be written for the account that queued it. Rejecting a mismatch
       // with a 4xx is what turns "wrong account" into a permanent Outbox
@@ -92,9 +96,10 @@ export async function submitSubscriptionRequest(body: unknown): Promise<HttpResu
 }
 
 /** The signed-in reader's own requests, newest first. */
-export async function listMySubscriptionRequests(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function listMySubscriptionRequests(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const data = await createDefaultSubscriptionRequestService().listMine(userId);
       return jsonResult(200, { success: true, data } satisfies MySubscriptionRequestsResult);
     },
@@ -103,12 +108,13 @@ export async function listMySubscriptionRequests(): Promise<HttpResult> {
 }
 
 export async function listSubscriptionRequests(
+  _identity: AdminIdentity,
   page: number,
   pageSize: number,
   status?: string | null,
   search?: string | null
 ): Promise<HttpResult> {
-  return withAdminUser(
+  return mapHandlerError(
     async () => {
       const result = await createDefaultSubscriptionRequestService().list(
         parseAdminListQuery(page, pageSize, status, search, isSubscriptionRequestStatus)
@@ -119,8 +125,12 @@ export async function listSubscriptionRequests(
   );
 }
 
-export async function updateSubscriptionRequest(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function updateSubscriptionRequest(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = SubscriptionRequestUpdateSchema.safeParse(body);
       if (!parsed.success) {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { NextRequest } from 'next/server';
 
 /**
  * `GET /mcp` must never open the transport again.
@@ -10,19 +11,22 @@ import { describe, it, expect, vi } from 'vitest';
  */
 vi.mock('@/backend/services/mcp/tools/registry', () => ({ createMcpServer: vi.fn() }));
 vi.mock('@/backend/middleware/mcp-auth', () => ({ authenticateMcpRequest: vi.fn() }));
-vi.mock('@/backend/middleware/http', () => ({ checkRateLimitApi: vi.fn() }));
-vi.mock('@/backend/transport/http-result', () => ({ toNextResponse: vi.fn() }));
-vi.mock('@/backend/transport/http', () => ({ getClientIp: vi.fn() }));
-vi.mock('@/backend/config/rate-limiter', () => ({ mcpDataPlaneRateLimitPolicy: () => ({}) }));
+vi.mock('@/backend/config/rate-limiter', () => ({
+  mcpDataPlaneRateLimitPolicy: () => ({}),
+  checkRateLimit: vi.fn(),
+  getRateLimitDecision: vi.fn(),
+}));
 vi.mock('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js', () => ({
   WebStandardStreamableHTTPServerTransport: class {},
 }));
 
 import { GET } from '@/app/mcp/route';
 
+const req = () => new NextRequest('http://localhost/mcp');
+
 describe('GET /mcp', () => {
   it('answers 405 instead of opening a stream that no one can complete', async () => {
-    const response = GET();
+    const response = await GET(req(), undefined);
 
     expect(response.status).toBe(405);
     expect(response.headers.get('Allow')).toBe('POST, DELETE, OPTIONS');
@@ -30,19 +34,19 @@ describe('GET /mcp', () => {
   });
 
   it('keeps CORS readable for browser-based MCP clients', async () => {
-    const response = GET();
+    const response = await GET(req(), undefined);
 
     expect(response.headers.get('Access-Control-Allow-Origin')).toBeTruthy();
     expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST');
   });
 
   it('does no I/O at all — no rate limit call, no auth, no transport', async () => {
-    const { checkRateLimitApi } = await import('@/backend/middleware/http');
+    const { checkRateLimit } = await import('@/backend/config/rate-limiter');
     const { authenticateMcpRequest } = await import('@/backend/middleware/mcp-auth');
 
-    GET();
+    await GET(req(), undefined);
 
-    expect(checkRateLimitApi).not.toHaveBeenCalled();
+    expect(checkRateLimit).not.toHaveBeenCalled();
     expect(authenticateMcpRequest).not.toHaveBeenCalled();
   });
 });

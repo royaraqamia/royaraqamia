@@ -1,9 +1,12 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getMyPlan } from '@/backend/controllers/plans';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  // `fresh` is the plan page's explicit reload; mount and focus take the
-  // instance's five-minute cache.
-  return toNextResponse(await getMyPlan(req.nextUrl.searchParams.has('fresh')));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    // `fresh` is the plan page's explicit reload; mount and focus take the
+    // instance's five-minute cache.
+    handler: async ({ identity, request }) =>
+      getMyPlan(identity, request.nextUrl.searchParams.has('fresh')),
+  }
+);

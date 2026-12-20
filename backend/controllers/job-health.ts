@@ -2,20 +2,20 @@ import * as Sentry from '@sentry/nextjs';
 
 import { createScheduledJobHealthService } from '@/backend/config/job-health';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
+import type { BearerIdentity } from '@/backend/transport/authenticated-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { unauthorized } from '@/backend/transport/refusal';
 
 /**
  * The one reader of the database scheduler's run log. `scheduled-jobs.yml`
  * gates this with `--fail-with-body`, exactly as it gates the app's own jobs:
  * a stale or vanished pg_cron job turns the GitHub job red.
  */
-export async function checkScheduledJobHealth(headers: Headers): Promise<HttpResult> {
-  if (!isCronAuthorized(headers)) {
-    return unauthorized();
-  }
+export function authenticateScheduledJobHealth(headers: Headers): BearerIdentity | null {
+  return isCronAuthorized(headers) ? { userId: 'cron-job-health', userEmail: '' } : null;
+}
 
+export async function checkScheduledJobHealth(): Promise<HttpResult> {
   try {
     const report = await createScheduledJobHealthService().check();
     if (!report.healthy) {

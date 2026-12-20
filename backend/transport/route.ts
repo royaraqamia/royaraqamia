@@ -2,7 +2,11 @@ import * as Sentry from '@sentry/nextjs';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 
-import { checkRateLimit, type RateLimitPolicy } from '@/backend/config/rate-limiter';
+import {
+  checkRateLimit,
+  getRateLimitDecision,
+  type RateLimitPolicy,
+} from '@/backend/config/rate-limiter';
 import type { Database } from '@/backend/models/database.types';
 import { withAdminUser } from '@/backend/transport/admin-handler';
 import type {
@@ -236,6 +240,24 @@ async function applyCeiling<Outcome extends RouteOutcome>(
     limiter: 'ip' | 'subject' | 'code'
   ) => HttpResult
 ): Promise<HttpResult | null> {
+  if (policy.retryAfter) {
+    const decision = await getRateLimitDecision(policy.key, policy.limit, policy.windowMs, {
+      failClosed: policy.failClosed,
+    });
+    if (decision.allowed) return null;
+    const refused = whenLimited
+      ? whenLimited(policy.message, report, limiter)
+      : rateLimited(policy.message);
+    if ('redirect' in refused) return refused;
+    return {
+      ...refused,
+      headers: {
+        ...refused.headers,
+        'Retry-After': String(Math.max(1, Math.ceil(decision.retryAfterMs / 1000))),
+      },
+    };
+  }
+
   const allowed = await checkRateLimit(policy.key, policy.limit, policy.windowMs, {
     failClosed: policy.failClosed,
   });

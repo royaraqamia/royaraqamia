@@ -1,9 +1,9 @@
 import { createDateCalendarService } from '@/backend/config/users';
 import { ACCOUNT_ROWS_SERVER_COPY } from '@/backend/services/users/account-rows-copy';
 import { NO_STORE } from '@/backend/transport/cache-policy';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import { DateCalendarPatchSchema } from '@/shared/contracts/date-calendar';
 
@@ -19,11 +19,13 @@ const INVALID_REQUEST = 'الطلب غير مكتمل.';
 const FAILED = ACCOUNT_ROWS_SERVER_COPY.dateCalendarError;
 
 export async function saveDateCalendar(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }

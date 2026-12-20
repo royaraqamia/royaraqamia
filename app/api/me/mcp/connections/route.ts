@@ -1,5 +1,5 @@
 import { listMcpConnections } from '@/backend/controllers/mcp-marketplace';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 
@@ -10,6 +10,9 @@ export const runtime = 'nodejs';
  * id, so a shared cache must not answer this. `no-store` is set by the
  * controller, on the same never-cache prefix every `/api/me` read uses.
  */
-export async function GET() {
-  return toNextResponse(await listMcpConnections());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity }) => listMcpConnections(identity),
+  }
+);

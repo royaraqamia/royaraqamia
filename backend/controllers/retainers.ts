@@ -1,12 +1,16 @@
 import * as Sentry from '@sentry/nextjs';
 import { createStatusGuard, parseAdminListQuery } from '@/backend/controllers/admin-list';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
 import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { planRefusalResult } from '@/backend/middleware/http';
+import type { RateLimitPolicy } from '@/backend/config/rate-limiter';
 import { createDefaultRetainerService } from '@/backend/config/retainers';
 import {
+  RETAINER_IP_LIMIT,
+  RETAINER_RATE_LIMIT_MESSAGE,
+  RETAINER_RATE_LIMIT_WINDOW_MS,
   RetainerNotFoundError,
   RetainerRateLimitError,
 } from '@/backend/services/retainers/retainers-service';
@@ -30,6 +34,17 @@ interface RetainerActionResult {
 
 const isRetainerStatus = createStatusGuard(RETAINER_STATUSES);
 
+/** The submission ceiling, installed by the route descriptor (#2470). */
+export function retainerSubmitRateLimitPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `retainer:${ip}`,
+    limit: RETAINER_IP_LIMIT,
+    windowMs: RETAINER_RATE_LIMIT_WINDOW_MS,
+    message: RETAINER_RATE_LIMIT_MESSAGE,
+    failClosed: true,
+  };
+}
+
 /**
  * Public and unauthenticated by design: a prospective Client is the coldest
  * audience on the site and requiring an account would cost the lead. Protected
@@ -48,7 +63,7 @@ export async function submitRetainer(body: unknown, ip: string): Promise<HttpRes
 
   try {
     const { user } = await getOptionalUser();
-    const retainer = await createDefaultRetainerService().submit(parsed.data, {
+    const retainer = await createDefaultRetainerService().submitWithinCeiling(parsed.data, {
       ip,
       userId: user?.id ?? null,
     });
@@ -91,12 +106,13 @@ function mapRetainerError(error: unknown): HttpResult | null {
 }
 
 export async function listRetainers(
+  _identity: AdminIdentity,
   page: number,
   pageSize: number,
   status?: string | null,
   search?: string | null
 ): Promise<HttpResult> {
-  return withAdminUser(
+  return mapHandlerError(
     async () => {
       const result = await createDefaultRetainerService().list(
         parseAdminListQuery(page, pageSize, status, search, isRetainerStatus)
@@ -107,8 +123,12 @@ export async function listRetainers(
   );
 }
 
-export async function updateRetainer(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function updateRetainer(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = RetainerUpdateSchema.safeParse(body);
       if (!parsed.success) {
@@ -147,9 +167,10 @@ interface MyRetainerResult {
  * the account is what proves ownership, so an anonymous submission cannot be
  * listed or edited.
  */
-export async function listMyRetainers(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function listMyRetainers(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const data = await createDefaultRetainerService().listMine(userId);
       return jsonResult(200, { success: true, data } satisfies MyRetainersResult);
     },
@@ -158,9 +179,14 @@ export async function listMyRetainers(): Promise<HttpResult> {
 }
 
 /** Edits one retainer the visitor owns; a guessed id yields the same `404`. */
-export async function updateMyRetainer(id: string, body: unknown): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function updateMyRetainer(
+  identity: SessionIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const parsed = RetainerEditSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(400, {

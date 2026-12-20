@@ -2,14 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockStart = vi.fn();
 const mockComplete = vi.fn();
-const mockGetAuthUser = vi.fn();
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
-
-vi.mock('@/backend/config/identity', async () => {
-  const { identityDouble } = await import('@/backend/identity/__tests__/test-double');
-  return identityDouble({ session: async () => mockGetAuthUser() });
-});
 
 vi.mock('@/backend/config/env', () => ({
   env: { origin: 'https://royaraqamia.com' },
@@ -28,15 +22,24 @@ vi.mock('@/backend/config/mcp', async () => {
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { completeMcpConnection, startMcpConnection } from '@/backend/controllers/mcp-marketplace';
+import {
+  completeMcpConnection,
+  mcpCallbackSignedOut,
+  startMcpConnection,
+} from '@/backend/controllers/mcp-marketplace';
 import type { HttpResult } from '@/backend/transport/http-result';
+import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { McpConnectError } from '@/backend/services/mcp/marketplace/connect-service';
 
 const SAME_ORIGIN = new Headers({ 'sec-fetch-site': 'same-origin' });
 
-const SESSION = { user: { id: 'user-1', email: 'user@example.com' }, client: {} };
+const IDENTITY = {
+  userId: 'user-1',
+  userEmail: 'user@example.com',
+  supabase: {},
+} as unknown as SessionIdentity;
 
-const START_BODY = JSON.stringify({ registryName: 'com.supabase/mcp' });
+const START_BODY = { registryName: 'com.supabase/mcp' };
 
 /** The screen's code-to-sentence map, read from the source that owns it. */
 const STORE_FAILURES: Record<string, string> = Object.fromEntries(
@@ -76,7 +79,6 @@ function outcomeOf(result: HttpResult): string | null {
 describe('mcp-marketplace controller: a refusal carries a code (#2477)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthUser.mockResolvedValue(SESSION);
   });
 
   it.each([
@@ -86,7 +88,7 @@ describe('mcp-marketplace controller: a refusal carries a code (#2477)', () => {
   ] as const)('answers %s as a code beside the generated sentence', async (failure, status) => {
     mockStart.mockRejectedValue(new McpConnectError(failure, 'جملة الخادم.'));
 
-    const result = await startMcpConnection(SAME_ORIGIN, START_BODY);
+    const result = await startMcpConnection(IDENTITY, SAME_ORIGIN, START_BODY);
 
     expect(result).toMatchObject({
       status,
@@ -97,7 +99,7 @@ describe('mcp-marketplace controller: a refusal carries a code (#2477)', () => {
   it('names a code the screen maps to a sentence', async () => {
     mockStart.mockRejectedValue(new McpConnectError('plan_limit', 'حدّ الخطة.'));
 
-    const result = await startMcpConnection(SAME_ORIGIN, START_BODY);
+    const result = await startMcpConnection(IDENTITY, SAME_ORIGIN, START_BODY);
 
     expect(STORE_FAILURES.plan_limit).toBe('connectPlanLimit');
     expect(bodyOf(result)?.code).toBe('plan_limit');
@@ -105,11 +107,14 @@ describe('mcp-marketplace controller: a refusal carries a code (#2477)', () => {
 
   it('writes the same word into the callback it answers the start route with', async () => {
     mockStart.mockRejectedValue(new McpConnectError('plan_limit', 'حدّ الخطة.'));
-    const start = bodyOf(await startMcpConnection(SAME_ORIGIN, START_BODY));
+    const start = bodyOf(await startMcpConnection(IDENTITY, SAME_ORIGIN, START_BODY));
 
     mockComplete.mockRejectedValue(new McpConnectError('plan_limit', 'حدّ الخطة.'));
     const callback = outcomeOf(
-      await completeMcpConnection(new URLSearchParams({ state: 'state-1', code: 'code-1' }))
+      await completeMcpConnection(
+        IDENTITY,
+        new URLSearchParams({ state: 'state-1', code: 'code-1' })
+      )
     );
 
     expect(start?.code).toBe('plan_limit');
@@ -122,18 +127,38 @@ describe('mcp-marketplace controller: a refusal carries a code (#2477)', () => {
     // sentence in the source is not, so it answers the tab's generic word.
     mockComplete.mockRejectedValue(new McpConnectError('expired_state', 'state expired'));
     const expired = outcomeOf(
-      await completeMcpConnection(new URLSearchParams({ state: 'state-1', code: 'code-1' }))
+      await completeMcpConnection(
+        IDENTITY,
+        new URLSearchParams({ state: 'state-1', code: 'code-1' })
+      )
     );
     expect(STORE_FAILURES[expired ?? '']).toBe('connectInvalid');
   });
 
   it('answers a malformed start body with a code, not prose alone', async () => {
-    const result = await startMcpConnection(SAME_ORIGIN, JSON.stringify({ registryName: '' }));
+    const result = await startMcpConnection(IDENTITY, SAME_ORIGIN, { registryName: '' });
 
     expect(result).toMatchObject({
       status: 400,
       body: { success: false, code: 'invalid_request' },
     });
     expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it('answers a missing start body with a code, not prose alone', async () => {
+    const result = await startMcpConnection(IDENTITY, SAME_ORIGIN, undefined);
+
+    expect(result).toMatchObject({
+      status: 400,
+      body: { success: false, code: 'invalid_request' },
+    });
+    expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it('sends a signed-out callback to the sign-in state on the marketplace', () => {
+    const signedOut = mcpCallbackSignedOut();
+
+    expect(signedOut).toMatchObject({ status: 303 });
+    expect(outcomeOf(signedOut)).toBe('signin');
   });
 });

@@ -1,6 +1,24 @@
-import type { NextRequest } from 'next/server';
-import { followMember, getFollowState, unfollowMember } from '@/backend/controllers/follows';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  followMember,
+  followWriteRateLimitPolicy,
+  getFollowState,
+  unfollowMember,
+} from '@/backend/controllers/follows';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
+
+type UsernameParams = { username: string };
+
+function defineUsernameRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, UsernameParams, RouteOutcome>
+) {
+  return defineRoute<F, UsernameParams>(facts, options);
+}
 
 /**
  * Follow and unfollow, addressed by the handle the profile route already uses.
@@ -16,29 +34,31 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * Handles may be Arabic, so the segment is percent-decoded before it is
  * validated - the same form every `/u/` link on the site produces.
  */
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ username: string }> }
-) {
-  const { username } = await params;
-  return toNextResponse(await getFollowState(decodeHandle(username)));
-}
+export const GET = defineUsernameRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params }) =>
+      getFollowState(identity, decodeHandle(params.username)),
+  }
+);
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ username: string }> }
-) {
-  const { username } = await params;
-  return toNextResponse(await followMember(decodeHandle(username), request.headers));
-}
+export const POST = defineUsernameRoute(
+  { who: 'member', limiter: 'subject', body: 'none', telemetry: 'none' },
+  {
+    limiters: { subject: (identity) => followWriteRateLimitPolicy(identity.userId) },
+    handler: async ({ identity, params, request }) =>
+      followMember(identity, decodeHandle(params.username), request.headers),
+  }
+);
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ username: string }> }
-) {
-  const { username } = await params;
-  return toNextResponse(await unfollowMember(decodeHandle(username), request.headers));
-}
+export const DELETE = defineUsernameRoute(
+  { who: 'member', limiter: 'subject', body: 'none', telemetry: 'none' },
+  {
+    limiters: { subject: (identity) => followWriteRateLimitPolicy(identity.userId) },
+    handler: async ({ identity, params, request }) =>
+      unfollowMember(identity, decodeHandle(params.username), request.headers),
+  }
+);
 
 function decodeHandle(value: string): string {
   try {

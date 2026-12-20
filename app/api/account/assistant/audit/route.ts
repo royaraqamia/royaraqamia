@@ -1,7 +1,5 @@
-import { NextRequest } from 'next/server';
-
 import { readAgentActionAudit } from '@/backend/controllers/agent-action-audit';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * `GET /api/account/assistant/audit`: one keyset page of the member's own
@@ -9,15 +7,19 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * opaque `before` cursor all come from the page that reads this route; the app
  * reads the same contract.
  */
-export async function GET(req: NextRequest) {
-  const params = req.nextUrl.searchParams;
-  const rawLimit = params.get('limit');
-  return toNextResponse(
-    await readAgentActionAudit(
-      params.get('product'),
-      params.get('outcome'),
-      params.get('before'),
-      rawLimit === null ? undefined : Number(rawLimit)
-    )
-  );
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => {
+      const params = request.nextUrl.searchParams;
+      const rawLimit = params.get('limit');
+      return readAgentActionAudit(
+        identity,
+        params.get('product'),
+        params.get('outcome'),
+        params.get('before'),
+        rawLimit === null ? undefined : Number(rawLimit)
+      );
+    },
+  }
+);

@@ -1,9 +1,9 @@
 import { createSupabaseAgentToolGrantService } from '@/backend/config/chat';
 import { AppError } from '@/backend/shared/errors';
 import { NO_STORE } from '@/backend/transport/cache-policy';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import {
   AgentToolGrantRequestSchema,
@@ -32,9 +32,10 @@ function grantFailure(fallback: string) {
   };
 }
 
-export async function readAgentToolGrants(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function readAgentToolGrants(identity: SessionIdentity): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       const { grants, grantable } =
         await createSupabaseAgentToolGrantService(supabase).list(userId);
       const body: AgentToolGrantListResult = { success: true, grants, grantable };
@@ -45,11 +46,13 @@ export async function readAgentToolGrants(): Promise<HttpResult> {
 }
 
 export async function grantAgentTool(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }
@@ -71,9 +74,14 @@ export async function grantAgentTool(
   );
 }
 
-export async function revokeAgentTool(id: string, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function revokeAgentTool(
+  identity: SessionIdentity,
+  id: string,
+  headers: Headers
+): Promise<HttpResult> {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isSameOrigin(headers)) {
         return forbidden({ code: 'cross_origin' });
       }

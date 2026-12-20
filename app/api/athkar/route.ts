@@ -1,4 +1,6 @@
 import { loadAthkar } from '@/backend/loaders/athkar';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * The vendored Athkar as one body, for the homepage tab (ADR-0151).
@@ -9,11 +11,17 @@ import { loadAthkar } from '@/backend/loaders/athkar';
  */
 export const dynamic = 'force-static';
 
-export async function GET() {
-  const [morning, evening] = await Promise.all([loadAthkar('morning'), loadAthkar('evening')]);
+export const GET = defineRoute(
+  { who: 'public', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async () => {
+      const [morning, evening] = await Promise.all([loadAthkar('morning'), loadAthkar('evening')]);
 
-  return Response.json(
-    { morning, evening },
-    { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400' } }
-  );
-}
+      return jsonResult(
+        200,
+        { morning, evening },
+        { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400' } }
+      );
+    },
+  }
+);

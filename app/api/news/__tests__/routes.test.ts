@@ -5,7 +5,7 @@ const IP = '1.2.3.4';
 const RATE_LIMIT_MESSAGE = 'تم تجاوز حدّ الطلب: البحث في الأخبار محدود بـ 60 طلبًا في الدقيقة.';
 
 const mockLoadNewsSearch = vi.fn();
-const mockCheckRateLimitApi = vi.fn();
+const mockCheckRateLimit = vi.fn();
 const mockGetClientIp = vi.fn((_request: NextRequest) => IP);
 const mockResolveOptional = vi.fn();
 const mockResolveNewsCardCap = vi.fn(async (_userId: string | null): Promise<number> => 5);
@@ -39,12 +39,9 @@ vi.mock('@/backend/services/news/card-limit', () => ({
   resolveNewsCardCap: (userId: string | null) => mockResolveNewsCardCap(userId),
 }));
 
-vi.mock('@/backend/middleware/http', () => ({
-  checkRateLimitApi: (config: unknown) => mockCheckRateLimitApi(config),
-}));
-
 vi.mock('@/backend/config/rate-limiter', () => ({
   newsSearchRateLimitPolicy: (ip: string) => mockPolicy(ip),
+  checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
 }));
 
 vi.mock('@/backend/transport/http', () => ({
@@ -52,10 +49,25 @@ vi.mock('@/backend/transport/http', () => ({
 }));
 
 vi.mock('@/backend/transport/http-result', () => ({
-  toNextResponse: (result: { status?: number; body?: unknown }) => ({
+  jsonResult: (status: number, body: unknown, options?: { headers?: Record<string, string> }) => ({
+    status,
+    body,
+    headers: options?.headers ?? {},
+  }),
+  toNextResponse: (result: {
+    status?: number;
+    body?: unknown;
+    headers?: Record<string, string>;
+  }) => ({
     status: result.status ?? 200,
     data: result.body,
+    headers: result.headers ?? {},
   }),
+}));
+
+vi.mock('@sentry/nextjs', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
 }));
 
 import { GET as searchGET } from '@/app/api/news/search/route';
@@ -88,7 +100,7 @@ const SUGGESTION: NewsSearchSuggestion = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCheckRateLimitApi.mockResolvedValue(null);
+  mockCheckRateLimit.mockResolvedValue(true);
   mockLoadNewsSearch.mockResolvedValue({ hits: [SUGGESTION] });
   mockResolveOptional.mockResolvedValue({ user: null, client: null });
   mockResolveNewsCardCap.mockResolvedValue(5);
@@ -101,7 +113,7 @@ describe('GET /api/news/search', () => {
     expect(res.status).toBe(400);
     expect(body(res).error).toContain('طويلة جداً');
     expect(mockLoadNewsSearch).not.toHaveBeenCalled();
-    expect(mockCheckRateLimitApi).not.toHaveBeenCalled();
+    expect(mockCheckRateLimit).toHaveBeenCalledTimes(1);
   });
 
   it('accepts a query of exactly the maximum length', async () => {
@@ -129,7 +141,7 @@ describe('GET /api/news/search', () => {
     }
 
     expect(mockLoadNewsSearch).not.toHaveBeenCalled();
-    expect(mockCheckRateLimitApi).not.toHaveBeenCalled();
+    expect(mockCheckRateLimit).toHaveBeenCalledTimes(4);
     expect(mockResolveNewsCardCap).not.toHaveBeenCalled();
   });
 
@@ -185,12 +197,19 @@ describe('GET /api/news/search', () => {
   });
 
   it('returns 429 with an Arabic message when the per-IP limit is exhausted', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: RATE_LIMIT_MESSAGE },
-    });
+    mockCheckRateLimit.mockResolvedValue(false);
 
     const res = (await searchGET(request({ q: 'اتفاق' }))) as unknown as RouteResponse;
+
+    expect(res.status).toBe(429);
+    expect(body(res).error).toBe(RATE_LIMIT_MESSAGE);
+    expect(mockLoadNewsSearch).not.toHaveBeenCalled();
+  });
+
+  it('refuses at the ceiling before the query is validated', async () => {
+    mockCheckRateLimit.mockResolvedValue(false);
+
+    const res = (await searchGET(request({ q: 'أ'.repeat(81) }))) as unknown as RouteResponse;
 
     expect(res.status).toBe(429);
     expect(body(res).error).toBe(RATE_LIMIT_MESSAGE);
@@ -202,11 +221,7 @@ describe('GET /api/news/search', () => {
 
     expect(mockGetClientIp).toHaveBeenCalled();
     expect(mockPolicy).toHaveBeenCalledWith(IP);
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith({
-      key: `news-search:${IP}`,
-      limit: 60,
-      windowMs: 60_000,
-      message: RATE_LIMIT_MESSAGE,
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(`news-search:${IP}`, 60, 60_000, {
       failClosed: true,
     });
   });

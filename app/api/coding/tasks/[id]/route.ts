@@ -1,22 +1,40 @@
-import { NextRequest } from 'next/server';
-
 import { cancelCodingTask, getCodingTask } from '@/backend/controllers/coding';
 import { isSameOrigin } from '@/backend/transport/http';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { forbidden } from '@/backend/transport/refusal';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return toNextResponse(await getCodingTask(req.headers, id));
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!isSameOrigin(req.headers)) {
-    return toNextResponse(forbidden());
+export const GET = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params }) => getCodingTask(identity, params.id),
   }
-  const { id } = await params;
-  return toNextResponse(await cancelCodingTask(req.headers, id));
-}
+);
+
+export const DELETE = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request, params }) => {
+      if (!isSameOrigin(request.headers)) {
+        return forbidden();
+      }
+      return cancelCodingTask(identity, params.id);
+    },
+  }
+);

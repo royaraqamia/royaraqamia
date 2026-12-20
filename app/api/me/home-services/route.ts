@@ -1,14 +1,19 @@
-import { NextRequest } from 'next/server';
+import { homeServicesRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { listHomeServices, replaceHomeServices } from '@/backend/controllers/home-services';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /** The apps the caller keeps on the homepage, in tab order (ADR-0143). */
-export async function GET() {
-  return toNextResponse(await listHomeServices());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async ({ identity }) => listHomeServices(identity) }
+);
 
 /** Replace the whole ordered set; the body is the strip's state. */
-export async function PUT(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await replaceHomeServices(body, req.headers));
-}
+export const PUT = defineRoute(
+  { who: 'member', limiter: 'subject', body: 'json', telemetry: 'none' },
+  {
+    limiters: { subject: (identity) => homeServicesRateLimitPolicy(identity.userId) },
+    handler: async ({ identity, body, request }) =>
+      replaceHomeServices(identity, (body ?? {}) as Record<string, unknown>, request.headers),
+  }
+);

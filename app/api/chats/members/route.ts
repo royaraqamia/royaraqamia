@@ -1,9 +1,11 @@
-import { NextRequest } from 'next/server';
-
 import { searchChatMembers } from '@/backend/controllers/chat';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /** The "new chat" picker's member search: verified members matching `q`. */
-export async function GET(req: NextRequest) {
-  return toNextResponse(await searchChatMembers(req.nextUrl.searchParams.get('q')));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) =>
+      searchChatMembers(identity, request.nextUrl.searchParams.get('q')),
+  }
+);

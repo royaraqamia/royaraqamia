@@ -1,7 +1,9 @@
-import { NextRequest } from 'next/server';
-
-import { claimCodingLocalTask } from '@/backend/controllers/coding';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  authenticateCodingDeviceGrant,
+  claimCodingLocalTask,
+  codingBearerToken,
+} from '@/backend/controllers/coding';
+import { defineRoute } from '@/backend/transport/route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,6 +14,10 @@ export const maxDuration = 60;
  * the answer is one task spec whose callback token is minted here, not stored
  * in plaintext anywhere.
  */
-export async function POST(req: NextRequest) {
-  return toNextResponse(await claimCodingLocalTask(req.headers));
-}
+export const POST = defineRoute(
+  { who: 'token', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    authenticate: async (request) => authenticateCodingDeviceGrant(request.headers),
+    handler: async ({ request }) => claimCodingLocalTask(codingBearerToken(request.headers) ?? ''),
+  }
+);

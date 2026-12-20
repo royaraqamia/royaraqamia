@@ -66,9 +66,19 @@ export class FollowsService {
     return this.write(viewerId, rawUsername, true);
   }
 
+  /** Follow one member by handle when the route descriptor owns the ceiling (#2470). */
+  async followWithinCeiling(viewerId: string, rawUsername: string): Promise<FollowResult> {
+    return this.write(viewerId, rawUsername, true, false);
+  }
+
   /** Unfollow one member by handle. Nobody is told they lost a follower. */
   async unfollow(viewerId: string, rawUsername: string): Promise<FollowResult> {
     return this.write(viewerId, rawUsername, false);
+  }
+
+  /** Unfollow one member by handle when the route descriptor owns the ceiling (#2470). */
+  async unfollowWithinCeiling(viewerId: string, rawUsername: string): Promise<FollowResult> {
+    return this.write(viewerId, rawUsername, false, false);
   }
 
   /**
@@ -83,9 +93,10 @@ export class FollowsService {
   private async write(
     viewerId: string,
     rawUsername: string,
-    follow: boolean
+    follow: boolean,
+    enforceCeiling = true
   ): Promise<FollowResult> {
-    await this.assertUnderWriteLimit(viewerId);
+    if (enforceCeiling) await this.assertUnderWriteLimit(viewerId);
 
     const edge = await this.deps.follows.followEdge(viewerId, rawUsername, follow);
 

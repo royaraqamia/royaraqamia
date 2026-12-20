@@ -1,12 +1,9 @@
-import { NextRequest } from 'next/server';
-
+import { avatarUploadRateLimitPolicy } from '@/backend/config/rate-limiter';
 import {
   removeAssistantAvatar,
   uploadAssistantAvatar,
 } from '@/backend/controllers/assistant-identity';
-import { NO_STORE } from '@/backend/transport/cache-policy';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
-import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport/multipart';
+import { defineRoute } from '@/backend/transport/route';
 import { AVATAR_MAX_BYTES } from '@/shared/contracts/users-constants';
 
 /**
@@ -17,24 +14,19 @@ import { AVATAR_MAX_BYTES } from '@/shared/contracts/users-constants';
  * difference is which row the public URL is written to. Both answer `no-store`,
  * because the answer carries the member's whole identity back.
  */
-export async function POST(req: NextRequest) {
-  try {
-    const formData = await readMultipartWithin(req, AVATAR_MAX_BYTES);
-    return toNextResponse(await uploadAssistantAvatar(formData, req.headers));
-  } catch (error) {
-    if (error instanceof MultipartTooLargeError) {
-      return toNextResponse(
-        jsonResult(
-          413,
-          { success: false, error: 'يجب أن تكون الصورة أقل من 5 ميغابايت' },
-          { headers: NO_STORE }
-        )
-      );
-    }
-    throw error;
+export const POST = defineRoute(
+  { who: 'member', limiter: 'subject', body: 'multipart', telemetry: 'none' },
+  {
+    bodyMaxBytes: AVATAR_MAX_BYTES,
+    limiters: { subject: (identity) => avatarUploadRateLimitPolicy(identity.userId) },
+    handler: async ({ identity, body, request }) =>
+      uploadAssistantAvatar(identity, body, request.headers),
   }
-}
+);
 
-export async function DELETE(req: NextRequest) {
-  return toNextResponse(await removeAssistantAvatar(req.headers));
-}
+export const DELETE = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => removeAssistantAvatar(identity, request.headers),
+  }
+);

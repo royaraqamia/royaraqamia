@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
 import {
   GET as authorizationServer,
   OPTIONS,
@@ -19,14 +20,22 @@ describe('MCP discovery documents', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', origin);
   }
 
+  function request(path: string) {
+    return new NextRequest(`https://site.example${path}`);
+  }
+
   it('advertise the configured origin as issuer and resource', async () => {
     configure('https://royaraqamia.com');
 
-    const authServer = await (await authorizationServer()).json();
+    const authServer = await (
+      await authorizationServer(request('/.well-known/oauth-authorization-server'))
+    ).json();
     expect(authServer.issuer).toBe('https://royaraqamia.com');
     expect(authServer.authorization_endpoint).toBe('https://royaraqamia.com/mcp/authorize');
 
-    const resource = await (await protectedResource()).json();
+    const resource = await (
+      await protectedResource(request('/.well-known/oauth-protected-resource'))
+    ).json();
     expect(resource.resource).toBe('https://royaraqamia.com/mcp');
     expect(resource.authorization_servers).toEqual(['https://royaraqamia.com']);
   });
@@ -34,15 +43,19 @@ describe('MCP discovery documents', () => {
   it('follow a different origin without a request to derive it from', async () => {
     configure('https://preview.example.com');
 
-    const authServer = await (await authorizationServer()).json();
+    const authServer = await (
+      await authorizationServer(request('/.well-known/oauth-authorization-server'))
+    ).json();
     expect(authServer.issuer).toBe('https://preview.example.com');
 
-    const resource = await (await protectedResource()).json();
+    const resource = await (
+      await protectedResource(request('/.well-known/oauth-protected-resource'))
+    ).json();
     expect(resource.resource).toBe('https://preview.example.com/mcp');
   });
 
   it('answer CORS preflight so a browser client can read them', async () => {
-    const response = await OPTIONS();
+    const response = await OPTIONS(request('/.well-known/oauth-authorization-server'));
     expect(response.status).toBe(204);
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
   });

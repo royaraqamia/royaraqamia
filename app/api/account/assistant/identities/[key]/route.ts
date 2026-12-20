@@ -1,11 +1,14 @@
-import { NextRequest } from 'next/server';
-
 import {
   readAssistantIdentity,
   resetAssistantIdentity,
   saveAssistantIdentity,
 } from '@/backend/controllers/assistant-identity';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
 /**
  * `/api/account/assistant/identities/[key]` (ADR-0234 decision 2).
@@ -14,20 +17,39 @@ import { toNextResponse } from '@/backend/transport/http-result';
  * specialist. The controller refuses a key that is neither. All three answers
  * are `no-store`: a name belongs to one member.
  */
-type Context = { params: Promise<{ key: string }> };
+type KeyParams = { key: string };
 
-export async function GET(_req: NextRequest, { params }: Context) {
-  const { key } = await params;
-  return toNextResponse(await readAssistantIdentity(key));
+function defineKeyRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, KeyParams, RouteOutcome>
+) {
+  return defineRoute<F, KeyParams>(facts, options);
 }
 
-export async function PUT(req: NextRequest, { params }: Context) {
-  const { key } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return toNextResponse(await saveAssistantIdentity(body, req.headers, key));
-}
+export const GET = defineKeyRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params }) => readAssistantIdentity(identity, params.key),
+  }
+);
 
-export async function DELETE(req: NextRequest, { params }: Context) {
-  const { key } = await params;
-  return toNextResponse(await resetAssistantIdentity(req.headers, key));
-}
+export const PUT = defineKeyRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, body, request }) =>
+      saveAssistantIdentity(
+        identity,
+        (body ?? {}) as Record<string, unknown>,
+        request.headers,
+        params.key
+      ),
+  }
+);
+
+export const DELETE = defineKeyRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, request }) =>
+      resetAssistantIdentity(identity, request.headers, params.key),
+  }
+);

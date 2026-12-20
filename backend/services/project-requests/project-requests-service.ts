@@ -18,8 +18,10 @@ import { mintReferenceCode, mintWithUniqueCode } from '@/shared/reference-code';
 // A loose per-IP abuse backstop: fail-closed, so a limiter store outage refuses
 // the request rather than silently removing the ceiling. The limit is generous
 // because a shared network (office, agency) can legitimately send many.
-const IP_LIMIT = 10;
-const WINDOW_MS = 10 * 60_000;
+export const PROJECT_REQUEST_IP_LIMIT = 10;
+export const PROJECT_REQUEST_RATE_LIMIT_WINDOW_MS = 10 * 60_000;
+export const PROJECT_REQUEST_RATE_LIMIT_MESSAGE =
+  'تم تجاوز الحد المسموح من المحاولات. الرجاء المحاولة بعد قليل.';
 
 // Edits push an Admin notification each time, so a per-user backstop keeps one
 // account from spamming the Admin audience. Generous: correcting a lead a few
@@ -32,7 +34,7 @@ const MAX_REFERENCE_CODE_ATTEMPTS = 3;
 
 export class ProjectRequestRateLimitError extends Error {
   constructor() {
-    super('تم تجاوز الحد المسموح من المحاولات. الرجاء المحاولة بعد قليل.');
+    super(PROJECT_REQUEST_RATE_LIMIT_MESSAGE);
     this.name = 'ProjectRequestRateLimitError';
   }
 }
@@ -97,22 +99,46 @@ export class ProjectRequestService {
     input: ProjectRequestInput,
     context: SubmitProjectRequestContext
   ): Promise<ProjectRequest> {
-    // An Outbox replay carries a client-minted `client_id`; returning the row it
-    // already created keeps the replay idempotent (ADR-0029, ticket #169).
-    const clientId = input.client_id ?? null;
-    if (clientId) {
-      const existing = await this.deps.repository.getByClientId(clientId);
-      if (existing) return existing;
-    }
+    const existing = await this.existingSubmission(input);
+    if (existing) return existing;
 
     const allowed = await this.deps.checkRateLimit(
       `project-request:${context.ip}`,
-      IP_LIMIT,
-      WINDOW_MS
+      PROJECT_REQUEST_IP_LIMIT,
+      PROJECT_REQUEST_RATE_LIMIT_WINDOW_MS
     );
     if (!allowed) throw new ProjectRequestRateLimitError();
 
-    const request = await this.insertWithUniqueReference(input, context.userId ?? null);
+    return this.insertSubmission(input, context.userId ?? null);
+  }
+
+  /**
+   * The same submission with the ceiling installed by the route descriptor
+   * (#2470), so the HTTP path counts once. Non-HTTP callers keep `submit`.
+   */
+  async submitWithinCeiling(
+    input: ProjectRequestInput,
+    context: SubmitProjectRequestContext
+  ): Promise<ProjectRequest> {
+    const existing = await this.existingSubmission(input);
+    if (existing) return existing;
+
+    return this.insertSubmission(input, context.userId ?? null);
+  }
+
+  private async existingSubmission(input: ProjectRequestInput): Promise<ProjectRequest | null> {
+    // An Outbox replay carries a client-minted `client_id`; returning the row it
+    // already created keeps the replay idempotent (ADR-0029, ticket #169).
+    const clientId = input.client_id ?? null;
+    if (!clientId) return null;
+    return this.deps.repository.getByClientId(clientId);
+  }
+
+  private async insertSubmission(
+    input: ProjectRequestInput,
+    userId: string | null
+  ): Promise<ProjectRequest> {
+    const request = await this.insertWithUniqueReference(input, userId);
 
     try {
       this.deps.notifyAdmins?.(request, 'created');

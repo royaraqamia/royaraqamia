@@ -1,12 +1,16 @@
 import * as Sentry from '@sentry/nextjs';
 import { createStatusGuard, parseAdminListQuery } from '@/backend/controllers/admin-list';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
 import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { getOptionalUser } from '@/backend/middleware/auth-guard';
 import { planRefusalResult } from '@/backend/middleware/http';
+import type { RateLimitPolicy } from '@/backend/config/rate-limiter';
 import { createDefaultProjectRequestService } from '@/backend/config/project-requests';
 import {
+  PROJECT_REQUEST_IP_LIMIT,
+  PROJECT_REQUEST_RATE_LIMIT_MESSAGE,
+  PROJECT_REQUEST_RATE_LIMIT_WINDOW_MS,
   ProjectRequestNotFoundError,
   ProjectRequestRateLimitError,
 } from '@/backend/services/project-requests/project-requests-service';
@@ -30,6 +34,17 @@ interface ProjectRequestActionResult {
 
 const isProjectRequestStatus = createStatusGuard(PROJECT_REQUEST_STATUSES);
 
+/** The submission ceiling, installed by the route descriptor (#2470). */
+export function projectRequestSubmitRateLimitPolicy(ip: string): RateLimitPolicy {
+  return {
+    key: `project-request:${ip}`,
+    limit: PROJECT_REQUEST_IP_LIMIT,
+    windowMs: PROJECT_REQUEST_RATE_LIMIT_WINDOW_MS,
+    message: PROJECT_REQUEST_RATE_LIMIT_MESSAGE,
+    failClosed: true,
+  };
+}
+
 /**
  * Public and unauthenticated by design: a prospective Client is the coldest
  * audience on the site and requiring an account would cost the lead. Protected
@@ -48,7 +63,7 @@ export async function submitProjectRequest(body: unknown, ip: string): Promise<H
 
   try {
     const { user } = await getOptionalUser();
-    const request = await createDefaultProjectRequestService().submit(parsed.data, {
+    const request = await createDefaultProjectRequestService().submitWithinCeiling(parsed.data, {
       ip,
       userId: user?.id ?? null,
     });
@@ -91,12 +106,13 @@ function mapProjectRequestError(error: unknown): HttpResult | null {
 }
 
 export async function listProjectRequests(
+  _identity: AdminIdentity,
   page: number,
   pageSize: number,
   status?: string | null,
   search?: string | null
 ): Promise<HttpResult> {
-  return withAdminUser(
+  return mapHandlerError(
     async () => {
       const result = await createDefaultProjectRequestService().list(
         parseAdminListQuery(page, pageSize, status, search, isProjectRequestStatus)
@@ -107,8 +123,12 @@ export async function listProjectRequests(
   );
 }
 
-export async function updateProjectRequest(id: string, body: unknown): Promise<HttpResult> {
-  return withAdminUser(
+export async function updateProjectRequest(
+  _identity: AdminIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const parsed = ProjectRequestUpdateSchema.safeParse(body);
       if (!parsed.success) {
@@ -147,9 +167,10 @@ interface MyProjectRequestResult {
  * the account is what proves ownership, so the query is scoped to the session
  * user and returns nothing when a visitor's submission was anonymous.
  */
-export async function listMyProjectRequests(): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function listMyProjectRequests(identity: SessionIdentity): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const data = await createDefaultProjectRequestService().listMine(userId);
       return jsonResult(200, { success: true, data } satisfies MyProjectRequestsResult);
     },
@@ -162,9 +183,14 @@ export async function listMyProjectRequests(): Promise<HttpResult> {
  * is established from the session, so a guessed id yields the same `404` a
  * missing row does.
  */
-export async function updateMyProjectRequest(id: string, body: unknown): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function updateMyProjectRequest(
+  identity: SessionIdentity,
+  id: string,
+  body: unknown
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const parsed = ProjectRequestEditSchema.safeParse(body);
       if (!parsed.success) {
         return jsonResult(400, {

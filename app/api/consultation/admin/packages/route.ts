@@ -1,13 +1,16 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { adminCreatePackage, adminListPackages } from '@/backend/controllers/consultation';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await adminListPackages());
-}
+export const GET = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity }) => adminListPackages(identity),
+  }
+);
 
-export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => null);
-  const result = await adminCreatePackage(body);
-  return toNextResponse(result);
-}
+export const POST = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body }) => adminCreatePackage(identity, body ?? null),
+  }
+);

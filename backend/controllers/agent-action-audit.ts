@@ -2,8 +2,8 @@ import { createAgentActionAuditFor } from '@/backend/config/agent-action-audit';
 import { AppError } from '@/backend/shared/errors';
 import { AUDIT_PAGE_MAX, AUDIT_PAGE_SIZE } from '@/backend/shared/domain/agent-action-audit';
 import { NO_STORE } from '@/backend/transport/cache-policy';
+import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import {
   AGENT_AUDIT_OUTCOMES,
   AGENT_AUDIT_PRODUCTS,
@@ -33,13 +33,15 @@ function isOneOf(values: readonly string[], value: string | null): boolean {
 }
 
 export async function readAgentActionAudit(
+  identity: SessionIdentity,
   product: string | null,
   outcome: string | null,
   before: string | null,
   requestedLimit?: number
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  const { userId, supabase } = identity;
+  return mapHandlerError(
+    async () => {
       if (!isOneOf(AGENT_AUDIT_PRODUCTS, product) || !isOneOf(AGENT_AUDIT_OUTCOMES, outcome)) {
         return jsonResult(400, { success: false, error: INVALID_REQUEST });
       }

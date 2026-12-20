@@ -1,12 +1,27 @@
-import { NextRequest } from 'next/server';
-
 import { updateMcpConnectionTool } from '@/backend/controllers/mcp-marketplace';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
+
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
+}
 
 export const runtime = 'nodejs';
 
 /** One tool's switch on one connection (ADR-0155, phase 3 / #1224). */
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return toNextResponse(await updateMcpConnectionTool(id, req.headers, await req.text()));
-}
+export const PATCH = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, request, body }) =>
+      updateMcpConnectionTool(identity, params.id, request.headers, body),
+  }
+);

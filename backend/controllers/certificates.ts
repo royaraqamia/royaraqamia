@@ -16,7 +16,8 @@ import {
   CERTIFICATE_RATE_WINDOW_MS,
   type CertificateVerificationReport,
 } from '@/backend/services/certificates/certificate-verification';
-import { withAdminUser } from '@/backend/transport/admin-handler';
+import type { AdminIdentity } from '@/backend/transport/admin-handler';
+import { mapHandlerError } from '@/backend/transport/authenticated-handler';
 import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { isRepositoryError } from '@/backend/shared/repository-error';
@@ -80,11 +81,12 @@ function mapCertificateError(error: unknown): HttpResult | null {
 }
 
 export async function listCertificates(
+  _identity: AdminIdentity,
   page: number,
   pageSize: number,
   search: string
 ): Promise<HttpResult> {
-  return withAdminUser(async () =>
+  return mapHandlerError(async () =>
     jsonResult(
       200,
       await createAdminCertificatesService().list(
@@ -96,19 +98,26 @@ export async function listCertificates(
   );
 }
 
-export async function getCertificateById(id: string): Promise<HttpResult> {
-  return withAdminUser(async () => {
+export async function getCertificateById(
+  _identity: AdminIdentity,
+  id: string
+): Promise<HttpResult> {
+  return mapHandlerError(async () => {
     const certificate = await createAdminCertificatesService().getById(id);
     return jsonResult(200, certificate ?? null);
   });
 }
 
-export async function createCertificate(body: {
-  formData: CertificateInput;
-  customCode?: string;
-}): Promise<HttpResult> {
-  return withAdminUser(
-    async ({ userId }) => {
+export async function createCertificate(
+  identity: AdminIdentity,
+  body: {
+    formData: CertificateInput;
+    customCode?: string;
+  }
+): Promise<HttpResult> {
+  const { userId } = identity;
+  return mapHandlerError(
+    async () => {
       const data = await createAdminCertificatesService().create(
         body.formData,
         body.customCode,
@@ -123,8 +132,12 @@ export async function createCertificate(body: {
   );
 }
 
-export async function updateCertificate(id: string, body: CertificateInput): Promise<HttpResult> {
-  return withAdminUser(
+export async function updateCertificate(
+  _identity: AdminIdentity,
+  id: string,
+  body: CertificateInput
+): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       const data = await createAdminCertificatesService().update(id, body);
       return jsonResult(200, { success: true, data } satisfies AdminActionResult);
@@ -136,8 +149,8 @@ export async function updateCertificate(id: string, body: CertificateInput): Pro
   );
 }
 
-export async function deleteCertificate(id: string): Promise<HttpResult> {
-  return withAdminUser(
+export async function deleteCertificate(_identity: AdminIdentity, id: string): Promise<HttpResult> {
+  return mapHandlerError(
     async () => {
       await createAdminCertificatesService().delete(id);
       return jsonResult(200, { success: true } satisfies AdminActionResult);

@@ -1,9 +1,4 @@
 import { createProfileService } from '@/backend/config/users';
-import {
-  avatarUploadRateLimitPolicy,
-  usernameAvailabilityRateLimitPolicy,
-} from '@/backend/config/rate-limiter';
-import { checkRateLimitApi } from '@/backend/middleware/http';
 import { isSameOrigin } from '@/backend/transport/http';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { AvatarValidationError } from '@/backend/services/users/avatar-file';
@@ -17,8 +12,11 @@ import {
   UsernameSchema,
 } from '@/shared/contracts/users';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
-import { messageError } from '@/backend/transport/authenticated-handler';
-import { withAuthenticatedUser } from '@/backend/transport/session-handler';
+import {
+  mapHandlerError,
+  messageError,
+  type SessionIdentity,
+} from '@/backend/transport/authenticated-handler';
 import { forbidden } from '@/backend/transport/refusal';
 import { COMMUNITY_TAGS } from '@/backend/shared/community-cache-tags';
 
@@ -27,12 +25,13 @@ import { COMMUNITY_TAGS } from '@/backend/shared/community-cache-tags';
  * (never a 4xx) so the client can distinguish "taken" from a transport failure;
  * the message is the same taken/invalid copy the PATCH path returns.
  */
-export async function checkUsernameAvailability(username: string | null): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
-      const rateLimitResult = await checkRateLimitApi(usernameAvailabilityRateLimitPolicy(userId));
-      if (rateLimitResult) return rateLimitResult;
-
+export async function checkUsernameAvailability(
+  identity: SessionIdentity,
+  username: string | null
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       if (typeof username !== 'string') {
         return jsonResult(200, { success: true, available: false, error: 'معرِّف غير صالح' });
       }
@@ -60,9 +59,13 @@ export async function checkUsernameAvailability(username: string | null): Promis
 }
 
 /** Change the caller's public handle. Unique-violation maps to 409, not 500. */
-export async function updateUsername(body: Record<string, unknown>): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId }) => {
+export async function updateUsername(
+  identity: SessionIdentity,
+  body: Record<string, unknown>
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId } = identity;
       const parsed = UpdateUsernameSchema.safeParse(body);
       if (!parsed.success) {
         const { fieldErrors, formErrors } = parsed.error.flatten();
@@ -102,11 +105,13 @@ export async function updateUsername(body: Record<string, unknown>): Promise<Htt
 
 /** Change the caller's display name. */
 export async function updateName(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -132,11 +137,13 @@ export async function updateName(
 
 /** Change the caller's public-profile bio. */
 export async function updateBio(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -162,11 +169,13 @@ export async function updateBio(
 
 /** Choose the caller's own gendered presence wording (ADR 0249). */
 export async function updateGender(
+  identity: SessionIdentity,
   body: Record<string, unknown>,
   headers: Headers
 ): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -197,9 +206,13 @@ export async function updateGender(
  * Stamp the caller's last seen (ADR 0212). A foreground heartbeat, not a
  * profile edit: no tags to invalidate and nothing for the caller to read back.
  */
-export async function touchLastSeen(headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function touchLastSeen(
+  identity: SessionIdentity,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
@@ -211,15 +224,17 @@ export async function touchLastSeen(headers: Headers): Promise<HttpResult> {
 }
 
 /** Upload and set the caller's avatar. */
-export async function uploadAvatar(formData: FormData, headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function uploadAvatar(
+  identity: SessionIdentity,
+  formData: FormData,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
-
-      const rateLimitResult = await checkRateLimitApi(avatarUploadRateLimitPolicy(userId));
-      if (rateLimitResult) return rateLimitResult;
 
       const file = formData.get('file');
       if (!(file instanceof File)) {
@@ -245,9 +260,13 @@ export async function uploadAvatar(formData: FormData, headers: Headers): Promis
 }
 
 /** Remove the caller's avatar and delete the stored object. */
-export async function removeAvatar(headers: Headers): Promise<HttpResult> {
-  return withAuthenticatedUser(
-    async ({ userId, supabase }) => {
+export async function removeAvatar(
+  identity: SessionIdentity,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }

@@ -1,9 +1,14 @@
-import { NextRequest } from 'next/server';
-
-import { sweepChatAttachments } from '@/backend/controllers/chat-attachments';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  authenticateChatAttachmentSweep,
+  sweepChatAttachments,
+} from '@/backend/controllers/chat-attachments';
+import { defineRoute } from '@/backend/transport/route';
 
 /** Vercel Cron's daily call; `CRON_SECRET` is what authorises it. */
-export async function GET(req: NextRequest) {
-  return toNextResponse(await sweepChatAttachments(req.headers));
-}
+export const GET = defineRoute(
+  { who: 'token', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    authenticate: async (request) => authenticateChatAttachmentSweep(request.headers),
+    handler: async () => sweepChatAttachments(),
+  }
+);

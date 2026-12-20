@@ -5,7 +5,7 @@ const IP = '1.2.3.4';
 const RATE_LIMIT_MESSAGE = 'تم تجاوز حدّ الطلب: فتح الملخّص محدود بـ 60 طلبًا في الدقيقة.';
 
 const mockLoadNewsBoard = vi.fn();
-const mockCheckRateLimitApi = vi.fn();
+const mockCheckRateLimit = vi.fn();
 const mockGetClientIp = vi.fn((_request: NextRequest) => IP);
 const mockPolicy = vi.fn((ip: string) => ({
   key: `news-board:${ip}`,
@@ -55,12 +55,9 @@ vi.mock('@/backend/services/news/card-limit', async (importOriginal) => ({
   resolveNewsCardCap: (userId: string | null) => mockResolveNewsCardCap(userId),
 }));
 
-vi.mock('@/backend/middleware/http', () => ({
-  checkRateLimitApi: (config: unknown) => mockCheckRateLimitApi(config),
-}));
-
 vi.mock('@/backend/config/rate-limiter', () => ({
   newsBoardRateLimitPolicy: (ip: string) => mockPolicy(ip),
+  checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
 }));
 
 vi.mock('@/backend/transport/http', () => ({
@@ -68,10 +65,25 @@ vi.mock('@/backend/transport/http', () => ({
 }));
 
 vi.mock('@/backend/transport/http-result', () => ({
-  toNextResponse: (result: { status?: number; body?: unknown }) => ({
+  jsonResult: (status: number, body: unknown, options?: { headers?: Record<string, string> }) => ({
+    status,
+    body,
+    headers: options?.headers ?? {},
+  }),
+  toNextResponse: (result: {
+    status?: number;
+    body?: unknown;
+    headers?: Record<string, string>;
+  }) => ({
     status: result.status ?? 200,
     data: result.body,
+    headers: result.headers ?? {},
   }),
+}));
+
+vi.mock('@sentry/nextjs', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
 }));
 
 import { GET as boardGET } from '@/app/api/news/board/route';
@@ -120,7 +132,7 @@ function story(id: string): NewsStory {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCheckRateLimitApi.mockResolvedValue(null);
+  mockCheckRateLimit.mockResolvedValue(true);
   mockLoadNewsBoard.mockResolvedValue(SHARED_BOARD);
   mockResolveNewsCardCap.mockResolvedValue(5);
 });
@@ -289,10 +301,7 @@ describe('GET /api/news/board', () => {
   });
 
   it('returns 429 with the limiter’s message when the per-IP limit is exhausted', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: RATE_LIMIT_MESSAGE },
-    });
+    mockCheckRateLimit.mockResolvedValue(false);
 
     const res = (await boardGET(request())) as unknown as RouteResponse;
 
@@ -305,11 +314,7 @@ describe('GET /api/news/board', () => {
     await boardGET(request());
 
     expect(mockPolicy).toHaveBeenCalledWith(IP);
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith({
-      key: `news-board:${IP}`,
-      limit: 60,
-      windowMs: 60_000,
-      message: RATE_LIMIT_MESSAGE,
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(`news-board:${IP}`, 60, 60_000, {
       failClosed: true,
     });
   });

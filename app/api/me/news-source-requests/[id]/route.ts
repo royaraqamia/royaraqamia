@@ -1,10 +1,25 @@
-import { type NextRequest } from 'next/server';
-
 import { cancelMyNewsSourceRequest } from '@/backend/controllers/news';
-import { toNextResponse } from '@/backend/transport/http-result';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
+
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
+}
 
 /** Cancels a link the reader is still waiting on, or clears one that was refused. */
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return toNextResponse(await cancelMyNewsSourceRequest(id, req.headers));
-}
+export const DELETE = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, params, request }) =>
+      cancelMyNewsSourceRequest(identity, params.id, request.headers),
+  }
+);

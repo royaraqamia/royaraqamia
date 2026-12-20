@@ -1,10 +1,14 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { adminListBookings } from '@/backend/controllers/consultation';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const page = Number(searchParams.get('page') ?? '1') || 1;
-  const pageSize = Number(searchParams.get('pageSize') ?? '50') || 50;
-  return toNextResponse(await adminListBookings(page, pageSize, searchParams.get('status')));
-}
+export const GET = defineRoute(
+  { who: 'admin', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => {
+      const { searchParams } = request.nextUrl;
+      const page = Number(searchParams.get('page') ?? '1') || 1;
+      const pageSize = Number(searchParams.get('pageSize') ?? '50') || 50;
+      return adminListBookings(identity, page, pageSize, searchParams.get('status'));
+    },
+  }
+);

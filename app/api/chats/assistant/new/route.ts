@@ -1,7 +1,5 @@
-import { NextRequest } from 'next/server';
-
 import { createAssistantChat } from '@/backend/controllers/chat';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * `POST /api/chats/assistant/new`: an empty general-assistant thread.
@@ -15,6 +13,9 @@ import { toNextResponse } from '@/backend/transport/http-result';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
-  return toNextResponse(await createAssistantChat(req.headers));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ identity, request }) => createAssistantChat(identity, request.headers),
+  }
+);

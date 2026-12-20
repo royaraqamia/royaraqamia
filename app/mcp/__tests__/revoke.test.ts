@@ -1,13 +1,19 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const { mockGetClient, mockRevokeToken, mockCheckRateLimitApi } = vi.hoisted(() => ({
+const { mockGetClient, mockRevokeToken, mockCheckRateLimit } = vi.hoisted(() => ({
   mockGetClient: vi.fn(),
   mockRevokeToken: vi.fn(),
-  mockCheckRateLimitApi: vi.fn(),
+  mockCheckRateLimit: vi.fn(),
 }));
 
-vi.mock('@/backend/middleware/http', () => ({ checkRateLimitApi: mockCheckRateLimitApi }));
+vi.mock('@/backend/config/rate-limiter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/backend/config/rate-limiter')>();
+  return {
+    ...actual,
+    checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
+  };
+});
 
 vi.mock('@/backend/config/mcp', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/backend/config/mcp')>();
@@ -49,17 +55,14 @@ function makeReq(fields: Record<string, string> = {}): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCheckRateLimitApi.mockResolvedValue(null);
+  mockCheckRateLimit.mockResolvedValue(true);
   mockGetClient.mockResolvedValue(client);
   mockRevokeToken.mockResolvedValue(undefined);
 });
 
 describe('POST /mcp/revoke — rate limiting', () => {
   it('returns 429 without a client or token lookup when the limit is exceeded', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
-      status: 429,
-      body: { success: false, error: 'limited' },
-    });
+    mockCheckRateLimit.mockResolvedValue(false);
 
     const res = await POST(makeReq({ token: 'tok' }));
 
@@ -71,14 +74,10 @@ describe('POST /mcp/revoke — rate limiting', () => {
   it('limits the caller IP on its own bucket, fail-closed, before the client lookup', async () => {
     await POST(makeReq({ token: 'tok' }));
 
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith({
-      key: `mcp-revoke:${IP}`,
-      limit: 30,
-      windowMs: 10 * 60 * 1000,
-      message: expect.any(String),
+    expect(mockCheckRateLimit).toHaveBeenCalledWith(`mcp-revoke:${IP}`, 30, 10 * 60 * 1000, {
       failClosed: true,
     });
-    expect(mockCheckRateLimitApi.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mockCheckRateLimit.mock.invocationCallOrder[0]).toBeLessThan(
       mockGetClient.mock.invocationCallOrder[0] as number
     );
   });

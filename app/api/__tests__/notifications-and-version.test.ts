@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { NextRequest, NextResponse } from 'next/server';
 
-function readBody<T>(res: NextResponse): T {
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
+
+import type { NextRequest } from 'next/server';
+
+function readBody<T>(res: Response): T {
   return (res as unknown as { data: T }).data;
 }
 
@@ -10,7 +13,7 @@ function readBody<T>(res: NextResponse): T {
  * must be `no-store` on every path (#461). The mock keeps whatever headers the
  * handler passed to `NextResponse.json`, so a dropped header reads as `{}`.
  */
-function expectNoStore(res: NextResponse): void {
+function expectNoStore(res: Response): void {
   const headers = (res as unknown as { headers: Record<string, string> }).headers;
   expect(headers['Cache-Control']).toBe('no-store');
 }
@@ -70,6 +73,13 @@ const notification = {
 
 const params = Promise.resolve({ id: 'n-1' });
 
+function request(): NextRequest {
+  return {
+    nextUrl: { searchParams: new URLSearchParams() },
+    headers: new Headers(),
+  } as unknown as NextRequest;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
@@ -82,7 +92,7 @@ afterEach(() => {
 describe('GET /api/notifications', () => {
   it('returns an empty list for unauthenticated users', async () => {
     mockGetAuthUser.mockResolvedValue({ user: null, client: null });
-    const res = await listGET({} as NextRequest);
+    const res = await listGET(request());
     expect(res.status).toBe(200);
     expect(readBody(res)).toEqual({ notifications: [] });
     expectNoStore(res);
@@ -92,7 +102,7 @@ describe('GET /api/notifications', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.getNotifications.mockResolvedValue([notification]);
 
-    const res = await listGET({} as NextRequest);
+    const res = await listGET(request());
 
     expect(res.status).toBe(200);
     expect(readBody<{ notifications: unknown[] }>(res).notifications).toEqual([notification]);
@@ -104,7 +114,7 @@ describe('GET /api/notifications', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.getNotifications.mockRejectedValue(new Error('db down'));
 
-    const res = await listGET({} as NextRequest);
+    const res = await listGET(request());
 
     expect(res.status).toBe(500);
     expect(readBody(res)).toEqual({ error: 'فشل تحميل الإشعارات' });
@@ -115,7 +125,7 @@ describe('GET /api/notifications', () => {
 describe('GET /api/notifications/summary', () => {
   it('answers a guest with an empty list and zero in one auth resolution', async () => {
     mockGetAuthUser.mockResolvedValue({ user: null, client: null });
-    const res = await summaryGET({} as NextRequest);
+    const res = await summaryGET(request());
     expect(res.status).toBe(200);
     expect(readBody(res)).toEqual({ notifications: [], count: 0 });
     expect(mockGetAuthUser).toHaveBeenCalledTimes(1);
@@ -127,7 +137,7 @@ describe('GET /api/notifications/summary', () => {
     mockService.getNotifications.mockResolvedValue([notification]);
     mockService.getUnreadCount.mockResolvedValue(3);
 
-    const res = await summaryGET({} as NextRequest);
+    const res = await summaryGET(request());
 
     expect(readBody(res)).toEqual({ notifications: [notification], count: 3 });
     expect(mockGetAuthUser).toHaveBeenCalledTimes(1);
@@ -139,7 +149,7 @@ describe('GET /api/notifications/summary', () => {
   it('returns 500, not an empty summary, when either read throws', async () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.getNotifications.mockRejectedValue(new Error('db down'));
-    const res = await summaryGET({} as NextRequest);
+    const res = await summaryGET(request());
     expect(res.status).toBe(500);
     expect(readBody(res)).toEqual({ error: 'فشل تحميل الإشعارات' });
     expectNoStore(res);
@@ -149,7 +159,7 @@ describe('GET /api/notifications/summary', () => {
 describe('PATCH /api/notifications (mark all read)', () => {
   it('is a no-op success for unauthenticated users', async () => {
     mockGetAuthUser.mockResolvedValue({ user: null, client: null });
-    const res = await markAllPATCH({} as NextRequest);
+    const res = await markAllPATCH(request());
     expect(res.status).toBe(200);
     expect(readBody(res)).toEqual({ success: true });
     expectNoStore(res);
@@ -159,7 +169,7 @@ describe('PATCH /api/notifications (mark all read)', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.markAllAsRead.mockResolvedValue(undefined);
 
-    const res = await markAllPATCH({} as NextRequest);
+    const res = await markAllPATCH(request());
 
     expect(readBody(res)).toEqual({ success: true });
     expect(mockService.markAllAsRead).toHaveBeenCalledWith('u-1');
@@ -170,7 +180,7 @@ describe('PATCH /api/notifications (mark all read)', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.markAllAsRead.mockRejectedValue(new Error('db down'));
 
-    const res = await markAllPATCH({} as NextRequest);
+    const res = await markAllPATCH(request());
 
     expect(res.status).toBe(500);
     expect(readBody(res)).toEqual({ error: 'فشل تحديث الإشعارات' });
@@ -181,7 +191,7 @@ describe('PATCH /api/notifications (mark all read)', () => {
 describe('GET /api/notifications/unread-count', () => {
   it('returns 0 for unauthenticated users', async () => {
     mockGetAuthUser.mockResolvedValue({ user: null, client: null });
-    const res = await unreadGET({} as NextRequest);
+    const res = await unreadGET(request());
     expect(readBody(res)).toEqual({ count: 0 });
     expectNoStore(res);
   });
@@ -190,7 +200,7 @@ describe('GET /api/notifications/unread-count', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.getUnreadCount.mockResolvedValue(4);
 
-    const res = await unreadGET({} as NextRequest);
+    const res = await unreadGET(request());
 
     expect(readBody(res)).toEqual({ count: 4 });
     expectNoStore(res);
@@ -200,7 +210,7 @@ describe('GET /api/notifications/unread-count', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.getUnreadCount.mockRejectedValue(new Error('db down'));
 
-    const res = await unreadGET({} as NextRequest);
+    const res = await unreadGET(request());
 
     expect(res.status).toBe(500);
     expect(readBody(res)).toEqual({ error: 'فشل تحميل عدد الإشعارات' });
@@ -211,7 +221,7 @@ describe('GET /api/notifications/unread-count', () => {
 describe('PATCH /api/notifications/[id]', () => {
   it('is a no-op success for unauthenticated users', async () => {
     mockGetAuthUser.mockResolvedValue({ user: null, client: null });
-    const res = await markOnePATCH({} as NextRequest, { params });
+    const res = await markOnePATCH(request(), { params });
     expect(res.status).toBe(200);
     expect(readBody(res)).toEqual({ success: true });
     expect(mockService.markAsRead).not.toHaveBeenCalled();
@@ -222,7 +232,7 @@ describe('PATCH /api/notifications/[id]', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.markAsRead.mockResolvedValue(undefined);
 
-    const res = await markOnePATCH({} as NextRequest, { params });
+    const res = await markOnePATCH(request(), { params });
 
     expect(readBody(res)).toEqual({ success: true });
     expect(mockService.markAsRead).toHaveBeenCalledWith('n-1', 'u-1');
@@ -233,7 +243,7 @@ describe('PATCH /api/notifications/[id]', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.markAsRead.mockRejectedValue(new Error('db down'));
 
-    const res = await markOnePATCH({} as NextRequest, { params });
+    const res = await markOnePATCH(request(), { params });
 
     expect(res.status).toBe(500);
     expect(readBody(res)).toEqual({ error: 'فشل تحديث الإشعار' });
@@ -244,7 +254,7 @@ describe('PATCH /api/notifications/[id]', () => {
 describe('DELETE /api/notifications/[id]', () => {
   it('is a no-op success for unauthenticated users', async () => {
     mockGetAuthUser.mockResolvedValue({ user: null, client: null });
-    const res = await deleteOne({} as NextRequest, { params });
+    const res = await deleteOne(request(), { params });
     expect(res.status).toBe(200);
     expect(readBody(res)).toEqual({ success: true });
     expect(mockService.delete).not.toHaveBeenCalled();
@@ -255,7 +265,7 @@ describe('DELETE /api/notifications/[id]', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.delete.mockResolvedValue(undefined);
 
-    const res = await deleteOne({} as NextRequest, { params });
+    const res = await deleteOne(request(), { params });
 
     expect(readBody(res)).toEqual({ success: true });
     expect(mockService.delete).toHaveBeenCalledWith('n-1', 'u-1');
@@ -266,7 +276,7 @@ describe('DELETE /api/notifications/[id]', () => {
     mockGetAuthUser.mockResolvedValue({ user, client: {} });
     mockService.delete.mockRejectedValue(new Error('db down'));
 
-    const res = await deleteOne({} as NextRequest, { params });
+    const res = await deleteOne(request(), { params });
 
     expect(res.status).toBe(500);
     expect(readBody(res)).toEqual({ error: 'فشل حذف الإشعار' });
@@ -287,7 +297,7 @@ describe('GET /api/version', () => {
 
   it('returns the deployment id when present', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_123');
-    const res = await versionGET({} as NextRequest);
+    const res = await versionGET(request());
     const body = readBody<Record<string, string>>(res);
     expect(body).toMatchObject({ version: 'dpl_123' });
     expectVersionShape(body);
@@ -296,7 +306,7 @@ describe('GET /api/version', () => {
   it('falls back to the git commit sha', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_ID', '');
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', 'abc123def');
-    const res = await versionGET({} as NextRequest);
+    const res = await versionGET(request());
     const body = readBody<Record<string, string>>(res);
     expect(body).toMatchObject({ version: 'abc123def' });
     expectVersionShape(body);
@@ -306,7 +316,7 @@ describe('GET /api/version', () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_ID', '');
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '');
     vi.stubEnv('NEXT_BUILD_ID', 'build-1');
-    const res = await versionGET({} as NextRequest);
+    const res = await versionGET(request());
     const body = readBody<Record<string, string>>(res);
     expect(body).toMatchObject({ version: 'build-1' });
     expectVersionShape(body);
@@ -317,7 +327,7 @@ describe('GET /api/version', () => {
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '');
     vi.stubEnv('NEXT_BUILD_ID', '');
     vi.stubEnv('RENDER_GIT_COMMIT', 'ff4ae27abc');
-    const res = await versionGET({} as NextRequest);
+    const res = await versionGET(request());
     const body = readBody<Record<string, string>>(res);
     expect(body).toMatchObject({ version: 'ff4ae27abc' });
     expectVersionShape(body);
@@ -328,7 +338,7 @@ describe('GET /api/version', () => {
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', '');
     vi.stubEnv('NEXT_BUILD_ID', '');
     vi.stubEnv('RENDER_GIT_COMMIT', '');
-    const res = await versionGET({} as NextRequest);
+    const res = await versionGET(request());
     const body = readBody<Record<string, string>>(res);
     expect(body).toMatchObject({ version: 'unknown' });
     expectVersionShape(body);
@@ -336,7 +346,7 @@ describe('GET /api/version', () => {
 
   it('sets an edge-cacheable cache control header', async () => {
     vi.stubEnv('VERCEL_DEPLOYMENT_ID', 'dpl_123');
-    const res = await versionGET({} as NextRequest);
+    const res = await versionGET(request());
     expect(res.status).toBe(200);
     const cacheControl = (res.headers as unknown as Record<string, string>)['Cache-Control'];
     expect(cacheControl).toContain('s-maxage=60');

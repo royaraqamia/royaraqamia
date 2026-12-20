@@ -123,6 +123,11 @@ export interface CreateBookingContext {
   ip: string;
   /** Present when a signed-in visitor books; bookings never require auth. */
   userId: string | null;
+  /**
+   * The HTTP route's descriptor already ran the IP ceiling before the body was
+   * read (#2470); direct service callers leave this unset and keep the ceiling.
+   */
+  rateLimitChecked?: boolean;
 }
 
 export interface CreatedBooking {
@@ -224,14 +229,17 @@ export class ConsultationService {
   async updateMyBooking(
     userId: string,
     bookingId: string,
-    input: UpdateBookingInput
+    input: UpdateBookingInput,
+    options: { rateLimitChecked?: boolean } = {}
   ): Promise<ConsultationBooking> {
-    const allowed = await this.config.checkRateLimit(
-      `consultation-edit:${userId}`,
-      EDIT_LIMIT,
-      EDIT_WINDOW_MS
-    );
-    if (!allowed) throw new ConsultationRateLimitError();
+    if (!options.rateLimitChecked) {
+      const allowed = await this.config.checkRateLimit(
+        `consultation-edit:${userId}`,
+        EDIT_LIMIT,
+        EDIT_WINDOW_MS
+      );
+      if (!allowed) throw new ConsultationRateLimitError();
+    }
 
     const owns = (await this.repositories.bookings.listByUser(userId)).some(
       (booking) => booking.id === bookingId
@@ -273,12 +281,14 @@ export class ConsultationService {
     input: CreateBookingInput,
     context: CreateBookingContext
   ): Promise<CreatedBooking> {
-    const allowed = await this.config.checkRateLimit(
-      `consultation-booking:${context.ip}`,
-      IP_LIMIT,
-      WINDOW_MS
-    );
-    if (!allowed) throw new ConsultationRateLimitError();
+    if (!context.rateLimitChecked) {
+      const allowed = await this.config.checkRateLimit(
+        `consultation-booking:${context.ip}`,
+        IP_LIMIT,
+        WINDOW_MS
+      );
+      if (!allowed) throw new ConsultationRateLimitError();
+    }
 
     const pkg = await this.repositories.packages.getById(input.package_id);
     if (!pkg || !pkg.is_active) {
