@@ -1,9 +1,17 @@
 'use client';
 
-import type { RefCallback, RefObject } from 'react';
+import { useEffect, useState, type RefCallback, type RefObject } from 'react';
+import { Loader2 } from 'lucide-react';
+
+import { FILE_VIEWER_COPY } from '../file-viewer-copy';
+import { BlurhashCanvas } from '../blurhash-canvas';
 
 /**
- * A picture opened from a chat, drawn at its natural size inside the stage.
+ * A picture opened from a chat, drawn at its natural size inside the stage,
+ * with the progressive state a big-brand photo viewer shows: a blurhash or
+ * dimension-sized neutral placeholder behind the image, a visible loading
+ * state until the bytes decode, and a cross-fade into the real picture.
+ *
  * The signed URL is only ever given to an `<img>`, never to a document frame:
  * the file's declared type decides nothing here (issue #1852).
  *
@@ -14,6 +22,9 @@ import type { RefCallback, RefObject } from 'react';
 export function ViewerImage({
   url,
   name,
+  blurhash,
+  width,
+  height,
   isZoomed,
   stageRef,
   imageRef,
@@ -21,16 +32,66 @@ export function ViewerImage({
 }: {
   url: string;
   name: string;
+  blurhash?: string | null;
+  width?: number | null;
+  height?: number | null;
   isZoomed: boolean;
   stageRef: RefCallback<HTMLDivElement>;
   imageRef: RefObject<HTMLImageElement | null>;
   onError?: () => void;
 }) {
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    setLoaded(false);
+  }, [url]);
+
   return (
     <div
       ref={stageRef}
-      className="flex h-full w-full touch-none select-none items-center justify-center overflow-hidden bg-black/40"
+      className="relative flex h-full w-full touch-none select-none items-center justify-center overflow-hidden bg-black/40"
     >
+      {!loaded ? (
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+          aria-hidden="true"
+        >
+          {blurhash ? (
+            <BlurhashCanvas
+              hash={blurhash}
+              className="h-full w-full scale-110 object-cover opacity-75"
+            />
+          ) : width && height ? (
+            <div
+              className="rounded-lg bg-muted/30"
+              style={{ width: 'min(100%, 30rem)', aspectRatio: `${width} / ${height}` }}
+            />
+          ) : (
+            <div className="h-full w-full bg-muted/25" />
+          )}
+        </div>
+      ) : null}
+
+      {!loaded ? (
+        <div
+          role="status"
+          aria-label={FILE_VIEWER_COPY.imageLoading}
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2"
+        >
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs text-white">
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+            {FILE_VIEWER_COPY.loading}
+          </span>
+          <span
+            role="progressbar"
+            aria-label={FILE_VIEWER_COPY.imageLoading}
+            className="h-1 w-28 overflow-hidden rounded-full bg-white/25"
+          >
+            <span className="block h-full w-1/2 animate-pulse rounded-full bg-white/80" />
+          </span>
+        </div>
+      ) : null}
+
       {/* The transform is the one thing layout tokens cannot express: a pinch
           is a continuous value, not a named step. The hook writes it straight
           to this node so a 60 Hz gesture never re-renders the dialog. */}
@@ -40,10 +101,13 @@ export function ViewerImage({
         alt={name}
         draggable={false}
         decoding="async"
+        width={width ?? undefined}
+        height={height ?? undefined}
+        onLoad={() => setLoaded(true)}
         onError={onError}
-        className={`max-h-full max-w-full select-none object-contain ${
-          isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
-        }`}
+        className={`relative max-h-full max-w-full select-none object-contain transition-opacity duration-200 motion-reduce:transition-none ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        } ${isZoomed ? 'cursor-grab active:cursor-grabbing' : ''}`}
       />
     </div>
   );

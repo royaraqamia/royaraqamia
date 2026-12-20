@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
 
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
+import { focusChatMessage } from '@/frontend/state/chats/chat-audio-focus';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
 import { chatDraftKey } from '@/frontend/api/drafts/local-store';
 import { CHAT_DRAFT_REMOTE } from '@/frontend/api/chats/drafts';
@@ -201,7 +202,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const searchParams = useSearchParams();
   /** The floating player's "take me back" names the line in the address. */
   const focusMessageId = searchParams.get('message');
-  const { user } = useSession();
+  const { user, assistantName } = useSession();
   const { identity } = useLocalIdentity();
   /** A specialist's member-chosen name, shared by every thread of its type. */
   const [specialistName, setSpecialistName] = useState<string | null>(null);
@@ -265,26 +266,54 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   }, [threadId, quota, loadQuota]);
 
   /** Every attachment in the thread, in reading order, is one swipe gallery. */
+  const peerName = (() => {
+    if (!thread || thread.kind !== 'direct') return null;
+    const peer = counterpartOf(thread);
+    return peer?.name ?? peer?.username ?? null;
+  })();
+  const assistantSenderName = thread?.specialistKey
+    ? (specialistName ?? thread.title)
+    : assistantNameOr(assistantName);
   const threadAttachments = useMemo(
     () =>
       messages.flatMap((message) =>
         message.attachments.map((attachment) => ({
           attachment,
           conversationId: message.conversationId,
+          messageId: message.id,
+          createdAt: message.createdAt,
+          senderName:
+            message.senderKind === 'agent'
+              ? assistantSenderName
+              : message.senderId === user?.id
+                ? FILE_VIEWER_INLINE_COPY.selfSender
+                : peerName,
           transcript: chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null,
         }))
       ),
-    [messages]
+    [messages, assistantSenderName, peerName, user?.id]
   );
   const viewerItems = useMemo<FileViewerItem[]>(() => {
     const items = new Map<string, FileViewerItem>();
-    for (const { attachment, conversationId, transcript } of threadAttachments) {
+    for (const {
+      attachment,
+      conversationId,
+      messageId,
+      createdAt,
+      senderName,
+      transcript,
+    } of threadAttachments) {
       items.set(attachment.id, {
         id: attachment.id,
         fileName: attachment.fileName,
         mimeType: attachment.mimeType,
         byteSize: attachment.byteSize,
         conversationId,
+        messageId,
+        createdAt,
+        ...(senderName ? { senderName } : {}),
+        ...(attachment.width ? { width: attachment.width } : {}),
+        ...(attachment.height ? { height: attachment.height } : {}),
         ...(transcript ? { transcript } : {}),
         resolveUrl: () => attachmentUrl(attachment),
       });
@@ -292,10 +321,12 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     // Generated media joins the same swipe gallery, stored and still streaming:
     // each descriptor carries its exact MIME and same-origin signed-URL route.
     const media = [
-      ...messages.flatMap((message) => chatMediaList(message.media)),
-      ...(assistant.media ?? []),
+      ...messages.flatMap((message) =>
+        chatMediaList(message.media).map((item) => ({ item, message }))
+      ),
+      ...(assistant.media ?? []).map((item) => ({ item, message: null })),
     ];
-    for (const item of media) {
+    for (const { item, message } of media) {
       const id = `media:${item.url}`;
       if (items.has(id)) continue;
       const location = chatMediaLocation(item.url);
@@ -306,12 +337,32 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         byteSize: item.byteSize ?? 0,
         ...(location.conversationId ? { conversationId: location.conversationId } : {}),
         ...(location.path ? { mediaPath: location.path } : {}),
+        ...(message
+          ? {
+              messageId: message.id,
+              createdAt: message.createdAt,
+              senderName:
+                message.senderKind === 'agent'
+                  ? assistantSenderName
+                  : message.senderId === user?.id
+                    ? FILE_VIEWER_INLINE_COPY.selfSender
+                    : peerName,
+            }
+          : {}),
         ...(item.transcript ? { transcript: item.transcript } : {}),
         resolveUrl: async () => item.url,
       });
     }
     return [...items.values()];
-  }, [threadAttachments, messages, assistant.media, attachmentUrl]);
+  }, [
+    threadAttachments,
+    messages,
+    assistant.media,
+    assistantSenderName,
+    peerName,
+    user?.id,
+    attachmentUrl,
+  ]);
 
   function openAttachment(attachment: ChatAttachment) {
     const index = viewerItems.findIndex((item) => item.id === attachment.id);
@@ -984,6 +1035,11 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
             else void item.resolveUrl().then((url) => url && window.location.assign(url));
           }}
           onForward={(item) => setForwardItem(item)}
+          onJumpToMessage={(item) => {
+            if (!item.messageId) return;
+            setViewerIndex(null);
+            focusChatMessage(item.messageId);
+          }}
         />
       )}
 

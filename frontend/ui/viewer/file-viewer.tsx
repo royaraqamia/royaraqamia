@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Download,
   Forward,
+  Info,
   Loader2,
+  MessageSquare,
   Minus,
   Plus,
   RefreshCw,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 
 import { fetchAuthorized } from '@/frontend/transport/http';
+import { formatAttachmentSize } from '@/frontend/shared/format-bytes';
 
 import {
   Dialog,
@@ -33,6 +36,7 @@ import {
 } from '@/shared/contracts/file-viewer';
 import { FILE_VIEWER_COPY } from './file-viewer-copy';
 import { useViewerGestures } from './use-viewer-gestures';
+import { ViewerGalleryStrip } from './viewer-gallery-strip';
 import { ViewerAudio, type ViewerAudioQueueItem } from './renderers/audio';
 import { ViewerImage } from './renderers/image';
 import { ViewerPdf } from './renderers/pdf';
@@ -56,10 +60,25 @@ interface FileViewerProps {
   index: number;
   onIndexChange: (index: number) => void;
   /** A staged file is still local: its viewer has nothing to hand to storage. */
-  onDownload?: (item: FileViewerItem) => void;
+  onDownload?: (item: FileViewerItem) => void | Promise<void>;
   onForward?: (item: FileViewerItem) => void | Promise<void>;
+  /** Closes the viewer and takes a chat member back to the source message. */
+  onJumpToMessage?: (item: FileViewerItem) => void;
   /** Set when the gallery is made of staged files the member can still remove. */
   onRemove?: (item: FileViewerItem) => void;
+}
+
+function formatMetadataDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  try {
+    return new Intl.DateTimeFormat('ar-SY-u-nu-latn', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date);
+  } catch {
+    return date.toISOString();
+  }
 }
 
 interface DocumentTextResponse {
@@ -86,6 +105,7 @@ export function FileViewer({
   onIndexChange,
   onDownload,
   onForward,
+  onJumpToMessage,
   onRemove,
 }: FileViewerProps) {
   const item = items[index] ?? null;
@@ -93,12 +113,45 @@ export function FileViewer({
     () => (item ? fileViewerKind(item.mimeType, item.fileName) : null),
     [item]
   );
+  const urlCacheRef = useRef(new Map<string, { url: string; at: number }>());
+  const noticeTimerRef = useRef<number | null>(null);
 
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [text, setText] = useState<{ value: string; cut: string | null } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [notice, setNoticeState] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+
+  const resolveItem = useCallback(
+    async (entry: FileViewerItem, refresh = false): Promise<string | null> => {
+      if (refresh) urlCacheRef.current.delete(entry.id);
+      const cached = urlCacheRef.current.get(entry.id);
+      if (cached && Date.now() - cached.at < 45_000) return cached.url;
+      const resolved = await entry.resolveUrl();
+      if (resolved) urlCacheRef.current.set(entry.id, { url: resolved, at: Date.now() });
+      return resolved;
+    },
+    []
+  );
+
+  function showNotice(message: string) {
+    setNoticeState(message);
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNoticeState(null), 2_500);
+  }
+
+  useEffect(
+    () => () => {
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    },
+    []
+  );
+
+  useEffect(() => {
+    setInfoOpen(false);
+  }, [item?.id]);
 
   const hasPrevious = items.length > 1 && index > 0;
   const hasNext = items.length > 1 && index < items.length - 1;
@@ -135,7 +188,7 @@ export function FileViewer({
     if (!open || !item) return;
 
     void Promise.resolve()
-      .then(() => item.resolveUrl())
+      .then(() => resolveItem(item))
       .then((resolved) => {
         if (!live) return;
         if (!resolved) setFailed(true);
@@ -148,7 +201,36 @@ export function FileViewer({
     return () => {
       live = false;
     };
-  }, [open, item, reloadKey]);
+  }, [open, item, reloadKey, resolveItem]);
+
+  // Warm the neighbouring pictures while the current one is being read. The
+  // resolved URLs live in the same short-lived cache the gallery reads, so a
+  // swipe reuses the already-loaded URL instead of minting a second one.
+  useEffect(() => {
+    if (!open || !item) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } })
+      .connection;
+    if (connection?.saveData) return;
+    let cancelled = false;
+    const prefetch = (entry: FileViewerItem | undefined) => {
+      if (!entry || fileViewerKind(entry.mimeType, entry.fileName) !== 'image') return;
+      void resolveItem(entry)
+        .then((resolved) => {
+          if (cancelled || !resolved) return;
+          const image = new Image();
+          image.decoding = 'async';
+          image.src = resolved;
+        })
+        .catch(() => {
+          // A failed prefetch is invisible; the swipe will resolve it again.
+        });
+    };
+    prefetch(items[index - 1]);
+    prefetch(items[index + 1]);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, item, items, index, resolveItem]);
 
   // Code is read as text in the browser, with a byte ceiling so a file that
   // claims to be code cannot make the page hold an entire archive.
@@ -254,8 +336,19 @@ export function FileViewer({
   }
 
   function retry() {
+    if (item) urlCacheRef.current.delete(item.id);
     setFailed(false);
     setReloadKey((value) => value + 1);
+  }
+
+  async function downloadItem(entry: FileViewerItem) {
+    if (!onDownload) return;
+    try {
+      await onDownload(entry);
+      showNotice(FILE_VIEWER_COPY.downloadStarted);
+    } catch {
+      showNotice(FILE_VIEWER_COPY.downloadFailed);
+    }
   }
 
   function renderStage() {
@@ -293,6 +386,9 @@ export function FileViewer({
           <ViewerImage
             url={url!}
             name={item.fileName}
+            blurhash={item.blurhash}
+            width={item.width}
+            height={item.height}
             isZoomed={isZoomed}
             stageRef={stageRef}
             imageRef={imageRef}
@@ -356,7 +452,7 @@ export function FileViewer({
             {onDownload && (
               <button
                 type="button"
-                onClick={() => onDownload(item)}
+                onClick={() => void downloadItem(item)}
                 className="rounded-full border border-border/60 px-4 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {FILE_VIEWER_COPY.download}
@@ -391,13 +487,42 @@ export function FileViewer({
           <span className="min-w-0 flex-1 truncate text-sm" title={item?.fileName}>
             {item?.fileName}
           </span>
+          {item &&
+          (item.senderName ||
+            item.createdAt ||
+            item.byteSize > 0 ||
+            (item.width && item.height)) ? (
+            <button
+              type="button"
+              onClick={() => setInfoOpen((current) => !current)}
+              aria-label={FILE_VIEWER_COPY.fileInfo}
+              aria-expanded={infoOpen}
+              title={FILE_VIEWER_COPY.fileInfo}
+              className={`rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                infoOpen ? 'bg-accent text-foreground' : ''
+              }`}
+            >
+              <Info className="size-5" />
+            </button>
+          ) : null}
+          {onJumpToMessage && item?.messageId && (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage(item)}
+              aria-label={FILE_VIEWER_COPY.jumpToMessage}
+              title={FILE_VIEWER_COPY.jumpToMessage}
+              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <MessageSquare className="size-5" />
+            </button>
+          )}
           {needsText && text && (
             <button
               type="button"
               onClick={() => void copyText()}
               aria-label={FILE_VIEWER_COPY.copy}
               title={copied ? FILE_VIEWER_COPY.copied : FILE_VIEWER_COPY.copy}
-              className="rounded-full p-2 hover:bg-accent"
+              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {copied ? <Check className="size-5" /> : <Copy className="size-5" />}
             </button>
@@ -407,7 +532,7 @@ export function FileViewer({
               type="button"
               onClick={() => void onForward(item)}
               aria-label={FILE_VIEWER_COPY.forward}
-              className="rounded-full p-2 hover:bg-accent"
+              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Forward className="size-5" />
             </button>
@@ -415,9 +540,9 @@ export function FileViewer({
           {onDownload && item && (
             <button
               type="button"
-              onClick={() => onDownload(item)}
+              onClick={() => void downloadItem(item)}
               aria-label={FILE_VIEWER_COPY.download}
-              className="rounded-full p-2 hover:bg-accent"
+              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Download className="size-5" />
             </button>
@@ -427,14 +552,69 @@ export function FileViewer({
               type="button"
               onClick={() => onRemove(item)}
               aria-label={`${FILE_VIEWER_COPY.remove} ${item.fileName}`}
-              className="rounded-full p-2 hover:bg-accent"
+              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Trash2 className="size-5" />
             </button>
           )}
         </header>
 
+        {infoOpen && item ? (
+          <div
+            role="region"
+            aria-label={FILE_VIEWER_COPY.fileInfo}
+            className="shrink-0 border-b border-border/60 bg-background/70 px-3 py-2 text-xs text-muted-foreground"
+          >
+            <dl className="flex flex-wrap gap-x-4 gap-y-1">
+              {item.senderName ? (
+                <div className="flex items-center gap-1">
+                  <dt>{FILE_VIEWER_COPY.metadataSender}:</dt>
+                  <dd className="text-foreground">{item.senderName}</dd>
+                </div>
+              ) : null}
+              {item.createdAt ? (
+                <div className="flex items-center gap-1">
+                  <dt>{FILE_VIEWER_COPY.metadataDate}:</dt>
+                  <dd className="text-foreground">{formatMetadataDate(item.createdAt)}</dd>
+                </div>
+              ) : null}
+              {item.byteSize > 0 ? (
+                <div className="flex items-center gap-1">
+                  <dt>{FILE_VIEWER_COPY.metadataSize}:</dt>
+                  <dd className="font-digits text-foreground" dir="ltr">
+                    {formatAttachmentSize(item.byteSize)}
+                  </dd>
+                </div>
+              ) : null}
+              {item.width && item.height ? (
+                <div className="flex items-center gap-1">
+                  <dt>{FILE_VIEWER_COPY.metadataDimensions}:</dt>
+                  <dd className="font-digits text-foreground" dir="ltr">
+                    {item.width} × {item.height}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+        ) : null}
+
+        {notice ? (
+          <p
+            role="status"
+            className="shrink-0 border-b border-border/60 bg-primary/10 px-3 py-1 text-center text-xs font-medium text-foreground"
+          >
+            {notice}
+          </p>
+        ) : null}
+
         <div className="relative min-h-0 flex-1 overflow-hidden">{renderStage()}</div>
+
+        <ViewerGalleryStrip
+          items={items}
+          index={index}
+          resolveItem={resolveItem}
+          onSelect={onIndexChange}
+        />
 
         <footer className="flex shrink-0 items-center justify-center gap-3 border-t border-border/60 px-3 py-2 safe-area-inset-bottom">
           {items.length > 1 && (
