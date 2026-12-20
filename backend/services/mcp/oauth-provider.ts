@@ -11,7 +11,7 @@ import {
   readBridgeSession,
 } from '@/backend/shared/mcp-token-crypto';
 import { createMcpBridgeSessionRevoker, type McpBridgeSessionRevoker } from './bridge-session';
-import { isSameRedirectUri } from './redirect-uri';
+import { allowsRedirectUri, isSameRedirectUri } from './redirect-uri';
 import { ALL_SCOPES, type McpScope } from './scope';
 import { invalidateTokenCache, invalidateUserCache } from './token-cache';
 
@@ -43,17 +43,36 @@ export type McpOAuthErrorCode =
   | 'access_denied'
   | 'server_error';
 
+export interface McpOAuthErrorMetadata {
+  /**
+   * The verified client redirect target when the error may be sent back to it
+   * (RFC 6749 §4.1.2.1); null means the route must answer the caller directly.
+   */
+  redirectUri?: string | null;
+  /** Set when a known client requested a redirect_uri it did not register. */
+  registeredRedirectUris?: readonly string[] | null;
+}
+
 export class McpOAuthError extends Error {
   readonly status: number;
   readonly code: McpOAuthErrorCode;
   readonly errorDescription: string;
+  readonly redirectUri: string | null;
+  readonly registeredRedirectUris: readonly string[] | null;
 
-  constructor(status: number, code: McpOAuthErrorCode, errorDescription: string) {
+  constructor(
+    status: number,
+    code: McpOAuthErrorCode,
+    errorDescription: string,
+    metadata: McpOAuthErrorMetadata = {}
+  ) {
     super(errorDescription);
     this.name = 'McpOAuthError';
     this.status = status;
     this.code = code;
     this.errorDescription = errorDescription;
+    this.redirectUri = metadata.redirectUri ?? null;
+    this.registeredRedirectUris = metadata.registeredRedirectUris ?? null;
   }
 }
 
@@ -72,6 +91,22 @@ export interface TokenResponse {
   scope: string;
 }
 
+export interface ValidateAuthorizationRequestInput {
+  clientId: string | null;
+  redirectUri: string | null;
+  /** When supplied, must be `code`; the consent page and POST have no response_type. */
+  responseType?: string | null;
+  codeChallenge: string | null;
+  codeChallengeMethod: string | null;
+}
+
+export interface ValidatedAuthorizationRequest {
+  client: McpOAuthClientRecord;
+  redirectUri: string;
+  codeChallenge: string;
+  codeChallengeMethod: 'S256';
+}
+
 export interface VerifiedAccessToken {
   clientId: string;
   userId: string;
@@ -82,6 +117,16 @@ export interface VerifiedAccessToken {
 export interface McpOAuthProvider {
   /** Load a registered OAuth client by its public client_id. */
   getClient(clientId: string): Promise<McpOAuthClientRecord | null>;
+
+  /**
+   * Validate an authorization request before any door shows or accepts consent:
+   * the client exists, response_type is code when supplied, the registration is
+   * unexpired, redirect_uri is registered for it, and PKCE S256 is explicit.
+   * A refusal that may be redirected carries the verified redirect target.
+   */
+  validateAuthorizationRequest(
+    input: ValidateAuthorizationRequestInput
+  ): Promise<ValidatedAuthorizationRequest>;
 
   /** Register a first-party or dynamic OAuth client (RFC 7591 subset). */
   registerClient(input: {
@@ -176,6 +221,14 @@ export function createMcpOAuthProvider(deps: McpOAuthProviderDeps): McpOAuthProv
       return repo.getClient(clientId);
     },
 
+    async validateAuthorizationRequest(input) {
+      const client = input.clientId ? await repo.getClient(input.clientId) : null;
+      if (!client) {
+        throw new McpOAuthError(401, 'unauthorized_client', 'Unknown client_id');
+      }
+      return assertAuthorizationRequest(client, input);
+    },
+
     async registerClient(input) {
       const requested = input.scopes ?? [];
       const scopes = requested.filter((s): s is McpScope => ALL_SCOPES.includes(s));
@@ -191,27 +244,32 @@ export function createMcpOAuthProvider(deps: McpOAuthProviderDeps): McpOAuthProv
     },
 
     async createAuthorizationCode(input) {
+      const validated = assertAuthorizationRequest(input.client, {
+        redirectUri: input.redirectUri,
+        codeChallenge: input.codeChallenge,
+        codeChallengeMethod: input.codeChallengeMethod,
+      });
       const code = generateOpaqueToken();
       const expiresAt = new Date(Date.now() + AUTH_CODE_TTL_MS);
       await repo.saveAuthCode({
         codeHash: hashToken(code),
         clientId: input.client.id,
         userId: input.userId,
-        codeChallenge: input.codeChallenge ?? '',
-        challengeMethod: input.codeChallengeMethod ?? 'S256',
-        redirectUri: input.redirectUri,
+        codeChallenge: validated.codeChallenge,
+        challengeMethod: validated.codeChallengeMethod,
+        redirectUri: validated.redirectUri,
         scope: input.scope,
         sessionEnc: input.sessionEnc,
         expiresAt,
       });
-      return { code, redirectUri: input.redirectUri };
+      return { code, redirectUri: validated.redirectUri };
     },
 
     verifyPkce,
 
     async exchangeCodeForTokens(input) {
-      if (input.client.expires_at && new Date(input.client.expires_at).getTime() < Date.now()) {
-        throw new McpOAuthError(400, 'invalid_client', 'Client registration has expired');
+      if (isClientExpired(input.client)) {
+        throw new McpOAuthError(401, 'invalid_client', 'Client registration has expired');
       }
       authenticateClient(input.client, input.clientSecret);
 
@@ -267,8 +325,8 @@ export function createMcpOAuthProvider(deps: McpOAuthProviderDeps): McpOAuthProv
     },
 
     async refreshAccessToken(input) {
-      if (input.client.expires_at && new Date(input.client.expires_at).getTime() < Date.now()) {
-        throw new McpOAuthError(400, 'invalid_client', 'Client registration has expired');
+      if (isClientExpired(input.client)) {
+        throw new McpOAuthError(401, 'invalid_client', 'Client registration has expired');
       }
       authenticateClient(input.client, input.clientSecret);
 
@@ -433,6 +491,67 @@ async function revokeOwnedBridgeSessions(
     }
   }
   await Promise.allSettled([...owned].map((refreshToken) => revoker.revoke(refreshToken)));
+}
+
+function isClientExpired(client: McpOAuthClientRecord): boolean {
+  return client.expires_at !== null && new Date(client.expires_at).getTime() < Date.now();
+}
+
+/**
+ * The one authorization-request policy: client registration, response type,
+ * expiry, redirect allowlist and explicit PKCE S256. Every door calls it through
+ * `validateAuthorizationRequest`, and `createAuthorizationCode` re-checks it so a
+ * future caller cannot mint a code from an unvalidated request.
+ */
+function assertAuthorizationRequest(
+  client: McpOAuthClientRecord,
+  input: Omit<ValidateAuthorizationRequestInput, 'clientId'>
+): ValidatedAuthorizationRequest {
+  const requestedRedirectUri = input.redirectUri ?? null;
+  const registeredRedirect =
+    requestedRedirectUri !== null && allowsRedirectUri(client.redirect_uris, requestedRedirectUri);
+
+  if (input.responseType !== undefined && input.responseType !== 'code') {
+    throw new McpOAuthError(
+      400,
+      'unsupported_response_type',
+      'response_type must be "code"',
+      registeredRedirect && requestedRedirectUri !== null
+        ? { redirectUri: requestedRedirectUri }
+        : undefined
+    );
+  }
+  if (isClientExpired(client)) {
+    throw new McpOAuthError(
+      401,
+      'unauthorized_client',
+      'Client registration has expired',
+      registeredRedirect && requestedRedirectUri !== null
+        ? { redirectUri: requestedRedirectUri }
+        : undefined
+    );
+  }
+  if (!registeredRedirect || requestedRedirectUri === null) {
+    throw new McpOAuthError(
+      400,
+      'invalid_request',
+      'redirect_uri is not registered for this client',
+      {
+        registeredRedirectUris: client.redirect_uris,
+      }
+    );
+  }
+  if (!input.codeChallenge || input.codeChallengeMethod !== 'S256') {
+    throw new McpOAuthError(400, 'invalid_request', 'code_challenge (S256) is required', {
+      redirectUri: requestedRedirectUri,
+    });
+  }
+  return {
+    client,
+    redirectUri: requestedRedirectUri,
+    codeChallenge: input.codeChallenge,
+    codeChallengeMethod: 'S256',
+  };
 }
 
 function authenticateClient(client: McpOAuthClientRecord, clientSecret?: string): void {

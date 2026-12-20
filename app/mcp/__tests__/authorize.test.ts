@@ -1,21 +1,38 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { NextRequest, NextResponse } from 'next/server';
+import type { McpOAuthRepository } from '@/backend/repositories/mcp/mcp-oauth-repository';
 import { env } from '@/backend/config/env';
 
-const mockGetClient = vi.fn();
-const mockGetUser = vi.fn();
-const mockGetSession = vi.fn();
-const { mockCheckRateLimitApi } = vi.hoisted(() => ({ mockCheckRateLimitApi: vi.fn() }));
-
-vi.mock('@/backend/middleware/http', () => ({ checkRateLimitApi: mockCheckRateLimitApi }));
-
-vi.mock('@/backend/config/mcp', () => ({
-  createDefaultMcpOAuthProvider: () => ({ getClient: mockGetClient }),
+const mocks = vi.hoisted(() => ({
+  getClient: vi.fn(),
+  saveAuthCode: vi.fn(),
+  getUser: vi.fn(),
+  getSession: vi.fn(),
+  checkRateLimitApi: vi.fn(),
 }));
+
+vi.mock('@/backend/middleware/http', () => ({ checkRateLimitApi: mocks.checkRateLimitApi }));
+
+// The route runs the real OAuth provider against the mocked store, so these
+// specs exercise the shared authorization-request policy, not a copy of it.
+vi.mock('@/backend/config/mcp', async () => {
+  const { createMcpOAuthProvider } = await vi.importActual<
+    typeof import('@/backend/services/mcp/oauth-provider')
+  >('@/backend/services/mcp/oauth-provider');
+  return {
+    createDefaultMcpOAuthProvider: () =>
+      createMcpOAuthProvider({
+        repo: {
+          getClient: mocks.getClient,
+          saveAuthCode: mocks.saveAuthCode,
+        } as unknown as McpOAuthRepository,
+      }),
+  };
+});
 
 vi.mock('@/backend/config/supabase-server', () => ({
   createServerSupabaseClient: () => ({
-    auth: { getUser: () => mockGetUser(), getSession: () => mockGetSession() },
+    auth: { getUser: () => mocks.getUser(), getSession: () => mocks.getSession() },
   }),
 }));
 
@@ -51,13 +68,13 @@ async function readBody(res: NextResponse): Promise<{ error: string }> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCheckRateLimitApi.mockResolvedValue(null);
-  mockGetClient.mockResolvedValue(client);
+  mocks.checkRateLimitApi.mockResolvedValue(null);
+  mocks.getClient.mockResolvedValue(client);
 });
 
 describe('GET /mcp/authorize — rate limiting', () => {
   it('returns 429 without a client lookup or a getUser when the limit is exceeded', async () => {
-    mockCheckRateLimitApi.mockResolvedValue({
+    mocks.checkRateLimitApi.mockResolvedValue({
       status: 429,
       body: { success: false, error: 'limited' },
     });
@@ -73,24 +90,24 @@ describe('GET /mcp/authorize — rate limiting', () => {
     );
 
     expect(res.status).toBe(429);
-    expect(mockGetClient).not.toHaveBeenCalled();
-    expect(mockGetUser).not.toHaveBeenCalled();
+    expect(mocks.getClient).not.toHaveBeenCalled();
+    expect(mocks.getUser).not.toHaveBeenCalled();
   });
 
   it('limits the caller IP on its own bucket, fail-closed, before the client lookup', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
 
     await GET(makeReq({ response_type: 'code', client_id: 'client-1' }));
 
-    expect(mockCheckRateLimitApi).toHaveBeenCalledWith({
+    expect(mocks.checkRateLimitApi).toHaveBeenCalledWith({
       key: `mcp-authorize:${IP}`,
       limit: 30,
       windowMs: 10 * 60 * 1000,
       message: expect.any(String),
       failClosed: true,
     });
-    expect(mockCheckRateLimitApi.mock.invocationCallOrder[0]).toBeLessThan(
-      mockGetClient.mock.invocationCallOrder[0] as number
+    expect(mocks.checkRateLimitApi.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.getClient.mock.invocationCallOrder[0] as number
     );
   });
 });
@@ -113,7 +130,7 @@ describe('GET /mcp/authorize', () => {
   });
 
   it('never redirects when the client is unknown', async () => {
-    mockGetClient.mockResolvedValue(null);
+    mocks.getClient.mockResolvedValue(null);
     const res = await GET(
       makeReq({ response_type: 'bogus', redirect_uri: 'https://evil.example' })
     );
@@ -156,11 +173,11 @@ describe('GET /mcp/authorize', () => {
   // holds and binds a fresh loopback port per run. The port is not part of the
   // registration (RFC 8252 §7.3), so the second run used to be refused.
   it('accepts the loopback port a native client bound this run', async () => {
-    mockGetClient.mockResolvedValue({
+    mocks.getClient.mockResolvedValue({
       ...client,
       redirect_uris: ['http://127.0.0.1:52151/callback'],
     });
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u1', email: 'user@example.com' } },
     });
 
@@ -180,7 +197,7 @@ describe('GET /mcp/authorize', () => {
   });
 
   it('still refuses a loopback redirect on another path', async () => {
-    mockGetClient.mockResolvedValue({
+    mocks.getClient.mockResolvedValue({
       ...client,
       redirect_uris: ['http://127.0.0.1:52151/callback'],
     });
@@ -202,7 +219,7 @@ describe('GET /mcp/authorize', () => {
   });
 
   it('does not redirect an expired client to an unregistered redirect_uri', async () => {
-    mockGetClient.mockResolvedValue({ ...client, expires_at: '2020-01-01T00:00:00.000Z' });
+    mocks.getClient.mockResolvedValue({ ...client, expires_at: '2020-01-01T00:00:00.000Z' });
     const res = await GET(
       makeReq({
         response_type: 'code',
@@ -215,7 +232,7 @@ describe('GET /mcp/authorize', () => {
   });
 
   it('redirects an unauthenticated user to login preserving the full authorize URL', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
     const res = await GET(
       makeReq({
         response_type: 'code',
@@ -241,8 +258,25 @@ describe('GET /mcp/authorize', () => {
     expect(authorizeQuery.get('code_challenge_method')).toBe('S256');
   });
 
+  it('refuses a missing code_challenge_method even when code_challenge is present', async () => {
+    const res = await GET(
+      makeReq({
+        response_type: 'code',
+        client_id: 'client-1',
+        redirect_uri: 'https://client.example/callback',
+        state: 'state-123',
+        code_challenge: 'challenge',
+      })
+    );
+    expect(res.status).toBe(302);
+    const location = res.headers.get('location') ?? '';
+    expect(location).toContain('error=invalid_request');
+    expect(location).toContain('code_challenge');
+    expect(mocks.getUser).not.toHaveBeenCalled();
+  });
+
   it('forwards an authenticated user to the consent page with the query preserved', async () => {
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u1', email: 'user@example.com' } },
     });
     const res = await GET(

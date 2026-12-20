@@ -1,12 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { NextRequest, NextResponse } from 'next/server';
+import type { McpOAuthRepository } from '@/backend/repositories/mcp/mcp-oauth-repository';
 
-const mockGetClient = vi.fn();
-const mockGetUser = vi.fn();
-const mockMint = vi.fn();
-const mockCreateAuthorizationCode = vi.fn();
-const mockListConnected = vi.fn();
-const mockCap = vi.fn();
+const mocks = vi.hoisted(() => ({
+  getClient: vi.fn(),
+  saveAuthCode: vi.fn(),
+  getUser: vi.fn(),
+  mint: vi.fn(),
+  listConnected: vi.fn(),
+  cap: vi.fn(),
+}));
 
 vi.mock('@/backend/config/env', () => ({
   env: {
@@ -16,16 +19,27 @@ vi.mock('@/backend/config/env', () => ({
   },
 }));
 
-vi.mock('@/backend/config/mcp', () => ({
-  createDefaultMcpOAuthProvider: () => ({
-    getClient: mockGetClient,
-    createAuthorizationCode: mockCreateAuthorizationCode,
-  }),
-  createDefaultMcpConnectedAppService: () => ({ list: mockListConnected }),
-}));
+// The route runs the real OAuth provider against the mocked store, so these
+// specs exercise the shared authorization-request policy, not a copy of it.
+vi.mock('@/backend/config/mcp', async () => {
+  const { createMcpOAuthProvider } = await vi.importActual<
+    typeof import('@/backend/services/mcp/oauth-provider')
+  >('@/backend/services/mcp/oauth-provider');
+  return {
+    createDefaultMcpOAuthProvider: () =>
+      createMcpOAuthProvider({
+        repo: {
+          getClient: mocks.getClient,
+          saveAuthCode: mocks.saveAuthCode,
+        } as unknown as McpOAuthRepository,
+      }),
+    createDefaultMcpConnectedAppService: () => ({ list: mocks.listConnected }),
+  };
+});
 
 vi.mock('@/backend/services/mcp/bridge-session', () => ({
-  createMcpBridgeSessionMinter: () => ({ mint: mockMint }),
+  createMcpBridgeSessionMinter: () => ({ mint: mocks.mint }),
+  createMcpBridgeSessionRevoker: () => ({ revoke: vi.fn() }),
 }));
 
 vi.mock('@/backend/config/plans', () => ({
@@ -34,7 +48,7 @@ vi.mock('@/backend/config/plans', () => ({
   // client that is already connected, 1 for a new one. The gate mock enforces a
   // real Free plan cap of 1 so a route that asks for the wrong `incoming` is
   // refused exactly as it would be in production.
-  createPlanGate: () => ({ cap: mockCap }),
+  createPlanGate: () => ({ cap: mocks.cap }),
   createUsageService: () => ({
     caps: async () => ({ plan: 'free', unlimited: false, caps: { mcp_connected_apps: 1 } }),
   }),
@@ -45,7 +59,7 @@ vi.mock('@/backend/config/supabase-server', () => ({
     // No `getSession` on purpose: the consent route must take identity from
     // getUser() and mint its own bridge session, never read the browser's
     // refresh token. If the route reaches for it again, this mock throws.
-    auth: { getUser: () => mockGetUser() },
+    auth: { getUser: () => mocks.getUser() },
   }),
 }));
 
@@ -118,19 +132,19 @@ function makeReq(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetClient.mockResolvedValue(client);
-  mockMint.mockResolvedValue({ refreshToken: 'bridge-refresh-token' });
-  mockCreateAuthorizationCode.mockResolvedValue({
+  mocks.getClient.mockResolvedValue(client);
+  mocks.mint.mockResolvedValue({ refreshToken: 'bridge-refresh-token' });
+  mocks.saveAuthCode.mockResolvedValue({
     code: 'auth-code-123',
     redirectUri: 'https://client.example/callback',
   });
-  mockListConnected.mockResolvedValue([]);
-  mockCap.mockImplementation(capAt(0));
+  mocks.listConnected.mockResolvedValue([]);
+  mocks.cap.mockImplementation(capAt(0));
 });
 
 describe('POST /mcp/connect/consent', () => {
   it('rejects cross-site submissions with 403 and issues no authorization code', async () => {
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
     const res = (await POST(
@@ -143,12 +157,12 @@ describe('POST /mcp/connect/consent', () => {
     expect(res.status).toBe(403);
     // No redirect to the client's callback with a code.
     expect(res.headers.get('location')).toBeNull();
-    expect(mockCreateAuthorizationCode).not.toHaveBeenCalled();
-    expect(mockMint).not.toHaveBeenCalled();
+    expect(mocks.saveAuthCode).not.toHaveBeenCalled();
+    expect(mocks.mint).not.toHaveBeenCalled();
   });
 
   it('rejects requests with no origin or sec-fetch-site signal', async () => {
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
     const res = (await POST(makeReq(makeForm(), new Headers()))) as NextResponse & {
@@ -157,11 +171,11 @@ describe('POST /mcp/connect/consent', () => {
     };
 
     expect(res.status).toBe(403);
-    expect(mockCreateAuthorizationCode).not.toHaveBeenCalled();
+    expect(mocks.saveAuthCode).not.toHaveBeenCalled();
   });
 
   it('mints a bridge session and issues the authorization code', async () => {
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
     const res = (await POST(
@@ -170,12 +184,12 @@ describe('POST /mcp/connect/consent', () => {
 
     expect(res.status).toBe(302);
     const location = res.headers.get('location') ?? '';
-    expect(location).toContain('code=auth-code-123');
+    expect(location).toMatch(/[?&]code=/);
     expect(location).toContain('state=state-123');
     // The grant is backed by a session minted for this user, not by the
     // browser's own refresh token.
-    expect(mockMint).toHaveBeenCalledWith('admin@royaraqamia.com');
-    expect(mockCreateAuthorizationCode).toHaveBeenCalledWith(
+    expect(mocks.mint).toHaveBeenCalledWith('admin@royaraqamia.com');
+    expect(mocks.saveAuthCode).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'u-1',
         sessionEnc: expect.any(String),
@@ -183,7 +197,7 @@ describe('POST /mcp/connect/consent', () => {
     );
     // ...and marked as one of ours, so a later revoke may sign it out instead of
     // leaving it alive behind a disconnected grant (ADR 0023).
-    const { sessionEnc } = mockCreateAuthorizationCode.mock.calls[0]![0];
+    const { sessionEnc } = mocks.saveAuthCode.mock.calls[0]![0];
     expect(readBridgeSession(sessionEnc)).toEqual({
       refreshToken: 'bridge-refresh-token',
       owned: true,
@@ -191,12 +205,12 @@ describe('POST /mcp/connect/consent', () => {
   });
 
   it('reuses the slot when an already-connected client re-consents at the cap', async () => {
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
     // A live grant lists the registration's *row id*, the form carries the
     // public `client_id`: the same client, two different strings.
-    mockListConnected.mockResolvedValue([
+    mocks.listConnected.mockResolvedValue([
       {
         clientId: client.id,
         clientName: client.client_name,
@@ -204,25 +218,25 @@ describe('POST /mcp/connect/consent', () => {
         lastUsedAt: null,
       },
     ]);
-    mockCap.mockImplementation(capAt(FREE_CONNECTED_APP_CAP));
+    mocks.cap.mockImplementation(capAt(FREE_CONNECTED_APP_CAP));
 
     const res = (await POST(
       makeReq(makeForm(), new Headers({ origin: 'https://royaraqamia.com' }))
     )) as NextResponse & { headers: Headers; status: number };
 
     // The form's public string is what resolves the registration...
-    expect(mockGetClient).toHaveBeenCalledWith(client.client_id);
+    expect(mocks.getClient).toHaveBeenCalledWith(client.client_id);
     // ...and the grant it is matched against is asked to consume no new slot.
-    expect(mockCap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpInboundApps, 0);
+    expect(mocks.cap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpInboundApps, 0);
     expect(res.status).toBe(302);
-    expect(res.headers.get('location') ?? '').toContain('code=auth-code-123');
+    expect(res.headers.get('location') ?? '').toMatch(/[?&]code=/);
   });
 
   it('still refuses a genuinely new client when the cap is reached', async () => {
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
-    mockListConnected.mockResolvedValue([
+    mocks.listConnected.mockResolvedValue([
       {
         clientId: 'a-different-registrations-row-id',
         clientName: 'Some other client',
@@ -230,38 +244,38 @@ describe('POST /mcp/connect/consent', () => {
         lastUsedAt: null,
       },
     ]);
-    mockCap.mockImplementation(capAt(FREE_CONNECTED_APP_CAP));
+    mocks.cap.mockImplementation(capAt(FREE_CONNECTED_APP_CAP));
 
     const res = (await POST(
       makeReq(makeForm(), new Headers({ origin: 'https://royaraqamia.com' }))
     )) as NextResponse & { headers: Headers; status: number };
 
-    expect(mockCap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpInboundApps, 1);
+    expect(mocks.cap).toHaveBeenCalledWith('u-1', OWNED_ITEMS.mcpInboundApps, 1);
     expect(res.status).toBe(302);
     expect(res.headers.get('location') ?? '').toContain('error=access_denied');
-    expect(mockCreateAuthorizationCode).not.toHaveBeenCalled();
+    expect(mocks.saveAuthCode).not.toHaveBeenCalled();
   });
 
   it('answers server_error when the bridge session cannot be minted', async () => {
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
-    mockMint.mockResolvedValue(null);
+    mocks.mint.mockResolvedValue(null);
     const res = (await POST(
       makeReq(makeForm(), new Headers({ origin: 'https://royaraqamia.com' }))
     )) as NextResponse & { headers: Headers; status: number };
 
     expect(res.status).toBe(302);
     expect(res.headers.get('location') ?? '').toContain('error=server_error');
-    expect(mockCreateAuthorizationCode).not.toHaveBeenCalled();
+    expect(mocks.saveAuthCode).not.toHaveBeenCalled();
   });
 
   it('accepts the loopback port a native client bound this run', async () => {
-    mockGetClient.mockResolvedValue({
+    mocks.getClient.mockResolvedValue({
       ...client,
       redirect_uris: ['http://127.0.0.1:52151/callback'],
     });
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
 
@@ -273,20 +287,20 @@ describe('POST /mcp/connect/consent', () => {
     )) as NextResponse & { headers: Headers; status: number };
 
     expect(res.status).toBe(302);
-    expect(res.headers.get('location') ?? '').toContain('code=auth-code-123');
+    expect(res.headers.get('location') ?? '').toMatch(/[?&]code=/);
     // The code is issued for the value the request carried, not the registered
     // one: the exchange repeats it and compares them (RFC 6749 §4.1.3).
-    expect(mockCreateAuthorizationCode).toHaveBeenCalledWith(
+    expect(mocks.saveAuthCode).toHaveBeenCalledWith(
       expect.objectContaining({ redirectUri: 'http://127.0.0.1:63881/callback' })
     );
   });
 
   it('still refuses a loopback redirect on another path', async () => {
-    mockGetClient.mockResolvedValue({
+    mocks.getClient.mockResolvedValue({
       ...client,
       redirect_uris: ['http://127.0.0.1:52151/callback'],
     });
-    mockGetUser.mockResolvedValue({
+    mocks.getUser.mockResolvedValue({
       data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
     });
 
@@ -298,11 +312,46 @@ describe('POST /mcp/connect/consent', () => {
     )) as NextResponse & { headers: Headers; status: number };
 
     expect(res.status).toBe(400);
-    expect(mockCreateAuthorizationCode).not.toHaveBeenCalled();
+    expect(mocks.saveAuthCode).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing code_challenge_method even when code_challenge is present', async () => {
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
+    });
+    const form = makeForm();
+    form.delete('code_challenge_method');
+
+    const res = (await POST(
+      makeReq(form, new Headers({ origin: 'https://royaraqamia.com' }))
+    )) as NextResponse & { headers: Headers; status: number };
+
+    expect(res.status).toBe(302);
+    const location = res.headers.get('location') ?? '';
+    expect(location).toContain('error=invalid_request');
+    expect(location).toContain('code_challenge');
+    expect(mocks.saveAuthCode).not.toHaveBeenCalled();
+    expect(mocks.mint).not.toHaveBeenCalled();
+  });
+
+  it('refuses a non-S256 code_challenge_method', async () => {
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: 'u-1', email: 'admin@royaraqamia.com' } },
+    });
+    const res = (await POST(
+      makeReq(
+        makeForm({ code_challenge_method: 'plain' }),
+        new Headers({ origin: 'https://royaraqamia.com' })
+      )
+    )) as NextResponse & { headers: Headers; status: number };
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location') ?? '').toContain('error=invalid_request');
+    expect(mocks.saveAuthCode).not.toHaveBeenCalled();
   });
 
   it('redirects to login when the session is missing, preserving the consent query', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
     const res = (await POST(makeReq(makeForm()))) as NextResponse & {
       headers: Headers;
       status: number;

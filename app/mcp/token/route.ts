@@ -39,13 +39,6 @@ export async function POST(req: NextRequest) {
       { status: 401, headers: { ...noStore(), 'WWW-Authenticate': 'Basic' } }
     );
   }
-  if (client.expires_at && new Date(client.expires_at).getTime() < Date.now()) {
-    return NextResponse.json(
-      { error: 'invalid_client', error_description: 'Client registration has expired' },
-      { status: 401, headers: { ...noStore(), 'WWW-Authenticate': 'Basic' } }
-    );
-  }
-
   try {
     if (grantType === 'authorization_code') {
       const code = (form.get('code') as string) ?? '';
@@ -86,7 +79,13 @@ export async function POST(req: NextRequest) {
     if (err instanceof McpOAuthError) {
       return NextResponse.json(
         { error: err.code, error_description: err.errorDescription },
-        { status: err.status, headers: noStore() }
+        {
+          status: err.status,
+          headers:
+            err.code === 'invalid_client'
+              ? { ...noStore(), 'WWW-Authenticate': 'Basic' }
+              : noStore(),
+        }
       );
     }
     return NextResponse.json(

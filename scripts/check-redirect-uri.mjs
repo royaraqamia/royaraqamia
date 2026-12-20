@@ -31,6 +31,9 @@ const SCANNED_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.js'];
 /** The one module allowed to decide whether a redirect target is acceptable. */
 export const MODULE = 'backend/services/mcp/redirect-uri.ts';
 
+/** The OAuth provider owns the surrounding authorization-request policy. */
+export const OWNER = 'backend/services/mcp/oauth-provider.ts';
+
 /** Tests describe redirect targets on purpose; they are not served. */
 export const EXCLUDED = ['__tests__/', '.test.', '.spec.', 'backend/config/generated/', MODULE];
 
@@ -46,6 +49,34 @@ export const FORBIDDEN = [
   {
     why: 'compares redirect_uri values with === (use isSameRedirectUri)',
     pattern: /\bredirect_uri\b\s*[!=]==/,
+  },
+];
+
+/**
+ * The rest of the authorization-request policy belongs to the OAuth provider:
+ * every door calls `validateAuthorizationRequest` instead of re-implementing
+ * the redirect allowlist, registration expiry or PKCE check.
+ */
+export const REQUEST_POLICY_FORBIDDEN = [
+  {
+    why: 'validates a redirect allowlist outside the OAuth provider (use validateAuthorizationRequest)',
+    pattern: /\ballowsRedirectUri\b/,
+    allowedIn: [MODULE, OWNER],
+  },
+  {
+    why: 'checks client expiry outside the OAuth provider (use validateAuthorizationRequest)',
+    pattern: /\bclient\.expires_at\b/,
+    allowedIn: [OWNER],
+  },
+  {
+    why: 'compares PKCE outside the OAuth provider (use validateAuthorizationRequest)',
+    pattern: /\bcodeChallengeMethod\s*!==\s*['"]S256['"]/,
+    allowedIn: [OWNER],
+  },
+  {
+    why: 'defaults a missing PKCE method outside the OAuth provider (require explicit S256)',
+    pattern: /\bcodeChallengeMethod\b[^\n]*\?\?\s*['"]S256['"]/,
+    allowedIn: [OWNER],
   },
 ];
 
@@ -78,12 +109,17 @@ function isComment(line) {
   return trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*');
 }
 
-/** `{ line, text, why }` for every line that compares a redirect URI as text. */
-export function redirectUriLines(text) {
+/** `{ line, text, why }` for every line that duplicates a redirect/OAuth-request policy. */
+export function redirectUriLines(text, file) {
   const found = [];
   text.split('\n').forEach((line, index) => {
     if (isComment(line)) return;
-    const hit = FORBIDDEN.find(({ pattern }) => pattern.test(line));
+    const hit =
+      FORBIDDEN.find(({ pattern }) => pattern.test(line)) ??
+      REQUEST_POLICY_FORBIDDEN.find(
+        ({ pattern, allowedIn }) =>
+          file !== undefined && !allowedIn.includes(file) && pattern.test(line)
+      );
     if (hit) found.push({ line: index + 1, text: line.trim(), why: hit.why });
   });
   return found;
@@ -96,7 +132,7 @@ export function scan(files, cwd = process.cwd()) {
     if (!isScanned(file)) continue;
     const text = readText(file, cwd);
     if (text === null) continue;
-    const lines = redirectUriLines(text);
+    const lines = redirectUriLines(text, file);
     if (lines.length > 0) offenders.push({ file, lines });
   }
   return offenders;
@@ -106,7 +142,9 @@ export function main({ cwd = process.cwd(), log = console.log } = {}) {
   const offenders = scan(listedFiles(cwd), cwd);
 
   if (offenders.length === 0) {
-    log('Redirect URIs are compared by the redirect-uri module everywhere.');
+    log(
+      'Redirect URIs and authorization-request policy are owned by the redirect-uri module and the OAuth provider.'
+    );
     return 0;
   }
 
@@ -117,7 +155,9 @@ export function main({ cwd = process.cwd(), log = console.log } = {}) {
     }
   }
   log('');
-  log(`Compare redirect URIs with ${MODULE} (ADR 0179); a loopback port is not a string.`);
+  log(
+    `Compare redirect URIs with ${MODULE} (ADR 0179) and validate authorization requests with ${OWNER}.`
+  );
   return 1;
 }
 

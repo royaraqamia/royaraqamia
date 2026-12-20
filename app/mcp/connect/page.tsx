@@ -4,7 +4,12 @@ import { redirect } from 'next/navigation';
 import { createServerSupabaseClient } from '@/backend/config/supabase-server';
 import { createDefaultMcpOAuthProvider } from '@/backend/config/mcp';
 import { effectiveScopes, parseScopes, scopesToLabels } from '@/backend/services/mcp/scope';
-import { allowsRedirectUri } from '@/backend/services/mcp/redirect-uri';
+import { McpOAuthError } from '@/backend/services/mcp/oauth-provider';
+import {
+  authorizationPath,
+  loginRedirectPath,
+  readAuthorizationRequest,
+} from '@/backend/services/mcp/oauth-http';
 import {
   Card,
   CardContent,
@@ -55,39 +60,32 @@ export default async function ConnectPage({
   searchParams: Promise<ConnectSearchParams>;
 }) {
   const params = await searchParams;
-  const clientId = params.client_id;
-  const redirectUri = params.redirect_uri;
-  const scope = params.scope ?? '';
-  const state = params.state ?? '';
-  const codeChallenge = params.code_challenge;
-  const codeChallengeMethod = params.code_challenge_method;
+  const request = readAuthorizationRequest(params);
+  const clientId = request.clientId ?? '';
+  const scope = request.scope ?? '';
+  const state = request.state ?? '';
 
   const provider = createDefaultMcpOAuthProvider();
-  const client = clientId ? await provider.getClient(clientId) : null;
-
-  if (!client || !redirectUri || !allowsRedirectUri(client.redirect_uris, redirectUri)) {
-    redirect('/');
+  let validated;
+  try {
+    validated = await provider.validateAuthorizationRequest({
+      clientId: request.clientId,
+      redirectUri: request.redirectUri,
+      codeChallenge: request.codeChallenge,
+      codeChallengeMethod: request.codeChallengeMethod,
+    });
+  } catch (err) {
+    if (err instanceof McpOAuthError) redirect('/');
+    throw err;
   }
-  if (client.expires_at && new Date(client.expires_at).getTime() < Date.now()) {
-    redirect('/');
-  }
-  if (!codeChallenge || codeChallengeMethod !== 'S256') {
-    redirect('/');
-  }
+  const { client, redirectUri, codeChallenge, codeChallengeMethod } = validated;
 
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    const redirectTo = `/mcp/connect?client_id=${encodeURIComponent(
-      clientId!
-    )}&redirect_uri=${encodeURIComponent(redirectUri!)}&scope=${encodeURIComponent(
-      scope
-    )}&state=${encodeURIComponent(state)}&code_challenge=${encodeURIComponent(
-      codeChallenge!
-    )}&code_challenge_method=${encodeURIComponent(codeChallengeMethod!)}`;
-    redirect(`/auth/login?redirect=${encodeURIComponent(redirectTo)}`);
+    redirect(loginRedirectPath(authorizationPath('/mcp/connect', request)));
   }
 
   const granted = effectiveScopes(user.email ?? null, parseScopes(scope));
@@ -131,7 +129,7 @@ export default async function ConnectPage({
         </CardContent>
         <CardFooter>
           <ConnectForm
-            clientId={clientId!}
+            clientId={clientId}
             redirectUri={redirectUri}
             scope={scope}
             state={state}

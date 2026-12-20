@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import type { McpOAuthRepository } from '@/backend/repositories/mcp/mcp-oauth-repository';
 
 const mocks = vi.hoisted(() => ({
   getClient: vi.fn(),
+  saveAuthCode: vi.fn(),
   getUser: vi.fn(),
   redirect: vi.fn(),
   adminEmails: [] as string[],
@@ -20,9 +22,20 @@ vi.mock('@/backend/config/env', () => ({
   },
 }));
 
-vi.mock('@/backend/config/mcp', () => ({
-  createDefaultMcpOAuthProvider: () => ({ getClient: mocks.getClient }),
-}));
+vi.mock('@/backend/config/mcp', async () => {
+  const { createMcpOAuthProvider } = await vi.importActual<
+    typeof import('@/backend/services/mcp/oauth-provider')
+  >('@/backend/services/mcp/oauth-provider');
+  return {
+    createDefaultMcpOAuthProvider: () =>
+      createMcpOAuthProvider({
+        repo: {
+          getClient: mocks.getClient,
+          saveAuthCode: mocks.saveAuthCode,
+        } as unknown as McpOAuthRepository,
+      }),
+  };
+});
 
 vi.mock('@/backend/config/supabase-server', () => ({
   createServerSupabaseClient: async () => ({ auth: { getUser: () => mocks.getUser() } }),
@@ -48,7 +61,8 @@ const client = {
 async function renderPage(
   scope: string,
   email = 'member@example.com',
-  redirectUri = 'https://client.example/callback'
+  redirectUri = 'https://client.example/callback',
+  overrides: Record<string, string | undefined> = {}
 ) {
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'u-1', email } } });
   const page = await ConnectPage({
@@ -59,6 +73,7 @@ async function renderPage(
       state: 'state-123',
       code_challenge: 'challenge',
       code_challenge_method: 'S256',
+      ...overrides,
     }),
   });
   return render(page);
@@ -106,6 +121,24 @@ describe('MCP consent screen', () => {
 
     expect(mocks.redirect).not.toHaveBeenCalled();
     expect(screen.getByText('127.0.0.1:63881')).toBeInTheDocument();
+  });
+
+  it('refuses a missing code_challenge_method even when code_challenge is present', async () => {
+    await expect(
+      renderPage('community.read', 'member@example.com', undefined, {
+        code_challenge_method: undefined,
+      })
+    ).rejects.toThrow('NEXT_REDIRECT');
+    expect(mocks.redirect).toHaveBeenCalledWith('/');
+  });
+
+  it('refuses a non-S256 code_challenge_method', async () => {
+    await expect(
+      renderPage('community.read', 'member@example.com', undefined, {
+        code_challenge_method: 'plain',
+      })
+    ).rejects.toThrow('NEXT_REDIRECT');
+    expect(mocks.redirect).toHaveBeenCalledWith('/');
   });
 
   it('shows no admin permission to a member the route would drop it for', async () => {
