@@ -21,7 +21,25 @@
     },
     "agent_tasks": {
       "anon": [],
-      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+      "authenticated": ["DELETE", "SELECT"],
+      "columns": {
+        "next_run_at": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "prompt": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "schedule": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        },
+        "timezone": {
+          "anon": [],
+          "authenticated": ["UPDATE"]
+        }
+      }
     },
     "agent_tool_grants": {
       "anon": [],

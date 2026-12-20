@@ -2,11 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
 import { repositoryFailure } from '@/backend/shared/repository-error';
-import {
-  AgentTaskBudgetSchema,
-  type AgentTaskBudget,
-  type AgentTaskKind,
-} from '@/shared/contracts/agent-tasks';
+import { AgentTaskBudgetSchema, type AgentTaskKind } from '@/shared/contracts/agent-tasks';
 import type { AgentTaskUsage, ClaimedAgentTask } from '@/backend/shared/domain/agent-task';
 
 type TaskRow = Database['public']['Tables']['agent_tasks']['Row'];
@@ -43,9 +39,6 @@ export interface NewAgentTask {
   timezone: string;
   /** When the drain may first claim it. */
   nextRunAt: Date;
-  /** The per-run budget. A reminder's is three zeroes. */
-  budget: AgentTaskBudget;
-  createdBy: 'member' | 'assistant' | 'operator';
 }
 
 /**
@@ -139,22 +132,19 @@ export function createSupabaseAgentTaskRepository(
 ): AgentTaskRepository {
   return {
     async create(input) {
-      const { data, error } = await supabase
-        .from('agent_tasks')
-        .insert({
-          user_id: input.userId,
-          kind: input.kind,
-          prompt: input.prompt,
-          schedule: input.schedule,
-          timezone: input.timezone,
-          next_run_at: input.nextRunAt.toISOString(),
-          budget: input.budget,
-          created_by: input.createdBy,
-        })
-        .select('id')
-        .single();
+      // The scheduler's columns (budget, status, attempts, lease, ceiling and
+      // created_by) are set by the server's SECURITY DEFINER function; the
+      // member only names the sentence, schedule and zone.
+      const { data, error } = await supabase.rpc('create_agent_task', {
+        p_kind: input.kind,
+        p_prompt: input.prompt,
+        p_schedule: input.schedule,
+        p_timezone: input.timezone,
+        p_next_run_at: input.nextRunAt.toISOString(),
+      });
       if (error) throw repositoryFailure('agent.tasks.create', error);
-      return { id: data.id };
+      if (!data) throw repositoryFailure('agent.tasks.create', new Error('no task id returned'));
+      return { id: data };
     },
 
     async timeZone(userId) {

@@ -66,16 +66,12 @@ select set_config(
 set local role authenticated;
 
 select lives_ok(
-  $$ insert into public.agent_tasks
-       (user_id, kind, prompt, schedule, timezone, next_run_at, budget)
-     values (
-       '00000000-0000-0000-0000-0000000e1101',
+  $$ select public.create_agent_task(
        'reminder',
        'ذكّرني أن أتصل بأمي',
        '0 6 * * *',
        'Asia/Tokyo',
-       '2026-11-28T03:00:00Z',
-       '{"tokens": 6000, "toolCalls": 4, "remoteCalls": 2}'::jsonb
+       '2026-11-28T03:00:00Z'::timestamptz
      ) $$,
   'the member creates a task in their own zone'
 );
@@ -138,8 +134,9 @@ select set_config(
   json_build_object('sub', current_setting('test.a'))::text,
   true
 );
-set local role authenticated;
 
+-- The table's own constraints still hold for every writer; the member-facing
+-- path is the RPC above, which cannot name a tier, omit the zone or omit the time.
 select throws_ok(
   $$ insert into public.agent_tasks
        (user_id, kind, prompt, schedule, timezone, next_run_at, budget, tier_ceiling)
@@ -193,6 +190,8 @@ select throws_ok(
 -- ---------------------------------------------------------------------------
 -- The zone is the member's, and the task keeps its snapshot
 -- ---------------------------------------------------------------------------
+
+set local role authenticated;
 
 select lives_ok(
   $$ update public.users set timezone = 'Europe/Berlin'

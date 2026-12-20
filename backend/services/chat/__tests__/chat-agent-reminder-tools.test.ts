@@ -2,10 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { chatAgentTool, type ChatAgentToolContext } from '@/backend/services/chat/chat-agent-tools';
 import { toolsDepsFor } from '@/backend/services/chat/__tests__/support/tools-deps';
-import {
-  AGENT_REMINDER_BUDGET,
-  AGENT_REMINDER_TIME_INVALID,
-} from '@/backend/shared/domain/agent-task';
+import { AGENT_REMINDER_TIME_INVALID } from '@/backend/shared/domain/agent-task';
 import { chatAgentActionSentence } from '@/shared/contracts/chat-agent-actions';
 
 /**
@@ -72,8 +69,6 @@ describe('create_reminder (#1445)', () => {
       schedule: '2026-03-28T14:00:00.000Z',
       timezone: 'Europe/Berlin',
       nextRunAt: new Date('2026-03-28T14:00:00.000Z'),
-      budget: AGENT_REMINDER_BUDGET,
-      createdBy: 'member',
     });
   });
 

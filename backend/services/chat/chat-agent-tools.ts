@@ -87,10 +87,7 @@ import {
 } from '@/shared/contracts/rates';
 import { buildLookup, computeChangePct, convertAmount, type RateLookup } from '@/shared/rates';
 import { AGENT_MEMORY_KINDS, MEMORY_TEXT_MAX } from '@/backend/shared/domain/agent-memory';
-import {
-  AGENT_REMINDER_BUDGET,
-  AGENT_REMINDER_TIME_INVALID,
-} from '@/backend/shared/domain/agent-task';
+import { AGENT_REMINDER_TIME_INVALID } from '@/backend/shared/domain/agent-task';
 import {
   MEMBER_TIME_ZONE_DEFAULT,
   MemberClockSchema,
@@ -2337,8 +2334,6 @@ const tools: ChatAgentTool[] = [
         schedule: moment.at.toISOString(),
         timezone,
         nextRunAt: moment.at,
-        budget: AGENT_REMINDER_BUDGET,
-        createdBy: 'member',
       });
 
       return {
