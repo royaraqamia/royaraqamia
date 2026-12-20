@@ -29,6 +29,7 @@ import { isSameOrigin, clientAddress } from '@/backend/transport/http';
 import { jsonResult, toNextResponse, type HttpResult } from '@/backend/transport/http-result';
 import { forbidden, unauthorized } from '@/backend/transport/refusal';
 import { assistantOpening } from '@/backend/services/chat/assistant-opening';
+import { tailTurnEvents } from '@/backend/services/chat/turn-event-tail';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { ChatAgentTurnRequestSchema } from '@/backend/services/chat/chat-turn-request';
 import { ChatError } from '@/backend/services/chat/chat-service';
@@ -1141,7 +1142,7 @@ export async function streamChatTurnEvents(
       );
     }
 
-    const { events, turns } = createChatTurnEventReader();
+    const { events, turns, wake } = createChatTurnEventReader();
     const turn = await turns.findTurn(turnId, id);
     if (!turn) {
       return toNextResponse(
@@ -1150,58 +1151,48 @@ export async function streamChatTurnEvents(
     }
 
     const cursorHeader = headers.get('last-event-id') ?? afterParam ?? '0';
-    let cursor = Number.parseInt(cursorHeader, 10) || 0;
+    const cursor = Number.parseInt(cursorHeader, 10) || 0;
     const encoder = new TextEncoder();
-    const deadline = Date.now() + 10 * 60 * 1000;
+    const streamWake = wake(turnId);
+    const abort = new AbortController();
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
-        let sawTerminal = false;
         try {
-          while (Date.now() < deadline) {
-            const rows = await events.readAfter(turnId, cursor);
-            for (const row of rows) {
-              controller.enqueue(
-                encoder.encode(`id: ${row.seq}\ndata: ${JSON.stringify(row.event)}\n\n`)
+          for await (const frame of tailTurnEvents({
+            turnId,
+            cursor,
+            events,
+            wake: streamWake,
+            signal: abort.signal,
+            latestAnswer: async () => {
+              const page = await chats.listMessages(userId, id, null);
+              return (
+                [...page.messages].reverse().find((line) => line.senderKind === 'agent') ?? null
               );
-              cursor = row.seq;
-              if (row.event.type === 'done' || row.event.type === 'error') sawTerminal = true;
-            }
-            if (sawTerminal) break;
-
-            const current = await turns.findTurn(turnId, id);
-            if (current?.state && ['settled', 'failed', 'cancelled'].includes(current.state)) {
-              // A turn settled by an older runner or the stale wake may have no
-              // buffered terminal. It still closes with one sentence, never a
-              // stream that hangs on an already finished turn.
-              if (current.state === 'settled') {
-                const page = await chats.listMessages(userId, id, null);
-                const answer = [...page.messages]
-                  .reverse()
-                  .find((line) => line.senderKind === 'agent');
-                if (answer) {
-                  controller.enqueue(
-                    encoder.encode(`data: ${JSON.stringify({ type: 'done', message: answer })}\n\n`)
-                  );
-                }
-              } else {
-                const error =
-                  current.state === 'cancelled' ? 'أوقف العضو الردّ.' : FAILURE_SENTENCES.provider;
-                controller.enqueue(
-                  encoder.encode(`data: ${JSON.stringify({ type: 'error', error })}\n\n`)
-                );
-              }
-              break;
-            }
-            await new Promise((resolveTick) => setTimeout(resolveTick, 800));
+            },
+          })) {
+            if (abort.signal.aborted) break;
+            const idLine = frame.seq === undefined ? '' : `id: ${frame.seq}\n`;
+            controller.enqueue(encoder.encode(`${idLine}data: ${JSON.stringify(frame.event)}\n\n`));
           }
           controller.close();
         } catch {
-          controller.close();
+          try {
+            controller.close();
+          } catch {
+            // The reader already went away.
+          }
+        } finally {
+          streamWake.close();
         }
       },
-      // The reader leaving is not a cancellation. There is no cancel handler on
-      // purpose: the runner holds the turn until it settles, not this response.
+      // The reader leaving is not a cancellation. Closing only releases this
+      // response's wake channel; the runner still owns the turn until it settles.
+      cancel() {
+        abort.abort();
+        streamWake.close();
+      },
     });
 
     return new Response(stream, {

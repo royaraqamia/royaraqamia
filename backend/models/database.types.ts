@@ -5001,6 +5001,13 @@ export type Database = {
         Args: Record<string, never>;
         Returns: number;
       };
+      read_agent_turn_tail: {
+        Args: { p_after_seq?: number; p_limit?: number; p_turn_id: string };
+        Returns: {
+          events: Json;
+          turn_state: string | null;
+        }[];
+      };
       claim_agent_turn: {
         Args: { p_turn_id: string };
         Returns: {

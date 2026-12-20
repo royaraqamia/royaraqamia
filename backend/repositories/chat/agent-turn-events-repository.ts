@@ -22,6 +22,11 @@ export interface AgentTurnEventRecord {
   createdAt: string;
 }
 
+export interface AgentTurnEventTail {
+  events: AgentTurnEventRecord[];
+  turnState: string | null;
+}
+
 export interface AgentTurnEventsRepository {
   /** Appends one event and returns its cursor. */
   append(turnId: string, event: ChatAgentEvent): Promise<number>;
@@ -29,6 +34,8 @@ export interface AgentTurnEventsRepository {
   readAfter(turnId: string, afterSeq: number, limit?: number): Promise<AgentTurnEventRecord[]>;
   /** The newest cursor of a turn, or 0 when it has no events yet. */
   latestSeq(turnId: string): Promise<number>;
+  /** One round trip: events after the cursor plus the turn's state (ADR-0292). */
+  readTail(turnId: string, afterSeq: number, limit?: number): Promise<AgentTurnEventTail>;
 }
 
 function toRecord(row: EventRow): AgentTurnEventRecord {
@@ -77,6 +84,21 @@ export function createSupabaseAgentTurnEventsRepository(
         .maybeSingle();
       if (error) throw repositoryFailure('chat.agent.latestSeq', error);
       return data?.seq ?? 0;
+    },
+
+    async readTail(turnId, afterSeq, limit = 500) {
+      const { data, error } = await supabase.rpc('read_agent_turn_tail', {
+        p_turn_id: turnId,
+        p_after_seq: afterSeq,
+        p_limit: Math.max(1, Math.min(limit, 1000)),
+      });
+      if (error) throw repositoryFailure('chat.agent.readTail', error);
+      const row = Array.isArray(data) ? data[0] : data;
+      const rows = Array.isArray(row?.events) ? (row.events as unknown as EventRow[]) : [];
+      return {
+        events: rows.map(toRecord),
+        turnState: row?.turn_state ?? null,
+      };
     },
   };
 }

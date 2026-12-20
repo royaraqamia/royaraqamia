@@ -495,6 +495,12 @@ refuses a receiver already at the card ceiling, and the owner's revoke wipes the
 unrun too (no Docker daemon on the writing machine); its `plan()` count and the `PL001` refusal
 need `supabase test db` to confirm.
 
+`agent_turn_events_policy_test.sql` (#2635) covers the turn event buffer and its tail wake: the
+table is published to `supabase_realtime`, a member reads events of a turn in their own thread, a
+non-member reads none, a signed-in member cannot write the buffer, and `read_agent_turn_tail` is
+service-role only and returns the event and turn state in one call. It is unrun locally like the
+rest; its `plan(13)` count needs `supabase test db` on the replay stack to confirm.
+
 ## Worth adding next
 
 - Positive paths: an allowlisted Admin can insert, update and delete a certificate

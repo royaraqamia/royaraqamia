@@ -147,6 +147,7 @@ function build(row: AgentTurnRow, transcript: string) {
     append: vi.fn(async () => 1),
     readAfter: vi.fn(async () => []),
     latestSeq: vi.fn(async () => 0),
+    readTail: vi.fn(async () => ({ events: [], turnState: null })),
   };
   const runner = new ChatTurnRunnerService({
     turns: {
