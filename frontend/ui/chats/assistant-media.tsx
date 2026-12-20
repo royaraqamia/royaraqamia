@@ -83,6 +83,7 @@ export function AssistantMedia({
                   mine={mine}
                   resolveUrl={resolveUrl}
                   downloadLabel={label}
+                  transcript={item.transcript}
                 />
               </div>
             );

@@ -33,7 +33,7 @@ import {
 } from '@/shared/contracts/file-viewer';
 import { FILE_VIEWER_COPY } from './file-viewer-copy';
 import { useViewerGestures } from './use-viewer-gestures';
-import { ViewerAudio } from './renderers/audio';
+import { ViewerAudio, type ViewerAudioQueueItem } from './renderers/audio';
 import { ViewerImage } from './renderers/image';
 import { ViewerPdf } from './renderers/pdf';
 import { ViewerText } from './renderers/text';
@@ -102,6 +102,15 @@ export function FileViewer({
 
   const hasPrevious = items.length > 1 && index > 0;
   const hasNext = items.length > 1 && index < items.length - 1;
+  const audioQueue = useMemo<ViewerAudioQueueItem[]>(
+    () =>
+      items.flatMap((entry, galleryIndex) =>
+        fileViewerKind(entry.mimeType, entry.fileName) === 'audio'
+          ? [{ id: entry.id, fileName: entry.fileName, galleryIndex }]
+          : []
+      ),
+    [items]
+  );
   const goPrevious = useCallback(() => {
     if (hasPrevious) onIndexChange(index - 1);
   }, [hasPrevious, index, onIndexChange]);
@@ -297,6 +306,9 @@ export function FileViewer({
             conversationId={item.conversationId}
             url={url!}
             name={item.fileName}
+            transcript={item.transcript}
+            queue={audioQueue}
+            onSelectQueue={onIndexChange}
             onError={() => setFailed(true)}
           />
         );

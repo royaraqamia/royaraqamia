@@ -53,6 +53,8 @@ export interface FileViewerItem {
   mediaPath?: string;
   /** Sidecar captions/subtitles when the attachment carries them. */
   textTracks?: readonly FileViewerTextTrack[];
+  /** Words spoken in a voice note or generated speech, when available. */
+  transcript?: string | null;
   resolveUrl: () => Promise<string | null>;
 }
 

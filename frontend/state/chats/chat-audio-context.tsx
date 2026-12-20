@@ -29,6 +29,11 @@ import type {
 } from '@/frontend/shared/chat-audio/player';
 import { CHAT_VOICE_NOTE_SAMPLE_RATE } from '@/shared/contracts/chat-audio';
 import type { ChatAttachment } from '@/shared/contracts/chat';
+import {
+  readMediaProgress,
+  resumePositionMs,
+  saveMediaPosition,
+} from '@/frontend/shared/media-progress';
 
 /**
  * One chat clip, one player, every surface.
@@ -77,6 +82,8 @@ export interface ChatAudioPlayback {
   readonly durationMs: number;
   readonly speed: number;
   readonly peaks: readonly number[];
+  /** Armed sleep timer, in minutes; null when off. */
+  readonly sleepTimerMinutes: number | null;
   /**
    * True while the clip's own bubble is on screen. The floating bar steps
    * aside there: the inline player is the control the member can see.
@@ -86,6 +93,7 @@ export interface ChatAudioPlayback {
   toggle(): void;
   seek(positionMs: number): void;
   setSpeed(speed: number): void;
+  setSleepTimer(minutes: number | null): void;
   stop(): void;
   /** The active bubble announces itself; the returned function unregisters it. */
   registerBubble(attachmentId: string, element: HTMLElement | null): () => void;
@@ -116,11 +124,13 @@ const DETACHED: ChatAudioPlayback = {
   durationMs: 0,
   speed: 1,
   peaks: [],
+  sleepTimerMinutes: null,
   bubbleVisible: false,
   play: async () => {},
   toggle: () => {},
   seek: () => {},
   setSpeed: () => {},
+  setSleepTimer: () => {},
   stop: () => {},
   registerBubble: () => () => {},
 };
@@ -149,6 +159,10 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
   const playbackRef = useRef<PlaybackState>(INITIAL);
   const [bubbleVisible, setBubbleVisible] = useState(false);
   const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
+  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
+  const sleepTimerRef = useRef<number | null>(null);
+  const pendingStartRef = useRef(0);
+  const lastSavedRef = useRef(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const nativeRef = useRef<NativeChatAudioPlayer | null>(null);
@@ -190,6 +204,17 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
   }, [commit, setTrack]);
 
   const stop = useCallback(() => {
+    const active = trackRef.current;
+    const state = playbackRef.current;
+    if (
+      active &&
+      state.durationMs > 0 &&
+      state.positionMs > 0 &&
+      state.status !== 'error' &&
+      state.status !== 'loading'
+    ) {
+      saveMediaPosition(active.attachment.id, state.positionMs, state.durationMs);
+    }
     engineRef.current = 'none';
     audioId.current = null;
     audioRef.current?.pause();
@@ -213,16 +238,36 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         Number.isFinite(audio.duration) && audio.duration > 0
           ? audio.duration * 1_000
           : playbackRef.current.durationMs;
+      const position = audio.currentTime * 1_000;
       commit({
         ...playbackRef.current,
-        positionMs: audio.currentTime * 1_000,
+        positionMs: position,
         durationMs: total,
       });
+      if (
+        total > 0 &&
+        position > 0 &&
+        Date.now() - lastSavedRef.current > 2_000 &&
+        trackRef.current
+      ) {
+        lastSavedRef.current = Date.now();
+        saveMediaPosition(trackRef.current.attachment.id, position, total);
+      }
     });
     audio.addEventListener('loadedmetadata', () => {
       if (!trackRef.current || audioId.current !== trackRef.current.attachment.id) return;
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         commit({ ...playbackRef.current, durationMs: audio.duration * 1_000 });
+      }
+      const resume = pendingStartRef.current;
+      if (resume > 0) {
+        pendingStartRef.current = 0;
+        try {
+          audio.currentTime = resume / 1_000;
+        } catch {
+          // A browser that refuses the early seek starts at the beginning.
+        }
+        commit({ ...playbackRef.current, positionMs: resume });
       }
     });
     audio.addEventListener('play', () => {
@@ -237,6 +282,8 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
     });
     audio.addEventListener('ended', () => {
       if (!trackRef.current || audioId.current !== trackRef.current.attachment.id) return;
+      const duration = playbackRef.current.durationMs;
+      if (duration > 0) saveMediaPosition(trackRef.current.attachment.id, duration, duration);
       finishRef.current();
     });
     audio.addEventListener('error', () => {
@@ -314,6 +361,14 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       // idle event the stop itself emits.
       if (state.status === 'idle') {
         if (engine === 'native') {
+          if (active && active.attachment.id === state.id) {
+            const durationMs =
+              state.duration > 0 ? state.duration * 1_000 : playbackRef.current.durationMs;
+            const positionMs = state.position * 1_000;
+            if (durationMs > 0 && positionMs > 0) {
+              saveMediaPosition(active.attachment.id, positionMs, durationMs);
+            }
+          }
           engineRef.current = 'none';
           nativeRef.current?.stop();
           clearLocal();
@@ -325,13 +380,24 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       audioId.current = null;
       const durationMs =
         state.duration > 0 ? state.duration * 1_000 : playbackRef.current.durationMs;
+      const positionMs = state.position * 1_000;
       commit({
         status: state.status,
-        positionMs: state.position * 1_000,
+        positionMs,
         durationMs,
         speed: state.speed,
         peaks: playbackRef.current.peaks,
       });
+      if (
+        state.status === 'playing' &&
+        active &&
+        durationMs > 0 &&
+        positionMs > 0 &&
+        Date.now() - lastSavedRef.current > 2_000
+      ) {
+        lastSavedRef.current = Date.now();
+        saveMediaPosition(active.attachment.id, positionMs, durationMs);
+      }
       if (state.status === 'playing') claimAudioFocus('chat');
     },
     [clearLocal, commit, setTrack]
@@ -430,6 +496,25 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
 
       const at = (generation.current += 1);
       reattaching.current = false;
+      const previous = trackRef.current;
+      const previousState = playbackRef.current;
+      if (
+        previous &&
+        previous.attachment.id !== next.attachment.id &&
+        previousState.durationMs > 0 &&
+        previousState.positionMs > 0 &&
+        previousState.status !== 'error' &&
+        previousState.status !== 'loading'
+      ) {
+        saveMediaPosition(
+          previous.attachment.id,
+          previousState.positionMs,
+          previousState.durationMs
+        );
+      }
+      const saved = readMediaProgress(next.attachment.id);
+      const resumeMs = resumePositionMs(saved, saved?.durationMs ?? 0);
+      pendingStartRef.current = resumeMs;
       // Silence the old engine without ending the service: if the new clip is
       // native, `load` replaces the queue in one step; if it is not, the
       // fallback below stops the service deliberately.
@@ -444,10 +529,13 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       const stored = fromWirePeaks(next.attachment.peaks);
       const known = cachedPeaks(next.attachment.id) ?? (stored.length > 0 ? stored : []);
       if (stored.length > 0) rememberPeaks(next.attachment.id, stored);
+      const savedDuration = saved?.durationMs ?? 0;
+      const initialDuration =
+        savedDuration > 0 ? savedDuration : estimatedAudioDurationMs(next.attachment);
       commit({
         status: 'loading',
-        positionMs: 0,
-        durationMs: estimatedAudioDurationMs(next.attachment),
+        positionMs: resumeMs,
+        durationMs: initialDuration,
         speed: playbackRef.current.speed > 0 ? playbackRef.current.speed : 1,
         peaks: known,
       });
@@ -487,6 +575,10 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
             engineRef.current = 'native';
             if (playbackRef.current.speed !== 1) {
               controller.setSpeed(playbackRef.current.speed);
+            }
+            if (pendingStartRef.current > 0) {
+              controller.seek(pendingStartRef.current / 1_000);
+              pendingStartRef.current = 0;
             }
             if (audioFocusOwner() !== 'chat') {
               // The recitation started while this clip was loading; it keeps the
@@ -567,6 +659,10 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       const duration = playbackRef.current.durationMs;
       const next = Math.max(0, duration > 0 ? Math.min(positionMs, duration) : positionMs);
       commit({ ...playbackRef.current, positionMs: next });
+      if (duration > 0) {
+        lastSavedRef.current = Date.now();
+        saveMediaPosition(trackRef.current.attachment.id, next, duration);
+      }
       if (engineRef.current === 'native') nativeRef.current?.seek(next / 1_000);
       else if (engineRef.current === 'browser' && audioRef.current) {
         audioRef.current.currentTime = next / 1_000;
@@ -607,6 +703,118 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, [bubbleElement]);
 
+  const setSleepTimer = useCallback((minutes: number | null) => {
+    if (sleepTimerRef.current) {
+      window.clearTimeout(sleepTimerRef.current);
+      sleepTimerRef.current = null;
+    }
+    setSleepTimerMinutes(minutes);
+    if (minutes === null || minutes <= 0) return;
+    sleepTimerRef.current = window.setTimeout(() => {
+      sleepTimerRef.current = null;
+      setSleepTimerMinutes(null);
+      if (engineRef.current === 'native') nativeRef.current?.pause();
+      else audioRef.current?.pause();
+    }, minutes * 60_000);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
+    },
+    []
+  );
+
+  // The page-level player owns the system's media controls while it holds a clip.
+  useEffect(() => {
+    if (!track) return;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
+    if (typeof MediaMetadata !== 'undefined') {
+      try {
+        session.metadata = new MediaMetadata({
+          title: track.attachment.fileName,
+          album: track.threadTitle || undefined,
+        });
+      } catch {
+        // Metadata is cosmetic; handlers below still work.
+      }
+    }
+    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        session.setActionHandler(action, handler);
+      } catch {
+        // An action this browser does not know is not an error.
+      }
+    };
+    set('play', () => void play(track));
+    set('pause', () => {
+      if (engineRef.current === 'native') nativeRef.current?.pause();
+      else audioRef.current?.pause();
+    });
+    set('seekbackward', () => seek(Math.max(0, playbackRef.current.positionMs - 10_000)));
+    set('seekforward', () => seek(playbackRef.current.positionMs + 10_000));
+    set('seekto', (details) => {
+      if (typeof details.seekTime === 'number') seek(details.seekTime * 1_000);
+    });
+    return () => {
+      for (const action of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as const) {
+        set(action, null);
+      }
+      try {
+        session.metadata = null;
+        session.playbackState = 'none';
+      } catch {
+        // Nothing to clear on a detached session.
+      }
+    };
+  }, [track, play, seek]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
+    try {
+      session.playbackState = !track
+        ? 'none'
+        : playback.status === 'playing'
+          ? 'playing'
+          : playback.status === 'paused'
+            ? 'paused'
+            : 'none';
+    } catch {
+      // Playback state is advisory.
+    }
+    if (track && playback.durationMs > 0 && typeof session.setPositionState === 'function') {
+      try {
+        session.setPositionState({
+          duration: playback.durationMs / 1_000,
+          position: Math.min(playback.positionMs, playback.durationMs) / 1_000,
+          playbackRate: playback.speed || 1,
+        });
+      } catch {
+        // Browsers can reject a position before metadata is ready.
+      }
+    }
+  }, [track, playback.status, playback.positionMs, playback.durationMs, playback.speed]);
+
+  // Persist the live position when the provider itself goes away.
+  useEffect(
+    () => () => {
+      const active = trackRef.current;
+      const state = playbackRef.current;
+      if (
+        active &&
+        state.durationMs > 0 &&
+        state.positionMs > 0 &&
+        state.status !== 'error' &&
+        state.status !== 'loading'
+      ) {
+        saveMediaPosition(active.attachment.id, state.positionMs, state.durationMs);
+      }
+    },
+    []
+  );
+
   const value = useMemo<ChatAudioPlayback>(
     () => ({
       track,
@@ -615,15 +823,29 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       durationMs: playback.durationMs,
       speed: playback.speed,
       peaks: playback.peaks,
+      sleepTimerMinutes,
       bubbleVisible,
       play,
       toggle,
       seek,
       setSpeed,
+      setSleepTimer,
       stop,
       registerBubble,
     }),
-    [track, playback, bubbleVisible, play, toggle, seek, setSpeed, stop, registerBubble]
+    [
+      track,
+      playback,
+      sleepTimerMinutes,
+      bubbleVisible,
+      play,
+      toggle,
+      seek,
+      setSpeed,
+      setSleepTimer,
+      stop,
+      registerBubble,
+    ]
   );
 
   return <ChatAudioContext.Provider value={value}>{children}</ChatAudioContext.Provider>;
