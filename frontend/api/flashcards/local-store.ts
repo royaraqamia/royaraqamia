@@ -14,12 +14,16 @@ import type {
   FlashcardReview,
   FlashcardsSyncSnapshot,
 } from '@/shared/contracts/flashcards';
+import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
+import {
+  openProductStore,
+  type LocalStoreScopeBase,
+  type ProductStoreScope,
+} from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
-import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { assertOwnedItemSlot } from '@/frontend/shared/plans/plan-limits';
@@ -111,19 +115,36 @@ export class FlashcardsLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<FlashcardsLocalStore> {
-    const scope = await openProductStoreWithNativeFallback({
+    const stores = {
+      [DECKS_STORE]: 'clientId',
+      [CARDS_STORE]: 'clientId',
+      [REVIEWS_STORE]: 'clientId',
+      [META_STORE]: 'key',
+    };
+    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
+      try {
+        const { openProductStoreWithNativeFallback } =
+          await import('@/frontend/shared/local-store/select-product-store');
+        const scope = await openProductStoreWithNativeFallback({
+          product: PRODUCT,
+          identity,
+          migrations: flashcardsStoreMigrations,
+          stores,
+          factory,
+          nativeVersion: FLASHCARDS_STORE_VERSION,
+          nativeRecordStores: [DECKS_STORE, CARDS_STORE, REVIEWS_STORE, META_STORE],
+        });
+        return new FlashcardsLocalStore(scope, identity);
+      } catch {
+        // Fall through to the web IndexedDB path below.
+      }
+    }
+    const scope: ProductStoreScope = await openProductStore({
       product: PRODUCT,
       identity,
       migrations: flashcardsStoreMigrations,
-      stores: {
-        [DECKS_STORE]: 'clientId',
-        [CARDS_STORE]: 'clientId',
-        [REVIEWS_STORE]: 'clientId',
-        [META_STORE]: 'key',
-      },
+      stores,
       factory,
-      nativeVersion: FLASHCARDS_STORE_VERSION,
-      nativeRecordStores: [DECKS_STORE, CARDS_STORE, REVIEWS_STORE, META_STORE],
     });
     return new FlashcardsLocalStore(scope, identity);
   }
