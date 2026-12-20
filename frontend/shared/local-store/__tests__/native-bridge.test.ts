@@ -30,6 +30,7 @@ import {
   FlashcardsLocalStore,
   flashcardsStoreMigrations,
 } from '@/frontend/api/flashcards/local-store';
+import { HabitLocalStore, habitStoreMigrations } from '@/frontend/api/habitflow/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -387,6 +388,61 @@ async function seedFlashcardsIndexedDb(identity = userIdentity('u1')): Promise<I
   return factory;
 }
 
+async function seedHabitflowIndexedDb(identity = userIdentity('u1')): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('habitflow', identity);
+  const lease = await acquireLocalStore(name, habitStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'habits',
+      put: {
+        id: 'h1',
+        clientId: 'h1',
+        name: 'قراءة',
+        frequency: 'daily',
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        archived: false,
+        target: null,
+        targetPeriod: null,
+        reminderTime: null,
+        deletedAt: null,
+      },
+    },
+    {
+      store: 'logs',
+      put: {
+        id: 'log1',
+        clientId: 'log1',
+        habitId: 'h1',
+        date: '2026-10-01',
+        completed: true,
+        completedAt: '2026-10-01T10:00:00.000Z',
+        updatedAt: '2026-10-01T10:00:00.000Z',
+        deletedAt: null,
+      },
+    },
+    { store: 'meta', put: { key: 'syncCursor', value: 'cursor-1' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'habit',
+      type: 'habit.create',
+      payload: { clientId: 'h1', name: 'قراءة' },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -713,6 +769,73 @@ describe('the bundled shell native Local Store bridge', () => {
 
     const store = await FlashcardsLocalStore.open(identity, factory);
     expect((await store.getDecks()).map((deck) => deck.title)).toEqual(['عربي']);
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('migrates HabitFlow habits, logs, cursor and Outbox to the native store', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedHabitflowIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await HabitLocalStore.open(identity, factory);
+    expect((await store.getHabits()).map((habit) => habit.name)).toEqual(['قراءة']);
+    expect((await store.getLogs('2026-10-01', '2026-10-31')).map((log) => log.id)).toEqual([
+      'log1',
+    ]);
+    expect(await store.getSyncCursor()).toBe('cursor-1');
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+
+    const native = bridge.partitions.get(localStoreName('habitflow', identity))!;
+    expect(await native.readAll('habits')).toHaveLength(1);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('habitflow', identity),
+      habitStoreMigrations,
+      factory
+    );
+    const source = createIndexedDbAdapter(sourceLease, sourceLease.name);
+    expect(await source.readAll('habits')).toEqual([]);
+    expect(await source.getOne('meta', 'syncCursor')).toBeNull();
+    expect(await source.getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    await store.toggleLog('h1', '2026-10-02', true);
+    expect(await store.getLogs('2026-10-01', '2026-10-31')).toHaveLength(2);
+
+    await store.restoreFromBackup({
+      version: 1,
+      exportedAt: '2026-10-03T00:00:00.000Z',
+      habits: [
+        {
+          id: 'h2',
+          name: 'مشي',
+          frequency: 'daily',
+          createdAt: '2026-10-03T00:00:00.000Z',
+          archived: false,
+        } as never,
+      ],
+      logs: [],
+    });
+    expect((await store.getHabits()).map((habit) => habit.id)).toEqual(['h2']);
+    expect((await store.getLogs('2026-10-01', '2026-10-31')).length).toBe(0);
+    expect((await store.getOutbox()).map((entry) => entry.type).at(-1)).toBe('backup.restore');
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps HabitFlow on IndexedDB when native migration fails', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedHabitflowIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await HabitLocalStore.open(identity, factory);
+    expect((await store.getHabits()).map((habit) => habit.name)).toEqual(['قراءة']);
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);
