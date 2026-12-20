@@ -5,10 +5,6 @@
     "file": "frontend/ui/spendtrack/spendtrack-budget-copy.ts",
     "export": "SPENDTRACK_BUDGET_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackBudgetCopy.kt",
-    "object": "SpendtrackBudgetCopy"
-  },
   "server": {
     "file": "backend/services/spendtrack/budget-copy.ts",
     "export": "SPENDTRACK_BUDGET_SERVER_COPY"

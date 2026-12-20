@@ -5,10 +5,6 @@
     "file": "frontend/ui/habitflow/components/habitflow-copy.ts",
     "export": "HABITFLOW_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/habitflow/HabitflowCopy.kt",
-    "object": "HabitflowCopy"
-  },
   "notes": {
     "source": "The HabitFlow list's words, in both clients (#649). The site's dashboard is the reference: the heading and the empty state are what the app's list draws, and they move here so neither client spells them.",
     "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the dashboard does not render."

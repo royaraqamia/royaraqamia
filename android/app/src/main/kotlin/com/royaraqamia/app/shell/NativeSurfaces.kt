@@ -1,10 +1,8 @@
 package com.royaraqamia.app.shell
 
 import com.royaraqamia.app.community.CommunityRoutes
-import com.royaraqamia.app.linksnap.LinksnapRoutes
 import com.royaraqamia.app.mcp.McpRoutes
 import com.royaraqamia.app.profile.ProfileRoutes
-import com.royaraqamia.app.quran.QuranRoutes
 import com.royaraqamia.app.verify.VerifyRoutes
 
 /**
@@ -44,17 +42,12 @@ object NativeSurfaces {
             "/account/connected-apps",
             "/account/blocked",
             "/account/news",
-            "/linksnap",
-            "/account/links",
             "/rates",
-            "/habitflow",
-            "/spendtrack",
 
             "/community",
             "/scan",
             "/news",
             "/notifications",
-            "/notes",
             "/athkar",
             "/athkar/evening",
             "/admin",
@@ -68,7 +61,6 @@ object NativeSurfaces {
     private val dynamicRoutes: List<(String) -> Boolean> =
         listOf(
             VerifyRoutes::matches,
-            { LinksnapRoutes.codeOf(it) != null },
             { McpRoutes.connectionOf(it) != null },
             ProfileRoutes::matches,
             CommunityRoutes::matches,
@@ -88,8 +80,7 @@ object NativeSurfaces {
     /** Whether the shell can draw [route] without the document. */
     fun isNative(route: String): Boolean {
         return routes.contains(Routes.normalize(route)) ||
-            dynamicRoutes.any { it(route) } ||
-            QuranRoutes.matches(route)
+            dynamicRoutes.any { it(route) }
     }
 
     /** Whether [route] is readable with no session (the matrix's public rows). */
@@ -97,9 +88,7 @@ object NativeSurfaces {
         publicRoutes.contains(Routes.normalize(route)) ||
             VerifyRoutes.matches(route) ||
             CommunityRoutes.matches(route) ||
-            ProfileRoutes.matches(route) ||
-            QuranRoutes.matches(route) ||
-            LinksnapRoutes.codeOf(route) != null
+            ProfileRoutes.matches(route)
 
     /**
      * The routes the shell draws itself, whole-string ones only.

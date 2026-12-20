@@ -3,12 +3,6 @@
   "notes": "Dated exceptions to the pull-request visual-drift check. A waiver is for a web change that provably does not alter what the surface shows (for example a refactor with no layout or copy change), never for a redesign. It names the surface, why, the issue that carries the decision and the date after which it no longer applies. `npm run check:visual-drift` fails on a malformed or expired waiver.",
   "waivers": [
     {
-      "surface": "notes",
-      "reason": "Neither web change alters a recorded box, colour or word: the keyboard focus ring on the notes row overlay is unfocused in the recorded at-rest and open-note states (issue #1696), and the relative stamps move from the formatter's sentence to the surface's generated copy with byte-identical Arabic, the same thresholds and the same Hijri fallback (issue #1747). The contract measures boxes, font and radius, so neither the recorded values nor the captures can change.",
-      "issue": "#1696",
-      "until": "2026-12-21"
-    },
-    {
       "surface": "scan",
       "reason": "This change alters Scanner behaviour without moving any recorded box or pixel: the frame guide, camera-flip button and multi-code choice list render only while scanning or after a multi-code upload; the result card's live-copy paragraph is screen-reader-only and the second-click wording only appears for deceptive links, which the plain-text fixture never draws; the detail-row copy controls are absent on the fixture payload; and the history clearing fix sits below the measured card. The Android changes add the same scanning-only controls, lifecycle stop, per-field copy rows and adaptive text direction; the recorded at-rest, denied and result states keep the same boxes, words and classes.",
       "issue": "#932",
@@ -21,22 +15,10 @@
       "until": "2026-12-22"
     },
     {
-      "surface": "account-links",
-      "reason": "The web change is a state refactor: the QR dialog's SVG, failure flag and retry key move from three `useState` calls into one reducer beside the component. #2228 adds a transparent overlay button with no visible text over the generated QR so a tap opens the in-app reader; it has no background or border and is unfocused in the recorded state. Every recorded box, class, colour and word stays identical, so neither the contract numbers nor the captures can move.",
-      "issue": "#1728",
-      "until": "2026-12-22"
-    },
-    {
       "surface": "athkar",
       "reason": "The counter stays the same <button> with the same classes, text and copy: native `disabled` was replaced by `aria-disabled` plus a guarded handler so focus survives completion. No layout, colour or user-facing word changed, and the recorded at-rest states are unfocused, so neither the contract numbers nor the captures can move. The keyboard behaviour is asserted in #1670.",
       "issue": "#1670",
       "until": "2026-12-21"
-    },
-    {
-      "surface": "spendtrack",
-      "reason": "The budget card's state moved into a pure reducer beside it (#1100): the month load and the save now settle in one transition, but the same props, markup, class names, copy and data-* attributes render. #2228 also changes only the CSV export button's click handler, which now opens the in-app reader instead of the share sheet; its icon, label, classes and box are untouched. No box, colour, font or word the capture records can move, so the existing evidence stays correct and a re-record would only reproduce it.",
-      "issue": "#1100",
-      "until": "2026-12-22"
     },
     {
       "surface": "verify-code",
@@ -54,12 +36,6 @@
       "surface": "news",
       "reason": "The only web change is the fill of the latest-digest link shown when the archive has no digest for the requested date (#1669). Both recorded states render a seeded digest or the unavailable block, so no recorded box or pixel contains the changed control.",
       "issue": "#1669",
-      "until": "2026-12-22"
-    },
-    {
-      "surface": "quran",
-      "reason": "The index's web changes are a pages provider that draws nothing, a page jump with the same form and words (it now opens the printed page instead of the Ayah that opens it), and links that take the remembered view's address only after hydration, in a browser that stored one. The at-rest capture is a fresh context with no stored choice, so the server HTML, every measured box and every recorded word are identical, and the tafsir and mark controls are untouched. Supersedes the merged #1738 waiver, whose change is already in main and needs no surface-wide exception.",
-      "issue": "#2383",
       "until": "2026-12-22"
     },
     {
@@ -114,30 +90,6 @@
       "surface": "account-faq",
       "reason": "The only change is metadata: the page gains its own canonical and an explicit index/follow override of the account subtree's noindex. No JSX, class, colour or visible word changed, so neither the recorded contract numbers nor the captures can move.",
       "issue": "#2153",
-      "until": "2026-12-31"
-    },
-    {
-      "surface": "linksnap",
-      "reason": "The homepage change is a non-rendering `application/ld+json` script carrying site-level Organization/WebSite data. It draws nothing, changes no box, colour or word, and sits outside the recorded strip, so the home/linksnap captures are unchanged.",
-      "issue": "#2153",
-      "until": "2026-12-31"
-    },
-    {
-      "surface": "linksnap-unlock",
-      "reason": "The only change is a `generateMetadata` export that gives the password form a canonical matching its own URL. The form's markup, classes and copy are untouched, so no recorded box or pixel moves.",
-      "issue": "#2153",
-      "until": "2026-12-31"
-    },
-    {
-      "surface": "habitflow",
-      "reason": "The only change in the gated web file is a canonical metadata entry for the clean document path. No JSX, class, colour or visible word changed, so neither the recorded contract numbers nor the captures can move.",
-      "issue": "#2153",
-      "until": "2026-12-31"
-    },
-    {
-      "surface": "quran-surah",
-      "reason": "The gated web file gains the reader's two view links (آيات / المصحف), drawn above the sura header. They sit above the state's origin (`title`) and outside its capture region (`first-card`, the first Ayah card). A fresh measurement of the page at the gate's viewport (393x852 @2.75, rebased to the origin) matches the committed at-rest evidence on every recorded box, and the card capture differs by 1.35% of pixels at the best alignment (dy -2) — inside the surface's 10% tolerance and below its recorded 6.69% baseline; the 0.7 CSS px height change is the card's own rounding at its new fractional top, and height is not a recorded property. The native screen is unchanged while the new `quran-page` surface is `todo`. Supersedes the merged #2273 waiver, whose change is already in main and needs no surface-wide exception.",
-      "issue": "#2383",
       "until": "2026-12-31"
     },
     {

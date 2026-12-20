@@ -32,13 +32,13 @@ class PublishedScreenTest {
 
     @Test
     fun `a route the matrix carries publishes the screen id and the title it draws`() {
-        PublishedScreen.follow("/habitflow")
+        PublishedScreen.follow("/rates")
 
         val published = PublishedScreen.current(at) as ScreenContextInput.Shown
-        assertEquals("/habitflow", published.snapshot.route)
-        assertEquals("habitflow", published.snapshot.screenId)
-        assertEquals("habitflow", published.snapshot.product)
-        assertEquals(ScreenTitles.of("/habitflow"), published.snapshot.title)
+        assertEquals("/rates", published.snapshot.route)
+        assertEquals("rates", published.snapshot.screenId)
+        assertEquals("rates", published.snapshot.product)
+        assertEquals(ScreenTitles.of("/rates"), published.snapshot.title)
         assertTrue("a drawn title must not be blank", published.snapshot.title.isNotEmpty())
         assertEquals("2026-11-15T09:00:00Z", published.snapshot.updatedAt)
     }

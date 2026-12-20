@@ -25,7 +25,7 @@ _Read with no session, so the page can be recorded without the fixture account a
 - [x] **profile** `/u/[username]` `/u/[username]/followers` `/u/[username]/following` — native
 - [x] **news** `/?tab=/news` `/news` — native
 - [x] **scan** `/?tab=/scan` `/scan` — native
-- [x] **linksnap-unlock** `/linksnap/unlock/[code]` — native
+- [-] **linksnap-unlock** `/linksnap/unlock/[code]` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
 - [-] **mcp-guide** `/mcp/guide` — document, by design · A guide: prose and one paste-ready snippet, owned by the site. A native copy would be wrong the first time the server's MCP surface moves, for an interaction a port does not improve.
 - [-] **mcp-connect** `/mcp/connect` — document, by design · The OAuth consent page: its code is minted server-side under a same-origin check and a PKCE challenge, and the client's callback is a web address. A native copy would be a second consent route; the page is the deliverable (ADR-0178, ADR-0193).
 - [-] **mcp-apps** `/mcp/apps` — document, by design · A decision, not a queue item: the sheet is the apps surface, and `/mcp/apps` stays the address a callback, a bookmark and a deep link need (ADR-0159, #1385). The sheet is native; the page is what a link resolves to.
@@ -43,7 +43,7 @@ _The site is what signs in until the cutover, and the native flow is what makes 
 _The account area, notifications and chats: the screens a member opens daily._
 
 - [ ] **account** `/account` — todo · #1063
-- [x] **account-links** `/account/links` — native · #944
+- [-] **account-links** `/account/links` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
 - [ ] **account-submissions** `/account/submissions` — blocked · blocked by no door on the web: the page is the request, booking and training forms, which left the UI in ADR-0148; leads and consultation are blocked for the same reason
 - [x] **account-plan** `/account/plan` — native · #900
 - [x] **account-connected-apps** `/account/connected-apps` — native · #900
@@ -59,13 +59,13 @@ _The account area, notifications and chats: the screens a member opens daily._
 
 _The local-store products, where the app has a real reason to be native: offline writes and a device store behind the same screen._
 
-- [x] **habitflow** `/?tab=/habitflow` `/habitflow` — native · #898
-- [x] **spendtrack** `/?tab=/spendtrack` `/spendtrack` — native
-- [x] **linksnap** `/?tab=/linksnap` — native
-- [x] **quran** `/?tab=/quran` `/quran` — native · #955
-- [x] **quran-surah** `/quran/[surah]` — native · #955
+- [-] **habitflow** `/?tab=/habitflow` `/habitflow` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
+- [-] **spendtrack** `/?tab=/spendtrack` `/spendtrack` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
+- [-] **linksnap** `/?tab=/linksnap` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
+- [-] **quran** `/?tab=/quran` `/quran` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
+- [-] **quran-surah** `/quran/[surah]` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
 - [ ] **quran-page** `/quran/page/[page]` — todo · #2383
-- [x] **notes** `/?tab=/notes` `/notes` — native · #1628
+- [-] **notes** `/?tab=/notes` `/notes` — document, by design · Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed.
 - [ ] **flashcards** `/?tab=/cards` `/cards` — todo
 - [ ] **flashcards-deck** `/cards/[deckId]` — todo
 - [ ] **flashcards-review** `/cards/[deckId]/review` — todo
@@ -111,13 +111,11 @@ The things a surface row cannot hold: the cutover, the screens the app needs to 
 
 ## Components
 
-A component is finished when the surface that draws it is native, or when it belongs to the shell frame the visual gate measures: 92 ported components, listed by the screen they belong to and gated by `check:parity` (ADR-0098).
+A component is finished when the surface that draws it is native, or when it belongs to the shell frame the visual gate measures: 59 ported components, listed by the screen they belong to and gated by `check:parity` (ADR-0098).
 
 - [x] `scan-history` on **scan** · #1430
 - [x] `scan` on **scan** · #1707
-- [x] `notes-editor` on **notes** · #1707
-- [x] `habit-list` on **habitflow** · #649
-- [x] `sync-status-pill` on **habitflow** · #649
+- [ ] `sync-status-pill` on **habitflow** · #649
 - [ ] `sign-in` on **auth** · #770
 - [x] `plan-card` on **account-plan** · #647
 - [x] `account-connected-apps` on **account-connected-apps** · #657
@@ -131,17 +129,6 @@ A component is finished when the surface that draws it is native, or when it bel
 - [x] `home-empty` on **home** · #1194
 - [x] `home-picker` on **home** · #1194
 - [x] `notification-bell` on **home** · #659
-- [x] `spendtrack-total` on **spendtrack** · #653
-- [x] `spendtrack-expenses` on **spendtrack** · #653
-- [x] `spendtrack-expense-dialog` on **spendtrack** · #653
-- [x] `spendtrack-budget` on **spendtrack** · #653
-- [x] `spendtrack-recurring` on **spendtrack** · #653
-- [x] `spendtrack-currency` on **spendtrack** · #653
-- [x] `spendtrack-insights` on **spendtrack** · #653
-- [x] `spendtrack-category-chart` on **spendtrack** · #653
-- [x] `spendtrack-daily-chart` on **spendtrack** · #653
-- [x] `spendtrack-filters` on **spendtrack** · #653
-- [x] `spendtrack-csv` on **spendtrack** · #653
 - [x] `verify-page` on **verify** · #658
 - [x] `certificate-result` on **verify** · #658
 - [x] `rates-page` on **rates** · #658
@@ -161,19 +148,6 @@ A component is finished when the surface that draws it is native, or when it bel
 - [x] `community-compose-fab` on **community** · #924
 - [x] `needs-connection` on **community** · #658
 - [x] `read-failure` on **community** · #658
-- [x] `linksnap-page` on **linksnap** · #654
-- [x] `linksnap-account-fab` on **linksnap** · #1208
-- [x] `linksnap-shortener` on **linksnap** · #916
-- [x] `linksnap-empty` on **linksnap** · #654
-- [x] `account-links-row` on **account-links** · #941
-- [x] `account-links-bulk` on **account-links** · #942
-- [x] `account-links-actions` on **account-links** · #943
-- [x] `account-links-qr` on **account-links** · #943
-- [x] `account-links-edit` on **account-links** · #944
-- [x] `account-links-analytics` on **account-links** · #962
-- [x] `account-links-analytics-chart` on **account-links** · #963
-- [x] `account-links-analytics-export` on **account-links** · #964
-- [x] `linksnap-unlock` on **linksnap-unlock** · #919
 - [ ] `assistant-launcher` on **chats** · #1185
 - [ ] `assistant-panel` on **chats** · #1185
 - [ ] `chats-list` on **chats** · #819
@@ -190,22 +164,15 @@ A component is finished when the surface that draws it is native, or when it bel
 - [x] `account-news-preferences` on **account-news** · #950
 - [x] `account-news-private` on **account-news** · #950
 - [x] `account-news-request` on **account-news** · #950
-- [x] `quran-index` on **quran** · #955
-- [x] `quran-surah` on **quran** · #955
-- [x] `quran-ayah-mark` on **quran** · #1751
-- [x] `quran-ayah-tafsir` on **quran** · #1751
-- [x] `quran-reading-panel` on **quran** · #1751
-- [x] `quran-player` on **quran-surah** · #956
 - [x] `news-digest` on **news** · #926
 - [x] `news-archive` on **news** · #926
 - [x] `news-story` on **news** · #926
 - [x] `news-page` on **news** · #926
 - [x] `athkar-page` on **athkar** · #1389
 - [x] `athkar-card` on **athkar** · #1389
-- [x] `notes-list` on **notes** · #1628
 - [x] `notifications-list` on **notifications** · #1391
 - [x] `admin-console` on **admin** · #1627
 
 ## Where this stands
 
-26 native · 7 to do · 8 document · 4 blocked of 45 surfaces. 6 of 12 release items done.
+18 native · 7 to do · 16 document · 4 blocked of 45 surfaces. 6 of 12 release items done.

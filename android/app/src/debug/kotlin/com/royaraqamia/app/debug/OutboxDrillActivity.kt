@@ -6,8 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.royaraqamia.app.AppGraph
 import com.royaraqamia.app.BuildConfig
+import com.royaraqamia.app.session.SessionKeyStore
 import com.royaraqamia.app.session.SignInOutcome
+import com.royaraqamia.app.store.habitflow.HabitWriteTransport
+import com.royaraqamia.app.store.habitflow.WritePayloads
+import com.royaraqamia.app.store.localStoreName
+import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * The Outbox drill's device half (#650): a debug-only activity the
@@ -65,10 +73,44 @@ class OutboxDrillActivity : ComponentActivity() {
      */
     private suspend fun seed(graph: AppGraph) {
         val name = intent.getStringExtra(EXTRA_NAME) ?: "Drill habit"
-        // Null is a refused write (#2446): the drill needs a queued row to exist.
-        val row = graph.habitflow.addHabit(name) ?: error("the queue is full before the drill seeded")
-        val status = graph.habitflow.outboxStatus()
-        Log.i(TAG, "queued ${row.id} pending=${status.pending} identity=${graph.session.storeIdentity.key}")
+        val identity = graph.session.storeIdentity
+        val partition = localStoreName(HabitWriteTransport.PRODUCT, identity)
+        val id = UUID.randomUUID().toString()
+        val now = Instant.now().toString()
+        val store = SessionKeyStore.localStore(applicationContext)
+        val row =
+            JSONObject()
+                .put("id", id)
+                .put("clientId", id)
+                .put("name", name)
+                .put("frequency", "daily")
+                .put("createdAt", now)
+                .put("updatedAt", now)
+                .put("archived", false)
+                .put("target", JSONObject.NULL)
+                .put("targetPeriod", JSONObject.NULL)
+                .put("reminderTime", JSONObject.NULL)
+                .put("deletedAt", JSONObject.NULL)
+        val intentRow =
+            JSONObject()
+                .put("id", id)
+                .put("entity", "habit")
+                .put("type", "habit.create")
+                .put("payload", JSONObject(WritePayloads.createHabit(id, name, now)))
+                .put("createdAt", System.currentTimeMillis())
+                .put("attempts", 0)
+                .put("status", "pending")
+                .put("lastError", JSONObject.NULL)
+                .put("nextAttemptAt", 0L)
+        check(
+            store.commitChanges(
+                partition,
+                JSONArray().put(JSONObject().put("store", "habits").put("put", row)),
+                intentRow,
+            )
+        ) { "the encrypted Local Store refused the drill write" }
+        val status = graph.outboxStatus()
+        Log.i(TAG, "queued $id pending=${status.pending} identity=${identity.key}")
     }
 
     /**
@@ -89,13 +131,35 @@ class OutboxDrillActivity : ComponentActivity() {
                 "replayed=${report.replayed}",
         )
 
-        graph.habitflow.pull()
-        val present = graph.habitflow.rows().any { it.id == expected }
+        val identity = graph.session.storeIdentity
+        val partition = localStoreName(HabitWriteTransport.PRODUCT, identity)
+        val store = SessionKeyStore.localStore(applicationContext)
+        val present = store.getOne(partition, "habits", expected) != null
         Log.i(TAG, "verified $expected present=$present")
 
         if (present) {
-            graph.habitflow.deleteHabit(expected)
-            val cleaned = graph.habitflow.drain()
+            val now = Instant.now().toString()
+            val deleteRow =
+                JSONObject(WritePayloads.deleteHabit(expected, now))
+            check(
+                store.commitChanges(
+                    partition,
+                    JSONArray().put(
+                        JSONObject().put("store", "habits").put("delete", expected)
+                    ),
+                    JSONObject()
+                        .put("id", UUID.randomUUID().toString())
+                        .put("entity", "habit")
+                        .put("type", "habit.delete")
+                        .put("payload", deleteRow)
+                        .put("createdAt", System.currentTimeMillis())
+                        .put("attempts", 0)
+                        .put("status", "pending")
+                        .put("lastError", JSONObject.NULL)
+                        .put("nextAttemptAt", 0L),
+                )
+            ) { "the encrypted Local Store refused the drill cleanup" }
+            val cleaned = graph.drainOutbox()
             Log.i(TAG, "cleaned $expected pending=${cleaned.pending} failed=${cleaned.failed}")
         }
     }

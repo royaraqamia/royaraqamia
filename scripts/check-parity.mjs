@@ -410,6 +410,12 @@ export function validate({
         errors.push(`${VECTORS} has no generated ${icon}; run \`npm run vectors:generate\``);
       }
     }
+    // A glyph the app draws through a shared native child is still one the
+    // ported component uses, even when the matching web import lives in a
+    // shared web child outside this row's files.
+    for (const match of nativeText.matchAll(/LucideVectors\.([A-Za-z0-9_]+)/g)) {
+      if (match[1]) usedIcons.add(match[1]);
+    }
   }
 
   for (const icon of listedIcons) {

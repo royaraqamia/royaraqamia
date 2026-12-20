@@ -28,6 +28,7 @@ import kotlinx.serialization.json.put
  * a replayed delete re-sets the tombstone.
  */
 object LinksnapWriteTransport {
+    const val PRODUCT = "linksnap"
     const val SHORTEN_PATH = "/linksnap/api/shorten"
     const val LINKS_PATH = "/linksnap/api/links"
     const val BULK_PATH = "/linksnap/api/links/bulk"

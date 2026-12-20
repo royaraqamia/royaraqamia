@@ -5,10 +5,6 @@
     "file": "frontend/ui/quran/quran-player-copy.ts",
     "export": "QURAN_PLAYER_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranPlayerCopy.kt",
-    "object": "QuranPlayerCopy"
-  },
   "strings": {
     "sectionLabel": "تلاوة السُّورة",
     "listen": "استمع للسُّورة",

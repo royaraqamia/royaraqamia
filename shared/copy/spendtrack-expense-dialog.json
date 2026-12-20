@@ -5,10 +5,6 @@
     "file": "frontend/ui/spendtrack/spendtrack-expense-dialog-copy.ts",
     "export": "SPENDTRACK_EXPENSE_DIALOG_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpenseDialogCopy.kt",
-    "object": "SpendtrackExpenseDialogCopy"
-  },
   "server": {
     "file": "backend/services/spendtrack/spendtrack-expense-dialog-copy.ts",
     "export": "SPENDTRACK_EXPENSE_DIALOG_SERVER_COPY"

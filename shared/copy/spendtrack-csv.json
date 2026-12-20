@@ -5,10 +5,6 @@
     "file": "frontend/ui/spendtrack/spendtrack-csv-copy.ts",
     "export": "SPENDTRACK_CSV_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCsvCopy.kt",
-    "object": "SpendtrackCsvCopy"
-  },
   "server": {
     "file": "backend/services/spendtrack/spendtrack-csv-copy.ts",
     "export": "SPENDTRACK_CSV_SERVER_COPY"

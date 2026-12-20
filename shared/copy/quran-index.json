@@ -5,10 +5,6 @@
     "file": "frontend/ui/quran/quran-index-copy.ts",
     "export": "QURAN_INDEX_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranIndexCopy.kt",
-    "object": "QuranIndexCopy"
-  },
   "strings": {
     "pageTitle": "القرآن الكريم",
     "resumeReading": "أكمل القراءة",

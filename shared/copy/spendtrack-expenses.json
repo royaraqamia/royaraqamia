@@ -5,10 +5,6 @@
     "file": "frontend/ui/spendtrack/spendtrack-expenses-copy.ts",
     "export": "SPENDTRACK_EXPENSES_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpensesCopy.kt",
-    "object": "SpendtrackExpensesCopy"
-  },
   "notes": {
     "source": "The expense list's words, in both clients (#653). The site's list is the reference: its empty states, the row's fallback for a missing description, and the delete dialog are what the app draws, so neither client spells them.",
     "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the list does not render."

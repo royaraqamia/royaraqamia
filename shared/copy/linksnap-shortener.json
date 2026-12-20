@@ -5,10 +5,6 @@
     "file": "frontend/ui/linksnap/single-url-shortener-copy.ts",
     "export": "SINGLE_URL_SHORTENER_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapShortenerCopy.kt",
-    "object": "LinksnapShortenerCopy"
-  },
   "notes": {
     "source": "The LinkSnap shortener's words, in both clients (#654, #916). The site's `frontend/ui/linksnap/single-url-shortener.tsx` is the reference: the guest form, the signed-in custom-code and password fields with their four availability answers, and the success block with its three actions. The app draws the same component natively, so neither client spells a string.",
     "gate": "`npm run check:copy` fails a stale output; `npm run check:parity` fails a key the reference component does not render or a state the app declares but does not draw."

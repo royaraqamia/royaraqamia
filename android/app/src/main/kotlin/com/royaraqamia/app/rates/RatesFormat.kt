@@ -11,7 +11,7 @@ import java.util.Locale
  *
  * `frontend/ui/rates/rate-format.tsx` formats the figure with
  * `Intl.NumberFormat('ar-SA-u-nu-latn', { maximumFractionDigits: 0 })`, which is
- * `en-US` grouping in ASCII digits — the same shape [com.royaraqamia.app.spendtrack.SpendtrackMoney]
+ * `en-US` grouping in ASCII digits.
  * already writes for an amount, so a member reads `13,800` on both clients rather
  * than Arabic-Indic numerals in a figure the site draws as ASCII (ADR-0054).
  *

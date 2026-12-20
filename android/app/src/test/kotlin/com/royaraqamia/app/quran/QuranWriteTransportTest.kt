@@ -33,9 +33,9 @@ class QuranWriteTransportTest {
     @Test
     fun `each intent posts to the route the site drains to`() {
         val position =
-            OutboxIntentRow.pending("id", "quran", QuranOwnDao.POSITION_INTENT, "{}", 0)
+            OutboxIntentRow.pending("id", "quran", QuranWriteTransport.POSITION_INTENT, "{}", 0)
         val bookmark =
-            OutboxIntentRow.pending("id", "quran", QuranOwnDao.BOOKMARK_INTENT, "{}", 0)
+            OutboxIntentRow.pending("id", "quran", QuranWriteTransport.BOOKMARK_INTENT, "{}", 0)
         assertEquals("POST", QuranWriteTransport.requestFor(position).method)
         assertEquals(QuranWriteTransport.POSITION_PATH, QuranWriteTransport.requestFor(position).path)
         assertEquals(QuranWriteTransport.BOOKMARKS_PATH, QuranWriteTransport.requestFor(bookmark).path)
