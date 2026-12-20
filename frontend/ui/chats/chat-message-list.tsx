@@ -702,10 +702,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                           attachment.fileName
                         );
                         return (
-                          <div
-                            key={attachment.id}
-                            className="relative aspect-square overflow-hidden rounded-lg"
-                          >
+                          <div key={attachment.id} className="relative aspect-square rounded-lg">
                             <ChatAttachmentPreview
                               conversationId={message.conversationId}
                               attachment={attachment}
@@ -728,7 +725,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                               onRetryTransfer={onRetry}
                             />
                             {albumIndex === 3 && imageAttachments.length > 4 ? (
-                              <span className="pointer-events-none absolute inset-0 grid place-items-center bg-black/50 text-sm font-bold text-white">
+                              <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg bg-black/50 text-sm font-bold text-white">
                                 +{imageAttachments.length - 4}
                               </span>
                             ) : null}

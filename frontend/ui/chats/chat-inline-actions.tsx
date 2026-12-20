@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   CircleAlert,
   Download,
@@ -12,12 +13,6 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/frontend/ui/primitives/dropdown-menu';
 
 /** Words the inline attachment/generated-media cards share (no native port yet). */
 export const CHAT_INLINE_COPY = {
@@ -57,49 +52,92 @@ export function ChatInlineMenu({
   label?: string;
   className?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   if (!onSave && !onForward && !onJump) return null;
   const triggerLabel = [CHAT_INLINE_COPY.moreActions, label?.trim()].filter(Boolean).join(' ');
+  const itemClass =
+    'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-xs font-medium text-popover-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+  const run = (action: () => void) => (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    setOpen(false);
+    action();
+  };
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          onClick={(event) => event.stopPropagation()}
-          onPointerDown={(event) => event.stopPropagation()}
+    <div ref={rootRef} className="relative inline-flex">
+      <button
+        ref={triggerRef}
+        type="button"
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          setOpen((current) => !current);
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (event.detail === 0) setOpen((current) => !current);
+        }}
+        aria-label={triggerLabel}
+        title={triggerLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={cn(
+          'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          tone === 'overlay'
+            ? 'bg-black/65 text-white hover:bg-black/80'
+            : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+          className
+        )}
+      >
+        <MoreHorizontal size={15} aria-hidden="true" />
+      </button>
+      {open ? (
+        <div
+          role="menu"
           aria-label={triggerLabel}
-          title={triggerLabel}
-          className={cn(
-            'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-            tone === 'overlay'
-              ? 'bg-black/65 text-white hover:bg-black/80'
-              : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-            className
-          )}
+          className="absolute end-0 top-full z-50 mt-1 flex min-w-44 flex-col gap-0.5 rounded-xl border border-border/60 bg-popover p-1 text-popover-foreground shadow-xl shadow-black/30"
         >
-          <MoreHorizontal size={15} aria-hidden="true" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        {onForward ? (
-          <DropdownMenuItem onSelect={() => onForward()}>
-            <Forward aria-hidden="true" />
-            {CHAT_INLINE_COPY.forward}
-          </DropdownMenuItem>
-        ) : null}
-        {onSave ? (
-          <DropdownMenuItem onSelect={() => onSave()}>
-            <Download aria-hidden="true" />
-            {CHAT_INLINE_COPY.save}
-          </DropdownMenuItem>
-        ) : null}
-        {onJump ? (
-          <DropdownMenuItem onSelect={() => onJump()}>
-            <MessageSquare aria-hidden="true" />
-            {CHAT_INLINE_COPY.jump}
-          </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {onForward ? (
+            <button type="button" role="menuitem" onClick={run(onForward)} className={itemClass}>
+              <Forward size={14} aria-hidden="true" />
+              {CHAT_INLINE_COPY.forward}
+            </button>
+          ) : null}
+          {onSave ? (
+            <button type="button" role="menuitem" onClick={run(onSave)} className={itemClass}>
+              <Download size={14} aria-hidden="true" />
+              {CHAT_INLINE_COPY.save}
+            </button>
+          ) : null}
+          {onJump ? (
+            <button type="button" role="menuitem" onClick={run(onJump)} className={itemClass}>
+              <MessageSquare size={14} aria-hidden="true" />
+              {CHAT_INLINE_COPY.jump}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
