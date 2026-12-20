@@ -13,21 +13,21 @@ Every surface the site serves, and which client draws it. A screen that exists i
 | `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | `ChatsScreen.kt` (off) | Ported (#819) and switched off until it is the page pixel for pixel: the shell hands the route to the document in the meantime (#872, ADR-0117). |
 | `home` | `/` | `HomeScreen.kt` |  |
 | `marketing` | `/pricing`<br>`/privacy`<br>`/security`<br>`/terms`<br>`/app-info` | _web only_ | The page is the deliverable (ADR-0178): five static pages whose words the site owns, so a policy edit costs a deploy and no release. |
-| `habitflow` | `/?tab=/habitflow`<br>`/habitflow` | `HabitflowScreen.kt` |  |
-| `spendtrack` | `/?tab=/spendtrack`<br>`/spendtrack` | `SpendtrackScreen.kt` |  |
-| `linksnap` | `/?tab=/linksnap` | `LinksnapShortenerScreen.kt` |  |
-| `linksnap-unlock` | `/linksnap/unlock/[code]` | `LinksnapUnlockScreen.kt` |  |
-| `quran` | `/?tab=/quran`<br>`/quran` | `QuranIndexScreen.kt` |  |
-| `notes` | `/?tab=/notes`<br>`/notes` | `NotesScreen.kt` |  |
+| `habitflow` | `/?tab=/habitflow`<br>`/habitflow` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `spendtrack` | `/?tab=/spendtrack`<br>`/spendtrack` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `linksnap` | `/?tab=/linksnap` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `linksnap-unlock` | `/linksnap/unlock/[code]` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `quran` | `/?tab=/quran`<br>`/quran` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `notes` | `/?tab=/notes`<br>`/notes` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `flashcards` | `/?tab=/cards`<br>`/cards` | _web only_ | New local-store product: the page is the deliverable until a port passes check:visual, and the app opens it in the document. |
 | `flashcards-deck` | `/cards/[deckId]` | _web only_ | One deck is a document surface: its cards live in the identity's Local Store, and a native copy would have to reproduce the local-first read and the composer before it could be the same screen. The shell hands the route to the document (ADR-0266). |
 | `flashcards-review` | `/cards/[deckId]/review` | _web only_ | A review sitting reads the same device-local cards and writes the same FSRS grades as the page; the page is the deliverable until a port passes check:visual (ADR-0266). |
 | `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | _web only_ | A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259). |
-| `quran-surah` | `/quran/[surah]` | `QuranSurahScreen.kt` |  |
+| `quran-surah` | `/quran/[surah]` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `quran-page` | `/quran/page/[page]` | _web only_ | Web-first (ADR-0266): the printed page ships before the Android screen, and its port waits on the same 393 x 852 measurement as quran-surah. The shell hands the route to the document meanwhile. |
 | `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | `AthkarScreen.kt` |  |
 | `account` | `/account` | `AccountScreen.kt` (off) | The rows and sign-out are drawn (#948), the profile card with its two dialogs is drawn (#946) and the allowance card is drawn (#947); the public handle editor is still the page's, so the surface stays off until it is the whole page. |
-| `account-links` | `/account/links` | `LinksnapScreen.kt` |  |
+| `account-links` | `/account/links` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `account-submissions` | `/account/submissions` | _web only_ | No door on the web: the submissions page is the request, booking and training forms, and none of them has an entry point since ADR-0148. The row is `blocked` in `parity-plan.json` for the same reason `leads` and `consultation` are. |
 | `account-plan` | `/account/plan` | `PlanScreen.kt` |  |
 | `account-connected-apps` | `/account/connected-apps` | `ConnectedAppsScreen.kt` |  |

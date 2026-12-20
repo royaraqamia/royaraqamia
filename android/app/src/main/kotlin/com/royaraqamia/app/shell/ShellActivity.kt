@@ -63,8 +63,6 @@ import com.royaraqamia.app.community.PostActionStatus
 import com.royaraqamia.app.community.PostActionTarget
 import com.royaraqamia.app.contracts.ApiResult
 import com.royaraqamia.app.connectedapps.ConnectedAppsScreen
-import com.royaraqamia.app.habitflow.HabitflowScreen
-import com.royaraqamia.app.notes.NotesScreen
 import com.royaraqamia.app.home.HomeDoor
 import com.royaraqamia.app.home.HomeScreen
 import com.royaraqamia.app.home.HomeServicesController
@@ -72,13 +70,8 @@ import com.royaraqamia.app.home.HomeServicesStatus
 import com.royaraqamia.app.home.HomeTabStore
 import com.royaraqamia.app.home.PreferencesHomeServicesStore
 import com.royaraqamia.app.home.PreferencesHomeTabStore
-import com.royaraqamia.app.linksnap.LinksnapAnalyticsExportCopy
 import com.royaraqamia.app.athkar.AthkarPeriod
 import com.royaraqamia.app.athkar.AthkarRoute
-import com.royaraqamia.app.linksnap.LinksnapScreen
-import com.royaraqamia.app.linksnap.LinksnapRoutes
-import com.royaraqamia.app.linksnap.LinksnapShortenerScreen
-import com.royaraqamia.app.linksnap.LinksnapUnlockScreen
 import com.royaraqamia.app.net.Connectivity
 import com.royaraqamia.app.session.NativeAuthOutcome
 import com.royaraqamia.app.session.NativeAuthProvider
@@ -86,18 +79,13 @@ import com.royaraqamia.app.session.ProviderCompletion
 import com.royaraqamia.app.plans.PlanScreen
 import com.royaraqamia.app.profile.ProfileRoutes
 import com.royaraqamia.app.profile.ProfileScreen
-import com.royaraqamia.app.quran.QuranIndexRoute
 import com.royaraqamia.app.mcp.ConnectionScreen
 import com.royaraqamia.app.mcp.McpRoutes
-import com.royaraqamia.app.quran.QuranRoutes
-import com.royaraqamia.app.quran.QuranSurahRoute
 import com.royaraqamia.app.news.NewsDigestScreen
 import com.royaraqamia.app.notifications.NotificationsScreen
 import com.royaraqamia.app.rates.RatesScreen
 import com.royaraqamia.app.scan.ScanScreen
 
-import com.royaraqamia.app.spendtrack.SpendtrackCsvCopy
-import com.royaraqamia.app.spendtrack.SpendtrackScreen
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.blogpress.BlogpressPostRow
 import com.royaraqamia.app.sync.SyncScheduler
@@ -486,28 +474,7 @@ class ShellActivity : ComponentActivity() {
                                     onDenied = { openRoute(Routes.HOME) },
                                     onOpenRoute = ::openRoute,
                                 )
-                            "/habitflow" -> HabitflowScreen(repository = graph.habitflow)
-                            // Notes (#1390): drawn from the device store and its
-                            // Outbox, switched on only after `check:visual` passes.
-                            "/notes" -> NotesScreen(repository = graph.notes)
-                            "/spendtrack" ->
-                                SpendtrackScreen(
-                                    route = Routes.normalize(current),
-                                    repository = graph.spendtrack,
-                                    onShareCsv = ::shareCsv,
-                                )
                             "/account/faq" -> AccountFaqScreen()
-                            // The Quran reader (#955): the sura index, the
-                            // reader's last place, and the vendored text. The
-                            // surah itself is the dynamic route below.
-                            "/quran" ->
-                                QuranIndexRoute(
-                                    repository = graph.quran,
-                                    onOpenSurah = { surah -> openRoute(QuranRoutes.routeOf(surah)) },
-                                    onOpenAyah = { surah, ayah ->
-                                        openRoute(QuranRoutes.routeOf(surah, ayah))
-                                    },
-                                )
                             // The Athkar reader (#1389): the two sittings are
                             // the page's own routes (ADR-0147), so the tab is a
                             // navigation rather than a second copy of the text.
@@ -568,42 +535,6 @@ class ShellActivity : ComponentActivity() {
                                 NewsScreen(
                                     repository = graph.news,
                                     signedIn = signedIn,
-                                    onSignIn = ::showSignIn,
-                                )
-                            // LinkSnap (#654): the page is the shortener and
-                            // nothing else. The owned list is the account
-                            // area's links page, which is its own route, and
-                            // the page's own account door is the way there
-                            // (#1208) - a guest is sent through the sign-in and
-                            // lands on it once the session arrives.
-                            "/linksnap" ->
-                                LinksnapShortenerScreen(
-                                    repository = graph.linksnap,
-                                    siteUrl = BuildConfig.SITE_URL,
-                                    signedIn = signedIn,
-                                    onCopy = ::copyToClipboard,
-                                    onShare = ::shareText,
-                                    onSignIn = ::showSignIn,
-                                    onOpenLinks = { openRoute("/account/links") },
-                                    onSignInForLinks = {
-                                        pendingAfterSignIn = "/account/links"
-                                        showSignIn()
-                                    },
-                                )
-                            "/account/links" ->
-                                LinksnapScreen(
-                                    repository = graph.linksnap,
-                                    siteUrl = BuildConfig.SITE_URL,
-                                    signedIn = signedIn,
-                                    onCopy = ::copyToClipboard,
-                                    onShare = ::shareText,
-                                    onShareCsv = { name, content ->
-                                        shareCsv(
-                                            name,
-                                            content,
-                                            LinksnapAnalyticsExportCopy.EXPORT_TITLE,
-                                        )
-                                    },
                                     onSignIn = ::showSignIn,
                                 )
                             // The certificate check (#658): public by design, so it
@@ -697,8 +628,6 @@ class ShellActivity : ComponentActivity() {
                             // picker is its own screen above (#934).
                             else -> {
                                 val conversationId = ChatRoutes.idOf(current)
-                                val unlock = LinksnapRoutes.codeOf(current)
-                                val quranSurah = QuranRoutes.surahOf(current)
                                 val postSlug = CommunityRoutes.slugOf(current)
                                 val profileUsername = ProfileRoutes.usernameOf(current)
                                 when {
@@ -745,17 +674,6 @@ class ShellActivity : ComponentActivity() {
                                             onOpenChat = ::openChatPreview,
                                             onSignIn = ::showSignIn,
                                         )
-                                    quranSurah != null ->
-                                        QuranSurahRoute(
-                                            repository = graph.quran,
-                                            number = quranSurah,
-                                            targetAyah = QuranRoutes.ayahOf(current),
-                                            onSavePosition = { ayah ->
-                                                lifecycleScope.launch(Dispatchers.IO) {
-                                                    graph.quran.savePosition(quranSurah, ayah)
-                                                }
-                                            },
-                                        )
                                     conversationId != null ->
                                         ChatThread(
                                             conversationId = conversationId,
@@ -770,18 +688,6 @@ class ShellActivity : ComponentActivity() {
                                             // document: it streams rather than
                                             // reads, and its own stage ports it.
                                             onOpenAssistantThread = { openRoute(it) },
-                                        )
-                                    unlock != null ->
-                                        // A protected link (#654): the same route
-                                        // the site serves, and the same live read.
-                                        // The destination opens in the browser,
-                                        // which is where the site's form sends a
-                                        // visitor too.
-                                        LinksnapUnlockScreen(
-                                            code = unlock,
-                                            repository = graph.linksnap,
-                                            onOpenUrl = ::openExternal,
-                                            onBack = { openRoute("/linksnap") },
                                         )
                                     else ->
                                         McpRoutes.connectionOf(current)?.let { connectionId ->
@@ -1207,42 +1113,12 @@ class ShellActivity : ComponentActivity() {
                     onOpenExternal = ::openExternal,
                     onCopy = ::copyToClipboard,
                 )
-            "/quran" ->
-                QuranIndexRoute(
-                    repository = graph.quran,
-                    onOpenSurah = { surah -> openRoute(QuranRoutes.routeOf(surah)) },
-                    onOpenAyah = { surah, ayah ->
-                        openRoute(QuranRoutes.routeOf(surah, ayah))
-                    },
-                )
             "/athkar" ->
                 AthkarRoute(
                     repository = graph.athkar,
                     period = AthkarPeriod.Morning,
                     onSelectPeriod = { option -> openRoute(option.route) },
                 )
-            "/linksnap" ->
-                LinksnapShortenerScreen(
-                    repository = graph.linksnap,
-                    siteUrl = BuildConfig.SITE_URL,
-                    signedIn = signedIn,
-                    onCopy = ::copyToClipboard,
-                    onShare = ::shareText,
-                    onSignIn = ::showSignIn,
-                    onOpenLinks = { openRoute("/account/links") },
-                    onSignInForLinks = {
-                        pendingAfterSignIn = "/account/links"
-                        showSignIn()
-                    },
-                )
-            "/habitflow" -> HabitflowScreen(repository = graph.habitflow)
-            "/spendtrack" ->
-                SpendtrackScreen(
-                    route = route,
-                    repository = graph.spendtrack,
-                    onShareCsv = { name, content -> shareCsv(name, content) },
-                )
-            "/notes" -> NotesScreen(repository = graph.notes)
         }
     }
 
@@ -1349,35 +1225,6 @@ class ShellActivity : ComponentActivity() {
     private fun copyToClipboard(text: String, label: String = CLIPBOARD_LABEL) {
         val clipboard = getSystemService(ClipboardManager::class.java) ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-    }
-
-    /**
-     * The CSV the page downloads, as the app's share sheet (#961, #964).
-     *
-     * The app has no Downloads folder it owns, so it writes the same file to its
-     * own cache and hands the platform a read grant on exactly that file.
-     * SpendTrack hands over the route's own bytes; LinkSnap hands over the rows
-     * its route returns, written with the page's header and escaping
-     * (`LinksnapAnalyticsCsv`), so a member shares the same rows and columns on
-     * both clients.
-     */
-    private fun shareCsv(
-        fileName: String,
-        content: String,
-        title: String = SpendtrackCsvCopy.EXPORT_TITLE,
-    ) {
-        runCatching {
-            val file = File(cacheDir, fileName)
-            file.writeText(content)
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val send =
-                Intent(Intent.ACTION_SEND).apply {
-                    type = "text/csv"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            startActivity(Intent.createChooser(send, title))
-        }
     }
 
     /**

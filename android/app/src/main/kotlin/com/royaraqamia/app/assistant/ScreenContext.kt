@@ -8,13 +8,10 @@ import com.royaraqamia.app.athkar.AthkarPageCopy
 import com.royaraqamia.app.connectedapps.ConnectedAppsCopy
 import com.royaraqamia.app.contracts.ContractCodec
 import com.royaraqamia.app.contracts.generated.ScreenContextSnapshot
-import com.royaraqamia.app.habitflow.HabitflowCopy
-import com.royaraqamia.app.linksnap.LinksnapPageCopy
 import com.royaraqamia.app.news.NewsPageCopy
 import com.royaraqamia.app.plans.PlanCardCopy
 import com.royaraqamia.app.rates.RatesPageCopy
 import com.royaraqamia.app.shell.Routes
-import com.royaraqamia.app.shell.ServicesCopy
 import com.royaraqamia.app.shell.Screens
 import com.royaraqamia.app.verify.VerifyCopy
 import java.time.Instant
@@ -154,11 +151,8 @@ object ScreenTitles {
             "/account/connected-apps" to ConnectedAppsCopy.PAGE_TITLE,
             "/account/blocked" to BlockedMembersCopy.PAGE_TITLE,
             "/account/news" to AccountNewsPreferencesCopy.PAGE_TITLE,
-            "/linksnap" to LinksnapPageCopy.PAGE_TITLE,
             "/rates" to RatesPageCopy.PAGE_TITLE,
-            "/habitflow" to HabitflowCopy.LIST_TITLE,
             "/news" to NewsPageCopy.PAGE_TITLE,
-            "/notes" to ServicesCopy.NOTES,
             "/admin" to AdminConsoleCopy.PAGE_TITLE,
             "/athkar" to AthkarPageCopy.PAGE_TITLE,
             "/athkar/evening" to AthkarPageCopy.PAGE_TITLE,
@@ -169,7 +163,6 @@ object ScreenTitles {
         mapOf(
             "/" to "the door opens on the member's strip; the app under it is the title",
             "/account/links" to "the links list is a section of the account page; its heading is the document's",
-            "/spendtrack" to "the expenses screen opens on the month's total, not on a title",
 
             "/community" to "the feed draws rows; the page's heading is the document's",
             "/scan" to "the scanner's heading is its camera state line, which is not a screen title",

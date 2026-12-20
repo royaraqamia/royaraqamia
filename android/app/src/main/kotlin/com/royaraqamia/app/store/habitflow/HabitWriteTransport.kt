@@ -25,6 +25,7 @@ import com.royaraqamia.app.store.outbox.WriteRequest
  * method and path here, and the app's suite reads the same cases.
  */
 object HabitWriteTransport {
+    const val PRODUCT = "habitflow"
     const val HABITS_PATH = "/habitflow/api/habits"
     const val LOGS_PATH = "/habitflow/api/logs"
 

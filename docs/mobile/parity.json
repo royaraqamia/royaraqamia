@@ -77,63 +77,6 @@
       ]
     },
     {
-      "id": "notes-editor",
-      "surface": "notes",
-      "issue": "#1707",
-      "web": {
-        "route": "app/notes/(app)/page.tsx",
-        "component": "frontend/ui/notes/note-composer-dialog.tsx",
-        "also": ["frontend/ui/notes/note-editor-dialog.tsx"],
-        "copyModule": "frontend/ui/notes/notes-editor-copy.ts",
-        "copyExport": "NOTES_EDITOR_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesCopy.kt",
-        "copyObject": "NotesCopy"
-      },
-      "copySource": "shared/copy/notes-editor.json",
-      "states": [
-        {
-          "name": "Empty",
-          "copy": "newNote"
-        },
-        {
-          "name": "Painted",
-          "copy": "editorLabel"
-        }
-      ]
-    },
-    {
-      "id": "habit-list",
-      "surface": "habitflow",
-      "issue": "#649",
-      "web": {
-        "route": "app/habitflow/(app)/page.tsx",
-        "component": "frontend/ui/habitflow/components/habitflow-list-shell.tsx",
-        "copyModule": "frontend/ui/habitflow/components/habitflow-copy.ts",
-        "copyExport": "HABITFLOW_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/habitflow/HabitflowScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/habitflow/HabitflowUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/habitflow/HabitflowCopy.kt",
-        "copyObject": "HabitflowCopy"
-      },
-      "copySource": "shared/copy/habitflow.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "listTitle"
-        },
-        {
-          "name": "Empty",
-          "copy": "emptyTitle"
-        }
-      ]
-    },
-    {
       "id": "sync-status-pill",
       "surface": "habitflow",
       "issue": "#649",
@@ -628,298 +571,6 @@
         {
           "name": "Unread",
           "copy": "unread"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-total",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/total-spend-card.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-total-copy.ts",
-        "copyExport": "SPENDTRACK_TOTAL_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackTotalCard.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackTotalUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackTotalCopy.kt",
-        "copyObject": "SpendtrackTotalCopy"
-      },
-      "copySource": "shared/copy/spendtrack-total.json",
-      "states": [
-        {
-          "name": "Ready",
-          "copy": "totalTitle"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-expenses",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/expense-list.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-expenses-copy.ts",
-        "copyExport": "SPENDTRACK_EXPENSES_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpenseList.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpensesUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpensesCopy.kt",
-        "copyObject": "SpendtrackExpensesCopy"
-      },
-      "copySource": "shared/copy/spendtrack-expenses.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "listLabel"
-        },
-        {
-          "name": "Empty",
-          "copy": "emptyTitle"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-expense-dialog",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/expense-dialog.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-expense-dialog-copy.ts",
-        "copyExport": "SPENDTRACK_EXPENSE_DIALOG_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpenseDialog.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpenseFormUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackExpenseDialogCopy.kt",
-        "copyObject": "SpendtrackExpenseDialogCopy"
-      },
-      "copySource": "shared/copy/spendtrack-expense-dialog.json",
-      "states": [
-        {
-          "name": "Idle",
-          "copy": "addAction"
-        },
-        {
-          "name": "Busy",
-          "copy": "saving"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-budget",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/budget-card.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-budget-copy.ts",
-        "copyExport": "SPENDTRACK_BUDGET_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackBudgetCard.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackBudgetUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackBudgetCopy.kt",
-        "copyObject": "SpendtrackBudgetCopy"
-      },
-      "copySource": "shared/copy/spendtrack-budget.json",
-      "states": [
-        {
-          "name": "Unset",
-          "copy": "unset"
-        },
-        {
-          "name": "Set",
-          "copy": "current"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-recurring",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/recurring-expenses.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-recurring-copy.ts",
-        "copyExport": "SPENDTRACK_RECURRING_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackRecurringList.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackRecurringUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackRecurringCopy.kt",
-        "copyObject": "SpendtrackRecurringCopy"
-      },
-      "copySource": "shared/copy/spendtrack-recurring.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "title"
-        },
-        {
-          "name": "Empty",
-          "copy": "emptyTitle"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-currency",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/currency-selector.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-currency-copy.ts",
-        "copyExport": "SPENDTRACK_CURRENCY_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCurrencyPicker.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCurrencyUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCurrencyCopy.kt",
-        "copyObject": "SpendtrackCurrencyCopy"
-      },
-      "copySource": "shared/copy/spendtrack-currency.json",
-      "states": [
-        {
-          "name": "Ready",
-          "copy": "label"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-insights",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/insights-strip.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-insights-copy.ts",
-        "copyExport": "SPENDTRACK_INSIGHTS_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackInsightsStrip.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackInsightsUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackInsightsCopy.kt",
-        "copyObject": "SpendtrackInsightsCopy"
-      },
-      "copySource": "shared/copy/spendtrack-insights.json",
-      "states": [
-        {
-          "name": "Ready",
-          "copy": "avgLabel"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-category-chart",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/category-pie-chart.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-category-chart-copy.ts",
-        "copyExport": "SPENDTRACK_CATEGORY_CHART_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCategoryChart.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCategoryChartUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCategoryChartCopy.kt",
-        "copyObject": "SpendtrackCategoryChartCopy"
-      },
-      "copySource": "shared/copy/spendtrack-category-chart.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "totalLabel"
-        },
-        {
-          "name": "Empty",
-          "copy": "noDataTitle"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-daily-chart",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/daily-bar-chart.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-daily-chart-copy.ts",
-        "copyExport": "SPENDTRACK_DAILY_CHART_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackDailyChart.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackDailyChartUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackDailyChartCopy.kt",
-        "copyObject": "SpendtrackDailyChartCopy"
-      },
-      "copySource": "shared/copy/spendtrack-daily-chart.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "dateAxis"
-        },
-        {
-          "name": "Empty",
-          "copy": "noDataTitle"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-filters",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/transaction-filters.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-filters-copy.ts",
-        "copyExport": "SPENDTRACK_FILTERS_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackFilterBar.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackFiltersUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackFiltersCopy.kt",
-        "copyObject": "SpendtrackFiltersCopy"
-      },
-      "copySource": "shared/copy/spendtrack-filters.json",
-      "states": [
-        {
-          "name": "Ready",
-          "copy": "sectionLabel"
-        }
-      ]
-    },
-    {
-      "id": "spendtrack-csv",
-      "surface": "spendtrack",
-      "issue": "#653",
-      "web": {
-        "route": "app/spendtrack/(app)/page.tsx",
-        "component": "frontend/ui/spendtrack/csv-actions.tsx",
-        "copyModule": "frontend/ui/spendtrack/spendtrack-csv-copy.ts",
-        "copyExport": "SPENDTRACK_CSV_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCsvImport.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCsvUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCsvCopy.kt",
-        "copyObject": "SpendtrackCsvCopy"
-      },
-      "copySource": "shared/copy/spendtrack-csv.json",
-      "states": [
-        {
-          "name": "Idle",
-          "copy": "action"
-        },
-        {
-          "name": "Busy",
-          "copy": "importing"
         }
       ]
     },
@@ -1557,390 +1208,6 @@
       ]
     },
     {
-      "id": "linksnap-page",
-      "surface": "linksnap",
-      "issue": "#654",
-      "web": {
-        "route": "app/page.tsx",
-        "component": "frontend/ui/linksnap/linksnap-surface.tsx",
-        "copyModule": "frontend/ui/linksnap/linksnap-page-copy.ts",
-        "copyExport": "LINKSNAP_PAGE_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapShortenerScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapPageCopy.kt",
-        "copyObject": "LinksnapPageCopy"
-      },
-      "copySource": "shared/copy/linksnap-page.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "pageTitle"
-        }
-      ]
-    },
-    {
-      "id": "linksnap-account-fab",
-      "surface": "linksnap",
-      "issue": "#1208",
-      "web": {
-        "route": "app/page.tsx",
-        "component": "frontend/ui/linksnap/linksnap-links-fab.tsx",
-        "copyModule": "frontend/ui/linksnap/linksnap-links-fab-copy.ts",
-        "copyExport": "LINKSNAP_LINKS_FAB_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapLinksFab.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapLinksFabUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapLinksFabCopy.kt",
-        "copyObject": "LinksnapLinksFabCopy"
-      },
-      "copySource": "shared/copy/linksnap-links-fab.json",
-      "states": [
-        {
-          "name": "Ready",
-          "copy": "label"
-        },
-        {
-          "name": "Guest",
-          "copy": "guestTitle"
-        }
-      ]
-    },
-    {
-      "id": "linksnap-shortener",
-      "surface": "linksnap",
-      "issue": "#916",
-      "web": {
-        "route": "app/page.tsx",
-        "component": "frontend/ui/linksnap/single-url-shortener.tsx",
-        "copyModule": "frontend/ui/linksnap/single-url-shortener-copy.ts",
-        "copyExport": "SINGLE_URL_SHORTENER_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapShortenerScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapShortenerUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapShortenerCopy.kt",
-        "copyObject": "LinksnapShortenerCopy"
-      },
-      "copySource": "shared/copy/linksnap-shortener.json",
-      "states": [
-        {
-          "name": "Guest",
-          "copy": "guestHint"
-        },
-        {
-          "name": "SignedIn",
-          "copy": "customLabel"
-        },
-        {
-          "name": "Ready",
-          "copy": "readyTitle"
-        }
-      ]
-    },
-    {
-      "id": "linksnap-empty",
-      "surface": "linksnap",
-      "issue": "#654",
-      "web": {
-        "route": "app/page.tsx",
-        "component": "frontend/ui/linksnap/dashboard-empty-state.tsx",
-        "copyModule": "frontend/ui/linksnap/linksnap-copy.ts",
-        "copyExport": "LINKSNAP_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapEmptyState.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapEmptyState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapCopy.kt",
-        "copyObject": "LinksnapCopy"
-      },
-      "copySource": "shared/copy/linksnap.json",
-      "states": [
-        {
-          "name": "Empty",
-          "copy": "emptyTitle"
-        }
-      ]
-    },
-    {
-      "id": "account-links-row",
-      "surface": "account-links",
-      "issue": "#941",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/link-row-summary.tsx",
-        "copyModule": "frontend/ui/linksnap/link-row-summary-copy.ts",
-        "copyExport": "LINK_ROW_SUMMARY_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapRowUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapRowCopy.kt",
-        "copyObject": "LinksnapRowCopy"
-      },
-      "copySource": "shared/copy/account-links.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "statusActive"
-        }
-      ]
-    },
-    {
-      "id": "account-links-bulk",
-      "surface": "account-links",
-      "issue": "#942",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/bulk-action-bar.tsx",
-        "copyModule": "frontend/ui/linksnap/bulk-action-bar-copy.ts",
-        "copyExport": "BULK_ACTION_BAR_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapBulkBar.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapBulkBarUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapBulkBarCopy.kt",
-        "copyObject": "LinksnapBulkBarCopy"
-      },
-      "copySource": "shared/copy/account-links-bulk.json",
-      "states": [
-        {
-          "name": "Visible",
-          "copy": "selectAll"
-        }
-      ]
-    },
-    {
-      "id": "account-links-actions",
-      "surface": "account-links",
-      "issue": "#943",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/link-row-card.tsx",
-        "copyModule": "frontend/ui/linksnap/link-row-card-copy.ts",
-        "copyExport": "LINK_ROW_CARD_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapRowActions.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapRowActionsUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapRowActionsCopy.kt",
-        "copyObject": "LinksnapRowActionsCopy"
-      },
-      "copySource": "shared/copy/account-links-actions.json",
-      "states": [
-        {
-          "name": "AtRest",
-          "copy": "copyAction"
-        }
-      ]
-    },
-    {
-      "id": "account-links-qr",
-      "surface": "account-links",
-      "issue": "#943",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/link-qr-modal.tsx",
-        "copyModule": "frontend/ui/linksnap/link-qr-modal-copy.ts",
-        "copyExport": "LINK_QR_MODAL_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapQrDialog.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapQrUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapQrCopy.kt",
-        "copyObject": "LinksnapQrCopy"
-      },
-      "copySource": "shared/copy/account-links-qr.json",
-      "states": [
-        {
-          "name": "Loading",
-          "copy": "loading"
-        },
-        {
-          "name": "Ready",
-          "copy": "title"
-        },
-        {
-          "name": "Failed",
-          "copy": "errorTitle"
-        }
-      ]
-    },
-    {
-      "id": "account-links-edit",
-      "surface": "account-links",
-      "issue": "#944",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/link-edit-dialog.tsx",
-        "copyModule": "frontend/ui/linksnap/link-edit-dialog-copy.ts",
-        "copyExport": "LINK_EDIT_DIALOG_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapEditDialog.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapEditUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapEditCopy.kt",
-        "copyObject": "LinksnapEditCopy"
-      },
-      "copySource": "shared/copy/account-links-edit.json",
-      "states": [
-        {
-          "name": "Idle",
-          "copy": "slugHint"
-        },
-        {
-          "name": "Checking",
-          "copy": "slugChecking"
-        },
-        {
-          "name": "Available",
-          "copy": "slugAvailable"
-        },
-        {
-          "name": "Taken",
-          "copy": "slugTaken"
-        },
-        {
-          "name": "Offline",
-          "copy": "slugOffline"
-        }
-      ]
-    },
-    {
-      "id": "account-links-analytics",
-      "surface": "account-links",
-      "issue": "#962",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/link-analytics-content.tsx",
-        "copyModule": "frontend/ui/linksnap/link-analytics-content-copy.ts",
-        "copyExport": "LINK_ANALYTICS_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsDrawer.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsCopy.kt",
-        "copyObject": "LinksnapAnalyticsCopy"
-      },
-      "copySource": "shared/copy/account-links-analytics.json",
-      "states": [
-        {
-          "name": "Loading",
-          "copy": "loading"
-        },
-        {
-          "name": "Offline",
-          "copy": "offline"
-        },
-        {
-          "name": "Failed",
-          "copy": "failed"
-        },
-        {
-          "name": "Ready",
-          "copy": "totalClicks"
-        }
-      ]
-    },
-    {
-      "id": "account-links-analytics-chart",
-      "surface": "account-links",
-      "issue": "#963",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/analytics-chart.tsx",
-        "copyModule": "frontend/ui/linksnap/analytics-chart-copy.ts",
-        "copyExport": "LINK_ANALYTICS_CHART_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsChart.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsChartUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsChartCopy.kt",
-        "copyObject": "LinksnapAnalyticsChartCopy"
-      },
-      "copySource": "shared/copy/account-links-analytics-chart.json",
-      "states": [
-        {
-          "name": "Ready",
-          "copy": "title"
-        },
-        {
-          "name": "Empty",
-          "copy": "empty"
-        }
-      ]
-    },
-    {
-      "id": "account-links-analytics-export",
-      "surface": "account-links",
-      "issue": "#964",
-      "web": {
-        "route": "app/account/links/page.tsx",
-        "component": "frontend/ui/linksnap/link-analytics-drawer.tsx",
-        "copyModule": "frontend/ui/linksnap/analytics-export-copy.ts",
-        "copyExport": "LINK_ANALYTICS_EXPORT_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsExport.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsExportUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapAnalyticsExportCopy.kt",
-        "copyObject": "LinksnapAnalyticsExportCopy"
-      },
-      "copySource": "shared/copy/account-links-analytics-export.json",
-      "states": [
-        {
-          "name": "Idle",
-          "copy": "exportAction"
-        },
-        {
-          "name": "Busy",
-          "copy": "exporting"
-        },
-        {
-          "name": "Failed",
-          "copy": "exportFailed"
-        }
-      ]
-    },
-    {
-      "id": "linksnap-unlock",
-      "surface": "linksnap-unlock",
-      "issue": "#919",
-      "web": {
-        "route": "app/linksnap/unlock/[code]/page.tsx",
-        "component": "frontend/ui/linksnap/unlock-link-form.tsx",
-        "copyModule": "frontend/ui/linksnap/linksnap-unlock-copy.ts",
-        "copyExport": "LINKSNAP_UNLOCK_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapUnlockScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapUnlockUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapUnlockCopy.kt",
-        "copyObject": "LinksnapUnlockCopy"
-      },
-      "copySource": "shared/copy/linksnap-unlock.json",
-      "states": [
-        {
-          "name": "AtRest",
-          "copy": "title"
-        },
-        {
-          "name": "Busy",
-          "copy": "busy"
-        },
-        {
-          "name": "Error",
-          "copy": "wrongPassword"
-        },
-        {
-          "name": "Offline",
-          "copy": "offline"
-        }
-      ]
-    },
-    {
       "id": "assistant-launcher",
       "surface": "chats",
       "issue": "#1185",
@@ -2504,190 +1771,6 @@
       ]
     },
     {
-      "id": "quran-index",
-      "surface": "quran",
-      "issue": "#955",
-      "web": {
-        "route": "app/quran/page.tsx",
-        "component": "frontend/ui/quran/quran-index.tsx",
-        "copyModule": "frontend/ui/quran/quran-index-copy.ts",
-        "copyExport": "QURAN_INDEX_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranIndexScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranIndexState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranIndexCopy.kt",
-        "copyObject": "QuranIndexCopy"
-      },
-      "copySource": "shared/copy/quran-index.json",
-      "states": [
-        {
-          "name": "AtRest",
-          "copy": "pageTitle"
-        }
-      ]
-    },
-    {
-      "id": "quran-surah",
-      "surface": "quran",
-      "issue": "#955",
-      "web": {
-        "route": "app/quran/[surah]/page.tsx",
-        "component": "frontend/ui/quran/surah-reader.tsx",
-        "copyModule": "frontend/ui/quran/quran-surah-copy.ts",
-        "copyExport": "QURAN_SURAH_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahCopy.kt",
-        "copyObject": "QuranSurahCopy"
-      },
-      "copySource": "shared/copy/quran-surah.json",
-      "states": [
-        {
-          "name": "AtRest",
-          "copy": "revelationMeccan"
-        }
-      ]
-    },
-    {
-      "id": "quran-ayah-mark",
-      "surface": "quran",
-      "issue": "#1751",
-      "web": {
-        "route": "app/quran/[surah]/page.tsx",
-        "component": "frontend/ui/quran/ayah-mark-button.tsx",
-        "copyModule": "frontend/ui/quran/ayah-mark-button-copy.ts",
-        "copyExport": "QURAN_AYAH_MARK_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranAyahMarkButton.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranAyahMarkState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranAyahMarkCopy.kt",
-        "copyObject": "QuranAyahMarkCopy"
-      },
-      "copySource": "shared/copy/quran-ayah-mark.json",
-      "states": [
-        {
-          "name": "AtRest",
-          "copy": "markAyah"
-        }
-      ]
-    },
-    {
-      "id": "quran-ayah-tafsir",
-      "surface": "quran",
-      "issue": "#1751",
-      "web": {
-        "route": "app/quran/[surah]/page.tsx",
-        "component": "frontend/ui/quran/ayah-tafsir.tsx",
-        "copyModule": "frontend/ui/quran/ayah-tafsir-copy.ts",
-        "copyExport": "QURAN_AYAH_TAFSIR_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranAyahTafsir.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranAyahTafsirState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranAyahTafsirCopy.kt",
-        "copyObject": "QuranAyahTafsirCopy"
-      },
-      "copySource": "shared/copy/quran-ayah-tafsir.json",
-      "states": [
-        {
-          "name": "AtRest",
-          "copy": "toggle"
-        },
-        {
-          "name": "Loading",
-          "copy": "loading"
-        },
-        {
-          "name": "Failed",
-          "copy": "failed"
-        },
-        {
-          "name": "Missing",
-          "copy": "missing"
-        },
-        {
-          "name": "Open",
-          "copy": "panelLabel"
-        },
-        {
-          "name": "Credit",
-          "copy": "credit"
-        }
-      ]
-    },
-    {
-      "id": "quran-reading-panel",
-      "surface": "quran",
-      "issue": "#1751",
-      "web": {
-        "route": "app/quran/page.tsx",
-        "component": "frontend/ui/quran/reading-panel.tsx",
-        "copyModule": "frontend/ui/quran/reading-panel-copy.ts",
-        "copyExport": "QURAN_READING_PANEL_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranReadingPanel.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranReadingPanelState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranReadingPanelCopy.kt",
-        "copyObject": "QuranReadingPanelCopy"
-      },
-      "copySource": "shared/copy/quran-reading-panel.json",
-      "states": [
-        {
-          "name": "AtRest",
-          "copy": "bookmarks"
-        }
-      ]
-    },
-    {
-      "id": "quran-player",
-      "surface": "quran-surah",
-      "issue": "#956",
-      "web": {
-        "route": "app/quran/[surah]/page.tsx",
-        "component": "frontend/ui/quran/player-float.tsx",
-        "copyModule": "frontend/ui/quran/quran-player-copy.ts",
-        "copyExport": "QURAN_PLAYER_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranPlayerPanel.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranPlayerState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranPlayerCopy.kt",
-        "copyObject": "QuranPlayerCopy"
-      },
-      "copySource": "shared/copy/quran-player.json",
-      "states": [
-        {
-          "name": "Idle",
-          "copy": "listen"
-        },
-        {
-          "name": "Loading",
-          "copy": "loading"
-        },
-        {
-          "name": "Playing",
-          "copy": "pause"
-        },
-        {
-          "name": "Paused",
-          "copy": "resume"
-        },
-        {
-          "name": "Offline",
-          "copy": "retry"
-        },
-        {
-          "name": "Failed",
-          "copy": "retry"
-        }
-      ]
-    },
-    {
       "id": "news-digest",
       "surface": "news",
       "issue": "#926",
@@ -2840,34 +1923,6 @@
       ]
     },
     {
-      "id": "notes-list",
-      "surface": "notes",
-      "issue": "#1628",
-      "web": {
-        "route": "app/notes/(app)/page.tsx",
-        "component": "frontend/ui/notes/notes-list.tsx",
-        "copyModule": "frontend/ui/notes/notes-list-copy.ts",
-        "copyExport": "NOTES_LIST_COPY"
-      },
-      "native": {
-        "component": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesScreen.kt",
-        "state": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesUiState.kt",
-        "copy": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesListCopy.kt",
-        "copyObject": "NotesListCopy"
-      },
-      "copySource": "shared/copy/notes-list.json",
-      "states": [
-        {
-          "name": "Painted",
-          "copy": "searchPlaceholder"
-        },
-        {
-          "name": "Empty",
-          "copy": "emptyTitle"
-        }
-      ]
-    },
-    {
       "id": "notifications-list",
       "surface": "notifications",
       "issue": "#1391",
@@ -2942,10 +1997,6 @@
       "reason": "The Hijri era marker is a formatter's suffix, not a label a second client draws: the page formats the same date with `Intl.DateTimeFormat('ar-SA')` and the two outputs are pinned by a fixture (ADR-0098). There is no web component to hold this value against; the copy signal sees it only because it is a named Arabic string."
     },
     {
-      "path": "android/app/src/main/kotlin/com/royaraqamia/app/store/linksnap/LinksnapRepository.kt",
-      "reason": "An app-only failure sentence for a device that cannot seal a password. The site never stores a link on the device, so no page renders these words and no pair exists. It is a repository message, not a surface's copy; a copy row would ask for a route and a second client that do not exist."
-    },
-    {
       "path": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountAvatar.kt",
       "reason": "The shared avatar the account profile card composes (#945). It draws the site's circle and initial and has no copy source or state of its own, so the card's row in this file owns the pair; the two files are one drawing (#946, ADR-0103)."
     },
@@ -2957,6 +2008,171 @@
       "path": "shared/copy/quran-page.json",
       "surface": "quran-page",
       "reason": "The printed page's words are the web side's until the quran-page surface is ported (ADR-0266): no Kotlin component draws them, and a parity row would invent the native half. The exemption names the surface, so it fails the moment the port is enabled and the row is owed."
+    },
+    {
+      "path": "shared/copy/notes-editor.json",
+      "surface": "notes",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/habitflow.json",
+      "surface": "habitflow",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-total.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-expenses.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-expense-dialog.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-budget.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-recurring.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-currency.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-insights.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-category-chart.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-daily-chart.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-filters.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/spendtrack-csv.json",
+      "surface": "spendtrack",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/linksnap-page.json",
+      "surface": "linksnap",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/linksnap-links-fab.json",
+      "surface": "linksnap",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/linksnap-shortener.json",
+      "surface": "linksnap",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/linksnap.json",
+      "surface": "linksnap",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links-bulk.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links-actions.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links-qr.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links-edit.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links-analytics.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links-analytics-chart.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/account-links-analytics-export.json",
+      "surface": "account-links",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/linksnap-unlock.json",
+      "surface": "linksnap-unlock",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/quran-index.json",
+      "surface": "quran",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/quran-surah.json",
+      "surface": "quran",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/quran-ayah-mark.json",
+      "surface": "quran",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/quran-ayah-tafsir.json",
+      "surface": "quran",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/quran-reading-panel.json",
+      "surface": "quran",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/quran-player.json",
+      "surface": "quran-surah",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
+    },
+    {
+      "path": "shared/copy/notes-list.json",
+      "surface": "notes",
+      "reason": "Web-only after the Kotlin port was retired (#2620 cleanup): the shared copy source still feeds the site’s component, but the app no longer draws a native screen for it."
     }
   ]
 }

@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * path with the write time as its body.
  */
 object NotesWriteTransport {
+    const val PRODUCT = "notes"
     const val NOTES_PATH = "/notes/api/notes"
 
     fun requestFor(intent: OutboxIntentRow): WriteRequest = when (intent.type) {

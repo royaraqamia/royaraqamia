@@ -5,10 +5,6 @@
     "file": "frontend/ui/spendtrack/spendtrack-category-chart-copy.ts",
     "export": "SPENDTRACK_CATEGORY_CHART_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackCategoryChartCopy.kt",
-    "object": "SpendtrackCategoryChartCopy"
-  },
   "notes": {
     "source": "The category chart's words, in both clients (#653): its empty state, the total it names under the ring, and the share each slice carries.",
     "placeholders": "`{percentage}` is the share the slice holds, formatted by the client.",

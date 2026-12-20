@@ -25,33 +25,33 @@
     },
     {
       "surface": "habitflow",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/habitflow/HabitflowScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "spendtrack",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/spendtrack/SpendtrackScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "linksnap",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapShortenerScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "linksnap-unlock",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapUnlockScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "quran",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranIndexScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "notes",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "flashcards",
@@ -75,8 +75,8 @@
     },
     {
       "surface": "quran-surah",
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahScreen.kt",
-      "enabled": true
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "quran-page",
@@ -96,8 +96,8 @@
     },
     {
       "surface": "account-links",
-      "enabled": true,
-      "native": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapScreen.kt"
+      "native": null,
+      "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."
     },
     {
       "surface": "account-submissions",

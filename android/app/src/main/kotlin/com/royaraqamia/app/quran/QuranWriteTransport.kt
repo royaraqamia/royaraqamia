@@ -2,6 +2,7 @@ package com.royaraqamia.app.quran
 
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
 import com.royaraqamia.app.store.outbox.WriteRequest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -15,16 +16,19 @@ import kotlinx.serialization.json.Json
  * `deletedAt: null` just as the web sends it.
  */
 object QuranWriteTransport {
+    const val PRODUCT = "quran"
     const val POSITION_PATH = "/quran/api/position"
     const val BOOKMARKS_PATH = "/quran/api/bookmarks"
+    const val POSITION_INTENT = "quran.position.set"
+    const val BOOKMARK_INTENT = "quran.bookmark.set"
 
     /** Explicit nulls: a tombstone travels as `null`, as the web's does. */
     val json = Json { explicitNulls = true; encodeDefaults = true }
 
     fun requestFor(intent: OutboxIntentRow): WriteRequest =
         when (intent.type) {
-            QuranOwnDao.POSITION_INTENT -> WriteRequest("POST", POSITION_PATH, intent.payload)
-            QuranOwnDao.BOOKMARK_INTENT -> WriteRequest("POST", BOOKMARKS_PATH, intent.payload)
+            POSITION_INTENT -> WriteRequest("POST", POSITION_PATH, intent.payload)
+            BOOKMARK_INTENT -> WriteRequest("POST", BOOKMARKS_PATH, intent.payload)
             else -> throw IllegalArgumentException("Unknown quran outbox intent: ${intent.type}")
         }
 
@@ -46,3 +50,20 @@ object QuranWriteTransport {
             QuranBookmarkWriteWire(surah, ayah, deletedAt, clientId, updatedAt)
         )
 }
+
+@Serializable
+data class QuranPositionWriteWire(
+    val surah: Int,
+    val ayah: Int,
+    val clientId: String,
+    val updatedAt: String? = null,
+)
+
+@Serializable
+data class QuranBookmarkWriteWire(
+    val surah: Int,
+    val ayah: Int,
+    val deletedAt: String? = null,
+    val clientId: String,
+    val updatedAt: String? = null,
+)

@@ -5,10 +5,6 @@
     "file": "frontend/ui/notes/notes-list-copy.ts",
     "export": "NOTES_LIST_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/notes/NotesListCopy.kt",
-    "object": "NotesListCopy"
-  },
   "strings": {
     "searchLabel": "ابحث في الملاحظات",
     "searchPlaceholder": "ابحث في ملاحظاتك…",

@@ -32,6 +32,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * the write time, which is the shape the route reads for its tombstone.
  */
 object SpendtrackWriteTransport {
+    const val PRODUCT = "spendtrack"
     const val EXPENSES_PATH = "/spendtrack/api/expenses"
     const val CATEGORIES_PATH = "/spendtrack/api/categories"
     const val BUDGET_PATH = "/spendtrack/api/budget"

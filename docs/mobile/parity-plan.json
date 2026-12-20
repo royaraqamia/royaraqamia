@@ -94,7 +94,8 @@
     {
       "surface": "linksnap-unlock",
       "phase": "public-content",
-      "state": "native"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "mcp-guide",
@@ -142,8 +143,8 @@
     {
       "surface": "account-links",
       "phase": "core",
-      "state": "native",
-      "issue": "#944"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "account-submissions",
@@ -207,30 +208,32 @@
     {
       "surface": "habitflow",
       "phase": "products",
-      "state": "native",
-      "issue": "#898"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "spendtrack",
       "phase": "products",
-      "state": "native"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "linksnap",
       "phase": "products",
-      "state": "native"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "quran",
       "phase": "products",
-      "state": "native",
-      "issue": "#955"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "quran-surah",
       "phase": "products",
-      "state": "native",
-      "issue": "#955"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "quran-page",
@@ -241,8 +244,8 @@
     {
       "surface": "notes",
       "phase": "products",
-      "state": "native",
-      "issue": "#1628"
+      "state": "document",
+      "why": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, and the native screen plus its duplicate device store were removed."
     },
     {
       "surface": "flashcards",

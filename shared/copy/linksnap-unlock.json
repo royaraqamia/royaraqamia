@@ -5,10 +5,6 @@
     "file": "frontend/ui/linksnap/linksnap-unlock-copy.ts",
     "export": "LINKSNAP_UNLOCK_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/linksnap/LinksnapUnlockCopy.kt",
-    "object": "LinksnapUnlockCopy"
-  },
   "server": {
     "file": "backend/services/linksnap/linksnap-unlock-copy.ts",
     "export": "LINKSNAP_UNLOCK_SERVER_COPY"

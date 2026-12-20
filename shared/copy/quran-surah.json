@@ -5,10 +5,6 @@
     "file": "frontend/ui/quran/quran-surah-copy.ts",
     "export": "QURAN_SURAH_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/quran/QuranSurahCopy.kt",
-    "object": "QuranSurahCopy"
-  },
   "strings": {
     "revelationMeccan": "مكِّيَّة",
     "revelationMedinan": "مدنيَّة",

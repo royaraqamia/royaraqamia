@@ -32,12 +32,7 @@ import com.royaraqamia.app.news.NewsDigestRepository
 import com.royaraqamia.app.notifications.NotificationsRepository
 import com.royaraqamia.app.plans.UsageRepository
 import com.royaraqamia.app.profile.ProfileRepository
-import com.royaraqamia.app.quran.AssetQuranRepository
-import com.royaraqamia.app.quran.QuranOwnDatabase
-import com.royaraqamia.app.quran.QuranOwnStores
 import com.royaraqamia.app.quran.QuranWriteTransport
-import com.royaraqamia.app.quran.QuranReaderStore
-import com.royaraqamia.app.quran.QuranRepository
 import com.royaraqamia.app.rates.RatesRepository
 import com.royaraqamia.app.realtime.RealtimeClient
 import com.royaraqamia.app.realtime.RealtimeSession
@@ -63,26 +58,14 @@ import com.royaraqamia.app.store.blogpress.BlogpressWriteTransport
 import com.royaraqamia.app.store.chats.ChatsDatabase
 import com.royaraqamia.app.store.chats.ChatsStores
 import com.royaraqamia.app.store.chats.ChatsWriteTransport
-import com.royaraqamia.app.store.habitflow.HabitDatabase
-import com.royaraqamia.app.store.habitflow.HabitStores
-import com.royaraqamia.app.store.habitflow.HabitflowRepository
 import com.royaraqamia.app.store.linksnap.KeystoreLinkPasswordCipher
-import com.royaraqamia.app.store.linksnap.LinksnapDatabase
-import com.royaraqamia.app.store.linksnap.LinksnapRepository
 import com.royaraqamia.app.store.linksnap.LinksnapWriteTransport
-import com.royaraqamia.app.store.linksnap.LinksnapStores
 import com.royaraqamia.app.store.flashcards.FlashcardsWriteTransport
 import com.royaraqamia.app.store.habitflow.HabitWriteTransport
 import com.royaraqamia.app.store.local.EncryptedProductOutbox
-import com.royaraqamia.app.store.notes.NotesDatabase
-import com.royaraqamia.app.store.notes.NotesRepository
 import com.royaraqamia.app.store.notes.NotesWriteTransport
-import com.royaraqamia.app.store.notes.NotesStores
 import com.royaraqamia.app.store.outbox.DrainReport
-import com.royaraqamia.app.store.spendtrack.SpendtrackDatabase
-import com.royaraqamia.app.store.spendtrack.SpendtrackRepository
 import com.royaraqamia.app.store.spendtrack.SpendtrackWriteTransport
-import com.royaraqamia.app.store.spendtrack.SpendtrackStores
 import com.royaraqamia.app.verify.VerifyRepository
 import java.io.File
 import java.net.URLEncoder
@@ -155,19 +138,8 @@ class AppGraph private constructor(
     val chatHints: ChatHintSource,
     /** Typing and recording, on the same socket (ADR-0165). */
     val chatPresence: ChatPresenceSource,
-    val habitflow: HabitflowRepository,
-    /** SpendTrack's store and queue (#653). */
-    val spendtrack: SpendtrackRepository,
-    /** LinkSnap's store and queue (#654). */
-    val linksnap: LinksnapRepository,
-    /** Notes' store and queue (#1390). */
-    val notes: NotesRepository,
     /** BlogPress's store and queue (#952). */
     val blogpress: BlogpressRepository,
-    /** The Quran reader's vendored text and the reader's owned records (#955, #1751). */
-    val quran: QuranRepository,
-    /** The reader's marks and position in the device's Local Store (#1751). */
-    val quranStore: QuranReaderStore,
     /** The Athkar reader's vendored text and today's device count (#1389). */
     val athkar: AthkarRepository,
     /** The homepage's app set (#1194): the picker's read and replace. */
@@ -178,11 +150,6 @@ class AppGraph private constructor(
     val mcpConnection: McpConnectionRepository,
     /** The app's one image seam: a catalogue mark reads through it, like an avatar. */
     val brandMark: AvatarLoader,
-    private val databases: IdentityScopedStore<HabitStores>,
-    private val spendtrackDatabases: IdentityScopedStore<SpendtrackStores>,
-    private val linksnapDatabases: IdentityScopedStore<LinksnapStores>,
-    private val notesDatabases: IdentityScopedStore<NotesStores>,
-    private val quranDatabases: IdentityScopedStore<QuranOwnStores>,
     private val blogpressDatabases: IdentityScopedStore<BlogpressStores>,
     private val chatsDatabases: IdentityScopedStore<ChatsStores>,
     private val grant: SupabasePasswordGrant,
@@ -281,12 +248,7 @@ class AppGraph private constructor(
     /** Signs in with a password grant, and holds the pair it mints. */
     suspend fun signIn(email: String, password: String): SignInOutcome {
         val outcome = grant.signIn(email, password)
-        if (outcome is SignInOutcome.SignedIn) {
-            session.signIn(outcome.pair)
-            // A guest's marks and place follow the reader into the account,
-            // the way the site's store claims them on sign-in (#1751).
-            runCatching { quranStore.claimFromGuest() }
-        }
+        if (outcome is SignInOutcome.SignedIn) session.signIn(outcome.pair)
         return outcome
     }
 
@@ -299,11 +261,6 @@ class AppGraph private constructor(
      */
     suspend fun signOut() {
         session.signOut()
-        databases.close()
-        spendtrackDatabases.close()
-        linksnapDatabases.close()
-        notesDatabases.close()
-        quranDatabases.close()
         blogpressDatabases.close()
         chatsDatabases.close()
     }
@@ -320,11 +277,6 @@ class AppGraph private constructor(
         // socket if a caller happened to open one. The UI graph is not closed
         // here; the thread's own subscription is what closes its socket.
         realtime.close()
-        databases.close()
-        spendtrackDatabases.close()
-        linksnapDatabases.close()
-        notesDatabases.close()
-        quranDatabases.close()
         blogpressDatabases.close()
         chatsDatabases.close()
     }
@@ -408,15 +360,6 @@ class AppGraph private constructor(
             // One database per identity, per product, opened on first use and
             // closed when the identity changes (ADR-0027, #768). The names are
             // the web's, so a device dump reads the same on both clients.
-            val databases = IdentityScopedStore { identity -> HabitStores.open(context, identity) }
-            val spendtrackDatabases =
-                IdentityScopedStore { identity -> SpendtrackStores.open(context, identity) }
-            val linksnapDatabases =
-                IdentityScopedStore { identity -> LinksnapStores.open(context, identity) }
-            val notesDatabases =
-                IdentityScopedStore { identity -> NotesStores.open(context, identity) }
-            val quranDatabases =
-                IdentityScopedStore { identity -> QuranOwnStores.open(context, identity) }
             val blogpressDatabases =
                 IdentityScopedStore { identity -> BlogpressStores.open(context, identity) }
             val chatsDatabases =
@@ -431,7 +374,7 @@ class AppGraph private constructor(
             val encryptedNotes =
                 EncryptedProductOutbox(
                     store = encryptedStore,
-                    product = NotesDatabase.PRODUCT,
+                    product = NotesWriteTransport.PRODUCT,
                     identity = { session.storeIdentity },
                     client = client,
                     signedIn = signedIn,
@@ -441,7 +384,7 @@ class AppGraph private constructor(
             val encryptedSpendtrack =
                 EncryptedProductOutbox(
                     store = encryptedStore,
-                    product = SpendtrackDatabase.PRODUCT,
+                    product = SpendtrackWriteTransport.PRODUCT,
                     identity = { session.storeIdentity },
                     client = client,
                     signedIn = signedIn,
@@ -452,7 +395,7 @@ class AppGraph private constructor(
             val encryptedLinksnap =
                 EncryptedProductOutbox(
                     store = encryptedStore,
-                    product = LinksnapDatabase.PRODUCT,
+                    product = LinksnapWriteTransport.PRODUCT,
                     identity = { session.storeIdentity },
                     client = client,
                     signedIn = signedIn,
@@ -472,7 +415,7 @@ class AppGraph private constructor(
             val encryptedHabitflow =
                 EncryptedProductOutbox(
                     store = encryptedStore,
-                    product = HabitDatabase.PRODUCT,
+                    product = HabitWriteTransport.PRODUCT,
                     identity = { session.storeIdentity },
                     client = client,
                     signedIn = signedIn,
@@ -482,7 +425,7 @@ class AppGraph private constructor(
             val encryptedQuran =
                 EncryptedProductOutbox(
                     store = encryptedStore,
-                    product = QuranOwnDatabase.PRODUCT,
+                    product = QuranWriteTransport.PRODUCT,
                     identity = { session.storeIdentity },
                     client = client,
                     signedIn = signedIn,
@@ -508,17 +451,6 @@ class AppGraph private constructor(
                     signedIn = signedIn,
                     online = online,
                     requestFor = ChatsWriteTransport::requestFor,
-                )
-
-            // The reader's marks and place (#1751): one Local Store per
-            // identity, drained by the app's one Outbox path.
-            val quranStore =
-                QuranReaderStore(
-                    databases = quranDatabases,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
                 )
 
             // BlogPress's store is also the community editor's device store (#925):
@@ -600,49 +532,9 @@ class AppGraph private constructor(
                 realtime = realtime,
                 chatHints = chatHints,
                 chatPresence = chatPresence,
-                quran = AssetQuranRepository(context = context, own = quranStore),
-                quranStore = quranStore,
                 athkar = AssetAthkarRepository(context),
-                habitflow =
-                    HabitflowRepository(
-                        databases = databases,
-                        identity = { session.storeIdentity },
-                        client = client,
-                        signedIn = signedIn,
-                        online = online,
-                    ),
-                spendtrack =
-                    SpendtrackRepository(
-                        databases = spendtrackDatabases,
-                        identity = { session.storeIdentity },
-                        client = client,
-                        signedIn = signedIn,
-                        online = online,
-                    ),
-                linksnap =
-                    LinksnapRepository(
-                        databases = linksnapDatabases,
-                        identity = { session.storeIdentity },
-                        client = client,
-                        signedIn = signedIn,
-                        online = online,
-                        passwordCipher = linkPasswordCipher,
-                    ),
-                notes =
-                    NotesRepository(
-                        databases = notesDatabases,
-                        identity = { session.storeIdentity },
-                        client = client,
-                        signedIn = signedIn,
-                        online = online,
-                    ),
                 blogpress = blogpress,
                 communityEditor = CommunityEditorRepository(blogpress),
-                databases = databases,
-                spendtrackDatabases = spendtrackDatabases,
-                linksnapDatabases = linksnapDatabases,
-                notesDatabases = notesDatabases,
-                quranDatabases = quranDatabases,
                 blogpressDatabases = blogpressDatabases,
                 chatsDatabases = chatsDatabases,
                 grant = SupabasePasswordGrant(authUrl, anonKey),
