@@ -10,6 +10,7 @@ import { nextRunAt, type AgentTaskBudget } from '@/shared/contracts/agent-tasks'
 import type { PushPayload } from '@/shared/contracts/push';
 import { isOnline } from '@/shared/presence';
 import {
+  AGENT_REMINDER_BUDGET,
   AGENT_REMINDER_PUSH_TITLE,
   AGENT_TASK_BUDGET_SPENT,
   AGENT_TASK_DEPLOYMENT_DAY_BUDGET,
@@ -20,8 +21,10 @@ import {
   AGENT_TASK_MEMBER_DAY_BUDGET,
   AGENT_TASK_NO_SESSION,
   AGENT_TASK_SWEEP_LIMIT,
+  clampTaskBudget,
   createAgentTaskMeter,
   reachedBudget,
+  remainingBudget,
   type ClaimedAgentTask,
 } from '@/backend/shared/domain/agent-task';
 
@@ -212,7 +215,9 @@ export class AgentTaskRunnerService {
     }
 
     const runId = await this.deps.tasks.startRun(task.id, task.userId);
-    const meter = createAgentTaskMeter(task.budget);
+    // A reminder spends nothing and never reaches the meter; its failure path
+    // still reports zeroes rather than trusting a stored budget on the row.
+    let meter = createAgentTaskMeter(AGENT_REMINDER_BUDGET);
 
     const session = await this.deps.openSession(task.userId);
     if (!session) {
@@ -279,6 +284,18 @@ export class AgentTaskRunnerService {
         await this.complete(task, AGENT_TASK_BUDGET_SPENT);
         return 'ran';
       }
+
+      // A stored budget is not trusted on its own: clamp it to what the
+      // member and the deployment have left today before the first provider
+      // or tool call, so one run can never cross either daily ceiling.
+      const deploymentUsed = await this.deps.tasks.usageForDay(null);
+      meter = createAgentTaskMeter(
+        clampTaskBudget(
+          task.budget,
+          remainingBudget(limits.memberDay, memberUsed),
+          remainingBudget(limits.deploymentDay, deploymentUsed)
+        )
+      );
 
       let digestId: string | null = null;
       let digest = '';

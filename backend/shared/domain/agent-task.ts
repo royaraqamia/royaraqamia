@@ -183,3 +183,37 @@ export function reachedBudget(
   }
   return null;
 }
+
+/** What is left of a day's ceiling, never below zero. */
+export function remainingBudget(limit: AgentTaskBudget, used: AgentTaskUsage): AgentTaskBudget {
+  return {
+    tokens: Math.max(0, limit.tokens - used.tokens),
+    toolCalls: Math.max(0, limit.toolCalls - used.toolCalls),
+    remoteCalls: Math.max(0, limit.remoteCalls - used.remoteCalls),
+  };
+}
+
+/**
+ * The budget one run actually receives: the task's stored budget clamped by
+ * both day ceilings. A forged or legacy row can name any per-run number, but
+ * one run can never spend past the member's remaining day or the deployment's.
+ */
+export function clampTaskBudget(
+  taskBudget: AgentTaskBudget,
+  remainingMemberDay: AgentTaskBudget,
+  remainingDeploymentDay: AgentTaskBudget
+): AgentTaskBudget {
+  return {
+    tokens: Math.min(taskBudget.tokens, remainingMemberDay.tokens, remainingDeploymentDay.tokens),
+    toolCalls: Math.min(
+      taskBudget.toolCalls,
+      remainingMemberDay.toolCalls,
+      remainingDeploymentDay.toolCalls
+    ),
+    remoteCalls: Math.min(
+      taskBudget.remoteCalls,
+      remainingMemberDay.remoteCalls,
+      remainingDeploymentDay.remoteCalls
+    ),
+  };
+}

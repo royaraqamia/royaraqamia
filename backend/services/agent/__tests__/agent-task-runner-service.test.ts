@@ -170,6 +170,47 @@ describe('the budgets (ADR-0184 decision 6)', () => {
   });
 });
 
+describe('the server clamps a forged task budget (#2633)', () => {
+  it('caps the meter to the remaining member day and deployment day before the run', async () => {
+    const { runner, tasks, scheduledRun } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([
+      claimed({
+        budget: { tokens: 10_000_000, toolCalls: 1_000, remoteCalls: 1_000 },
+      }),
+    ]);
+    tasks.usageForDay.mockImplementation(async (userId: string | null) =>
+      userId === null
+        ? { tokens: 395_000, toolCalls: 198, remoteCalls: 59 }
+        : { tokens: 50_000, toolCalls: 29, remoteCalls: 9 }
+    );
+
+    await runner.run();
+
+    expect(scheduledRun).toHaveBeenCalledTimes(1);
+    const run = scheduledRun.mock.calls[0]?.[2] as {
+      meter: { limit: Record<string, number> };
+    };
+    // min(task, 60000-50000, 400000-395000) and the tool/remote counts.
+    expect(run.meter.limit).toEqual({ tokens: 5_000, toolCalls: 1, remoteCalls: 1 });
+  });
+
+  it('keeps the task budget when the remaining days are larger', async () => {
+    const { runner, tasks, scheduledRun } = makeRunner();
+    tasks.claimDue.mockResolvedValueOnce([
+      claimed({
+        budget: { tokens: 6_000, toolCalls: 3, remoteCalls: 1 },
+      }),
+    ]);
+
+    await runner.run();
+
+    const run = scheduledRun.mock.calls[0]?.[2] as {
+      meter: { limit: Record<string, number> };
+    };
+    expect(run.meter.limit).toEqual({ tokens: 6_000, toolCalls: 3, remoteCalls: 1 });
+  });
+});
+
 describe('a reminder needs no model (ADR-0184 decision 8)', () => {
   it('delivers the member sentence verbatim', async () => {
     const { runner, tasks, say, scheduledRun } = makeRunner();

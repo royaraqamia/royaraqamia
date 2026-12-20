@@ -4885,6 +4885,16 @@ export type Database = {
         Args: { p_user_id?: string | null };
         Returns: { remote_calls: number; tokens: number; tool_calls: number }[];
       };
+      create_agent_task: {
+        Args: {
+          p_kind: string;
+          p_next_run_at: string;
+          p_prompt: string;
+          p_schedule: string;
+          p_timezone: string;
+        };
+        Returns: string;
+      };
       claim_agent_tasks: {
         Args: { p_lease_seconds?: number; p_limit?: number };
         Returns: {
