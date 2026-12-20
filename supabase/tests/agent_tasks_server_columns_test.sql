@@ -169,7 +169,7 @@ select ok(
 );
 
 select is(
-  (select tier_ceiling from public.agent_tasks where kind = 'reminder'),
+  (select tier_ceiling::integer from public.agent_tasks where kind = 'reminder'),
   1,
   'the RPC pins the tier ceiling to one'
 );
