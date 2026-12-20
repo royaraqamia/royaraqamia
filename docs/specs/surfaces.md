@@ -15,7 +15,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `spendtrack` | `/?tab=/spendtrack`<br>`/spendtrack` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`spendtrack-offline.spec.ts` | `paint:spendtrack` | #493 |
 | `linksnap` | `/?tab=/linksnap` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`linksnap-offline.spec.ts` | `paint:linksnap` | #493 |
 | `linksnap-unlock` | `/linksnap/unlock/[code]` | server | needs-connection | none | swr | never | _ungated_ |  |  |
-| `quran` | `/?tab=/quran`<br>`/quran` | local-store | store | outbox | none | public (`/?tab=/quran`)<br>never (`/quran`) | `quran-reader.spec.ts`<br>`quran-marks.spec.ts`<br>`quran-sync.spec.ts` | `paint:quran` | #493 |
+| `quran` | `/?tab=/quran`<br>`/quran` | local-store | store | outbox | none | public (`/?tab=/quran`, `/quran`) | `quran-reader.spec.ts`<br>`quran-marks.spec.ts`<br>`quran-sync.spec.ts` | `paint:quran` | #493 |
 | `notes` | `/?tab=/notes`<br>`/notes` | local-store | store | outbox | none | public | `product-offline-render.spec.ts`<br>`notes-offline.spec.ts`<br>`notes.spec.ts` | `paint:notes` |  |
 | `flashcards` | `/?tab=/cards`<br>`/cards` | local-store | store | outbox | none | public | `home-apps.spec.ts` |  |  |
 | `flashcards-deck` | `/cards/[deckId]` | local-store | store | outbox | none | never | _ungated_ |  |  |
@@ -23,7 +23,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | server | snapshot | none | none | never | _ungated_ |  |  |
 | `quran-surah` | `/quran/[surah]` | local-store | store | outbox | swr | public | `quran-reader.spec.ts`<br>`quran-reader-paint.spec.ts` | `paint:quran-surah` | #559, #1738 |
 | `quran-page` | `/quran/page/[page]` | local-store | store | outbox | none | public | `quran-mushaf-markers.spec.ts` |  | #2383 |
-| `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | static | swr | none | precached | public (`/?tab=/athkar`, `/athkar/evening`)<br>never (`/athkar`) | `athkar.spec.ts` |  |  |
+| `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | static | swr | none | precached | public (`/?tab=/athkar`, `/athkar`, `/athkar/evening`) | `athkar.spec.ts` |  |  |
 | `account` | `/account` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
 | `account-links` | `/account/links` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
 | `account-submissions` | `/account/submissions` | local-store | store | outbox | precached | private | _ungated_ |  | #493 |
@@ -44,7 +44,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `verify` | `/verify` | server | snapshot | none | precached | public | `public-offline.spec.ts` |  | #555 |
 | `verify-code` | `/verify/[code]` | server | snapshot | none | swr | public | `public-offline.spec.ts` |  | #555 |
 | `profile` | `/u/[username]`<br>`/u/[username]/followers`<br>`/u/[username]/following` | server | snapshot | none | swr | private | `public-offline.spec.ts` |  | #555 |
-| `scan` | `/?tab=/scan`<br>`/scan` | device | store | none | none | public (`/?tab=/scan`)<br>never (`/scan`) | `scan.spec.ts` |  |  |
+| `scan` | `/?tab=/scan`<br>`/scan` | device | store | none | none | public (`/?tab=/scan`, `/scan`) | `scan.spec.ts` |  |  |
 | `leads` | `/training/apply`<br>`/request-project`<br>`/hire`<br>`/pricing/subscribe` | server | needs-connection | outbox | swr | never | `lead-offline.spec.ts` |  |  |
 | `consultation` | `/consultation/book` | server | needs-connection | none | precached | never | `lead-offline.spec.ts` |  |  |
 | `auth` | `/auth/login`<br>`/auth/signup`<br>`/auth/verify-otp`<br>`/auth/reset-password`<br>`/auth/update-password`<br>`/auth/error` | static | needs-connection | none | precached | never | _ungated_ |  | #501 |

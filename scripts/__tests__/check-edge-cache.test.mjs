@@ -242,7 +242,17 @@ describe('the path lists', () => {
   });
 
   it('probes the product roots the dashboard already caches (#2451)', () => {
-    for (const path of ['/cards', '/notes', '/habitflow', '/spendtrack', '/news', '/rates']) {
+    for (const path of [
+      '/cards',
+      '/notes',
+      '/habitflow',
+      '/spendtrack',
+      '/scan',
+      '/quran',
+      '/athkar',
+      '/news',
+      '/rates',
+    ]) {
       expect(PUBLIC_PATHS).toContain(path);
     }
   });

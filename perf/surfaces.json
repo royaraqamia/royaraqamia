@@ -132,7 +132,7 @@
       "shell": "none",
       "edge": {
         "/?tab=/quran": "public",
-        "/quran": "never"
+        "/quran": "public"
       },
       "specs": ["e2e/quran-reader.spec.ts", "e2e/quran-marks.spec.ts", "e2e/quran-sync.spec.ts"],
       "issue": "#493",
@@ -265,7 +265,7 @@
       "shell": "precached",
       "edge": {
         "/?tab=/athkar": "public",
-        "/athkar": "never",
+        "/athkar": "public",
         "/athkar/evening": "public"
       },
       "specs": ["e2e/athkar.spec.ts"],
@@ -403,6 +403,12 @@
       "write": "none",
       "shell": "swr",
       "edge": "never",
+      "edgeNever": {
+        "/assistant": {
+          "reason": "The member's own assistant home was left uncached when it became a prerendered shell; its edge posture is tracked with the account shells in #2163, not in this rule.",
+          "evidence": "AssistantHomeView"
+        }
+      },
       "specs": [],
       "ungated": "A data-free shell: the roster and the member's threads are member reads kept on the device (the chats snapshot) and the assistant's own home revalidates behind the paint, so a revisit draws the roster it had while the server corroborates it. Starting a thread or restoring one is a request to `/api/chats/...`, never an outbox replay. Since #2117 the page is prerendered, so the worker precaches its frame; its first screen carries no grants, audit or identity chunk.",
       "readPolicy": {
@@ -657,7 +663,7 @@
       "shell": "none",
       "edge": {
         "/?tab=/scan": "public",
-        "/scan": "never"
+        "/scan": "public"
       },
       "specs": ["e2e/scan.spec.ts"],
       "readPolicy": {
@@ -714,6 +720,12 @@
       "write": "none",
       "shell": "precached",
       "edge": "never",
+      "edgeNever": {
+        "/auth/error": {
+          "reason": "A static authentication failure panel, not a document to cache; the auth screens keep their own never verdict.",
+          "evidence": "AuthErrorPage"
+        }
+      },
       "specs": [],
       "issue": "#501",
       "readPolicy": {
