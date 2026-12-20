@@ -110,7 +110,7 @@ describe('AssistantMedia', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'إعادة المحاولة' }));
     expect(onRetryTransfer).toHaveBeenCalled();
 
-    const trigger = screen.getByRole('button', { name: 'إجراءات الملف' });
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف تقرير.pdf' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'حفظ' }));

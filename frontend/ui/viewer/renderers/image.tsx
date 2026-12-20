@@ -87,7 +87,7 @@ export function ViewerImage({
             aria-label={FILE_VIEWER_COPY.imageLoading}
             className="h-1 w-28 overflow-hidden rounded-full bg-white/25"
           >
-            <span className="block h-full w-1/2 animate-pulse rounded-full bg-white/80" />
+            <span className="block h-full w-1/2 animate-pulse rounded-full bg-white/80 motion-reduce:animate-none" />
           </span>
         </div>
       ) : null}

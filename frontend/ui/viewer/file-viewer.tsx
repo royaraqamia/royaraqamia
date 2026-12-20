@@ -480,7 +480,7 @@ export function FileViewer({
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label={FILE_VIEWER_COPY.close}
-            className="rounded-full p-2 hover:bg-accent"
+            className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <X className="size-5" />
           </button>
@@ -624,7 +624,7 @@ export function FileViewer({
                 onClick={goPrevious}
                 disabled={!hasPrevious}
                 aria-label={FILE_VIEWER_COPY.previous}
-                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent"
+                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span aria-hidden="true">‹</span>
               </button>
@@ -636,7 +636,7 @@ export function FileViewer({
                 onClick={goNext}
                 disabled={!hasNext}
                 aria-label={FILE_VIEWER_COPY.next}
-                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent"
+                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span aria-hidden="true">›</span>
               </button>
@@ -653,7 +653,7 @@ export function FileViewer({
                 onClick={zoomOut}
                 disabled={!isZoomed}
                 aria-label={FILE_VIEWER_COPY.zoomOut}
-                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent"
+                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Minus className="size-4" />
               </button>
@@ -662,7 +662,7 @@ export function FileViewer({
                 onClick={resetZoom}
                 disabled={!isZoomed}
                 aria-label={FILE_VIEWER_COPY.resetZoom}
-                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent"
+                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <RotateCcw className="size-4" />
               </button>
@@ -670,7 +670,7 @@ export function FileViewer({
                 type="button"
                 onClick={zoomIn}
                 aria-label={FILE_VIEWER_COPY.zoomIn}
-                className="rounded-full p-2 hover:bg-accent"
+                className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Plus className="size-4" />
               </button>

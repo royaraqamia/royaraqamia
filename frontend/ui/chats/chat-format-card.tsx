@@ -50,7 +50,7 @@ export function ChatFormatCard({
         type="button"
         onClick={() => (onOpen ? onOpen(attachment) : onDownload(attachment))}
         aria-label={onOpen ? `${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}` : label}
-        className="flex w-full items-center gap-2 rounded-lg bg-background/20 p-2 pe-9 text-right hover:bg-background/30"
+        className="flex w-full items-center gap-2 rounded-lg bg-background/20 p-2 pe-9 text-right hover:bg-background/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-foreground/10">
           <Icon size={16} aria-hidden />

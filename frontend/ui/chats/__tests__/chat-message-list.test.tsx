@@ -682,7 +682,7 @@ describe('the floating player’s way back (ADR-0254)', () => {
       )
     );
 
-    const trigger = screen.getByRole('button', { name: 'إجراءات الملف' });
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف report.pdf' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'إرسال إلى محادثة' }));

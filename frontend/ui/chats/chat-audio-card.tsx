@@ -227,11 +227,11 @@ export function ChatAudioCard({
   }
 
   const control = cn(
-    'grid h-8 w-8 shrink-0 place-items-center rounded-full',
+    'grid h-8 w-8 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
   );
   const smallControl = cn(
-    'grid size-6 shrink-0 place-items-center rounded-full',
+    'grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
   );
 
@@ -308,7 +308,7 @@ export function ChatAudioCard({
           onClick={cycleSpeed}
           aria-label={VOICE_COPY.speed}
           className={cn(
-            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums',
+            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
             mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
           )}
         >
@@ -340,7 +340,7 @@ export function ChatAudioCard({
                 : AUDIO_CONTROLS_COPY.transcriptShow
             }
             className={cn(
-              'grid size-6 shrink-0 place-items-center rounded-full',
+              'grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
               mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
             )}
           >

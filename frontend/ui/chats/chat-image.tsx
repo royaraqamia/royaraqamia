@@ -211,7 +211,7 @@ export function ChatImage({
       <button
         type="button"
         onClick={() => (onOpen ? onOpen(attachment) : onDownload(attachment))}
-        className={`block overflow-hidden rounded-lg bg-background/20 ${
+        className={`block overflow-hidden rounded-lg bg-background/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
           compact ? 'h-full w-full' : ''
         }`}
         aria-label={onOpen ? `${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}` : label}
