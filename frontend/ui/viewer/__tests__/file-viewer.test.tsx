@@ -38,4 +38,23 @@ describe('FileViewer gallery keys', () => {
     expect(onIndexChange).toHaveBeenCalledWith(1);
     field.remove();
   });
+
+  it('keeps RTL paging on the keyboard: left goes next, right goes previous', async () => {
+    const onIndexChange = vi.fn();
+    render(
+      <FileViewer
+        open
+        onOpenChange={vi.fn()}
+        items={[picture('one'), picture('two'), picture('three')]}
+        index={1}
+        onIndexChange={onIndexChange}
+      />
+    );
+    await waitFor(() => expect(screen.getByRole('img', { name: 'two.png' })).toBeInTheDocument());
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(onIndexChange).toHaveBeenLastCalledWith(2);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(onIndexChange).toHaveBeenLastCalledWith(0);
+  });
 });
