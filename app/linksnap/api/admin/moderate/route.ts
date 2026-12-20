@@ -1,8 +1,14 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { moderateLink } from '@/backend/controllers/linksnap';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function POST(req: NextRequest) {
-  const body = await req.json();
-  return toNextResponse(await moderateLink(req.headers.get('Authorization'), body));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    door: 'either',
+    handler: async ({ request, body }) =>
+      moderateLink(
+        request.headers.get('Authorization'),
+        (body ?? {}) as { code?: unknown; isBlocked?: unknown }
+      ),
+  }
+);

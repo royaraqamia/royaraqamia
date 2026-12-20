@@ -1,13 +1,14 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getCurrency, updateCurrency } from '@/backend/controllers/spendtrack';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET() {
-  return toNextResponse(await getCurrency());
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  { handler: async () => getCurrency() }
+);
 
-export async function PUT(req: NextRequest) {
-  const body = await req.json();
-  const result = await updateCurrency(body);
-  return toNextResponse(result);
-}
+export const PUT = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ body }) => updateCurrency((body ?? {}) as Record<string, unknown>),
+  }
+);

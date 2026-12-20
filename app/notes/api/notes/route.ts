@@ -1,12 +1,15 @@
-import { NextRequest } from 'next/server';
-
 import { createNote } from '@/backend/controllers/notes';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { parseBody } from '@/backend/transport/request-body';
+import { defineRoute } from '@/backend/transport/route';
 import { NoteWriteSchema } from '@/shared/contracts/notes';
 
-export async function POST(req: NextRequest) {
-  const parsed = parseBody(NoteWriteSchema, await req.json().catch(() => null));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await createNote(parsed.data));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ body }) => {
+      const parsed = parseBody(NoteWriteSchema, body);
+      if (!parsed.ok) return parsed.result;
+      return createNote(parsed.data);
+    },
+  }
+);

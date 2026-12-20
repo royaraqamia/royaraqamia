@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { McpOAuthError } from '@/backend/services/mcp/oauth-provider';
 import { createDefaultMcpOAuthProvider } from '@/backend/config/mcp';
-import { basicAuthCredentials, noStore } from '@/backend/services/mcp/oauth-http';
+import {
+  basicAuthCredentials,
+  MCP_OAUTH_FORM_MAX_BYTES,
+  noStore,
+} from '@/backend/services/mcp/oauth-http';
 import { checkRateLimitApi } from '@/backend/middleware/http';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
+import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
+import { readMultipartWithin, MultipartTooLargeError } from '@/backend/transport/multipart';
 import { getClientIp } from '@/backend/transport/http';
 import { mcpTokenRateLimitPolicy } from '@/backend/config/rate-limiter';
 
@@ -22,7 +28,20 @@ export async function POST(req: NextRequest) {
   });
   if (rateLimited) return toNextResponse(rateLimited);
 
-  const form = await req.formData();
+  let form: FormData;
+  try {
+    form = await readMultipartWithin(req, MCP_OAUTH_FORM_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof MultipartTooLargeError) {
+      return toNextResponse(
+        jsonResult(413, { success: false, error: HTTP_FAILURE_COPY.bodyTooLarge })
+      );
+    }
+    return NextResponse.json(
+      { error: 'invalid_request', error_description: 'Malformed request body' },
+      { status: 400, headers: noStore() }
+    );
+  }
   const grantType = (form.get('grant_type') as string) ?? '';
   const bodyClientId = (form.get('client_id') as string) ?? '';
   const bodyClientSecret = (form.get('client_secret') as string) ?? '';

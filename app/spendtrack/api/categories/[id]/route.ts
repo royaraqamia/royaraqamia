@@ -1,17 +1,32 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { deleteCategory, updateCategory } from '@/backend/controllers/spendtrack';
+import {
+  defineRoute,
+  type RouteFacts,
+  type RouteOptions,
+  type RouteOutcome,
+} from '@/backend/transport/route';
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const body = await req.json();
-  const result = await updateCategory(id, body);
-  return toNextResponse(result);
+type IdParams = { id: string };
+
+function defineIdRoute<const F extends RouteFacts>(
+  facts: F,
+  options: RouteOptions<F, IdParams, RouteOutcome>
+) {
+  return defineRoute<F, IdParams>(facts, options);
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const body = await req.json().catch(() => ({}));
-  const result = await deleteCategory(id, body);
-  return toNextResponse(result);
-}
+export const PATCH = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) =>
+      updateCategory(params.id, (body ?? {}) as Record<string, unknown>),
+  }
+);
+
+export const DELETE = defineIdRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ params, body }) =>
+      deleteCategory(params.id, (body ?? {}) as Record<string, unknown>),
+  }
+);

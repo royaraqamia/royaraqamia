@@ -190,7 +190,7 @@ type ParamsInput<Params> = { params: Promise<Params> } | undefined;
 /** Every route file's exported handler has this shape. */
 export type RouteHandler<Params> = (
   request: NextRequest,
-  context: ParamsInput<Params>
+  context?: ParamsInput<Params>
 ) => Promise<Response>;
 
 function fail(message: string): never {

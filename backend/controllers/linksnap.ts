@@ -32,7 +32,7 @@ import { hashAnonymousSubject } from '@/backend/services/plans/plan-gate';
 import type { AnalyticsDateRange } from '@/backend/repositories/linksnap/analytics-repository';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import {
-  resolveBearerOrSessionUser,
+  resolveOptionalMember,
   withSessionOrBearerUser,
 } from '@/backend/transport/session-or-bearer-handler';
 import { decodeSyncCursor, type SyncCursor } from '@/backend/shared/sync-page';
@@ -273,7 +273,8 @@ export async function shortenUrl(
     clientId?: unknown;
     updatedAt?: unknown;
   },
-  visitorKey: string | null = null
+  visitorKey: string | null = null,
+  options: { skipRateLimit?: boolean; userId?: string | null } = {}
 ): Promise<HttpResult> {
   try {
     const { originalUrl, customCode } = body;
@@ -281,11 +282,15 @@ export async function shortenUrl(
       throw new AppError('URL cannot be empty.', 400);
     }
 
-    const user = await resolveBearerOrSessionUser(authorization);
-    const userId = user ? user.id : null;
+    const userId =
+      options.userId !== undefined
+        ? options.userId
+        : ((await resolveOptionalMember(authorization))?.id ?? null);
 
-    const rateLimitResult = await checkRateLimitApi(shortenRateLimitPolicy(userId, ip));
-    if (rateLimitResult) return rateLimitResult;
+    if (!options.skipRateLimit) {
+      const rateLimitResult = await checkRateLimitApi(shortenRateLimitPolicy(userId, ip));
+      if (rateLimitResult) return rateLimitResult;
+    }
 
     const plan = createPlanGate();
     const shorten = createShortenUrlService();
@@ -487,11 +492,14 @@ export async function redirectShortCode(
 export async function unlockLinkPassword(
   ip: string,
   body: { code?: unknown; password?: unknown },
-  defer?: DeferredWork
+  defer?: DeferredWork,
+  options: { skipRateLimit?: boolean } = {}
 ): Promise<HttpResult> {
   try {
-    const rateLimitResult = await checkRateLimitApi(unlockRateLimitPolicy(ip));
-    if (rateLimitResult) return rateLimitResult;
+    if (!options.skipRateLimit) {
+      const rateLimitResult = await checkRateLimitApi(unlockRateLimitPolicy(ip));
+      if (rateLimitResult) return rateLimitResult;
+    }
 
     if (typeof body.code !== 'string' || typeof body.password !== 'string') {
       throw new AppError('رمز الرَّابط وكلمة المرور مطلوبان.', 400);

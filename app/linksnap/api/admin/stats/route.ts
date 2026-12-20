@@ -1,7 +1,10 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
 import { getSystemStats } from '@/backend/controllers/linksnap';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  return toNextResponse(await getSystemStats(req.headers.get('Authorization')));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    door: 'either',
+    handler: async ({ request }) => getSystemStats(request.headers.get('Authorization')),
+  }
+);

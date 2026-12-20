@@ -1,16 +1,25 @@
-import { NextRequest } from 'next/server';
-import { toNextResponse } from '@/backend/transport/http-result';
-import { parseBody } from '@/backend/transport/request-body';
 import { getLogs, toggleLog } from '@/backend/controllers/habitflow';
+import { parseBody } from '@/backend/transport/request-body';
+import { defineRoute } from '@/backend/transport/route';
 import { HabitLogWriteSchema } from '@/shared/contracts/habitflow';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await getLogs(searchParams.get('startDate'), searchParams.get('endDate')));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => {
+      const { searchParams } = new URL(request.url);
+      return getLogs(searchParams.get('startDate'), searchParams.get('endDate'));
+    },
+  }
+);
 
-export async function POST(req: NextRequest) {
-  const parsed = parseBody(HabitLogWriteSchema, await req.json().catch(() => null));
-  if (!parsed.ok) return toNextResponse(parsed.result);
-  return toNextResponse(await toggleLog(parsed.data));
-}
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ body }) => {
+      const parsed = parseBody(HabitLogWriteSchema, body);
+      if (!parsed.ok) return parsed.result;
+      return toggleLog(parsed.data);
+    },
+  }
+);

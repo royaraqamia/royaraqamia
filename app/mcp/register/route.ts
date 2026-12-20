@@ -6,7 +6,9 @@ import { generateOpaqueToken } from '@/backend/shared/mcp-token-crypto';
 import { parseScopes } from '@/backend/services/mcp/scope';
 import { noStore } from '@/backend/services/mcp/oauth-http';
 import { checkRateLimitApi } from '@/backend/middleware/http';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { HTTP_FAILURE_COPY } from '@/backend/transport/failure-copy';
+import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
+import { JsonBodyTooLargeError, readJsonWithin } from '@/backend/transport/json-body';
 import { getClientIp } from '@/backend/transport/http';
 import { mcpRegisterRateLimitPolicy } from '@/backend/config/rate-limiter';
 
@@ -28,8 +30,17 @@ export async function POST(req: NextRequest) {
 
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
-  } catch {
+    const parsed = await readJsonWithin(req);
+    if (parsed === null || typeof parsed !== 'object') {
+      throw new SyntaxError('request body must be a JSON object');
+    }
+    body = parsed as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof JsonBodyTooLargeError) {
+      return toNextResponse(
+        jsonResult(413, { success: false, error: HTTP_FAILURE_COPY.bodyTooLarge })
+      );
+    }
     return NextResponse.json(
       { error: 'invalid_client_metadata', error_description: 'Request body must be valid JSON' },
       { status: 400, headers: noStore() }

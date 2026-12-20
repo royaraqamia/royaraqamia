@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 const mockResolveSession = vi.fn();
 const mockService = {
@@ -44,15 +44,30 @@ const CLIENT_ID = '11111111-1111-4111-8111-111111111111';
 const HABIT_ID = '22222222-2222-4222-8222-222222222222';
 const UPDATED_AT = '2026-10-17T08:30:00.000Z';
 
+function bodyStream(json: () => Promise<unknown>): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    async start(controller) {
+      try {
+        const value = await json();
+        if (value !== undefined)
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(value)));
+      } catch {
+        // A rejected read models an absent body.
+      }
+      controller.close();
+    },
+  });
+}
+
 function makeReq(body: unknown): NextRequest {
   return {
-    json: vi.fn().mockResolvedValue(body),
+    body: bodyStream(async () => body),
     url: 'http://localhost/habitflow/api',
     headers: new Headers(),
   } as unknown as NextRequest;
 }
 
-function readBody<T>(res: NextResponse): T {
+function readBody<T>(res: Response): T {
   return (res as unknown as { body: T }).body;
 }
 

@@ -23,7 +23,7 @@ import {
  * an unauthenticated public call such as LinkSnap's anonymous shorten from
  * paying for an auth round-trip it cannot use).
  */
-export async function resolveBearerOrSessionUser(
+export async function resolveOptionalMember(
   authorization: string | null
 ): Promise<AuthUser | null> {
   const bearer = await identity.resolveBearer(authorization);
@@ -33,6 +33,12 @@ export async function resolveBearerOrSessionUser(
 
   const { user } = await identity.resolveOptional();
   return user;
+}
+
+export async function resolveBearerOrSessionUser(
+  authorization: string | null
+): Promise<AuthUser | null> {
+  return resolveOptionalMember(authorization);
 }
 
 /** Handler adapter for a route that accepts either credential. */

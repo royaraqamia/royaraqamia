@@ -26,7 +26,7 @@ import { stripComments } from './check-surfaces.mjs';
  * group that matches no route fails, and the file fails once its expiry passes.
  *
  * `security/api-surface.json` is the manifest: one row per
- * `app/api/**\/route.ts`, carrying who may call it, whether a ceiling runs, what
+ * `app/**\/route.ts`, carrying who may call it, whether a ceiling runs, what
  * the request body is, and whether the handler reports its outcome. A legacy row
  * also names the module that applies the guard, the ceiling or the report
  * (`whoAt`, `limiterAt`, `telemetryAt`), because those live further than one hop
@@ -165,15 +165,15 @@ const TOKEN_SECRET = /\b(?:env\.\w*(?:token|secret)\w*|process\.env\.\w*(?:TOKEN
 const IDENTITY_READ = /\b(?:getAuthUser|getOptionalUser)\s*\(/;
 const REFUSAL = /\b(?:unauthorized|forbidden)\s*\(/;
 
-/** A multipart body read that refuses past a ceiling before it parses. */
-const BOUNDED_READ = /\breadMultipartWithin\s*\(/;
+/** A bounded body read that refuses past a ceiling before it parses. */
+const BOUNDED_READ = /\bread(?:Multipart|Json)Within\s*\(/;
 
 const callPattern = (symbol) => new RegExp(`\\b${symbol}\\s*\\(`);
 
-/** Every route file under `app/api`, as repo-relative paths. */
+/** Every route file under `app`, as repo-relative paths. */
 export function apiRoutes(root = ROOT) {
-  const apiDir = join(root, 'app', 'api');
-  if (!existsSync(apiDir)) return [];
+  const appDir = join(root, 'app');
+  if (!existsSync(appDir)) return [];
   const out = [];
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -182,7 +182,7 @@ export function apiRoutes(root = ROOT) {
       else if (entry.name === 'route.ts') out.push(relative(root, full).replaceAll('\\', '/'));
     }
   };
-  walk(apiDir);
+  walk(appDir);
   return out.sort();
 }
 
@@ -332,7 +332,7 @@ function closureParts(file, names, root) {
 export function methodParts(file, root = ROOT) {
   const raw = source(file, root);
   const imported = namedImports(file, root);
-  const methods = [...raw.matchAll(/^export\s+async\s+function\s+(\w+)/gm)];
+  const methods = [...raw.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)];
 
   return methods.map((method, index) => {
     const end = index + 1 < methods.length ? methods[index + 1].index : raw.length;
@@ -446,7 +446,7 @@ export function bodyKind(file, root = ROOT) {
   const raw = stripComments(source(file, root));
   if (/\breadMultipartWithin\s*\(|\b(?:req|request)\.formData\s*\(/.test(raw)) return 'multipart';
   // `NextResponse.json(...)` is a write, not a read; only the request methods count.
-  if (/\b(?:req|request)\.(?:json|text)\s*\(/.test(raw)) return 'json';
+  if (/\breadJsonWithin\s*\(|\b(?:req|request)\.(?:json|text)\s*\(/.test(raw)) return 'json';
   return 'none';
 }
 
@@ -479,7 +479,7 @@ export function telemetrySite(file, root = ROOT) {
 /** Duplicate route keys, which `JSON.parse` silently collapses. */
 function duplicateRows(raw) {
   const seen = new Map();
-  for (const [, key] of raw.matchAll(/"((?:app\/api\/)[^"]+\/route\.ts)"\s*:/g)) {
+  for (const [, key] of raw.matchAll(/"((?:app\/)[^"]+\/route\.ts)"\s*:/g)) {
     seen.set(key, (seen.get(key) ?? 0) + 1);
   }
   return [...seen].filter(([, count]) => count > 1).map(([key]) => key);
@@ -593,10 +593,19 @@ function checkUnbounded(manifest, rows, root, errors, boundedRoutes = new Set())
     const kind = bodyKind(route, root);
     const bounded = bodyBounded(route, root) || boundedRoutes.has(route);
     const needsBound = kind === 'json' && !bounded;
+    const multipartUnbounded = kind === 'multipart' && !bounded;
+    const outsideApi = !route.startsWith('app/api/');
 
-    if (needsBound && !listed.has(route)) {
+    if (multipartUnbounded) {
       errors.push(
-        `${route}: reads a JSON body with no ceiling — bound it, or add it to unbounded.routes (#2101)`
+        `${route}: reads a multipart body without readMultipartWithin — a ceiling is required`
+      );
+    }
+    if (needsBound && (outsideApi || !listed.has(route))) {
+      errors.push(
+        `${route}: reads a JSON body with no ceiling — read it with readJsonWithin${
+          outsideApi ? '' : ', or add it to unbounded.routes (#2101)'
+        }`
       );
     }
     if (!needsBound && listed.has(route)) {

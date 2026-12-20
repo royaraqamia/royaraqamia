@@ -1,9 +1,9 @@
-import { NextRequest } from 'next/server';
-
 import { syncFlashcards } from '@/backend/controllers/flashcards';
-import { toNextResponse } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  return toNextResponse(await syncFlashcards(searchParams));
-}
+export const GET = defineRoute(
+  { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
+  {
+    handler: async ({ request }) => syncFlashcards(new URL(request.url).searchParams),
+  }
+);

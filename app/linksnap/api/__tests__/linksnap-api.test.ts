@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 import { ShortLinkRedirectError } from '@/backend/services/linksnap/redirect-url';
 import { AppError } from '@/backend/shared/errors';
 
-function readBody<T>(res: NextResponse): T {
+function readBody<T>(res: Response): T {
   return (res as unknown as { data: T }).data;
 }
 
@@ -107,11 +107,19 @@ import { GET as redirectGET } from '@/app/[code]/route';
 import { POST as unlockPOST } from '@/app/linksnap/api/unlock/route';
 
 function makeReq(body?: unknown, headers: Record<string, string> = {}) {
-  const json = vi.fn().mockResolvedValue(body);
-  const headerMap = new Headers(headers);
+  let stream: ReadableStream<Uint8Array> | undefined;
+  if (body !== undefined) {
+    const text = JSON.stringify(body);
+    stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+  }
   return {
-    json,
-    headers: headerMap,
+    body: stream,
+    headers: new Headers(headers),
     url: 'http://localhost/linksnap/api/links?code=abc123',
   } as unknown as NextRequest;
 }

@@ -126,6 +126,7 @@ function makeReq(
   return {
     url: url.toString(),
     headers,
+    bodyUsed: true,
     formData: async () => form,
   } as unknown as NextRequest;
 }

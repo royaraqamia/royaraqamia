@@ -1,9 +1,7 @@
-import { NextRequest } from 'next/server';
-
 import { importDeck } from '@/backend/controllers/flashcards';
 import { APKG_MAX_BYTES } from '@/backend/services/flashcards/apkg';
-import { jsonResult, toNextResponse } from '@/backend/transport/http-result';
-import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport/multipart';
+import { jsonResult } from '@/backend/transport/http-result';
+import { defineRoute } from '@/backend/transport/route';
 
 /**
  * One `.apkg` upload (ADR-0259, phase 5).
@@ -15,35 +13,25 @@ import { MultipartTooLargeError, readMultipartWithin } from '@/backend/transport
  */
 export const runtime = 'nodejs';
 
-export async function POST(req: NextRequest) {
-  let form: FormData;
-  try {
-    form = await readMultipartWithin(req, APKG_MAX_BYTES);
-  } catch (error) {
-    if (error instanceof MultipartTooLargeError) {
-      return toNextResponse(
-        jsonResult(413, {
+export const POST = defineRoute(
+  { who: 'member', limiter: 'none', body: 'multipart', telemetry: 'none' },
+  {
+    bodyMaxBytes: APKG_MAX_BYTES,
+    handler: async ({ body }) => {
+      const file = body.get('file');
+      const deckId = body.get('deckId');
+      if (!(file instanceof Blob) || typeof deckId !== 'string') {
+        return jsonResult(400, {
           success: false,
-          error: 'الملف أكبر من الحد المسموح (20 ميغابايت).',
-        })
-      );
-    }
-    return toNextResponse(jsonResult(400, { success: false, error: 'تعذّر قراءة الملف.' }));
-  }
+          error: 'أرفق ملف Anki (.apkg) أولًا.',
+        });
+      }
 
-  const file = form.get('file');
-  const deckId = form.get('deckId');
-  if (!(file instanceof Blob) || typeof deckId !== 'string') {
-    return toNextResponse(
-      jsonResult(400, { success: false, error: 'أرفق ملف Anki (.apkg) أولًا.' })
-    );
+      return importDeck({
+        fileName: file instanceof File ? file.name : 'import.apkg',
+        deckId,
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      });
+    },
   }
-
-  return toNextResponse(
-    await importDeck({
-      fileName: file instanceof File ? file.name : 'import.apkg',
-      deckId,
-      bytes: new Uint8Array(await file.arrayBuffer()),
-    })
-  );
-}
+);
