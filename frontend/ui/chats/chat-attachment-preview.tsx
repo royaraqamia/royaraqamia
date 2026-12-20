@@ -26,6 +26,7 @@ export function ChatAttachmentPreview({
   onDownload,
   onOpen,
   resolveUrl,
+  transcript,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -38,6 +39,8 @@ export function ChatAttachmentPreview({
   onDownload: (attachment: ChatAttachment) => void;
   onOpen?: (attachment: ChatAttachment) => void;
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
+  /** The words of a voice note, when the message carries its transcript. */
+  transcript?: string | null;
 }) {
   const kind = fileViewerKind(attachment.mimeType, attachment.fileName);
 
@@ -66,6 +69,7 @@ export function ChatAttachmentPreview({
         resolveUrl={resolveUrl}
         onDownload={download}
         downloadLabel={label}
+        transcript={transcript}
       />
     ) : (
       <ChatAudioCard
@@ -77,6 +81,7 @@ export function ChatAttachmentPreview({
         resolveUrl={resolveUrl}
         onDownload={download}
         downloadLabel={label}
+        transcript={transcript}
       />
     );
   }

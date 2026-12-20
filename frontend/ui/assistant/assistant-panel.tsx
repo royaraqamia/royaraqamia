@@ -54,6 +54,7 @@ import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
+import { chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
@@ -251,12 +252,14 @@ export function AssistantPanel({
     const items = new Map<string, FileViewerItem>();
     for (const message of messages) {
       for (const attachment of message.attachments) {
+        const transcript = chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null;
         items.set(attachment.id, {
           id: attachment.id,
           fileName: attachment.fileName,
           mimeType: attachment.mimeType,
           byteSize: attachment.byteSize,
           conversationId: message.conversationId,
+          ...(transcript ? { transcript } : {}),
           resolveUrl: () => attachmentUrl(attachment),
         });
       }
@@ -275,6 +278,7 @@ export function AssistantPanel({
         byteSize: media.byteSize ?? 0,
         ...(location.conversationId ? { conversationId: location.conversationId } : {}),
         ...(location.path ? { mediaPath: location.path } : {}),
+        ...(media.transcript ? { transcript: media.transcript } : {}),
         resolveUrl: async () => media.url,
       });
     }

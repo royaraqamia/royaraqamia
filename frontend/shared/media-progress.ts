@@ -20,6 +20,20 @@ const MIN_RESUME_MS = 3_000;
 const END_TOLERANCE_MS = 3_000;
 const COMPLETE_RATIO = 0.95;
 
+const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+/** Components showing a played badge or resume state listen for writes. */
+export function subscribeMediaProgress(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 function finiteNonNegative(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
@@ -55,6 +69,7 @@ function writeStore(store: Record<string, MediaProgress>): void {
   } catch {
     // A private window or full quota loses the memory, not the playback.
   }
+  notify();
 }
 
 function prune(store: Record<string, MediaProgress>): void {
@@ -129,6 +144,19 @@ export function clearMediaProgress(id: string): void {
   writeStore(store);
 }
 
+/**
+ * Explicit played/unplayed toggle. Marking a clip unplayed rewinds it to the
+ * start; marking it played records completion and clears its resume point.
+ */
+export function markMediaPlayed(id: string, played: boolean): MediaProgress {
+  const existing = readMediaProgress(id);
+  return writeMediaProgress(id, {
+    positionMs: 0,
+    durationMs: existing?.durationMs ?? 0,
+    completed: played,
+  });
+}
+
 /** Tests only: empty the record store. */
 export function resetMediaProgress(): void {
   if (typeof window === 'undefined') return;
@@ -137,4 +165,5 @@ export function resetMediaProgress(): void {
   } catch {
     // Nothing to reset when storage is unavailable.
   }
+  notify();
 }

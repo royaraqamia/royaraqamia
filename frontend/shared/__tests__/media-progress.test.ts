@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   clearMediaProgress,
+  markMediaPlayed,
   readMediaProgress,
   resetMediaProgress,
   resumePositionMs,
   saveMediaPosition,
+  subscribeMediaProgress,
   writeMediaProgress,
 } from '../media-progress';
 
@@ -49,6 +51,21 @@ describe('media progress memory', () => {
     clearMediaProgress('one');
     expect(readMediaProgress('one')).toBeNull();
     expect(readMediaProgress('two')?.positionMs).toBe(5_000);
+  });
+
+  it('marks a clip played or unplayed and notifies listeners', () => {
+    const seen: boolean[] = [];
+    const unsubscribe = subscribeMediaProgress(() => {
+      seen.push(readMediaProgress('clip-9')?.completed === true);
+    });
+    writeMediaProgress('clip-9', { positionMs: 8_000, durationMs: 60_000, completed: false });
+    markMediaPlayed('clip-9', true);
+    expect(readMediaProgress('clip-9')).toMatchObject({ completed: true, positionMs: 0 });
+    markMediaPlayed('clip-9', false);
+    expect(readMediaProgress('clip-9')).toMatchObject({ completed: false, positionMs: 0 });
+    unsubscribe();
+    expect(seen).toContain(true);
+    expect(seen).toContain(false);
   });
 
   it('survives malformed stored JSON', () => {

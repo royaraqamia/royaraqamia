@@ -73,7 +73,7 @@ import { ATTACHMENT_REFUSALS, heldFiles, stageFiles } from './attachment-quota';
 import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
-import { chatVoiceNoteMaxMs } from '@/shared/contracts/chat-constants';
+import { chatAttachmentIsVoiceNote, chatVoiceNoteMaxMs } from '@/shared/contracts/chat-constants';
 import type {
   ChatAttachment,
   ChatAttachmentInput,
@@ -271,19 +271,21 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         message.attachments.map((attachment) => ({
           attachment,
           conversationId: message.conversationId,
+          transcript: chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null,
         }))
       ),
     [messages]
   );
   const viewerItems = useMemo<FileViewerItem[]>(() => {
     const items = new Map<string, FileViewerItem>();
-    for (const { attachment, conversationId } of threadAttachments) {
+    for (const { attachment, conversationId, transcript } of threadAttachments) {
       items.set(attachment.id, {
         id: attachment.id,
         fileName: attachment.fileName,
         mimeType: attachment.mimeType,
         byteSize: attachment.byteSize,
         conversationId,
+        ...(transcript ? { transcript } : {}),
         resolveUrl: () => attachmentUrl(attachment),
       });
     }
@@ -304,6 +306,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         byteSize: item.byteSize ?? 0,
         ...(location.conversationId ? { conversationId: location.conversationId } : {}),
         ...(location.path ? { mediaPath: location.path } : {}),
+        ...(item.transcript ? { transcript: item.transcript } : {}),
         resolveUrl: async () => item.url,
       });
     }
