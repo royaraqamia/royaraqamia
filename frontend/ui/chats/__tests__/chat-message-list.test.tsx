@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 // The agent row carries the artifact door (#1952), whose composer navigates
 // after a publish; the thread itself needs no router, so this is the only stub.
@@ -630,5 +630,101 @@ describe('the floating player’s way back (ADR-0254)', () => {
 
     expect(getChatMessageVisual).not.toHaveBeenCalled();
     expect(screen.queryByAltText('رسم توضيحي')).toBeNull();
+  });
+
+  it('lays a member’s multiple pictures out as a collage album outside the file rows', async () => {
+    const { container } = render(
+      list(
+        [
+          message({
+            id: 'm-album',
+            senderKind: 'user',
+            attachments: [
+              { id: 'a-1', fileName: 'one.png', mimeType: 'image/png', byteSize: 100 },
+              { id: 'a-2', fileName: 'two.png', mimeType: 'image/png', byteSize: 100 },
+              { id: 'a-3', fileName: 'three.png', mimeType: 'image/png', byteSize: 100 },
+              { id: 'a-4', fileName: 'note.pdf', mimeType: 'application/pdf', byteSize: 100 },
+            ],
+          }),
+        ],
+        { onOpen: vi.fn() }
+      )
+    );
+
+    const album = container.querySelector('[data-chat-album]');
+    expect(album).not.toBeNull();
+    expect(
+      within(album as HTMLElement).getByRole('button', { name: 'فتح one.png' })
+    ).toBeInTheDocument();
+    expect(
+      within(album as HTMLElement).getByRole('button', { name: 'فتح three.png' })
+    ).toBeInTheDocument();
+    expect(within(album as HTMLElement).queryByText('note.pdf')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'فتح note.pdf' })).toBeInTheDocument();
+  });
+
+  it('gives every attachment card the same forward, save and jump menu', async () => {
+    const onForwardItem = vi.fn();
+    const onJumpToMessage = vi.fn();
+    const onDownload = vi.fn();
+    render(
+      list(
+        [
+          message({
+            id: 'm-1',
+            senderKind: 'user',
+            attachments: [
+              { id: 'att-1', fileName: 'report.pdf', mimeType: 'application/pdf', byteSize: 1200 },
+            ],
+          }),
+        ],
+        { onForwardItem, onJumpToMessage, onDownload }
+      )
+    );
+
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف report.pdf' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'إرسال إلى محادثة' }));
+    expect(onForwardItem).toHaveBeenCalledWith('att-1');
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'حفظ' }));
+    expect(onDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'att-1', fileName: 'report.pdf' })
+    );
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'الانتقال إلى الرسالة' }));
+    expect(onJumpToMessage).toHaveBeenCalledWith('m-1');
+  });
+
+  it('shows upload progress and a per-row retry on a queued or failed attachment', () => {
+    const onRetry = vi.fn();
+    const queued = message({
+      id: 'm-q',
+      clientId: 'client-1',
+      senderKind: 'user',
+      attachments: [
+        { id: 'local:1', fileName: 'draft.pdf', mimeType: 'application/pdf', byteSize: 1200 },
+      ],
+    });
+    const { rerender } = render(
+      list([queued], { pending: { 'client-1': { status: 'queued' } }, onRetry })
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('جاري الإرسال');
+
+    rerender(
+      list([queued], {
+        pending: { 'client-1': { status: 'failed', error: 'تعذّر الإرسال' } },
+        onRetry,
+      })
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('تعذّر الإرسال');
+    fireEvent.click(within(alert).getByRole('button', { name: 'إعادة المحاولة' }));
+    expect(onRetry).toHaveBeenCalled();
   });
 });

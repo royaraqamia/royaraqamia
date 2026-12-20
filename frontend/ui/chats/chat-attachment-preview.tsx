@@ -6,6 +6,7 @@ import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { ChatAudioCard } from './chat-audio-card';
 import { ChatFormatCard } from './chat-format-card';
 import { ChatImage } from './chat-image';
+import { ChatInlineMenu, type InlineTransferState } from './chat-inline-actions';
 import { ChatVideoPreview } from './chat-video-preview';
 import { VoiceNotePlayer } from './voice-note-player';
 
@@ -27,6 +28,11 @@ export function ChatAttachmentPreview({
   onOpen,
   resolveUrl,
   transcript,
+  onForward,
+  onJump,
+  transferState,
+  onRetryTransfer,
+  compact = false,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -41,8 +47,23 @@ export function ChatAttachmentPreview({
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
   /** The words of a voice note, when the message carries its transcript. */
   transcript?: string | null;
+  onForward?: (attachment: ChatAttachment) => void;
+  onJump?: () => void;
+  transferState?: InlineTransferState;
+  onRetryTransfer?: () => void;
+  /** Square collage tile for a multi-image album. */
+  compact?: boolean;
 }) {
   const kind = fileViewerKind(attachment.mimeType, attachment.fileName);
+  const menu = (
+    <ChatInlineMenu
+      tone={kind === 'image' || kind === 'video' ? 'overlay' : 'default'}
+      label={attachment.fileName}
+      onSave={() => onDownload(attachment)}
+      onForward={onForward ? () => onForward(attachment) : undefined}
+      onJump={onJump}
+    />
+  );
 
   if (kind === 'image') {
     return (
@@ -53,6 +74,10 @@ export function ChatAttachmentPreview({
         onDownload={onDownload}
         onOpen={onOpen}
         resolveUrl={resolveUrl}
+        menu={menu}
+        transferState={transferState}
+        onRetryTransfer={onRetryTransfer}
+        compact={compact}
       />
     );
   }
@@ -70,6 +95,9 @@ export function ChatAttachmentPreview({
         onDownload={download}
         downloadLabel={label}
         transcript={transcript}
+        menu={menu}
+        transferState={transferState}
+        onRetryTransfer={onRetryTransfer}
       />
     ) : (
       <ChatAudioCard
@@ -82,6 +110,9 @@ export function ChatAttachmentPreview({
         onDownload={download}
         downloadLabel={label}
         transcript={transcript}
+        menu={menu}
+        transferState={transferState}
+        onRetryTransfer={onRetryTransfer}
       />
     );
   }
@@ -95,6 +126,9 @@ export function ChatAttachmentPreview({
         onDownload={onDownload}
         onOpen={onOpen}
         resolveUrl={resolveUrl}
+        menu={menu}
+        transferState={transferState}
+        onRetryTransfer={onRetryTransfer}
       />
     );
   }
@@ -106,6 +140,9 @@ export function ChatAttachmentPreview({
       label={label}
       onDownload={onDownload}
       onOpen={onOpen}
+      menu={menu}
+      transferState={transferState}
+      onRetryTransfer={onRetryTransfer}
     />
   );
 }

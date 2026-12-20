@@ -1,4 +1,6 @@
 import type { ChatAttachment, ChatMessage } from '@/shared/contracts/chat';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { currentConnection, isMeteredConnection } from '@/frontend/shared/local-store/audio';
 import type { ChatsLocalStore } from './local-store';
 
@@ -13,6 +15,45 @@ import type { ChatsLocalStore } from './local-store';
  */
 export function attachmentMediaKey(attachmentId: string): string {
   return `att:${attachmentId}`;
+}
+
+/** The media-store key for a generated file's bytes (ADR-0216 descriptors). */
+export function generatedMediaKey(url: string): string {
+  return `gen:${url}`;
+}
+
+/**
+ * Keeps a generated media file's bytes after its first view, under the same
+ * media store, retention clock and 250 MB LRU budget as attachments. The route
+ * redirects to a one-minute signed URL, so fetch follows it to the bytes.
+ */
+export async function cacheGeneratedMedia(
+  store: ChatsLocalStore,
+  conversationId: string,
+  media: ChatMedia,
+  deps: ChatMediaDeps = {}
+): Promise<Blob | null> {
+  try {
+    const response = await (deps.fetcher ?? fetch)(media.url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const at = (deps.now ?? Date.now)();
+    await store.saveMedia({
+      key: generatedMediaKey(media.url),
+      clientId: null,
+      conversationId,
+      fileName: chatMediaFileName(media),
+      mimeType: media.mimeType,
+      bytes: blob.size,
+      blob,
+      kind: 'attachment',
+      storedAt: at,
+      lastUsedAt: at,
+    });
+    return blob;
+  } catch {
+    return null;
+  }
 }
 
 /** How many files one open may fetch in the background. */

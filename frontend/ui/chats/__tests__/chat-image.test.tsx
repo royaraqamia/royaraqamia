@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import type { ChatAttachment } from '@/shared/contracts/chat';
 
@@ -185,5 +185,68 @@ describe('ChatImage', () => {
     expect(screen.getByText('photo.png')).toBeInTheDocument();
     const reserved = document.querySelector('img[width="480"]');
     expect(reserved).toHaveAttribute('height', '1400');
+  });
+
+  it('shows a loading state until the decoded image arrives', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    draw();
+    await act(async () => {
+      intersect?.();
+    });
+    const image = await screen.findByRole('img', { name: 'photo.png' });
+    expect(screen.getByRole('status')).toHaveTextContent('جاري التحميل');
+    fireEvent.load(image);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(image.className).toContain('opacity-100');
+  });
+
+  it('falls back with a retry when the image cannot load', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    const resolveUrl = draw();
+    await act(async () => {
+      intersect?.();
+    });
+    const image = await screen.findByRole('img', { name: 'photo.png' });
+    fireEvent.error(image);
+
+    expect(screen.getByRole('status')).toHaveTextContent('تعذّر تحميل الصورة');
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+
+    expect(await screen.findByRole('img', { name: 'photo.png' })).toBeInTheDocument();
+    expect(resolveUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows upload progress and a failed-row retry alongside the action menu', () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    const onRetryTransfer = vi.fn();
+    const { rerender } = render(
+      <ChatImage
+        conversationId="c-1"
+        attachment={ATTACHMENT}
+        label="تنزيل photo.png"
+        onDownload={() => {}}
+        resolveUrl={async () => 'blob:photo'}
+        transferState="uploading"
+        menu={<span>menu</span>}
+      />
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('جاري الإرسال');
+    expect(screen.getByText('menu')).toBeInTheDocument();
+
+    rerender(
+      <ChatImage
+        conversationId="c-1"
+        attachment={ATTACHMENT}
+        label="تنزيل photo.png"
+        onDownload={() => {}}
+        resolveUrl={async () => 'blob:photo'}
+        transferState="failed"
+        onRetryTransfer={onRetryTransfer}
+      />
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('تعذّر الإرسال');
+    fireEvent.click(screen.getAllByRole('button', { name: 'إعادة المحاولة' })[0]!);
+    expect(onRetryTransfer).toHaveBeenCalledTimes(1);
   });
 });

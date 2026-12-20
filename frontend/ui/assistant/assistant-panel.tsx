@@ -226,6 +226,7 @@ export function AssistantPanel({
     loadOlder,
     retrySend,
     attachmentUrl,
+    mediaUrl,
     edit,
     remove,
     resolveAction,
@@ -250,24 +251,39 @@ export function AssistantPanel({
   /** The panel's thread is the same one the route draws, so its files get the same gallery. */
   const viewerItems = useMemo<FileViewerItem[]>(() => {
     const items = new Map<string, FileViewerItem>();
+    const assistantSenderName = assistantNameOr(sessionAssistantName);
     for (const message of messages) {
       for (const attachment of message.attachments) {
         const transcript = chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null;
+        const senderName =
+          message.senderKind === 'agent'
+            ? assistantSenderName
+            : message.senderId === userId
+              ? FILE_VIEWER_INLINE_COPY.selfSender
+              : thread?.title;
         items.set(attachment.id, {
           id: attachment.id,
           fileName: attachment.fileName,
           mimeType: attachment.mimeType,
           byteSize: attachment.byteSize,
           conversationId: message.conversationId,
+          messageId: message.id,
+          createdAt: message.createdAt,
+          ...(senderName ? { senderName } : {}),
+          ...(attachment.width ? { width: attachment.width } : {}),
+          ...(attachment.height ? { height: attachment.height } : {}),
           ...(transcript ? { transcript } : {}),
           resolveUrl: () => attachmentUrl(attachment),
         });
       }
     }
-    for (const media of [
-      ...messages.flatMap((message) => chatMediaList(message.media)),
-      ...(assistant.media ?? []),
-    ]) {
+    const mediaEntries = [
+      ...messages.flatMap((message) =>
+        chatMediaList(message.media).map((item) => ({ item, message }))
+      ),
+      ...(assistant.media ?? []).map((item) => ({ item, message: null })),
+    ];
+    for (const { item: media, message } of mediaEntries) {
       const id = `media:${media.url}`;
       if (items.has(id)) continue;
       const location = chatMediaLocation(media.url);
@@ -278,12 +294,32 @@ export function AssistantPanel({
         byteSize: media.byteSize ?? 0,
         ...(location.conversationId ? { conversationId: location.conversationId } : {}),
         ...(location.path ? { mediaPath: location.path } : {}),
+        ...(message
+          ? {
+              messageId: message.id,
+              createdAt: message.createdAt,
+              senderName:
+                message.senderKind === 'agent'
+                  ? assistantSenderName
+                  : message.senderId === userId
+                    ? FILE_VIEWER_INLINE_COPY.selfSender
+                    : thread?.title,
+            }
+          : {}),
         ...(media.transcript ? { transcript: media.transcript } : {}),
-        resolveUrl: async () => media.url,
+        resolveUrl: () => mediaUrl(media),
       });
     }
     return [...items.values()];
-  }, [messages, assistant.media, attachmentUrl]);
+  }, [
+    messages,
+    assistant.media,
+    attachmentUrl,
+    mediaUrl,
+    sessionAssistantName,
+    userId,
+    thread?.title,
+  ]);
 
   // The shell's floating player steps aside for this sheet: the sheet draws its
   // own copy above the composer, inside the card.
@@ -791,6 +827,15 @@ export function AssistantPanel({
     [attachmentUrl]
   );
 
+  const downloadMedia = useCallback(
+    async (media: ChatMedia) => {
+      const url = await mediaUrl(media);
+      if (url) window.location.assign(url);
+      else setNotice(CHAT_THREAD_COPY.downloadFailed);
+    },
+    [mediaUrl]
+  );
+
   // A delete is the one write the panel keeps a dialog for: the row's own menu
   // is one tap, and a tombstone is not undoable.
   async function confirmRemove() {
@@ -949,6 +994,13 @@ export function AssistantPanel({
             }}
             onOpenMedia={openMedia}
             resolveAttachmentUrl={attachmentUrl}
+            resolveMediaUrl={mediaUrl}
+            onDownloadMedia={(media) => void downloadMedia(media)}
+            onForwardItem={(itemId) => {
+              const found = viewerItems.find((entry) => entry.id === itemId);
+              if (found) setForwardItem(found);
+            }}
+            onJumpToMessage={(messageId) => focusChatMessage(messageId)}
             /* The list is live by default: the panel and the thread share one
                announcement contract, so neither passes it. */
             attachmentOnlyLabel={ASSISTANT_PANEL_COPY.attachmentOnly}
@@ -1065,6 +1117,21 @@ export function AssistantPanel({
           onIndexChange={setViewerIndex}
           onDownload={(item) => void download(item)}
           onForward={(item) => setForwardItem(item)}
+          onJumpToMessage={(item) => {
+            if (!item.messageId) return;
+            setViewerIndex(null);
+            if (!item.conversationId || item.conversationId === thread?.id) {
+              focusChatMessage(item.messageId);
+              return;
+            }
+            const conversationId = item.conversationId;
+            onDismiss();
+            void whenGuardDropped().then(() =>
+              router.push(
+                `/chats/${conversationId}?message=${encodeURIComponent(item.messageId ?? '')}`
+              )
+            );
+          }}
         />
       )}
 

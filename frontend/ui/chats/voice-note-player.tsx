@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, FileText, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 
 import { cachedPeaks, fromWirePeaks } from '@/frontend/shared/chat-audio/peaks';
@@ -14,6 +14,7 @@ import type { ChatAttachment } from '@/shared/contracts/chat';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
 import { MediaPlayedButton, SleepTimerSelect } from '@/frontend/ui/chat-audio/audio-controls';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
+import { MediaTransferOverlay, type InlineTransferState } from './chat-inline-actions';
 import { VOICE_COPY } from './voice-copy';
 
 const NO_PEAKS: readonly number[] = [];
@@ -40,6 +41,9 @@ export function VoiceNotePlayer({
   onDownload,
   downloadLabel,
   transcript,
+  menu,
+  transferState,
+  onRetryTransfer,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -50,6 +54,9 @@ export function VoiceNotePlayer({
   onDownload?: () => void;
   downloadLabel?: string;
   transcript?: string | null;
+  menu?: ReactNode;
+  transferState?: InlineTransferState;
+  onRetryTransfer?: () => void;
 }) {
   const {
     track,
@@ -122,7 +129,7 @@ export function VoiceNotePlayer({
   }
 
   const smallControl = cn(
-    'grid size-6 shrink-0 place-items-center rounded-full',
+    'grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
   );
 
@@ -135,7 +142,7 @@ export function VoiceNotePlayer({
           aria-label={playing ? VOICE_COPY.pause : VOICE_COPY.play}
           aria-pressed={playing}
           className={cn(
-            'grid h-8 w-8 shrink-0 place-items-center rounded-full',
+            'grid h-8 w-8 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
             mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
           )}
         >
@@ -159,7 +166,7 @@ export function VoiceNotePlayer({
           onClick={cycleSpeed}
           aria-label={VOICE_COPY.speed}
           className={cn(
-            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums',
+            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
             mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
           )}
         >
@@ -172,7 +179,7 @@ export function VoiceNotePlayer({
             onClick={onDownload}
             aria-label={downloadLabel ?? VOICE_COPY.download}
             className={cn(
-              'grid size-7 shrink-0 place-items-center rounded-full',
+              'grid size-7 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
               mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
             )}
           >
@@ -238,6 +245,8 @@ export function VoiceNotePlayer({
           onChange={setSleepTimer}
           className="[&_select]:h-6 [&_select]:px-1 [&_select]:text-[10px]"
         />
+        <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
+        {menu}
       </div>
 
       {transcriptText && showTranscript ? (

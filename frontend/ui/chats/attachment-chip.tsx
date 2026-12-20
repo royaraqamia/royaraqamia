@@ -31,7 +31,7 @@ export function AttachmentChip({
     <button
       type="button"
       onClick={() => (onOpen ? onOpen(attachment) : onDownload(attachment))}
-      className="flex w-full items-center gap-1.5 rounded-lg bg-background/20 px-2 py-1 text-right text-[11px] hover:bg-background/30"
+      className="flex w-full items-center gap-1.5 rounded-lg bg-background/20 px-2 py-1 text-right text-[11px] hover:bg-background/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       aria-label={onOpen ? `${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}` : label}
     >
       <Download size={12} className="shrink-0" />
