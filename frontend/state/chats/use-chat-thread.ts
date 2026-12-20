@@ -49,9 +49,13 @@ import {
   type QueuedAttachmentInput,
 } from '@/frontend/api/chats/local-store';
 import { createChatHttpSyncTransport } from '@/frontend/api/chats/sync-transport';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import {
   attachmentMediaKey,
   cacheChatAttachment,
+  cacheGeneratedMedia,
+  generatedMediaKey,
   prefetchChatAttachments,
 } from '@/frontend/api/chats/media-cache';
 import { ChatsSyncEngine } from '@/frontend/api/chats/sync-engine';
@@ -180,6 +184,8 @@ export interface ChatThreadState {
   retrySend: () => void;
   /** Where a chip opens from: the bytes on the device, or a signed URL. */
   attachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
+  /** Generated media from the private media store, else the route (then cached). */
+  mediaUrl: (media: ChatMedia) => Promise<string | null>;
   edit: (messageId: string, body: string) => Promise<boolean>;
   /** The tombstone's refusal sentence, or `null` once the message is gone. */
   remove: (messageId: string) => Promise<string | null>;
@@ -1097,6 +1103,32 @@ export function useChatThread(
     [conversationId, pageUrl]
   );
 
+  /**
+   * A generated file follows the same rule as an attachment (#1033 extended):
+   * bytes a member has already viewed come back from the device's private
+   * media store — so the first view keeps them readable offline — and the
+   * first view caches the route's redirected bytes under the same LRU budget.
+   */
+  const mediaUrl = useCallback(
+    async (media: ChatMedia): Promise<string | null> => {
+      const store = storeRef.current;
+      const key = generatedMediaKey(media.url);
+      if (store) {
+        const cached = await store.getMedia(key);
+        if (cached) return URL.createObjectURL(cached);
+      }
+      if (!store) return media.url;
+      const location = chatMediaLocation(media.url);
+      const blob = await cacheGeneratedMedia(
+        store,
+        location.conversationId ?? conversationId,
+        media
+      );
+      return blob ? URL.createObjectURL(blob) : media.url;
+    },
+    [conversationId]
+  );
+
   const resolveAction = useCallback(
     async (actionId: string, answer: 'confirm' | 'reject'): Promise<string | null> => {
       dispatch({ type: 'errorSet', message: null });
@@ -1163,6 +1195,7 @@ export function useChatThread(
     sendLocation,
     retrySend,
     attachmentUrl,
+    mediaUrl,
     edit,
     remove,
     respond,

@@ -226,6 +226,7 @@ export function AssistantPanel({
     loadOlder,
     retrySend,
     attachmentUrl,
+    mediaUrl,
     edit,
     remove,
     resolveAction,
@@ -306,11 +307,19 @@ export function AssistantPanel({
             }
           : {}),
         ...(media.transcript ? { transcript: media.transcript } : {}),
-        resolveUrl: async () => media.url,
+        resolveUrl: () => mediaUrl(media),
       });
     }
     return [...items.values()];
-  }, [messages, assistant.media, attachmentUrl, sessionAssistantName, userId, thread?.title]);
+  }, [
+    messages,
+    assistant.media,
+    attachmentUrl,
+    mediaUrl,
+    sessionAssistantName,
+    userId,
+    thread?.title,
+  ]);
 
   // The shell's floating player steps aside for this sheet: the sheet draws its
   // own copy above the composer, inside the card.
@@ -818,6 +827,15 @@ export function AssistantPanel({
     [attachmentUrl]
   );
 
+  const downloadMedia = useCallback(
+    async (media: ChatMedia) => {
+      const url = await mediaUrl(media);
+      if (url) window.location.assign(url);
+      else setNotice(CHAT_THREAD_COPY.downloadFailed);
+    },
+    [mediaUrl]
+  );
+
   // A delete is the one write the panel keeps a dialog for: the row's own menu
   // is one tap, and a tombstone is not undoable.
   async function confirmRemove() {
@@ -976,6 +994,13 @@ export function AssistantPanel({
             }}
             onOpenMedia={openMedia}
             resolveAttachmentUrl={attachmentUrl}
+            resolveMediaUrl={mediaUrl}
+            onDownloadMedia={(media) => void downloadMedia(media)}
+            onForwardItem={(itemId) => {
+              const found = viewerItems.find((entry) => entry.id === itemId);
+              if (found) setForwardItem(found);
+            }}
+            onJumpToMessage={(messageId) => focusChatMessage(messageId)}
             /* The list is live by default: the panel and the thread share one
                announcement contract, so neither passes it. */
             attachmentOnlyLabel={ASSISTANT_PANEL_COPY.attachmentOnly}

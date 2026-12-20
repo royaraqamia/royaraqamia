@@ -40,6 +40,8 @@ import { chatTimeAgo } from './chats-time';
 import { WebSources } from './web-sources';
 import { AssistantVisual } from './assistant-visual';
 import { AssistantMedia } from './assistant-media';
+import type { InlineTransferState } from './chat-inline-actions';
+import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-action';
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
@@ -123,6 +125,14 @@ export interface ChatMessageListProps {
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   /** Optional empty-state slot kept for surfaces that choose to draw one. */
   intro?: ReactNode;
+  /** Open the shared forward dialog for a gallery item id (attachment or media). */
+  onForwardItem?: (itemId: string) => void;
+  /** Scroll/highlight the line a card belongs to. */
+  onJumpToMessage?: (messageId: string) => void;
+  /** Resolve generated media through the private device media cache first. */
+  resolveMediaUrl?: (media: ChatMedia) => Promise<string | null>;
+  /** Save/download one generated media descriptor. */
+  onDownloadMedia?: (media: ChatMedia) => void;
   /** A cached thread painted offline: reading and copying stay, edits wait for the network. */
   readOnly?: boolean;
   /** The scroller's own frame: each surface decides how much of it it owns. */
@@ -173,6 +183,10 @@ export function ChatMessageList({
   onOpenMedia,
   resolveAttachmentUrl,
   intro,
+  onForwardItem,
+  onJumpToMessage,
+  resolveMediaUrl,
+  onDownloadMedia,
   readOnly = false,
   className,
   contentClassName,
@@ -365,6 +379,10 @@ export function ChatMessageList({
                     onDownload={onDownload}
                     onOpen={onOpen}
                     onOpenMedia={onOpenMedia}
+                    onForwardItem={onForwardItem}
+                    onJumpToMessage={onJumpToMessage}
+                    resolveMediaUrl={resolveMediaUrl}
+                    onDownloadMedia={onDownloadMedia}
                     resolveAttachmentUrl={resolveAttachmentUrl}
                     onDelete={onDelete}
                     attachmentOnlyLabel={attachmentOnlyLabel}
@@ -395,6 +413,10 @@ export function ChatMessageList({
               onDownload={onDownload}
               onOpen={onOpen}
               onOpenMedia={onOpenMedia}
+              onForwardItem={onForwardItem}
+              onJumpToMessage={onJumpToMessage}
+              resolveMediaUrl={resolveMediaUrl}
+              onDownloadMedia={onDownloadMedia}
               resolveAttachmentUrl={pendingUrl}
               onDelete={() => undefined}
               attachmentOnlyLabel={attachmentOnlyLabel}
@@ -459,6 +481,10 @@ export function ChatMessageList({
               messageId="stream"
               threadTitle={thread.title}
               onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
+              resolveMedia={resolveMediaUrl}
+              onDownloadMedia={onDownloadMedia}
+              onForward={onForwardItem ? (media) => onForwardItem(`media:${media.url}`) : undefined}
+              onJump={onJumpToMessage ? () => onJumpToMessage('stream') : undefined}
             />
           </div>
         ) : null}
@@ -521,6 +547,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onDownload,
   onOpen,
   onOpenMedia,
+  onForwardItem,
+  onJumpToMessage,
+  resolveMediaUrl,
+  onDownloadMedia,
   resolveAttachmentUrl,
   onDelete,
   attachmentOnlyLabel,
@@ -550,6 +580,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onOpen?: (attachment: ChatAttachment) => void;
   /** The surface's viewer opens this generated file at its gallery index (#2227). */
   onOpenMedia?: (media: ChatMedia) => void;
+  onForwardItem?: (itemId: string) => void;
+  onJumpToMessage?: (messageId: string) => void;
+  resolveMediaUrl?: (media: ChatMedia) => Promise<string | null>;
+  onDownloadMedia?: (media: ChatMedia) => void;
   /** The bytes a chip reads: the device's copy for a queued line, else the server's. */
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   onDelete: (id: string) => void;
@@ -561,6 +595,16 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 }) {
   const deleted = message.deletedAt !== null;
   const generated = chatMediaList(message.media);
+  const transferState: InlineTransferState | undefined =
+    state?.status === 'failed' ? 'failed' : state?.status === 'queued' ? 'uploading' : undefined;
+  const imageAttachments = message.attachments.filter(
+    (attachment) => fileViewerKind(attachment.mimeType, attachment.fileName) === 'image'
+  );
+  const collage = imageAttachments.length >= 2;
+  const otherAttachments = message.attachments.filter(
+    (attachment) => !imageAttachments.includes(attachment)
+  );
+  const albumImages = collage ? imageAttachments.slice(0, 4) : [];
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
   const settled = state === undefined;
   const editable =
@@ -649,37 +693,88 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                 />
               ) : null}
               {hasAttachments ? (
-                <ul className={cn('space-y-1', message.location && 'mt-2')}>
-                  {message.attachments.map((attachment) => {
-                    const downloadLabel = CHAT_THREAD_COPY.downloadFile.replace(
-                      '{name}',
-                      attachment.fileName
-                    );
+                <div className={cn('space-y-1', message.location && 'mt-2')}>
+                  {collage ? (
+                    <div className="grid grid-cols-2 gap-1.5" data-chat-album>
+                      {albumImages.map((attachment, albumIndex) => {
+                        const downloadLabel = CHAT_THREAD_COPY.downloadFile.replace(
+                          '{name}',
+                          attachment.fileName
+                        );
+                        return (
+                          <div
+                            key={attachment.id}
+                            className="relative aspect-square overflow-hidden rounded-lg"
+                          >
+                            <ChatAttachmentPreview
+                              conversationId={message.conversationId}
+                              attachment={attachment}
+                              messageId={message.id}
+                              threadTitle={threadTitle}
+                              mine={mine}
+                              label={downloadLabel}
+                              onDownload={onDownload}
+                              onOpen={onOpen}
+                              resolveUrl={resolveAttachmentUrl}
+                              transcript={null}
+                              compact
+                              onForward={
+                                onForwardItem ? (entry) => onForwardItem(entry.id) : undefined
+                              }
+                              onJump={
+                                onJumpToMessage ? () => onJumpToMessage(message.id) : undefined
+                              }
+                              transferState={transferState}
+                              onRetryTransfer={onRetry}
+                            />
+                            {albumIndex === 3 && imageAttachments.length > 4 ? (
+                              <span className="pointer-events-none absolute inset-0 grid place-items-center bg-black/50 text-sm font-bold text-white">
+                                +{imageAttachments.length - 4}
+                              </span>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <ul className="space-y-1">
+                    {(collage ? otherAttachments : message.attachments).map((attachment) => {
+                      const downloadLabel = CHAT_THREAD_COPY.downloadFile.replace(
+                        '{name}',
+                        attachment.fileName
+                      );
 
-                    return (
-                      <li key={attachment.id}>
-                        {/* The viewer's exact kind decides the preview: pictures
-                            and voice notes keep their players, while video, other
-                            audio and documents gain a card before the full view
-                            (#2233, ADR-0246). */}
-                        <ChatAttachmentPreview
-                          conversationId={message.conversationId}
-                          attachment={attachment}
-                          messageId={message.id}
-                          threadTitle={threadTitle}
-                          mine={mine}
-                          label={downloadLabel}
-                          onDownload={onDownload}
-                          onOpen={onOpen}
-                          resolveUrl={resolveAttachmentUrl}
-                          transcript={
-                            chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null
-                          }
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
+                      return (
+                        <li key={attachment.id}>
+                          {/* The viewer's exact kind decides the preview: pictures
+                              and voice notes keep their players, while video, other
+                              audio and documents gain a card before the full view
+                              (#2233, ADR-0246). */}
+                          <ChatAttachmentPreview
+                            conversationId={message.conversationId}
+                            attachment={attachment}
+                            messageId={message.id}
+                            threadTitle={threadTitle}
+                            mine={mine}
+                            label={downloadLabel}
+                            onDownload={onDownload}
+                            onOpen={onOpen}
+                            resolveUrl={resolveAttachmentUrl}
+                            transcript={
+                              chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null
+                            }
+                            onForward={
+                              onForwardItem ? (entry) => onForwardItem(entry.id) : undefined
+                            }
+                            onJump={onJumpToMessage ? () => onJumpToMessage(message.id) : undefined}
+                            transferState={transferState}
+                            onRetryTransfer={onRetry}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               ) : null}
               {message.body ? (
                 <p dir="auto" className="mt-2 whitespace-pre-wrap wrap-anywhere bidi-lines">
@@ -751,6 +846,12 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               threadTitle={threadTitle}
               mine={mine}
               onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
+              resolveMedia={resolveMediaUrl}
+              onDownloadMedia={onDownloadMedia}
+              onForward={onForwardItem ? (media) => onForwardItem(`media:${media.url}`) : undefined}
+              onJump={onJumpToMessage ? () => onJumpToMessage(message.id) : undefined}
+              transferState={transferState}
+              onRetryTransfer={onRetry}
             />
           ) : null}
         </div>

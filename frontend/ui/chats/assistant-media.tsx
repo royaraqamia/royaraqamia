@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useState, type ReactNode } from 'react';
+
 import {
   CHAT_MEDIA_ALT,
   chatMediaFileName,
@@ -11,6 +13,12 @@ import type { ChatAttachment } from '@/shared/contracts/chat';
 import { ChatAudioCard } from './chat-audio-card';
 import { ChatFormatCard } from './chat-format-card';
 import { ChatImage } from './chat-image';
+import {
+  ChatInlineMenu,
+  MediaImageFallback,
+  MediaTransferOverlay,
+  type InlineTransferState,
+} from './chat-inline-actions';
 import { ChatVideoPreview } from './chat-video-preview';
 
 function attachmentFor(media: ChatMedia): ChatAttachment {
@@ -22,15 +30,69 @@ function attachmentFor(media: ChatMedia): ChatAttachment {
   };
 }
 
+/** Generated picture drawn without a viewer door (tests, bare surfaces). */
+function BareGeneratedImage({
+  media,
+  alt,
+  resolveMedia,
+}: {
+  media: ChatMedia;
+  alt: string;
+  resolveMedia?: (media: ChatMedia) => Promise<string | null>;
+}) {
+  const [src, setSrc] = useState(media.url);
+  const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!resolveMedia) return;
+    let live = true;
+    void resolveMedia(media)
+      .then((url) => {
+        if (live && url) {
+          setSrc(url);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        // The URL fallback below still lets the browser try the route.
+      });
+    return () => {
+      live = false;
+    };
+  }, [media, resolveMedia, reloadKey]);
+
+  if (failed) {
+    return (
+      <MediaImageFallback
+        onRetry={() => {
+          setFailed(false);
+          setReloadKey((value) => value + 1);
+        }}
+      />
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="max-h-72 w-auto max-w-full rounded-lg border border-border/50 object-contain"
+    />
+  );
+}
+
 /**
  * Generated files from connected tools, drawn with the same inline cards as a
  * member's own attachments (ADR-0216, extended to image/video/audio/file).
  *
- * Up to four files ride one reply as a compact album; every card opens the same
- * thread viewer at its place in the gallery. Audio plays where it sits through
- * the page-level player, and files show their kind, name and size before the
- * tap. No vendor URL or token reaches this component: each descriptor points at
- * our same-origin media route.
+ * Up to four files ride one reply as a compact gallery; every card opens the
+ * same thread viewer at its place in the gallery and carries the same forward /
+ * save / jump menu and transfer status as an uploaded attachment. No vendor URL
+ * or token reaches this component: each descriptor points at our same-origin
+ * media route and its bytes come through the private device media cache once
+ * viewed.
  */
 export function AssistantMedia({
   media,
@@ -39,6 +101,12 @@ export function AssistantMedia({
   messageId,
   threadTitle,
   mine = false,
+  resolveMedia,
+  onDownloadMedia,
+  onForward,
+  onJump,
+  transferState,
+  onRetryTransfer,
 }: {
   /** A list, or one legacy descriptor from an older cached row. */
   media: ChatMedia | readonly ChatMedia[] | null | undefined;
@@ -48,6 +116,13 @@ export function AssistantMedia({
   messageId?: string;
   threadTitle?: string;
   mine?: boolean;
+  /** The private media store first, then the same-origin route. */
+  resolveMedia?: (media: ChatMedia) => Promise<string | null>;
+  onDownloadMedia?: (media: ChatMedia) => void;
+  onForward?: (media: ChatMedia) => void;
+  onJump?: () => void;
+  transferState?: InlineTransferState;
+  onRetryTransfer?: () => void;
 }) {
   const items = chatMediaList(media);
   if (items.length === 0) return null;
@@ -69,12 +144,22 @@ export function AssistantMedia({
           const attachment = attachmentFor(item);
           const label = chatMediaFileName(item);
           const alt = CHAT_MEDIA_ALT[item.kind];
-          const resolveUrl = async () => item.url;
+          const resolveUrl = async () => (resolveMedia ? await resolveMedia(item) : item.url);
           const shown = onOpen ? () => onOpen(item) : undefined;
+          const overlayTone =
+            item.kind === 'image' || item.kind === 'video' ? 'overlay' : 'default';
+          const menu: ReactNode = (
+            <ChatInlineMenu
+              tone={overlayTone}
+              onSave={onDownloadMedia ? () => onDownloadMedia(item) : undefined}
+              onForward={onForward ? () => onForward(item) : undefined}
+              onJump={onJump}
+            />
+          );
 
           if (item.kind === 'audio') {
             return (
-              <div key={item.url} className="w-full max-w-sm">
+              <div key={item.url} className="relative w-full max-w-sm">
                 <ChatAudioCard
                   conversationId={conversationId ?? ''}
                   attachment={attachment}
@@ -84,6 +169,9 @@ export function AssistantMedia({
                   resolveUrl={resolveUrl}
                   downloadLabel={label}
                   transcript={item.transcript}
+                  menu={menu}
+                  transferState={transferState}
+                  onRetryTransfer={onRetryTransfer}
                 />
               </div>
             );
@@ -96,15 +184,21 @@ export function AssistantMedia({
                 attachment={attachment}
                 kind={fileViewerKind(item.mimeType, label)}
                 label={label}
-                onDownload={() => shown?.()}
+                onDownload={() => {
+                  if (onDownloadMedia) onDownloadMedia(item);
+                  else shown?.();
+                }}
                 onOpen={shown}
+                menu={menu}
+                transferState={transferState}
+                onRetryTransfer={onRetryTransfer}
               />
             );
           }
 
           if (!shown) {
             return (
-              <figure key={item.url} className="max-w-full">
+              <figure key={item.url} className="relative max-w-full">
                 {item.kind === 'video' ? (
                   <video
                     src={item.url}
@@ -114,13 +208,14 @@ export function AssistantMedia({
                     className="max-h-72 w-full rounded-lg border border-border/50"
                   />
                 ) : (
-                  <img
-                    src={item.url}
-                    alt={alt}
-                    loading="lazy"
-                    className="max-h-72 w-auto max-w-full rounded-lg border border-border/50 object-contain"
-                  />
+                  <BareGeneratedImage media={item} alt={alt} resolveMedia={resolveMedia} />
                 )}
+                {transferState ? (
+                  <span className="absolute start-1.5 top-1.5 z-10">
+                    <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
+                  </span>
+                ) : null}
+                {menu ? <span className="absolute end-1.5 top-1.5 z-10">{menu}</span> : null}
               </figure>
             );
           }
@@ -135,6 +230,9 @@ export function AssistantMedia({
                 onDownload={shown}
                 onOpen={shown}
                 resolveUrl={resolveUrl}
+                menu={menu}
+                transferState={transferState}
+                onRetryTransfer={onRetryTransfer}
               />
             );
           }
@@ -148,6 +246,9 @@ export function AssistantMedia({
               onDownload={shown}
               onOpen={shown}
               resolveUrl={resolveUrl}
+              menu={menu}
+              transferState={transferState}
+              onRetryTransfer={onRetryTransfer}
             />
           );
         })}
