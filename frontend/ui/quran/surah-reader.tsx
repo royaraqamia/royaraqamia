@@ -138,7 +138,7 @@ export function SurahReader({ surah, summary, audio, tafsir, marks, pageHref }: 
                   <p
                     id={`ayah-${number}`}
                     data-ayah={number}
-                    className="font-quran scroll-mt-28 max-sm:text-2xl/[2.4] sm:text-3xl/[2.5] text-foreground"
+                    className="quran-ayah-anchor font-quran max-sm:text-2xl/[2.4] sm:text-3xl/[2.5] text-foreground"
                   >
                     {head}
                     <span className="ayah-tail">

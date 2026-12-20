@@ -18,6 +18,12 @@ interface ReadingSessionProps {
    * sura it carries), and one status line is enough for the page (#2383).
    */
   showSync?: boolean;
+  /**
+   * Whether an arrival without an Ayah anchor resumes the reader's saved place
+   * in this sura. The sura page passes true; a printed page holds several
+   * suras and restores only the Ayah a link names.
+   */
+  restorePosition?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -35,16 +41,18 @@ export function ReadingSession({
   surah,
   playingAyah,
   showSync = true,
+  restorePosition = false,
   className,
   children,
 }: ReadingSessionProps) {
   const reader = useQuranReader();
-  const { ready, bookmarks, savePosition, toggleBookmark } = reader;
+  const { ready, readingPosition, bookmarks, savePosition, toggleBookmark } = reader;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pendingRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastReaderScrollRef = useRef(0);
   const programmaticScrollUntilRef = useRef(0);
+  const restoreAttemptedRef = useRef(false);
 
   /** Writes whatever ayah is pending, now. */
   const flush = useCallback(() => {
@@ -72,6 +80,33 @@ export function ReadingSession({
     },
     [surah, savePosition]
   );
+
+  // A reader who opens the sura directly — from the index list, a home tab or a
+  // reload — resumes the place the device recorded for it. A link that names an
+  // Ayah (a Bookmark, a search hit, the resume card) wins over the saved place,
+  // and an explicit scroll before the store answers is never overridden.
+  //
+  // This runs before the reading-line observer below attaches: the observer's
+  // first report must see the restored scroll, not the top of the sura and write
+  // its first Ayah over the recorded one.
+  useEffect(() => {
+    if (!restorePosition || !ready || restoreAttemptedRef.current) return;
+    restoreAttemptedRef.current = true;
+
+    if (window.location.hash) return;
+    if (window.scrollY > 0) return;
+    if (!readingPosition || readingPosition.surah !== surah) return;
+
+    const container = containerRef.current;
+    if (!container) return;
+    const node = container.querySelector<HTMLElement>(`[data-ayah="${readingPosition.ayah}"]`);
+    if (!node || typeof node.scrollIntoView !== 'function') return;
+
+    programmaticScrollUntilRef.current = Date.now() + READER_SCROLL_QUIET_MS;
+    // The site's global smooth scroll would animate this long jump for many
+    // seconds; resuming is a landing, not a transition.
+    node.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [restorePosition, ready, readingPosition, surah]);
 
   useEffect(() => {
     const container = containerRef.current;

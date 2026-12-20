@@ -102,11 +102,7 @@ fun QuranSurahScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val viewportHeight = with(LocalDensity.current) { maxHeight.toPx() }
 
-        fun currentAyah(): Int {
-            if (cardTops.isEmpty()) return 1
-            val line = scroll.value + viewportHeight * 0.15f
-            return cardTops.filter { it.value <= line }.maxByOrNull { it.value }?.key ?: 1
-        }
+        fun currentAyah(): Int = quranCurrentAyah(cardTops, scroll.value.toFloat(), viewportHeight)
 
         LaunchedEffect(scroll.value, cardTops) {
             if (cardTops.isEmpty()) return@LaunchedEffect
@@ -121,7 +117,7 @@ fun QuranSurahScreen(
             // Put the Ayah on the reading line, not at the very top: the
             // position that is written next is the Ayah crossing that line, so
             // opening a sura again cannot drift forward one Ayah at a time.
-            scroll.scrollTo((top - viewportHeight * 0.15f).toInt().coerceAtLeast(0))
+            scroll.scrollTo(quranRestoreScroll(top, viewportHeight))
             restored = true
         }
 
@@ -153,23 +149,29 @@ fun QuranSurahScreen(
 
             Spacer(Modifier.height(QuranSurahMetrics.sessionTop))
 
-            Column(verticalArrangement = Arrangement.spacedBy(QuranSurahMetrics.ayahGap)) {
-                surah.ayahs.forEachIndexed { index, ayah ->
-                    val number = index + 1
-                    val mark = marks[number]
-                    if (mark != null) {
-                        QuranBoundaryRow(marks = mark)
-                    }
-                    AyahCard(
-                        number = number,
-                        ayah = ayah,
-                        marked = number in bookmarks,
-                        onToggleBookmark = onToggleBookmark,
-                        refusal = refusal,
-                        loadTafsir = loadTafsir,
-                        onPositioned = { top -> cardTops = cardTops + (number to top) },
-                    )
+            // Every card is a direct child of the scrollable Column so its
+            // `positionInParent()` is measured in the same coordinates as
+            // `scroll.value`. The 16dp gap the old nested Column inserted is
+            // kept by explicit spacers between the boundary rows and cards.
+            surah.ayahs.forEachIndexed { index, ayah ->
+                val number = index + 1
+                val mark = marks[number]
+                if (mark != null) {
+                    if (index > 0) Spacer(Modifier.height(QuranSurahMetrics.ayahGap))
+                    QuranBoundaryRow(marks = mark)
+                    Spacer(Modifier.height(QuranSurahMetrics.ayahGap))
+                } else if (index > 0) {
+                    Spacer(Modifier.height(QuranSurahMetrics.ayahGap))
                 }
+                AyahCard(
+                    number = number,
+                    ayah = ayah,
+                    marked = number in bookmarks,
+                    onToggleBookmark = onToggleBookmark,
+                    refusal = refusal,
+                    loadTafsir = loadTafsir,
+                    onPositioned = { top -> cardTops = cardTops + (number to top) },
+                )
             }
         }
 

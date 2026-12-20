@@ -31,11 +31,13 @@ object DeepLink {
     const val WEB_ORIGIN = "https://$HOST"
 
     /**
-     * The in-app target a link names: an absolute path on our origin, query kept.
+     * The in-app target a link names: an absolute path on our origin, with its
+     * query and fragment kept.
      *
-     * The query is kept because it carries the proof a return trip needs
-     * (`/auth/callback?code=…&state=…`); it plays no part in which destination is
-     * shown, which is [Routes.normalize]'s decision.
+     * The query carries the proof a return trip needs
+     * (`/auth/callback?code=…&state=…`) and the fragment lands on an Ayah in
+     * the Quran reader (`/quran/2#ayah-255`); neither plays a part in which
+     * destination is shown, which is [Routes.normalize]'s decision.
      */
     fun targetOf(link: String?): String? {
         if (link.isNullOrBlank()) return null
@@ -65,7 +67,9 @@ object DeepLink {
             }
 
         val query = uri.query?.let { "?$it" }.orEmpty()
-        return if (path.startsWith("/")) path + query else "/$path$query"
+        val fragment = uri.fragment?.let { "#$it" }.orEmpty()
+        val target = path + query + fragment
+        return if (target.startsWith("/")) target else "/$target"
     }
 
     /** The URL a web-backed surface is opened at, for a route the shell resolved. */

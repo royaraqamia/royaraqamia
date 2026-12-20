@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import type { QuranPageContent } from '@/shared/contracts/quran-page';
 import { QURAN_SURAH_COPY } from './quran-surah-copy';
 import { QURAN_PAGE_COPY } from './quran-page-copy';
+import { AyahAnchorHighlight } from './ayah-highlight';
 import { AyahBoundary } from './ayah-boundary';
 import { AyahMarkButton } from './ayah-mark-button';
 import { AyahMarkGradient } from './ayah-mark-gradient';
@@ -32,6 +33,7 @@ export function QuranPage({ page }: { page: QuranPageContent }) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col px-4 py-8 pb-32 sm:py-12 sm:pb-36">
+      <AyahAnchorHighlight />
       <AyahMarkGradient />
       <QuranViewTabs
         active="mushaf"

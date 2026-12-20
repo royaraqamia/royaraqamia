@@ -41,7 +41,12 @@ export function QuranReadingClient({ surah, bismillah, audio, children }: QuranR
         </p>
       ) : null}
 
-      <ReadingSession surah={surah} playingAyah={playingAyah} className="mt-10 flex flex-col gap-4">
+      <ReadingSession
+        surah={surah}
+        playingAyah={playingAyah}
+        restorePosition
+        className="mt-10 flex flex-col gap-4"
+      >
         {children}
       </ReadingSession>
     </>

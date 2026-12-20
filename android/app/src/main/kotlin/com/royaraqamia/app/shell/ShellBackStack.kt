@@ -41,9 +41,17 @@ class ShellBackStack(start: String = Routes.HOME) {
      * deep link for the screen the user is on.
      */
     fun open(target: String) {
-        if (Routes.normalize(target) == route) return
+        // The fragment addresses a place inside the destination — an Ayah on
+        // the Quran's sura — so it is part of identity here even though the
+        // destination itself drops it. Otherwise a Bookmark or a search hit
+        // for another Ayah of the sura already open was silently ignored.
+        val sameDestination =
+            Routes.normalize(target) == route && fragmentOf(target) == fragmentOf(current)
+        if (sameDestination) return
         entries.add(target)
     }
+
+    private fun fragmentOf(path: String): String = path.substringAfter('#', "")
 
     fun replace(target: String) {
         entries[entries.lastIndex] = target

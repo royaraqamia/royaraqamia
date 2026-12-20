@@ -28,6 +28,7 @@ class QuranRoutesTest {
     fun `the fragment names the Ayah to land on`() {
         assertEquals(3, QuranRoutes.ayahOf("/quran/108#ayah-3"))
         assertNull(QuranRoutes.ayahOf("/quran/108"))
+        assertNull(QuranRoutes.ayahOf("/quran/108#ayah-3-extra"))
         assertEquals("/quran/108#ayah-3", QuranRoutes.routeOf(108, 3))
     }
 }

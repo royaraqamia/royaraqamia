@@ -24,6 +24,24 @@ function drawAyat() {
   return container;
 }
 
+function drawPrintedPage() {
+  const container = document.createElement('div');
+  for (const [surah, ayah] of [
+    [2, 1],
+    [2, 255],
+    [3, 1],
+  ] as const) {
+    const anchor = document.createElement('span');
+    anchor.id = `ayah-${surah}-${ayah}`;
+    const text = document.createElement('span');
+    text.dataset.ayah = String(ayah);
+    anchor.append(text);
+    container.append(anchor);
+  }
+  document.body.append(container);
+  return container;
+}
+
 const marked = () =>
   [...document.querySelectorAll('[data-ayah]')]
     .filter((element) => element.hasAttribute('data-ayah-target'))
@@ -73,6 +91,26 @@ describe('the Ayah the URL points at', () => {
       window.history.replaceState({}, '', '/quran/2');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
+
+    expect(marked()).toEqual([]);
+  });
+
+  it('marks the qualified Ayah on a printed page without colliding with another sura', () => {
+    window.history.replaceState({}, '', '/quran/page/42#ayah-2-255');
+    drawPrintedPage();
+    render(<AyahAnchorHighlight />);
+
+    const targets = document.querySelectorAll('[data-ayah-target]');
+    expect(targets).toHaveLength(1);
+    expect(targets[0]).toHaveAttribute('id', 'ayah-2-255');
+  });
+
+  it('ignores an id that is not an Ayah anchor', () => {
+    window.history.replaceState({}, '', '/quran/2#ayah-tafsir-5');
+    const panel = document.createElement('div');
+    panel.id = 'ayah-tafsir-5';
+    document.body.append(panel);
+    render(<AyahAnchorHighlight />);
 
     expect(marked()).toEqual([]);
   });

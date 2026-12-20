@@ -82,4 +82,23 @@ class ShellBackStackTest {
         assertEquals("/auth/callback?code=abc", stack.current)
         assertEquals("/auth/callback", stack.route)
     }
+
+    @Test
+    fun `a new Ayah fragment in the same sura is a new entry`() {
+        val stack = ShellBackStack("/quran/2#ayah-10")
+        stack.open("/quran/2#ayah-255")
+
+        assertEquals("/quran/2#ayah-255", stack.current)
+        assertEquals(2, stack.depth)
+        assertTrue(stack.back())
+        assertEquals("/quran/2#ayah-10", stack.current)
+    }
+
+    @Test
+    fun `the same Ayah fragment again is not a new entry`() {
+        val stack = ShellBackStack("/quran/2#ayah-255")
+        stack.open("/quran/2#ayah-255")
+
+        assertEquals(1, stack.depth)
+    }
 }
