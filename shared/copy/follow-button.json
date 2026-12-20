@@ -5,10 +5,6 @@
     "file": "frontend/ui/shared/follow-button-copy.ts",
     "export": "FOLLOW_BUTTON_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/profile/FollowButtonCopy.kt",
-    "object": "FollowButtonCopy"
-  },
   "notes": {
     "source": "The follow control's own words: one button, five faces, and the confirmation that guards the only action here that loses something. The site draws them in `frontend/ui/shared/follow-button.tsx`, which is the app's reference. Before this source existed the words lived hand-written in `follow-copy.ts`; they moved here with the app's half of the control.",
     "placeholders": "`{name}` is the member's display name, or their handle when they have none, used in the confirmation body and in every face's accessible label. Each client substitutes it itself, so the label stays in one place.",

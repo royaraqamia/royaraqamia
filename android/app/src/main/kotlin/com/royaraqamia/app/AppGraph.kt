@@ -1,43 +1,9 @@
 package com.royaraqamia.app
 
 import android.content.Context
-import com.royaraqamia.app.account.AccountProfileRepository
-import com.royaraqamia.app.account.AccountUsageRepository
-import com.royaraqamia.app.account.AvatarLoader
-import com.royaraqamia.app.account.BlockedMembersRepository
-import com.royaraqamia.app.account.MemoryRepository
-import com.royaraqamia.app.account.TransportAvatarLoader
-import com.royaraqamia.app.accountnews.NewsRepository
 import com.royaraqamia.app.api.ApiClient
-import com.royaraqamia.app.assistant.AssistantTurnStore
-import com.royaraqamia.app.athkar.AssetAthkarRepository
-import com.royaraqamia.app.athkar.AthkarRepository
-import com.royaraqamia.app.chats.ChatHintSource
-import com.royaraqamia.app.chats.ChatPresenceSource
-import com.royaraqamia.app.chats.ChatsRepository
-import com.royaraqamia.app.chats.RealtimeChatHints
-import com.royaraqamia.app.chats.RealtimeChatPresence
-import com.royaraqamia.app.chats.SupabaseChatAttachmentStorage
-import com.royaraqamia.app.community.CommunityComposerRepository
-import com.royaraqamia.app.community.CommunityEditorRepository
-import com.royaraqamia.app.community.CommunityFeedRepository
-import com.royaraqamia.app.community.CommunityPostRepository
-import com.royaraqamia.app.community.PostEngagementRepository
-import com.royaraqamia.app.connectedapps.ConnectedAppsRepository
-import com.royaraqamia.app.home.HomeServicesRepository
-import com.royaraqamia.app.mcp.McpConnectionRepository
-import com.royaraqamia.app.mcp.McpStoreRepository
 import com.royaraqamia.app.net.Connectivity
-import com.royaraqamia.app.news.NewsDigestRepository
-import com.royaraqamia.app.notifications.NotificationsRepository
-import com.royaraqamia.app.plans.UsageRepository
-import com.royaraqamia.app.profile.ProfileRepository
 import com.royaraqamia.app.quran.QuranWriteTransport
-import com.royaraqamia.app.rates.RatesRepository
-import com.royaraqamia.app.realtime.RealtimeClient
-import com.royaraqamia.app.realtime.RealtimeSession
-import com.royaraqamia.app.realtime.RealtimeToken
-import com.royaraqamia.app.scan.ScanHistoryRepository
 import com.royaraqamia.app.session.AndroidDocumentCookies
 import com.royaraqamia.app.session.DocumentForeground
 import com.royaraqamia.app.session.DocumentSessionCookie
@@ -48,110 +14,28 @@ import com.royaraqamia.app.session.SharedPreferencesStorage
 import com.royaraqamia.app.session.SignInOutcome
 import com.royaraqamia.app.session.SupabasePasswordGrant
 import com.royaraqamia.app.session.SupabaseTokenRefresher
-import com.royaraqamia.app.store.IdentityScopedStore
-import com.royaraqamia.app.store.PublicSnapshotStore
 import com.royaraqamia.app.store.PreferencesIdentityStorage
-import com.royaraqamia.app.store.blogpress.BlogpressDatabase
-import com.royaraqamia.app.store.blogpress.BlogpressRepository
-import com.royaraqamia.app.store.blogpress.BlogpressStores
 import com.royaraqamia.app.store.blogpress.BlogpressWriteTransport
-import com.royaraqamia.app.store.chats.ChatsDatabase
-import com.royaraqamia.app.store.chats.ChatsStores
 import com.royaraqamia.app.store.chats.ChatsWriteTransport
-import com.royaraqamia.app.store.linksnap.KeystoreLinkPasswordCipher
-import com.royaraqamia.app.store.linksnap.LinksnapWriteTransport
 import com.royaraqamia.app.store.flashcards.FlashcardsWriteTransport
 import com.royaraqamia.app.store.habitflow.HabitWriteTransport
+import com.royaraqamia.app.store.linksnap.KeystoreLinkPasswordCipher
+import com.royaraqamia.app.store.linksnap.LinksnapWriteTransport
 import com.royaraqamia.app.store.local.EncryptedProductOutbox
 import com.royaraqamia.app.store.notes.NotesWriteTransport
 import com.royaraqamia.app.store.outbox.DrainReport
 import com.royaraqamia.app.store.spendtrack.SpendtrackWriteTransport
-import com.royaraqamia.app.verify.VerifyRepository
-import java.io.File
-import java.net.URLEncoder
 
 /**
- * The app's composition root (#501): the one place that decides which
- * implementation each seam gets.
+ * The app's composition root (#501, #2620).
  *
- * Manual wiring rather than an injection framework, which is phase 0's decision
- * recorded once: the graph is a handful of objects built in one function, and a
- * library that wires them at build time would add a compiler, a build step and a
- * second way to find out what a class depends on before there is anything to
- * justify it.
- *
- * What it builds is the whole read path — Keystore-backed refresh storage, the
- * session on top of it, the one HTTP client, each product's Local Store, and the
- * repository a screen asks — so a screen never learns a URL, a key, a file name
- * or how a token is kept.
- *
- * **One encrypted store, one drain for the app** (#653, #2620): every product
- * keeps its rows and Outbox in the unified encrypted Local Store, and every path
- * that delivers a queued write — the launch, a reconnection, the worker (#651) —
- * goes through [drainOutbox] rather than naming a product. The old per-product
- * Room queues belong only to the hidden ports and are not part of the active
- * shell's drain.
+ * The shell is the bundled web document, so the graph builds only what the shell
+ * and its background worker share: the one session, the HTTP client and every
+ * product's encrypted Outbox drain. The hidden native screens are gone; the
+ * unified encrypted Local Store is the app's only durable product store.
  */
 class AppGraph private constructor(
     val session: Session,
-    val usage: UsageRepository,
-    val connectedApps: ConnectedAppsRepository,
-    /** The account's blocked members (#977): the list and the unblock. */
-    val blockedMembers: BlockedMembersRepository,
-    /** What the assistant remembers (#1428): the facts, the switches, the export. */
-    val memory: MemoryRepository,
-    /** The account profile's two writes and its avatar read (#945). */
-    val accountProfile: AccountProfileRepository,
-    /** The account allowance card's one read (#947). */
-    val accountUsage: AccountUsageRepository,
-    /** The account news page (#950): the checklist, private feeds and proposals. */
-    val news: NewsRepository,
-    /** The `/news` digest and the last one this device saw (#926). */
-    val newsDigest: NewsDigestRepository,
-    /** The bell's number (#659), from the route the site's bell reads. */
-    val notifications: NotificationsRepository,
-    /** The certificate check (#658): the one route a visitor can call with no session. */
-    val verify: VerifyRepository,
-    /** The codes this member's scans left behind (#1430, ADR-0205). */
-    val scanHistory: ScanHistoryRepository,
-    /** The rates board, and the last one this device read (#658). */
-    val rates: RatesRepository,
-    /** The community feed, and the last page this device saw (#658). */
-    val community: CommunityFeedRepository,
-    /** One published community post, read from the route the page serves (#922). */
-    val communityPost: CommunityPostRepository,
-    /** A post's likes and comments, on the routes the page serves (#1573). */
-    val communityEngagement: PostEngagementRepository,
-    /** One public member profile, read from the route the page serves (#927). */
-    val profile: ProfileRepository,
-    /** The community editor over BlogPress's device store (#925). */
-    val communityEditor: CommunityEditorRepository,
-    /** The community composer's create-and-publish write (#924). */
-    val communityComposer: CommunityComposerRepository,
-    /** The chats surface (#819): the tab rows, one thread and its writes. */
-    val chats: ChatsRepository,
-    /** The assistant's turns, owned above the sheet so a closed panel keeps them (ADR-0173). */
-    val assistantTurns: AssistantTurnStore,
-    /** The app's one Realtime client (ADR-0060, ADR-0141). */
-    val realtime: RealtimeClient,
-    /** The open thread's hint channels, on that one client. */
-    val chatHints: ChatHintSource,
-    /** Typing and recording, on the same socket (ADR-0165). */
-    val chatPresence: ChatPresenceSource,
-    /** BlogPress's store and queue (#952). */
-    val blogpress: BlogpressRepository,
-    /** The Athkar reader's vendored text and today's device count (#1389). */
-    val athkar: AthkarRepository,
-    /** The homepage's app set (#1194): the picker's read and replace. */
-    val homeServices: HomeServicesRepository,
-    /** The apps sheet's store tab (#1256): the member's connections and the curated store. */
-    val marketplace: McpStoreRepository,
-    /** One connection's screen (#1256): its detail, its switches and its revoke. */
-    val mcpConnection: McpConnectionRepository,
-    /** The app's one image seam: a catalogue mark reads through it, like an avatar. */
-    val brandMark: AvatarLoader,
-    private val blogpressDatabases: IdentityScopedStore<BlogpressStores>,
-    private val chatsDatabases: IdentityScopedStore<ChatsStores>,
     private val grant: SupabasePasswordGrant,
     private val encryptedNotes: EncryptedProductOutbox,
     private val encryptedSpendtrack: EncryptedProductOutbox,
@@ -166,33 +50,12 @@ class AppGraph private constructor(
     val signedIn: Boolean
         get() = session.signedIn
 
-    /**
-     * The launch path: a stored refresh token is a session that survived the
-     * process, so this is what makes "reopen and still signed in" true.
-     *
-     * It is deliberately *only* the session. Draining the Outbox on this path is
-     * the caller's next step (`drainOutbox`), so a queue left by a long offline
-     * stretch cannot delay the first frame that says who is signed in (#650).
-     */
+    /** Restores a stored refresh token; nothing else belongs on the launch path. */
     suspend fun start(): Boolean = session.start()
 
     /**
-     * Adopts the document's session, or notices that the page signed out (#1194).
-     *
-     * The site is what signs in, so this is what makes a member who signed in on
-     * the phone a member in the app: the shell calls it whenever it comes back to
-     * the front, and the API client's refresh calls it before it spends a token.
-     */
-    suspend fun syncDocumentSession(): Boolean = session.syncFromDocument()
-
-    /**
      * One drain of every product's queue, for a launch or a radio that came back
-     * (#650, #653).
-     *
-     * The reports are summed rather than returned per product: the caller is the
-     * worker's decision and the pill, and both ask the same two questions — is
-     * anything still owed, and did the server refuse something — which a total
-     * answers without the caller learning which product owes it.
+     * (#650, #653, #2620). Only the unified encrypted Local Store is drained.
      */
     suspend fun drainOutbox(): DrainReport {
         // A guest's queues wait for a sign-in rather than being sent as nobody
@@ -200,9 +63,6 @@ class AppGraph private constructor(
         // a launch that has no identity yet.
         if (!signedIn) return DrainReport(replayed = 0, pending = 0, failed = 0)
 
-        // Only the unified encrypted Local Store is the durable source of truth
-        // (#2620): the old per-product native Room queues belong to the hidden
-        // ports and are not part of the active shell's drain.
         val noteStore = encryptedNotes.drain()
         val spend = encryptedSpendtrack.drain()
         val links = encryptedLinksnap.drain()
@@ -245,50 +105,22 @@ class AppGraph private constructor(
         )
     }
 
-    /** Signs in with a password grant, and holds the pair it mints. */
+    /** Signs in with a password grant, for the debug outbox drill. */
     suspend fun signIn(email: String, password: String): SignInOutcome {
         val outcome = grant.signIn(email, password)
         if (outcome is SignInOutcome.SignedIn) session.signIn(outcome.pair)
         return outcome
     }
 
-    /**
-     * Ends the session and closes the stores it was reading (#768, #653).
-     *
-     * The close is not optional here: the next identity's first read opens its
-     * own databases, and a connection left open under the previous account is the
-     * one way a row could be painted for the wrong person.
-     */
+    /** Ends the session and forgets its identity pointer (#948). */
     suspend fun signOut() {
         session.signOut()
-        blogpressDatabases.close()
-        chatsDatabases.close()
     }
 
-    /**
-     * Releases the store connections this graph opened, and nothing else (#651).
-     *
-     * A worker's graph is built for one run: without this, every background
-     * drain would leave a database open for the life of the process. The session
-     * is deliberately untouched — closing a handle is not signing out.
-     */
-    fun close() {
-        // A worker's graph holds no subscriptions, so this only releases the
-        // socket if a caller happened to open one. The UI graph is not closed
-        // here; the thread's own subscription is what closes its socket.
-        realtime.close()
-        blogpressDatabases.close()
-        chatsDatabases.close()
-    }
+    /** Releases this graph; a worker builds one per run. */
+    fun close() = Unit
 
     companion object {
-        /**
-         * @param siteUrl the site's origin (`https://royaraqamia.com`), where the
-         *   owned routes live.
-         * @param authUrl the project's auth base (`https://<ref>.supabase.co/auth/v1`).
-         * @param anonKey the project's publishable key. Public by design: it names
-         *   the project, and RLS — not this key — decides what a token may read.
-         */
         fun create(context: Context, siteUrl: String, authUrl: String, anonKey: String): AppGraph {
             val holder = SessionKeyStore.holder(context)
             val sensitiveCache = SessionKeyStore.cache(context)
@@ -298,10 +130,6 @@ class AppGraph private constructor(
                     holder,
                     onUnreadable = { sensitiveCache.clearAll() },
                 )
-            // The one session both clients hold (#1194): the site's
-            // `@supabase/ssr` cookie, read on every return and written back after
-            // every rotation the app performs. `DocumentForeground` is what keeps
-            // the app from rotating the chain while the page is the one using it.
             val documentCookies =
                 AndroidDocumentCookies(
                     origin = siteUrl,
@@ -314,259 +142,48 @@ class AppGraph private constructor(
                     identities = PreferencesIdentityStorage(context),
                     document = documentCookies,
                     documentVisible = { DocumentForeground.visible() },
-                    // The headless worker and native shell share the same purge:
-                    // a refused refresh there clears the identity's native
-                    // sensitive and Local Store partitions (#2584, #2620).
                     readCache = sensitiveCache,
                     localStore = SessionKeyStore.localStore(context),
                 )
             val client = ApiClient(siteUrl, session)
 
-            // The app's one Realtime socket (ADR-0060, ADR-0141). It reads the
-            // session's token at every join, so a refresh mid-session is the
-            // token the next subscribe carries, and it renews once when a topic
-            // is refused. The base is the project's, derived from the auth base
-            // the caller already passed, exactly as the storage base below is.
-            val realtime =
-                RealtimeClient(
-                    url = realtimeUrlOf(authUrl, anonKey),
-                    session =
-                        object : RealtimeSession {
-                            override fun token(): RealtimeToken? =
-                                session.attempt()?.let {
-                                    RealtimeToken(it.accessToken, it.generation)
-                                }
-
-                            override suspend fun renew(seenGeneration: Int): Boolean =
-                                session.renew(seenGeneration)
-                        },
-                )
-            val chatHints = RealtimeChatHints(realtime)
-            val chatPresence = RealtimeChatPresence(realtime)
-
-            // The composer's files go to the same bucket the site writes, on the
-            // session the bucket's policy admits (#933). The storage base is the
-            // project's, derived from the auth base the caller already passed.
-            val storageUrl = authUrl.substringBefore("/auth/v1").trimEnd('/') + "/storage/v1"
-            val chatAttachmentStorage =
-                SupabaseChatAttachmentStorage(storageUrl, anonKey, session)
-
-            // One snapshot store for every public surface (#928): a surface names
-            // its key, so the feed and the rates board cannot overwrite each
-            // other and the rule in docs/specs/offline-first.md is one
-            // implementation rather than a file per screen.
-            val publicSnapshots = PublicSnapshotStore(File(context.filesDir, "public-snapshots"))
-
-            // One database per identity, per product, opened on first use and
-            // closed when the identity changes (ADR-0027, #768). The names are
-            // the web's, so a device dump reads the same on both clients.
-            val blogpressDatabases =
-                IdentityScopedStore { identity -> BlogpressStores.open(context, identity) }
-            val chatsDatabases =
-                IdentityScopedStore { identity -> ChatsStores.open(context, identity) }
-
-            // A guest's queue waits for a sign-in rather than being sent as
-            // nobody (ADR-0027), and a drain with the radio off spends an attempt
-            // learning what the platform already knows (#650).
             val signedIn = { session.signedIn }
             val online = { Connectivity.isOnline(context) }
             val encryptedStore = SessionKeyStore.localStore(context)
-            val encryptedNotes =
+            fun outbox(
+                product: String,
+                requestFor: (com.royaraqamia.app.store.outbox.OutboxIntentRow) -> com.royaraqamia.app.store.outbox.WriteRequest?,
+            ): EncryptedProductOutbox =
                 EncryptedProductOutbox(
                     store = encryptedStore,
-                    product = NotesWriteTransport.PRODUCT,
+                    product = product,
                     identity = { session.storeIdentity },
                     client = client,
                     signedIn = signedIn,
                     online = online,
-                    requestFor = NotesWriteTransport::requestFor,
+                    requestFor = requestFor,
                 )
-            val encryptedSpendtrack =
-                EncryptedProductOutbox(
-                    store = encryptedStore,
-                    product = SpendtrackWriteTransport.PRODUCT,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                    requestFor = SpendtrackWriteTransport::requestFor,
-                )
+
             val linkPasswordCipher = KeystoreLinkPasswordCipher()
-            val encryptedLinksnap =
-                EncryptedProductOutbox(
-                    store = encryptedStore,
-                    product = LinksnapWriteTransport.PRODUCT,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                    requestFor = { entry -> LinksnapWriteTransport.requestFor(entry, linkPasswordCipher) },
-                )
-            val encryptedFlashcards =
-                EncryptedProductOutbox(
-                    store = encryptedStore,
-                    product = FlashcardsWriteTransport.PRODUCT,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                    requestFor = FlashcardsWriteTransport::requestFor,
-                )
-            val encryptedHabitflow =
-                EncryptedProductOutbox(
-                    store = encryptedStore,
-                    product = HabitWriteTransport.PRODUCT,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                    requestFor = HabitWriteTransport::requestFor,
-                )
-            val encryptedQuran =
-                EncryptedProductOutbox(
-                    store = encryptedStore,
-                    product = QuranWriteTransport.PRODUCT,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                    requestFor = QuranWriteTransport::requestFor,
-                )
-            val encryptedBlogpress =
-                EncryptedProductOutbox(
-                    store = encryptedStore,
-                    product = BlogpressDatabase.PRODUCT,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                    requestFor = BlogpressWriteTransport::requestFor,
-                )
-            val encryptedChats =
-                EncryptedProductOutbox(
-                    store = encryptedStore,
-                    product = ChatsDatabase.PRODUCT,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                    requestFor = ChatsWriteTransport::requestFor,
-                )
-
-            // BlogPress's store is also the community editor's device store (#925):
-            // a community post is a BlogPress post, so the draft, its Outbox intent
-            // and the route that carries it are the ones the BlogPress editor uses.
-            val blogpress =
-                BlogpressRepository(
-                    databases = blogpressDatabases,
-                    identity = { session.storeIdentity },
-                    client = client,
-                    signedIn = signedIn,
-                    online = online,
-                )
-
-            // The composer's retry reads the post back through the same public
-            // route the post screen uses (#924), so it is one instance.
-            val communityPost = CommunityPostRepository(client)
-            val communityEngagement = PostEngagementRepository(client)
-
-            val chats =
-                ChatsRepository(
-                    client = client,
-                    databases = chatsDatabases,
-                    identity = { session.storeIdentity },
-                    signedIn = signedIn,
-                    online = online,
-                    attachmentStorage = chatAttachmentStorage,
-                )
-
             return AppGraph(
                 session = session,
-                usage = UsageRepository(client),
-                connectedApps =
-                    ConnectedAppsRepository(
-                        client = client,
-                        identityKey = { session.storeIdentity.key },
-                    ),
-                blockedMembers = BlockedMembersRepository(client),
-                memory = MemoryRepository(client),
-                accountProfile =
-                    AccountProfileRepository(
-                        client = client,
-                        avatars = TransportAvatarLoader(),
-                        readCache = sensitiveCache,
-                        identityKey = { session.storeIdentity.key },
-                    ),
-                accountUsage =
-                    AccountUsageRepository(
-                        client = client,
-                        readCache = sensitiveCache,
-                        identityKey = { session.storeIdentity.key },
-                    ),
-                news = NewsRepository(client),
-                newsDigest = NewsDigestRepository(client, publicSnapshots),
-                notifications = NotificationsRepository(client),
-                marketplace =
-                    McpStoreRepository(
-                        client = client,
-                        siteUrl = siteUrl,
-                        identityKey = { session.storeIdentity.key },
-                    ),
-                brandMark = TransportAvatarLoader(),
-                mcpConnection = McpConnectionRepository(client),
-                homeServices = HomeServicesRepository(client),
-                verify = VerifyRepository(client),
-                scanHistory = ScanHistoryRepository(client),
-                rates = RatesRepository(client, publicSnapshots),
-                community = CommunityFeedRepository(client, publicSnapshots),
-                communityPost = communityPost,
-                communityEngagement = communityEngagement,
-                communityComposer = CommunityComposerRepository(client, communityPost),
-                profile = ProfileRepository(client),
-                chats = chats,
-                assistantTurns =
-                    AssistantTurnStore(
-                        chats,
-                        prefs = context.getSharedPreferences("assistant-turns", Context.MODE_PRIVATE),
-                    ),
-                realtime = realtime,
-                chatHints = chatHints,
-                chatPresence = chatPresence,
-                athkar = AssetAthkarRepository(context),
-                blogpress = blogpress,
-                communityEditor = CommunityEditorRepository(blogpress),
-                blogpressDatabases = blogpressDatabases,
-                chatsDatabases = chatsDatabases,
                 grant = SupabasePasswordGrant(authUrl, anonKey),
-                encryptedNotes = encryptedNotes,
-                encryptedSpendtrack = encryptedSpendtrack,
-                encryptedLinksnap = encryptedLinksnap,
-                encryptedFlashcards = encryptedFlashcards,
-                encryptedHabitflow = encryptedHabitflow,
-                encryptedQuran = encryptedQuran,
-                encryptedBlogpress = encryptedBlogpress,
-                encryptedChats = encryptedChats,
+                encryptedNotes = outbox(NotesWriteTransport.PRODUCT, NotesWriteTransport::requestFor),
+                encryptedSpendtrack =
+                    outbox(SpendtrackWriteTransport.PRODUCT, SpendtrackWriteTransport::requestFor),
+                encryptedLinksnap =
+                    outbox(LinksnapWriteTransport.PRODUCT) { entry ->
+                        LinksnapWriteTransport.requestFor(entry, linkPasswordCipher)
+                    },
+                encryptedFlashcards =
+                    outbox(FlashcardsWriteTransport.PRODUCT, FlashcardsWriteTransport::requestFor),
+                encryptedHabitflow =
+                    outbox(HabitWriteTransport.PRODUCT, HabitWriteTransport::requestFor),
+                encryptedQuran = outbox(QuranWriteTransport.PRODUCT, QuranWriteTransport::requestFor),
+                encryptedBlogpress =
+                    outbox(BlogpressWriteTransport.PRODUCT, BlogpressWriteTransport::requestFor),
+                encryptedChats = outbox(ChatsWriteTransport.PRODUCT, ChatsWriteTransport::requestFor),
             )
-        }
-
-        /**
-         * The project's Realtime socket, from the auth base the app already has.
-         *
-         * Supabase serves Realtime at `/realtime/v1/websocket` on the same
-         * origin as auth, with the publishable key as `apikey` and protocol
-         * `vsn=1.0.0` (ADR-0141). Only the scheme changes: `https` becomes `wss`.
-         */
-        private fun realtimeUrlOf(authUrl: String, anonKey: String): String {
-            val origin = authUrl.substringBefore("/auth/v1").trimEnd('/')
-            val socket =
-                when {
-                    origin.startsWith("https://") -> "wss://" + origin.removePrefix("https://")
-                    origin.startsWith("http://") -> "ws://" + origin.removePrefix("http://")
-                    else -> origin
-                }
-            return "$socket/realtime/v1/websocket?apikey=" +
-                URLEncoder.encode(anonKey, "UTF-8") +
-                "&vsn=1.0.0"
         }
     }
 }

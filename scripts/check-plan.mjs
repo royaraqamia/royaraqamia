@@ -282,12 +282,13 @@ export function renderMarkdown({ plan, screens, surfaces, parity }) {
         'by `check:plan` like every other row.\n\n' +
         `${release.join('\n')}\n`;
 
+  const componentList = components.length === 0 ? '' : `\n${components.join('\n')}\n`;
   const tail =
     `\n## Components\n\n` +
     `A component is finished when the surface that draws it is native, or when it belongs to the ` +
     `shell frame the visual gate measures: ` +
     `${components.length} ported components, listed by the screen they belong to and gated by ` +
-    `\`check:parity\` (ADR-0098).\n\n${components.join('\n')}\n`;
+    `\`check:parity\` (ADR-0098).\n${componentList}`;
 
   const counts = (plan.surfaces ?? []).reduce(
     (total, row) => ({ ...total, [row.state]: (total[row.state] ?? 0) + 1 }),

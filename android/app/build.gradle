@@ -49,7 +49,7 @@ if (hasKeystore) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
-// The debug workbench (#647, #501) signs in and reads a real route, so it needs the
+// The debug Outbox drill (#650) signs in and drains a real route, so it needs the
 // project's URL and its publishable key. Both are public by design — the key names the
 // project and RLS decides what a token may read — but they are *this machine's*, so they
 // live in the git-ignored `android/local.properties` rather than in the repository, and
@@ -131,9 +131,8 @@ android {
     }
     buildTypes {
         debug {
-            // Read by the debug-only workbench (`WorkbenchActivity`). Empty when
-            // `android/local.properties` has no `supabase.url`/`supabase.anonKey`, and
-            // the workbench then says so instead of starting a half-configured app.
+            // Read by the debug-only Outbox drill (`OutboxDrillActivity`). Empty when
+            // `android/local.properties` has no `supabase.url`/`supabase.anonKey`.
         }
         release {
             // Compose costs about 5.4 MiB of dex before a single screen exists, and

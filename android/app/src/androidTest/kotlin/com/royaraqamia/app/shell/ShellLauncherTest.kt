@@ -16,10 +16,9 @@ import org.junit.runner.RunWith
  * application has never had — the id is `com.royaraqamia.app` — so the only
  * instrumented test in the tree failed on any device.
  *
- * The class is asserted as *present among the launchers*, not as the one
- * `getLaunchIntentForPackage` returns: a debug APK also declares the workbench
- * (`src/debug/AndroidManifest.xml`), and the package manager may hand back either.
- * Which activity a release build starts is text, and
+ * The class is asserted as *present among the launchers*: a debug APK also
+ * declares debug-only drills, so the package manager may hand back another
+ * activity. Which activity a release build starts is text, and
  * `scripts/__tests__/shell-launcher.test.mjs` already holds the release manifest
  * to it.
  */

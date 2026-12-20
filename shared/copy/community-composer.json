@@ -5,10 +5,6 @@
     "file": "frontend/ui/community/community-composer-copy.ts",
     "export": "COMMUNITY_COMPOSER_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/community/CommunityComposerCopy.kt",
-    "object": "CommunityComposerCopy"
-  },
   "server": {
     "file": "backend/services/community/community-composer-copy.ts",
     "export": "COMMUNITY_COMPOSER_SERVER_COPY"

@@ -3,11 +3,8 @@
  *
  * The cover is drawn from the member, not uploaded by them: a palette, an orb
  * placement and an angle, all decided by integer arithmetic over the row's `id`.
- * That is the whole feature — no column, no bucket, no moderation — so the one
- * thing this module must not do is decide anything differently on the other
- * client. The arithmetic is small enough to state here and again in Kotlin, and
- * `COVER_FIXTURES` is what stops the two from drifting: the app's unit test
- * asserts the same list, so a change to either implementation fails in the other.
+ * The arithmetic is small enough to state here and in the component that reads
+ * it, and `COVER_FIXTURES` is what keeps those answers stable.
  *
  * The seed is the id and never the handle. A member who renames themselves must
  * not be repainted, and the id is the only value that survives a rename.
@@ -89,10 +86,9 @@ export function coverVars(id: string): Record<string, string> {
 }
 
 /**
- * One id per palette and shape, asserted on both clients.
+ * One id per palette and shape, asserted by the site's test.
  *
- * These are the fixtures the Kotlin test mirrors (`ProfileCoverPalettesTest`).
- * They are not sample data for a story: changing one without changing the other
+ * They are not sample data for a story: changing one without changing the seed
  * is exactly the drift this list exists to catch.
  */
 export const COVER_FIXTURES: ReadonlyArray<{ id: string; palette: number; shape: number }> = [

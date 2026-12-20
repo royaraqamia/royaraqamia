@@ -5,10 +5,6 @@
     "file": "frontend/ui/admin/admin-console-copy.ts",
     "export": "ADMIN_CONSOLE_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/admin/AdminConsoleCopy.kt",
-    "object": "AdminConsoleCopy"
-  },
   "notes": {
     "source": "The Admin Console's section index, in both clients (#974). The site's page (`app/admin/page.tsx`) is the reference: every string here is written there, and moving them into one source is what stops the app retyping them (ADR-0098).",
     "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference page does not render or a state the app declares but does not draw.",

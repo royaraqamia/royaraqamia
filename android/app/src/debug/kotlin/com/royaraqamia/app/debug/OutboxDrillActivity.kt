@@ -30,7 +30,7 @@ import org.json.JSONObject
  *
  * It is declared in `src/debug/AndroidManifest.xml` only, so a release APK has
  * neither the activity nor a way to seed a write. Its strings are English for
- * the same reason the workbench's are: a developer reads them, not a member.
+ * the same reason the drill's are: a developer reads them, not a member.
  */
 class OutboxDrillActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

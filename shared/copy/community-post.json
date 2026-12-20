@@ -5,10 +5,6 @@
     "file": "app/community/[slug]/community-post-copy.ts",
     "export": "COMMUNITY_POST_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/community/CommunityPostCopy.kt",
-    "object": "CommunityPostCopy"
-  },
   "notes": {
     "source": "The post screen's own words, in both clients (#922): the author link's accessible name, the sentence a missing post says, and the thread's lines (#1573). The page renders them in `app/community/[slug]/page.tsx` and the two comment components named beside it; the app draws the same faces from the same source.",
     "placeholders": "`authorProfileLabel` carries `{name}`: the screen substitutes the publisher's name, so the sentence stays in one place on both clients.",

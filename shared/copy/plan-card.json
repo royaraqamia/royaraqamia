@@ -5,10 +5,6 @@
     "file": "frontend/ui/account/plan-card-copy.ts",
     "export": "PLAN_CARD_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/plans/PlanCardCopy.kt",
-    "object": "PlanCardCopy"
-  },
   "server": {
     "file": "backend/services/plans/plan-card-copy.ts",
     "export": "PLAN_CARD_SERVER_COPY",

@@ -5,10 +5,6 @@
     "file": "frontend/ui/account/account-rows-copy.ts",
     "export": "ACCOUNT_ROWS_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/account/AccountRowsCopy.kt",
-    "object": "AccountRowsCopy"
-  },
   "server": {
     "file": "backend/services/users/account-rows-copy.ts",
     "export": "ACCOUNT_ROWS_SERVER_COPY"

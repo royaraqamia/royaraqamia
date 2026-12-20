@@ -5,10 +5,6 @@
     "file": "frontend/ui/account/mcp-connected-apps-copy.ts",
     "export": "MCP_CONNECTED_APPS_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/connectedapps/ConnectedAppsCopy.kt",
-    "object": "ConnectedAppsCopy"
-  },
   "server": {
     "file": "backend/services/mcp/marketplace/connected-apps-copy.ts",
     "export": "ACCOUNT_CONNECTED_APPS_SERVER_COPY"

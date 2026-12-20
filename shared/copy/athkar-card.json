@@ -5,10 +5,6 @@
     "file": "frontend/ui/athkar/athkar-copy.ts",
     "export": "ATHKAR_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/athkar/AthkarCopy.kt",
-    "object": "AthkarCopy"
-  },
   "strings": {
     "countOf": "{count} من {repeat}",
     "countPending": "— من {repeat}",

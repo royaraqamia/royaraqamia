@@ -5,10 +5,6 @@
     "file": "frontend/ui/assistant/assistant-panel-copy.ts",
     "export": "ASSISTANT_PANEL_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/assistant/AssistantPanelCopy.kt",
-    "object": "AssistantPanelCopy"
-  },
   "notes": {
     "source": "The assistant's floating conversation (ADR-0143), in both clients: the name and the states a member can meet before asking anything. It also names the sources card a web answer draws (ADR-0206). The site's `frontend/ui/assistant/assistant-panel.tsx` and `frontend/ui/chats/chat-message-list.tsx` are the reference; the app's `AssistantSheet.kt` and `ChatMessageList.kt` draw the same words from this file.",
     "placeholders": "`{name}` is the assistant's name as the member set it; the caller substitutes it, here and on the page. A member who never renamed reads the default «نور».",

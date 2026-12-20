@@ -134,9 +134,6 @@ jobs:
       - name: Roster Classification Matches The Tree
         run: npm run check:roster-classification
 
-      - name: Generated Currency Table Is Current
-        run: npm run check:currency
-
       - name: Ported Components Match The Site
         run: npm run check:parity
 

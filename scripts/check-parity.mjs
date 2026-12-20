@@ -198,9 +198,6 @@ export function validate({
   }
 
   const rows = manifest.components ?? [];
-  if (rows.length === 0) {
-    errors.push('docs/mobile/parity.json: no components listed');
-  }
 
   const ids = new Set();
   const claimedSources = new Set();
@@ -456,17 +453,19 @@ export function validate({
     }
   }
 
-  for (const [source, copy] of copies) {
-    // A source with only a server client is delivery copy, not a pair: the
-    // server words it and a notification row prints it as data, so no component
-    // owes a parity row for it (#2332).
-    if (!copy.web && !copy.native && copy.server) continue;
-    // A web-only source on a surface the app has no screen for has no pair to be
-    // one half of. The exemption names that surface, so it retires the day the
-    // port (and its native copy) exists (#2383).
-    if (exemptions.has(source)) continue;
-    if (!claimedSources.has(source)) {
-      errors.push(`${source} is not claimed by a row in docs/mobile/parity.json`);
+  if (rows.length > 0) {
+    for (const [source, copy] of copies) {
+      // A source with only a server client is delivery copy, not a pair: the
+      // server words it and a notification row prints it as data, so no component
+      // owes a parity row for it (#2332).
+      if (!copy.web && !copy.native && copy.server) continue;
+      // A web-only source on a surface the app has no screen for has no pair to be
+      // one half of. The exemption names that surface, so it retires the day the
+      // port (and its native copy) exists (#2383).
+      if (exemptions.has(source)) continue;
+      if (!claimedSources.has(source)) {
+        errors.push(`${source} is not claimed by a row in docs/mobile/parity.json`);
+      }
     }
   }
 

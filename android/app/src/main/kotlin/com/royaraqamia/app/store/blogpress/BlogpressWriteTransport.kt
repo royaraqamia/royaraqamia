@@ -1,8 +1,6 @@
 package com.royaraqamia.app.store.blogpress
 
 import com.royaraqamia.app.contracts.generated.BlogpressDelete
-import com.royaraqamia.app.contracts.generated.BlogpressPostSave
-import com.royaraqamia.app.contracts.generated.RestorePostSnapshot
 import com.royaraqamia.app.store.outbox.OutboxIntentRow
 import com.royaraqamia.app.store.outbox.WriteRequest
 import java.net.URLEncoder
@@ -22,6 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * the tombstone's id and the stamp the delete wrote — never the body (#1518).
  */
 object BlogpressWriteTransport {
+    const val PRODUCT = "blogpress"
     const val POSTS_PATH = "/api/community/posts"
     const val RESTORE_PATH = "$POSTS_PATH/restore"
 
@@ -96,38 +95,5 @@ object BlogpressPayloads {
     fun delete(id: String, updatedAt: String): String =
         withNulls.encodeToString(BlogpressDelete(id = id, updatedAt = updatedAt))
 
-    /** The editor's autosave as the `PATCH` body the page's own save sends (#954). */
-    fun save(row: BlogpressPostRow): String =
-        withNulls.encodeToString(
-            BlogpressPostSave(
-                id = row.id,
-                clientId = row.clientId,
-                slug = row.slug,
-                content = row.content,
-                cover_image = row.coverImage,
-                meta_title = row.metaTitle,
-                meta_desc = row.metaDesc,
-                updatedAt = row.updatedAt,
-            )
-        )
 
-    /**
-     * Which tombstone an undo revives, and the stamp the delete wrote (#1518).
-     *
-     * The body does not travel: the row the delete tombstoned still holds it,
-     * along with its metadata, its tags and every server-owned column, so the
-     * revive has nothing to copy back. `updatedAt` is the tombstone's stamp —
-     * the same one the delete intent sent — so the server can refuse an undo
-     * whose row has moved on instead of reviving a post the member is no longer
-     * looking at. Sending it also keeps this client off the "no token" path an
-     * older bundle takes.
-     */
-    fun restore(row: BlogpressPostRow): String =
-        withNulls.encodeToString(
-            RestorePostSnapshot(
-                id = row.id,
-                slug = row.slug,
-                updatedAt = row.updatedAt,
-            )
-        )
 }

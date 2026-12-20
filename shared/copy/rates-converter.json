@@ -5,10 +5,6 @@
     "file": "frontend/ui/rates/rates-converter-copy.ts",
     "export": "RATES_CONVERTER_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/rates/RatesConverterCopy.kt",
-    "object": "RatesConverterCopy"
-  },
   "notes": {
     "source": "The currency converter's words, in both clients (#658). The site's explorer (`frontend/ui/rates/RatesExplorer.tsx`) is the reference, and the result box's sentences are passed into `ConversionResult` from there so this source stays one row.",
     "placeholders": "None: the figure and its currency are drawn by each client, not written into a sentence.",

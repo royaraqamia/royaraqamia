@@ -192,14 +192,16 @@ export function unproducedCodes(sources, text) {
 }
 
 /** The parity rows that pair a copy source with the Kotlin file drawing it. */
-export function drawingRows(file, cwd = process.cwd()) {
-  let manifest;
-  try {
-    manifest = JSON.parse(readFileSync(resolve(cwd, 'docs/mobile/parity.json'), 'utf8'));
-  } catch {
-    return [];
+export function drawingRows(file, cwd = process.cwd(), manifest) {
+  let rows = manifest;
+  if (!rows) {
+    try {
+      rows = JSON.parse(readFileSync(resolve(cwd, 'docs/mobile/parity.json'), 'utf8'));
+    } catch {
+      return [];
+    }
   }
-  return (manifest.components ?? []).filter(
+  return (rows.components ?? []).filter(
     (row) => row?.copySource === file && typeof row?.native?.component === 'string'
   );
 }
@@ -216,7 +218,7 @@ export function drawingRows(file, cwd = process.cwd()) {
  * surface, and the pairing lives in `docs/mobile/parity.json` rather than being
  * guessed from a path.
  */
-export function nativeViolations(sources, cwd = process.cwd()) {
+export function nativeViolations(sources, cwd = process.cwd(), manifest) {
   const found = [];
   for (const source of sources) {
     if (!source.nativeProperty) continue;
@@ -228,7 +230,7 @@ export function nativeViolations(sources, cwd = process.cwd()) {
       });
       continue;
     }
-    const rows = drawingRows(source.file, cwd);
+    const rows = drawingRows(source.file, cwd, manifest);
     if (rows.length === 0) {
       found.push({
         file: source.file,

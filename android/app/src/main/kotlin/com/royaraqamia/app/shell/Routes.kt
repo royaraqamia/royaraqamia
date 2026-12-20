@@ -17,6 +17,21 @@ package com.royaraqamia.app.shell
  * the web half honest.
  */
 object Routes {
+    /** The app roots the homepage/picker catalog offers, in the site's order. */
+    private val serviceRoutes: List<String> =
+        listOf(
+            "/news",
+            "/rates",
+            "/scan",
+            "/quran",
+            "/athkar",
+            "/linksnap",
+            "/habitflow",
+            "/spendtrack",
+            "/notes",
+            "/cards",
+        )
+
     /** The bottom-tab destinations, and nothing else. */
     private val tabDestinations: List<String> = listOf("/", "/chats", "/community", "/account")
 
@@ -30,7 +45,7 @@ object Routes {
      * for the floating back control `SecondaryHeader` draws.
      */
     val primary: List<String> =
-        tabDestinations + ServicesEntry.rows.map { it.route } + listOf("/athkar/evening", "/verify")
+        tabDestinations + serviceRoutes + listOf("/athkar/evening", "/verify")
 
     /** The app's root: back from here is the one back that leaves the app. */
     const val HOME = "/"
@@ -75,7 +90,7 @@ object Routes {
     fun isPrimary(path: String?): Boolean = path != null && primary.contains(normalize(path))
 
     /** The nine app roots a tab can name: the catalog the picker offers (ADR-0146). */
-    private val tabRoutes: Set<String> = ServicesEntry.rows.map { it.route }.toSet()
+    private val tabRoutes: Set<String> = serviceRoutes.toSet()
 
     /**
      * The app a door address names, or null: `/?tab=/habitflow` means `/habitflow`.
@@ -115,12 +130,6 @@ object Routes {
      */
     fun isTabDestination(path: String?): Boolean =
         path != null && tabDestinations.contains(normalize(path))
-
-/** The notification centre (#659, #1391): the bell's destination, drawn natively. */
-const val NOTIFICATIONS_ROUTE = "/notifications"
-
-/** The connected apps (#657): a native screen, and the apps sheet's third tab (#1256). */
-const val CONNECTED_APPS_ROUTE = "/account/connected-apps"
 
     private fun segmentsOf(route: String): List<String> = route.split('/').filter { it.isNotEmpty() }
 

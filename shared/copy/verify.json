@@ -5,10 +5,6 @@
     "file": "frontend/ui/verify/verify-copy.ts",
     "export": "VERIFY_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/verify/VerifyCopy.kt",
-    "object": "VerifyCopy"
-  },
   "notes": {
     "source": "The certificate-check page's words, in both clients (#658). The site's page (`app/verify/page.tsx`) is the reference: every string here was written there first, and moving them into one source is what stops the app retyping them (ADR-0098).",
     "placeholders": "None of these sentences carry one: the code a visitor types is the only variable, and it is shown as a field value rather than inside a sentence.",

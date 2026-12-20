@@ -10,8 +10,8 @@ Every surface the site serves, and which client draws it. A screen that exists i
 | Screen | Routes | App | Why / ticket |
 | --- | --- | --- | --- |
 | `coding` | `/coding`<br>`/coding/[taskId]` | _web only_ | Phase 1 of ADR-0219 is a document surface: workspaces, plan approval and diffs are per-member reads with live writes, so a native copy would have to reproduce RLS-scoped state and a diff viewer before it could be the same screen. The shell hands the route to the document. |
-| `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | `ChatsScreen.kt` (off) | Ported (#819) and switched off until it is the page pixel for pixel: the shell hands the route to the document in the meantime (#872, ADR-0117). |
-| `home` | `/` | `HomeScreen.kt` |  |
+| `chats` | `/chats`<br>`/chats/[id]`<br>`/chats/new`<br>`/chats/start` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `home` | `/` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `marketing` | `/pricing`<br>`/privacy`<br>`/security`<br>`/terms`<br>`/app-info` | _web only_ | The page is the deliverable (ADR-0178): five static pages whose words the site owns, so a policy edit costs a deploy and no release. |
 | `habitflow` | `/?tab=/habitflow`<br>`/habitflow` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `spendtrack` | `/?tab=/spendtrack`<br>`/spendtrack` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
@@ -25,32 +25,32 @@ Every surface the site serves, and which client draws it. A screen that exists i
 | `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | _web only_ | A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259). |
 | `quran-surah` | `/quran/[surah]` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `quran-page` | `/quran/page/[page]` | _web only_ | Web-first (ADR-0266): the printed page ships before the Android screen, and its port waits on the same 393 x 852 measurement as quran-surah. The shell hands the route to the document meanwhile. |
-| `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | `AthkarScreen.kt` |  |
-| `account` | `/account` | `AccountScreen.kt` (off) | The rows and sign-out are drawn (#948), the profile card with its two dialogs is drawn (#946) and the allowance card is drawn (#947); the public handle editor is still the page's, so the surface stays off until it is the whole page. |
+| `athkar` | `/?tab=/athkar`<br>`/athkar`<br>`/athkar/evening` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `account` | `/account` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `account-links` | `/account/links` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `account-submissions` | `/account/submissions` | _web only_ | No door on the web: the submissions page is the request, booking and training forms, and none of them has an entry point since ADR-0148. The row is `blocked` in `parity-plan.json` for the same reason `leads` and `consultation` are. |
-| `account-plan` | `/account/plan` | `PlanScreen.kt` |  |
-| `account-connected-apps` | `/account/connected-apps` | `ConnectedAppsScreen.kt` |  |
-| `account-faq` | `/account/faq` | `AccountFaqScreen.kt` |  |
-| `account-news` | `/account/news` | `NewsScreen.kt` |  |
-| `account-blocked` | `/account/blocked` | `BlockedMembersScreen.kt` |  |
-| `account-memory` | `/account/memory` | `MemoryScreen.kt` (off) | Ported (#1428) and switched off until it is the page pixel for pixel: the shell hands the route to the document in the meantime (#872, ADR-0117, ADR-0118). |
+| `account-plan` | `/account/plan` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `account-connected-apps` | `/account/connected-apps` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `account-faq` | `/account/faq` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `account-news` | `/account/news` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `account-blocked` | `/account/blocked` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `account-memory` | `/account/memory` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `assistant` | `/assistant` | _web only_ | The team hub is the document (ADR-0234): the code catalogue, the member's live and archived threads, the identity and the grants are reads, and its writes are starting a thread whose surface is /chats/[id] and restoring one from the archive through the thread's own route. The app's door is the sheet's header, and the list and thread it ports stay the chats surface (#2013); a native copy of the hub would be a second roster to keep in step. |
-| `notifications` | `/notifications` | `NotificationsScreen.kt` |  |
-| `community` | `/community`<br>`/community/following` | `CommunityFeedScreen.kt` |  |
-| `community-post` | `/community/[slug]` | `CommunityPostScreen.kt` |  |
-| `news` | `/?tab=/news`<br>`/news` | `NewsDigestScreen.kt` |  |
-| `rates` | `/?tab=/rates`<br>`/rates` | `RatesScreen.kt` |  |
-| `verify` | `/verify` | `VerifyScreen.kt` |  |
-| `verify-code` | `/verify/[code]` | `VerifyCodeScreen.kt` |  |
-| `profile` | `/u/[username]`<br>`/u/[username]/followers`<br>`/u/[username]/following` | `ProfileScreen.kt` |  |
-| `scan` | `/?tab=/scan`<br>`/scan` | `ScanScreen.kt` |  |
+| `notifications` | `/notifications` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `community` | `/community`<br>`/community/following` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `community-post` | `/community/[slug]` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `news` | `/?tab=/news`<br>`/news` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `rates` | `/?tab=/rates`<br>`/rates` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `verify` | `/verify` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `verify-code` | `/verify/[code]` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `profile` | `/u/[username]`<br>`/u/[username]/followers`<br>`/u/[username]/following` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `scan` | `/?tab=/scan`<br>`/scan` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `leads` | `/training/apply`<br>`/request-project`<br>`/hire`<br>`/pricing/subscribe` | _web only_ | No port, and none owed: the site links the three lead forms nowhere (ADR-0148), so there is no page to compare a screen against and the row is `blocked` in `parity-plan.json`. The screen that was never reached was deleted with its store and tests (ADR-0178). |
 | `consultation` | `/consultation/book` | _web only_ | No port, and none owed: the site links `consultation/book` nowhere (ADR-0148), so there is no page to compare a screen against and the row is `blocked` in `parity-plan.json`. The screen was deleted with its store and tests (ADR-0178). |
 | `auth` | `/auth/login`<br>`/auth/signup`<br>`/auth/verify-otp`<br>`/auth/reset-password`<br>`/auth/update-password`<br>`/auth/error` | _web only_ | Sign-in moves to the app with the cutover, not before: once the WebView leaves, a Custom Tab cannot set the app's session, so the native flow is what makes the cutover possible (ADR-0178). The plan row is `blocked` on it. |
 | `mcp-guide` | `/mcp/guide` | _web only_ | The page is the deliverable (ADR-0178): a guide whose prose and snippet belong to the server's MCP surface, so a native copy would go stale before it shipped. |
 | `mcp-connect` | `/mcp/connect` | _web only_ | The OAuth consent page is the deliverable (ADR-0178, ADR-0193): its code is minted server-side under a same-origin check and a PKCE challenge, and the client's callback is a web address. |
 | `mcp-apps` | `/mcp/apps` | _web only_ | The sheet is the app's apps surface (ADR-0159), and `/mcp/apps` stays the page: a callback, a bookmark and a deep link need an address a sheet cannot carry, so the shell opens it in the document. |
-| `mcp-app-detail` | `/mcp/apps/[id]` | `ConnectionScreen.kt` |  |
-| `admin` | `/admin/**` | `AdminScreen.kt` | #1627 |
+| `mcp-app-detail` | `/mcp/apps/[id]` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
+| `admin` | `/admin/**` | _web only_ | Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document. |
 | `migrate` | `/migrate` | _web only_ | The page exists to read the old origin's IndexedDB from a WebView that is already at that origin (#2514, ADR-0283). A native copy could not see another origin's databases, so the document is the deliverable. |

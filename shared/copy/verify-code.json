@@ -5,10 +5,6 @@
     "file": "app/verify/[code]/verify-code-copy.ts",
     "export": "VERIFY_CODE_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/verify/VerifyCodeCopy.kt",
-    "object": "VerifyCodeCopy"
-  },
   "notes": {
     "source": "The shared-certificate page's words, in both clients (#658). The site's `app/verify/[code]/verify-client.tsx` is the reference: this is the page a printed certificate's QR points at, so it is the one surface a stranger reaches with no account and no context.",
     "placeholders": "None: the code a link carried is drawn as a value, not written into a sentence.",

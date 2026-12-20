@@ -5,10 +5,6 @@
     "file": "frontend/ui/chats/chat-compose-attachments-copy.ts",
     "export": "CHAT_COMPOSE_ATTACHMENTS_COPY"
   },
-  "native": {
-    "file": "android/app/src/main/kotlin/com/royaraqamia/app/chats/ChatComposeAttachmentsCopy.kt",
-    "object": "ChatComposeAttachmentsCopy"
-  },
   "notes": {
     "source": "The composer's attachment control, in both clients (#933, ADR-0267): the paperclip that opens the sheet (camera, picker, location), the camera's own viewfinder words, the location preview and its refusals, and the removal label a staged chip's close button reads. The site renders them in `frontend/ui/chats/chat-attach-control.tsx`, which threads the labels into the sheet, the camera and the location dialog; the app draws the control in `ChatComposer.kt` and mounts it from `ChatThread.kt`.",
     "placeholders": "`removeFile` carries `{name}`, and `locationAccuracy` carries `{meters}`.",

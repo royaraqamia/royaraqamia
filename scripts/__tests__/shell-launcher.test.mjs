@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
  *    deep-link filters — and the document is not the launcher at all;
  * 2. nothing the launcher draws names `WebView` or the Capacitor bridge. The only
  *    shell file that may name the document activity is the one call that hands a
- *    route over, and it runs after the frame, on a navigation — never to draw it.
+ *    route over, and it runs after the plain frame, on a navigation — never to
+ *    draw it.
  *
  * It does not, and cannot, assert the process-wide claim #662 makes ("instantiates
  * none at launch"): the hand-over starts the document, which builds one. ADR-0105
@@ -79,13 +80,10 @@ describe('the launcher', () => {
   it('draws its first frame from Compose, with nothing that builds a browser', () => {
     const frame = [
       'ShellActivity.kt',
-      'ShellFrame.kt',
-      'ShellTabBar.kt',
-      'ShellTab.kt',
       'Routes.kt',
       'DeepLink.kt',
       'ShellBackStack.kt',
-      'NativeSurfaces.kt',
+      'ShellUpdatePrompt.kt',
     ];
 
     for (const name of frame) {
@@ -100,18 +98,6 @@ describe('the launcher', () => {
     expect(launcher).toContain('LayoutDirection.Rtl');
     // The frame is drawn before anything is opened on top of it.
     expect(launcher).toContain('withFrameNanos');
-  });
-
-  it('draws the bell from the session’s real unread count', () => {
-    // #659 the top bar owns the site's bell, but #647 draws the frame it lives
-    // in: the launcher has to hand the count down, or the control never appears.
-    const launcher = shell('ShellActivity.kt');
-    expect(launcher).toContain('graph.notifications.unreadCount()');
-    expect(launcher).toContain('unreadCount = unreadCount');
-
-    const frame = shell('ShellFrame.kt');
-    expect(frame).toContain('unreadCount = unreadCount');
-    expect(frame).toContain('unreadCount: Int?');
   });
 
   it('paints the splash in the colour the first frame paints', () => {
@@ -136,19 +122,16 @@ describe('the launcher', () => {
     expect(frame, 'DesignTokens.kt: no Colors.background').not.toBeNull();
 
     expect(resource[1]).toBe(frame[1]);
-    expect(shell('ShellFrame.kt')).toContain('MaterialTheme.colorScheme.background');
+    expect(code('ShellActivity.kt')).toContain('MaterialTheme.colorScheme.background');
   });
 
   it('keeps the document behind one named call', () => {
     const files = [
       'ShellActivity.kt',
-      'ShellFrame.kt',
-      'ShellTabBar.kt',
-      'ShellTab.kt',
       'Routes.kt',
       'DeepLink.kt',
       'ShellBackStack.kt',
-      'NativeSurfaces.kt',
+      'ShellUpdatePrompt.kt',
       'WebSurface.kt',
     ].filter((name) => existsSync(join(SHELL, name)));
 
