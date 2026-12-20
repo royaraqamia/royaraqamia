@@ -36,6 +36,89 @@ export function optionsResponse(): NextResponse {
   return new NextResponse(null, { status: 204, headers: corsHeaders() });
 }
 
+/** The authorization-request parameters every OAuth door preserves. */
+export const AUTHORIZATION_REQUEST_FIELDS = [
+  ['response_type', 'responseType'],
+  ['client_id', 'clientId'],
+  ['redirect_uri', 'redirectUri'],
+  ['scope', 'scope'],
+  ['state', 'state'],
+  ['code_challenge', 'codeChallenge'],
+  ['code_challenge_method', 'codeChallengeMethod'],
+] as const;
+
+export type AuthorizationRequestParam = (typeof AUTHORIZATION_REQUEST_FIELDS)[number][0];
+
+export interface AuthorizationRequest {
+  responseType: string | null;
+  clientId: string | null;
+  redirectUri: string | null;
+  scope: string | null;
+  state: string | null;
+  codeChallenge: string | null;
+  codeChallengeMethod: string | null;
+}
+
+export type AuthorizationRequestSource =
+  | URLSearchParams
+  | FormData
+  | Partial<Record<AuthorizationRequestParam, string | string[] | null | undefined>>;
+
+function readAuthorizationParam(
+  source: AuthorizationRequestSource,
+  key: AuthorizationRequestParam
+): string | null {
+  if ('get' in source && typeof source.get === 'function') {
+    const value = (source as URLSearchParams | FormData).get(key);
+    return typeof value === 'string' && value.length > 0 ? value : null;
+  }
+  const value = (
+    source as Partial<Record<AuthorizationRequestParam, string | string[] | null | undefined>>
+  )[key];
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/** Read the authorization-request shape once for every door. */
+export function readAuthorizationRequest(source: AuthorizationRequestSource): AuthorizationRequest {
+  return {
+    responseType: readAuthorizationParam(source, 'response_type'),
+    clientId: readAuthorizationParam(source, 'client_id'),
+    redirectUri: readAuthorizationParam(source, 'redirect_uri'),
+    scope: readAuthorizationParam(source, 'scope'),
+    state: readAuthorizationParam(source, 'state'),
+    codeChallenge: readAuthorizationParam(source, 'code_challenge'),
+    codeChallengeMethod: readAuthorizationParam(source, 'code_challenge_method'),
+  };
+}
+
+/** Serialize the authorization-request fields once for every door. */
+export function authorizationRequestQuery(request: AuthorizationRequest): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const [param, key] of AUTHORIZATION_REQUEST_FIELDS) {
+    const value = request[key];
+    if (value) query.set(param, value);
+  }
+  return query;
+}
+
+/** A door path carrying the original authorization-request parameters. */
+export function authorizationPath(pathname: string, request: AuthorizationRequest): string {
+  const query = authorizationRequestQuery(request).toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
+
+/** The login URL that brings the browser back to `redirectTo` after sign-in. */
+export function loginRedirectUrl(origin: string, redirectTo: string): URL {
+  const url = new URL('/auth/login', origin);
+  url.searchParams.set('redirect', redirectTo);
+  return url;
+}
+
+/** Relative login target for server components that call next/navigation's redirect(). */
+export function loginRedirectPath(redirectTo: string): string {
+  return `/auth/login?redirect=${encodeURIComponent(redirectTo)}`;
+}
+
 /** Parse the `Authorization: Basic ...` header into client credentials. */
 export function basicAuthCredentials(authorization: string | null): {
   clientId: string;

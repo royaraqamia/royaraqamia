@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { MODULE, isScanned, redirectUriLines, scan } from '../check-redirect-uri.mjs';
+import { MODULE, OWNER, isScanned, redirectUriLines, scan } from '../check-redirect-uri.mjs';
 
 const tempDirs = [];
 
@@ -44,6 +44,49 @@ describe('redirectUriLines', () => {
       redirectUriLines(`if (codeRow.redirect_uri !== input.redirectUri) throw err;`)
     ).toHaveLength(1);
     expect(redirectUriLines(`expect(row.redirect_uri === uri).toBe(true);`)).toHaveLength(1);
+  });
+
+  it('refuses authorization-request policy duplicated outside the OAuth provider', () => {
+    expect(
+      redirectUriLines(
+        `if (allowsRedirectUri(client.redirect_uris, redirectUri)) ok();`,
+        'app/mcp/authorize/route.ts'
+      )
+    ).toHaveLength(1);
+    expect(
+      redirectUriLines(
+        `if (client.expires_at && new Date(client.expires_at).getTime() < Date.now()) {}`,
+        'app/mcp/connect/page.tsx'
+      )
+    ).toHaveLength(1);
+    expect(
+      redirectUriLines(
+        `if (!codeChallenge || codeChallengeMethod !== 'S256') {}`,
+        'app/mcp/connect/consent/route.ts'
+      )
+    ).toHaveLength(1);
+    expect(
+      redirectUriLines(
+        `const codeChallengeMethod = form.get('code_challenge_method') ?? 'S256';`,
+        'app/mcp/connect/consent/route.ts'
+      )
+    ).toHaveLength(1);
+  });
+
+  it('accepts the policy where the OAuth provider and redirect module own it', () => {
+    expect(
+      redirectUriLines(`return allowsRedirectUri(client.redirect_uris, redirectUri);`, OWNER)
+    ).toEqual([]);
+    expect(redirectUriLines(`if (client.expires_at && expired(client)) {}`, OWNER)).toEqual([]);
+    expect(
+      redirectUriLines(`if (!codeChallenge || codeChallengeMethod !== 'S256') {}`, OWNER)
+    ).toEqual([]);
+    expect(
+      redirectUriLines(
+        `const codeChallengeMethod = form.get('code_challenge_method') ?? 'S256';`,
+        OWNER
+      )
+    ).toEqual([]);
   });
 
   it('accepts the module the decision belongs to', () => {
@@ -107,8 +150,10 @@ describe('scan', () => {
     expect(found.map(({ file }) => file)).toEqual([
       'app/mcp/authorize/route.ts',
       'backend/services/mcp/oauth-provider.ts',
+      'app/mcp/clean.ts',
     ]);
     expect(found[0].lines[0].line).toBe(2);
+    expect(found[2].lines[0].why).toContain('validateAuthorizationRequest');
   });
 
   it('ignores excluded files and files that are gone', () => {

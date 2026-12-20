@@ -146,7 +146,163 @@ describe('createMcpOAuthProvider', () => {
     });
   });
 
+  describe('validateAuthorizationRequest', () => {
+    const base = {
+      clientId: 'client-1',
+      redirectUri: 'http://localhost:3000/callback',
+      codeChallenge: PKCE_CHALLENGE,
+      codeChallengeMethod: 'S256',
+    };
+
+    it('returns the client and redirect when the request satisfies every rule', async () => {
+      mockRepo.getClient.mockResolvedValue(mockClient);
+
+      await expect(provider.validateAuthorizationRequest(base)).resolves.toEqual({
+        client: mockClient,
+        redirectUri: base.redirectUri,
+        codeChallenge: PKCE_CHALLENGE,
+        codeChallengeMethod: 'S256',
+      });
+    });
+
+    it('refuses an unknown client', async () => {
+      mockRepo.getClient.mockResolvedValue(null);
+
+      await expect(provider.validateAuthorizationRequest(base)).rejects.toMatchObject({
+        status: 401,
+        code: 'unauthorized_client',
+        redirectUri: null,
+      });
+    });
+
+    it('refuses an unregistered redirect_uri without a redirect target', async () => {
+      mockRepo.getClient.mockResolvedValue(mockClient);
+
+      await expect(
+        provider.validateAuthorizationRequest({ ...base, redirectUri: 'https://evil.example/cb' })
+      ).rejects.toMatchObject({
+        status: 400,
+        code: 'invalid_request',
+        redirectUri: null,
+        registeredRedirectUris: mockClient.redirect_uris,
+      });
+    });
+
+    it('refuses an expired client and returns only a verified redirect target', async () => {
+      mockRepo.getClient.mockResolvedValue({
+        ...mockClient,
+        expires_at: '2020-01-01T00:00:00Z',
+      });
+
+      await expect(provider.validateAuthorizationRequest(base)).rejects.toMatchObject({
+        status: 401,
+        code: 'unauthorized_client',
+        redirectUri: base.redirectUri,
+      });
+      await expect(
+        provider.validateAuthorizationRequest({ ...base, redirectUri: 'https://evil.example/cb' })
+      ).rejects.toMatchObject({
+        status: 401,
+        code: 'unauthorized_client',
+        redirectUri: null,
+      });
+    });
+
+    it('requires an explicit S256 code challenge method', async () => {
+      mockRepo.getClient.mockResolvedValue(mockClient);
+
+      for (const codeChallengeMethod of [null, '', 'plain']) {
+        await expect(
+          provider.validateAuthorizationRequest({ ...base, codeChallengeMethod })
+        ).rejects.toMatchObject({
+          status: 400,
+          code: 'invalid_request',
+          redirectUri: base.redirectUri,
+        });
+      }
+      await expect(
+        provider.validateAuthorizationRequest({ ...base, codeChallenge: null })
+      ).rejects.toMatchObject({ code: 'invalid_request', redirectUri: base.redirectUri });
+    });
+
+    it('rejects an unsupported response_type before the later checks', async () => {
+      mockRepo.getClient.mockResolvedValue(mockClient);
+
+      await expect(
+        provider.validateAuthorizationRequest({ ...base, responseType: 'token' })
+      ).rejects.toMatchObject({
+        status: 400,
+        code: 'unsupported_response_type',
+        redirectUri: base.redirectUri,
+      });
+      await expect(
+        provider.validateAuthorizationRequest({
+          ...base,
+          responseType: null,
+          redirectUri: 'https://evil.example/cb',
+        })
+      ).rejects.toMatchObject({
+        code: 'unsupported_response_type',
+        redirectUri: null,
+      });
+    });
+  });
+
   describe('createAuthorizationCode', () => {
+    it('refuses to mint a code without an explicit S256 challenge', async () => {
+      for (const codeChallengeMethod of [null, '', 'plain']) {
+        await expect(
+          provider.createAuthorizationCode({
+            client: mockClient,
+            redirectUri: 'http://localhost:3000/callback',
+            scope: ['community.read'],
+            codeChallenge: 'challenge-abc',
+            codeChallengeMethod,
+            userId: 'user-123',
+            sessionEnc: 'enc-session',
+          })
+        ).rejects.toMatchObject({ code: 'invalid_request' });
+      }
+      await expect(
+        provider.createAuthorizationCode({
+          client: mockClient,
+          redirectUri: 'http://localhost:3000/callback',
+          scope: ['community.read'],
+          codeChallenge: null,
+          codeChallengeMethod: 'S256',
+          userId: 'user-123',
+          sessionEnc: 'enc-session',
+        })
+      ).rejects.toMatchObject({ code: 'invalid_request' });
+      expect(mockRepo.saveAuthCode).not.toHaveBeenCalled();
+    });
+
+    it('refuses an unregistered redirect_uri and an expired client', async () => {
+      await expect(
+        provider.createAuthorizationCode({
+          client: mockClient,
+          redirectUri: 'https://evil.example/cb',
+          scope: ['community.read'],
+          codeChallenge: 'challenge-abc',
+          codeChallengeMethod: 'S256',
+          userId: 'user-123',
+          sessionEnc: 'enc-session',
+        })
+      ).rejects.toMatchObject({ code: 'invalid_request' });
+      await expect(
+        provider.createAuthorizationCode({
+          client: { ...mockClient, expires_at: '2020-01-01T00:00:00Z' },
+          redirectUri: 'http://localhost:3000/callback',
+          scope: ['community.read'],
+          codeChallenge: 'challenge-abc',
+          codeChallengeMethod: 'S256',
+          userId: 'user-123',
+          sessionEnc: 'enc-session',
+        })
+      ).rejects.toMatchObject({ code: 'unauthorized_client' });
+      expect(mockRepo.saveAuthCode).not.toHaveBeenCalled();
+    });
+
     it('stores a hashed code and returns the plaintext code', async () => {
       const { code, redirectUri } = await provider.createAuthorizationCode({
         client: mockClient,

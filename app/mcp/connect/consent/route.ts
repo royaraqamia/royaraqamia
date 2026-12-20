@@ -7,7 +7,7 @@ import {
   createDefaultMcpOAuthProvider,
 } from '@/backend/config/mcp';
 import { createMcpBridgeSessionMinter } from '@/backend/services/mcp/bridge-session';
-import { allowsRedirectUri } from '@/backend/services/mcp/redirect-uri';
+import { McpOAuthError } from '@/backend/services/mcp/oauth-provider';
 import { encryptBridgeSession } from '@/backend/shared/mcp-token-crypto';
 import { isSameOrigin, getClientIp } from '@/backend/transport/http';
 import { checkRateLimitApi } from '@/backend/middleware/http';
@@ -16,7 +16,13 @@ import { mcpConsentRateLimitPolicy } from '@/backend/config/rate-limiter';
 import { parseScopes, effectiveScopes } from '@/backend/services/mcp/scope';
 import { createPlanGate } from '@/backend/config/plans';
 import { OWNED_ITEMS } from '@/shared/contracts/plans.constants';
-import { oauthErrorRedirect, noStore } from '@/backend/services/mcp/oauth-http';
+import {
+  authorizationPath,
+  loginRedirectUrl,
+  oauthErrorRedirect,
+  noStore,
+  readAuthorizationRequest,
+} from '@/backend/services/mcp/oauth-http';
 
 export const runtime = 'nodejs';
 
@@ -49,38 +55,35 @@ export async function POST(req: NextRequest) {
 
   const form = await req.formData();
   const action = form.get('action');
-  const clientId = (form.get('client_id') as string) ?? '';
-  const redirectUri = (form.get('redirect_uri') as string) ?? '';
-  const scope = (form.get('scope') as string) ?? '';
-  const state = (form.get('state') as string) ?? '';
-  const codeChallenge = (form.get('code_challenge') as string) ?? '';
-  const codeChallengeMethod = (form.get('code_challenge_method') as string) ?? 'S256';
+  const request = readAuthorizationRequest(form);
+  const state = request.state ?? '';
+  const scope = request.scope ?? '';
 
   const provider = createDefaultMcpOAuthProvider();
-  const client = await provider.getClient(clientId);
-
-  if (!client || !redirectUri || !allowsRedirectUri(client.redirect_uris, redirectUri)) {
+  let validated;
+  try {
+    validated = await provider.validateAuthorizationRequest({
+      clientId: request.clientId,
+      redirectUri: request.redirectUri,
+      codeChallenge: request.codeChallenge,
+      codeChallengeMethod: request.codeChallengeMethod,
+    });
+  } catch (err) {
+    if (!(err instanceof McpOAuthError)) throw err;
+    if (err.redirectUri) {
+      return oauthErrorRedirect(err.redirectUri, err.code, state, err.errorDescription);
+    }
     return NextResponse.json(
-      { error: 'invalid_request', error_description: 'Invalid client_id or redirect_uri' },
-      { status: 400 }
+      { error: err.code, error_description: err.errorDescription },
+      { status: err.status, headers: noStore() }
     );
   }
-  if (client.expires_at && new Date(client.expires_at).getTime() < Date.now()) {
-    return oauthErrorRedirect(
-      redirectUri,
-      'unauthorized_client',
-      state,
-      'Client registration has expired'
-    );
-  }
-  if (!codeChallenge || codeChallengeMethod !== 'S256') {
-    return oauthErrorRedirect(
-      redirectUri,
-      'invalid_request',
-      state,
-      'code_challenge (S256) is required'
-    );
-  }
+  const {
+    client,
+    redirectUri: validatedRedirectUri,
+    codeChallenge: validatedChallenge,
+    codeChallengeMethod: validatedChallengeMethod,
+  } = validated;
 
   const cookieStore = await cookies();
   const supabase = await createServerSupabaseClient(cookieStore);
@@ -95,31 +98,23 @@ export async function POST(req: NextRequest) {
     // `env.origin`, not `req.url` (ADR-0178): a route handler has no
     // relative-Location rewrite, so this redirect left the browser on
     // https://localhost:10000.
-    const consentUrl = new URL('/mcp/connect', env.origin);
-    for (const key of [
-      'client_id',
-      'redirect_uri',
-      'scope',
-      'state',
-      'code_challenge',
-      'code_challenge_method',
-    ]) {
-      const value = form.get(key);
-      if (value) consentUrl.searchParams.set(key, value as string);
-    }
-    const loginUrl = new URL('/auth/login', env.origin);
-    loginUrl.searchParams.set('redirect', consentUrl.pathname + consentUrl.search);
+    const loginUrl = loginRedirectUrl(env.origin, authorizationPath('/mcp/connect', request));
     return NextResponse.redirect(loginUrl, { headers: noStore() });
   }
 
   if (action === 'deny') {
-    return oauthErrorRedirect(redirectUri, 'access_denied', state);
+    return oauthErrorRedirect(validatedRedirectUri, 'access_denied', state);
   }
 
   const requested = parseScopes(scope);
   const granted = effectiveScopes(user.email ?? null, requested);
   if (granted.length === 0) {
-    return oauthErrorRedirect(redirectUri, 'invalid_scope', state, 'No valid scopes requested');
+    return oauthErrorRedirect(
+      validatedRedirectUri,
+      'invalid_scope',
+      state,
+      'No valid scopes requested'
+    );
   }
 
   // A grant is one connected app, so the plan's connected-app cap applies here —
@@ -139,7 +134,7 @@ export async function POST(req: NextRequest) {
     await createPlanGate().cap(user.id, OWNED_ITEMS.mcpInboundApps, alreadyConnected ? 0 : 1);
   } catch {
     return oauthErrorRedirect(
-      redirectUri,
+      validatedRedirectUri,
       'access_denied',
       state,
       'Reached the plan limit for connected apps'
@@ -149,7 +144,7 @@ export async function POST(req: NextRequest) {
   const bridge = await createMcpBridgeSessionMinter().mint(user.email ?? '');
   if (!bridge) {
     return oauthErrorRedirect(
-      redirectUri,
+      validatedRedirectUri,
       'server_error',
       state,
       'Could not start a session for this connection'
@@ -161,20 +156,20 @@ export async function POST(req: NextRequest) {
     const sessionEnc = encryptBridgeSession(bridge.refreshToken);
     const { code } = await provider.createAuthorizationCode({
       client,
-      redirectUri,
+      redirectUri: validatedRedirectUri,
       scope: granted,
-      codeChallenge,
-      codeChallengeMethod,
+      codeChallenge: validatedChallenge,
+      codeChallengeMethod: validatedChallengeMethod,
       userId: user.id,
       sessionEnc,
     });
-    const url = new URL(redirectUri);
+    const url = new URL(validatedRedirectUri);
     url.searchParams.set('code', code);
     if (state) url.searchParams.set('state', state);
     // 302 (not the 307 default) so the browser follows with a GET to the
     // client's callback instead of replaying the consent form POST.
     return NextResponse.redirect(url.toString(), { status: 302, headers: noStore() });
   } catch {
-    return oauthErrorRedirect(redirectUri, 'server_error', state);
+    return oauthErrorRedirect(validatedRedirectUri, 'server_error', state);
   }
 }
