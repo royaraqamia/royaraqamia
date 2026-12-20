@@ -1,12 +1,10 @@
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
-import { promisifyRequest, type LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
-import {
-  openProductStore,
-  type ProductStoreScope,
-} from '@/frontend/shared/local-store/open-product-store';
+import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
+import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
 
 const PRODUCT = 'drafts';
 const DRAFTS_STORE = 'drafts';
@@ -119,11 +117,11 @@ function scopeOf(key: string): ComposerDraftScope {
  * storing unsent text on the server).
  */
 export class DraftsLocalStore {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
 
-  private constructor(scope: ProductStoreScope) {
-    this.connection = scope.connection;
+  private constructor(scope: LocalStoreScopeBase) {
+    this.adapter = scope.adapter;
     this.records = scope.records;
   }
 
@@ -131,19 +129,22 @@ export class DraftsLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<DraftsLocalStore> {
-    const scope = await openProductStore({
+    const scope = await openProductStoreWithNativeFallback({
       product: PRODUCT,
       identity,
       migrations: draftsStoreMigrations,
       stores: { [DRAFTS_STORE]: 'key' },
       factory,
+      nativeVersion: DRAFTS_STORE_VERSION,
+      nativeRecordStores: [DRAFTS_STORE],
+      nativeHasOutbox: false,
     });
     return new DraftsLocalStore(scope);
   }
 
   /** Closes this holder's lease; the shared connection stays open (#494). */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   /** One scope's draft, or null when nothing is waiting there. */
@@ -173,14 +174,8 @@ export class DraftsLocalStore {
   /** Drops drafts untouched for the retention window. Run when a store opens. */
   async prune(now: number = Date.now()): Promise<number> {
     const cutoff = now - COMPOSER_DRAFT_RETENTION_MS;
-    const keys = await this.connection.run(async (db) => {
-      const transaction = db.transaction(DRAFTS_STORE, 'readonly');
-      const index = transaction.objectStore(DRAFTS_STORE).index('by_updated');
-      return promisifyRequest(
-        index.getAllKeys(IDBKeyRange.upperBound(cutoff)) as IDBRequest<IDBValidKey[]>
-      );
-    }, []);
-
+    const rows = await this.records.readAll<ComposerDraft>(DRAFTS_STORE);
+    const keys = rows.filter((row) => row.updatedAt <= cutoff).map((row) => row.key);
     if (keys.length > 0) await this.records.delete(DRAFTS_STORE, keys);
     return keys.length;
   }
