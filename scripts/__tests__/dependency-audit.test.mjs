@@ -94,14 +94,14 @@ describe('validateExceptions', () => {
   const valid = (exceptions, today = '2026-11-17') =>
     validateExceptions({ version: 1, exceptions }, today);
 
-  it('accepts the committed entry', () => {
+  it('accepts the committed file', () => {
     const result = validateExceptions(committed(), '2026-11-17');
     expect(result.errors).toEqual([]);
-    expect(result.exceptions.map((item) => item.id)).toEqual(['GHSA-FC5Q-39XC-VJPF']);
+    expect(result.exceptions).toEqual([]);
   });
 
   it('fails an expired entry, so an accepted risk is re-checkable', () => {
-    const result = validateExceptions(committed(), '2026-12-18');
+    const result = valid([entry({ expires: '2026-12-17' })], '2026-12-18');
     expect(result.errors[0]).toContain('expired');
   });
 
