@@ -1,13 +1,9 @@
-import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type { Post, PostStatus } from '@/shared/contracts/blogpress';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
-import {
-  openProductStore,
-  type LocalStoreScopeBase,
-  type ProductStoreScope,
-} from '@/frontend/shared/local-store/open-product-store';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
+import { openProductStoreAuto } from '@/frontend/shared/local-store/open-product-store-auto';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
@@ -162,35 +158,18 @@ export class BlogpressLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<BlogpressLocalStore> {
-    const stores = {
-      [DRAFTS_STORE]: 'id',
-      [MEDIA_STORE]: 'id',
-      [META_STORE]: 'key',
-    };
-    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
-      try {
-        const { openProductStoreWithNativeFallback } =
-          await import('@/frontend/shared/local-store/select-product-store');
-        const scope = await openProductStoreWithNativeFallback({
-          product: PRODUCT,
-          identity,
-          migrations: blogpressStoreMigrations,
-          stores,
-          factory,
-          nativeVersion: BLOGPRESS_STORE_VERSION,
-          nativeRecordStores: [DRAFTS_STORE, MEDIA_STORE, META_STORE],
-        });
-        return new BlogpressLocalStore(scope, identity);
-      } catch {
-        // Fall through to the web IndexedDB path below.
-      }
-    }
-    const scope: ProductStoreScope = await openProductStore({
+    const scope = await openProductStoreAuto({
       product: PRODUCT,
       identity,
       migrations: blogpressStoreMigrations,
-      stores,
+      stores: {
+        [DRAFTS_STORE]: 'id',
+        [MEDIA_STORE]: 'id',
+        [META_STORE]: 'key',
+      },
       factory,
+      nativeVersion: BLOGPRESS_STORE_VERSION,
+      nativeRecordStores: [DRAFTS_STORE, MEDIA_STORE, META_STORE],
     });
     return new BlogpressLocalStore(scope, identity);
   }

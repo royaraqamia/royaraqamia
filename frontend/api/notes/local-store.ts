@@ -8,7 +8,7 @@ import {
   type AdapterStoreScope,
   type LocalStoreScopeBase,
 } from '@/frontend/shared/local-store/open-product-store';
-import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
+import { openProductStoreAuto } from '@/frontend/shared/local-store/open-product-store-auto';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
@@ -83,7 +83,7 @@ export class NotesLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<NotesLocalStore> {
-    const scope = await openProductStoreWithNativeFallback({
+    const scope = await openProductStoreAuto({
       product: PRODUCT,
       identity,
       migrations: notesStoreMigrations,

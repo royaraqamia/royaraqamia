@@ -9,14 +9,10 @@ import type {
 } from '@/shared/contracts/habitflow';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import { assertOwnedItemSlot } from '@/frontend/shared/plans/plan-limits';
-import { isBundledOrigin } from '@/shared/contracts/app-native';
 import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import {
-  openProductStore,
-  type LocalStoreScopeBase,
-  type ProductStoreScope,
-} from '@/frontend/shared/local-store/open-product-store';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
+import { openProductStoreAuto } from '@/frontend/shared/local-store/open-product-store-auto';
 import type { RecordAccess, RecordChange } from '@/frontend/shared/local-store/records';
 import { conflictWinner } from '@/frontend/shared/local-store/conflict';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
@@ -113,34 +109,17 @@ export class HabitLocalStore implements HabitRepository {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<HabitLocalStore> {
-    const stores = {
-      [HABITS_STORE]: 'id',
-      [LOGS_STORE]: 'id',
-    };
-    if (typeof location !== 'undefined' && isBundledOrigin(location.origin)) {
-      try {
-        const { openProductStoreWithNativeFallback } =
-          await import('@/frontend/shared/local-store/select-product-store');
-        const scope = await openProductStoreWithNativeFallback({
-          product: PRODUCT,
-          identity,
-          migrations: habitStoreMigrations,
-          stores,
-          factory,
-          nativeVersion: HABIT_STORE_VERSION,
-          nativeRecordStores: [HABITS_STORE, LOGS_STORE, META_STORE],
-        });
-        return new HabitLocalStore(scope, identity);
-      } catch {
-        // Fall through to the web IndexedDB path below.
-      }
-    }
-    const scope: ProductStoreScope = await openProductStore({
+    const scope = await openProductStoreAuto({
       product: PRODUCT,
       identity,
       migrations: habitStoreMigrations,
-      stores,
+      stores: {
+        [HABITS_STORE]: 'id',
+        [LOGS_STORE]: 'id',
+      },
       factory,
+      nativeVersion: HABIT_STORE_VERSION,
+      nativeRecordStores: [HABITS_STORE, LOGS_STORE, META_STORE],
     });
     return new HabitLocalStore(scope, identity);
   }

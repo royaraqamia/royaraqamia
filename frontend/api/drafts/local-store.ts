@@ -4,7 +4,7 @@ import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
 import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
-import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
+import { openProductStoreAuto } from '@/frontend/shared/local-store/open-product-store-auto';
 
 const PRODUCT = 'drafts';
 const DRAFTS_STORE = 'drafts';
@@ -129,7 +129,7 @@ export class DraftsLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<DraftsLocalStore> {
-    const scope = await openProductStoreWithNativeFallback({
+    const scope = await openProductStoreAuto({
       product: PRODUCT,
       identity,
       migrations: draftsStoreMigrations,
