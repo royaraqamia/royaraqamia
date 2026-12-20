@@ -25,6 +25,7 @@ import {
   SpendtrackLocalStore,
   spendtrackStoreMigrations,
 } from '@/frontend/api/spendtrack/local-store';
+import { LinksnapLocalStore, linksnapStoreMigrations } from '@/frontend/api/linksnap/local-store';
 import { COMPOSER_DRAFT_RETENTION_MS } from '@/shared/text/draft-retention';
 
 const BUNDLED_ORIGIN = 'https://localhost';
@@ -288,6 +289,46 @@ async function seedSpendtrackIndexedDb(identity = userIdentity('u1')): Promise<I
   return factory;
 }
 
+async function seedLinksnapIndexedDb(identity = userIdentity('u1')): Promise<IDBFactory> {
+  const factory = new IDBFactory();
+  const name = localStoreName('linksnap', identity);
+  const lease = await acquireLocalStore(name, linksnapStoreMigrations, factory);
+  const source = createIndexedDbAdapter(lease, name);
+  await source.commitChanges([
+    {
+      store: 'links',
+      put: {
+        clientId: 'l1',
+        code: 'abc123',
+        originalUrl: 'https://example.com',
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        expiresAt: null,
+        isBlocked: false,
+        passwordProtected: false,
+        deletedAt: null,
+      },
+    },
+    { store: 'meta', put: { key: 'syncCursor', value: 'cursor-1' } },
+  ]);
+  await source.putOutboxEntries([
+    {
+      seq: 1,
+      id: 'intent-1',
+      entity: 'link',
+      type: 'link.create',
+      payload: { clientId: 'l1', code: 'abc123', originalUrl: 'https://example.com' },
+      createdAt: 1,
+      attempts: 0,
+      status: 'pending',
+      lastError: null,
+      nextAttemptAt: 0,
+    } as OutboxEntry,
+  ]);
+  lease.close();
+  return factory;
+}
+
 beforeEach(() => {
   vi.unstubAllGlobals();
 });
@@ -513,6 +554,56 @@ describe('the bundled shell native Local Store bridge', () => {
 
     const store = await SpendtrackLocalStore.open(identity, factory);
     expect((await store.getCategories()).map((category) => category.name)).toEqual(['طعام']);
+    expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('migrates LinkSnap records, cursor and Outbox to the native store', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedLinksnapIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bundled();
+    installBridge(bridge);
+
+    const store = await LinksnapLocalStore.open(identity, factory);
+    expect((await store.getLinks()).map((link) => link.code)).toEqual(['abc123']);
+    expect(await store.getSyncCursor()).toBe('cursor-1');
+    expect((await store.getOutbox()).map((entry) => entry.id)).toEqual(['intent-1']);
+
+    const native = bridge.partitions.get(localStoreName('linksnap', identity))!;
+    expect(await native.readAll('links')).toHaveLength(1);
+    const sourceLease = await acquireLocalStore(
+      localStoreName('linksnap', identity),
+      linksnapStoreMigrations,
+      factory
+    );
+    const source = createIndexedDbAdapter(sourceLease, sourceLease.name);
+    expect(await source.readAll('links')).toEqual([]);
+    expect(await source.getOne('meta', 'syncCursor')).toBeNull();
+    expect(await source.getOutbox()).toEqual([]);
+    sourceLease.close();
+
+    const created = await store.createLink({ originalUrl: 'https://second.example' });
+    expect((await store.getLinks()).map((link) => link.clientId)).toContain(created.clientId);
+    expect((await store.getOutbox()).map((entry) => entry.type)).toEqual([
+      'link.create',
+      'link.create',
+    ]);
+    store.close();
+    await closeAllLocalStores(factory);
+  });
+
+  it('keeps LinkSnap on IndexedDB when native migration fails', async () => {
+    const identity = userIdentity('u1');
+    const factory = await seedLinksnapIndexedDb(identity);
+    const bridge = new FakeShellLocalStoreBridge();
+    bridge.refuseCommit = true;
+    bundled();
+    installBridge(bridge);
+
+    const store = await LinksnapLocalStore.open(identity, factory);
+    expect((await store.getLinks()).map((link) => link.code)).toEqual(['abc123']);
     expect(bridge.calls.some((call) => call.method === 'close')).toBe(true);
     store.close();
     await closeAllLocalStores(factory);
