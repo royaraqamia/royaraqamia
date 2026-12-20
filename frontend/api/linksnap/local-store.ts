@@ -1,11 +1,9 @@
+import type { LocalStoreAdapter } from '@/frontend/shared/local-store/adapter';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
 import type { LocalStoreMigration } from '@/frontend/shared/local-store/idb';
-import type { LocalStoreLease } from '@/frontend/shared/local-store/connection';
-import {
-  openProductStore,
-  type ProductStoreScope,
-} from '@/frontend/shared/local-store/open-product-store';
+import type { LocalStoreScopeBase } from '@/frontend/shared/local-store/open-product-store';
 import type { RecordAccess } from '@/frontend/shared/local-store/records';
+import { openProductStoreWithNativeFallback } from '@/frontend/shared/local-store/select-product-store';
 import type { OutboxStore } from '@/frontend/shared/local-store/sync-engine';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import {
@@ -117,15 +115,15 @@ export function linkStatus(
  * transaction; the Sync Engine replays those intents to the server (ADR-0027).
  */
 export class LinksnapLocalStore {
-  private readonly connection: LocalStoreLease;
+  private readonly adapter: LocalStoreAdapter;
   private readonly records: RecordAccess;
   private readonly outbox: OutboxStore;
 
   private constructor(
-    scope: ProductStoreScope,
+    scope: LocalStoreScopeBase,
     readonly identity: LocalIdentity
   ) {
-    this.connection = scope.connection;
+    this.adapter = scope.adapter;
     this.records = scope.records;
     this.outbox = scope.outbox;
   }
@@ -138,7 +136,7 @@ export class LinksnapLocalStore {
     identity: LocalIdentity,
     factory: IDBFactory = globalThis.indexedDB
   ): Promise<LinksnapLocalStore> {
-    const scope = await openProductStore({
+    const scope = await openProductStoreWithNativeFallback({
       product: PRODUCT,
       identity,
       migrations: linksnapStoreMigrations,
@@ -147,17 +145,19 @@ export class LinksnapLocalStore {
         [META_STORE]: 'key',
       },
       factory,
+      nativeVersion: LINKSNAP_STORE_VERSION,
+      nativeRecordStores: [LINKS_STORE, META_STORE],
     });
     return new LinksnapLocalStore(scope, identity);
   }
 
   /**
    * Closes this holder's lease: work already in flight settles first, and every
-   * operation after this one resolves without touching IndexedDB (#204). The
+   * operation after this one resolves without touching the store (#204). The
    * shared connection itself stays open for the document (#494).
    */
   close(): void {
-    this.connection.close();
+    this.adapter.close();
   }
 
   // --- Links ----------------------------------------------------------------
