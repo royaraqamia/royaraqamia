@@ -14,7 +14,7 @@ object QuranRoutes {
     const val INDEX = "/quran"
 
     private val surahPattern = Regex("^/quran/(\\d+)$")
-    private val ayahPattern = Regex("#ayah-(\\d+)")
+    private val ayahPattern = Regex("#ayah-(\\d+)$")
 
     /** The sura number in `/quran/<n>`, or null when [path] is not one. */
     fun surahOf(path: String?): Int? {

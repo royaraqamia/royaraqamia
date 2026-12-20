@@ -340,7 +340,7 @@ class ShellActivity : ComponentActivity() {
         homeTabStore = PreferencesHomeTabStore(this)
         homeTab = Routes.appTabOf(launch) ?: homeTabStore.read()
         homeDoorAddressed = Routes.appTabOf(launch) != null
-        current = stack.route
+        current = stack.current
         graph = AppGraph.create(this, BuildConfig.SITE_URL, BuildConfig.SUPABASE_AUTH_URL, BuildConfig.SUPABASE_ANON_KEY)
         update =
             ShellUpdateController(this, BuildConfig.SITE_URL, lifecycleScope) {
@@ -394,7 +394,7 @@ class ShellActivity : ComponentActivity() {
                     // tap, a back, a deep link, a sign-out - because `current` is
                     // the shell's only idea of a route. The turn reads it when it
                     // sends, never before.
-                    LaunchedEffect(current) { PublishedScreen.follow(current) }
+                    LaunchedEffect(current) { PublishedScreen.follow(Routes.normalize(current)) }
 
                     // The tab the door draws under its strip (#1399): the
                     // address names one, else the remembered tab when the strip
@@ -969,7 +969,7 @@ class ShellActivity : ComponentActivity() {
             return
         }
         if (stack.back()) {
-            current = stack.route
+            current = stack.current
             handOver()
         } else {
             // Home is the root (ADR-0082): this is the one back that closes the
@@ -1003,7 +1003,7 @@ class ShellActivity : ComponentActivity() {
             homeTab = addressed
             homeDoorAddressed = true
         }
-        current = stack.route
+        current = stack.current
         handOver()
     }
 
@@ -1068,7 +1068,7 @@ class ShellActivity : ComponentActivity() {
             }
         signedIn = completion is ProviderCompletion.SignedIn
         stack.reset(target)
-        current = stack.route
+        current = stack.current
         handOver()
     }
 
@@ -1096,7 +1096,7 @@ class ShellActivity : ComponentActivity() {
                     // on the stack is replaced so back from the links page is the
                     // page the guest came from.
                     stack.replace(target)
-                    current = stack.route
+                    current = stack.current
                     handOver()
                 }
             }
@@ -1156,7 +1156,7 @@ class ShellActivity : ComponentActivity() {
         } else {
             stack.open(route)
         }
-        current = stack.route
+        current = stack.current
         // A tap is a navigation, so a web-backed destination is opened again even
         // when it is the one already showing.
         handOver()
@@ -1308,7 +1308,7 @@ class ShellActivity : ComponentActivity() {
             // The next turn is the next member's screen, not this one's (ADR-0181).
             PublishedScreen.clear()
             stack.reset(Routes.HOME)
-            current = stack.route
+            current = stack.current
             handOver()
         }
     }
@@ -1336,7 +1336,7 @@ class ShellActivity : ComponentActivity() {
     private fun openChatPreview(username: String) {
         val encoded = java.net.URLEncoder.encode(username, "UTF-8")
         stack.replace("/chats/new?to=$encoded")
-        current = stack.route
+        current = stack.current
         handOver()
     }
 

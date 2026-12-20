@@ -134,6 +134,10 @@ class RoutesTest {
             "/auth/callback?code=abc&state=xyz",
             DeepLink.targetOf("https://royaraqamia.com/auth/callback?code=abc&state=xyz"),
         )
+        assertEquals(
+            "/quran/2#ayah-255",
+            DeepLink.targetOf("https://royaraqamia.com/quran/2#ayah-255"),
+        )
     }
 
     @Test

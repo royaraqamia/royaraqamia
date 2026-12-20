@@ -47,6 +47,16 @@ test('a mark and a reading position survive leaving the page', async ({ page }) 
   await resume.click();
   await expect(page).toHaveURL(new RegExp(`/quran/2#ayah-${ayah}$`));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(page.locator(`#ayah-${ayah}`)).toHaveAttribute('data-ayah-target', 'true');
+  await expect
+    .poll(() =>
+      page.locator(`#ayah-${ayah}`).evaluate((node) => {
+        const top = node.getBoundingClientRect().top;
+        const line = Math.max(80, window.innerHeight * 0.15);
+        return Math.abs(top - line);
+      })
+    )
+    .toBeLessThanOrEqual(2);
 
   // And a mark taken off the list is a mark taken off, not just hidden.
   await page.goto('/quran');
@@ -55,4 +65,44 @@ test('a mark and a reading position survive leaving the page', async ({ page }) 
 
   await page.goto('/quran/2');
   await expect(page.locator('[data-bookmark-ayah="255"]')).toHaveAttribute('aria-pressed', 'false');
+
+  // Opening the sura directly resumes the saved place too — not only the
+  // resume link on the index.
+  await expect
+    .poll(() =>
+      page.locator(`#ayah-${ayah}`).evaluate((node) => {
+        const top = node.getBoundingClientRect().top;
+        const line = Math.max(80, window.innerHeight * 0.15);
+        return Math.abs(top - line);
+      })
+    )
+    .toBeLessThanOrEqual(2);
+});
+
+test('a bookmark in the musḥaf view lands on its Ayah on the printed page', async ({ page }) => {
+  await page.goto('/quran/2');
+  const mark = page.locator('[data-bookmark-ayah="255"]');
+  await expect(mark).toBeEnabled();
+  await mark.click();
+  await expect(mark).toHaveAttribute('aria-pressed', 'true');
+
+  await page.evaluate(() => localStorage.setItem('royaraqamia:quran:view', 'mushaf'));
+  await page.goto('/quran');
+
+  const bookmark = page.getByRole('region', { name: 'علاماتي' }).getByRole('link');
+  await expect(bookmark).toHaveAttribute('href', /^\/quran\/page\/\d+#ayah-2-255$/);
+  await bookmark.click();
+
+  await expect(page).toHaveURL(/\/quran\/page\/\d+#ayah-2-255$/);
+  const target = page.locator('#ayah-2-255');
+  await expect(target).toHaveAttribute('data-ayah-target', 'true');
+  await expect
+    .poll(() =>
+      target.evaluate((node) => {
+        const top = node.getBoundingClientRect().top;
+        const line = Math.max(80, window.innerHeight * 0.15);
+        return Math.abs(top - line);
+      })
+    )
+    .toBeLessThanOrEqual(2);
 });

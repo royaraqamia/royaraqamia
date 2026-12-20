@@ -209,6 +209,54 @@ describe('remembering where the reader stopped', () => {
   });
 });
 
+describe('resuming the saved place', () => {
+  it('scrolls to the saved Ayah when the sura opens without an anchor', async () => {
+    const store = await readerStore();
+    await store.saveReadingPosition(2, 2);
+    const scrolled: HTMLElement[] = [];
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        scrolled.push(this);
+      },
+    });
+
+    try {
+      renderSurah();
+      await waitFor(() => expect(scrolled).toContain(document.getElementById('ayah-2')));
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('lets an explicit Ayah anchor win over the saved place', async () => {
+    const store = await readerStore();
+    await store.saveReadingPosition(2, 2);
+    window.history.replaceState({}, '', '/quran/2#ayah-1');
+    const scrolled: HTMLElement[] = [];
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        scrolled.push(this);
+      },
+    });
+
+    try {
+      renderSurah();
+      await whenReady(screen.getByRole('button', { name: 'علامة على الآية 1' }));
+      expect(scrolled).toContain(document.getElementById('ayah-1'));
+      expect(scrolled).not.toContain(document.getElementById('ayah-2'));
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      window.history.replaceState({}, '', '/');
+    }
+  });
+});
+
 describe('the index panel', () => {
   it('offers the reader their place and their marks', async () => {
     const store = await readerStore();

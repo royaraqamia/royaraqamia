@@ -177,6 +177,16 @@
   text-decoration: underline;
 }
 
+/* The reading-line observer reports the Ayah in the band 15%–30% below the
+   top; landing an anchor on the same 15% line keeps the target inside that
+   band at every viewport height, so the saved place cannot drift to a
+   neighbour when a Bookmark or «أكمل القراءة» is followed. The global
+   `html` scroll padding already reserves 80px, so subtract it here; the
+   zero floor lets that 80px stand alone on short views. */
+.quran-ayah-anchor {
+  scroll-margin-block-start: max(0px, calc(15vh - 80px));
+}
+
 /* The Ayah the URL points at (P4): a search hit, a Bookmark, or «أكمل القراءة».
    Drawn after the playing-Ayah rule on purpose — a landing place is the reader's
    own choice, and it outlasts the Ayah being recited through it. */
@@ -398,7 +408,7 @@
 }
 
 .mushaf-ayah {
-  scroll-margin-block-start: 7rem;
+  scroll-margin-block-start: max(0px, calc(15vh - 80px));
 }
 
 .mushaf-page-text .ayah-boundary {
