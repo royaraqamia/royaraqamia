@@ -18,6 +18,20 @@ if [ "$PAGE_SIZE" != "$EXPECTED_PAGE_SIZE" ]; then
   exit 1
 fi
 
+# Let SystemUI and the launcher finish after sys.boot_completed; starting
+# UiAutomator while the image is still settling makes every interaction time
+# out on AccessibilityManagerService.
+for i in $(seq 1 60); do
+  ANIM="$(adb shell getprop init.svc.bootanim | tr -d '\r')"
+  if [ "$ANIM" = "stopped" ]; then break; fi
+  sleep 2
+done
+adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+adb shell settings put global stay_on_while_plugged_in 3 >/dev/null 2>&1 || true
+adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+sleep 10
+
 mkdir -p "$ARTIFACTS/screenshots"
 set +e
 ./android/gradlew -p android :app:connectedDebugAndroidTest --console=plain

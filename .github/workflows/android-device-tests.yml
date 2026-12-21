@@ -109,8 +109,8 @@ jobs:
           target: ${{ matrix.target }}
           arch: x86_64
           profile: pixel_5
-          cores: 2
-          ram-size: 2048M
+          cores: 4
+          ram-size: 3072M
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -accel on -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none

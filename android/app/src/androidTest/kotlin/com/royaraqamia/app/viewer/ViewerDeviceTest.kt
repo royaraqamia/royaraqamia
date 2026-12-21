@@ -192,12 +192,12 @@ class ViewerDeviceTest {
 
     private fun waitForText(
         text: String,
-        timeoutMs: Long = 20_000,
+        timeoutMs: Long = 30_000,
     ): UiObject2 = waitFor("text '$text'", timeoutMs) { device.findObject(By.text(text)) }
 
     private fun waitForDesc(
         desc: String,
-        timeoutMs: Long = 20_000,
+        timeoutMs: Long = 30_000,
     ): UiObject2 = waitFor("description '$desc'", timeoutMs) { device.findObject(By.desc(desc)) }
 
     private fun waitFor(
@@ -210,6 +210,7 @@ class ViewerDeviceTest {
             lookup()?.let { return it }
             SystemClock.sleep(250)
         }
+        screenshot("timeout-" + label.filter { it.isLetterOrDigit() }.take(40))
         throw AssertionError("Timed out after ${timeoutMs}ms waiting for $label")
     }
 
