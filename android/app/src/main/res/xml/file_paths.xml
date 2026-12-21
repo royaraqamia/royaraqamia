@@ -8,4 +8,10 @@
       installer read exactly one file, for as long as the install runs.
     -->
     <files-path name="shell_updates" path="updates/" />
+    <!--
+      Temporary APK copies for the viewer's metadata inspection and the
+      temporary READ grant the system installer receives (ADR-0297 Phase 4).
+      The session directory is removed on close, trim and installer result.
+    -->
+    <cache-path name="viewer_apk" path="viewer-apk/" />
 </paths>

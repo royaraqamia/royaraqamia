@@ -47,6 +47,7 @@ class ViewerStore(private val directory: File) {
     private val settingsFile = File(directory, "settings.json")
     private val recentsFile = File(directory, "recents.json")
     private val resumeFile = File(directory, "resume.json")
+    private val installFile = File(directory, "install.json")
 
     @Synchronized
     fun loadSettings(): ViewerSettings {
@@ -201,6 +202,26 @@ class ViewerStore(private val directory: File) {
     fun clearRecents() {
         recentsFile.delete()
         resumeFile.delete()
+    }
+
+    /** Stores only the PackageInstaller status code, never a package or file name. */
+    @Synchronized
+    fun recordInstallResult(status: Int, now: Long = System.currentTimeMillis()) {
+        val json = JSONObject().put("status", status).put("at", now)
+        writeAtomically(installFile, json.toString())
+    }
+
+    /** Reads and clears the one pending installer result for the APK screen notice. */
+    @Synchronized
+    fun takeInstallResult(): Int? {
+        val text = readFile(installFile) ?: return null
+        installFile.delete()
+        return try {
+            val json = JSONObject(text)
+            if (json.has("status")) json.optInt("status", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE } else null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun readFile(file: File): String? =

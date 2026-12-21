@@ -154,6 +154,7 @@
                 <data android:scheme="content" android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
                 <data android:scheme="content" android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
                 <data android:scheme="content" android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
 
             <intent-filter>
@@ -204,6 +205,7 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
                 <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
 
             <intent-filter>
@@ -254,6 +256,7 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
                 <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
         </activity>
 
@@ -385,6 +388,16 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!--
+          The split-set install result receiver (ADR-0297 Phase 4). It is only
+          reached through the PendingIntent this app gives PackageInstaller,
+          launches the system's own confirmation when Android asks for user
+          action, and cleans the temporary staged copy; never exported.
+        -->
+        <receiver
+            android:name=".viewer.ViewerInstallReceiver"
+            android:exported="false" />
 
         <!--
           The voice note's capture. A foreground microphone service is the only

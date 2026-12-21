@@ -3,8 +3,10 @@ package com.royaraqamia.app.viewer
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
@@ -52,6 +54,7 @@ private sealed interface ViewerUiState {
     data class Content(
         val files: List<ViewerFile>,
         val initialIndex: Int = 0,
+        val apkPreparation: ApkPreparation? = null,
     ) : ViewerUiState
 
     data class Message(
@@ -62,6 +65,11 @@ private sealed interface ViewerUiState {
 
     data object Settings : ViewerUiState
 }
+
+private data class ApkRestageResult(
+    val outcome: ApkInstallOutcome?,
+    val files: Map<String, File>,
+)
 
 /**
  * The device viewer's single exported entry point (ADR-0297, Phase 1). It owns
@@ -85,6 +93,9 @@ class FileViewerActivity : ComponentActivity() {
     private var lastMimeHint: String = ""
     private var loadGeneration = 0
     private var pickerOpenedFromSettings = false
+    private var apkSessionDir: File? = null
+    private var apkStaged: Map<String, File> = emptyMap()
+    private var installHandedOff = false
 
     private val openDocuments =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -188,6 +199,9 @@ class FileViewerActivity : ComponentActivity() {
                                     resumeFor = ::resumeFor,
                                     saveResume = ::saveResume,
                                     onOpenDocument = ::openDocument,
+                                    apkPreparation = state.apkPreparation,
+                                    onInstallApk = ::installApk,
+                                    onOpenInstallSettings = ::openInstallSettings,
                                 )
                         }
                     }
@@ -209,6 +223,29 @@ class FileViewerActivity : ComponentActivity() {
         if (::store.isInitialized) {
             settings = store.loadSettings()
             refreshMeta()
+            val returnedFromInstall = installHandedOff
+            installHandedOff = false
+            if (returnedFromInstall) {
+                // A single-APK install has no result callback; clean up when the
+                // installer returns, and let ensureStaged restage on another try.
+                apkSessionDir?.let(ViewerApk::cleanupSession)
+            }
+            store.takeInstallResult()?.let { status ->
+                notice = localizedString(installStatusMessage(status))
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        cleanupApkStaging()
+        super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !installHandedOff) {
+            apkSessionDir?.let(ViewerApk::cleanupSession)
         }
     }
 
@@ -332,21 +369,136 @@ class FileViewerActivity : ComponentActivity() {
     private fun loadFiles(uris: List<String>, mimeHint: String) {
         lastFiles = uris
         lastMimeHint = mimeHint
+        cleanupApkStaging()
         val generation = ++loadGeneration
         uiState = ViewerUiState.Loading
         lifecycleScope.launch {
-            val loaded =
+            val (loaded, prepared) =
                 withContext(Dispatchers.IO) {
-                    uris.map { ViewerFiles.load(applicationContext, it, mimeHint) }.also { files ->
-                        files.filter { it.loadError == null }.forEach { store.recordRecent(it) }
-                    }
+                    val files = uris.map { ViewerFiles.load(applicationContext, it, mimeHint) }
+                    files.filter { it.loadError == null }.forEach { store.recordRecent(it) }
+                    val apkFiles =
+                        files.filter { it.kind == ViewerKind.APK && it.loadError == null }
+                    val apks =
+                        if (apkFiles.isEmpty()) {
+                            null
+                        } else {
+                            ViewerApk.prepare(applicationContext, apkFiles, cacheDir)
+                        }
+                    files to apks
                 }
-            if (generation != loadGeneration) return@launch
+            if (generation != loadGeneration) {
+                prepared?.sessionDir?.let(ViewerApk::cleanupSession)
+                return@launch
+            }
+            if (prepared != null) {
+                apkSessionDir = prepared.sessionDir
+                apkStaged = prepared.stagedFiles
+            } else {
+                apkSessionDir = null
+                apkStaged = emptyMap()
+            }
             setSensitive(loaded.any { it.kind == ViewerKind.ENV })
             recentsCount = withContext(Dispatchers.IO) { store.recents().size }
-            uiState = ViewerUiState.Content(loaded, 0)
+            uiState =
+                ViewerUiState.Content(
+                    files = loaded,
+                    initialIndex = 0,
+                    apkPreparation = prepared?.preparation,
+                )
         }
     }
+
+    private fun cleanupApkStaging(clearPaths: Boolean = true) {
+        ViewerApk.cleanupSession(apkSessionDir)
+        apkSessionDir = null
+        if (clearPaths) apkStaged = emptyMap()
+    }
+
+    private fun openInstallSettings() {
+        if (!ViewerApkInstaller.openUnknownSourcesSettings(this)) {
+            notice = localizedString(R.string.viewer_apk_settings_failed)
+        }
+    }
+
+    private suspend fun installApk(file: ViewerFile): ApkInstallOutcome {
+        val state = uiState as? ViewerUiState.Content ?: return ApkInstallOutcome.FAILED
+        val preparation = state.apkPreparation ?: return ApkInstallOutcome.FAILED
+        val splitSet = preparation.splitSetFor(file.uri)
+        val artifacts =
+            if (splitSet != null) {
+                splitSet.artifacts
+            } else {
+                val ready =
+                    preparation.entryFor(file.uri) as? ApkEntry.Ready
+                        ?: return ApkInstallOutcome.FAILED
+                listOf(ready.artifact)
+            }
+        val session = apkSessionDir ?: return ApkInstallOutcome.FAILED
+        if (!ViewerApkInstaller.canRequestPackageInstalls(this)) {
+            return ApkInstallOutcome.NEEDS_PERMISSION
+        }
+        val restage =
+            withContext(Dispatchers.IO) {
+                val files = LinkedHashMap<String, File>()
+                var failure: ApkInstallOutcome? = null
+                for (artifact in artifacts) {
+                    val target = apkStaged[artifact.uri]
+                    if (target == null) {
+                        failure = ApkInstallOutcome.FAILED
+                        break
+                    }
+                    when (
+                        ViewerApk.ensureStaged(
+                            applicationContext,
+                            artifact.uri,
+                            target,
+                            artifact.sha256,
+                        )
+                    ) {
+                        ApkRestage.OK -> files[artifact.uri] = target
+                        ApkRestage.CHANGED -> {
+                            failure = ApkInstallOutcome.CHANGED
+                            break
+                        }
+                        ApkRestage.FAILED -> {
+                            failure = ApkInstallOutcome.FAILED
+                            break
+                        }
+                    }
+                }
+                ApkRestageResult(failure, files)
+            }
+        restage.outcome?.let { return it }
+        val outcome =
+            if (splitSet != null) {
+                val splits =
+                    splitSet.artifacts.mapIndexed { index, artifact ->
+                        ViewerApkInstaller.StagedSplit(
+                            name =
+                                if (artifact.splitName == null) {
+                                    "base.apk"
+                                } else {
+                                    "split-$index.apk"
+                                },
+                            file = restage.files.getValue(artifact.uri),
+                        )
+                    }
+                ViewerApkInstaller.launchSplitSet(this, splits, session.name)
+            } else {
+                ViewerApkInstaller.launchSingle(this, restage.files.getValue(file.uri))
+            }
+        if (outcome == ApkInstallOutcome.STARTED) installHandedOff = true
+        return outcome
+    }
+
+    @StringRes
+    private fun installStatusMessage(status: Int): Int =
+        when (status) {
+            PackageInstaller.STATUS_SUCCESS -> R.string.viewer_apk_install_success
+            PackageInstaller.STATUS_FAILURE_ABORTED -> R.string.viewer_apk_install_cancelled
+            else -> R.string.viewer_apk_install_failed
+        }
 
     private fun retryLast() {
         if (lastFiles.isEmpty()) {
