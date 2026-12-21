@@ -398,6 +398,10 @@
       "reason": "Runs in its own E2E: Worker Swap workflow (.github/workflows/e2e-sw-update.yml), not the offline suite."
     },
     {
+      "spec": "e2e/toaster-aria-labels.spec.ts",
+      "reason": "Toast accessible-name regression; not an offline persistence scenario."
+    },
+    {
       "spec": "e2e/visual-baseline.spec.ts",
       "reason": "Runs in the Visual Baseline workflow (.github/workflows/visual-baseline.yml), not the offline suite."
     },
