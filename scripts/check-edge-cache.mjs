@@ -328,9 +328,21 @@ async function findOptimizedImage(base) {
   return src ? src.replaceAll('&amp;', '&') : null;
 }
 
+/** Only pages whose discovery extraction is verified here are fetched. */
+function safeDiscoveryPage(page) {
+  switch (page) {
+    case '/community':
+      return '/community';
+    default:
+      return null;
+  }
+}
+
 /** The first URL for `route` that `page`'s HTML emits, decoded for probing. */
 export async function discoverProbeFrom(base, page, route) {
-  const response = await fetch(new URL(page, base), {
+  const safePage = safeDiscoveryPage(page);
+  if (!safePage) return null;
+  const response = await fetch(new URL(safePage, base), {
     headers: { 'user-agent': 'royaraqamia-edge-check/1' },
   });
   if (!response.ok) return null;
@@ -338,7 +350,7 @@ export async function discoverProbeFrom(base, page, route) {
   const escaped = route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = new RegExp(`${escaped}\\?[^"'\\s<>]+`).exec(html)?.[0];
   if (!match) return null;
-  return match.replaceAll('&amp;', '&').replaceAll('&#38;', '&');
+  return match.replace(/&(?:amp|#38);/g, '&');
 }
 
 /** The APK the manifest currently names, as a path on this origin. */
