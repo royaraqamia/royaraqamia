@@ -37,7 +37,7 @@ vi.mock('@/frontend/ui/chats/specialist-mark', () => ({
   SpecialistMark: () => <span data-testid="specialist-mark" />,
 }));
 
-import { NewChatPickerView } from '@/frontend/ui/chats/new-chat-picker-view';
+import { NewChatPickerView, TEAM_ROSTER_PAGE_SIZE } from '@/frontend/ui/chats/new-chat-picker-view';
 
 function member(id: string, name: string, username = id): ChatPeer {
   return { id, username, name, avatarUrl: null, verified: true };
@@ -56,6 +56,18 @@ const DENTIST: TeamSpecialist = {
   scope: 'advises',
   requiredApps: [],
 };
+
+/** A roster larger than one page, in the catalogue's division order. */
+function roster(count: number): TeamSpecialist[] {
+  const divisions: TeamSpecialist['division'][] = ['healthcare', 'academic', 'engineering'];
+  return Array.from({ length: count }, (_, index) => ({
+    ...DENTIST,
+    key: `agent-${index}`,
+    division: divisions[index % divisions.length]!,
+    nameAr: `وكيل ${index}`,
+    roleAr: `دور الوكيل ${index}`,
+  }));
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -113,6 +125,56 @@ describe('the new-chat picker lists', () => {
     await waitFor(() =>
       expect(screen.getByRole('tab', { name: 'الوكلاء' })).toHaveAttribute('aria-selected', 'true')
     );
+  });
+
+  it('bounds the mounted roster and reveals the rest through «عرض المزيد» (#2236)', async () => {
+    mocks.getTeamSpecialists.mockResolvedValue(roster(TEAM_ROSTER_PAGE_SIZE * 2 + 5));
+    render(<NewChatPickerView members={[]} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'الوكلاء' }));
+    await screen.findByText('وكيل 0');
+
+    // One list item per mounted card, and only the roster's own region — no
+    // per-division or per-card landmarks.
+    expect(document.querySelectorAll('[data-specialist-key]')).toHaveLength(TEAM_ROSTER_PAGE_SIZE);
+    expect(screen.getAllByRole('listitem')).toHaveLength(TEAM_ROSTER_PAGE_SIZE);
+    expect(document.querySelectorAll('section[aria-label], [role="region"]')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: /صحة/ })).toBeNull();
+
+    const more = screen.getByRole('button', { name: 'عرض المزيد من الوكلاء' });
+    fireEvent.click(more);
+    expect(document.querySelectorAll('[data-specialist-key]')).toHaveLength(
+      TEAM_ROSTER_PAGE_SIZE * 2
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'عرض المزيد من الوكلاء' }));
+    expect(document.querySelectorAll('[data-specialist-key]')).toHaveLength(
+      TEAM_ROSTER_PAGE_SIZE * 2 + 5
+    );
+    expect(screen.queryByRole('button', { name: 'عرض المزيد من الوكلاء' })).toBeNull();
+  });
+
+  it('searches the whole catalogue, including rows beyond the mounted page (#2236)', async () => {
+    const entries = roster(TEAM_ROSTER_PAGE_SIZE * 2 + 5);
+    entries[entries.length - 1] = {
+      ...entries[entries.length - 1]!,
+      key: 'engineer-late',
+      nameAr: 'مهندس متأخر',
+      roleAr: 'يعمل خارج الصفحة الأولى',
+    };
+    mocks.getTeamSpecialists.mockResolvedValue(entries);
+    render(<NewChatPickerView members={[]} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'الوكلاء' }));
+    await screen.findByText('وكيل 0');
+    expect(screen.queryByText('مهندس متأخر')).toBeNull();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'ابحث في الوكلاء' }), {
+      target: { value: 'مهندس متأخر' },
+    });
+    const hit = await screen.findByRole('link', { name: /مهندس متأخر/ });
+    expect(hit).toHaveAttribute('href', '/chats/new?specialist=engineer-late');
+    expect(document.querySelectorAll('[data-specialist-key]')).toHaveLength(1);
   });
 
   it('asks a guest to sign in on the roster tab, never the directory', async () => {

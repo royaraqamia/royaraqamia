@@ -32,6 +32,16 @@ function renderCard(entry: TeamSpecialist = ENTRY) {
 }
 
 describe('SpecialistCard', () => {
+  it('is a plain card, not a region landmark (#2236)', () => {
+    renderCard();
+
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(document.querySelector('section[aria-label]')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /طبيب أسنان — مشورة\. محادثة جديدة/ })
+    ).toBeInTheDocument();
+  });
+
   it('shows the always-on dot and its words for the assistant’s chosen voice (ADR 0262)', () => {
     renderCard();
 

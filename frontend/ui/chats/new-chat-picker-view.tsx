@@ -37,6 +37,16 @@ import { useMemberSearch } from './use-member-search';
 
 type PickerTab = 'members' | 'team';
 
+/**
+ * How many specialists the roster mounts at once (#2236).
+ *
+ * The catalogue is hundreds of entries and will keep growing; drawing every
+ * row puts hundreds of controls in the tab order and a long document behind
+ * one screen. The page keeps the whole catalogue in memory for search and
+ * reveals the next page through the visible «عرض المزيد» control.
+ */
+export const TEAM_ROSTER_PAGE_SIZE = 20;
+
 const TABS = [
   { id: 'members', label: COPY.tabMembers },
   { id: 'team', label: COPY.tabTeam },
@@ -226,6 +236,7 @@ export function NewChatPickerView({ members }: { members: ChatPeer[] }) {
           />
         ) : (
           <TeamPanel
+            key={foldedQuery}
             user={user}
             sessionLoading={sessionLoading}
             status={teamStatus}
@@ -379,10 +390,40 @@ function TeamPanel({
     return <EmptyLine>{COPY.noTeamResults.replace('{query}', query)}</EmptyLine>;
   }
 
+  return <TeamRoster groups={groups} identities={identities} onlineLabel={onlineLabel} />;
+}
+
+/**
+ * The bounded roster: a page of entries at a time, grouped by division with a
+ * heading per group rather than a landmark per card or division (#2236). The
+ * «عرض المزيد» control extends the same page, so the tab order follows what is
+ * on screen while the search still filters the whole catalogue in memory.
+ */
+function TeamRoster({
+  groups,
+  identities,
+  onlineLabel,
+}: {
+  groups: Array<[TeamDivision, TeamSpecialist[]]>;
+  identities: Readonly<Record<string, AssistantIdentity>>;
+  onlineLabel: string;
+}) {
+  const [limit, setLimit] = useState(TEAM_ROSTER_PAGE_SIZE);
+  const total = groups.reduce((sum, [, entries]) => sum + entries.length, 0);
+  const shown: Array<[TeamDivision, TeamSpecialist[]]> = [];
+  let remaining = limit;
+  for (const [division, entries] of groups) {
+    if (remaining <= 0) break;
+    const page = entries.slice(0, remaining);
+    shown.push([division, page]);
+    remaining -= page.length;
+  }
+  const hasMore = total > limit;
+
   return (
-    <div className="space-y-3">
-      {groups.map(([division, entries]) => (
-        <section key={division} aria-label={`${COPY.teamAria} — ${divisionLabel(division)}`}>
+    <section aria-label={COPY.teamAria} className="space-y-3">
+      {shown.map(([division, entries]) => (
+        <div key={division}>
           <h2 className="px-2 pb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
             {divisionLabel(division)}
           </h2>
@@ -397,8 +438,20 @@ function TeamPanel({
               </li>
             ))}
           </ul>
-        </section>
+        </div>
       ))}
-    </div>
+
+      {hasMore && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => setLimit((current) => current + TEAM_ROSTER_PAGE_SIZE)}
+            className="inline-flex items-center justify-center rounded-xl border border-border/60 bg-card/60 px-4 py-2 text-sm font-bold text-foreground transition-safe hover:border-primary/30 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+          >
+            {COPY.teamShowMore}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

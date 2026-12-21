@@ -165,10 +165,7 @@ export function SpecialistCard({
   }
 
   return (
-    <section
-      aria-label={actionName}
-      className="flex flex-col gap-3 rounded-2xl border border-border/50 bg-card/60 p-4 sm:flex-row sm:items-center"
-    >
+    <div className="flex flex-col gap-3 rounded-2xl border border-border/50 bg-card/60 p-4 sm:flex-row sm:items-center">
       <button
         type="button"
         onClick={onEditAvatar}
@@ -227,6 +224,6 @@ export function SpecialistCard({
           <PlusIcon className="size-5" aria-hidden="true" />
         </button>
       )}
-    </section>
+    </div>
   );
 }
