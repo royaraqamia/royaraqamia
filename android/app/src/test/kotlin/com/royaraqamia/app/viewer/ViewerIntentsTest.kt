@@ -103,6 +103,8 @@ class ViewerIntentsTest {
     @Test
     fun `custom actions are the shortcut doors, and unknown actions have no file`() {
         assertEquals(ViewerEntry.OpenPicker, read(ViewerIntents.ACTION_OPEN_PICKER))
+        assertEquals(ViewerEntry.OpenFolder, read(ViewerIntents.ACTION_OPEN_FOLDER))
+        assertEquals(ViewerEntry.OpenLink, read(ViewerIntents.ACTION_OPEN_LINK))
         assertEquals(ViewerEntry.Settings, read(ViewerIntents.ACTION_SETTINGS))
         assertEquals(
             ViewerEntry.Invalid(ViewerEntryError.NO_FILE),

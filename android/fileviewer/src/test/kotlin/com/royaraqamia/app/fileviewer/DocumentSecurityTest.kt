@@ -170,10 +170,16 @@ class DocumentSecurityTest {
     @Test
     fun `remembered html choice lives under no-backup storage and clears`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        DocumentChoices.clearAll(context)
         val uri = "content://provider/page-${System.nanoTime()}.html"
         assertFalse(DocumentChoices.rememberedWebMode(context, uri))
         DocumentChoices.rememberWebChoice(context, uri, true)
         assertTrue(DocumentChoices.rememberedWebMode(context, uri))
+        assertEquals(1, DocumentChoices.count(context))
+        DocumentChoices.clearAll(context)
+        assertEquals(0, DocumentChoices.count(context))
+        assertFalse(DocumentChoices.rememberedWebMode(context, uri))
+        DocumentChoices.rememberWebChoice(context, uri, true)
         DocumentChoices.rememberWebChoice(context, uri, false)
         assertFalse(DocumentChoices.rememberedWebMode(context, uri))
     }

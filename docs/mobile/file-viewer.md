@@ -7,7 +7,8 @@
 [file-viewer-phase-1.md](file-viewer-phase-1.md); Phase 2:
 [file-viewer-phase-2.md](file-viewer-phase-2.md); Phase 3:
 [file-viewer-phase-3.md](file-viewer-phase-3.md); Phase 4:
-[file-viewer-phase-4.md](file-viewer-phase-4.md).
+[file-viewer-phase-4.md](file-viewer-phase-4.md); Phase 5:
+[file-viewer-phase-5.md](file-viewer-phase-5.md).
 This is the work order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
 
 ## Owner decisions
@@ -403,7 +404,9 @@ user-facing release note under `## Release note`.
 - Exit: every entry point exercised from a real caller; all local formats in airplane mode; remote
   URL and offline download round-trip; universal Open-with toggle verified on/off; remove/disable
   nothing existing; adb-free evidence recorded; Arabic release note present; all relevant repo
-  gates green.
+  gates green. Implementation landed 2026-12-21: [file-viewer-phase-5.md](file-viewer-phase-5.md);
+  entry-point, remote-round-trip, print, input/accessibility, baseline-profile and release-size
+  device gates remain open.
 
 ### Phase 6 — Convergence with the in-app web viewer (follow-on)
 

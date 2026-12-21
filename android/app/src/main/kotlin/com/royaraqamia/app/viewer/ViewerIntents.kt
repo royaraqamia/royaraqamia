@@ -23,6 +23,10 @@ sealed interface ViewerEntry {
 
     data object OpenPicker : ViewerEntry
 
+    data object OpenFolder : ViewerEntry
+
+    data object OpenLink : ViewerEntry
+
     data object Settings : ViewerEntry
 
     data class Invalid(val error: ViewerEntryError) : ViewerEntry
@@ -35,6 +39,8 @@ sealed interface ViewerEntry {
  */
 object ViewerIntents {
     const val ACTION_OPEN_PICKER = "com.royaraqamia.app.viewer.action.OPEN_PICKER"
+    const val ACTION_OPEN_FOLDER = "com.royaraqamia.app.viewer.action.OPEN_FOLDER"
+    const val ACTION_OPEN_LINK = "com.royaraqamia.app.viewer.action.OPEN_LINK"
     const val ACTION_SETTINGS = "com.royaraqamia.app.viewer.action.SETTINGS"
 
     fun read(
@@ -47,6 +53,8 @@ object ViewerIntents {
     ): ViewerEntry {
         when (action) {
             ACTION_OPEN_PICKER -> return ViewerEntry.OpenPicker
+            ACTION_OPEN_FOLDER -> return ViewerEntry.OpenFolder
+            ACTION_OPEN_LINK -> return ViewerEntry.OpenLink
             ACTION_SETTINGS -> return ViewerEntry.Settings
         }
 

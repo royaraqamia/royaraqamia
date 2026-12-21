@@ -134,6 +134,23 @@ class ViewerStoreTest {
     }
 
     @Test
+    fun `folder grant is stored, replaced and cleared`() {
+        val directory = temporary.newFolder("folder")
+        val store = ViewerStore(directory)
+        assertEquals(null, store.folderGrant())
+        assertEquals(null, store.saveFolderGrant("content://p/tree/root"))
+        assertEquals("content://p/tree/root", store.folderGrant())
+        assertEquals("content://p/tree/root", store.saveFolderGrant("content://p/tree/next"))
+        assertEquals("content://p/tree/next", store.folderGrant())
+        assertEquals("content://p/tree/next", store.clearFolderGrant())
+        assertEquals(null, store.folderGrant())
+        File(directory, "folder.json").writeText("{\"uri\":\"file:///bad\"}")
+        assertEquals(null, store.folderGrant())
+        File(directory, "folder.json").writeText("{broken")
+        assertEquals(null, store.folderGrant())
+    }
+
+    @Test
     fun `sensitive-name rule covers credentials and apk names`() {
         assertTrue(ViewerStore.isSensitiveName(".env", ViewerKind.TEXT))
         assertTrue(ViewerStore.isSensitiveName(".env.local", ViewerKind.TEXT))

@@ -12,6 +12,8 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -350,6 +352,26 @@ private fun DocumentViewerScreen(
                 }
             },
             canWebToggle = canWebToggle,
+            onPrint = if (webViewReady && webView != null) {
+                {
+                    val created = webView
+                    if (created != null) {
+                        runCatching {
+                            val manager =
+                                context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                            if (manager != null) {
+                                manager.print(
+                                    request.displayName,
+                                    created.createPrintDocumentAdapter(request.displayName),
+                                    PrintAttributes.Builder().build(),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                null
+            },
         )
 
         when {
@@ -532,6 +554,7 @@ private fun DocumentTopBar(
     onOpenOther: () -> Unit,
     onToggleWeb: () -> Unit,
     canWebToggle: Boolean,
+    onPrint: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 1.dp) {
@@ -563,6 +586,15 @@ private fun DocumentTopBar(
                     expanded = menuOpen,
                     onDismissRequest = { onMenuOpenChange(false) },
                 ) {
+                    if (onPrint != null) {
+                        DropdownMenuItem(
+                            text = { Text(localizedString(context, R.string.document_print)) },
+                            onClick = {
+                                onMenuOpenChange(false)
+                                onPrint()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(localizedString(context, R.string.document_open_other)) },
                         onClick = {
@@ -757,10 +789,27 @@ object DocumentChoices {
         }
     }
 
+    fun count(context: Context): Int =
+        runCatching { choiceDirectory(context).listFiles()?.count { it.isFile } ?: 0 }
+            .getOrDefault(0)
+
+    fun clearAll(context: Context) {
+        runCatching {
+            val directory = choiceDirectory(context)
+            val files = directory.listFiles()
+            if (files != null) {
+                for (file in files) file.delete()
+            }
+        }
+    }
+
+    private fun choiceDirectory(context: Context): File =
+        File(context.noBackupFilesDir, "document-viewer")
+
     private fun choiceFile(context: Context, rawUri: String): File {
         val digest =
             MessageDigest.getInstance("SHA-256").digest(rawUri.toByteArray(Charsets.UTF_8))
         val name = digest.joinToString("") { "%02x".format(it) }
-        return File(File(context.noBackupFilesDir, "document-viewer"), name)
+        return File(choiceDirectory(context), name)
     }
 }

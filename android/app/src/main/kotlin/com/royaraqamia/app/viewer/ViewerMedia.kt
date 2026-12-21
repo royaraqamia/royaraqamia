@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -50,8 +51,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -411,10 +419,40 @@ fun ViewerMediaPage(
         } else {
             16f / 9f
         }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(file.uri) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val current = controller ?: return@onPreviewKeyEvent false
+                val duration = current.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+                fun seekBy(delta: Long) {
+                    val target = (current.currentPosition + delta).coerceAtLeast(0L)
+                    current.seekTo(if (duration != null) target.coerceAtMost(duration) else target)
+                }
+                when (event.key) {
+                    Key.Spacebar -> {
+                        if (current.isPlaying) current.pause() else current.play()
+                        true
+                    }
+                    Key.DirectionLeft -> {
+                        seekBy(-10_000L)
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        seekBy(10_000L)
+                        true
+                    }
+                    else -> false
+                }
+            }
             .background(if (showVideo) Color.Black else MaterialTheme.colorScheme.background),
     ) {
         Box(

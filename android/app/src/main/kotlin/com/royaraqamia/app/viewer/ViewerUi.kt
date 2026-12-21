@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -76,6 +78,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -105,7 +108,7 @@ private fun vplural(@PluralsRes id: Int, quantity: Int, vararg args: Any): Strin
 }
 
 @Composable
-private fun NoticeBanner(text: String, onDismiss: () -> Unit) {
+internal fun NoticeBanner(text: String, onDismiss: () -> Unit) {
     LaunchedEffect(text) {
         delay(3_200)
         onDismiss()
@@ -124,7 +127,7 @@ private fun NoticeBanner(text: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ViewerTopBar(
+internal fun ViewerTopBar(
     title: String,
     onBack: () -> Unit,
     showMenu: Boolean = false,
@@ -248,11 +251,28 @@ fun ViewerMessageScreen(
 fun ViewerSettingsScreen(
     settings: ViewerSettings,
     onSettingsChange: (ViewerSettings) -> Unit,
+    language: ResolvedViewerLanguage,
     aliasEnabled: Boolean,
     onAliasChange: (Boolean) -> Unit,
     recentsCount: Int,
     onClearRecents: () -> Unit,
     onOpenFile: () -> Unit,
+    onOpenFolder: () -> Unit,
+    onOpenLink: () -> Unit,
+    onOpenDefaultSettings: () -> Unit,
+    downloads: ViewerDownloadShelfState,
+    onOpenDownload: (ViewerDownload) -> Unit,
+    onDeleteDownload: (ViewerDownload) -> Unit,
+    onClearDownloads: () -> Unit,
+    rememberedHtmlCount: Int,
+    onClearRememberedHtml: () -> Unit,
+    cacheBytes: Long,
+    onClearCache: () -> Unit,
+    folderGranted: Boolean,
+    onClearFolderAccess: () -> Unit,
+    linkDialogOpen: Boolean,
+    onLinkDialogOpenChange: (Boolean) -> Unit,
+    onRemoteSubmit: (String, Boolean) -> Unit,
     onBack: () -> Unit,
     notice: String?,
     onDismissNotice: () -> Unit,
@@ -264,104 +284,254 @@ fun ViewerSettingsScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         ViewerTopBar(title = vstr(R.string.viewer_settings), onBack = onBack)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Button(onClick = onOpenFile, modifier = Modifier.fillMaxWidth()) {
-                Text(vstr(R.string.viewer_open_file))
-            }
-            Text(
-                text = vstr(R.string.viewer_open_file_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            HorizontalDivider()
-            Text(vstr(R.string.viewer_language), style = MaterialTheme.typography.titleSmall)
-            ViewerChoice(
-                label = vstr(R.string.viewer_language_system),
-                selected = settings.language == ViewerLanguage.SYSTEM,
-                onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.SYSTEM)) },
-            )
-            ViewerChoice(
-                label = vstr(R.string.viewer_language_arabic),
-                selected = settings.language == ViewerLanguage.ARABIC,
-                onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.ARABIC)) },
-            )
-            ViewerChoice(
-                label = vstr(R.string.viewer_language_english),
-                selected = settings.language == ViewerLanguage.ENGLISH,
-                onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.ENGLISH)) },
-            )
-
-            HorizontalDivider()
-            Text(vstr(R.string.viewer_theme), style = MaterialTheme.typography.titleSmall)
-            ViewerChoice(
-                label = vstr(R.string.viewer_theme_system),
-                selected = settings.theme == ViewerThemeMode.SYSTEM,
-                onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.SYSTEM)) },
-            )
-            ViewerChoice(
-                label = vstr(R.string.viewer_theme_light),
-                selected = settings.theme == ViewerThemeMode.LIGHT,
-                onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.LIGHT)) },
-            )
-            ViewerChoice(
-                label = vstr(R.string.viewer_theme_dark),
-                selected = settings.theme == ViewerThemeMode.DARK,
-                onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.DARK)) },
-            )
-
-            HorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(Modifier.weight(1f)) {
+                Button(onClick = onOpenFile, modifier = Modifier.fillMaxWidth()) {
+                    Text(vstr(R.string.viewer_open_file))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(onClick = onOpenFolder, modifier = Modifier.weight(1f)) {
+                        Text(vstr(R.string.viewer_open_folder))
+                    }
+                    OutlinedButton(onClick = onOpenLink, modifier = Modifier.weight(1f)) {
+                        Text(vstr(R.string.viewer_open_link))
+                    }
+                }
+                Text(
+                    text = vstr(R.string.viewer_open_file_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onOpenDefaultSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(vstr(R.string.viewer_open_default))
+                }
+                Text(
+                    text = vstr(R.string.viewer_open_default_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                HorizontalDivider()
+                Text(vstr(R.string.viewer_language), style = MaterialTheme.typography.titleSmall)
+                ViewerChoice(
+                    label = vstr(R.string.viewer_language_system),
+                    selected = settings.language == ViewerLanguage.SYSTEM,
+                    onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.SYSTEM)) },
+                )
+                ViewerChoice(
+                    label = vstr(R.string.viewer_language_arabic),
+                    selected = settings.language == ViewerLanguage.ARABIC,
+                    onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.ARABIC)) },
+                )
+                ViewerChoice(
+                    label = vstr(R.string.viewer_language_english),
+                    selected = settings.language == ViewerLanguage.ENGLISH,
+                    onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.ENGLISH)) },
+                )
+
+                HorizontalDivider()
+                Text(vstr(R.string.viewer_theme), style = MaterialTheme.typography.titleSmall)
+                ViewerChoice(
+                    label = vstr(R.string.viewer_theme_system),
+                    selected = settings.theme == ViewerThemeMode.SYSTEM,
+                    onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.SYSTEM)) },
+                )
+                ViewerChoice(
+                    label = vstr(R.string.viewer_theme_light),
+                    selected = settings.theme == ViewerThemeMode.LIGHT,
+                    onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.LIGHT)) },
+                )
+                ViewerChoice(
+                    label = vstr(R.string.viewer_theme_dark),
+                    selected = settings.theme == ViewerThemeMode.DARK,
+                    onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.DARK)) },
+                )
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = vstr(R.string.viewer_appear_all),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = vstr(R.string.viewer_appear_all_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = aliasEnabled, onCheckedChange = onAliasChange)
+                }
+                Text(
+                    text = vstr(R.string.viewer_appear_all_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                HorizontalDivider()
+                Text(vstr(R.string.viewer_folder_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = vstr(
+                        if (folderGranted) {
+                            R.string.viewer_folder_access_saved
+                        } else {
+                            R.string.viewer_folder_access_none
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onClearFolderAccess,
+                    enabled = folderGranted,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(vstr(R.string.viewer_clear_folder_access))
+                }
+
+                HorizontalDivider()
+                Text(
+                    text = vstr(R.string.viewer_html_choices),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = vstr(R.string.viewer_html_choices_count, rememberedHtmlCount.toString()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onClearRememberedHtml,
+                    enabled = rememberedHtmlCount > 0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(vstr(R.string.viewer_clear_html_choices))
+                }
+
+                HorizontalDivider()
+                Text(vstr(R.string.viewer_downloads), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = vstr(
+                        R.string.viewer_downloads_summary,
+                        downloads.entries.size.toString(),
+                        formattedSize(downloads.totalBytes, language).orEmpty(),
+                        formattedSize(downloads.quotaBytes, language).orEmpty(),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (downloads.entries.isEmpty()) {
                     Text(
-                        text = vstr(R.string.viewer_appear_all),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = vstr(R.string.viewer_appear_all_summary),
+                        text = vstr(R.string.viewer_downloads_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                } else {
+                    downloads.entries.forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = listOfNotNull(
+                                        entry.host.takeIf { it.isNotBlank() },
+                                        formattedSize(entry.sizeBytes, language),
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { onOpenDownload(entry) }) {
+                                Text(vstr(R.string.viewer_download_open))
+                            }
+                            TextButton(onClick = { onDeleteDownload(entry) }) {
+                                Text(vstr(R.string.viewer_download_delete))
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Switch(checked = aliasEnabled, onCheckedChange = onAliasChange)
-            }
-            Text(
-                text = vstr(R.string.viewer_appear_all_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                OutlinedButton(
+                    onClick = onClearDownloads,
+                    enabled = downloads.entries.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(vstr(R.string.viewer_clear_downloads))
+                }
 
-            HorizontalDivider()
-            Text(
-                text = vplural(R.plurals.viewer_recents_count, recentsCount, recentsCount.toString()),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = vstr(R.string.viewer_recents_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = onClearRecents,
-                enabled = recentsCount > 0,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(vstr(R.string.viewer_clear_recents))
+                HorizontalDivider()
+                Text(vstr(R.string.viewer_cache), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = vstr(
+                        R.string.viewer_cache_summary,
+                        formattedSize(cacheBytes, language).orEmpty(),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onClearCache,
+                    enabled = cacheBytes > 0L,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(vstr(R.string.viewer_clear_cache))
+                }
+
+                HorizontalDivider()
+                Text(
+                    text = vplural(R.plurals.viewer_recents_count, recentsCount, recentsCount.toString()),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = vstr(R.string.viewer_recents_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onClearRecents,
+                    enabled = recentsCount > 0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(vstr(R.string.viewer_clear_recents))
+                }
+                Spacer(Modifier.height(16.dp))
             }
-            Spacer(Modifier.height(16.dp))
         }
         if (notice != null) NoticeBanner(notice, onDismissNotice)
+        if (linkDialogOpen) {
+            ViewerRemoteDialog(
+                onDismiss = { onLinkDialogOpenChange(false) },
+                onSubmit = { url, saveOffline ->
+                    onLinkDialogOpenChange(false)
+                    onRemoteSubmit(url, saveOffline)
+                },
+            )
+        }
     }
 }
 
@@ -380,6 +550,12 @@ private sealed interface PendingCreate {
 
     data class Copy(val file: ViewerFile) : PendingCreate
 }
+
+private data class ViewerActionItem(
+    val label: String,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+)
 
 @Composable
 fun ViewerContentScreen(
@@ -408,6 +584,8 @@ fun ViewerContentScreen(
     apkPreparation: ApkPreparation? = null,
     onInstallApk: suspend (ViewerFile) -> ApkInstallOutcome = { ApkInstallOutcome.FAILED },
     onOpenInstallSettings: () -> Unit = {},
+    onPrint: (ViewerFile) -> Unit = {},
+    saveOffline: suspend (ViewerFile) -> ViewerShelfError? = { null },
 ) {
     if (files.isEmpty()) return
     val context = LocalContext.current
@@ -427,6 +605,8 @@ fun ViewerContentScreen(
     var chromeVisible by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     var pendingCreate by remember { mutableStateOf<PendingCreate?>(null) }
+    var offlineConfirm by remember { mutableStateOf(false) }
+    var offlineSaving by remember { mutableStateOf(false) }
 
     val currentIndex =
         (if (imageGallery) pagerState.currentPage else plainIndex).coerceIn(0, files.lastIndex)
@@ -559,6 +739,8 @@ fun ViewerContentScreen(
         saving = false
         chromeVisible = true
         zoomed = false
+        offlineConfirm = false
+        offlineSaving = false
     }
 
     LaunchedEffect(current.uri, current.kind) {
@@ -573,7 +755,197 @@ fun ViewerContentScreen(
         cancelEnvEdit()
     }
 
+    val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
     val chromeShown = !inPip && (!imageGallery || chromeVisible || envEditing)
+    val statusText = if (files.size > 1) "${currentIndex + 1} / ${files.size}" else null
+    val actionItems: List<ViewerActionItem> =
+        if (envEditing) {
+            listOf(
+                ViewerActionItem(
+                    label = context.getString(R.string.viewer_cancel),
+                    enabled = !saving,
+                    onClick = { cancelEnvEdit() },
+                ),
+                ViewerActionItem(
+                    label = context.getString(
+                        if (saving) R.string.viewer_saving else R.string.viewer_save
+                    ),
+                    enabled = !saving,
+                    onClick = { saveEnvDraft(current) },
+                ),
+            )
+        } else {
+            buildList {
+                if (files.size > 1) {
+                    add(
+                        ViewerActionItem(
+                            label = context.getString(R.string.viewer_previous),
+                            enabled = currentIndex > 0,
+                            onClick = {
+                                val safe = (currentIndex - 1).coerceIn(0, files.lastIndex)
+                                if (imageGallery) {
+                                    scope.launch { pagerState.animateScrollToPage(safe) }
+                                } else {
+                                    plainIndex = safe
+                                }
+                            },
+                        )
+                    )
+                    add(
+                        ViewerActionItem(
+                            label = context.getString(R.string.viewer_next),
+                            enabled = currentIndex < files.lastIndex,
+                            onClick = {
+                                val safe = (currentIndex + 1).coerceIn(0, files.lastIndex)
+                                if (imageGallery) {
+                                    scope.launch { pagerState.animateScrollToPage(safe) }
+                                } else {
+                                    plainIndex = safe
+                                }
+                            },
+                        )
+                    )
+                }
+                if (current.loadError == null) {
+                    if (current.kind == ViewerKind.IMAGE || current.kind == ViewerKind.PDF) {
+                        add(
+                            ViewerActionItem(
+                                label = context.getString(R.string.viewer_print),
+                                onClick = { onPrint(current) },
+                            )
+                        )
+                    }
+                    if (current.kind == ViewerKind.TEXT && current.text != null) {
+                        add(
+                            ViewerActionItem(
+                                label = context.getString(R.string.viewer_copy),
+                                onClick = { copyText(current.text) },
+                            )
+                        )
+                    }
+                    if (current.kind == ViewerKind.ENV) {
+                        add(
+                            ViewerActionItem(
+                                label = context.getString(
+                                    if (envRevealed) {
+                                        R.string.viewer_env_hide
+                                    } else {
+                                        R.string.viewer_env_reveal
+                                    }
+                                ),
+                                onClick = { envRevealed = !envRevealed },
+                            )
+                        )
+                        add(
+                            ViewerActionItem(
+                                label = context.getString(R.string.viewer_edit),
+                                onClick = { startEdit(current) },
+                            )
+                        )
+                    }
+                    if (current.sourceHost != null && !current.sourceOffline) {
+                        add(
+                            ViewerActionItem(
+                                label = context.getString(R.string.viewer_offline_save),
+                                onClick = { offlineConfirm = true },
+                            )
+                        )
+                    }
+                    add(
+                        ViewerActionItem(
+                            label = context.getString(R.string.viewer_share),
+                            onClick = { onShare(current) },
+                        )
+                    )
+                    add(
+                        ViewerActionItem(
+                            label = context.getString(R.string.viewer_save_copy),
+                            onClick = { requestSaveCopy(current) },
+                        )
+                    )
+                    add(
+                        ViewerActionItem(
+                            label = context.getString(R.string.viewer_open_other),
+                            onClick = { onOpenOther(current) },
+                        )
+                    )
+                }
+            }
+        }
+
+    val content: @Composable () -> Unit = {
+        if (imageGallery) {
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = !zoomed && !envEditing,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val file = files[page]
+                ImagePage(
+                    file = file,
+                    onRetry = onRetry,
+                    onZoomChanged = { if (page == pagerState.currentPage) zoomed = it },
+                    onTap = {
+                        if (page == pagerState.currentPage) {
+                            chromeVisible = !chromeVisible
+                        }
+                    },
+                )
+            }
+        } else {
+            when (current.kind) {
+                ViewerKind.IMAGE -> ImagePage(
+                    file = current,
+                    onRetry = onRetry,
+                    onZoomChanged = { zoomed = it },
+                    onTap = { chromeVisible = !chromeVisible },
+                )
+                ViewerKind.TEXT -> TextPage(file = current, onRetry = onRetry)
+                ViewerKind.ENV -> EnvPage(
+                    file = current,
+                    revealed = envRevealed,
+                    editing = envEditing,
+                    draft = envDraft,
+                    saving = saving,
+                    onRetry = onRetry,
+                    onDraftChange = { value ->
+                        if (
+                            value.length <= ViewerFiles.EDIT_MAX_BYTES &&
+                                value.toByteArray(Charsets.UTF_8).size <=
+                                    ViewerFiles.EDIT_MAX_BYTES
+                        ) {
+                            envDraft = value
+                        } else {
+                            onNotice(context.getString(R.string.viewer_env_too_large))
+                        }
+                    },
+                )
+                ViewerKind.AUDIO, ViewerKind.VIDEO -> ViewerMediaPage(
+                    file = current,
+                    inPip = inPip,
+                    onRetry = onRetry,
+                    onVideoPlayingChanged = onVideoPlayingChanged,
+                    onVideoAspect = onVideoAspect,
+                    resumeFor = resumeFor,
+                    saveResume = saveResume,
+                )
+                ViewerKind.PDF -> ViewerPdfPage(file = current, onRetry = onRetry)
+                ViewerKind.DOCUMENT, ViewerKind.OFFICE ->
+                    DocumentPage(file = current, onOpen = { onOpenDocument(current) })
+                ViewerKind.APK ->
+                    ViewerApkPage(
+                        file = current,
+                        preparation = apkPreparation,
+                        language = language,
+                        onRetry = onRetry,
+                        onInstall = onInstallApk,
+                        onOpenInstallSettings = onOpenInstallSettings,
+                        onNotice = onNotice,
+                    )
+                else -> UnsupportedPage(file = current, onRetry = onRetry)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -600,101 +972,54 @@ fun ViewerContentScreen(
             )
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (imageGallery) {
-                HorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = !zoomed && !envEditing,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    val file = files[page]
-                    ImagePage(
-                        file = file,
-                        onRetry = onRetry,
-                        onZoomChanged = { if (page == pagerState.currentPage) zoomed = it },
-                        onTap = {
-                            if (page == pagerState.currentPage) {
-                                chromeVisible = !chromeVisible
-                            }
-                        },
-                    )
+        if (wideLayout) {
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    content()
                 }
-            } else {
-                when (current.kind) {
-                    ViewerKind.IMAGE -> ImagePage(
-                        file = current,
-                        onRetry = onRetry,
-                        onZoomChanged = { zoomed = it },
-                        onTap = { chromeVisible = !chromeVisible },
-                    )
-                    ViewerKind.TEXT -> TextPage(file = current, onRetry = onRetry)
-                    ViewerKind.ENV -> EnvPage(
-                        file = current,
-                        revealed = envRevealed,
-                        editing = envEditing,
-                        draft = envDraft,
-                        saving = saving,
-                        onRetry = onRetry,
-                        onDraftChange = { value ->
-                            if (
-                                value.length <= ViewerFiles.EDIT_MAX_BYTES &&
-                                    value.toByteArray(Charsets.UTF_8).size <=
-                                        ViewerFiles.EDIT_MAX_BYTES
-                            ) {
-                                envDraft = value
-                            } else {
-                                onNotice(context.getString(R.string.viewer_env_too_large))
-                            }
-                        },
-                    )
-                    ViewerKind.AUDIO, ViewerKind.VIDEO -> ViewerMediaPage(
-                        file = current,
-                        inPip = inPip,
-                        onRetry = onRetry,
-                        onVideoPlayingChanged = onVideoPlayingChanged,
-                        onVideoAspect = onVideoAspect,
-                        resumeFor = resumeFor,
-                        saveResume = saveResume,
-                    )
-                    ViewerKind.PDF -> ViewerPdfPage(file = current, onRetry = onRetry)
-                    ViewerKind.DOCUMENT, ViewerKind.OFFICE ->
-                        DocumentPage(file = current, onOpen = { onOpenDocument(current) })
-                    ViewerKind.APK ->
-                        ViewerApkPage(
-                            file = current,
-                            preparation = apkPreparation,
-                            language = language,
-                            onRetry = onRetry,
-                            onInstall = onInstallApk,
-                            onOpenInstallSettings = onOpenInstallSettings,
-                            onNotice = onNotice,
-                        )
-                    else -> UnsupportedPage(file = current, onRetry = onRetry)
-                }
-            }
-        }
-
-        if (chromeShown) {
-            if (envEditing) {
-                Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 1.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (chromeShown) {
+                    Surface(
+                        modifier = Modifier.width(300.dp).fillMaxHeight(),
+                        color = MaterialTheme.colorScheme.background,
+                        tonalElevation = 1.dp,
                     ) {
-                        OutlinedButton(
-                            onClick = { cancelEnvEdit() },
-                            enabled = !saving,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(vstr(R.string.viewer_cancel))
-                        }
-                        Button(onClick = { saveEnvDraft(current) }, enabled = !saving) {
-                            Text(vstr(if (saving) R.string.viewer_saving else R.string.viewer_save))
+                            if (statusText != null) {
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                            actionItems.forEach { item ->
+                                TextButton(
+                                    onClick = item.onClick,
+                                    enabled = item.enabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(item.label)
+                                }
+                            }
                         }
                     }
                 }
-            } else {
-                Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 1.dp) {
+            }
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                content()
+            }
+            if (chromeShown) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 1.dp,
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -702,75 +1027,89 @@ fun ViewerContentScreen(
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (files.size > 1) {
-                            fun goTo(target: Int) {
-                                val safe = target.coerceIn(0, files.lastIndex)
-                                if (imageGallery) {
-                                    scope.launch { pagerState.animateScrollToPage(safe) }
-                                } else {
-                                    plainIndex = safe
-                                }
-                            }
-                            TextButton(
-                                onClick = { goTo(currentIndex - 1) },
-                                enabled = currentIndex > 0,
-                            ) {
-                                Text(vstr(R.string.viewer_previous))
-                            }
+                        if (statusText != null) {
                             Text(
-                                text = "${currentIndex + 1} / ${files.size}",
+                                text = statusText,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 4.dp),
                             )
-                            TextButton(
-                                onClick = { goTo(currentIndex + 1) },
-                                enabled = currentIndex < files.lastIndex,
-                            ) {
-                                Text(vstr(R.string.viewer_next))
-                            }
                         }
-                        if (current.loadError == null) {
-                            if (current.kind == ViewerKind.TEXT && current.text != null) {
-                                TextButton(onClick = { copyText(current.text) }) {
-                                    Text(vstr(R.string.viewer_copy))
-                                }
-                            }
-                            if (current.kind == ViewerKind.ENV) {
-                                TextButton(onClick = { envRevealed = !envRevealed }) {
-                                    Text(
-                                        vstr(
-                                            if (envRevealed) {
-                                                R.string.viewer_env_hide
-                                            } else {
-                                                R.string.viewer_env_reveal
-                                            }
-                                        )
-                                    )
-                                }
-                                TextButton(onClick = { startEdit(current) }) {
-                                    Text(vstr(R.string.viewer_edit))
-                                }
-                            }
-                            TextButton(onClick = { onShare(current) }) {
-                                Text(vstr(R.string.viewer_share))
-                            }
-                            TextButton(onClick = { requestSaveCopy(current) }) {
-                                Text(vstr(R.string.viewer_save_copy))
-                            }
-                            TextButton(onClick = { onOpenOther(current) }) {
-                                Text(vstr(R.string.viewer_open_other))
+                        actionItems.forEach { item ->
+                            TextButton(onClick = item.onClick, enabled = item.enabled) {
+                                Text(item.label)
                             }
                         }
                     }
                 }
             }
-            if (notice != null) NoticeBanner(notice, onDismissNotice)
         }
+        if (chromeShown && notice != null) NoticeBanner(notice, onDismissNotice)
     }
 
     if (infoOpen) {
         ViewerInfoDialog(file = current, language = language, onDismiss = { infoOpen = false })
+    }
+    if (offlineConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!offlineSaving) offlineConfirm = false },
+            title = { Text(vstr(R.string.viewer_offline_save_title)) },
+            text = {
+                Text(
+                    vstr(
+                        R.string.viewer_offline_save_confirm,
+                        formattedSize(current.sizeBytes, language).orEmpty(),
+                        current.sourceHost.orEmpty(),
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (offlineSaving) return@TextButton
+                        offlineSaving = true
+                        scope.launch {
+                            val error =
+                                try {
+                                    saveOffline(current)
+                                } catch (_: Exception) {
+                                    ViewerShelfError.IO
+                                }
+                            offlineSaving = false
+                            offlineConfirm = false
+                            onNotice(
+                                context.getString(
+                                    if (error == null) {
+                                        R.string.viewer_offline_saved
+                                    } else {
+                                        viewerShelfErrorLabel(error)
+                                    }
+                                )
+                            )
+                        }
+                    },
+                    enabled = !offlineSaving,
+                ) {
+                    Text(
+                        vstr(
+                            if (offlineSaving) {
+                                R.string.viewer_saving
+                            } else {
+                                R.string.viewer_offline_save
+                            }
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { offlineConfirm = false },
+                    enabled = !offlineSaving,
+                ) {
+                    Text(vstr(R.string.viewer_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -1182,7 +1521,14 @@ private fun ViewerInfoDialog(
                         ViewerLocale.formatDate(it, language),
                     )
                 }
-                InfoRow(vstr(R.string.viewer_info_source), vstr(R.string.viewer_source_local))
+                val source =
+                    when {
+                        file.sourceHost == null -> vstr(R.string.viewer_source_local)
+                        file.sourceOffline ->
+                            vstr(R.string.viewer_source_offline, file.sourceHost)
+                        else -> vstr(R.string.viewer_source_remote, file.sourceHost)
+                    }
+                InfoRow(vstr(R.string.viewer_info_source), source)
             }
         },
         confirmButton = {
@@ -1210,7 +1556,7 @@ private fun InfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun formattedSize(bytes: Long?, language: ResolvedViewerLanguage): String? {
+internal fun formattedSize(bytes: Long?, language: ResolvedViewerLanguage): String? {
     if (bytes == null) return null
     val context = LocalContext.current
     val (number, unit) = ViewerLocale.byteParts(bytes, language)
