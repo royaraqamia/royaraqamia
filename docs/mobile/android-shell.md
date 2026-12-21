@@ -268,9 +268,13 @@ pull request (ADR-0090): `node scripts/android-shell-version.mjs` reads it, `-- 
 hand, and `.github/workflows/shell-version.yml` fails a pull request that edits it.
 
 `npm run android:test` runs the shell's JVM tests — the update decision and the download that verifies
-what may be installed. `.github/workflows/shell-tests.yml` runs them on any pull request that touches
-`android/**`, `capacitor.config.ts`, or the scripts that feed them, so they are checked where the shell
-changes rather than only on the machine that wrote them.
+what may be installed. `.github/workflows/shell-tests.yml` runs the full suite on any pull request
+that touches `android/**`, `capacitor.config.ts`, or the scripts that feed them, so they are checked
+where the shell changes rather than only on the machine that wrote them. Locally, agents run only
+the Gradle test class(es) the change reaches (`./android/gradlew -p android
+:app:testDebugUnitTest --tests <fully.qualified.Class>`) because `android:test` syncs the web bundle
+first; `:app:assembleDebug` is run when a compile, resource or manifest change needs that proof, not
+as a routine check.
 
 ## What the shell wires up
 

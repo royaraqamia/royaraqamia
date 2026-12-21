@@ -84,6 +84,12 @@ npx vitest run --changed     # or everything the diff reaches, resolved from git
 - **Build:** leave `npm run build` alone. Run it only when nothing cheaper would catch a broken
   build — `next.config.js`, routing, `proxy.ts`, a dependency, a server/client boundary, or a
   generated module — and then say in the pull request that you did.
+- **Android:** run only the Gradle unit-test classes the diff reaches
+  (`./android/gradlew -p android :app:testDebugUnitTest --tests <fully.qualified.Class>`), never
+  `npm run android:test` or the full suite — `shell-tests.yml` runs those on the pull request. Run
+  `:app:assembleDebug` only when a compile, resource or manifest change needs the build proof, or
+  the task asks for the APK. `android:release`, `android:aab` and `android:publish` are CI/owner
+  actions, not local checks; R8 needs the project's 4 GB heap.
 - **Never** weaken, skip or delete a gate to land. Fix the cause, not the symptom.
 
 ## 2a. A branch never carries a local squash copy
