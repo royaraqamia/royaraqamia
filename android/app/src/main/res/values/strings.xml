@@ -105,7 +105,7 @@
     <!-- Chat audio's own notification channel (issue #2231): a media session
          with the platform's controls, named for the member's clip. -->
     <string name="chat_audio_channel_name">صوت المحادثات</string>
-    <string name="chat_audio_channel_description">المشغِّل وأدوات التحكم بالرسائل الصوتية والملفات الصوتية.</string>
+    <string name="chat_audio_channel_description">المشغِّل وأدوات التحكم بالرسائل الصوتية والملفَّات الصوتية.</string>
 
     <!-- The reader's own failure face (#955): the vendored files are in the APK,
          so this is a build that lost them, not a network that went away. -->

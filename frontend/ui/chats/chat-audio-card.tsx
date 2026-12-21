@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Circle, Expand, FileText, Pause, Play, RotateCcw } from 'lucide-react';
+import { Expand, Pause, Play, RotateCcw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import {
@@ -11,8 +11,6 @@ import {
   rememberPeaks,
 } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
-import { markMediaPlayed } from '@/frontend/shared/media-progress';
-import { useMediaProgress } from '@/frontend/shared/use-media-progress';
 import {
   CHAT_AUDIO_SPEEDS,
   useChatAudio,
@@ -52,7 +50,6 @@ export function ChatAudioCard({
   onOpen,
   onForward,
   onJump,
-  transcript,
   transferState,
   onRetryTransfer,
 }: {
@@ -66,7 +63,6 @@ export function ChatAudioCard({
   onOpen?: () => void;
   onForward?: () => void;
   onJump?: () => void;
-  transcript?: string | null;
   transferState?: InlineTransferState;
   onRetryTransfer?: () => void;
 }) {
@@ -77,12 +73,9 @@ export function ChatAudioCard({
   const [failed, setFailed] = useState(false);
   const [decodedPeaks, setDecodedPeaks] = useState<number[]>([]);
   const [near, setNear] = useState(false);
-  const [showTranscript, setShowTranscript] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const resolved = useRef<string | null>(null);
   const activeRef = useRef(false);
-  const progress = useMediaProgress(attachment.id);
-  const played = progress?.completed === true;
 
   const active = track?.attachment.id === attachment.id;
   activeRef.current = active;
@@ -93,7 +86,6 @@ export function ChatAudioCard({
     cachedPeaks(attachment.id) ?? (storedPeaks.length > 0 ? storedPeaks : NO_PEAKS);
   const shownPeaks =
     active && peaks.length > 0 ? peaks : knownPeaks.length > 0 ? knownPeaks : decodedPeaks;
-  const transcriptText = transcript?.trim() ? transcript.trim() : null;
 
   // Read nothing until the row is near the viewport or the member reaches for it.
   useEffect(() => {
@@ -225,31 +217,6 @@ export function ChatAudioCard({
       onSelect: onOpen,
     });
   }
-  if (transcriptText) {
-    actions.push({
-      key: 'transcript',
-      label: showTranscript
-        ? AUDIO_CONTROLS_COPY.transcriptHide
-        : AUDIO_CONTROLS_COPY.transcriptShow,
-      icon: <FileText size={14} aria-hidden="true" />,
-      onSelect: () => setShowTranscript((current) => !current),
-      pressed: showTranscript,
-    });
-  }
-  actions.push({
-    key: 'played',
-    label: played ? AUDIO_CONTROLS_COPY.markUnplayed : AUDIO_CONTROLS_COPY.markPlayed,
-    icon: played ? (
-      <CheckCircle2 size={14} aria-hidden="true" />
-    ) : (
-      <Circle size={14} aria-hidden="true" />
-    ),
-    onSelect: () => {
-      markMediaPlayed(attachment.id, !played);
-      if (played && active) seek(0);
-    },
-    pressed: played,
-  });
   actions.push({
     key: 'speed',
     label: `${AUDIO_CONTROLS_COPY.speed} ${speed}x`,
@@ -282,7 +249,7 @@ export function ChatAudioCard({
         <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
       </span>
 
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
           onClick={press}
@@ -316,15 +283,6 @@ export function ChatAudioCard({
           actions={actions}
         />
       </div>
-
-      {transcriptText && showTranscript ? (
-        <p
-          dir="auto"
-          className="whitespace-pre-wrap rounded-lg bg-background/20 px-2 py-1 text-[11px] leading-relaxed"
-        >
-          {transcriptText}
-        </p>
-      ) : null}
 
       <audio
         src={near ? (url ?? undefined) : undefined}

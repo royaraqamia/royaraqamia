@@ -544,7 +544,7 @@ describe('ChatThreadView voice notes', () => {
     // not there is something to send.
     expect(screen.getByRole('button', { name: 'إرفاق ملف' })).toBeInTheDocument();
     // An empty field offers the microphone, never a send button nobody can press.
-    expect(screen.getByRole('button', { name: 'تسجيل رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تسجيل رسالة صوتيَّة' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'إرسال' })).toBeNull();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'نص الرسالة' }), {
@@ -553,7 +553,7 @@ describe('ChatThreadView voice notes', () => {
 
     // Typing turns the same slot into send, and the microphone stands down.
     expect(screen.getByRole('button', { name: 'إرسال' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'تسجيل رسالة صوتية' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'تسجيل رسالة صوتيَّة' })).toBeNull();
   });
 
   it('plays an audio attachment and leaves other files a chip', () => {
@@ -811,10 +811,10 @@ describe('ChatThreadView file previews', () => {
 
     render(<ChatThreadView conversationId="c-1" />);
 
-    expect(await screen.findByRole('slider', { name: 'رسالة صوتية' })).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'رسالة صوتيَّة' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'فتح voice.wav' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'فتح song.mp3' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتيَّة' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'إجراءات الملف song.mp3' })).toBeInTheDocument();
     expect(screen.getByText('song.mp3')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -1031,7 +1031,7 @@ describe('ChatThreadView assistant', () => {
     // ADR-0127: one row, so the paperclip and the microphone beside it are the
     // same controls in both threads.
     expect(screen.getByRole('button', { name: 'إرفاق ملف' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'تسجيل رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تسجيل رسالة صوتيَّة' })).toBeInTheDocument();
   });
 
   /**

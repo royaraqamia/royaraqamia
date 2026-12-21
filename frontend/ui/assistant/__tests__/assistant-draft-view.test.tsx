@@ -215,7 +215,7 @@ describe('AssistantDraftView composer', () => {
     render(<AssistantDraftView specialistKey={null} />);
 
     expect(screen.getByRole('button', { name: 'إرفاق ملف' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'تسجيل رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'تسجيل رسالة صوتيَّة' })).toBeInTheDocument();
     expect(screen.queryByText('أرسل رسالتك أولاً، ثم أضف المرفقات داخل المحادثة.')).toBeNull();
   });
 

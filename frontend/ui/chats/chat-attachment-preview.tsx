@@ -27,7 +27,6 @@ export function ChatAttachmentPreview({
   onDownload,
   onOpen,
   resolveUrl,
-  transcript,
   onForward,
   onJump,
   transferState,
@@ -45,8 +44,6 @@ export function ChatAttachmentPreview({
   onDownload: (attachment: ChatAttachment) => void;
   onOpen?: (attachment: ChatAttachment) => void;
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
-  /** The words of a voice note, when the message carries its transcript. */
-  transcript?: string | null;
   onForward?: (attachment: ChatAttachment) => void;
   onJump?: () => void;
   transferState?: InlineTransferState;
@@ -99,7 +96,6 @@ export function ChatAttachmentPreview({
         onOpen={open}
         onForward={forward}
         onJump={jump}
-        transcript={transcript}
         transferState={transferState}
         onRetryTransfer={onRetryTransfer}
       />
@@ -115,7 +111,6 @@ export function ChatAttachmentPreview({
         onOpen={open}
         onForward={forward}
         onJump={jump}
-        transcript={transcript}
         transferState={transferState}
         onRetryTransfer={onRetryTransfer}
       />

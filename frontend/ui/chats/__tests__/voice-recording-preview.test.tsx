@@ -28,6 +28,6 @@ describe('VoiceRecordingPreview', () => {
     render(<VoiceRecordingPreview file={clip()} durationMs={5_000} onDiscard={() => undefined} />);
 
     expect(screen.getByRole('button', { name: 'تشغيل الرسالة الصوتية' })).toBeTruthy();
-    expect(screen.getByRole('slider', { name: 'رسالة صوتية' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'رسالة صوتيَّة' })).toBeTruthy();
   });
 });

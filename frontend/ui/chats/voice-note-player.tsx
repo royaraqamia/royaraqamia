@@ -1,12 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Circle, Expand, FileText, Pause, Play, RotateCcw } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Expand, Pause, Play, RotateCcw } from 'lucide-react';
 
 import { cachedPeaks, fromWirePeaks } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
-import { markMediaPlayed } from '@/frontend/shared/media-progress';
-import { useMediaProgress } from '@/frontend/shared/use-media-progress';
 import {
   CHAT_AUDIO_SPEEDS,
   estimatedAudioDurationMs,
@@ -29,10 +27,10 @@ const NO_PEAKS: readonly number[] = [];
  * A received voice note (ADR-0127): play, seek and the clip's own shape.
  *
  * The bubble stays the WhatsApp/Telegram first state — play/pause, waveform
- * and its time — with every secondary action (forward, save, jump, transcript,
- * played state, speed, opening the full player) behind one overflow menu. The
- * bubble is a view of the page-level player, not a player of its own: the
- * sound survives a route change while this row comes and goes with the thread.
+ * and its time — with saving, forwarding, jumping to the message, speed and
+ * opening the full player behind one overflow menu. The bubble is a view of
+ * the page-level player, not a player of its own: the sound survives a route
+ * change while this row comes and goes with the thread.
  */
 export function VoiceNotePlayer({
   conversationId,
@@ -45,7 +43,6 @@ export function VoiceNotePlayer({
   onOpen,
   onForward,
   onJump,
-  transcript,
   transferState,
   onRetryTransfer,
 }: {
@@ -59,7 +56,6 @@ export function VoiceNotePlayer({
   onOpen?: () => void;
   onForward?: () => void;
   onJump?: () => void;
-  transcript?: string | null;
   transferState?: InlineTransferState;
   onRetryTransfer?: () => void;
 }) {
@@ -77,10 +73,6 @@ export function VoiceNotePlayer({
     registerBubble,
   } = useChatAudio();
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [showTranscript, setShowTranscript] = useState(false);
-  const progress = useMediaProgress(attachment.id);
-  const played = progress?.completed === true;
-
   const active = track?.attachment.id === attachment.id;
   const playing = active && status === 'playing';
   const failed = active && status === 'error';
@@ -90,7 +82,6 @@ export function VoiceNotePlayer({
   const knownPeaks =
     cachedPeaks(attachment.id) ?? (storedPeaks.length > 0 ? storedPeaks : NO_PEAKS);
   const shownPeaks = active && peaks.length > 0 ? peaks : knownPeaks;
-  const transcriptText = transcript?.trim() ? transcript.trim() : null;
 
   useEffect(() => {
     if (!active) return;
@@ -142,31 +133,6 @@ export function VoiceNotePlayer({
       onSelect: onOpen,
     });
   }
-  if (transcriptText) {
-    actions.push({
-      key: 'transcript',
-      label: showTranscript
-        ? AUDIO_CONTROLS_COPY.transcriptHide
-        : AUDIO_CONTROLS_COPY.transcriptShow,
-      icon: <FileText size={14} aria-hidden="true" />,
-      onSelect: () => setShowTranscript((current) => !current),
-      pressed: showTranscript,
-    });
-  }
-  actions.push({
-    key: 'played',
-    label: played ? AUDIO_CONTROLS_COPY.markUnplayed : AUDIO_CONTROLS_COPY.markPlayed,
-    icon: played ? (
-      <CheckCircle2 size={14} aria-hidden="true" />
-    ) : (
-      <Circle size={14} aria-hidden="true" />
-    ),
-    onSelect: () => {
-      markMediaPlayed(attachment.id, !played);
-      if (played && active) seek(0);
-    },
-    pressed: played,
-  });
   actions.push({
     key: 'speed',
     label: `${AUDIO_CONTROLS_COPY.speed} ${speed}x`,
@@ -179,8 +145,12 @@ export function VoiceNotePlayer({
   });
 
   return (
-    <div ref={rootRef} data-chat-audio-bubble={attachment.id} className="flex flex-col gap-0.5">
-      <div className="flex min-w-52 items-center gap-2">
+    <div
+      ref={rootRef}
+      data-chat-audio-bubble={attachment.id}
+      className="flex min-w-0 flex-col gap-0.5"
+    >
+      <div className="flex w-full min-w-52 items-center gap-2">
         <button
           type="button"
           onClick={press}
@@ -203,7 +173,7 @@ export function VoiceNotePlayer({
           label={VOICE_COPY.voiceNote}
           bars={32}
           tone={mine ? 'onPrimary' : 'default'}
-          className="flex-1"
+          className="min-w-0 flex-1"
         />
 
         <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
@@ -216,15 +186,6 @@ export function VoiceNotePlayer({
           actions={actions}
         />
       </div>
-
-      {transcriptText && showTranscript ? (
-        <p
-          dir="auto"
-          className="whitespace-pre-wrap rounded-lg bg-background/20 px-2 py-1 text-[11px] leading-relaxed"
-        >
-          {transcriptText}
-        </p>
-      ) : null}
     </div>
   );
 }

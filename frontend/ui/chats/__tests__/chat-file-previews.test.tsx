@@ -83,12 +83,12 @@ describe('chat bubble file previews', () => {
     const file = attachment('v-1', 'voice.wav', 'audio/wav', 48_000);
     const { onDownload, onOpen } = preview(file);
 
-    expect(screen.getByRole('slider', { name: 'رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'رسالة صوتيَّة' })).toBeInTheDocument();
     expect(screen.getByText('0:00 / 0:02')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'سرعة التشغيل' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'فتح voice.wav' })).toBeNull();
 
-    const trigger = screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتية' });
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتيَّة' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'فتح في المشغّل' }));

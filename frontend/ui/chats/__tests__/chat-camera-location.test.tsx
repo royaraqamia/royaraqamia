@@ -51,7 +51,7 @@ describe('the attachment sheet (ADR-0267)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'إرفاق ملف' }));
 
     expect(await screen.findByRole('button', { name: 'الكاميرا' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'الصور والملفات' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'الصُّور والملفَّات' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'الموقع' })).toBeNull();
   });
 

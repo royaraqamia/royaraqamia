@@ -64,7 +64,7 @@ export const CHAT_THREAD_COPY = {
   lastSeenToday: 'آخر ظهور اليوم الساعة {time}',
   lastSeenYesterday: 'آخر ظهور أمس الساعة {time}',
   lastSeenOn: 'آخر ظهور {date} الساعة {time}',
-  recordLabel: 'تسجيل رسالة صوتية',
+  recordLabel: 'تسجيل رسالة صوتيَّة',
   stopRecording: 'إيقاف وإرسال',
   cancelRecording: 'إلغاء التسجيل',
   reportSent: 'تم إرسال الإبلاغ',

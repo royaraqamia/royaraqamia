@@ -221,7 +221,7 @@ describe('PricingView', () => {
     // Nor is a per-service cap or the per-turn app calls sold here: both are
     // enforced and named where the member meets the wall.
     expect(screen.queryByText(/عنصر من كل خدمة/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/رسالة صوتية/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/رسالة صوتيَّة/)).not.toBeInTheDocument();
     expect(screen.queryByText(/استدعاءات تطبيقات/)).not.toBeInTheDocument();
   });
 

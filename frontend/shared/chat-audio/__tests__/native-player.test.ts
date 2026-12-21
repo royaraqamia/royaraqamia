@@ -19,7 +19,7 @@ const IDLE: NativeChatAudioStatePayload = {
 const PLAYING: NativeChatAudioStatePayload = {
   status: 'playing',
   id: 'note-1',
-  title: 'رسالة صوتية',
+  title: 'رسالة صوتيَّة',
   position: 12.5,
   duration: 30,
   speed: 1.5,
@@ -29,7 +29,7 @@ const PLAYING: NativeChatAudioStatePayload = {
 const TRACK: ChatAudioTrack = {
   id: 'note-1',
   url: 'https://example.test/signed?token=abc',
-  title: 'رسالة صوتية',
+  title: 'رسالة صوتيَّة',
 };
 
 class FakePlugin implements NativeChatAudioPlugin {

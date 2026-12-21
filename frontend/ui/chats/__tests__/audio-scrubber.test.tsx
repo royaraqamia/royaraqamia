@@ -28,12 +28,19 @@ describe('AudioScrubber', () => {
         positionMs={0}
         durationMs={18_000}
         onSeek={onSeek}
-        label="رسالة صوتية"
+        label="رسالة صوتيَّة"
       />
     );
 
     const slider = attachGeometry();
     expect(slider).toHaveClass('touch-none');
+    expect(slider).toHaveClass('overflow-hidden');
+    const bars = slider.querySelectorAll('span');
+    expect(bars.length).toBeGreaterThan(0);
+    for (const bar of bars) {
+      expect(bar).toHaveClass('min-w-0');
+      expect(bar).toHaveClass('shrink');
+    }
     expect(screen.getByText('0:00 / 0:18')).toBeInTheDocument();
 
     fireEvent.pointerDown(slider, { clientX: 90, pointerId: 1, button: 0 });
@@ -53,7 +60,7 @@ describe('AudioScrubber', () => {
         positionMs={0}
         durationMs={18_000}
         onSeek={() => {}}
-        label="رسالة صوتية"
+        label="رسالة صوتيَّة"
       />
     );
 
@@ -71,7 +78,7 @@ describe('AudioScrubber', () => {
         positionMs={4_000}
         durationMs={18_000}
         onSeek={onSeek}
-        label="رسالة صوتية"
+        label="رسالة صوتيَّة"
       />
     );
 
@@ -90,7 +97,7 @@ describe('AudioScrubber', () => {
         positionMs={0}
         durationMs={18_000}
         onSeek={onSeek}
-        label="رسالة صوتية"
+        label="رسالة صوتيَّة"
         disabled
       />
     );

@@ -31,6 +31,6 @@ describe('SubscribePlanSummary', () => {
     expect(screen.queryByText(/عنصر من كل خدمة/)).not.toBeInTheDocument();
     expect(screen.queryByText(/خصم/)).not.toBeInTheDocument();
     expect(screen.queryByText(/تطبيقات/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/رسالة صوتية/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/رسالة صوتيَّة/)).not.toBeInTheDocument();
   });
 });

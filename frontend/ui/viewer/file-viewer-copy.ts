@@ -37,7 +37,7 @@ export const FILE_VIEWER_COPY = {
   noMembers: 'لم نجد عضواً بهذا الاسم',
   attachment: 'مرفق',
   fileActions: 'إجراءات الملف',
-  voiceNote: 'رسالة صوتية',
+  voiceNote: 'رسالة صوتيَّة',
   // PDF viewer
   searchDocument: 'ابحث في المستند',
   searchPrevious: 'النتيجة السابقة',

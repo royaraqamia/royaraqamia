@@ -49,7 +49,7 @@ import { DismissThenNavigateLink } from '@/frontend/ui/shared/dismiss-then-navig
 import { CHAT_FORWARD_MESSAGE_COPY as CHAT_FORWARD_COPY } from './chat-forward-message-copy';
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
-import { canEditChatMessage, chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';
+import { canEditChatMessage } from '@/shared/contracts/chat-constants';
 import type { ChatAttachment, ChatMessage, ChatThread } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { chatMediaList } from '@/shared/contracts/chat-media-constants';
@@ -858,7 +858,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                               onDownload={onDownload}
                               onOpen={onOpen}
                               resolveUrl={resolveAttachmentUrl}
-                              transcript={null}
                               compact
                               onForward={
                                 onForwardMessage ? () => onForwardMessage(message) : undefined
@@ -902,9 +901,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                             onDownload={onDownload}
                             onOpen={onOpen}
                             resolveUrl={resolveAttachmentUrl}
-                            transcript={
-                              chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null
-                            }
                             onForward={
                               onForwardMessage ? () => onForwardMessage(message) : undefined
                             }

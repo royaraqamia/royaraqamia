@@ -246,13 +246,13 @@ describe('BlogpressMediaService.uploadImage', () => {
 
     const result = await service.uploadImage(buildForm(makeFile()), 'user-123');
 
-    expect(result).toEqual({ error: 'تخزين الصور في الموقع ممتلئ، حاول لاحقاً' });
+    expect(result).toEqual({ error: 'تخزين الصُّور في الموقع ممتلئ، حاول لاحقاً' });
     expect(repository.uploadImage).not.toHaveBeenCalled();
   });
 
   it.each([
     ['post image member storage is full', 'تخزين صورك ممتلئ، احذف صورة قديمة ثم أعد المحاولة'],
-    ['post image project storage is full', 'تخزين الصور في الموقع ممتلئ، حاول لاحقاً'],
+    ['post image project storage is full', 'تخزين الصُّور في الموقع ممتلئ، حاول لاحقاً'],
   ])('names the trigger refusal "%s" in the product voice', async (reason, sentence) => {
     const { service } = makeRepo({
       uploadImage: vi.fn().mockResolvedValue({ error: 'فشل رفع الصورة', reason }),

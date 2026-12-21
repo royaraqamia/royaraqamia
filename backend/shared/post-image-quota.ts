@@ -6,7 +6,7 @@
  */
 export const POST_IMAGE_QUOTA_REFUSALS = {
   'post image member storage is full': 'تخزين صورك ممتلئ، احذف صورة قديمة ثم أعد المحاولة',
-  'post image project storage is full': 'تخزين الصور في الموقع ممتلئ، حاول لاحقاً',
+  'post image project storage is full': 'تخزين الصُّور في الموقع ممتلئ، حاول لاحقاً',
 } as const;
 
 export type PostImageQuotaReason = keyof typeof POST_IMAGE_QUOTA_REFUSALS;

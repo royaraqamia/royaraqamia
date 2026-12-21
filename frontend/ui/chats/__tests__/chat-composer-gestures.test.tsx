@@ -82,7 +82,7 @@ function renderComposer(onRecorded = vi.fn(), onRecovered = vi.fn()) {
   const spies = renderRow(onRecorded, onRecovered);
   return {
     ...spies,
-    mic: screen.getByRole('button', { name: 'تسجيل رسالة صوتية' }),
+    mic: screen.getByRole('button', { name: 'تسجيل رسالة صوتيَّة' }),
   };
 }
 

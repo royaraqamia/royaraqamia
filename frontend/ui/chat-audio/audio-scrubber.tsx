@@ -159,7 +159,7 @@ export const AudioScrubber = memo(function AudioScrubber({
         }}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex min-w-0 touch-none select-none items-end gap-0.5 rounded-sm outline-none',
+          'flex min-w-0 touch-none select-none items-end gap-px overflow-hidden rounded-sm outline-none',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           seekable ? (dragging ? 'cursor-grabbing' : 'cursor-pointer') : 'cursor-default',
           height
@@ -172,7 +172,7 @@ export const AudioScrubber = memo(function AudioScrubber({
               key={index}
               aria-hidden
               className={cn(
-                'w-0.5 shrink-0 rounded-full transition-opacity duration-75',
+                'w-0.5 min-w-0 shrink rounded-full transition-opacity duration-75',
                 tone === 'onPrimary' ? 'bg-primary-foreground' : 'bg-foreground',
                 reached ? 'opacity-100' : 'opacity-40'
               )}

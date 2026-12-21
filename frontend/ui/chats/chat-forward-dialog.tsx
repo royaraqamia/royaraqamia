@@ -21,6 +21,8 @@ import {
 } from '@/frontend/ui/primitives/dialog';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
 import { MemberHandle } from '@/frontend/ui/shared/member-handle';
+import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+import { SearchField } from '@/frontend/ui/shared/search-field';
 import type {
   ChatConversationSummary,
   ChatForwardMember,
@@ -461,26 +463,24 @@ export function ChatForwardDialog({
           <div className="relative">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute inset-s-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/60"
+              className="pointer-events-none absolute inset-s-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/40"
             />
-            <input
+            <SearchField
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={COPY.forwardSearchPlaceholder}
               aria-label={COPY.forwardSearchLabel}
-              autoComplete="off"
               spellCheck={false}
-              dir="auto"
-              className="h-10 w-full rounded-xl border border-border/60 bg-muted/30 ps-9 pe-9 text-sm text-foreground outline-none placeholder:text-metadata transition-colors focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+              dir={query ? 'auto' : 'rtl'}
             />
             {query !== '' && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label={COPY.forwardSearchClear}
-                className="absolute inset-e-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                className="absolute inset-e-3 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-muted-foreground/20 text-muted-foreground transition-colors hover:bg-muted-foreground/30"
               >
-                <X size={14} aria-hidden="true" />
+                <X size={12} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -585,15 +585,15 @@ export function ChatForwardDialog({
             >
               {COPY.forwardCancel}
             </button>
-            <button
+            <HeroCtaButton
               type="button"
               onClick={send}
               disabled={selected.size === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="h-10 max-sm:h-10 sm:h-10 gap-1.5 px-4 max-sm:px-4 sm:px-4 text-sm max-sm:text-sm sm:text-sm"
             >
               <Forward size={15} aria-hidden="true" />
               {COPY.forwardSend}
-            </button>
+            </HeroCtaButton>
           </div>
         </footer>
       </DialogContent>

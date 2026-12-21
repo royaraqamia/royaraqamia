@@ -87,7 +87,7 @@ function loadAudio(audio: FakeAudio, duration = 120) {
 describe('ViewerAudio', () => {
   it('opens the labeled queue, switches clips and auto-advances at the end', async () => {
     const queue: ViewerAudioQueueItem[] = [
-      { id: 'clip-1', fileName: 'voice-note.wav', label: 'رسالة صوتية · نور', galleryIndex: 0 },
+      { id: 'clip-1', fileName: 'voice-note.wav', label: 'رسالة صوتيَّة · نور', galleryIndex: 0 },
       { id: 'clip-2', fileName: 'two.mp3', galleryIndex: 2 },
     ];
     const { audio, onSelectQueue } = renderAudio({ queue });
@@ -101,7 +101,7 @@ describe('ViewerAudio', () => {
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'رسالة صوتية · نور' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'رسالة صوتيَّة · نور' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'two.mp3' }));
     expect(onSelectQueue).toHaveBeenCalledWith(2);
 
@@ -113,18 +113,12 @@ describe('ViewerAudio', () => {
     expect(onSelectQueue).toHaveBeenLastCalledWith(2);
   });
 
-  it('shows a transcript when one is available', () => {
-    renderAudio({ transcript: 'مرحباً بكم في الرسالة الصوتية' });
-    const toggle = screen.getByRole('button', { name: 'عرض النص' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('مرحباً بكم في الرسالة الصوتية')).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(screen.getByText('مرحباً بكم في الرسالة الصوتية')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'إخفاء النص' })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
+  it('does not show transcript, played or sleep-timer controls', () => {
+    renderAudio();
+    expect(screen.queryByRole('button', { name: 'عرض النص' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'إخفاء النص' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'تعليم كمستمع' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'مؤقت النوم' })).toBeNull();
   });
 
   it('resumes a saved position and persists progress while playing', async () => {
@@ -203,25 +197,10 @@ describe('ViewerAudio', () => {
     expect(audio.__time).toBe(30);
   });
 
-  it('arms a sleep timer that pauses the active player', async () => {
-    vi.useFakeTimers();
-    try {
-      const { audio } = renderAudio();
-      audio.__duration = 120;
-      fireEvent.loadedMetadata(audio);
-      fireEvent.click(screen.getByRole('button', { name: 'تشغيل' }));
-      fireEvent.change(screen.getByRole('combobox', { name: 'مؤقت النوم' }), {
-        target: { value: '5' },
-      });
-      expect(pauseSpy).not.toHaveBeenCalled();
-      await act(async () => {
-        vi.advanceTimersByTime(5 * 60_000);
-      });
-      expect(pauseSpy).toHaveBeenCalled();
-      expect(screen.getByRole('combobox', { name: 'مؤقت النوم' })).toHaveValue('');
-    } finally {
-      vi.useRealTimers();
-    }
+  it('does not expose a sleep timer', () => {
+    renderAudio();
+    expect(screen.queryByRole('combobox', { name: 'مؤقت النوم' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'إيقاف المؤقت' })).toBeNull();
   });
 
   it('skips ±10s with the transport controls', async () => {

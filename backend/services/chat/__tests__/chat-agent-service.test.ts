@@ -1299,7 +1299,7 @@ describe('the assistant turn', () => {
     ).rejects.toMatchObject({
       status: 422,
       message:
-        'لا أستطيع قراءة هذا النوع من الملفات. أرسل صورة أو مستنداً أو ملفاً نصياً أو رسالة صوتية.',
+        'لا أستطيع قراءة هذا النوع من الملفَّات. أرسل صورة أو مستنداً أو ملفاً نصياً أو رسالة صوتيَّة.',
     });
 
     expect(chats.sendMessage).not.toHaveBeenCalled();

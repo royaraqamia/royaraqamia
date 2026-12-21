@@ -21,9 +21,6 @@ import {
 import { fetchAuthorized } from '@/frontend/transport/http';
 import { formatAttachmentSize } from '@/frontend/shared/format-bytes';
 import { isGenericVoiceNoteName } from '@/frontend/shared/chat-audio/voice-file-name';
-import { markMediaPlayed } from '@/frontend/shared/media-progress';
-import { useMediaProgress } from '@/frontend/shared/use-media-progress';
-import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
 
 import {
   Dialog,
@@ -107,16 +104,6 @@ function audioQueueLabel(item: FileViewerItem): string {
   ]
     .filter((part): part is string => Boolean(part))
     .join(' · ');
-}
-
-function PlayedMenuItem({ id }: { id: string }) {
-  const progress = useMediaProgress(id);
-  const played = progress?.completed === true;
-  return (
-    <DropdownMenuItem onSelect={() => markMediaPlayed(id, !played)}>
-      {played ? AUDIO_CONTROLS_COPY.markUnplayed : AUDIO_CONTROLS_COPY.markPlayed}
-    </DropdownMenuItem>
-  );
 }
 
 interface DocumentTextResponse {
@@ -455,7 +442,6 @@ export function FileViewer({
             conversationId={item.conversationId}
             url={url!}
             name={viewerTitle(item)}
-            transcript={item.transcript}
             queue={audioQueue}
             onSelectQueue={onIndexChange}
             onError={() => setFailed(true)}
@@ -578,7 +564,6 @@ export function FileViewer({
                     {FILE_VIEWER_COPY.fileInfo}
                   </DropdownMenuItem>
                 ) : null}
-                {kind === 'audio' || kind === 'video' ? <PlayedMenuItem id={item.id} /> : null}
                 {onJumpToMessage && item.messageId ? (
                   <DropdownMenuItem onSelect={() => onJumpToMessage(item)}>
                     <MessageSquare aria-hidden="true" />
