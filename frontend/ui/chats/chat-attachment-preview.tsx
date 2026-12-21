@@ -84,6 +84,9 @@ export function ChatAttachmentPreview({
 
   if (kind === 'audio') {
     const download = () => onDownload(attachment);
+    const open = onOpen ? () => onOpen(attachment) : undefined;
+    const forward = onForward ? () => onForward(attachment) : undefined;
+    const jump = onJump;
     return chatAttachmentIsVoiceNote(attachment.mimeType) ? (
       <VoiceNotePlayer
         conversationId={conversationId}
@@ -93,9 +96,10 @@ export function ChatAttachmentPreview({
         mine={mine}
         resolveUrl={resolveUrl}
         onDownload={download}
-        downloadLabel={label}
+        onOpen={open}
+        onForward={forward}
+        onJump={jump}
         transcript={transcript}
-        menu={menu}
         transferState={transferState}
         onRetryTransfer={onRetryTransfer}
       />
@@ -108,9 +112,10 @@ export function ChatAttachmentPreview({
         mine={mine}
         resolveUrl={resolveUrl}
         onDownload={download}
-        downloadLabel={label}
+        onOpen={open}
+        onForward={forward}
+        onJump={jump}
         transcript={transcript}
-        menu={menu}
         transferState={transferState}
         onRetryTransfer={onRetryTransfer}
       />

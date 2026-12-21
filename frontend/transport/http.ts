@@ -10,6 +10,7 @@ import {
   nativeAuthAccessToken,
   nativeAuthGeneration,
   nativeAuthRefresh,
+  nativeAuthRestore,
 } from '@/frontend/shared/native-auth';
 import { requestAppUpdate } from '@/frontend/shared/shell-update';
 
@@ -162,10 +163,20 @@ async function fetchWithBundleAuth(
 
   if (bundled && !headers.has('Authorization')) {
     bearer = nativeAuthAccessToken();
-    if (bearer) {
+    if (!bearer) {
+      // A reloaded or recreated bundle can start a screen's read before the
+      // session provider has restored the native token. Wait for that one
+      // shared restore instead of sending an anonymous request and painting a
+      // false "failed to load" state.
+      const restored = await nativeAuthRestore();
+      if (restored.ok && restored.state.accessToken) {
+        bearer = restored.state.accessToken;
+        generation = restored.state.generation;
+      }
+    } else {
       generation = nativeAuthGeneration();
-      headers.set('Authorization', `Bearer ${bearer}`);
     }
+    if (bearer) headers.set('Authorization', `Bearer ${bearer}`);
   }
 
   let res = await fetchOrNetworkError(url, { ...options, headers });

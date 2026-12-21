@@ -23,7 +23,12 @@ function defineAttachmentRoute<const F extends RouteFacts>(
 export const GET = defineAttachmentRoute(
   { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
   {
-    handler: async ({ identity, params }) =>
-      getChatAttachment(identity, params.id, params.attachmentId),
+    handler: async ({ identity, params, request }) =>
+      getChatAttachment(
+        identity,
+        params.id,
+        params.attachmentId,
+        request.nextUrl.searchParams.get('download') === '1'
+      ),
   }
 );

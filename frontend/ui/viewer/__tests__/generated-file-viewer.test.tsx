@@ -46,8 +46,12 @@ describe('GeneratedFileViewer', () => {
 
     const viewer = await screen.findByRole('dialog', { name: 'spendtrack.csv' });
     expect(await within(viewer).findByText(/date,amount/)).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+    const trigger = within(viewer).getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });
 
   it('opens a generated QR as a zoomable picture', async () => {
@@ -59,7 +63,12 @@ describe('GeneratedFileViewer', () => {
     // The stage owns the fingers: the browser's own pinch must not zoom the
     // page instead of the picture.
     expect(picture.parentElement).toHaveClass('touch-none');
-    expect(within(viewer).getByRole('button', { name: 'تكبير' })).toBeInTheDocument();
+    const trigger = within(viewer).getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'تكبير' }));
+    await waitFor(() => expect(picture.style.transform).toContain('scale('));
   });
 
   it('puts a picture away when it is dragged down', async () => {

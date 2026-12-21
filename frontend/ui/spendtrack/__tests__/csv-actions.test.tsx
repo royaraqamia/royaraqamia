@@ -25,6 +25,11 @@ describe('CsvActions export', () => {
     });
     const viewer = await screen.findByRole('dialog', { name: 'spendtrack.csv' });
     expect(await within(viewer).findByText(/date,amount,category/)).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+    const trigger = within(viewer).getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    expect(
+      within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'تنزيل' })
+    ).toBeInTheDocument();
   });
 });

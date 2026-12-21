@@ -109,7 +109,7 @@ public class ChatRecorderPlugin extends Plugin {
                 payload.put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP));
                 payload.put("durationMs", result.durationMs);
                 payload.put("mimeType", "audio/wav");
-                payload.put("fileName", "voice-note.wav");
+                payload.put("fileName", "voice-note-" + new java.text.SimpleDateFormat("yyyy-MM-dd-HHmmss", java.util.Locale.US).format(new java.util.Date()) + ".wav");
                 call.resolve(payload);
             } catch (Exception failure) {
                 call.reject("the recording could not be read");

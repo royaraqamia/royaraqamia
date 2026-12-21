@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { getChatMedia } from '@/backend/controllers/chat';
+import { getChatMedia, getChatMediaDownload } from '@/backend/controllers/chat';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { toNextResponse } from '@/backend/transport/http-result';
 import { defineStreamRoute } from '@/backend/transport/route';
@@ -21,7 +21,17 @@ export const GET = defineStreamRoute(
         return NextResponse.json({ success: false, error: 'الملف غير موجود' }, { status: 400 });
       }
 
-      const response = toNextResponse(await getChatMedia(identity, conversationId, storagePath));
+      const download = request.nextUrl.searchParams.get('download') === '1';
+      const response = toNextResponse(
+        download
+          ? await getChatMediaDownload(
+              identity,
+              conversationId,
+              storagePath,
+              request.nextUrl.searchParams.get('name')
+            )
+          : await getChatMedia(identity, conversationId, storagePath)
+      );
       response.headers.set('Cache-Control', NO_STORE['Cache-Control']);
       return response;
     },

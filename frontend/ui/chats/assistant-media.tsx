@@ -168,9 +168,11 @@ export function AssistantMedia({
                   threadTitle={threadTitle ?? ''}
                   mine={mine}
                   resolveUrl={resolveUrl}
-                  downloadLabel={label}
+                  onDownload={onDownloadMedia ? () => onDownloadMedia(item) : undefined}
+                  onOpen={onOpen ? () => onOpen(item) : undefined}
+                  onForward={onForward ? () => onForward(item) : undefined}
+                  onJump={onJump}
                   transcript={item.transcript}
-                  menu={menu}
                   transferState={transferState}
                   onRetryTransfer={onRetryTransfer}
                 />

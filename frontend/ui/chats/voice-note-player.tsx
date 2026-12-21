@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, FileText, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Circle, Expand, FileText, Pause, Play, RotateCcw } from 'lucide-react';
 
 import { cachedPeaks, fromWirePeaks } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
+import { markMediaPlayed } from '@/frontend/shared/media-progress';
+import { useMediaProgress } from '@/frontend/shared/use-media-progress';
 import {
   CHAT_AUDIO_SPEEDS,
   estimatedAudioDurationMs,
@@ -12,24 +14,25 @@ import {
 } from '@/frontend/state/chats/chat-audio-context';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
-import { MediaPlayedButton, SleepTimerSelect } from '@/frontend/ui/chat-audio/audio-controls';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
-import { MediaTransferOverlay, type InlineTransferState } from './chat-inline-actions';
+import {
+  ChatInlineMenu,
+  MediaTransferOverlay,
+  type ChatMenuAction,
+  type InlineTransferState,
+} from './chat-inline-actions';
 import { VOICE_COPY } from './voice-copy';
 
 const NO_PEAKS: readonly number[] = [];
-const SKIP_MS = 10_000;
 
 /**
- * A received voice note (ADR-0127): play, seek, speed, ±10s and the clip's own
- * shape, plus a transcript toggle when the message carries its words.
+ * A received voice note (ADR-0127): play, seek and the clip's own shape.
  *
- * The bubble is a view of the page-level player now, not a player of its own.
- * That is what lets the sound survive a route change: the `<audio>` element (or
- * the Android service) lives beside the layout, while this row comes and goes
- * with the thread. The signed URL is still asked for on the first press rather
- * than on render, and the peaks are read from the row or decoded once
- * into a cache both the bubble and the floating bar draw from.
+ * The bubble stays the WhatsApp/Telegram first state — play/pause, waveform
+ * and its time — with every secondary action (forward, save, jump, transcript,
+ * played state, speed, opening the full player) behind one overflow menu. The
+ * bubble is a view of the page-level player, not a player of its own: the
+ * sound survives a route change while this row comes and goes with the thread.
  */
 export function VoiceNotePlayer({
   conversationId,
@@ -39,9 +42,10 @@ export function VoiceNotePlayer({
   mine,
   resolveUrl,
   onDownload,
-  downloadLabel,
+  onOpen,
+  onForward,
+  onJump,
   transcript,
-  menu,
   transferState,
   onRetryTransfer,
 }: {
@@ -52,9 +56,10 @@ export function VoiceNotePlayer({
   mine: boolean;
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
   onDownload?: () => void;
-  downloadLabel?: string;
+  onOpen?: () => void;
+  onForward?: () => void;
+  onJump?: () => void;
   transcript?: string | null;
-  menu?: ReactNode;
   transferState?: InlineTransferState;
   onRetryTransfer?: () => void;
 }) {
@@ -69,12 +74,12 @@ export function VoiceNotePlayer({
     toggle,
     seek,
     setSpeed,
-    sleepTimerMinutes,
-    setSleepTimer,
     registerBubble,
   } = useChatAudio();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
+  const progress = useMediaProgress(attachment.id);
+  const played = progress?.completed === true;
 
   const active = track?.attachment.id === attachment.id;
   const playing = active && status === 'playing';
@@ -128,10 +133,50 @@ export function VoiceNotePlayer({
     );
   }
 
-  const smallControl = cn(
-    'grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-    mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
-  );
+  const actions: ChatMenuAction[] = [];
+  if (onOpen) {
+    actions.push({
+      key: 'open',
+      label: VOICE_COPY.openPlayer,
+      icon: <Expand size={14} aria-hidden="true" />,
+      onSelect: onOpen,
+    });
+  }
+  if (transcriptText) {
+    actions.push({
+      key: 'transcript',
+      label: showTranscript
+        ? AUDIO_CONTROLS_COPY.transcriptHide
+        : AUDIO_CONTROLS_COPY.transcriptShow,
+      icon: <FileText size={14} aria-hidden="true" />,
+      onSelect: () => setShowTranscript((current) => !current),
+      pressed: showTranscript,
+    });
+  }
+  actions.push({
+    key: 'played',
+    label: played ? AUDIO_CONTROLS_COPY.markUnplayed : AUDIO_CONTROLS_COPY.markPlayed,
+    icon: played ? (
+      <CheckCircle2 size={14} aria-hidden="true" />
+    ) : (
+      <Circle size={14} aria-hidden="true" />
+    ),
+    onSelect: () => {
+      markMediaPlayed(attachment.id, !played);
+      if (played && active) seek(0);
+    },
+    pressed: played,
+  });
+  actions.push({
+    key: 'speed',
+    label: `${AUDIO_CONTROLS_COPY.speed} ${speed}x`,
+    icon: (
+      <span className="font-digits w-3.5 text-center text-[11px]" aria-hidden="true">
+        {speed}x
+      </span>
+    ),
+    onSelect: cycleSpeed,
+  });
 
   return (
     <div ref={rootRef} data-chat-audio-bubble={attachment.id} className="flex flex-col gap-0.5">
@@ -161,92 +206,15 @@ export function VoiceNotePlayer({
           className="flex-1"
         />
 
-        <button
-          type="button"
-          onClick={cycleSpeed}
-          aria-label={VOICE_COPY.speed}
-          className={cn(
-            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-            mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
-          )}
-        >
-          {speed}x
-        </button>
-
-        {onDownload ? (
-          <button
-            type="button"
-            onClick={onDownload}
-            aria-label={downloadLabel ?? VOICE_COPY.download}
-            className={cn(
-              'grid size-7 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-              mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
-            )}
-          >
-            <Download size={13} aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
-        <button
-          type="button"
-          disabled={!active}
-          onClick={() => {
-            if (active) seek(Math.max(0, positionMs - SKIP_MS));
-          }}
-          aria-label={AUDIO_CONTROLS_COPY.backTen}
-          title={AUDIO_CONTROLS_COPY.backTen}
-          className={cn(smallControl, 'disabled:opacity-35')}
-        >
-          <RotateCcw size={11} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          disabled={!active}
-          onClick={() => {
-            if (active) seek(positionMs + SKIP_MS);
-          }}
-          aria-label={AUDIO_CONTROLS_COPY.forwardTen}
-          title={AUDIO_CONTROLS_COPY.forwardTen}
-          className={cn(smallControl, 'disabled:opacity-35')}
-        >
-          <RotateCw size={11} aria-hidden="true" />
-        </button>
-        <MediaPlayedButton
-          id={attachment.id}
-          className="size-6"
-          onToggled={(nowPlayed) => {
-            if (!nowPlayed && active) seek(0);
-          }}
-        />
-        {transcriptText && (
-          <button
-            type="button"
-            onClick={() => setShowTranscript((current) => !current)}
-            aria-label={
-              showTranscript
-                ? AUDIO_CONTROLS_COPY.transcriptHide
-                : AUDIO_CONTROLS_COPY.transcriptShow
-            }
-            aria-expanded={showTranscript}
-            title={
-              showTranscript
-                ? AUDIO_CONTROLS_COPY.transcriptHide
-                : AUDIO_CONTROLS_COPY.transcriptShow
-            }
-            className={smallControl}
-          >
-            <FileText size={11} aria-hidden="true" />
-          </button>
-        )}
-        <SleepTimerSelect
-          value={sleepTimerMinutes}
-          onChange={setSleepTimer}
-          className="[&_select]:h-6 [&_select]:px-1 [&_select]:text-[10px]"
-        />
         <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
-        {menu}
+        <ChatInlineMenu
+          tone={mine ? 'onPrimary' : 'default'}
+          label={VOICE_COPY.voiceNote}
+          onSave={onDownload}
+          onForward={onForward}
+          onJump={onJump}
+          actions={actions}
+        />
       </div>
 
       {transcriptText && showTranscript ? (

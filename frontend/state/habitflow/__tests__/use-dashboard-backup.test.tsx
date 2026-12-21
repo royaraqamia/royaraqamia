@@ -137,7 +137,11 @@ describe('useDashboardBackup (local day, not the UTC day)', () => {
     const viewer = await screen.findByRole('dialog', {
       name: 'habitflow_backup_2026-10-31.json',
     });
-    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
+    const trigger = within(viewer).getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'تنزيل' })).toBeInTheDocument();
     await waitFor(() => expect(viewer.querySelector('pre')).not.toBeNull());
   });
 

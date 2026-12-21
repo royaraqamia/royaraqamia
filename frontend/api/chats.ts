@@ -21,6 +21,9 @@ import type {
   ChatThread,
 } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
+import { chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import type { VisualSpec } from '@/shared/contracts/visual';
 import type { TeamSpecialist, TeamThreadStart } from '@/shared/contracts/team';
@@ -307,15 +310,38 @@ export async function getChatAttachmentUrls(
  */
 export async function getChatAttachmentUrl(
   conversationId: string,
-  attachmentId: string
+  attachmentId: string,
+  options: { download?: boolean } = {}
 ): Promise<{ url: string; fileName: string; inline: boolean } | null> {
+  const query = options.download ? '?download=1' : '';
   const result = await request<ChatAttachmentResponse>(
-    `/api/chats/${conversationId}/attachments/${attachmentId}`,
+    `/api/chats/${conversationId}/attachments/${attachmentId}${query}`,
     { cache: 'no-store' }
   );
 
   if (!result.success || !result.url) return null;
   return { url: result.url, fileName: result.fileName ?? '', inline: result.inline === true };
+}
+
+/**
+ * One generated file's explicit download URL: the same membership-checked
+ * signed storage URL as the media route, signed with an attachment disposition
+ * and its display name so no webview or browser needs to render it.
+ */
+export async function getChatMediaDownloadUrl(media: ChatMedia): Promise<string | null> {
+  const location = chatMediaLocation(media.url);
+  if (!location.conversationId || !location.path) return null;
+  const query = new URLSearchParams({
+    conversationId: location.conversationId,
+    path: location.path,
+    download: '1',
+    name: chatMediaFileName(media),
+  });
+  const result = await request<{ success: boolean; url?: string }>(
+    `/api/chats/media?${query.toString()}`,
+    { cache: 'no-store' }
+  );
+  return result.url ?? null;
 }
 
 export async function respondToChat(

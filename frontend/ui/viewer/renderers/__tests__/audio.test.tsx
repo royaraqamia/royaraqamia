@@ -85,9 +85,9 @@ function loadAudio(audio: FakeAudio, duration = 120) {
 }
 
 describe('ViewerAudio', () => {
-  it('shows the queue, switches clips and auto-advances at the end', async () => {
+  it('opens the labeled queue, switches clips and auto-advances at the end', async () => {
     const queue: ViewerAudioQueueItem[] = [
-      { id: 'clip-1', fileName: 'one.mp3', galleryIndex: 0 },
+      { id: 'clip-1', fileName: 'voice-note.wav', label: 'رسالة صوتية · نور', galleryIndex: 0 },
       { id: 'clip-2', fileName: 'two.mp3', galleryIndex: 2 },
     ];
     const { audio, onSelectQueue } = renderAudio({ queue });
@@ -95,12 +95,13 @@ describe('ViewerAudio', () => {
 
     const list = await screen.findByRole('region', { name: 'قائمة التشغيل' });
     expect(list).toHaveTextContent('1 من 2');
-    expect(screen.getByRole('button', { name: 'two.mp3' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'المقطع السابق' })).toBeDisabled();
+    const toggle = screen.getByRole('button', { name: /قائمة التشغيل/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'two.mp3' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'المقطع التالي' }));
-    expect(onSelectQueue).toHaveBeenCalledWith(2);
-
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'رسالة صوتية · نور' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'two.mp3' }));
     expect(onSelectQueue).toHaveBeenCalledWith(2);
 
@@ -126,7 +127,7 @@ describe('ViewerAudio', () => {
     );
   });
 
-  it('resumes a saved position, persists progress and toggles played state', async () => {
+  it('resumes a saved position and persists progress while playing', async () => {
     writeMediaProgress('clip-1', {
       positionMs: 45_000,
       durationMs: 120_000,
@@ -137,17 +138,19 @@ describe('ViewerAudio', () => {
     loadAudio(audio);
     expect(audio.__time).toBe(45);
     expect(screen.getByText('0:45 / 2:00')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'تعليم كمستمع' })).toBeNull();
 
-    const played = screen.getByRole('button', { name: 'تعليم كمستمع' });
-    expect(played).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(played);
+    audio.__time = 60;
+    act(() => {
+      fireEvent.timeUpdate(audio);
+    });
+    expect(readMediaProgress('clip-1')?.positionMs).toBe(60_000);
+
+    audio.__time = 120;
+    act(() => {
+      fireEvent.ended(audio);
+    });
     expect(readMediaProgress('clip-1')?.completed).toBe(true);
-    expect(audio.__time).toBe(45);
-    expect(await screen.findByRole('button', { name: 'تعليم كغير مستمع' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'تعليم كغير مستمع' }));
-    expect(readMediaProgress('clip-1')?.completed).toBe(false);
-    expect(audio.__time).toBe(0);
   });
 
   it('registers Media Session play, pause and seek handlers', async () => {

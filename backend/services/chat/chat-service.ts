@@ -72,6 +72,20 @@ import {
   type ChatLocationProvider,
 } from '@/backend/services/chat/chat-location';
 
+/** A display name for `Content-Disposition`: one printable leaf, never a path. */
+function safeDownloadName(value: string, storagePath: string): string {
+  const printable = Array.from(value)
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join('');
+  const leaf = printable.split(/[\\/]/).pop()?.trim().slice(0, 160);
+  if (leaf) return leaf;
+  const fallback = storagePath.split('/').pop()?.trim();
+  return fallback && fallback.length > 0 ? fallback : 'media';
+}
+
 /**
  * A refusal the surface can act on. `status` is the HTTP status the controller
  * answers, so a policy outcome (you are not in this thread) never reads as a
@@ -1214,14 +1228,15 @@ export class ChatService {
   async attachmentUrl(
     userId: string,
     conversationId: string,
-    attachmentId: string
+    attachmentId: string,
+    forceDownload = false
   ): Promise<{ url: string; fileName: string; mimeType: string; inline: boolean }> {
     await this.assertMember(userId, conversationId);
 
     const attachment = await this.repo.findAttachmentInConversation(conversationId, attachmentId);
     if (!attachment) throw new ChatError(404, 'المرفق غير موجود');
 
-    const inline = chatAttachmentIsInlineImage(attachment.mimeType);
+    const inline = !forceDownload && chatAttachmentIsInlineImage(attachment.mimeType);
     const url = await this.deps.attachments.signedUrl(
       attachment.storagePath,
       inline ? null : attachment.fileName
@@ -1374,12 +1389,20 @@ export class ChatService {
    * conversation it came from. The signed URL lives a minute, so a copy taken
    * from the response is worthless by the time it is replayed.
    */
-  async mediaUrl(userId: string, conversationId: string, storagePath: string): Promise<string> {
+  async mediaUrl(
+    userId: string,
+    conversationId: string,
+    storagePath: string,
+    downloadName: string | null = null
+  ): Promise<string> {
     await this.assertMember(userId, conversationId);
     if (!storagePath.startsWith(`${conversationId}/`)) {
       throw new ChatError(404, 'الملف غير موجود');
     }
-    const url = await this.deps.attachments.signedUrl(storagePath, null);
+    const url = await this.deps.attachments.signedUrl(
+      storagePath,
+      downloadName ? safeDownloadName(downloadName, storagePath) : null
+    );
     if (!url) throw new ChatError(502, CHAT_THREAD_SERVER_COPY.downloadFailed);
     return url;
   }

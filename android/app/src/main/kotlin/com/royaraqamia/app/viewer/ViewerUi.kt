@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -130,15 +131,17 @@ internal fun NoticeBanner(text: String, onDismiss: () -> Unit) {
 internal fun ViewerTopBar(
     title: String,
     onBack: () -> Unit,
+    subtitle: String? = null,
     showMenu: Boolean = false,
     menuExpanded: Boolean = false,
     onMenuExpandedChange: (Boolean) -> Unit = {},
     onInfo: () -> Unit = {},
     onSettings: () -> Unit = {},
+    actions: List<ViewerActionItem> = emptyList(),
 ) {
     Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 1.dp) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
@@ -147,13 +150,23 @@ internal fun ViewerTopBar(
                     contentDescription = vstr(R.string.viewer_back),
                 )
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-            )
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (showMenu) {
                 Box {
                     IconButton(onClick = { onMenuExpandedChange(true) }) {
@@ -166,6 +179,17 @@ internal fun ViewerTopBar(
                         expanded = menuExpanded,
                         onDismissRequest = { onMenuExpandedChange(false) },
                     ) {
+                        actions.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.label) },
+                                enabled = item.enabled,
+                                onClick = {
+                                    onMenuExpandedChange(false)
+                                    item.onClick()
+                                },
+                            )
+                        }
+                        if (actions.isNotEmpty()) HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text(vstr(R.string.viewer_info)) },
                             onClick = {
@@ -551,7 +575,7 @@ private sealed interface PendingCreate {
     data class Copy(val file: ViewerFile) : PendingCreate
 }
 
-private data class ViewerActionItem(
+internal data class ViewerActionItem(
     val label: String,
     val enabled: Boolean = true,
     val onClick: () -> Unit,
@@ -957,6 +981,7 @@ fun ViewerContentScreen(
         if (chromeShown) {
             ViewerTopBar(
                 title = current.displayName,
+                subtitle = statusText,
                 onBack = {
                     if (envEditing) {
                         cancelEnvEdit()
@@ -969,6 +994,7 @@ fun ViewerContentScreen(
                 onMenuExpandedChange = { menuOpen = it },
                 onInfo = { infoOpen = true },
                 onSettings = onOpenSettings,
+                actions = if (wideLayout) emptyList() else actionItems,
             )
         }
 
@@ -1015,7 +1041,9 @@ fun ViewerContentScreen(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 content()
             }
-            if (chromeShown) {
+            if (chromeShown && envEditing) {
+                // Only an explicit edit has a persistent bottom bar (Cancel/Save);
+                // every other action lives in the top overflow menu.
                 Surface(
                     color = MaterialTheme.colorScheme.background,
                     tonalElevation = 1.dp,
@@ -1023,18 +1051,10 @@ fun ViewerContentScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (statusText != null) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
-                        }
                         actionItems.forEach { item ->
                             TextButton(onClick = item.onClick, enabled = item.enabled) {
                                 Text(item.label)
@@ -1286,7 +1306,7 @@ private fun TextPage(file: ViewerFile, onRetry: () -> Unit) {
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
                     lineHeight = 21.sp,
-                    textDirection = TextDirection.Ltr,
+                    textDirection = TextDirection.Content,
                 ),
             )
         }

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, FileText, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Circle, Expand, FileText, Pause, Play, RotateCcw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import {
@@ -11,6 +11,8 @@ import {
   rememberPeaks,
 } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
+import { markMediaPlayed } from '@/frontend/shared/media-progress';
+import { useMediaProgress } from '@/frontend/shared/use-media-progress';
 import {
   CHAT_AUDIO_SPEEDS,
   useChatAudio,
@@ -18,11 +20,12 @@ import {
 } from '@/frontend/state/chats/chat-audio-context';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
-import { MediaPlayedButton, SleepTimerSelect } from '@/frontend/ui/chat-audio/audio-controls';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
 import {
+  ChatInlineMenu,
   MediaLoadingPill,
   MediaTransferOverlay,
+  type ChatMenuAction,
   type InlineTransferState,
 } from './chat-inline-actions';
 import { CHAT_FILE_PREVIEWS_COPY } from './chat-file-previews-copy';
@@ -31,17 +34,12 @@ import { revokePreviewUrl } from './video-first-frame';
 
 const NO_PEAKS: readonly number[] = [];
 const CHAT_AUDIO_ROOT_MARGIN = '200px 0px';
-const SKIP_MS = 10_000;
 
 /**
  * A piece of audio that is not a voice note (#2233): it plays where it
- * sits, in the voice note's shape — play, waveform, speed, ±10s and a sleep
- * timer — with the file's own name on a line above it. It is the same
- * page-level player as the voice note, drawn as a row.
- *
- * The URL, duration metadata and waveform decode wait for the row to come
- * near the scroll viewport or receive first intent (#2626): a long thread
- * should not mint a signed URL or decode audio for rows nobody has reached.
+ * sits, in the voice note's shape — play, waveform, speed and the clip's own
+ * time row — with the file's own name on a line above it and secondary
+ * actions in the shared overflow menu.
  */
 export function ChatAudioCard({
   conversationId,
@@ -51,9 +49,10 @@ export function ChatAudioCard({
   mine,
   resolveUrl,
   onDownload,
-  downloadLabel,
+  onOpen,
+  onForward,
+  onJump,
   transcript,
-  menu,
   transferState,
   onRetryTransfer,
 }: {
@@ -64,26 +63,15 @@ export function ChatAudioCard({
   mine: boolean;
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
   onDownload?: () => void;
-  downloadLabel?: string;
+  onOpen?: () => void;
+  onForward?: () => void;
+  onJump?: () => void;
   transcript?: string | null;
-  menu?: ReactNode;
   transferState?: InlineTransferState;
   onRetryTransfer?: () => void;
 }) {
-  const {
-    track,
-    status,
-    positionMs,
-    durationMs,
-    speed,
-    peaks,
-    play,
-    toggle,
-    seek,
-    setSpeed,
-    sleepTimerMinutes,
-    setSleepTimer,
-  } = useChatAudio();
+  const { track, status, positionMs, durationMs, speed, peaks, play, toggle, seek, setSpeed } =
+    useChatAudio();
   const [url, setUrl] = useState<string | null>(null);
   const [metaDurationMs, setMetaDurationMs] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -93,6 +81,8 @@ export function ChatAudioCard({
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const resolved = useRef<string | null>(null);
   const activeRef = useRef(false);
+  const progress = useMediaProgress(attachment.id);
+  const played = progress?.completed === true;
 
   const active = track?.attachment.id === attachment.id;
   activeRef.current = active;
@@ -226,12 +216,53 @@ export function ChatAudioCard({
     );
   }
 
+  const actions: ChatMenuAction[] = [];
+  if (onOpen) {
+    actions.push({
+      key: 'open',
+      label: VOICE_COPY.openPlayer,
+      icon: <Expand size={14} aria-hidden="true" />,
+      onSelect: onOpen,
+    });
+  }
+  if (transcriptText) {
+    actions.push({
+      key: 'transcript',
+      label: showTranscript
+        ? AUDIO_CONTROLS_COPY.transcriptHide
+        : AUDIO_CONTROLS_COPY.transcriptShow,
+      icon: <FileText size={14} aria-hidden="true" />,
+      onSelect: () => setShowTranscript((current) => !current),
+      pressed: showTranscript,
+    });
+  }
+  actions.push({
+    key: 'played',
+    label: played ? AUDIO_CONTROLS_COPY.markUnplayed : AUDIO_CONTROLS_COPY.markPlayed,
+    icon: played ? (
+      <CheckCircle2 size={14} aria-hidden="true" />
+    ) : (
+      <Circle size={14} aria-hidden="true" />
+    ),
+    onSelect: () => {
+      markMediaPlayed(attachment.id, !played);
+      if (played && active) seek(0);
+    },
+    pressed: played,
+  });
+  actions.push({
+    key: 'speed',
+    label: `${AUDIO_CONTROLS_COPY.speed} ${speed}x`,
+    icon: (
+      <span className="font-digits w-3.5 text-center text-[11px]" aria-hidden="true">
+        {speed}x
+      </span>
+    ),
+    onSelect: cycleSpeed,
+  });
+
   const control = cn(
     'grid h-8 w-8 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-    mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
-  );
-  const smallControl = cn(
-    'grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
   );
 
@@ -249,10 +280,9 @@ export function ChatAudioCard({
         </span>
         {near && !url ? <MediaLoadingPill /> : null}
         <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
-        {menu}
       </span>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={press}
@@ -263,19 +293,6 @@ export function ChatAudioCard({
           className={control}
         >
           {playing ? <Pause size={14} /> : <Play size={14} className="translate-x-0.5" />}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (active) seek(Math.max(0, positionMs - SKIP_MS));
-          }}
-          disabled={!active}
-          aria-label={AUDIO_CONTROLS_COPY.backTen}
-          title={AUDIO_CONTROLS_COPY.backTen}
-          className={cn(smallControl, 'disabled:opacity-35')}
-        >
-          <RotateCcw size={11} aria-hidden="true" />
         </button>
 
         <AudioScrubber
@@ -290,78 +307,14 @@ export function ChatAudioCard({
           className="min-w-0 flex-1"
         />
 
-        <button
-          type="button"
-          onClick={() => {
-            if (active) seek(positionMs + SKIP_MS);
-          }}
-          disabled={!active}
-          aria-label={AUDIO_CONTROLS_COPY.forwardTen}
-          title={AUDIO_CONTROLS_COPY.forwardTen}
-          className={cn(smallControl, 'disabled:opacity-35')}
-        >
-          <RotateCw size={11} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          onClick={cycleSpeed}
-          aria-label={VOICE_COPY.speed}
-          className={cn(
-            'font-digits shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-            mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
-          )}
-        >
-          {speed}x
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-        <MediaPlayedButton
-          id={attachment.id}
-          className="size-6"
-          onToggled={(nowPlayed) => {
-            if (!nowPlayed && active) seek(0);
-          }}
+        <ChatInlineMenu
+          tone={mine ? 'onPrimary' : 'default'}
+          label={attachment.fileName}
+          onSave={onDownload}
+          onForward={onForward}
+          onJump={onJump}
+          actions={actions}
         />
-        {transcriptText && (
-          <button
-            type="button"
-            onClick={() => setShowTranscript((current) => !current)}
-            aria-label={
-              showTranscript
-                ? AUDIO_CONTROLS_COPY.transcriptHide
-                : AUDIO_CONTROLS_COPY.transcriptShow
-            }
-            aria-expanded={showTranscript}
-            title={
-              showTranscript
-                ? AUDIO_CONTROLS_COPY.transcriptHide
-                : AUDIO_CONTROLS_COPY.transcriptShow
-            }
-            className={cn(
-              'grid size-6 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-              mine ? 'bg-primary-foreground/20' : 'bg-foreground/10'
-            )}
-          >
-            <FileText size={11} aria-hidden="true" />
-          </button>
-        )}
-        <SleepTimerSelect
-          value={sleepTimerMinutes}
-          onChange={setSleepTimer}
-          className="[&_select]:h-6 [&_select]:px-1 [&_select]:text-[10px]"
-        />
-        {onDownload ? (
-          <button
-            type="button"
-            onClick={onDownload}
-            aria-label={downloadLabel ?? VOICE_COPY.download}
-            className={smallControl}
-          >
-            <Download size={12} aria-hidden="true" />
-          </button>
-        ) : null}
       </div>
 
       {transcriptText && showTranscript ? (
