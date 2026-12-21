@@ -1,4 +1,4 @@
-# The daily jobs that used to be Vercel Cron entries (ADR-0174), plus the
+# The scheduled jobs that used to be Vercel Cron entries (ADR-0174), plus the
 # database scheduler's own check and the assistant's scheduled runs.
 #
 # The routes did not change: each one authorises itself from
@@ -10,7 +10,7 @@
 #
 # Two properties of GitHub's scheduler are load-bearing:
 #   - A schedule runs in the default branch only, and can drift 5-15 minutes when
-#     the queue is busy. None of these three is time-critical; the only ordering
+#     the queue is busy. None of these jobs is minute-critical; the only ordering
 #     that matters is `catalog` before `mcp-catalog-agent.yml` at 04:45, and an
 #     hour of headroom absorbs the drift.
 #   - GitHub disables a schedule after 60 days without repository activity. This
@@ -48,8 +48,8 @@ on:
     #        queue drained all day; this call is the fallback and the health
     #        check that turns a due backlog red.
     - cron: '30 4 * * *'
-    # 06:00 — refresh the market rates before the day's readers arrive.
-    - cron: '0 6 * * *'
+    # hourly — refresh the market rates so intraday metals and parallel rates stay fresh.
+    - cron: '0 * * * *'
     # 07:00 — check the database's own 23+ pg_cron jobs against their declared
     #         intervals. A dark job turns this job red (#1744).
     - cron: '0 7 * * *'
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 10
     if: >-
       (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","rates"]'), inputs.job))
-      || (github.event_name == 'schedule' && github.event.schedule == '0 6 * * *')
+      || (github.event_name == 'schedule' && github.event.schedule == '0 * * * *')
     steps:
       - name: GET /api/rates/refresh
         env:
