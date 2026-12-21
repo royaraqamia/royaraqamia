@@ -405,6 +405,9 @@ fun ViewerContentScreen(
     resumeFor: suspend (String) -> Long = { 0L },
     saveResume: (String, Long, Long) -> Unit = { _, _, _ -> },
     onOpenDocument: (ViewerFile) -> Unit = {},
+    apkPreparation: ApkPreparation? = null,
+    onInstallApk: suspend (ViewerFile) -> ApkInstallOutcome = { ApkInstallOutcome.FAILED },
+    onOpenInstallSettings: () -> Unit = {},
 ) {
     if (files.isEmpty()) return
     val context = LocalContext.current
@@ -656,6 +659,16 @@ fun ViewerContentScreen(
                     ViewerKind.PDF -> ViewerPdfPage(file = current, onRetry = onRetry)
                     ViewerKind.DOCUMENT, ViewerKind.OFFICE ->
                         DocumentPage(file = current, onOpen = { onOpenDocument(current) })
+                    ViewerKind.APK ->
+                        ViewerApkPage(
+                            file = current,
+                            preparation = apkPreparation,
+                            language = language,
+                            onRetry = onRetry,
+                            onInstall = onInstallApk,
+                            onOpenInstallSettings = onOpenInstallSettings,
+                            onNotice = onNotice,
+                        )
                     else -> UnsupportedPage(file = current, onRetry = onRetry)
                 }
             }

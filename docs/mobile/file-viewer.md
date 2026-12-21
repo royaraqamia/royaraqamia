@@ -6,7 +6,8 @@
 [file-viewer-phase-0.md](file-viewer-phase-0.md); Phase 1:
 [file-viewer-phase-1.md](file-viewer-phase-1.md); Phase 2:
 [file-viewer-phase-2.md](file-viewer-phase-2.md); Phase 3:
-[file-viewer-phase-3.md](file-viewer-phase-3.md).
+[file-viewer-phase-3.md](file-viewer-phase-3.md); Phase 4:
+[file-viewer-phase-4.md](file-viewer-phase-4.md).
 This is the work order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
 
 ## Owner decisions
@@ -385,6 +386,9 @@ user-facing release note under `## Release note`.
 - Exit: security review of the installer and details screen; hostile APK fixtures; install, cancel,
   permission-denied, wrong-signer/update and split-set cases on device; release note describing the
   user-visible action; Play-distribution impact recorded as a decision, not assumed.
+  Implementation landed 2026-12-21: [file-viewer-phase-4.md](file-viewer-phase-4.md); device
+  install, PackageInstaller-confirmation and hostile-fixture gates remain open, and the
+  Play-distribution decision is recorded in the report.
 
 ### Phase 5 — Complete entry points and delivery gate
 
