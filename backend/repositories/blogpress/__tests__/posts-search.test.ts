@@ -13,6 +13,7 @@ function createClient() {
     }),
     is: vi.fn(() => builder),
     eq: vi.fn(() => builder),
+    lte: vi.fn(() => builder),
     order: vi.fn(() => builder),
     range: vi.fn(() => ({ data: [], count: 0 })),
   };

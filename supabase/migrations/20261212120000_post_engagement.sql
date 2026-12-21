@@ -90,8 +90,9 @@ create index if not exists idx_post_comments_author_created
 
 alter table public.post_comments enable row level security;
 
--- A comment is public exactly while its post is: the same three conditions the
--- posts policy asks, plus the tombstone the comment itself may carry.
+-- A comment is public exactly while its post is: the public-post predicate
+-- `private.post_is_public` (20270336000000_one_public_post_predicate.sql),
+-- plus the tombstone the comment itself may carry.
 drop policy if exists "Published post comments are public" on public.post_comments;
 create policy "Published post comments are public"
   on public.post_comments

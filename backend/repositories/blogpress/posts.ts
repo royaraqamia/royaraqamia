@@ -27,13 +27,11 @@ import {
 } from '@/backend/shared/sync-page';
 import { SYNC_PAGE_SIZE, SYNC_TOMBSTONE_RETENTION_MS } from '@/shared/contracts/sync-page';
 import { decodeFeedCursor, encodeFeedCursor, feedCursorFilter } from './feed-cursor';
+import { applyPublicPostFilter } from './public-post-filter';
 import { estimateReadingTime, postExcerpt } from '@/shared/reading-time';
 import { sanitizeOrFilterTerm } from '@/backend/shared/postgrest-or-filter';
 import { isNotFoundError, repositoryFailure } from '@/backend/shared/repository-error';
 import { AppError } from '@/backend/shared/errors';
-
-const PUBLISHED_POSTS_FILTER =
-  'or(status.eq.published,and(status.eq.scheduled,publish_at.lte.now))';
 
 /** Card projection used by the public feed and related posts — includes `content`. */
 const POST_SUMMARY_COLUMNS =
@@ -144,12 +142,9 @@ export function createPostsRepository(
         postIds = await postIdsForCategory(categoryId);
       }
 
-      let queryBuilder = supabase
-        .from('posts')
-        .select(POST_SUMMARY_COLUMNS, { count: 'exact' })
-        .or(PUBLISHED_POSTS_FILTER)
-        .eq('community_visible', true)
-        .is('deleted_at', null);
+      let queryBuilder = applyPublicPostFilter(
+        supabase.from('posts').select(POST_SUMMARY_COLUMNS, { count: 'exact' })
+      );
 
       if (postIds) {
         queryBuilder = queryBuilder.in('id', postIds);
@@ -194,12 +189,7 @@ export function createPostsRepository(
         postIds = await postIdsForCategory(categoryId);
       }
 
-      let queryBuilder = supabase
-        .from('posts')
-        .select(POST_SUMMARY_COLUMNS)
-        .or(PUBLISHED_POSTS_FILTER)
-        .eq('community_visible', true)
-        .is('deleted_at', null);
+      let queryBuilder = applyPublicPostFilter(supabase.from('posts').select(POST_SUMMARY_COLUMNS));
 
       if (authorId) {
         queryBuilder = queryBuilder.eq('author_id', authorId);
@@ -251,12 +241,9 @@ export function createPostsRepository(
       // answer for a viewer who is not signed in.
       const decoded = cursor ? decodeFeedCursor(cursor) : null;
 
-      let queryBuilder = supabase
-        .from('following_feed')
-        .select(POST_SUMMARY_COLUMNS)
-        .or(PUBLISHED_POSTS_FILTER)
-        .eq('community_visible', true)
-        .is('deleted_at', null);
+      let queryBuilder = applyPublicPostFilter(
+        supabase.from('following_feed').select(POST_SUMMARY_COLUMNS)
+      );
 
       const search = sanitizeOrFilterTerm(query);
       if (search) {
@@ -289,12 +276,9 @@ export function createPostsRepository(
     },
 
     async getFeaturedPublishedByAuthor(authorId: string): Promise<PostSummary | null> {
-      const { data, error } = await supabase
-        .from('posts')
-        .select(POST_SUMMARY_COLUMNS)
-        .or(PUBLISHED_POSTS_FILTER)
-        .eq('community_visible', true)
-        .is('deleted_at', null)
+      const { data, error } = await applyPublicPostFilter(
+        supabase.from('posts').select(POST_SUMMARY_COLUMNS)
+      )
         .eq('author_id', authorId)
         .eq('featured', true)
         .order('published_at', { ascending: false })
@@ -306,12 +290,7 @@ export function createPostsRepository(
     },
 
     async getPublishedPostSlugs(): Promise<string[]> {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('slug')
-        .or(PUBLISHED_POSTS_FILTER)
-        .eq('community_visible', true)
-        .is('deleted_at', null);
+      const { data, error } = await applyPublicPostFilter(supabase.from('posts').select('slug'));
 
       if (error) throw repositoryFailure('blogpress.getPublishedPostSlugs', error);
 
@@ -319,12 +298,9 @@ export function createPostsRepository(
     },
 
     async getPublishedPostSitemapEntries(): Promise<PostSitemapEntry[]> {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('slug, updated_at')
-        .or(PUBLISHED_POSTS_FILTER)
-        .eq('community_visible', true)
-        .is('deleted_at', null);
+      const { data, error } = await applyPublicPostFilter(
+        supabase.from('posts').select('slug, updated_at')
+      );
 
       if (error) throw repositoryFailure('blogpress.getPublishedPostSitemapEntries', error);
 
@@ -332,14 +308,9 @@ export function createPostsRepository(
     },
 
     async getPublishedPostBySlug(slug: string): Promise<Post | null> {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('*')
-        .eq('slug', slug)
-        .or(PUBLISHED_POSTS_FILTER)
-        .eq('community_visible', true)
-        .is('deleted_at', null)
-        .single();
+      const { data, error } = await applyPublicPostFilter(
+        supabase.from('posts').select('*').eq('slug', slug)
+      ).single();
 
       if (error) {
         if (isNotFoundError(error)) return null;
@@ -394,12 +365,9 @@ export function createPostsRepository(
      * above the product's whole supply, so a page of it is the honest bound.
      */
     async getPublishedAuthorIds(): Promise<string[]> {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('author_id')
-        .eq('status', 'published')
-        .eq('community_visible', true)
-        .is('deleted_at', null)
+      const { data, error } = await applyPublicPostFilter(
+        supabase.from('posts').select('author_id')
+      )
         .order('published_at', { ascending: false })
         .limit(1000);
 

@@ -65,7 +65,7 @@ values
 insert into auth.users (id, email, email_confirmed_at)
 select u.id, u.email, now() from public.users u
  where not exists (select 1 from auth.users a where a.id = u.id);
-insert into public.posts (id, author_id, slug, content, status, community_visible, deleted_at)
+insert into public.posts (id, author_id, slug, content, status, published_at, community_visible, deleted_at)
 values
   (
     '00000000-0000-0000-0000-000000001411',
@@ -73,6 +73,7 @@ values
     'tombstone-live-published',
     'live',
     'published',
+    now(),
     true,
     null
   ),
@@ -82,6 +83,7 @@ values
     'tombstone-deleted-published',
     'deleted',
     'published',
+    now(),
     true,
     now()
   ),
@@ -91,6 +93,7 @@ values
     'tombstone-deleted-draft',
     'deleted draft',
     'draft',
+    null,
     false,
     now()
   );

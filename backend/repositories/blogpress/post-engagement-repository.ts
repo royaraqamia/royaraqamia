@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import { guardRepositoryMethods, isNotFoundError } from '@/backend/shared/repository-error';
+import { applyPublicPostFilter } from './public-post-filter';
 
 /** The two numbers a post's controls print. */
 export interface PostEngagementCounts {
@@ -236,14 +237,9 @@ export function createPostEngagementRepository(
 
   return guardRepositoryMethods<PostEngagementRepository>({
     async findPostIdBySlug(slug): Promise<string | null> {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('id')
-        .eq('slug', slug)
-        .eq('status', 'published')
-        .eq('community_visible', true)
-        .is('deleted_at', null)
-        .maybeSingle();
+      const { data, error } = await applyPublicPostFilter(
+        supabase.from('posts').select('id').eq('slug', slug)
+      ).maybeSingle();
 
       if (error && !isNotFoundError(error)) throw error;
       return data?.id ?? null;

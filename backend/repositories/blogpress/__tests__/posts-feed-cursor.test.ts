@@ -30,6 +30,7 @@ function createClient(rows: unknown[], error: unknown = null) {
     }),
     is: vi.fn(() => builder),
     eq: vi.fn(() => builder),
+    lte: vi.fn(() => builder),
     in: vi.fn(() => builder),
     order: vi.fn((column: string) => {
       orders.push(column);

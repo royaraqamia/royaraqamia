@@ -11,8 +11,9 @@
 --
 -- The predicates below are the existing public projections, not new policy:
 --
--- - a post is public when it passes the same four conditions the posts SELECT
---   policy and `post_comments`' policy use (20261208130000, 20261212120000);
+-- - a post is public when `private.post_is_public` answers true (the one
+--   predicate shared with the posts SELECT policy, `post_comments` and every
+--   other public door; 20270336000000_one_public_post_predicate.sql);
 -- - a member's profile is public when the public profile loader would open it
 --   (`backend/loaders/community.ts`: verified and not hidden, ADR-0127), which
 --   is also the rule `follow_edge` applies before writing an edge
