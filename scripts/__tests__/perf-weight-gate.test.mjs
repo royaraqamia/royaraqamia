@@ -52,4 +52,17 @@ describe('the live weight gate is a scheduled audit', () => {
     expect(adr).toContain('perf-weight-audit.yml');
     expect(adr).toContain('no longer fails on deployed weight');
   });
+
+  it('prices every matrix document from the branch build before the runtime gate (#2248)', () => {
+    const runner = read('scripts/perf-runtime-ci.mjs');
+    const quality = read('.github/workflows/code-quality.yml');
+
+    expect(quality).toContain('npm run perf:runtime:ci');
+    expect(runner).toContain("'perf-baseline.mjs'");
+    expect(runner).toContain("'--live'");
+    expect(runner).toContain("'--check'");
+    expect(runner).toContain("'--origin'");
+    expect(runner).toContain('ORIGIN');
+    expect(budget.note).toContain('perf-runtime-ci.mjs');
+  });
 });

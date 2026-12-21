@@ -321,10 +321,11 @@ jobs:
 
       # Live-origin weight is not a pull-request gate: the origin is shared by
       # every branch, so drift from `main` can fail a pull request that did not
-      # touch the route (#2071). Both the document gate above and the browser
-      # gate below price THIS build; the deployed origin is measured once a day
-      # by .github/workflows/perf-weight-audit.yml, which files an alert issue
-      # instead of failing a branch (#2156).
+      # touch the route (#2071). The static gate above prices prerendered HTML,
+      # and the loopback gate below prices every surface document — including
+      # per-request routes — from THIS build's server (#2248); the deployed
+      # origin is measured once a day by .github/workflows/perf-weight-audit.yml,
+      # which files an alert issue instead of failing a branch (#2156).
 
       # The document-only gate cannot see a chunk pulled in after load; #1820
       # measured a 148.8 KB reporter chunk that way. This prices the same
@@ -333,7 +334,9 @@ jobs:
       - name: Install Chromium for the runtime weight gate
         run: npx playwright install --with-deps chromium
 
-      - name: Runtime script weight budget
+      # Serves the build on a loopback port and runs the document weight gate,
+      # the sample check and the runtime script gate against it.
+      - name: Build-local weight gates (documents, samples, runtime)
         run: npm run perf:runtime:ci
         env:
           NEXT_PUBLIC_WHATSAPP_PHONE: '963968478904'
