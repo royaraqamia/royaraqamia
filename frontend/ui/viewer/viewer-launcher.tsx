@@ -4,6 +4,10 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
+import {
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
 import { FILE_VIEWER_INLINE_COPY } from './file-viewer-inline-copy';
 import { viewerItemFromImage, viewerItemFromText, type ViewerImageSource } from './viewer-item';
 
@@ -42,11 +46,22 @@ export function ViewerLauncher({
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const item = items[index];
 
+  function openAt(at: number) {
+    const chosen = items[at];
+    if (!chosen || !hasNativeFileViewer()) {
+      setOpenIndex(at);
+      return;
+    }
+    void tryOpenInNativeViewer(chosen).then((opened) => {
+      if (!opened) setOpenIndex(at);
+    });
+  }
+
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpenIndex(index)}
+        onClick={() => openAt(index)}
         aria-label={ariaLabel ?? `${FILE_VIEWER_INLINE_COPY.open} ${item?.fileName ?? ''}`.trim()}
         data-visual={dataVisual}
         className={className}

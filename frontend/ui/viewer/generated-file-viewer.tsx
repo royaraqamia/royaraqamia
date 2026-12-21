@@ -4,6 +4,10 @@ import dynamic from 'next/dynamic';
 import { useCallback, useMemo, useState } from 'react';
 
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
+import {
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
 
 /**
  * The overlay carries the reader, its forward dialog and PDF.js/Highlight.js.
@@ -88,7 +92,16 @@ export function GeneratedFileViewer({
 /** One door per surface: a tap opens the file in the shared reader. */
 export function useGeneratedFileViewer() {
   const [file, setFile] = useState<GeneratedFileSource | null>(null);
-  const open = useCallback((source: GeneratedFileSource) => setFile(source), []);
+  const open = useCallback((source: GeneratedFileSource) => {
+    const item = generatedFileItem(source);
+    if (!hasNativeFileViewer()) {
+      setFile(source);
+      return;
+    }
+    void tryOpenInNativeViewer(item).then((opened) => {
+      if (!opened) setFile(source);
+    });
+  }, []);
   const close = useCallback(() => setFile(null), []);
   return { open, close, viewer: <GeneratedFileViewer file={file} onClose={close} /> };
 }

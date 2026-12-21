@@ -211,6 +211,9 @@ public class MainActivity extends BridgeActivity {
         // The voice note's background microphone is the same shape: the page
         // owns the UI, the shell owns the capture while the WebView is paused.
         registerPlugin(ChatRecorderPlugin.class);
+        // The in-app file doors ask the native device viewer to open the same
+        // file through this bridge (ADR-0297 Phase 6).
+        registerPlugin(FileViewerPlugin.class);
         // The launch document's start has to be seen before `super.onCreate`:
         // that call builds the bridge and begins the load, so a listener added
         // afterwards never hears about it (#1639).

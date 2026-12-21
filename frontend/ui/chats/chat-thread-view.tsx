@@ -42,6 +42,10 @@ import {
 } from '@/frontend/ui/primitives/dialog';
 
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
+import {
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
@@ -367,14 +371,26 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     mediaUrl,
   ]);
 
+  function openViewerAt(index: number) {
+    if (index < 0) return;
+    const item = viewerItems[index];
+    if (!item || !hasNativeFileViewer()) {
+      setViewerIndex(index);
+      return;
+    }
+    void tryOpenInNativeViewer(item).then((opened) => {
+      if (!opened) setViewerIndex(index);
+    });
+  }
+
   function openAttachment(attachment: ChatAttachment) {
     const index = viewerItems.findIndex((item) => item.id === attachment.id);
-    if (index >= 0) setViewerIndex(index);
+    openViewerAt(index);
   }
 
   function openMedia(media: ChatMedia) {
     const index = viewerItems.findIndex((item) => item.id === `media:${media.url}`);
-    if (index >= 0) setViewerIndex(index);
+    openViewerAt(index);
   }
 
   // The header calls a specialist by the name its member chose, not the title

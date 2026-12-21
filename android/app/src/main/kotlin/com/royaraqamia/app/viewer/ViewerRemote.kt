@@ -77,7 +77,7 @@ object ViewerRemote {
 
     fun parseDetailed(raw: String): ParseResult {
         val value = raw.trim()
-        if (value.isEmpty() || value.length > 4096) {
+        if (value.isEmpty() || value.length > 16384) {
             return ParseResult.Invalid(ViewerRemoteError.INVALID)
         }
         if (value.any { it.isISOControl() || it.isWhitespace() }) {

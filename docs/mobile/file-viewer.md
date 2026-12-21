@@ -8,7 +8,8 @@
 [file-viewer-phase-2.md](file-viewer-phase-2.md); Phase 3:
 [file-viewer-phase-3.md](file-viewer-phase-3.md); Phase 4:
 [file-viewer-phase-4.md](file-viewer-phase-4.md); Phase 5:
-[file-viewer-phase-5.md](file-viewer-phase-5.md).
+[file-viewer-phase-5.md](file-viewer-phase-5.md); Phase 6:
+[file-viewer-phase-6.md](file-viewer-phase-6.md).
 This is the work order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
 
 ## Owner decisions
@@ -417,6 +418,9 @@ user-facing release note under `## Release note`.
 - Preserve ADR-0246: no private chat bytes become persistent just to reach the native viewer; use a
   transient grant/stream for those items, and keep the existing web viewer intact for browsers and
   fallback. Switch doors only after measured parity; do not delete the React viewer in this plan.
+  Implementation landed 2026-12-21: [file-viewer-phase-6.md](file-viewer-phase-6.md); the shared
+  capability/fixture table, Capacitor bridge and door hooks are in place with `nativeDoors: false`
+  until the owner's device parity pass.
 
 ## Evidence and gates
 

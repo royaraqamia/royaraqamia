@@ -1,0 +1,120 @@
+# The device file viewer: Phase 6 report
+
+**Status:** Phase 6 convergence bridge and shared capability fixture landed
+2026-12-21. The bridge and door hooks are implemented, with the door switch
+kept closed (`nativeDoors: false`) until the owner's device parity pass; the
+React viewer remains the website and browser renderer and every fallback.
+Device, parity, privacy-cleanup and traffic gates remain open below. Decision:
+[ADR-0297](../adr/0297-the-device-file-viewer-is-native-with-isolated-renderers.md).
+Work order: [file-viewer.md](file-viewer.md).
+
+## What shipped
+
+- **Shared capability and fixture table.** Added
+  `shared/fixtures/file-viewer/capabilities.json`, read by both the web and
+  Android suites. It holds 23 classifier cases with `webKind`/`nativeKind` and
+  optional magic `headerHex`, seven web-door capability rows with their allowed
+  native kinds, the bridge size limits (`urlBytes` 256 MiB,
+  `dataUrlChars` 16 MiB, `dataBytes` 8 MiB, `textBytes` 2 MiB), and the
+  `nativeDoors` parity switch (currently `false`). Cases cover raster images
+  (including the web-unsupported TIFF/HEIC and a text-poisoned `.png` that fails
+  closed to native `UNKNOWN`), PDF, DOCX/XLSX/PPTX/ODS, Markdown/HTML/SVG, code
+  and CSV, `.env`, MP3/MP4, APK and unknown binary bytes. The web fixture test
+  pins `fileViewerKind`; the Kotlin fixture test pins `ViewerFormat.classify`
+  with the same header bytes and the bridge limits.
+- **Frontend native-viewer helper.** Added
+  `frontend/shared/file-viewer/native-viewer.ts`: it reads the shared table,
+  refuses to switch while `nativeDoors` is closed, checks the Capacitor plugin,
+  maps only supported web kinds, resolves relative media URLs to absolute
+  `http(s)`, refuses credentials and non-web schemes, enforces URL/data limits,
+  and calls the `FileViewer` plugin once with `{ fileName, mimeType, byteSize,
+source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
+  returns `false`, leaving the React viewer fallback in place. A tiny
+  `native-viewer-door.ts` check keeps browsers synchronous without importing the
+  capability table and lazy-loads the helper only in the shell, so route
+  first-load budgets are unchanged.
+- **Door wiring (gated).** `viewer-launcher.tsx` (Community post images and
+  code/text doors), `generated-file-viewer.tsx` (generated CSV/QR exports),
+  `chat-thread-view.tsx` and `assistant-panel.tsx` now route a tap through the
+  lazy door check when the shared parity gate is open, and otherwise keep
+  today's synchronous React door. The React viewer code was not deleted or
+  altered for browsers. With the gate closed the existing door tests behave
+  exactly as before; opening the one fixture flag is the reversible switch
+  after the owner's measured parity pass.
+- **Capacitor bridge.** Added the `FileViewer` Capacitor plugin
+  (`FileViewerPlugin.kt`) and registered it in `MainActivity` alongside the
+  existing app plugins. It accepts only the first-party site or Capacitor
+  localhost document origin, validates the source type/value and starts the
+  native `FileViewerActivity` through a FileProvider read grant. The three
+  source types are:
+  - `url`: an `http(s)` signed/generated file URL downloaded with the existing
+    Phase 5 redirect/credential/size rules (max 256 MiB, no app cookies or
+    session headers, no logs of URL/file name);
+  - `data`: a generated base64 or percent-encoded data URL (bounded to 16 MiB
+    of URL characters and 8 MiB decoded bytes);
+  - `text`: a short UTF-8 export (bounded to 2 MiB).
+- **Transient, non-persistent bytes.** `ViewerBridge` writes into a fresh
+  app-private `cacheDir/viewer-bridge/<token>/` session, sanitizes the leaf file
+  name/extensions, and never stores source URLs or credentials. The
+  `viewer_bridge` FileProvider path exposes the single staged file for the
+  viewer's read grant; `FileViewerActivity.onDestroy` clears the bridge cache,
+  failed plugin opens clean only their own session, and sessions older than
+  24 hours expire on the next open. No source bytes are written to product
+  storage, backup, recents or the offline shelf; the web door's React viewer
+  remains the fallback when any bridge step fails.
+- **No new permissions or product routes.** Manifest permissions, product
+  `screens.json`/`parity-plan.json`/`parity.json` rows, the existing React
+  viewer and all prior native behavior are unchanged. The bridge only adds the
+  FileProvider cache path and the plugin registration.
+
+## Verification
+
+- Android targeted tests: **9 new tests, 0 failures** (`ViewerBridgeTest` 6:
+  trusted origins, data URL/base64/percent/unicode decoding and bounds, file
+  name sanitization, text/data materialization, hostile-source refusal, expiry
+  and cleanup; `ViewerCapabilitiesFixtureTest` 3: manifest shape, limits match
+  constants, all 23 cases match `ViewerFormat.classify`).
+- Web targeted tests: the new capability fixture and native-helper suites pass
+  (`shared/fixtures/__tests__/file-viewer-capabilities.test.ts` 3,
+  `frontend/shared/file-viewer/__tests__/native-viewer.test.ts` 5), the
+  existing generated/viewer-item suites pass (18 tests across those four
+  files), and the touched door suites (`chat-thread-view`,
+  `assistant-panel`, `assistant-launcher`, `post-image-gallery`) pass 82 tests.
+- `npm run document:build` succeeds; `:app:assembleDebug` succeeds at
+  **65,893,079 bytes** (36 bytes above the Phase 5 debug build; unminified
+  debug with all ABIs is not release-size evidence). The APK contains the
+  `FileViewerPlugin` class and the `viewer_bridge` FileProvider path; the
+  merged manifest keeps the same 24 permission entries. No local release/R8
+  run was made under the VPS heap limits.
+- `npm run build` and `npm run perf:check` pass with the lazy door check. In the
+  CI build the shared door helper added about 0.3 KB gzip to the warmed
+  assistant-panel chunk and 16 routes crossed their committed runtime-weight
+  ceilings by less than a KB; `perf/runtime-weight.json` moves those 16
+  ceilings by 1 KB from that CI build measurement, matching the earlier
+  shared-chunk raises. `npm run typecheck`, `lint:fix`, `format`/`format:check`,
+  `check:branch-base`, `check:copy`, `check:parity`, `check:arabic`,
+  `check:digits`, `check:tokens`, `check:surfaces` and
+  `check:native-manifest` pass.
+
+## Open gates
+
+- **Door parity is not measured on a device.** `nativeDoors` stays `false` in
+  `shared/fixtures/file-viewer/capabilities.json`; the owner must compare each
+  supported door class (images, audio, video, PDF, Office document preview,
+  code/`.env`) between the React and native viewers on the reference device,
+  then flip the flag and re-run the gate with the owner's approval. Until then
+  every door stays on the React viewer by design. No web/browser behavior
+  changes.
+- **No device/emulator bridge run.** Real Capacitor injection on the shell's
+  WebView, FileProvider grant delivery from the plugin to the viewer, the
+  native viewer returning to the web door, transient cache removal on viewer
+  close/process death/trim, and failure fallback from network/session URLs
+  remain for the owner's phone pass. A signed chat attachment URL that needs
+  cookies rather than its signed query fails closed to the React viewer.
+- **Scope of the bridge:** one item per open request, no multi-item native
+  gallery; staged composer files use `blob:` URLs and remain on the React
+  viewer; cached bridge bytes are app-private temp files (not a stream provider)
+  and are cleaned at close/expiry, not guaranteed retained across process death.
+  Direct remote streaming and the Phase 1-5 device/security/print/accessibility/
+  baseline-profile/release-size gates remain open as recorded in the earlier
+  reports.

@@ -15,6 +15,11 @@
     -->
     <cache-path name="viewer_apk" path="viewer-apk/" />
     <!--
+      Transient bridge files handed from an in-app web door to the native
+      viewer (ADR-0297 Phase 6). Cleaned when that viewer closes or after 24h.
+    -->
+    <cache-path name="viewer_bridge" path="viewer-bridge/" />
+    <!--
       Temporary remote downloads for one explicit link open (ADR-0297 Phase 5).
       Removed on close, trim/expiry; offline shelf copies live separately.
     -->
