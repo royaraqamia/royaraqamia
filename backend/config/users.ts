@@ -27,9 +27,10 @@ export function createAdminUsersService(supabase?: SupabaseClient<Database>): Ad
 }
 
 export function createServerUserProfileRepository(
-  supabase?: SupabaseClient<Database>
+  supabase?: SupabaseClient<Database>,
+  admin: SupabaseClient<Database> = supabase ?? getAdminSupabase()
 ): UserProfileRepository {
-  return createUserProfileRepository(supabase ?? getAdminSupabase());
+  return createUserProfileRepository(supabase ?? admin, admin);
 }
 
 /** Public member directory; service-role because `users` is not anon-readable. */
@@ -49,14 +50,16 @@ export function createMentionsService(supabase?: SupabaseClient<Database>): Ment
 }
 
 export function createProfileService(supabase?: SupabaseClient<Database>): ProfileService {
-  const client = supabase ?? getAdminSupabase();
+  const admin = getAdminSupabase();
+  const client = supabase ?? admin;
   return new ProfileService({
-    profiles: createUserProfileRepository(client),
+    profiles: createUserProfileRepository(client, admin),
     publicUsers: createPublicUsersRepository(client),
     // The profile row stays on the caller's client, but the bytes do not: the
     // bucket refuses a member INSERT since #2357, so the service role stores
-    // the avatar `prepareAvatarFile` already bounded.
-    avatars: createAvatarStorageRepository(getAdminSupabase()),
+    // the avatar `prepareAvatarFile` already bounded. The avatar column is
+    // server-owned since #2683 and written through the same admin client.
+    avatars: createAvatarStorageRepository(admin),
   });
 }
 

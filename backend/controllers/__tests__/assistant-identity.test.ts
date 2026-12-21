@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   save: vi.fn(),
@@ -6,6 +6,16 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   updateAvatar: vi.fn(),
   removeAvatar: vi.fn(),
+  avatarUpload: vi.fn(),
+  avatarRemove: vi.fn(),
+}));
+
+vi.mock('@/backend/services/images/bounded-image', () => ({
+  prepareBoundedImage: vi.fn(async (file: File) => ({
+    accepted: true as const,
+    file,
+    pixels: 4,
+  })),
 }));
 
 // The real service validates the body; only its repository is a seam, so the
@@ -31,8 +41,8 @@ vi.mock('@/backend/config/chat', async () => {
           },
         },
         avatars: {
-          upload: vi.fn(async () => 'https://cdn.test/new.png'),
-          remove: vi.fn(async () => undefined),
+          upload: (...args: unknown[]) => mocks.avatarUpload(...args),
+          remove: (...args: unknown[]) => mocks.avatarRemove(...args),
         },
       }),
   };
@@ -44,8 +54,10 @@ vi.mock('@/backend/services/chat/specialist-catalogue', () => ({
 
 import {
   readAssistantIdentity,
+  removeAssistantAvatar,
   resetAssistantIdentity,
   saveAssistantIdentity,
+  uploadAssistantAvatar,
 } from '@/backend/controllers/assistant-identity';
 import type { SessionIdentity } from '@/backend/transport/authenticated-handler';
 
@@ -68,6 +80,12 @@ function body(result: Awaited<ReturnType<typeof readAssistantIdentity>>) {
   if ('redirect' in result) throw new Error('an identity write never redirects');
   return result;
 }
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.avatarUpload.mockResolvedValue('https://cdn.test/avatars/user-1/new.png');
+  mocks.avatarRemove.mockResolvedValue(undefined);
+});
 
 /** The API refuses a bad key or name itself, before any row is touched. */
 describe('the keyed assistant identity API', () => {
@@ -104,5 +122,34 @@ describe('the keyed assistant identity API', () => {
     expect(mocks.read).toHaveBeenCalledWith('user-1', 'dentist');
     expect(body(await resetAssistantIdentity(IDENTITY, HEADERS, 'dentist')).status).toBe(200);
     expect(mocks.reset).toHaveBeenCalledWith('user-1', 'dentist');
+  });
+
+  it('replaces the face and deletes only the caller’s previous object', async () => {
+    const previous = 'https://cdn.test/avatars/user-1/old.png';
+    const next = 'https://cdn.test/avatars/user-1/new.png';
+    mocks.read.mockResolvedValue({ avatarUrl: previous });
+    mocks.avatarUpload.mockResolvedValue(next);
+    mocks.updateAvatar.mockResolvedValue({ avatarUrl: next });
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array(2)], 'me.webp', { type: 'image/webp' }));
+
+    const result = body(await uploadAssistantAvatar(IDENTITY, form, HEADERS));
+
+    expect(result.status).toBe(200);
+    expect(mocks.avatarUpload).toHaveBeenCalledWith('user-1', expect.any(File));
+    expect(mocks.updateAvatar).toHaveBeenCalledWith('user-1', 'default', next, expect.any(String));
+    expect(mocks.avatarRemove).toHaveBeenCalledWith('user-1', previous);
+  });
+
+  it('removes the face and deletes only the caller’s own object', async () => {
+    const previous = 'https://cdn.test/avatars/user-1/old.png';
+    mocks.read.mockResolvedValue({ avatarUrl: previous });
+    mocks.updateAvatar.mockResolvedValue({ avatarUrl: null });
+
+    const result = body(await removeAssistantAvatar(IDENTITY, HEADERS));
+
+    expect(result.status).toBe(200);
+    expect(mocks.updateAvatar).toHaveBeenCalledWith('user-1', 'default', null, expect.any(String));
+    expect(mocks.avatarRemove).toHaveBeenCalledWith('user-1', previous);
   });
 });

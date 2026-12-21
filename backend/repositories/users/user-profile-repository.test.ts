@@ -7,12 +7,16 @@ function makeClient() {
   const maybeSingle = vi.fn().mockResolvedValue({ data: null });
   const upsert = vi.fn().mockReturnValue({ maybeSingle });
   const insert = vi.fn().mockResolvedValue({ error: null });
-  const from = vi.fn().mockReturnValue({ upsert, insert });
+  const eq = vi.fn().mockResolvedValue({ error: null });
+  const update = vi.fn().mockReturnValue({ eq });
+  const from = vi.fn().mockReturnValue({ upsert, insert, update });
   return {
     client: { from } as unknown as SupabaseClient<Database>,
     from,
     upsert,
     insert,
+    update,
+    eq,
     maybeSingle,
   };
 }
@@ -91,5 +95,46 @@ describe('createUserProfileRepository.createIfAbsent', () => {
     await expect(
       repository.createIfAbsent({ id: 'u-1', email: 'oauth@example.com', name: 'OAuth User' })
     ).rejects.toMatchObject({ code: '23503' });
+  });
+});
+
+describe('createUserProfileRepository.updateProfile', () => {
+  it('writes the member-editable fields on the caller client', async () => {
+    const session = makeClient();
+    const admin = makeClient();
+    const repository = createUserProfileRepository(session.client, admin.client);
+
+    await repository.updateProfile('u-1', { name: 'ريم', bio: 'مطوّرة' });
+
+    expect(session.update).toHaveBeenCalledWith({ name: 'ريم', bio: 'مطوّرة' });
+    expect(session.eq).toHaveBeenCalledWith('id', 'u-1');
+    expect(admin.update).not.toHaveBeenCalled();
+  });
+
+  it('writes avatar_url through the service-role client (#2683)', async () => {
+    const session = makeClient();
+    const admin = makeClient();
+    const repository = createUserProfileRepository(session.client, admin.client);
+
+    await repository.updateProfile('u-1', {
+      avatar_url: 'https://proj.supabase.co/storage/v1/object/public/avatars/u-1/new.png',
+    });
+
+    expect(admin.update).toHaveBeenCalledWith({
+      avatar_url: 'https://proj.supabase.co/storage/v1/object/public/avatars/u-1/new.png',
+    });
+    expect(admin.eq).toHaveBeenCalledWith('id', 'u-1');
+    expect(session.update).not.toHaveBeenCalled();
+  });
+
+  it('clears avatar_url through the service-role client too', async () => {
+    const session = makeClient();
+    const admin = makeClient();
+    const repository = createUserProfileRepository(session.client, admin.client);
+
+    await repository.updateProfile('u-1', { avatar_url: null });
+
+    expect(admin.update).toHaveBeenCalledWith({ avatar_url: null });
+    expect(session.update).not.toHaveBeenCalled();
   });
 });

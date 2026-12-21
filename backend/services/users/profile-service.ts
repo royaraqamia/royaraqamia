@@ -95,13 +95,13 @@ export class ProfileService {
     try {
       await this.deps.profiles.updateProfile(userId, { avatar_url: avatarUrl });
     } catch (error) {
-      await this.deps.avatars.remove(avatarUrl).catch(() => {});
+      await this.deps.avatars.remove(userId, avatarUrl).catch(() => {});
       throw error;
     }
 
     const previousUrl = previous?.avatar_url?.trim();
     if (previousUrl && previousUrl !== avatarUrl) {
-      await this.deps.avatars.remove(previousUrl).catch(() => {});
+      await this.deps.avatars.remove(userId, previousUrl).catch(() => {});
     }
 
     return { avatarUrl };
@@ -114,7 +114,7 @@ export class ProfileService {
 
     const previousUrl = previous?.avatar_url?.trim();
     if (previousUrl) {
-      await this.deps.avatars.remove(previousUrl).catch(() => {});
+      await this.deps.avatars.remove(userId, previousUrl).catch(() => {});
     }
   }
 }

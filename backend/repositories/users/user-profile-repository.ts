@@ -37,8 +37,17 @@ export interface UserProfileRepository {
   ): Promise<void>;
 }
 
+/**
+ * The profile row is read and edited on the caller's client so RLS remains the
+ * row boundary. `avatar_url` is the exception: it names an object in the shared
+ * `avatars` bucket, so the column is server-owned (#2683) and that write goes
+ * through the second, service-role client. Attempting it on the caller's
+ * client would be refused by the column grant, and trusting a member-written
+ * value would let its cleanup delete another member's object.
+ */
 export function createUserProfileRepository(
-  supabase: SupabaseClient<Database>
+  supabase: SupabaseClient<Database>,
+  admin: SupabaseClient<Database> = supabase
 ): UserProfileRepository {
   return {
     async upsert(input) {
@@ -106,18 +115,26 @@ export function createUserProfileRepository(
       const updates: {
         name?: string | null;
         username?: string;
-        avatar_url?: string | null;
         bio?: string | null;
         last_seen_at?: string | null;
         gender?: 'masculine' | 'feminine' | null;
       } = {};
       if (input.name !== undefined) updates.name = input.name;
       if (input.username !== undefined) updates.username = input.username;
-      if (input.avatar_url !== undefined) updates.avatar_url = input.avatar_url;
       if (input.bio !== undefined) updates.bio = input.bio;
       if (input.last_seen_at !== undefined) updates.last_seen_at = input.last_seen_at;
       if (input.gender !== undefined) updates.gender = input.gender;
 
+      if (input.avatar_url !== undefined) {
+        const { error } = await admin
+          .from('users')
+          .update({ ...updates, avatar_url: input.avatar_url })
+          .eq('id', id);
+        if (error) throw error;
+        return;
+      }
+
+      if (Object.keys(updates).length === 0) return;
       const { error } = await supabase.from('users').update(updates).eq('id', id);
       if (error) throw error;
     },

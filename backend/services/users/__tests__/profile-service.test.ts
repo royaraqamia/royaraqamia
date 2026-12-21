@@ -153,7 +153,7 @@ describe('ProfileService.updateAvatar', () => {
     expect(updateProfile).toHaveBeenCalledWith('u-1', {
       avatar_url: 'https://cdn.test/avatars/u-1/new.png',
     });
-    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/old.png');
+    expect(avatars.remove).toHaveBeenCalledWith('u-1', 'https://cdn.test/avatars/u-1/old.png');
   });
 
   it('rejects a non-image upload without touching storage', async () => {
@@ -188,7 +188,7 @@ describe('ProfileService.updateAvatar', () => {
     const { service, avatars } = createService({ updateError: new Error('db down') });
 
     await expect(service.updateAvatar('u-1', png())).rejects.toThrow('db down');
-    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/new.png');
+    expect(avatars.remove).toHaveBeenCalledWith('u-1', 'https://cdn.test/avatars/u-1/new.png');
   });
 });
 
@@ -201,7 +201,7 @@ describe('ProfileService.removeAvatar', () => {
     await service.removeAvatar('u-1');
 
     expect(updateProfile).toHaveBeenCalledWith('u-1', { avatar_url: null });
-    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/old.png');
+    expect(avatars.remove).toHaveBeenCalledWith('u-1', 'https://cdn.test/avatars/u-1/old.png');
   });
 
   it('does nothing extra when there is no stored avatar', async () => {
