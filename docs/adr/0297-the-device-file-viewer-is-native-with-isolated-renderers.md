@@ -1,10 +1,11 @@
 # The device file viewer is native with isolated renderers
 
-**Status:** proposed 2026-12-21, awaiting owner approval. Amends
+**Status:** accepted 2026-12-21. Amends
 [ADR-0246](0246-one-viewer-draws-every-file-inside-the-app.md). It does not reopen
 [ADR-0281](0281-the-android-app-ships-the-bundled-web.md) for product surfaces or
 reintroduce the native ports retired by [ADR-0296](0296-retire-the-remaining-hidden-native-ports.md).
-Work order: [file-viewer.md](../mobile/file-viewer.md).
+Work order: [file-viewer.md](../mobile/file-viewer.md). Phase 0 desk findings:
+[file-viewer-phase-0.md](../mobile/file-viewer-phase-0.md).
 
 ## Context
 
