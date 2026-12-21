@@ -14,6 +14,30 @@
     <shortcut
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
+        android:shortcutId="viewer_open_folder"
+        android:shortcutLongLabel="@string/viewer_shortcut_open_folder"
+        android:shortcutShortLabel="@string/viewer_shortcut_open_folder">
+        <intent
+            android:action="com.royaraqamia.app.viewer.action.OPEN_FOLDER"
+            android:targetClass="com.royaraqamia.app.viewer.FileViewerActivity"
+            android:targetPackage="com.royaraqamia.app" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="viewer_open_link"
+        android:shortcutLongLabel="@string/viewer_shortcut_open_link"
+        android:shortcutShortLabel="@string/viewer_shortcut_open_link">
+        <intent
+            android:action="com.royaraqamia.app.viewer.action.OPEN_LINK"
+            android:targetClass="com.royaraqamia.app.viewer.FileViewerActivity"
+            android:targetPackage="com.royaraqamia.app" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
         android:shortcutId="viewer_settings"
         android:shortcutLongLabel="@string/viewer_shortcut_settings"
         android:shortcutShortLabel="@string/viewer_shortcut_settings">

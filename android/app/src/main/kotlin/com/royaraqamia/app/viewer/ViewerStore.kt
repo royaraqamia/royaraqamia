@@ -48,6 +48,7 @@ class ViewerStore(private val directory: File) {
     private val recentsFile = File(directory, "recents.json")
     private val resumeFile = File(directory, "resume.json")
     private val installFile = File(directory, "install.json")
+    private val folderFile = File(directory, "folder.json")
 
     @Synchronized
     fun loadSettings(): ViewerSettings {
@@ -222,6 +223,33 @@ class ViewerStore(private val directory: File) {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** The one user-picked SAF tree grant kept for folder browsing and siblings. */
+    @Synchronized
+    fun folderGrant(): String? {
+        val text = readFile(folderFile) ?: return null
+        return try {
+            val uri = JSONObject(text).optString("uri").trim()
+            uri.takeIf { it.startsWith("content://", ignoreCase = true) && it.length <= 4096 }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Saves the picked tree URI and returns the previous one for permission release. */
+    @Synchronized
+    fun saveFolderGrant(rawUri: String): String? {
+        val previous = folderGrant()
+        writeAtomically(folderFile, JSONObject().put("uri", rawUri).toString())
+        return previous
+    }
+
+    @Synchronized
+    fun clearFolderGrant(): String? {
+        val previous = folderGrant()
+        folderFile.delete()
+        return previous
     }
 
     private fun readFile(file: File): String? =

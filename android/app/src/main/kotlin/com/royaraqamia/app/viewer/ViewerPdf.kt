@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,8 +54,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -566,11 +574,16 @@ private fun PdfDocumentContent(
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
+    val focusRequester = remember(session) { FocusRequester() }
 
     fun jumpToPage(page: Int) {
         val safe = page.coerceIn(0, (session.pageCount - 1).coerceAtLeast(0))
         currentPage = safe
         scope.launch { listState.scrollToItem(safe) }
+    }
+
+    LaunchedEffect(session) {
+        runCatching { focusRequester.requestFocus() }
     }
 
     LaunchedEffect(continuous, session) {
@@ -581,7 +594,34 @@ private fun PdfDocumentContent(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.Equals -> {
+                        zoom = (zoom + 0.25f).coerceAtMost(3f)
+                        true
+                    }
+                    Key.Minus -> {
+                        zoom = (zoom - 0.25f).coerceAtLeast(0.5f)
+                        true
+                    }
+                    Key.PageDown, Key.DirectionRight -> {
+                        jumpToPage(currentPage + 1)
+                        true
+                    }
+                    Key.PageUp, Key.DirectionLeft -> {
+                        jumpToPage(currentPage - 1)
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
         Surface(
             color = MaterialTheme.colorScheme.background,
             tonalElevation = 1.dp,

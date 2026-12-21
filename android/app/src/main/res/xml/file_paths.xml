@@ -14,4 +14,14 @@
       The session directory is removed on close, trim and installer result.
     -->
     <cache-path name="viewer_apk" path="viewer-apk/" />
+    <!--
+      Temporary remote downloads for one explicit link open (ADR-0297 Phase 5).
+      Removed on close, trim/expiry; offline shelf copies live separately.
+    -->
+    <cache-path name="viewer_remote" path="viewer-remote/" />
+    <!--
+      The user-managed offline download shelf (ADR-0297 Phase 5). App-private
+      under getFilesDir(), only opened through the viewer's own content URIs.
+    -->
+    <files-path name="viewer_downloads" path="viewer-downloads/" />
 </paths>

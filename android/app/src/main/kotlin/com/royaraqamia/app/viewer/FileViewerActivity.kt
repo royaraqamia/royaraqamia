@@ -11,7 +11,9 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Rational
+import android.view.DragEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,9 +37,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.royaraqamia.app.R
+import com.royaraqamia.app.fileviewer.DocumentChoices
 import com.royaraqamia.app.fileviewer.DocumentSchemeColors
 import com.royaraqamia.app.fileviewer.DocumentViewerContract
 import com.royaraqamia.app.theme.RoyaraqamiaViewerTheme
@@ -63,6 +67,12 @@ private sealed interface ViewerUiState {
         val retry: Boolean = false,
     ) : ViewerUiState
 
+    data class Folder(
+        val treeUri: String,
+        val listing: ViewerFolderListing,
+        val title: String,
+    ) : ViewerUiState
+
     data object Settings : ViewerUiState
 }
 
@@ -70,6 +80,16 @@ private data class ApkRestageResult(
     val outcome: ApkInstallOutcome?,
     val files: Map<String, File>,
 )
+
+private sealed interface RemoteOpenOutcome {
+    data class Opened(val session: File, val file: ViewerFile) : RemoteOpenOutcome
+
+    data object Saved : RemoteOpenOutcome
+
+    data class Failed(val error: ViewerRemoteError) : RemoteOpenOutcome
+
+    data class ShelfFailed(val error: ViewerShelfError) : RemoteOpenOutcome
+}
 
 /**
  * The device viewer's single exported entry point (ADR-0297, Phase 1). It owns
@@ -79,6 +99,7 @@ private data class ApkRestageResult(
  */
 class FileViewerActivity : ComponentActivity() {
     private lateinit var store: ViewerStore
+    private lateinit var shelf: ViewerOfflineShelf
 
     private var settings by mutableStateOf(ViewerSettings())
     private var uiState by mutableStateOf<ViewerUiState>(ViewerUiState.Loading)
@@ -88,11 +109,27 @@ class FileViewerActivity : ComponentActivity() {
     private var inPip by mutableStateOf(false)
     private var videoPlaying by mutableStateOf(false)
     private var videoAspect by mutableStateOf(16f / 9f)
+    private var downloads by mutableStateOf(
+        ViewerDownloadShelfState(emptyList(), 0L, ViewerOfflineShelf.QUOTA_BYTES)
+    )
+    private var folderGrant by mutableStateOf<String?>(null)
+    private var rememberedHtmlCount by mutableStateOf(0)
+    private var cacheBytes by mutableStateOf(0L)
+    private var remoteLinkOpen by mutableStateOf(false)
 
     private var lastFiles: List<String> = emptyList()
     private var lastMimeHint: String = ""
     private var loadGeneration = 0
     private var pickerOpenedFromSettings = false
+    private var folderOpenedFromSettings = false
+    private var folderTreeUri: Uri? = null
+    private var folderStack: List<Pair<String, String>> = emptyList()
+    private var folderGeneration = 0
+    private var folderRetry: Pair<String, String>? = null
+    private var returnToFolder: ViewerUiState.Folder? = null
+    private var remoteGeneration = 0
+    private var remoteSessionDir: File? = null
+    private var downloadingRemote = false
     private var apkSessionDir: File? = null
     private var apkStaged: Map<String, File> = emptyMap()
     private var installHandedOff = false
@@ -107,16 +144,24 @@ class FileViewerActivity : ComponentActivity() {
                     finish()
                 }
             } else {
+                returnToFolder = null
                 loadFiles(uris.map { it.toString() }, "")
             }
+        }
+
+    private val openFolderTree =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            handleFolderPicked(uri)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         store = ViewerStore(File(noBackupFilesDir, "viewer"))
+        shelf = ViewerOfflineShelf(File(filesDir, "viewer-downloads"))
         settings = store.loadSettings()
         refreshMeta()
+        attachDropTarget()
 
         setContent {
             val configuration = LocalConfiguration.current
@@ -156,21 +201,52 @@ class FileViewerActivity : ComponentActivity() {
                                 ViewerMessageScreen(
                                     title = localizedContext.getString(state.title),
                                     detail = localizedContext.getString(state.detail),
-                                    onBack = { finish() },
+                                    onBack = ::messageBack,
                                     onRetry = if (state.retry) ({ retryLast() }) else null,
+                                )
+                            is ViewerUiState.Folder ->
+                                ViewerFolderScreen(
+                                    title = state.title,
+                                    listing = state.listing,
+                                    language = language,
+                                    notice = notice,
+                                    onDismissNotice = { notice = null },
+                                    onOpenEntry = ::openFolderEntry,
+                                    onBack = ::folderBack,
                                 )
                             ViewerUiState.Settings ->
                                 ViewerSettingsScreen(
                                     settings = settings,
                                     onSettingsChange = ::updateSettings,
+                                    language = language,
                                     aliasEnabled = aliasEnabled,
                                     onAliasChange = ::updateAlias,
                                     recentsCount = recentsCount,
                                     onClearRecents = ::clearRecents,
                                     onOpenFile = {
                                         pickerOpenedFromSettings = true
+                                        returnToFolder = null
                                         openDocuments.launch(arrayOf("*/*"))
                                     },
+                                    onOpenFolder = {
+                                        folderOpenedFromSettings = true
+                                        openFolderPicker()
+                                    },
+                                    onOpenLink = { remoteLinkOpen = true },
+                                    onOpenDefaultSettings = ::openDefaultSettings,
+                                    downloads = downloads,
+                                    onOpenDownload = ::openDownload,
+                                    onDeleteDownload = ::deleteDownload,
+                                    onClearDownloads = ::clearDownloads,
+                                    rememberedHtmlCount = rememberedHtmlCount,
+                                    onClearRememberedHtml = ::clearRememberedHtml,
+                                    cacheBytes = cacheBytes,
+                                    onClearCache = ::clearCache,
+                                    folderGranted = folderGrant != null,
+                                    onClearFolderAccess = ::clearFolderAccess,
+                                    linkDialogOpen = remoteLinkOpen,
+                                    onLinkDialogOpenChange = { remoteLinkOpen = it },
+                                    onRemoteSubmit = ::submitRemoteLink,
                                     onBack = { finish() },
                                     notice = notice,
                                     onDismissNotice = { notice = null },
@@ -182,7 +258,7 @@ class FileViewerActivity : ComponentActivity() {
                                     language = language,
                                     notice = notice,
                                     onDismissNotice = { notice = null },
-                                    onClose = { finish() },
+                                    onClose = ::closeContent,
                                     onShare = ::share,
                                     onOpenOther = ::openOther,
                                     onRetry = ::retryLast,
@@ -202,6 +278,8 @@ class FileViewerActivity : ComponentActivity() {
                                     apkPreparation = state.apkPreparation,
                                     onInstallApk = ::installApk,
                                     onOpenInstallSettings = ::openInstallSettings,
+                                    onPrint = ::printFile,
+                                    saveOffline = ::saveOffline,
                                 )
                         }
                     }
@@ -238,6 +316,7 @@ class FileViewerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         cleanupApkStaging()
+        cleanupRemoteSession()
         super.onDestroy()
     }
 
@@ -246,6 +325,7 @@ class FileViewerActivity : ComponentActivity() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !installHandedOff) {
             apkSessionDir?.let(ViewerApk::cleanupSession)
+            if (!downloadingRemote) remoteSessionDir?.let(ViewerRemoteCache::cleanupSession)
         }
     }
 
@@ -342,17 +422,39 @@ class FileViewerActivity : ComponentActivity() {
         when (entry) {
             ViewerEntry.OpenPicker -> {
                 pickerOpenedFromSettings = false
+                returnToFolder = null
+                remoteLinkOpen = false
                 setSensitive(false)
                 uiState = ViewerUiState.Settings
                 refreshMeta()
                 openDocuments.launch(arrayOf("*/*"))
             }
+            ViewerEntry.OpenFolder -> {
+                folderOpenedFromSettings = false
+                remoteLinkOpen = false
+                setSensitive(false)
+                openFolderPicker()
+            }
+            ViewerEntry.OpenLink -> {
+                returnToFolder = null
+                setSensitive(false)
+                uiState = ViewerUiState.Settings
+                refreshMeta()
+                remoteLinkOpen = true
+            }
             ViewerEntry.Settings -> {
+                returnToFolder = null
+                remoteLinkOpen = false
                 setSensitive(false)
                 uiState = ViewerUiState.Settings
                 refreshMeta()
             }
-            is ViewerEntry.Files -> loadFiles(entry.uris, entry.mimeHint)
+            is ViewerEntry.Files -> {
+                returnToFolder = null
+                remoteLinkOpen = false
+                folderRetry = null
+                loadFiles(entry.uris, entry.mimeHint)
+            }
             is ViewerEntry.Invalid -> {
                 setSensitive(false)
                 val detail =
@@ -370,6 +472,9 @@ class FileViewerActivity : ComponentActivity() {
         lastFiles = uris
         lastMimeHint = mimeHint
         cleanupApkStaging()
+        cleanupRemoteSession()
+        remoteGeneration += 1
+        downloadingRemote = false
         val generation = ++loadGeneration
         uiState = ViewerUiState.Loading
         lifecycleScope.launch {
@@ -501,6 +606,12 @@ class FileViewerActivity : ComponentActivity() {
         }
 
     private fun retryLast() {
+        val pendingFolder = folderRetry
+        if (pendingFolder != null) {
+            folderRetry = null
+            loadFolder(pendingFolder.first, pendingFolder.second)
+            return
+        }
         if (lastFiles.isEmpty()) {
             uiState = ViewerUiState.Settings
             refreshMeta()
@@ -512,6 +623,425 @@ class FileViewerActivity : ComponentActivity() {
     private fun refreshMeta() {
         aliasEnabled = ViewerAlias.isEnabled(this)
         recentsCount = store.recents().size
+        downloads = shelf.state()
+        folderGrant = store.folderGrant()
+        rememberedHtmlCount = DocumentChoices.count(this)
+        cacheBytes = ViewerCache.bytes(cacheDir)
+    }
+
+    private fun openFolderPicker() {
+        try {
+            openFolderTree.launch(null)
+        } catch (_: Exception) {
+            notice = localizedString(R.string.viewer_folder_failed)
+            uiState = ViewerUiState.Settings
+            refreshMeta()
+        }
+    }
+
+    private fun handleFolderPicked(uri: Uri?) {
+        if (uri == null) {
+            if (folderOpenedFromSettings) {
+                uiState = ViewerUiState.Settings
+                refreshMeta()
+            } else {
+                finish()
+            }
+            return
+        }
+        ViewerFolders.takePersistableGrant(this, uri)
+        val previous = store.saveFolderGrant(uri.toString())
+        if (previous != null && previous != uri.toString()) {
+            ViewerFolders.releaseGrant(this, previous)
+        }
+        folderTreeUri = uri
+        val rootId = ViewerFolders.rootDocumentId(uri)
+        if (rootId == null) {
+            uiState =
+                ViewerUiState.Message(R.string.viewer_folder_title, R.string.viewer_folder_error)
+            return
+        }
+        val rootTitle = localizedString(R.string.viewer_folder_root)
+        folderStack = listOf(rootId to rootTitle)
+        loadFolder(rootId, rootTitle)
+    }
+
+    private fun loadFolder(parentDocumentId: String, title: String) {
+        val tree = folderTreeUri ?: return
+        val generation = ++folderGeneration
+        folderRetry = null
+        uiState = ViewerUiState.Loading
+        lifecycleScope.launch {
+            val result =
+                withContext(Dispatchers.IO) {
+                    ViewerFolders.list(applicationContext, tree, parentDocumentId)
+                }
+            if (generation != folderGeneration) return@launch
+            when (result) {
+                is ViewerFolderResult.Ok ->
+                    uiState = ViewerUiState.Folder(tree.toString(), result.listing, title)
+                is ViewerFolderResult.Failed -> {
+                    val detail =
+                        if (result.error == ViewerFolderError.PERMISSION) {
+                            R.string.viewer_folder_permission
+                        } else {
+                            R.string.viewer_folder_error
+                        }
+                    folderRetry = parentDocumentId to title
+                    uiState =
+                        ViewerUiState.Message(R.string.viewer_folder_title, detail, retry = true)
+                }
+            }
+        }
+    }
+
+    private fun openFolderEntry(entry: ViewerFolderEntry) {
+        val tree = folderTreeUri ?: return
+        if (entry.isDirectory) {
+            folderStack = folderStack + (entry.documentId to entry.name)
+            loadFolder(entry.documentId, entry.name)
+            return
+        }
+        returnToFolder = uiState as? ViewerUiState.Folder
+        val documentUri = ViewerFolders.documentUri(tree, entry.documentId).toString()
+        loadFiles(listOf(documentUri), entry.mimeType)
+    }
+
+    private fun folderBack() {
+        if (folderStack.size > 1) {
+            folderStack = folderStack.dropLast(1)
+            val parent = folderStack.last()
+            loadFolder(parent.first, parent.second)
+            return
+        }
+        folderTreeUri = null
+        folderStack = emptyList()
+        if (folderOpenedFromSettings) {
+            uiState = ViewerUiState.Settings
+            refreshMeta()
+        } else {
+            finish()
+        }
+    }
+
+    private fun messageBack() {
+        val pendingFolder = folderRetry
+        if (pendingFolder != null) {
+            folderRetry = null
+            if (folderStack.isEmpty()) {
+                uiState = ViewerUiState.Settings
+                refreshMeta()
+            } else {
+                val current = folderStack.last()
+                loadFolder(current.first, current.second)
+            }
+        } else {
+            finish()
+        }
+    }
+
+    private fun closeContent() {
+        val folder = returnToFolder
+        if (folder != null) {
+            returnToFolder = null
+            val tree = runCatching { Uri.parse(folder.treeUri) }.getOrNull()
+            if (tree != null) {
+                folderTreeUri = tree
+                loadFolder(folder.listing.documentId, folder.title)
+                return
+            }
+        }
+        finish()
+    }
+
+    private fun submitRemoteLink(url: String, saveOffline: Boolean) {
+        remoteLinkOpen = false
+        when (val parsed = ViewerRemote.parseDetailed(url)) {
+            is ViewerRemote.ParseResult.Invalid -> {
+                uiState = ViewerUiState.Settings
+                refreshMeta()
+                notice = localizedString(viewerRemoteErrorLabel(parsed.reason))
+            }
+            is ViewerRemote.ParseResult.Ok -> startRemoteDownload(parsed.target, saveOffline)
+        }
+    }
+
+    private fun startRemoteDownload(target: ViewerRemoteTarget, saveOffline: Boolean) {
+        cleanupRemoteSession()
+        remoteGeneration += 1
+        downloadingRemote = true
+        val generation = remoteGeneration
+        uiState = ViewerUiState.Loading
+        lifecycleScope.launch {
+            val outcome =
+                withContext(Dispatchers.IO) {
+                    ViewerRemoteCache.cleanupExpired(cacheDir)
+                    val session = ViewerRemoteCache.createSession(cacheDir)
+                    val result = ViewerRemote.download(target, session, session.name)
+                    when (result) {
+                        is ViewerRemoteResult.Failed -> {
+                            ViewerRemoteCache.cleanupSession(session)
+                            RemoteOpenOutcome.Failed(result.error)
+                        }
+                        is ViewerRemoteResult.Ok -> {
+                            val downloaded = result.downloaded
+                            if (saveOffline) {
+                                val saved =
+                                    shelf.saveFile(
+                                        downloaded.file,
+                                        downloaded.displayName,
+                                        downloaded.mimeType,
+                                        downloaded.host,
+                                        downloaded.kind,
+                                    )
+                                ViewerRemoteCache.cleanupSession(session)
+                                when (saved) {
+                                    is ViewerShelfSave.Saved -> RemoteOpenOutcome.Saved
+                                    is ViewerShelfSave.Failed ->
+                                        RemoteOpenOutcome.ShelfFailed(saved.error)
+                                }
+                            } else {
+                                val uri =
+                                    try {
+                                        FileProvider.getUriForFile(
+                                            applicationContext,
+                                            "$packageName.fileprovider",
+                                            downloaded.file,
+                                        )
+                                    } catch (_: Exception) {
+                                        ViewerRemoteCache.cleanupSession(session)
+                                        return@withContext RemoteOpenOutcome.Failed(
+                                            ViewerRemoteError.IO
+                                        )
+                                    }
+                                val loaded =
+                                    ViewerFiles.load(
+                                        applicationContext,
+                                        uri.toString(),
+                                        downloaded.mimeType,
+                                    )
+                                if (loaded.loadError != null) {
+                                    ViewerRemoteCache.cleanupSession(session)
+                                    RemoteOpenOutcome.Failed(ViewerRemoteError.IO)
+                                } else {
+                                    val file =
+                                        loaded.copy(
+                                            displayName = downloaded.displayName,
+                                            mimeType =
+                                                downloaded.mimeType.ifBlank { loaded.mimeType },
+                                            sizeBytes = downloaded.sizeBytes,
+                                            sourceHost = downloaded.host,
+                                        )
+                                    if (file.kind != ViewerKind.APK) store.recordRecent(file)
+                                    RemoteOpenOutcome.Opened(session, file)
+                                }
+                            }
+                        }
+                    }
+                }
+            downloadingRemote = false
+            if (generation != remoteGeneration) {
+                (outcome as? RemoteOpenOutcome.Opened)?.session?.let(
+                    ViewerRemoteCache::cleanupSession
+                )
+                return@launch
+            }
+            when (outcome) {
+                is RemoteOpenOutcome.Opened -> {
+                    remoteSessionDir = outcome.session
+                    recentsCount = withContext(Dispatchers.IO) { store.recents().size }
+                    showStandaloneFiles(listOf(outcome.file))
+                }
+                is RemoteOpenOutcome.Saved -> {
+                    uiState = ViewerUiState.Settings
+                    refreshMeta()
+                    notice = localizedString(R.string.viewer_offline_saved)
+                }
+                is RemoteOpenOutcome.Failed -> {
+                    uiState = ViewerUiState.Settings
+                    refreshMeta()
+                    notice = localizedString(viewerRemoteErrorLabel(outcome.error))
+                }
+                is RemoteOpenOutcome.ShelfFailed -> {
+                    uiState = ViewerUiState.Settings
+                    refreshMeta()
+                    notice = localizedString(viewerShelfErrorLabel(outcome.error))
+                }
+            }
+        }
+    }
+
+    private fun openDownload(entry: ViewerDownload) {
+        cleanupRemoteSession()
+        lifecycleScope.launch {
+            val file =
+                withContext(Dispatchers.IO) {
+                    runCatching { shelf.open(applicationContext, entry) }.getOrNull()
+                }
+            if (file == null) {
+                refreshMeta()
+                notice = localizedString(R.string.viewer_download_missing)
+                return@launch
+            }
+            if (file.loadError == null && file.kind != ViewerKind.APK) {
+                withContext(Dispatchers.IO) { store.recordRecent(file) }
+                recentsCount = store.recents().size
+            }
+            showStandaloneFiles(listOf(file))
+        }
+    }
+
+    private suspend fun showStandaloneFiles(files: List<ViewerFile>) {
+        cleanupApkStaging()
+        val apkFiles = files.filter { it.kind == ViewerKind.APK && it.loadError == null }
+        val prepared =
+            if (apkFiles.isEmpty()) {
+                null
+            } else {
+                withContext(Dispatchers.IO) {
+                    ViewerApk.prepare(applicationContext, apkFiles, cacheDir)
+                }
+            }
+        if (prepared != null) {
+            apkSessionDir = prepared.sessionDir
+            apkStaged = prepared.stagedFiles
+        }
+        returnToFolder = null
+        setSensitive(files.any { it.kind == ViewerKind.ENV })
+        uiState = ViewerUiState.Content(files, 0, prepared?.preparation)
+    }
+
+    private suspend fun saveOffline(file: ViewerFile): ViewerShelfError? {
+        val host = file.sourceHost.orEmpty()
+        val result =
+            withContext(Dispatchers.IO) {
+                try {
+                    val input =
+                        contentResolver.openInputStream(Uri.parse(file.uri))
+                            ?: return@withContext ViewerShelfSave.Failed(ViewerShelfError.IO)
+                    input.use {
+                        shelf.saveStream(it, file.displayName, file.mimeType, host, file.kind)
+                    }
+                } catch (_: Exception) {
+                    ViewerShelfSave.Failed(ViewerShelfError.IO)
+                }
+            }
+        downloads = shelf.state()
+        return (result as? ViewerShelfSave.Failed)?.error
+    }
+
+    private fun deleteDownload(entry: ViewerDownload) {
+        val deleted = shelf.delete(entry.id)
+        refreshMeta()
+        notice =
+            localizedString(
+                if (deleted) R.string.viewer_download_deleted else R.string.viewer_download_missing
+            )
+    }
+
+    private fun clearDownloads() {
+        shelf.clear()
+        refreshMeta()
+        notice = localizedString(R.string.viewer_downloads_cleared)
+    }
+
+    private fun clearRememberedHtml() {
+        DocumentChoices.clearAll(this)
+        refreshMeta()
+        notice = localizedString(R.string.viewer_html_choices_cleared)
+    }
+
+    private fun clearCache() {
+        cleanupApkStaging()
+        cleanupRemoteSession()
+        ViewerCache.clear(cacheDir)
+        refreshMeta()
+        notice = localizedString(R.string.viewer_cache_cleared)
+    }
+
+    private fun clearFolderAccess() {
+        val previous = store.clearFolderGrant()
+        if (previous != null) ViewerFolders.releaseGrant(this, previous)
+        folderGrant = null
+        refreshMeta()
+        notice = localizedString(R.string.viewer_folder_access_cleared)
+    }
+
+    private fun openDefaultSettings() {
+        val packageUri = Uri.parse("package:$packageName")
+        val candidates =
+            buildList {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    add(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, packageUri))
+                }
+                add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+            }
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Try the next settings screen.
+            } catch (_: SecurityException) {
+                // Try the next settings screen.
+            } catch (_: Exception) {
+                // Try the next settings screen.
+            }
+        }
+        notice = localizedString(R.string.viewer_default_settings_failed)
+    }
+
+    private fun printFile(file: ViewerFile) {
+        val started =
+            when (file.kind) {
+                ViewerKind.IMAGE -> ViewerPrint.printImage(this, file)
+                ViewerKind.PDF -> ViewerPrint.printPdf(this, file)
+                else -> false
+            }
+        if (!started) notice = localizedString(R.string.viewer_print_failed)
+    }
+
+    private fun cleanupRemoteSession() {
+        ViewerRemoteCache.cleanupSession(remoteSessionDir)
+        remoteSessionDir = null
+    }
+
+    private fun attachDropTarget() {
+        window.decorView.setOnDragListener { _, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> {
+                    val clip = event.clipData
+                    clip != null &&
+                        (0 until clip.itemCount).any { index ->
+                            clip.getItemAt(index).uri?.scheme?.equals("content", true) == true
+                        }
+                }
+                DragEvent.ACTION_DROP -> {
+                    val clip = event.clipData ?: return@setOnDragListener false
+                    val uris =
+                        buildList {
+                            for (index in 0 until clip.itemCount) {
+                                clip.getItemAt(index).uri?.toString()?.let { add(it) }
+                            }
+                        }
+                            .filter { ViewerIntents.isContentUri(it) }
+                            .distinct()
+                    if (uris.isEmpty()) return@setOnDragListener false
+                    if (uris.size > ViewerFormat.MAX_FILES) {
+                        notice = localizedString(R.string.viewer_too_many_files)
+                    } else {
+                        returnToFolder = null
+                        loadFiles(uris, "")
+                    }
+                    true
+                }
+                DragEvent.ACTION_DRAG_ENTERED,
+                DragEvent.ACTION_DRAG_LOCATION,
+                DragEvent.ACTION_DRAG_EXITED,
+                DragEvent.ACTION_DRAG_ENDED -> true
+                else -> false
+            }
+        }
     }
 
     private fun updateSettings(updated: ViewerSettings) {

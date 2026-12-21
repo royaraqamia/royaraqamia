@@ -25,6 +25,8 @@ data class ViewerFile(
     val text: String? = null,
     val truncated: Boolean = false,
     val loadError: ViewerLoadError? = null,
+    val sourceHost: String? = null,
+    val sourceOffline: Boolean = false,
 )
 
 data class TextRead(val text: String, val truncated: Boolean)
