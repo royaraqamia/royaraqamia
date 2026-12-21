@@ -3,7 +3,7 @@ package com.royaraqamia.app.viewer
 import androidx.annotation.StringRes
 import com.royaraqamia.app.R
 
-/** The file classes the device viewer knows. Phase 1 renders IMAGE, TEXT and ENV. */
+/** The file classes the device viewer knows. Phase 2 renders images through PDF. */
 enum class ViewerKind {
     IMAGE,
     TEXT,
@@ -18,6 +18,9 @@ enum class ViewerKind {
 
     val renderedInPhaseOne: Boolean
         get() = this == IMAGE || this == TEXT || this == ENV
+
+    val renderedNatively: Boolean
+        get() = renderedInPhaseOne || this == PDF || this == AUDIO || this == VIDEO
 }
 
 /**
@@ -77,11 +80,11 @@ object ViewerFormat {
 
         sniff(header)?.let { return it }
 
-        // A real header that is not a supported image and is binary must not be
-        // handed to a text renderer, even if the name or MIME claims text.
-        if (header != null && looksBinary(header)) return ViewerKind.UNKNOWN
+        val binary = header != null && looksBinary(header)
 
-        if (isEnvName(fileName) || extension == "env") return ViewerKind.ENV
+        if (isEnvName(fileName) || extension == "env") {
+            return if (binary) ViewerKind.UNKNOWN else ViewerKind.ENV
+        }
 
         if (extension in DOCUMENT_EXTENSIONS || mime == "text/html" || mime == "image/svg+xml" ||
             mime == "text/markdown"
@@ -97,12 +100,16 @@ object ViewerFormat {
             return ViewerKind.APK
         }
 
+        if (extension in AUDIO_EXTENSIONS || mime.startsWith("audio/")) return ViewerKind.AUDIO
+        if (extension in VIDEO_EXTENSIONS || mime.startsWith("video/")) return ViewerKind.VIDEO
+
+        // A real header that is not a supported image or media container must
+        // not be handed to a text renderer, even if the name or MIME claims text.
+        if (binary) return ViewerKind.UNKNOWN
+
         if (header == null) {
             if (mime in IMAGE_MIME || extension in IMAGE_EXTENSIONS) return ViewerKind.IMAGE
         }
-
-        if (extension in AUDIO_EXTENSIONS || mime.startsWith("audio/")) return ViewerKind.AUDIO
-        if (extension in VIDEO_EXTENSIONS || mime.startsWith("video/")) return ViewerKind.VIDEO
 
         if (extension in TEXT_EXTENSIONS || mime.startsWith("text/") || mime in TEXT_MIME) {
             return ViewerKind.TEXT

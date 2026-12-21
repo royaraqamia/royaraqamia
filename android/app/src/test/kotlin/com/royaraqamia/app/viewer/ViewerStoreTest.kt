@@ -90,6 +90,27 @@ class ViewerStoreTest {
     }
 
     @Test
+    fun `resume rows are bounded, hashed and cleared with recents`() {
+        val directory = temporary.newFolder("resume")
+        val store = ViewerStore(directory)
+        for (index in 0 until ViewerStore.MAX_RESUME + 5) {
+            store.saveResume("content://p/media/$index", (index + 1) * 1000L, 60_000L, now = index.toLong())
+        }
+        assertEquals(ViewerStore.MAX_RESUME, store.resumeEntries().size)
+        assertEquals(
+            (ViewerStore.MAX_RESUME + 5) * 1000L,
+            store.resumeFor("content://p/media/${ViewerStore.MAX_RESUME + 4}"),
+        )
+        assertFalse(File(directory, "resume.json").readText().contains("content://"))
+        store.saveResume("content://p/media/10", 0L, 60_000L)
+        assertEquals(0L, store.resumeFor("content://p/media/10"))
+        store.saveResume("content://p/media/notes", 12_000L, 60_000L)
+        store.clearRecents()
+        assertEquals(0L, store.resumeFor("content://p/media/notes"))
+        assertTrue(store.resumeEntries().isEmpty())
+    }
+
+    @Test
     fun `clear removes recents but keeps settings`() {
         val store = ViewerStore(temporary.newFolder("clear"))
         store.saveSettings(ViewerSettings(ViewerLanguage.ARABIC, ViewerThemeMode.DARK))

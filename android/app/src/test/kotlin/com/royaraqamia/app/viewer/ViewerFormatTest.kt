@@ -60,6 +60,9 @@ class ViewerFormatTest {
         )
         assertEquals(ViewerKind.AUDIO, ViewerFormat.classify("clip.mp3", "audio/mpeg", text))
         assertEquals(ViewerKind.VIDEO, ViewerFormat.classify("clip.mp4", "video/mp4", text))
+        assertEquals(ViewerKind.AUDIO, ViewerFormat.classify("clip.mp3", "audio/mpeg", bytes(0x49, 0x44, 0x33, 0x04, 0x00)))
+        assertEquals(ViewerKind.VIDEO, ViewerFormat.classify("clip.mp4", "video/mp4", bytes(0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70)))
+        assertEquals(ViewerKind.PDF, ViewerFormat.classify("scan", "application/pdf", pdf))
         assertEquals(
             ViewerKind.APK,
             ViewerFormat.classify("app.apk", "application/vnd.android.package-archive", text),
@@ -92,5 +95,9 @@ class ViewerFormatTest {
         assertEquals(false, ViewerKind.PDF.renderedInPhaseOne)
         assertEquals(false, ViewerKind.DOCUMENT.renderedInPhaseOne)
         assertEquals(false, ViewerKind.UNKNOWN.renderedInPhaseOne)
+        assertEquals(true, ViewerKind.PDF.renderedNatively)
+        assertEquals(true, ViewerKind.AUDIO.renderedNatively)
+        assertEquals(true, ViewerKind.VIDEO.renderedNatively)
+        assertEquals(false, ViewerKind.UNKNOWN.renderedNatively)
     }
 }

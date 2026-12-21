@@ -91,17 +91,18 @@
         </activity>
 
         <!--
-          The device file viewer (ADR-0297, Phase 1): a separate OS entry point,
-          not a product route. Phase 1 ships the native image, text and .env
-          classes; later phases add media, PDF, documents and APK. The alias
-          below is disabled until the viewer's "Appear for all files" setting
-          enables it, so the default chooser stays curated.
+          The device file viewer (ADR-0297, Phases 1-2): a separate OS entry
+          point, not a product route. It ships the native image, text, .env,
+          audio, video and PDF classes; later phases add documents and APK.
+          The alias below is disabled until the viewer's "Appear for all files"
+          setting enables it, so the default chooser stays curated.
         -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|layoutDirection"
             android:name=".viewer.FileViewerActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:supportsPictureInPicture="true"
             android:theme="@style/AppTheme.NoActionBar"
             android:windowSoftInputMode="adjustResize">
 
@@ -127,6 +128,25 @@
                 <data android:scheme="content" android:mimeType="application/xml" />
                 <data android:scheme="content" android:mimeType="application/javascript" />
                 <data android:scheme="content" android:mimeType="application/x-yaml" />
+                <data android:scheme="content" android:mimeType="application/pdf" />
+                <data android:scheme="content" android:mimeType="audio/mpeg" />
+                <data android:scheme="content" android:mimeType="audio/mp4" />
+                <data android:scheme="content" android:mimeType="audio/aac" />
+                <data android:scheme="content" android:mimeType="audio/ogg" />
+                <data android:scheme="content" android:mimeType="audio/opus" />
+                <data android:scheme="content" android:mimeType="audio/flac" />
+                <data android:scheme="content" android:mimeType="audio/wav" />
+                <data android:scheme="content" android:mimeType="audio/x-wav" />
+                <data android:scheme="content" android:mimeType="audio/webm" />
+                <data android:scheme="content" android:mimeType="audio/amr" />
+                <data android:scheme="content" android:mimeType="video/mp4" />
+                <data android:scheme="content" android:mimeType="video/webm" />
+                <data android:scheme="content" android:mimeType="video/quicktime" />
+                <data android:scheme="content" android:mimeType="video/x-matroska" />
+                <data android:scheme="content" android:mimeType="video/3gpp" />
+                <data android:scheme="content" android:mimeType="video/3gpp2" />
+                <data android:scheme="content" android:mimeType="video/ogg" />
+                <data android:scheme="content" android:mimeType="video/x-msvideo" />
             </intent-filter>
 
             <intent-filter>
@@ -151,6 +171,25 @@
                 <data android:mimeType="application/xml" />
                 <data android:mimeType="application/javascript" />
                 <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="audio/mpeg" />
+                <data android:mimeType="audio/mp4" />
+                <data android:mimeType="audio/aac" />
+                <data android:mimeType="audio/ogg" />
+                <data android:mimeType="audio/opus" />
+                <data android:mimeType="audio/flac" />
+                <data android:mimeType="audio/wav" />
+                <data android:mimeType="audio/x-wav" />
+                <data android:mimeType="audio/webm" />
+                <data android:mimeType="audio/amr" />
+                <data android:mimeType="video/mp4" />
+                <data android:mimeType="video/webm" />
+                <data android:mimeType="video/quicktime" />
+                <data android:mimeType="video/x-matroska" />
+                <data android:mimeType="video/3gpp" />
+                <data android:mimeType="video/3gpp2" />
+                <data android:mimeType="video/ogg" />
+                <data android:mimeType="video/x-msvideo" />
             </intent-filter>
 
             <intent-filter>
@@ -175,6 +214,25 @@
                 <data android:mimeType="application/xml" />
                 <data android:mimeType="application/javascript" />
                 <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="audio/mpeg" />
+                <data android:mimeType="audio/mp4" />
+                <data android:mimeType="audio/aac" />
+                <data android:mimeType="audio/ogg" />
+                <data android:mimeType="audio/opus" />
+                <data android:mimeType="audio/flac" />
+                <data android:mimeType="audio/wav" />
+                <data android:mimeType="audio/x-wav" />
+                <data android:mimeType="audio/webm" />
+                <data android:mimeType="audio/amr" />
+                <data android:mimeType="video/mp4" />
+                <data android:mimeType="video/webm" />
+                <data android:mimeType="video/quicktime" />
+                <data android:mimeType="video/x-matroska" />
+                <data android:mimeType="video/3gpp" />
+                <data android:mimeType="video/3gpp2" />
+                <data android:mimeType="video/ogg" />
+                <data android:mimeType="video/x-msvideo" />
             </intent-filter>
         </activity>
 
@@ -284,6 +342,21 @@
         -->
         <service
             android:name=".ChatAudioPlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!--
+          The device viewer's own media session (ADR-0297 Phase 2). It owns the
+          viewer's ExoPlayer, notification channel and background playback; the
+          Quran and chat-audio services above keep their own ids and channels.
+        -->
+        <service
+            android:name=".viewer.ViewerMediaService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"
             android:stopWithTask="false">

@@ -143,6 +143,12 @@ android {
             // and `chrome://inspect` usable.
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // PDFium ships four ABIs; the phone release keeps the two ARM ABIs
+            // (ADR-0297 Phase 0, ~8.18 MiB instead of ~17.7 MiB), while debug keeps
+            // x86_64 available for the emulator.
+            ndk {
+                abiFilters 'arm64-v8a', 'armeabi-v7a'
+            }
             if (hasKeystore) {
                 signingConfig signingConfigs.release
             }
@@ -275,9 +281,14 @@ dependencies {
     // `CoroutineWorker` lives, and the drain is a suspending one.
     implementation "androidx.work:work-runtime:$androidxWorkVersion"
     implementation "androidx.work:work-runtime-ktx:$androidxWorkVersion"
-    // The recitation's player and its system controls (ADR-0086).
+    // The recitation's player, the device viewer's media stage and their
+    // system controls (ADR-0086, ADR-0297).
     implementation "androidx.media3:media3-exoplayer:$media3Version"
     implementation "androidx.media3:media3-session:$media3Version"
+    implementation "androidx.media3:media3-ui-compose:$media3Version"
+    implementation "androidx.media3:media3-ui-compose-material3:$media3Version"
+    // The device viewer's native PDF engine (ADR-0297 Phase 2).
+    implementation "io.legere:pdfiumandroid:$pdfiumVersion"
     // The FCM receiver (ADR-0059, ADR-0060). `SyncMessagingService` extends
     // `FirebaseMessagingService`, so this module needs the messaging artifact on
     // its own classpath: `@capacitor/push-notifications` uses `implementation`,

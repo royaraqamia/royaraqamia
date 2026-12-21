@@ -3,7 +3,9 @@
 **Status:** accepted 2026-12-21. Decision:
 [ADR-0297](../adr/0297-the-device-file-viewer-is-native-with-isolated-renderers.md), which amends
 [ADR-0246](../adr/0246-one-viewer-draws-every-file-inside-the-app.md). Phase 0 desk findings:
-[file-viewer-phase-0.md](file-viewer-phase-0.md); Phase 1: [file-viewer-phase-1.md](file-viewer-phase-1.md).
+[file-viewer-phase-0.md](file-viewer-phase-0.md); Phase 1:
+[file-viewer-phase-1.md](file-viewer-phase-1.md); Phase 2:
+[file-viewer-phase-2.md](file-viewer-phase-2.md).
 This is the work order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
 
 ## Owner decisions
@@ -352,6 +354,8 @@ user-facing release note under `## Release note`.
   controls, PiP enter/exit on API 31+ and legacy PiP on 26-30, gesture/track/subtitle controls,
   queue/resume, no service leak after task removal; PDF fixtures cover password, search, selection,
   outline, night, large documents and malformed files; memory, start and APK numbers recorded.
+  Implementation landed 2026-12-21: [file-viewer-phase-2.md](file-viewer-phase-2.md); device,
+  notification, PiP, codec and PDF-fidelity gates remain open.
 
 ### Phase 3 — Isolated document host
 

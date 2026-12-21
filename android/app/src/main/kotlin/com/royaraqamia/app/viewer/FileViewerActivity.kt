@@ -1,12 +1,15 @@
 package com.royaraqamia.app.viewer
 
+import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -69,6 +72,9 @@ class FileViewerActivity : ComponentActivity() {
     private var notice by mutableStateOf<String?>(null)
     private var aliasEnabled by mutableStateOf(false)
     private var recentsCount by mutableStateOf(0)
+    private var inPip by mutableStateOf(false)
+    private var videoPlaying by mutableStateOf(false)
+    private var videoAspect by mutableStateOf(16f / 9f)
 
     private var lastFiles: List<String> = emptyList()
     private var lastMimeHint: String = ""
@@ -171,6 +177,11 @@ class FileViewerActivity : ComponentActivity() {
                                     writeTextToNewUri = ::writeTextToNewUri,
                                     copyToNewUri = ::copyToNewUri,
                                     onReplaced = ::replaceFile,
+                                    inPip = inPip,
+                                    onVideoPlayingChanged = ::handleVideoPlaying,
+                                    onVideoAspect = ::handleVideoAspect,
+                                    resumeFor = ::resumeFor,
+                                    saveResume = ::saveResume,
                                 )
                         }
                     }
@@ -192,6 +203,60 @@ class FileViewerActivity : ComponentActivity() {
         if (::store.isInitialized) {
             settings = store.loadSettings()
             refreshMeta()
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (videoPlaying && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            enterPip()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+    }
+
+    private fun handleVideoPlaying(playing: Boolean) {
+        videoPlaying = playing
+        updatePipParams()
+    }
+
+    private fun handleVideoAspect(aspect: Float) {
+        if (aspect.isFinite() && aspect > 0f) {
+            videoAspect = aspect.coerceIn(0.42f, 2.39f)
+            updatePipParams()
+        }
+    }
+
+    private fun pipParams(): PictureInPictureParams {
+        val ratio = Rational((videoAspect * 1000f).toInt().coerceAtLeast(1), 1000)
+        val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(videoPlaying && !inPip)
+        }
+        return builder.build()
+    }
+
+    private fun updatePipParams() {
+        runCatching { setPictureInPictureParams(pipParams()) }
+    }
+
+    private fun enterPip() {
+        if (!videoPlaying || inPip) return
+        runCatching { enterPictureInPictureMode(pipParams()) }
+    }
+
+    private suspend fun resumeFor(uri: String): Long =
+        withContext(Dispatchers.IO) { store.resumeFor(uri) }
+
+    private fun saveResume(uri: String, positionMs: Long, durationMs: Long) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            store.saveResume(uri, positionMs, durationMs)
         }
     }
 
