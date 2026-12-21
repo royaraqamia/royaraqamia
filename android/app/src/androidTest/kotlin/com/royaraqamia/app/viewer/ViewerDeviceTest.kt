@@ -217,11 +217,15 @@ class ViewerDeviceTest {
         runCatching {
             // The shell command writes outside the app sandbox, so the artifact
             // survives Gradle uninstalling the APK after connectedAndroidTest.
-            val command =
-                "mkdir -p /data/local/tmp/roya-device-tests && " +
-                    "screencap -p /data/local/tmp/roya-device-tests/$name.png"
-            val output = instrumentation.uiAutomation.executeShellCommand(command)
-            ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+            // executeShellCommand runs one argv without a shell, so mkdir and
+            // screencap are separate commands.
+            shellCommand("mkdir -p /data/local/tmp/roya-device-tests")
+            shellCommand("screencap -p /data/local/tmp/roya-device-tests/$name.png")
         }
+    }
+
+    private fun shellCommand(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
     }
 }

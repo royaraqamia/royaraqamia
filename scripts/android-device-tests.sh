@@ -25,7 +25,7 @@ STATUS=$?
 set -e
 
 adb logcat -d > "$ARTIFACTS/logcat.txt" 2>&1 || true
-for f in $(adb shell ls /data/local/tmp/roya-device-tests 2>/dev/null | tr -d '\r' | grep '\.png$' || true); do
+for f in $(adb shell ls -p /data/local/tmp/roya-device-tests 2>/dev/null | tr -d '\r' | grep '\.png$' | grep -v '/$' || true); do
   adb exec-out cat "/data/local/tmp/roya-device-tests/$f" > "$ARTIFACTS/screenshots/$f" || true
 done
 adb exec-out screencap -p > "$ARTIFACTS/screenshots/final-state.png" || true
