@@ -42,7 +42,6 @@ import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
 import { ChatAudioInline } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import type { ChatComposerMode } from '@/frontend/ui/chats/chat-composer';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
-import { ChatSelectionBar } from '@/frontend/ui/chats/chat-selection-bar';
 import { PendingMessageRow } from '@/frontend/ui/chats/pending-message-row';
 import { createPendingTurn, type PendingTurn } from '@/frontend/state/chats/pending-turn';
 import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
@@ -90,6 +89,10 @@ const FileViewer = dynamic(
 const ChatForwardDialog = dynamic(
   () =>
     import('@/frontend/ui/chats/chat-forward-dialog').then((module) => module.ChatForwardDialog),
+  { ssr: false }
+);
+const ChatSelectionBar = dynamic(
+  () => import('@/frontend/ui/chats/chat-selection-bar').then((module) => module.ChatSelectionBar),
   { ssr: false }
 );
 

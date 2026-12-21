@@ -68,7 +68,6 @@ import {
 } from '@/frontend/transport/supabase/chat-attachments';
 import { ChatFrame } from './chat-frame';
 import { ChatMessageList } from './chat-message-list';
-import { ChatSelectionBar } from './chat-selection-bar';
 import { CHAT_FIELD_LABELS } from './chat-field-labels';
 import { ATTACHMENT_REFUSALS, heldFiles, stageFiles } from './attachment-quota';
 import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
@@ -110,6 +109,10 @@ const FileViewer = dynamic(
 /** The forward picker is fetched on the first forward, never on the thread's first frame. */
 const ChatForwardDialog = dynamic(
   () => import('./chat-forward-dialog').then((module) => module.ChatForwardDialog),
+  { ssr: false }
+);
+const ChatSelectionBar = dynamic(
+  () => import('./chat-selection-bar').then((module) => module.ChatSelectionBar),
   { ssr: false }
 );
 
