@@ -276,9 +276,24 @@ async function ensureNewsFixture() {
     digest_id: NEWS_FIXTURE_DIGEST_ID,
     source_published_at: stamp,
   }));
-  const { error: storiesError } = await supabase
+  let { error: storiesError } = await supabase
     .from('news_stories')
     .upsert(stories, { onConflict: 'id' });
+  // A dev project that has not applied the drop-column migration yet still
+  // requires the retired taxonomy columns; the fallback keeps this fixture
+  // usable on both sides of the migration.
+  if (storiesError?.code === '23502' && /category|region/.test(storiesError.message)) {
+    const legacy = NEWS_FIXTURE_STORIES.map((story, index) => ({
+      ...story,
+      digest_id: NEWS_FIXTURE_DIGEST_ID,
+      source_published_at: stamp,
+      category: index === 0 ? 'tech' : 'economy',
+      region: index === 0 ? 'world' : 'arab',
+    }));
+    ({ error: storiesError } = await supabase
+      .from('news_stories')
+      .upsert(legacy, { onConflict: 'id' }));
+  }
   if (storiesError) {
     console.error(
       `Failed to seed the news stories fixture: ${storiesError.message} (${storiesError.code})`
