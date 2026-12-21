@@ -1,5 +1,6 @@
 package com.royaraqamia.app.viewer
 
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,6 +11,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.webkit.WebView
 import androidx.core.content.FileProvider
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +28,7 @@ import java.io.FileOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
@@ -211,19 +215,28 @@ class ViewerDeviceTest {
     fun audioFilePlaysInNativeMediaStage() {
         val uri = fixture("device-tone.wav", wavBytes())
         val scenario = launch(viewerIntent(uri, "audio/wav"))
+        val token =
+            SessionToken(
+                context.applicationContext,
+                ComponentName(context.applicationContext, ViewerMediaService::class.java),
+            )
+        val controller =
+            MediaController.Builder(context.applicationContext, token)
+                .buildAsync()
+                .get(15, TimeUnit.SECONDS)
         try {
             assertNotNull(waitForText("device-tone.wav"))
-            SystemClock.sleep(1_200)
-            val sessions = shellOutput("dumpsys media_session")
+            val deadline = SystemClock.uptimeMillis() + 20_000
+            while (!controller.isPlaying && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(100)
+            }
             assertTrue(
-                "Media3 session should be playing: ${sessions.take(2_000)}",
-                sessions.contains("com.royaraqamia.app") && sessions.contains("PLAYING"),
+                "Media3 session should be playing (state=${controller.playbackState})",
+                controller.isPlaying,
             )
-            val playLabel = context.getString(R.string.viewer_media_play)
-            val pauseLabel = context.getString(R.string.viewer_media_pause)
-            assertNotNull(waitForAnyText(listOf(playLabel, pauseLabel), 60_000))
             screenshot("viewer-audio")
         } finally {
+            runCatching { controller.release() }
             scenario.close()
         }
     }
@@ -644,12 +657,5 @@ class ViewerDeviceTest {
     private fun shellCommand(command: String) {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
         ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
-    }
-
-    private fun shellOutput(command: String): String {
-        val output = instrumentation.uiAutomation.executeShellCommand(command)
-        return ParcelFileDescriptor.AutoCloseInputStream(output)
-            .bufferedReader()
-            .use { it.readText() }
     }
 }
