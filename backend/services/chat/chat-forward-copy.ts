@@ -10,11 +10,9 @@
  * A `{name}` is a placeholder the caller substitutes, not a format string.
  */
 export const CHAT_FORWARD_SERVER_COPY = {
-  forwardTitle: 'إرسال إلى محادثة',
   forwardAction: 'تحويل',
   forwardActionCount: 'تحويل ({count})',
   forwardSelectionTitle: 'تم تحديد {count}',
-  forwardSelectMessage: 'تحديد الرسالة',
   forwardDescription: 'اختر محادثة أو أكثر لإرسال الرسائل إليها.',
   forwardMessageCount: '{count} رسالة',
   forwardSearchPlaceholder: 'ابحث في المحادثات أو الأشخاص أو الوكلاء',
@@ -29,7 +27,6 @@ export const CHAT_FORWARD_SERVER_COPY = {
   forwardMembers: 'الأشخاص',
   forwardNoResults: 'لا توجد نتائج',
   forwardMemberUnavailable: 'لا يمكن الإرسال قبل أن يبدأ بينكما محادثة مقبولة',
-  forwardGeneralAgent: 'الوكيل العام',
   forwardGroupSubtitle: 'محادثة جماعية',
   forwardSelected: 'المحددة ({count})',
   forwardRemoveTarget: 'إزالة {name}',
@@ -39,9 +36,6 @@ export const CHAT_FORWARD_SERVER_COPY = {
   forwardSent: 'أُرسلت إلى {name}',
   forwardSentCount: 'أُرسلت إلى {count} محادثات',
   forwardFailed: 'تعذّر الإرسال إلى {name}',
-  forwardedTag: 'محوَّلة',
-  forwardedFrom: 'من',
-  forwardedUnknownSender: 'عضو',
   serverTargetUnavailable: 'لا يمكن الإرسال إلى هذه المحادثة',
   serverBlocked: 'تعذّر الإرسال إلى هذه المحادثة',
   serverMessageNotFound: 'تعذّر العثور على الرسالة الأصلية',

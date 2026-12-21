@@ -46,7 +46,7 @@ import type { InlineTransferState } from './chat-inline-actions';
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-action';
 import { DismissThenNavigateLink } from '@/frontend/ui/shared/dismiss-then-navigate';
-import { CHAT_FORWARD_COPY } from './chat-forward-copy';
+import { CHAT_FORWARD_MESSAGE_COPY as CHAT_FORWARD_COPY } from './chat-forward-message-copy';
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
 import { canEditChatMessage, chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';

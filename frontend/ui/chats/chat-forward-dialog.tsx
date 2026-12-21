@@ -32,6 +32,7 @@ import type { TeamSpecialist } from '@/shared/contracts/team';
 
 import { AssistantMark } from './assistant-mark';
 import { CHAT_FORWARD_COPY as COPY } from './chat-forward-copy';
+import { CHAT_FORWARD_MESSAGE_COPY as MESSAGE_COPY } from './chat-forward-message-copy';
 import { SpecialistMark } from './specialist-mark';
 
 /** One selectable (or disabled) destination row in the forward picker. */
@@ -88,7 +89,7 @@ function memberLabel(member: Pick<ChatForwardMember, 'name' | 'username'>): stri
 
 function threadLabel(thread: ChatConversationSummary): string {
   if (thread.kind === 'agent') {
-    return thread.specialistKey ? thread.title : COPY.forwardGeneralAgent;
+    return thread.specialistKey ? thread.title : MESSAGE_COPY.forwardGeneralAgent;
   }
   if (thread.kind === 'direct') {
     return thread.counterpart?.name ?? thread.counterpart?.username ?? thread.title;
@@ -160,9 +161,9 @@ function agentRow(entry: TeamSpecialist): ForwardRow {
 function generalAgentRow(): ForwardRow {
   return {
     key: 'agent:general',
-    label: COPY.forwardGeneralAgent,
+    label: MESSAGE_COPY.forwardGeneralAgent,
     subtitle: null,
-    searchText: `${COPY.forwardGeneralAgent} الوكيل العام general assistant`,
+    searchText: `${MESSAGE_COPY.forwardGeneralAgent} الوكيل العام general assistant`,
     target: { kind: 'agent', specialistKey: null },
     avatar: { kind: 'general' },
   };
@@ -240,7 +241,10 @@ function startForward(job: ForwardJob) {
       if (succeeded.length === 1) {
         const targetId = succeeded[0]!.targetId;
         toast.success(
-          COPY.forwardSent.replace('{name}', job.labels[targetId] ?? COPY.forwardedUnknownSender)
+          COPY.forwardSent.replace(
+            '{name}',
+            job.labels[targetId] ?? MESSAGE_COPY.forwardedUnknownSender
+          )
         );
       } else if (succeeded.length > 1) {
         toast.success(COPY.forwardSentCount.replace('{count}', String(succeeded.length)));
@@ -446,7 +450,7 @@ export function ChatForwardDialog({
         className="grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-xl sm:max-h-[min(44rem,calc(100dvh_-_2rem))]"
       >
         <header className="shrink-0 border-b border-border/40 px-4 py-4 pe-12">
-          <DialogTitle>{COPY.forwardTitle}</DialogTitle>
+          <DialogTitle>{MESSAGE_COPY.forwardTitle}</DialogTitle>
           <DialogDescription className="mt-1 text-xs">
             {COPY.forwardMessageCount.replace('{count}', String(messages.length))} ·{' '}
             {COPY.forwardDescription}

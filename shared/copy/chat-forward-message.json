@@ -1,0 +1,21 @@
+{
+  "surface": "chats",
+  "component": "chat-forward-message",
+  "web": {
+    "file": "frontend/ui/chats/chat-forward-message-copy.ts",
+    "export": "CHAT_FORWARD_MESSAGE_COPY"
+  },
+  "notes": {
+    "source": "The six forwarded-message and selection words ChatMessageList draws in every thread and in the assistant panel's warmed chunk. Kept in their own small module so the full picker/toast copy does not travel in the shared chat message list.",
+    "placeholders": "None: each string is a label or a tag.",
+    "gate": "`npm run check:copy` fails a stale generated output. Native has not ported this picker yet."
+  },
+  "strings": {
+    "forwardTitle": "إرسال إلى محادثة",
+    "forwardSelectMessage": "تحديد الرسالة",
+    "forwardedTag": "محوَّلة",
+    "forwardedFrom": "من",
+    "forwardGeneralAgent": "الوكيل العام",
+    "forwardedUnknownSender": "عضو"
+  }
+}
