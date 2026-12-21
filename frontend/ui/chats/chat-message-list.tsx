@@ -1131,7 +1131,6 @@ function ForwardedHeader({
       : sender?.username
         ? `/u/${encodeURIComponent(sender.username)}`
         : null;
-  const profileLabel = CHAT_FORWARD_COPY.forwardedOpenProfile.replace('{name}', name);
   const linkClass =
     'font-bold text-foreground/80 underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
   return (
@@ -1143,16 +1142,11 @@ function ForwardedHeader({
       <span>{CHAT_FORWARD_COPY.forwardedFrom}</span>
       {href ? (
         dismissOnNavigate ? (
-          <DismissThenNavigateLink
-            href={href}
-            dismiss={dismissOnNavigate}
-            aria-label={profileLabel}
-            className={linkClass}
-          >
+          <DismissThenNavigateLink href={href} dismiss={dismissOnNavigate} className={linkClass}>
             {name}
           </DismissThenNavigateLink>
         ) : (
-          <Link href={href} aria-label={profileLabel} className={linkClass}>
+          <Link href={href} className={linkClass}>
             {name}
           </Link>
         )

@@ -5,11 +5,11 @@ import { ChatForwardDialog } from '../chat-forward-dialog';
 import type { ChatMessage, ChatConversationSummary } from '@/shared/contracts/chat';
 
 const api = vi.hoisted(() => ({
-  getChatThreads: vi.fn(),
   getTeamSpecialists: vi.fn(),
 }));
 const forwardApi = vi.hoisted(() => ({
   forwardChatMessages: vi.fn(),
+  getForwardChatThreads: vi.fn(),
   searchForwardMembers: vi.fn(),
 }));
 const toast = vi.hoisted(() => ({
@@ -87,7 +87,7 @@ function renderDialog(overrides: { messages?: ChatMessage[] } = {}) {
 describe('ChatForwardDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.getChatThreads.mockResolvedValue({
+    forwardApi.getForwardChatThreads.mockResolvedValue({
       threads: [directThread, groupThread],
       nextCursor: null,
     });

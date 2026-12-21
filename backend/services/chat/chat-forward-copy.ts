@@ -42,7 +42,6 @@ export const CHAT_FORWARD_SERVER_COPY = {
   forwardedTag: 'محوَّلة',
   forwardedFrom: 'من',
   forwardedUnknownSender: 'عضو',
-  forwardedOpenProfile: 'عرض ملف {name}',
   serverTargetUnavailable: 'لا يمكن الإرسال إلى هذه المحادثة',
   serverBlocked: 'تعذّر الإرسال إلى هذه المحادثة',
   serverMessageNotFound: 'تعذّر العثور على الرسالة الأصلية',

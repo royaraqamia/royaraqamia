@@ -99,17 +99,9 @@ interface ChatAttachmentResponse {
  * One bounded page of the Chats tab. The first call sends no cursor; a page
  * step sends the opaque `(last_message_at, id)` the server returned (#1803).
  */
-export async function getChatThreads(
-  cursor: string | null = null,
-  limit?: number
-): Promise<ChatThreadPage> {
-  const search = new URLSearchParams();
-  if (cursor) search.set('cursor', cursor);
-  if (limit) search.set('limit', String(limit));
-  const query = search.toString();
-  const result = await request<ChatThreadsResponse>(`/api/chats${query ? `?${query}` : ''}`, {
-    cache: 'no-store',
-  });
+export async function getChatThreads(cursor: string | null = null): Promise<ChatThreadPage> {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  const result = await request<ChatThreadsResponse>(`/api/chats${query}`, { cache: 'no-store' });
   return { threads: result.threads ?? [], nextCursor: result.nextCursor ?? null };
 }
 

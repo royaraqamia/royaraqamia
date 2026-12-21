@@ -1,9 +1,21 @@
 import { request } from '@/frontend/transport/http';
 import type {
+  ChatConversationSummary,
   ChatForwardInput,
   ChatForwardMember,
   ChatForwardResponse,
+  ChatThreadPage,
 } from '@/shared/contracts/chat';
+
+/** The active conversations the forward picker shows (one wide page). */
+export async function getForwardChatThreads(): Promise<ChatThreadPage> {
+  const result = await request<{
+    success: boolean;
+    threads?: ChatConversationSummary[];
+    nextCursor?: string | null;
+  }>('/api/chats?limit=100', { cache: 'no-store' });
+  return { threads: result.threads ?? [], nextCursor: result.nextCursor ?? null };
+}
 
 /**
  * Forward settled messages to one or more conversations or agent roles. The

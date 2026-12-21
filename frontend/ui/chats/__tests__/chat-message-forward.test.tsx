@@ -65,9 +65,8 @@ describe('ChatMessageRow forwarding', () => {
     renderRow(message, { mine: true });
 
     expect(screen.getByText('محوَّلة')).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: 'عرض ملف Sender Full Name' });
+    const link = screen.getByRole('link', { name: 'Sender Full Name' });
     expect(link).toHaveAttribute('href', '/u/sender');
-    expect(link).toHaveTextContent('Sender Full Name');
     expect(screen.queryByRole('button', { name: 'تعديل الرسالة' })).not.toBeInTheDocument();
   });
 
@@ -85,9 +84,8 @@ describe('ChatMessageRow forwarding', () => {
     });
     renderRow(message);
 
-    const link = screen.getByRole('link', { name: 'عرض ملف الوكيل العام' });
+    const link = screen.getByRole('link', { name: 'الوكيل العام' });
     expect(link).toHaveAttribute('href', '/assistant');
-    expect(link).toHaveTextContent('الوكيل العام');
   });
 
   it('labels a specialist message with the catalogue role and links to the specialist profile', () => {
@@ -103,9 +101,8 @@ describe('ChatMessageRow forwarding', () => {
     });
     renderRow(message);
 
-    const link = screen.getByRole('link', { name: 'عرض ملف طبيب أسنان' });
+    const link = screen.getByRole('link', { name: 'طبيب أسنان' });
     expect(link).toHaveAttribute('href', '/assistant?specialist=dentist');
-    expect(link).toHaveTextContent('طبيب أسنان');
   });
 
   it('offers forward for a message and enters selection mode on a row tap', () => {

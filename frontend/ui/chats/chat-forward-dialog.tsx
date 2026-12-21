@@ -4,8 +4,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CircleAlert, Forward, Loader2, Search, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { getChatThreads, getTeamSpecialists } from '@/frontend/api/chats';
-import { forwardChatMessages, searchForwardMembers } from '@/frontend/api/chats/forward';
+import { getTeamSpecialists } from '@/frontend/api/chats';
+import {
+  forwardChatMessages,
+  getForwardChatThreads,
+  searchForwardMembers,
+} from '@/frontend/api/chats/forward';
 import { foldArabic } from '@/frontend/shared/arabic-fold';
 import { cn } from '@/frontend/shared/cn';
 import {
@@ -307,7 +311,7 @@ export function ChatForwardDialog({
     setLoading(true);
     setLoadError(null);
     void Promise.all([
-      getChatThreads(null, 100),
+      getForwardChatThreads(),
       getTeamSpecialists().catch(() => [] as TeamSpecialist[]),
     ])
       .then(([page, catalogue]) => {
