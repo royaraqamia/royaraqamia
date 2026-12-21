@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.FileProvider
 import com.royaraqamia.app.fileviewer.R as DocumentR
 import androidx.test.core.app.ActivityScenario
@@ -220,7 +221,23 @@ class ViewerDeviceTest {
             SystemClock.sleep(250)
         }
         screenshot("timeout-" + label.filter { it.isLetterOrDigit() }.take(40))
+        logHierarchy(label)
         throw AssertionError("Timed out after ${timeoutMs}ms waiting for $label")
+    }
+
+    private fun logHierarchy(label: String) {
+        runCatching {
+            val output = ByteArrayOutputStream()
+            device.dumpWindowHierarchy(output)
+            val xml = output.toString("UTF-8")
+            Log.w("ViewerDeviceTest", "HIERARCHY [$label] ${xml.length} chars")
+            var offset = 0
+            while (offset < xml.length) {
+                val end = minOf(offset + 3000, xml.length)
+                Log.w("ViewerDeviceTest", xml.substring(offset, end))
+                offset = end
+            }
+        }
     }
 
     private fun waitUntilGone(
