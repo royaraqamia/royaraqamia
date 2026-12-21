@@ -38,18 +38,20 @@ describe('submission receipts', () => {
   });
 
   it('drops a receipt older than the TTL', () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
     writeSubmissionReceipt('training', 'TRN-2026-A7K2M9QX');
-    const fresh = Date.now();
-    vi.spyOn(Date, 'now').mockReturnValue(fresh + RECEIPT_TTL_MS + 1);
+    clock.mockReturnValue(now + RECEIPT_TTL_MS + 1);
 
     expect(readSubmissionReceipt('training')).toBeNull();
     expect(window.localStorage.getItem(SUBMISSION_RECEIPT_KEYS.training)).toBeNull();
   });
 
   it('keeps a receipt within the TTL', () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
     writeSubmissionReceipt('training', 'TRN-2026-A7K2M9QX');
-    const fresh = Date.now();
-    vi.spyOn(Date, 'now').mockReturnValue(fresh + RECEIPT_TTL_MS - 1);
+    clock.mockReturnValue(now + RECEIPT_TTL_MS - 1);
 
     expect(readSubmissionReceipt('training')).toBe('TRN-2026-A7K2M9QX');
   });
