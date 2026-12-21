@@ -4,13 +4,15 @@
 -- so a published post keeps `status = 'published'` and `community_visible =
 -- true` when its author deletes it. The repository filters the tombstone; the
 -- SELECT policy is what `anon` reaches through PostgREST with the publishable
--- key, so the public branch has to name it too.
+-- key, so the public branch has to exclude it too.
 --
--- `20261208130000_hide_deleted_posts_from_public_read.sql` narrows the public
--- branch and leaves the author branch unconditional, which is what keeps
--- `deletePost`'s `update ... returning slug` answering a row. This file pins
--- both halves, and the catalog itself, so a later policy rewrite that drops the
--- tombstone condition fails here rather than in production.
+-- `20261208130000_hide_deleted_posts_from_public_read.sql` narrowed the public
+-- branch, and `20270336000000_one_public_post_predicate.sql` moved that branch
+-- onto `private.post_is_public`, which owns `deleted_at is null` along with the
+-- other public-post conditions. The author branch stays unconditional, which
+-- is what keeps `deletePost`'s `update ... returning slug` answering a row.
+-- This file pins both halves, and the catalog itself, so a later policy rewrite
+-- that drops the tombstone condition fails here rather than in production.
 --
 -- Run with `supabase test db` against the local stack - see README.md. The whole
 -- file rolls back, and the fixtures are seeded with `session_replication_role =
@@ -20,7 +22,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(9);
+select plan(10);
 
 -- ---------------------------------------------------------------------------
 -- The policy: the public branch names the tombstone, and there is only one
