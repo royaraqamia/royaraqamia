@@ -52,9 +52,9 @@ import { createPendingTurn, type PendingTurn } from '@/frontend/state/chats/pend
 import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import {
-  nativeFileViewerDoorsEnabled,
-  openInNativeFileViewer,
-} from '@/frontend/shared/file-viewer/native-viewer';
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
@@ -352,11 +352,11 @@ export function AssistantPanel({
   function openViewerAt(index: number) {
     if (index < 0) return;
     const item = viewerItems[index];
-    if (!item || !nativeFileViewerDoorsEnabled()) {
+    if (!item || !hasNativeFileViewer()) {
       setViewerIndex(index);
       return;
     }
-    void openInNativeFileViewer(item).then((opened) => {
+    void tryOpenInNativeViewer(item).then((opened) => {
       if (!opened) setViewerIndex(index);
     });
   }

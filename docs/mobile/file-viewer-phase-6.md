@@ -83,10 +83,11 @@ source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
   `FileViewerPlugin` class and the `viewer_bridge` FileProvider path; the
   merged manifest keeps the same 24 permission entries. No local release/R8
   run was made under the VPS heap limits.
-- `npm run typecheck`, `lint:fix`, `format`/`format:check`,
-  `check:branch-base`, `check:copy`, `check:parity`, `check:arabic`,
-  `check:digits`, `check:tokens`, `check:surfaces` and `check:native-manifest`
-  pass.
+- `npm run build` and `npm run perf:check` pass with the lazy door check, so no
+  route bundle budget is exceeded. `npm run typecheck`, `lint:fix`,
+  `format`/`format:check`, `check:branch-base`, `check:copy`, `check:parity`,
+  `check:arabic`, `check:digits`, `check:tokens`, `check:surfaces` and
+  `check:native-manifest` pass.
 
 ## Open gates
 

@@ -5,9 +5,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import {
-  nativeFileViewerDoorsEnabled,
-  openInNativeFileViewer,
-} from '@/frontend/shared/file-viewer/native-viewer';
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
 import { FILE_VIEWER_INLINE_COPY } from './file-viewer-inline-copy';
 import { viewerItemFromImage, viewerItemFromText, type ViewerImageSource } from './viewer-item';
 
@@ -48,11 +48,11 @@ export function ViewerLauncher({
 
   function openAt(at: number) {
     const chosen = items[at];
-    if (!chosen || !nativeFileViewerDoorsEnabled()) {
+    if (!chosen || !hasNativeFileViewer()) {
       setOpenIndex(at);
       return;
     }
-    void openInNativeFileViewer(chosen).then((opened) => {
+    void tryOpenInNativeViewer(chosen).then((opened) => {
       if (!opened) setOpenIndex(at);
     });
   }

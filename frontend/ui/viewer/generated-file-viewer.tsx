@@ -5,9 +5,9 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import {
-  nativeFileViewerDoorsEnabled,
-  openInNativeFileViewer,
-} from '@/frontend/shared/file-viewer/native-viewer';
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
 
 /**
  * The overlay carries the reader, its forward dialog and PDF.js/Highlight.js.
@@ -94,11 +94,11 @@ export function useGeneratedFileViewer() {
   const [file, setFile] = useState<GeneratedFileSource | null>(null);
   const open = useCallback((source: GeneratedFileSource) => {
     const item = generatedFileItem(source);
-    if (!nativeFileViewerDoorsEnabled()) {
+    if (!hasNativeFileViewer()) {
       setFile(source);
       return;
     }
-    void openInNativeFileViewer(item).then((opened) => {
+    void tryOpenInNativeViewer(item).then((opened) => {
       if (!opened) setFile(source);
     });
   }, []);
