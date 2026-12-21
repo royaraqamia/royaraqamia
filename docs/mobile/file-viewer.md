@@ -3,8 +3,8 @@
 **Status:** accepted 2026-12-21. Decision:
 [ADR-0297](../adr/0297-the-device-file-viewer-is-native-with-isolated-renderers.md), which amends
 [ADR-0246](../adr/0246-one-viewer-draws-every-file-inside-the-app.md). Phase 0 desk findings:
-[file-viewer-phase-0.md](file-viewer-phase-0.md); device gates there remain open. This is the work
-order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
+[file-viewer-phase-0.md](file-viewer-phase-0.md); Phase 1: [file-viewer-phase-1.md](file-viewer-phase-1.md).
+This is the work order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
 
 ## Owner decisions
 
@@ -249,9 +249,10 @@ Checked 2026-12-21 against the current platform and library releases:
   a `MediaSessionService` and verify the upgrade's size and API impact. Jetpack's separate PiP
   wrapper was still beta in late 2026; the viewer uses the stable platform PiP APIs
   (`setAutoEnterEnabled` on API 31+) rather than depending on a beta artifact.
-- **Coil 3.7.0** is the [stable release](https://coil-kt.github.io/coil/changelog) (2026-12-08) and
-  supports the app floor; the existing app is on Coil 2.7.0. The viewer uses one verified image
-  pipeline, not two Coil majors side by side.
+- **Coil 3.4.0** is the pin for the current compileSdk 36 / Kotlin 2.2.20 build. Coil 3.7.0 and
+  3.6.x require compileSdk 37, and 3.5.0 pulls Kotlin stdlib 2.4.0; 3.4.0 is the newest release
+  compatible with this build. The viewer uses one Coil 3 pipeline; the unused Coil 2.7.0 dependency
+  is removed.
 - **16 KB page sizes:** any new native library must have 16 KB-aligned load segments and packaging;
   Google Play's [update gate](https://developer.android.com/guide/practices/page-sizes) for native
   libraries reaches 1 February 2027. Prefer platform decoders and pure-Kotlin libraries; any
@@ -298,7 +299,8 @@ user-facing release note under `## Release note`.
 
 ### Phase 0 — Spike, dependency audit and measured baseline
 
-- Audit and pin the current stable dependencies: Media3 1.11.1 Compose UI, Coil 3.7.0, Compose/
+- Audit and pin the current stable dependencies: Media3 1.11.1 Compose UI, Coil 3.4.0 (see the
+  Phase 0 correction), Compose/
   Activity versions, the light palette emission from `shared/tokens/tokens.json`, and the bundled
   document-renderer assets (GFM, highlighting, math, Mermaid, Office preview parser). Evaluate a
   native PDF engine candidate (PDFium based) and the universal Open-with alias toggle mechanics.
@@ -329,7 +331,8 @@ user-facing release note under `## Release note`.
 - Exit: Open with supported types and with the universal toggle enabled/disabled; Share from
   Files/Downloads/a browser/emulators; single and multi-file validation; no new storage permission;
   offline open; `.env` edit round-trip; `FLAG_SECURE` and recents exclusion; API 26 and 36 screens;
-  baseline launch/profile evidence.
+  baseline launch/profile evidence. Landed 2026-12-21: [file-viewer-phase-1.md](file-viewer-phase-1.md);
+  device gates waived by the owner, build/JVM evidence recorded.
 
 ### Phase 2 — Native media and PDF
 

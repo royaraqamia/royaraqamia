@@ -52,6 +52,49 @@ object DesignTokens {
         const val accentPurpleForeground: Long = 0xFFFFFFFF
     }
 
+    /**
+     * The light palette, for the viewer screen only. The app shell keeps the
+     * dark [Colors] palette; the viewer chooses between the two.
+     */
+    object LightColors {
+        const val background: Long = 0xFFF9F9FB
+        const val foreground: Long = 0xFF1C1C22
+        const val card: Long = 0xFFFFFFFF
+        const val cardForeground: Long = 0xFF1C1C22
+        const val popover: Long = 0xFFFFFFFF
+        const val popoverForeground: Long = 0xFF1C1C22
+        const val primary: Long = 0xFF5124CC
+        const val primaryForeground: Long = 0xFFFFFFFF
+        const val secondary: Long = 0xFFEEEEF1
+        const val secondaryForeground: Long = 0xFF25252D
+        const val muted: Long = 0xFFE9E9ED
+        const val mutedForeground: Long = 0xFF5C5C66
+        const val placeholder: Long = 0xFF6B6B6B
+        const val metadata: Long = 0xFF666666
+        const val accent: Long = 0xFFE9E9ED
+        const val accentForeground: Long = 0xFF25252D
+        const val destructive: Long = 0xFFB41D1D
+        const val destructiveForeground: Long = 0xFFFFFFFF
+        const val border: Long = 0xFFD8D8DE
+        const val input: Long = 0xFFD3D3D9
+        const val ring: Long = 0xFF5124CC
+        const val focus: Long = 0xFF5124CC
+        const val success: Long = 0xFF176D37
+        const val successForeground: Long = 0xFFFFFFFF
+        const val warning: Long = 0xFF864903
+        const val warningForeground: Long = 0xFFFFFFFF
+        const val info: Long = 0xFF0D75A5
+        const val infoForeground: Long = 0xFFFFFFFF
+        const val selected: Long = 0xFF7B56E1
+        const val selectedForeground: Long = 0xFFFFFFFF
+        const val unreadBadge: Long = 0xFFC1153D
+        const val unreadBadgeForeground: Long = 0xFFFFFFFF
+        const val accentIndigo: Long = 0xFF2629D9
+        const val accentIndigoForeground: Long = 0xFFFFFFFF
+        const val accentPurple: Long = 0xFF4D22C3
+        const val accentPurpleForeground: Long = 0xFFFFFFFF
+    }
+
     /** The one base radius; the CSS scale derives from it in `app/theme.css`. */
     object Radii {
         const val base: Float = 8f

@@ -11,9 +11,8 @@ import androidx.compose.ui.graphics.Color
  * the generated resources and the Java the shell still carries read; this is
  * that file in `Color`, which is what the theme and every screen read.
  *
- * The site is dark only — `app/global.css` declares its palette once in `:root`
- * rather than under a `.dark` class (ADR-0054) — so there is one of these and no
- * light sibling to keep in step.
+ * The Android shell stays on the dark palette; the light palette exists for
+ * the device file viewer, which chooses between both.
  */
 object RoyColors {
     val background = Color(DesignTokens.Colors.background.toInt())
@@ -52,4 +51,44 @@ object RoyColors {
     val accentIndigoForeground = Color(DesignTokens.Colors.accentIndigoForeground.toInt())
     val accentPurple = Color(DesignTokens.Colors.accentPurple.toInt())
     val accentPurpleForeground = Color(DesignTokens.Colors.accentPurpleForeground.toInt())
+}
+
+/** The light palette for the viewer, from the same token source. */
+object RoyLightColors {
+    val background = Color(DesignTokens.LightColors.background.toInt())
+    val foreground = Color(DesignTokens.LightColors.foreground.toInt())
+    val card = Color(DesignTokens.LightColors.card.toInt())
+    val cardForeground = Color(DesignTokens.LightColors.cardForeground.toInt())
+    val popover = Color(DesignTokens.LightColors.popover.toInt())
+    val popoverForeground = Color(DesignTokens.LightColors.popoverForeground.toInt())
+    val primary = Color(DesignTokens.LightColors.primary.toInt())
+    val primaryForeground = Color(DesignTokens.LightColors.primaryForeground.toInt())
+    val secondary = Color(DesignTokens.LightColors.secondary.toInt())
+    val secondaryForeground = Color(DesignTokens.LightColors.secondaryForeground.toInt())
+    val muted = Color(DesignTokens.LightColors.muted.toInt())
+    val mutedForeground = Color(DesignTokens.LightColors.mutedForeground.toInt())
+    val placeholder = Color(DesignTokens.LightColors.placeholder.toInt())
+    val metadata = Color(DesignTokens.LightColors.metadata.toInt())
+    val accent = Color(DesignTokens.LightColors.accent.toInt())
+    val accentForeground = Color(DesignTokens.LightColors.accentForeground.toInt())
+    val destructive = Color(DesignTokens.LightColors.destructive.toInt())
+    val destructiveForeground = Color(DesignTokens.LightColors.destructiveForeground.toInt())
+    val border = Color(DesignTokens.LightColors.border.toInt())
+    val input = Color(DesignTokens.LightColors.input.toInt())
+    val ring = Color(DesignTokens.LightColors.ring.toInt())
+    val focus = Color(DesignTokens.LightColors.focus.toInt())
+    val success = Color(DesignTokens.LightColors.success.toInt())
+    val successForeground = Color(DesignTokens.LightColors.successForeground.toInt())
+    val warning = Color(DesignTokens.LightColors.warning.toInt())
+    val warningForeground = Color(DesignTokens.LightColors.warningForeground.toInt())
+    val info = Color(DesignTokens.LightColors.info.toInt())
+    val infoForeground = Color(DesignTokens.LightColors.infoForeground.toInt())
+    val selected = Color(DesignTokens.LightColors.selected.toInt())
+    val selectedForeground = Color(DesignTokens.LightColors.selectedForeground.toInt())
+    val unreadBadge = Color(DesignTokens.LightColors.unreadBadge.toInt())
+    val unreadBadgeForeground = Color(DesignTokens.LightColors.unreadBadgeForeground.toInt())
+    val accentIndigo = Color(DesignTokens.LightColors.accentIndigo.toInt())
+    val accentIndigoForeground = Color(DesignTokens.LightColors.accentIndigoForeground.toInt())
+    val accentPurple = Color(DesignTokens.LightColors.accentPurple.toInt())
+    val accentPurpleForeground = Color(DesignTokens.LightColors.accentPurpleForeground.toInt())
 }

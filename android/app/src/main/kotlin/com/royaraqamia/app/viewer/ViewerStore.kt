@@ -1,0 +1,204 @@
+package com.royaraqamia.app.viewer
+
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class ViewerLanguage {
+    SYSTEM,
+    ARABIC,
+    ENGLISH,
+}
+
+enum class ViewerThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
+
+data class ViewerSettings(
+    val language: ViewerLanguage = ViewerLanguage.SYSTEM,
+    val theme: ViewerThemeMode = ViewerThemeMode.SYSTEM,
+)
+
+data class ViewerRecent(
+    val uriHash: String,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long?,
+    val lastOpenedAt: Long,
+    val kind: ViewerKind,
+)
+
+/**
+ * Viewer-private settings and recents under `noBackupFilesDir` (ADR-0297).
+ * No file bytes are stored; `.env`, APK and credential-like names never enter
+ * the recent list. Pure file I/O so the JVM tests can hold every rule.
+ */
+class ViewerStore(private val directory: File) {
+    private val settingsFile = File(directory, "settings.json")
+    private val recentsFile = File(directory, "recents.json")
+
+    @Synchronized
+    fun loadSettings(): ViewerSettings {
+        val text = readFile(settingsFile) ?: return ViewerSettings()
+        return try {
+            val json = JSONObject(text)
+            ViewerSettings(
+                language = enumValueOr(json.optString("language"), ViewerLanguage.SYSTEM),
+                theme = enumValueOr(json.optString("theme"), ViewerThemeMode.SYSTEM),
+            )
+        } catch (_: Exception) {
+            ViewerSettings()
+        }
+    }
+
+    @Synchronized
+    fun saveSettings(settings: ViewerSettings) {
+        val json =
+            JSONObject()
+                .put("language", settings.language.name)
+                .put("theme", settings.theme.name)
+        writeAtomically(settingsFile, json.toString())
+    }
+
+    @Synchronized
+    fun recordRecent(file: ViewerFile, now: Long = System.currentTimeMillis()) {
+        if (file.loadError != null) return
+        if (isSensitiveName(file.displayName, file.kind)) return
+        val identity = uriHash(file.uri)
+        val current = recents().filterNot { it.uriHash == identity }.toMutableList()
+        current.add(
+            0,
+            ViewerRecent(
+                uriHash = identity,
+                displayName = file.displayName,
+                mimeType = file.mimeType,
+                sizeBytes = file.sizeBytes,
+                lastOpenedAt = now,
+                kind = file.kind,
+            ),
+        )
+        val trimmed = current.take(MAX_RECENTS)
+        val array = JSONArray()
+        for (entry in trimmed) {
+            array.put(
+                JSONObject()
+                    .put("uriHash", entry.uriHash)
+                    .put("displayName", entry.displayName)
+                    .put("mimeType", entry.mimeType)
+                    .put("sizeBytes", entry.sizeBytes ?: JSONObject.NULL)
+                    .put("lastOpenedAt", entry.lastOpenedAt)
+                    .put("kind", entry.kind.name),
+            )
+        }
+        writeAtomically(recentsFile, array.toString())
+    }
+
+    @Synchronized
+    fun recents(): List<ViewerRecent> {
+        val text = readFile(recentsFile) ?: return emptyList()
+        return try {
+            val array = JSONArray(text)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val json = array.optJSONObject(index) ?: continue
+                    val uriHash = json.optString("uriHash")
+                    val kind = enumValueOr(json.optString("kind"), ViewerKind.UNKNOWN)
+                    val name = json.optString("displayName")
+                    if (uriHash.isBlank() || isSensitiveName(name, kind)) continue
+                    add(
+                        ViewerRecent(
+                            uriHash = uriHash,
+                            displayName = name,
+                            mimeType = json.optString("mimeType"),
+                            sizeBytes = if (json.isNull("sizeBytes")) null else json.optLong("sizeBytes"),
+                            lastOpenedAt = json.optLong("lastOpenedAt"),
+                            kind = kind,
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    @Synchronized
+    fun clearRecents() {
+        recentsFile.delete()
+    }
+
+    private fun readFile(file: File): String? =
+        try {
+            if (file.isFile) file.readText(Charsets.UTF_8) else null
+        } catch (_: Exception) {
+            null
+        }
+
+    private fun writeAtomically(target: File, contents: String) {
+        try {
+            if (!directory.exists()) directory.mkdirs()
+            val temporary = File(directory, target.name + ".tmp")
+            temporary.writeText(contents, Charsets.UTF_8)
+            if (!temporary.renameTo(target)) {
+                target.delete()
+                if (!temporary.renameTo(target)) temporary.delete()
+            }
+        } catch (_: Exception) {
+            // Recents and preferences are best-effort local state; a full disk
+            // must not stop the viewer from opening a file.
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> enumValueOr(value: String?, fallback: T): T =
+        try {
+            if (value.isNullOrBlank()) fallback else enumValueOf<T>(value)
+        } catch (_: Exception) {
+            fallback
+        }
+
+    companion object {
+        const val MAX_RECENTS = 50
+
+        private val CREDENTIAL_EXTENSIONS =
+            setOf("pem", "key", "p12", "pfx", "jks", "keystore", "kdbx", "gpg", "asc")
+
+        private val HEX = "0123456789abcdef".toCharArray()
+
+        /** Recents keep only this SHA-256 identity, never the raw content URI. */
+        fun uriHash(rawUri: String): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(rawUri.toByteArray(Charsets.UTF_8))
+            val out = CharArray(digest.size * 2)
+            for (index in digest.indices) {
+                val value = digest[index].toInt() and 0xFF
+                out[index * 2] = HEX[value ushr 4]
+                out[index * 2 + 1] = HEX[value and 0x0F]
+            }
+            return String(out)
+        }
+
+        private val CREDENTIAL_NAMES =
+            setOf(
+                "id_rsa",
+                "id_dsa",
+                "id_ecdsa",
+                "id_ed25519",
+                "credentials",
+                "credentials.json",
+                "secrets",
+                "secrets.json",
+            )
+
+        fun isSensitiveName(fileName: String, kind: ViewerKind): Boolean {
+            if (kind == ViewerKind.ENV || kind == ViewerKind.APK) return true
+            val lower = fileName.lowercase()
+            if (lower == ".env" || lower.startsWith(".env.") || lower == "env" || lower.endsWith(".env")) {
+                return true
+            }
+            if (lower in CREDENTIAL_NAMES) return true
+            return ViewerFormat.extensionOf(lower) in CREDENTIAL_EXTENSIONS
+        }
+    }
+}

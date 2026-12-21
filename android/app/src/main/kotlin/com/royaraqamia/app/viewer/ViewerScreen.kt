@@ -1,0 +1,1157 @@
+package com.royaraqamia.app.viewer
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.royaraqamia.app.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+private fun vstr(@StringRes id: Int, vararg args: Any): String {
+    val context = LocalContext.current
+    return if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
+}
+
+@Composable
+private fun vplural(@PluralsRes id: Int, quantity: Int, vararg args: Any): String {
+    val context = LocalContext.current
+    return context.resources.getQuantityString(id, quantity, *args)
+}
+
+@Composable
+private fun NoticeBanner(text: String, onDismiss: () -> Unit) {
+    LaunchedEffect(text) {
+        delay(3_200)
+        onDismiss()
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun ViewerTopBar(
+    title: String,
+    onBack: () -> Unit,
+    showMenu: Boolean = false,
+    menuExpanded: Boolean = false,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
+    onInfo: () -> Unit = {},
+    onSettings: () -> Unit = {},
+) {
+    Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 1.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = vstr(R.string.viewer_back),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+            )
+            if (showMenu) {
+                Box {
+                    IconButton(onClick = { onMenuExpandedChange(true) }) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = vstr(R.string.viewer_more),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { onMenuExpandedChange(false) },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(vstr(R.string.viewer_info)) },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onInfo()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(vstr(R.string.viewer_settings)) },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onSettings()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ViewerLoadingScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator()
+            Text(vstr(R.string.viewer_loading), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+fun ViewerMessageScreen(
+    title: String,
+    detail: String,
+    onBack: () -> Unit,
+    onRetry: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        ViewerTopBar(title = "", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (onRetry != null) {
+                Spacer(Modifier.height(20.dp))
+                Button(onClick = onRetry) { Text(vstr(R.string.viewer_retry)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ViewerSettingsScreen(
+    settings: ViewerSettings,
+    onSettingsChange: (ViewerSettings) -> Unit,
+    aliasEnabled: Boolean,
+    onAliasChange: (Boolean) -> Unit,
+    recentsCount: Int,
+    onClearRecents: () -> Unit,
+    onOpenFile: () -> Unit,
+    onBack: () -> Unit,
+    notice: String?,
+    onDismissNotice: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        ViewerTopBar(title = vstr(R.string.viewer_settings), onBack = onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Button(onClick = onOpenFile, modifier = Modifier.fillMaxWidth()) {
+                Text(vstr(R.string.viewer_open_file))
+            }
+            Text(
+                text = vstr(R.string.viewer_open_file_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            HorizontalDivider()
+            Text(vstr(R.string.viewer_language), style = MaterialTheme.typography.titleSmall)
+            ViewerChoice(
+                label = vstr(R.string.viewer_language_system),
+                selected = settings.language == ViewerLanguage.SYSTEM,
+                onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.SYSTEM)) },
+            )
+            ViewerChoice(
+                label = vstr(R.string.viewer_language_arabic),
+                selected = settings.language == ViewerLanguage.ARABIC,
+                onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.ARABIC)) },
+            )
+            ViewerChoice(
+                label = vstr(R.string.viewer_language_english),
+                selected = settings.language == ViewerLanguage.ENGLISH,
+                onClick = { onSettingsChange(settings.copy(language = ViewerLanguage.ENGLISH)) },
+            )
+
+            HorizontalDivider()
+            Text(vstr(R.string.viewer_theme), style = MaterialTheme.typography.titleSmall)
+            ViewerChoice(
+                label = vstr(R.string.viewer_theme_system),
+                selected = settings.theme == ViewerThemeMode.SYSTEM,
+                onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.SYSTEM)) },
+            )
+            ViewerChoice(
+                label = vstr(R.string.viewer_theme_light),
+                selected = settings.theme == ViewerThemeMode.LIGHT,
+                onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.LIGHT)) },
+            )
+            ViewerChoice(
+                label = vstr(R.string.viewer_theme_dark),
+                selected = settings.theme == ViewerThemeMode.DARK,
+                onClick = { onSettingsChange(settings.copy(theme = ViewerThemeMode.DARK)) },
+            )
+
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = vstr(R.string.viewer_appear_all),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = vstr(R.string.viewer_appear_all_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = aliasEnabled, onCheckedChange = onAliasChange)
+            }
+            Text(
+                text = vstr(R.string.viewer_appear_all_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            HorizontalDivider()
+            Text(
+                text = vplural(R.plurals.viewer_recents_count, recentsCount, recentsCount.toString()),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = vstr(R.string.viewer_recents_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onClearRecents,
+                enabled = recentsCount > 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(vstr(R.string.viewer_clear_recents))
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        if (notice != null) NoticeBanner(notice, onDismissNotice)
+    }
+}
+
+@Composable
+private fun ViewerChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+private sealed interface PendingCreate {
+    data class EnvSaveAs(val file: ViewerFile, val text: String) : PendingCreate
+
+    data class Copy(val file: ViewerFile) : PendingCreate
+}
+
+@Composable
+fun ViewerContentScreen(
+    files: List<ViewerFile>,
+    initialIndex: Int,
+    language: ResolvedViewerLanguage,
+    notice: String?,
+    onDismissNotice: () -> Unit,
+    onClose: () -> Unit,
+    onShare: (ViewerFile) -> Unit,
+    onOpenOther: (ViewerFile) -> Unit,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSensitiveChanged: (Boolean) -> Unit,
+    onNotice: (String) -> Unit,
+    saveEnv: suspend (ViewerFile, String) -> EnvSaveOutcome,
+    writeTextToNewUri: suspend (String, String) -> Boolean,
+    copyToNewUri: suspend (ViewerFile, String) -> Boolean,
+    onReplaced: (oldUri: String, newUri: String, newName: String, text: String) -> Unit,
+) {
+    if (files.isEmpty()) return
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val safeInitial = initialIndex.coerceIn(0, files.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { files.size })
+    val imageGallery = files.all { it.kind == ViewerKind.IMAGE }
+    var plainIndex by remember { mutableIntStateOf(safeInitial) }
+
+    var envEditing by remember { mutableStateOf(false) }
+    var envDraft by remember { mutableStateOf("") }
+    var envRevealed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var infoOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var chromeVisible by remember { mutableStateOf(true) }
+    var zoomed by remember { mutableStateOf(false) }
+    var pendingCreate by remember { mutableStateOf<PendingCreate?>(null) }
+
+    val currentIndex =
+        (if (imageGallery) pagerState.currentPage else plainIndex).coerceIn(0, files.lastIndex)
+    val current = files[currentIndex]
+
+    fun cancelEnvEdit() {
+        envEditing = false
+        envDraft = ""
+        envRevealed = false
+    }
+
+    val createDocument =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val pending = pendingCreate
+            pendingCreate = null
+            if (result.resultCode == Activity.RESULT_CANCELED) return@rememberLauncherForActivityResult
+            val target = result.data?.data?.toString()
+            if (result.resultCode != Activity.RESULT_OK || pending == null || target == null) {
+                onNotice(context.getString(R.string.viewer_save_failed))
+                return@rememberLauncherForActivityResult
+            }
+            scope.launch {
+                when (pending) {
+                    is PendingCreate.EnvSaveAs -> {
+                        if (writeTextToNewUri(target, pending.text)) {
+                            cancelEnvEdit()
+                            onReplaced(
+                                pending.file.uri,
+                                target,
+                                pending.file.displayName,
+                                pending.text,
+                            )
+                            onNotice(context.getString(R.string.viewer_env_saved_as))
+                        } else {
+                            onNotice(context.getString(R.string.viewer_save_failed))
+                        }
+                    }
+                    is PendingCreate.Copy -> {
+                        if (copyToNewUri(pending.file, target)) {
+                            onNotice(context.getString(R.string.viewer_saved_copy))
+                        } else {
+                            onNotice(context.getString(R.string.viewer_save_failed))
+                        }
+                    }
+                }
+            }
+        }
+
+    fun launchCreate(intent: Intent, pending: PendingCreate) {
+        pendingCreate = pending
+        try {
+            createDocument.launch(intent)
+        } catch (_: Exception) {
+            pendingCreate = null
+            onNotice(context.getString(R.string.viewer_save_failed))
+        }
+    }
+
+    fun requestSaveCopy(file: ViewerFile) {
+        val mime = file.mimeType.ifBlank { "application/octet-stream" }
+        val intent =
+            Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mime)
+                .putExtra(Intent.EXTRA_TITLE, file.displayName)
+        launchCreate(intent, PendingCreate.Copy(file))
+    }
+
+    fun requestSaveEnvAs(file: ViewerFile, text: String) {
+        val intent =
+            Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, file.displayName)
+        launchCreate(intent, PendingCreate.EnvSaveAs(file, text))
+    }
+
+    fun copyText(text: String) {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
+            onNotice(context.getString(R.string.viewer_copied))
+        }
+    }
+
+    fun startEdit(file: ViewerFile) {
+        if (!ViewerFiles.editableEnvBytes(file)) {
+            onNotice(context.getString(R.string.viewer_env_too_large))
+            return
+        }
+        envDraft = file.text.orEmpty()
+        envEditing = true
+    }
+
+    fun saveEnvDraft(file: ViewerFile) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                when (val outcome = saveEnv(file, envDraft)) {
+                    EnvSaveOutcome.Saved -> {
+                        cancelEnvEdit()
+                        onNotice(context.getString(R.string.viewer_env_saved))
+                    }
+                    EnvSaveOutcome.NeedsSaveAs -> {
+                        onNotice(context.getString(R.string.viewer_env_no_write))
+                        requestSaveEnvAs(file, envDraft)
+                    }
+                    is EnvSaveOutcome.Failed -> {
+                        onNotice(
+                            context.getString(
+                                if (outcome.restored) {
+                                    R.string.viewer_env_save_failed
+                                } else {
+                                    R.string.viewer_env_save_failed_restore
+                                }
+                            )
+                        )
+                    }
+                }
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    LaunchedEffect(currentIndex, current.uri) {
+        envEditing = false
+        envDraft = ""
+        envRevealed = false
+        saving = false
+        chromeVisible = true
+        zoomed = false
+    }
+
+    LaunchedEffect(current.uri, current.kind) {
+        onSensitiveChanged(current.kind == ViewerKind.ENV)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { onSensitiveChanged(false) }
+    }
+
+    BackHandler(enabled = envEditing) {
+        cancelEnvEdit()
+    }
+
+    val chromeShown = !imageGallery || chromeVisible || envEditing
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding(),
+    ) {
+        if (chromeShown) {
+            ViewerTopBar(
+                title = current.displayName,
+                onBack = {
+                    if (envEditing) {
+                        cancelEnvEdit()
+                    } else {
+                        onClose()
+                    }
+                },
+                showMenu = !envEditing,
+                menuExpanded = menuOpen,
+                onMenuExpandedChange = { menuOpen = it },
+                onInfo = { infoOpen = true },
+                onSettings = onOpenSettings,
+            )
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (imageGallery) {
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !zoomed && !envEditing,
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    val file = files[page]
+                    ImagePage(
+                        file = file,
+                        onRetry = onRetry,
+                        onZoomChanged = { if (page == pagerState.currentPage) zoomed = it },
+                        onTap = {
+                            if (page == pagerState.currentPage) {
+                                chromeVisible = !chromeVisible
+                            }
+                        },
+                    )
+                }
+            } else {
+                when (current.kind) {
+                    ViewerKind.IMAGE -> ImagePage(
+                        file = current,
+                        onRetry = onRetry,
+                        onZoomChanged = { zoomed = it },
+                        onTap = { chromeVisible = !chromeVisible },
+                    )
+                    ViewerKind.TEXT -> TextPage(file = current, onRetry = onRetry)
+                    ViewerKind.ENV -> EnvPage(
+                        file = current,
+                        revealed = envRevealed,
+                        editing = envEditing,
+                        draft = envDraft,
+                        saving = saving,
+                        onRetry = onRetry,
+                        onDraftChange = { value ->
+                            if (
+                                value.length <= ViewerFiles.EDIT_MAX_BYTES &&
+                                    value.toByteArray(Charsets.UTF_8).size <=
+                                        ViewerFiles.EDIT_MAX_BYTES
+                            ) {
+                                envDraft = value
+                            } else {
+                                onNotice(context.getString(R.string.viewer_env_too_large))
+                            }
+                        },
+                    )
+                    else -> UnsupportedPage(file = current, onRetry = onRetry)
+                }
+            }
+        }
+
+        if (chromeShown) {
+            if (envEditing) {
+                Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 1.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = { cancelEnvEdit() },
+                            enabled = !saving,
+                        ) {
+                            Text(vstr(R.string.viewer_cancel))
+                        }
+                        Button(onClick = { saveEnvDraft(current) }, enabled = !saving) {
+                            Text(vstr(if (saving) R.string.viewer_saving else R.string.viewer_save))
+                        }
+                    }
+                }
+            } else {
+                Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 1.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (files.size > 1) {
+                            fun goTo(target: Int) {
+                                val safe = target.coerceIn(0, files.lastIndex)
+                                if (imageGallery) {
+                                    scope.launch { pagerState.animateScrollToPage(safe) }
+                                } else {
+                                    plainIndex = safe
+                                }
+                            }
+                            TextButton(
+                                onClick = { goTo(currentIndex - 1) },
+                                enabled = currentIndex > 0,
+                            ) {
+                                Text(vstr(R.string.viewer_previous))
+                            }
+                            Text(
+                                text = "${currentIndex + 1} / ${files.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            TextButton(
+                                onClick = { goTo(currentIndex + 1) },
+                                enabled = currentIndex < files.lastIndex,
+                            ) {
+                                Text(vstr(R.string.viewer_next))
+                            }
+                        }
+                        if (current.loadError == null) {
+                            if (current.kind == ViewerKind.TEXT && current.text != null) {
+                                TextButton(onClick = { copyText(current.text) }) {
+                                    Text(vstr(R.string.viewer_copy))
+                                }
+                            }
+                            if (current.kind == ViewerKind.ENV) {
+                                TextButton(onClick = { envRevealed = !envRevealed }) {
+                                    Text(
+                                        vstr(
+                                            if (envRevealed) {
+                                                R.string.viewer_env_hide
+                                            } else {
+                                                R.string.viewer_env_reveal
+                                            }
+                                        )
+                                    )
+                                }
+                                TextButton(onClick = { startEdit(current) }) {
+                                    Text(vstr(R.string.viewer_edit))
+                                }
+                            }
+                            TextButton(onClick = { onShare(current) }) {
+                                Text(vstr(R.string.viewer_share))
+                            }
+                            TextButton(onClick = { requestSaveCopy(current) }) {
+                                Text(vstr(R.string.viewer_save_copy))
+                            }
+                            TextButton(onClick = { onOpenOther(current) }) {
+                                Text(vstr(R.string.viewer_open_other))
+                            }
+                        }
+                    }
+                }
+            }
+            if (notice != null) NoticeBanner(notice, onDismissNotice)
+        }
+    }
+
+    if (infoOpen) {
+        ViewerInfoDialog(file = current, language = language, onDismiss = { infoOpen = false })
+    }
+}
+
+@Composable
+private fun ImagePage(
+    file: ViewerFile,
+    onRetry: () -> Unit,
+    onZoomChanged: (Boolean) -> Unit,
+    onTap: () -> Unit,
+) {
+    if (file.loadError != null) {
+        FileLoadError(file = file, onRetry = onRetry)
+        return
+    }
+    var scale by remember(file.uri) { mutableFloatStateOf(1f) }
+    var offset by remember(file.uri) { mutableStateOf(Offset.Zero) }
+    var loading by remember(file.uri) { mutableStateOf(true) }
+    var failed by remember(file.uri) { mutableStateOf(false) }
+    var retryKey by remember(file.uri) { mutableIntStateOf(0) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .background(Color.Black)
+            // A single-finger drag on an unzoomed image belongs to the gallery
+            // pager; only a pinch or an already-zoomed image consumes pointers.
+            .pointerInput(file.uri) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isNotEmpty() && (pressed.size >= 2 || scale > 1.001f)) {
+                            val next = (scale * event.calculateZoom()).coerceIn(1f, 6f)
+                            val pan = event.calculatePan()
+                            if (next > 1.001f) {
+                                val maxX = size.width * (next - 1f) / 2f
+                                val maxY = size.height * (next - 1f) / 2f
+                                offset =
+                                    Offset(
+                                        (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                        (offset.y + pan.y).coerceIn(-maxY, maxY),
+                                    )
+                            } else {
+                                offset = Offset.Zero
+                            }
+                            if (next != scale) {
+                                scale = next
+                                onZoomChanged(next > 1.001f)
+                            }
+                            pressed.forEach { it.consume() }
+                        }
+                        if (event.changes.none { it.pressed }) break
+                    }
+                }
+            }
+            .pointerInput(file.uri) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = {
+                        if (scale > 1.001f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                            onZoomChanged(false)
+                        } else {
+                            scale = 2.5f
+                            offset = Offset.Zero
+                            onZoomChanged(true)
+                        }
+                    },
+                )
+            },
+    ) {
+        key(retryKey) {
+            AsyncImage(
+                model = file.uri,
+                contentDescription = file.displayName,
+                contentScale = ContentScale.Fit,
+                onLoading = {
+                    loading = true
+                    failed = false
+                },
+                onSuccess = {
+                    loading = false
+                    failed = false
+                },
+                onError = {
+                    loading = false
+                    failed = true
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+            )
+        }
+        if (loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Color.White)
+            }
+        }
+        if (failed) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = vstr(R.string.viewer_unable_title),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = {
+                        loading = true
+                        failed = false
+                        retryKey += 1
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                ) {
+                    Text(vstr(R.string.viewer_retry))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextPage(file: ViewerFile, onRetry: () -> Unit) {
+    if (file.loadError != null) {
+        FileLoadError(file = file, onRetry = onRetry)
+        return
+    }
+    val text = file.text.orEmpty()
+    if (text.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = vstr(R.string.viewer_file_empty),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    val allLines = remember(text) { text.split("\n") }
+    val visible = remember(allLines) { allLines.take(ViewerFiles.MAX_LINES).joinToString("\n") }
+    val linesTruncated = allLines.size > ViewerFiles.MAX_LINES
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .horizontalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        if (file.truncated) {
+            Text(
+                text = vstr(R.string.viewer_text_truncated),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
+        SelectionContainer {
+            Text(
+                text = visible,
+                style = TextStyle(
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    textDirection = TextDirection.Ltr,
+                ),
+            )
+        }
+        if (linesTruncated) {
+            Text(
+                text = vstr(R.string.viewer_text_lines_truncated),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EnvPage(
+    file: ViewerFile,
+    revealed: Boolean,
+    editing: Boolean,
+    draft: String,
+    saving: Boolean,
+    onRetry: () -> Unit,
+    onDraftChange: (String) -> Unit,
+) {
+    if (file.loadError != null) {
+        FileLoadError(file = file, onRetry = onRetry)
+        return
+    }
+    if (editing) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Text(
+                text = vstr(R.string.viewer_env_edit_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { if (!saving) onDraftChange(it) },
+                    enabled = !saving,
+                    textStyle = TextStyle(
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        textDirection = TextDirection.Ltr,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxSize().padding(14.dp),
+                )
+            }
+        }
+        return
+    }
+    val raw = file.text.orEmpty()
+    if (raw.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = vstr(R.string.viewer_file_empty),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    val display = remember(raw, revealed) { if (revealed) raw else ViewerFiles.maskEnv(raw) }
+    val allLines = remember(display) { display.split("\n") }
+    val visible = remember(allLines) { allLines.take(ViewerFiles.MAX_LINES).joinToString("\n") }
+    val linesTruncated = allLines.size > ViewerFiles.MAX_LINES
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        if (!revealed) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                Text(
+                    text = vstr(R.string.viewer_env_masked_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+        if (file.truncated) {
+            Text(
+                text = vstr(R.string.viewer_text_truncated),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
+        Box(Modifier.horizontalScroll(rememberScrollState())) {
+            SelectionContainer {
+                Text(
+                    text = visible,
+                    style = TextStyle(
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        lineHeight = 21.sp,
+                        textDirection = TextDirection.Ltr,
+                    ),
+                )
+            }
+        }
+        if (linesTruncated) {
+            Text(
+                text = vstr(R.string.viewer_text_lines_truncated),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnsupportedPage(file: ViewerFile, onRetry: () -> Unit) {
+    if (file.loadError != null) {
+        FileLoadError(file = file, onRetry = onRetry)
+        return
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = vstr(viewerKindLabelRes(file.kind)),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = vstr(R.string.viewer_unsupported_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = vstr(R.string.viewer_unsupported_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun FileLoadError(file: ViewerFile, onRetry: (() -> Unit)?) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = vstr(R.string.viewer_unable_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = vstr(R.string.viewer_unable_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (onRetry != null) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onRetry) { Text(vstr(R.string.viewer_retry)) }
+        }
+    }
+}
+
+@Composable
+private fun ViewerInfoDialog(
+    file: ViewerFile,
+    language: ResolvedViewerLanguage,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(file.displayName) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoRow(vstr(R.string.viewer_info_type), vstr(viewerKindLabelRes(file.kind)))
+                formattedSize(file.sizeBytes, language)?.let {
+                    InfoRow(vstr(R.string.viewer_info_size), it)
+                }
+                file.lastModified?.let {
+                    InfoRow(
+                        vstr(R.string.viewer_info_modified),
+                        ViewerLocale.formatDate(it, language),
+                    )
+                }
+                InfoRow(vstr(R.string.viewer_info_source), vstr(R.string.viewer_source_local))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(vstr(R.string.viewer_close)) }
+        },
+    )
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(86.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun formattedSize(bytes: Long?, language: ResolvedViewerLanguage): String? {
+    if (bytes == null) return null
+    val context = LocalContext.current
+    val (number, unit) = ViewerLocale.byteParts(bytes, language)
+    val unitLabel = context.getString(ViewerLocale.sizeUnitLabel(unit))
+    return context.getString(R.string.viewer_size_value, number, unitLabel)
+}

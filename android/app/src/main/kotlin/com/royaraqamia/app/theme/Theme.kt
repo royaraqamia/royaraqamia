@@ -35,9 +35,30 @@ val LocalRoyTypeScale = staticCompositionLocalOf { royTypeScale(ROY_DEFAULT_WIDT
  */
 @Composable
 fun RoyaraqamiaTheme(content: @Composable () -> Unit) {
+    RoyTheme(colorScheme = remember { royColorScheme() }, content = content)
+}
+
+/**
+ * The device file viewer's theme: the shell's dark scheme or the generated
+ * light scheme. Only the viewer calls this; the app shell keeps [RoyaraqamiaTheme].
+ */
+@Composable
+fun RoyaraqamiaViewerTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    RoyTheme(
+        colorScheme = remember(darkTheme) {
+            if (darkTheme) royColorScheme() else royLightColorScheme()
+        },
+        content = content,
+    )
+}
+
+@Composable
+private fun RoyTheme(
+    colorScheme: androidx.compose.material3.ColorScheme,
+    content: @Composable () -> Unit,
+) {
     val widthDp = LocalConfiguration.current.screenWidthDp.toFloat()
     val typeScale = royTypeScale(widthDp)
-    val colorScheme = remember { royColorScheme() }
     val shapes = remember { royShapes() }
 
     MaterialTheme(

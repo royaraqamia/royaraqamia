@@ -1,0 +1,125 @@
+package com.royaraqamia.app.viewer
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ViewerStoreTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private fun file(
+        uri: String,
+        name: String,
+        kind: ViewerKind = ViewerKind.TEXT,
+    ) = ViewerFile(
+        uri = uri,
+        displayName = name,
+        mimeType = "text/plain",
+        sizeBytes = 12,
+        lastModified = null,
+        kind = kind,
+    )
+
+    @Test
+    fun `settings default and survive a new store instance`() {
+        val directory = temporary.newFolder("viewer")
+        val store = ViewerStore(directory)
+        assertEquals(ViewerSettings(), store.loadSettings())
+
+        val chosen = ViewerSettings(ViewerLanguage.ENGLISH, ViewerThemeMode.LIGHT)
+        store.saveSettings(chosen)
+        assertEquals(chosen, ViewerStore(directory).loadSettings())
+    }
+
+    @Test
+    fun `recents are newest first, deduplicated and capped`() {
+        val store = ViewerStore(temporary.newFolder("recents"))
+        for (index in 0 until ViewerStore.MAX_RECENTS + 5) {
+            store.recordRecent(file("content://p/$index", "file-$index.txt"), now = index.toLong())
+        }
+        assertEquals(ViewerStore.MAX_RECENTS, store.recents().size)
+        assertEquals(
+            ViewerStore.uriHash("content://p/${ViewerStore.MAX_RECENTS + 4}"),
+            store.recents().first().uriHash,
+        )
+        val identity = ViewerStore.uriHash("content://p/10")
+        assertTrue(identity.length == 64 && identity.all { it in "0123456789abcdef" })
+
+        store.recordRecent(file("content://p/10", "file-10.txt"), now = 999L)
+        assertEquals(identity, store.recents().first().uriHash)
+        assertEquals(999L, store.recents().first().lastOpenedAt)
+        assertEquals(1, store.recents().count { it.uriHash == identity })
+    }
+
+    @Test
+    fun `sensitive and excluded kinds never enter recents`() {
+        val store = ViewerStore(temporary.newFolder("sensitive"))
+        store.recordRecent(file("content://p/env", ".env", ViewerKind.ENV))
+        store.recordRecent(file("content://p/secret", ".env.local", ViewerKind.TEXT))
+        store.recordRecent(file("content://p/key", "server.pem", ViewerKind.TEXT))
+        store.recordRecent(file("content://p/apk", "app.apk", ViewerKind.APK))
+        store.recordRecent(file("content://p/key2", "id_rsa", ViewerKind.TEXT))
+        assertTrue(store.recents().isEmpty())
+
+        store.recordRecent(file("content://p/notes", "notes.txt"))
+        store.recordRecent(file("content://p/photo", "photo.png", ViewerKind.IMAGE))
+        assertEquals(
+            listOf(
+                ViewerStore.uriHash("content://p/photo"),
+                ViewerStore.uriHash("content://p/notes"),
+            ),
+            store.recents().map { it.uriHash },
+        )
+    }
+
+    @Test
+    fun `the recent store never keeps the raw content uri`() {
+        val directory = temporary.newFolder("hashed")
+        val store = ViewerStore(directory)
+        store.recordRecent(file("content://private.provider/document/.env.local", ".env.local"))
+        store.recordRecent(file("content://private.provider/document/notes", "notes.txt"))
+        val saved = File(directory, "recents.json").readText()
+        assertFalse(saved.contains("private.provider"))
+        assertFalse(saved.contains("content://"))
+        assertEquals(listOf("notes.txt"), store.recents().map { it.displayName })
+    }
+
+    @Test
+    fun `clear removes recents but keeps settings`() {
+        val store = ViewerStore(temporary.newFolder("clear"))
+        store.saveSettings(ViewerSettings(ViewerLanguage.ARABIC, ViewerThemeMode.DARK))
+        store.recordRecent(file("content://p/notes", "notes.txt"))
+        store.clearRecents()
+        assertTrue(store.recents().isEmpty())
+        assertEquals(
+            ViewerSettings(ViewerLanguage.ARABIC, ViewerThemeMode.DARK),
+            store.loadSettings(),
+        )
+    }
+
+    @Test
+    fun `corrupt files fall back instead of breaking the viewer`() {
+        val directory = temporary.newFolder("corrupt")
+        File(directory, "settings.json").writeText("{broken")
+        File(directory, "recents.json").writeText("[not json")
+        val store = ViewerStore(directory)
+        assertEquals(ViewerSettings(), store.loadSettings())
+        assertTrue(store.recents().isEmpty())
+    }
+
+    @Test
+    fun `sensitive-name rule covers credentials and apk names`() {
+        assertTrue(ViewerStore.isSensitiveName(".env", ViewerKind.TEXT))
+        assertTrue(ViewerStore.isSensitiveName(".env.local", ViewerKind.TEXT))
+        assertTrue(ViewerStore.isSensitiveName("config.env", ViewerKind.TEXT))
+        assertTrue(ViewerStore.isSensitiveName("id_ed25519", ViewerKind.TEXT))
+        assertTrue(ViewerStore.isSensitiveName("app.jks", ViewerKind.TEXT))
+        assertFalse(ViewerStore.isSensitiveName("notes.txt", ViewerKind.TEXT))
+        assertFalse(ViewerStore.isSensitiveName("photo.png", ViewerKind.IMAGE))
+    }
+}
