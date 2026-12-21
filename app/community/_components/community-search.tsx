@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FileText, Loader2, Search, X } from 'lucide-react';
 import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { SearchField } from '@/frontend/ui/shared/search-field';
 import {
   ReadFailureNotice,
@@ -285,12 +286,10 @@ export function CommunitySearch() {
                           <span className="block truncate text-sm font-bold text-foreground">
                             {person.name?.trim() || `@${person.username}`}
                           </span>
-                          <span
-                            className="block truncate text-end text-xs text-muted-foreground"
-                            dir="ltr"
-                          >
-                            @{person.username}
-                          </span>
+                          <MemberHandle
+                            username={person.username}
+                            className="text-muted-foreground"
+                          />
                         </span>
                         <ArrowLeft
                           className="size-4 shrink-0 text-muted-foreground/50"

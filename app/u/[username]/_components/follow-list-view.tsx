@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Users } from 'lucide-react';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { FollowButton } from '@/frontend/ui/shared/follow-button';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
@@ -70,12 +71,7 @@ export function FollowListView({ kind, members, total, page, pageSize }: FollowL
                   <span className="block truncate text-sm font-bold text-foreground">
                     {displayName(member)}
                   </span>
-                  {/* `dir="ltr"` keeps a Latin handle in its own order; `text-end`
-                      puts it under the start of the name, where the eye reads it,
-                      instead of at the far edge of the row. */}
-                  <span className="block truncate text-end text-xs text-muted-foreground" dir="ltr">
-                    @{member.username}
-                  </span>
+                  <MemberHandle username={member.username} className="text-muted-foreground" />
                 </span>
               </Link>
               <FollowButton

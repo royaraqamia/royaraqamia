@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Users } from 'lucide-react';
 import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { FollowButton } from '@/frontend/ui/shared/follow-button';
 import { FOLLOW_BUTTON_COPY } from '@/frontend/ui/shared/follow-button-copy';
 import { useSession } from '@/frontend/state/session-provider';
@@ -280,9 +281,7 @@ export function CommunityMembersPanel({
                   <span className="block truncate text-sm font-bold text-foreground">
                     {displayName(member)}
                   </span>
-                  <span className="block truncate text-end text-xs text-muted-foreground" dir="ltr">
-                    @{member.username}
-                  </span>
+                  <MemberHandle username={member.username} className="text-muted-foreground" />
                 </span>
                 {member.id !== roster.selfId && (
                   <ArrowLeft
@@ -366,9 +365,10 @@ export function CommunityMembersStrip({
                   <span className="block w-full truncate text-xs font-bold text-foreground">
                     {displayName(member)}
                   </span>
-                  <span className="w-full truncate text-[10px] text-muted-foreground" dir="ltr">
-                    @{member.username}
-                  </span>
+                  <MemberHandle
+                    username={member.username}
+                    className="w-full text-center text-[10px] text-muted-foreground"
+                  />
                 </Link>
                 <MemberFollowControl
                   member={member}

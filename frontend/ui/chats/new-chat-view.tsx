@@ -10,6 +10,7 @@ import { getChatPreview, startDirectChat } from '@/frontend/api/chats';
 import { useSession } from '@/frontend/state/session-provider';
 import { useBackAction } from '@/frontend/ui/navbar/use-back';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
@@ -221,9 +222,7 @@ function NewChatFrame({
             className="text-xs"
           />
         ) : (
-          <p className="truncate text-xs text-muted-foreground/70 text-end" dir="ltr">
-            @{peer.username}
-          </p>
+          <MemberHandle as="p" username={peer.username} />
         )}
       </div>
     </>
