@@ -340,13 +340,20 @@ export function toggleSign(state: CalculatorState): CalculatorState {
  * Replaces `Ans` so a history row can be re-opened and evaluated on its own
  * after a reload. The replacement is the exact fraction in parentheses, not a
  * rounded decimal: `(1/3)×3` must replay as 1, while `0.333333333333×3` would
- * not. A rational too long to read falls back to the rounded plain form.
+ * not. A rational too long to read falls back to the rounded plain form, and an
+ * expression that cannot be resolved inside the editor's limit returns `null`
+ * rather than storing a row that can never be re-opened.
  */
-function resolveAnswerForHistory(expression: string, answer: Rational | null): string {
+function resolveAnswerForHistory(expression: string, answer: Rational | null): string | null {
   if (!expression.includes('Ans') || answer === null) return expression;
   const exact = `(${answer.n.toString()}/${answer.d.toString()})`;
-  const token = exact.length <= 120 ? exact : `(${formatPlain(answer)})`;
-  return expression.replaceAll('Ans', token);
+  const rounded = `(${formatPlain(answer)})`;
+  const candidates = exact.length <= 120 ? [exact, rounded] : [rounded];
+  for (const token of candidates) {
+    const resolved = expression.replaceAll('Ans', token);
+    if (resolved.length <= MAX_EXPRESSION_LENGTH) return resolved;
+  }
+  return null;
 }
 
 export function pressEquals(state: CalculatorState, now = Date.now()): CalculatorState {
@@ -360,18 +367,22 @@ export function pressEquals(state: CalculatorState, now = Date.now()): Calculato
   });
   if (!evaluation.ok) return state;
 
-  const entry: CalculatorHistoryEntry = {
-    id: nextHistoryId(),
-    expression: resolveAnswerForHistory(expression, state.answer),
-    result: formatValue(evaluation.value),
-    at: now,
-  };
+  const resolvedExpression = resolveAnswerForHistory(expression, state.answer);
+  const entry: CalculatorHistoryEntry | null =
+    resolvedExpression === null
+      ? null
+      : {
+          id: nextHistoryId(),
+          expression: resolvedExpression,
+          result: formatValue(evaluation.value),
+          at: now,
+        };
 
   return {
     ...state,
     phase: 'evaluated',
     answer: evaluation.value,
-    history: [entry, ...state.history].slice(0, MAX_HISTORY),
+    history: entry ? [entry, ...state.history].slice(0, MAX_HISTORY) : state.history,
   };
 }
 
@@ -504,7 +515,9 @@ export function parsePersistedCalculatorState(raw: string | null): PersistedCalc
   }
 }
 
-export function serializePersistedCalculatorState(state: CalculatorState): string {
+export function serializePersistedCalculatorState(
+  state: Pick<CalculatorState, 'history' | 'memory' | 'angle' | 'scientific'>
+): string {
   return JSON.stringify({
     v: 1,
     history: state.history.slice(0, MAX_HISTORY),
@@ -616,10 +629,21 @@ export function useCalculator() {
     setLoadedFor(identity);
   }, [identity, storageKey]);
 
+  const persisted = useMemo(
+    () =>
+      serializePersistedCalculatorState({
+        history: state.history,
+        memory: state.memory,
+        angle: state.angle,
+        scientific: state.scientific,
+      }),
+    [state.history, state.memory, state.angle, state.scientific]
+  );
+
   useEffect(() => {
     if (loadedFor !== identity || !loadedRef.current) return;
-    writeStorage(calculatorStorageKey(identity), serializePersistedCalculatorState(state));
-  }, [identity, loadedFor, state]);
+    writeStorage(calculatorStorageKey(identity), persisted);
+  }, [identity, loadedFor, persisted]);
 
   const update = useCallback((updater: (current: CalculatorState) => CalculatorState) => {
     dispatch({ type: 'update', updater });
