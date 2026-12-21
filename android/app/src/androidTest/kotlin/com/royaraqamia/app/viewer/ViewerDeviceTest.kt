@@ -216,7 +216,7 @@ class ViewerDeviceTest {
             SystemClock.sleep(1_200)
             val sessions = shellOutput("dumpsys media_session")
             assertTrue(
-                "Media3 session should be playing",
+                "Media3 session should be playing: ${sessions.take(2_000)}",
                 sessions.contains("com.royaraqamia.app") && sessions.contains("PLAYING"),
             )
             val playLabel = context.getString(R.string.viewer_media_play)
@@ -577,7 +577,7 @@ class ViewerDeviceTest {
 
     private fun wavBytes(): ByteArray {
         val sampleRate = 8_000
-        val samples = 40_000
+        val samples = 240_000
         val dataSize = samples * 2
         val out = ByteArrayOutputStream()
         fun le16(value: Int) {
