@@ -16,6 +16,7 @@ import android.util.Rational
 import android.view.DragEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -188,6 +189,10 @@ class FileViewerActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalContext provides localizedContext,
                     LocalLayoutDirection provides ViewerLocale.direction(language),
+                    // `localizedContext` is a configuration ContextImpl rather than
+                    // the Activity, so rememberLauncherForActivityResult's context
+                    // walk cannot find the ComponentActivity owner on its own.
+                    LocalActivityResultRegistryOwner provides this,
                 ) {
                     Surface(
                         modifier = Modifier
