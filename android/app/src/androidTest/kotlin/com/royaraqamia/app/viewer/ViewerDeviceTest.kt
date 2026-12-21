@@ -86,6 +86,8 @@ class ViewerDeviceTest {
         try {
             assertNotNull(waitForText(context.getString(R.string.viewer_env_masked_notice)))
             assertNotNull(waitForText("API_KEY= \u2022\u2022\u2022\u2022\u2022\u2022"))
+            val menu = waitForDesc(context.getString(R.string.viewer_more))
+            menu.click()
             val reveal = waitForText(context.getString(R.string.viewer_env_reveal))
             reveal.click()
             assertNotNull(waitForText("API_KEY=device_secret_value"))
