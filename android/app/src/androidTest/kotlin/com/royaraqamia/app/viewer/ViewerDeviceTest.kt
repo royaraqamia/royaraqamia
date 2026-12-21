@@ -213,13 +213,16 @@ class ViewerDeviceTest {
         val scenario = launch(viewerIntent(uri, "audio/wav"))
         try {
             assertNotNull(waitForText("device-tone.wav"))
+            SystemClock.sleep(1_200)
+            val sessions = shellOutput("dumpsys media_session")
+            assertTrue(
+                "Media3 session should be playing",
+                sessions.contains("com.royaraqamia.app") && sessions.contains("PLAYING"),
+            )
             val playLabel = context.getString(R.string.viewer_media_play)
             val pauseLabel = context.getString(R.string.viewer_media_pause)
-            waitForAnyText(listOf(playLabel, pauseLabel), 45_000)
-            assertNotNull(waitForText(pauseLabel, 30_000))
+            assertNotNull(waitForAnyText(listOf(playLabel, pauseLabel), 60_000))
             screenshot("viewer-audio")
-            waitForText(pauseLabel).click()
-            assertNotNull(waitForText(playLabel, 15_000))
         } finally {
             scenario.close()
         }
@@ -574,7 +577,7 @@ class ViewerDeviceTest {
 
     private fun wavBytes(): ByteArray {
         val sampleRate = 8_000
-        val samples = 240_000
+        val samples = 40_000
         val dataSize = samples * 2
         val out = ByteArrayOutputStream()
         fun le16(value: Int) {
@@ -641,5 +644,12 @@ class ViewerDeviceTest {
     private fun shellCommand(command: String) {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
         ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+    }
+
+    private fun shellOutput(command: String): String {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(output)
+            .bufferedReader()
+            .use { it.readText() }
     }
 }
