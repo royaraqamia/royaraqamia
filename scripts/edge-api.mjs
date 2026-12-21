@@ -12,11 +12,13 @@ import { fileURLToPath } from 'node:url';
  * match, and `/api/plans/catalog` did the same.
  *
  * `perf/edge-api.json` is the one declaration: its rows generate the Rule 4
- * expression and table, and its samples are the `check:edge` probes. This module
- * validates that the manifest, the routes and the document agree, and scans
- * every GET route under `app/**\/route.ts` for a `publicEdgeCache()` call that
- * has no manifest row. The dashboard application stays a manual step; the
- * document's expression is no longer typed separately from the probes.
+ * expression and table, and its samples (or `sampleFrom` discovery rules) are
+ * the `check:edge` probes. This module validates that the manifest, the routes
+ * and the document agree, and scans every GET route under `app/**\/route.ts`
+ * for a public shared-cache answer — `publicEdgeCache()`, `s-maxage`, or
+ * `CDN-Cache-Control` — that has no manifest row. The dashboard application
+ * stays a manual step; the document's expression is no longer typed separately
+ * from the probes.
  */
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,6 +39,20 @@ export function edgeApiProbePaths(manifest) {
       (read) => read?.probe !== false && typeof read?.sample === 'string' && read.sample.length > 0
     )
     .map((read) => read.sample);
+}
+
+/** The rows whose concrete sample `check:edge` discovers from a public page. */
+export function edgeApiDiscoveryRows(manifest) {
+  return (manifest?.reads ?? [])
+    .filter(
+      (read) =>
+        read?.probe !== false &&
+        typeof read?.sampleFrom === 'string' &&
+        read.sampleFrom.length > 0 &&
+        typeof read?.route === 'string' &&
+        (typeof read?.sample !== 'string' || read.sample.length === 0)
+    )
+    .map((read) => ({ route: read.route, from: read.sampleFrom }));
 }
 
 const DYNAMIC_SEGMENT = /^\[[^\]]+\]$/;
@@ -106,8 +122,9 @@ export function edgeApiTable(manifest) {
     `\`${read.route}\``,
     String(read.who ?? ''),
     String(read.sMaxAge ?? ''),
+    Array.isArray(read.vary) ? read.vary.join(', ') : String(read.vary ?? ''),
   ]);
-  const table = [['Path', 'Who reads it', '`s-maxage`'], ...rows];
+  const table = [['Path', 'Who reads it', '`s-maxage`', 'Vary'], ...rows];
   const widths = table[0].map((_, index) => Math.max(...table.map((row) => row[index].length)));
   const line = (cells) =>
     `| ${cells.map((cell, index) => cell.padEnd(widths[index])).join(' | ')} |`;
@@ -235,7 +252,15 @@ function importsOf(file, repoRoot) {
   return out;
 }
 
-function usesPublicEdgeCacheIn(file, name, repoRoot, seen) {
+/**
+ * Whether a declaration (or anything it reaches through a same-file helper or
+ * an import) answers a shared cache. `variantHeaders()` in the media optimizer
+ * is the case that bypassed the old `publicEdgeCache()`-only scan (#2693): it
+ * emitted `s-maxage` and `CDN-Cache-Control` without calling the helper.
+ */
+const SHARED_CACHE_HEADER = /\bs-maxage\b|\bCDN-Cache-Control\b/i;
+
+function emitsPublicCacheIn(file, name, repoRoot, seen) {
   const key = `${file}\0${name}`;
   if (seen.has(key)) return false;
   seen.add(key);
@@ -244,35 +269,44 @@ function usesPublicEdgeCacheIn(file, name, repoRoot, seen) {
   const block = declarations.get(name);
   if (!block) return false;
   const code = stripComments(block);
-  if (/\bpublicEdgeCache\s*\(/.test(code)) return true;
+  if (/\bpublicEdgeCache\s*\(/.test(code) || SHARED_CACHE_HEADER.test(code)) return true;
 
   const imports = importsOf(file, repoRoot);
   for (const [local, info] of imports) {
     if (!new RegExp(`\\b${escapeRegExp(local)}\\b`).test(code)) continue;
     if (info.imported === 'publicEdgeCache') return true;
-    if (usesPublicEdgeCacheIn(info.file, info.imported, repoRoot, seen)) return true;
+    if (emitsPublicCacheIn(info.file, info.imported, repoRoot, seen)) return true;
   }
 
   for (const [other, otherBlock] of declarations) {
     if (other === name || otherBlock === block) continue;
     if (!new RegExp(`\\b${escapeRegExp(other)}\\b`).test(code)) continue;
-    if (usesPublicEdgeCacheIn(file, other, repoRoot, seen)) return true;
+    if (emitsPublicCacheIn(file, other, repoRoot, seen)) return true;
   }
 
   return false;
 }
 
-/** Every GET route under `app/**\/route.ts` whose handler reaches `publicEdgeCache()`. */
+/**
+ * Every public `/api/` GET route whose handler reaches a shared-cache answer:
+ * `publicEdgeCache()`, an `s-maxage` header, or `CDN-Cache-Control`.
+ *
+ * Rule 4 only names `/api/**` (the internal app routes under `/cards/api`,
+ * `/linksnap/api`, etc. are separate products with their own edge posture), so
+ * the scan is scoped to the same manifest namespace.
+ */
 export function publicEdgeCacheRoutes(repoRoot = ROOT) {
   const appDir = join(repoRoot, 'app');
   const routes = [];
   for (const file of routeFiles(repoRoot)) {
+    const route = routePatternOf(file, appDir);
+    if (!route.startsWith('/api/')) continue;
     const declarations = declarationsOf(file);
     const get = declarations.get('GET');
     if (!get) continue;
-    if (!usesPublicEdgeCacheIn(file, 'GET', repoRoot, new Set())) continue;
+    if (!emitsPublicCacheIn(file, 'GET', repoRoot, new Set())) continue;
     routes.push({
-      route: routePatternOf(file, appDir),
+      route,
       file: relative(repoRoot, file).split(sep).join('/'),
     });
   }
@@ -322,17 +356,37 @@ export function validateEdgeApi({ manifest, repoRoot = ROOT, probes = null, docs
     }
 
     const sample = read.sample;
-    if (typeof sample !== 'string' || sample.trim().length === 0 || !sample.startsWith('/')) {
-      errors.push(`${where}: sample must be a concrete path check:edge can probe`);
-    } else {
-      const pathname = sample.split('?')[0];
-      if (/[\[\]]/.test(pathname)) {
-        errors.push(`${where}: sample ${sample} is a route pattern, not a concrete path`);
-      } else if (!matchesEdgeRoute(route, pathname)) {
-        errors.push(`${where}: sample ${sample} does not belong to route ${route}`);
+    const sampleFrom = read.sampleFrom;
+    const hasSample = typeof sample === 'string' && sample.trim().length > 0;
+    const hasSampleFrom = typeof sampleFrom === 'string' && sampleFrom.trim().length > 0;
+
+    if (hasSample && hasSampleFrom) {
+      errors.push(`${where}: give either sample or sampleFrom, not both`);
+    }
+
+    if (hasSampleFrom) {
+      if (!sampleFrom.startsWith('/') || /[\[\]]/.test(sampleFrom)) {
+        errors.push(`${where}: sampleFrom must be a concrete public path check:edge can fetch`);
       }
-      if (seenSamples.has(sample)) errors.push(`${where}: duplicate sample ${sample}`);
-      seenSamples.add(sample);
+    } else if (!hasSample) {
+      errors.push(
+        `${where}: needs a sample URL or a sampleFrom page check:edge can discover the probe from`
+      );
+    }
+
+    if (hasSample) {
+      if (!sample.startsWith('/')) {
+        errors.push(`${where}: sample must be a concrete path check:edge can probe`);
+      } else {
+        const pathname = sample.split('?')[0];
+        if (/[\[\]]/.test(pathname)) {
+          errors.push(`${where}: sample ${sample} is a route pattern, not a concrete path`);
+        } else if (!matchesEdgeRoute(route, pathname)) {
+          errors.push(`${where}: sample ${sample} does not belong to route ${route}`);
+        }
+        if (seenSamples.has(sample)) errors.push(`${where}: duplicate sample ${sample}`);
+        seenSamples.add(sample);
+      }
     }
 
     if (read.probe === false) {
@@ -341,6 +395,19 @@ export function validateEdgeApi({ manifest, repoRoot = ROOT, probes = null, docs
       }
     } else if (read.probe !== undefined && read.probe !== true) {
       errors.push(`${where}: probe must be true or false when present`);
+    }
+
+    if (read.vary !== undefined) {
+      const headers = Array.isArray(read.vary) ? read.vary : [read.vary];
+      if (
+        headers.length === 0 ||
+        headers.some(
+          (header) =>
+            typeof header !== 'string' || !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(header.trim())
+        )
+      ) {
+        errors.push(`${where}: vary must list header names the cache key includes`);
+      }
     }
 
     if (/\[[^\]]+\]/.test(route)) {
@@ -390,15 +457,17 @@ export function validateEdgeApi({ manifest, repoRoot = ROOT, probes = null, docs
     const row = manifest.reads.find((read) => read?.route === route);
     if (!row) {
       errors.push(
-        `${route} declares publicEdgeCache() but has no perf/edge-api.json row — add its concrete sample so check:edge probes it and Rule 4 names it`
+        `${route} emits a shared-cache answer (publicEdgeCache(), s-maxage or CDN-Cache-Control) but has no perf/edge-api.json row — add its probe so check:edge tests it and Rule 4 names it`
       );
     } else if (
       row.probe === false ||
-      typeof row.sample !== 'string' ||
-      row.sample.trim().length === 0
+      !(
+        (typeof row.sample === 'string' && row.sample.trim().length > 0) ||
+        (typeof row.sampleFrom === 'string' && row.sampleFrom.trim().length > 0)
+      )
     ) {
       errors.push(
-        `${route} declares publicEdgeCache() but its perf/edge-api.json row has no probe sample`
+        `${route} emits a shared-cache answer (publicEdgeCache(), s-maxage or CDN-Cache-Control) but its perf/edge-api.json row has no probe`
       );
     }
   }
@@ -406,17 +475,26 @@ export function validateEdgeApi({ manifest, repoRoot = ROOT, probes = null, docs
   if (probes) {
     const publicProbes = new Set(probes.public ?? []);
     const privateProbes = new Set(probes.private ?? []);
+    const discoveredProbes = new Set(probes.discovered ?? []);
     for (const row of manifest.reads) {
-      if (!row || typeof row !== 'object' || typeof row.sample !== 'string') continue;
-      if (row.probe !== false && !publicProbes.has(row.sample)) {
-        errors.push(
-          `perf/edge-api.json lists ${row.sample}, but PUBLIC_PATHS in scripts/check-edge-cache.mjs never probes it`
-        );
-      }
-      if (privateProbes.has(row.sample)) {
-        errors.push(
-          `perf/edge-api.json lists ${row.sample}, but PRIVATE_PATHS in scripts/check-edge-cache.mjs says it must never be cached`
-        );
+      if (!row || typeof row !== 'object') continue;
+      if (typeof row.sample === 'string') {
+        if (row.probe !== false && !publicProbes.has(row.sample)) {
+          errors.push(
+            `perf/edge-api.json lists ${row.sample}, but PUBLIC_PATHS in scripts/check-edge-cache.mjs never probes it`
+          );
+        }
+        if (privateProbes.has(row.sample)) {
+          errors.push(
+            `perf/edge-api.json lists ${row.sample}, but PRIVATE_PATHS in scripts/check-edge-cache.mjs says it must never be cached`
+          );
+        }
+      } else if (typeof row.sampleFrom === 'string' && row.probe !== false) {
+        if (!discoveredProbes.has(row.route)) {
+          errors.push(
+            `perf/edge-api.json discovers ${row.route} from ${row.sampleFrom}, but scripts/check-edge-cache.mjs never discovers and probes it`
+          );
+        }
       }
     }
   }

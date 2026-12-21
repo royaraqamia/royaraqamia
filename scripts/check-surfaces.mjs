@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PRIVATE_PATHS, PUBLIC_PATHS } from './check-edge-cache.mjs';
+import { DISCOVERED_PROBE_ROUTES, PRIVATE_PATHS, PUBLIC_PATHS } from './check-edge-cache.mjs';
 import { EDGE_API_FILE, validateEdgeApi, writeEdgeApiDocs } from './edge-api.mjs';
 import { normalizeRoute, resolveBudgetRoutes } from './perf-baseline.mjs';
 
@@ -32,9 +32,11 @@ import { normalizeRoute, resolveBudgetRoutes } from './perf-baseline.mjs';
  * 4. Does every route carry an edge verdict, does a `public` row describe a
  *    document that can be prerendered, and does `scripts/check-edge-cache.mjs`
  *    probe exactly the paths the matrix calls public or private (#2451)?
- * 5. Does `perf/edge-api.json` declare every GET route that calls
- *    `publicEdgeCache()` with a concrete probe, and do the Rule 4 expression and
- *    table in `docs/edge-cache.md` still match it (#2570)?
+ * 5. Does `perf/edge-api.json` declare every public `/api/` GET route that
+ *    answers a shared cache — `publicEdgeCache()`, `s-maxage` or
+ *    `CDN-Cache-Control` — with a concrete or discovered probe, and do the Rule
+ *    4 expression and table in `docs/edge-cache.md` still match it (#2570,
+ *    #2693)?
  * 6. Does `docs/specs/surfaces.md` still match the JSON it is generated from?
  *
  * Run with `--write` to regenerate the Markdown after an intentional change.
@@ -764,7 +766,11 @@ export function main(argv = process.argv.slice(2)) {
   const write = argv.includes('--write');
   const errors = validate({
     matrix,
-    probes: { public: PUBLIC_PATHS, private: PRIVATE_PATHS },
+    probes: {
+      public: PUBLIC_PATHS,
+      private: PRIVATE_PATHS,
+      discovered: DISCOVERED_PROBE_ROUTES,
+    },
     checkEdgeApiDocs: !write,
   });
   const rendered = renderMarkdown(matrix);

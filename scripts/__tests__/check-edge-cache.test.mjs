@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DISCOVERED_PROBE_ROUTES,
   PRIVATE_PATHS,
   PUBLIC_PATHS,
+  discoverProbeFrom,
   findApk,
   isCacheHit,
   privateVerdict,
@@ -184,6 +186,52 @@ describe('the APK probe', () => {
       vi.fn(async () => manifest({ apkUrl: 42 }))
     );
     await expect(findApk('https://royaraqamia.com')).resolves.toBeNull();
+  });
+});
+
+describe('the optimizer probe discovery', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lists the media optimizer as a discovered probe rather than a fixed path', () => {
+    expect(DISCOVERED_PROBE_ROUTES).toContain('/api/media/optimize');
+    expect(PUBLIC_PATHS.some((path) => path.startsWith('/api/media/optimize'))).toBe(false);
+  });
+
+  it('finds and decodes the first /api/media/optimize URL a public page emits', async () => {
+    const html =
+      '<img src="/api/media/optimize?url=https%3A%2F%2Fabc.supabase.co%2Fcover.webp&amp;w=576&amp;q=75">';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response(html, { status: 200, headers: { 'content-type': 'text/html' } })
+      )
+    );
+
+    await expect(
+      discoverProbeFrom('https://royaraqamia.com', '/community', '/api/media/optimize')
+    ).resolves.toBe(
+      '/api/media/optimize?url=https%3A%2F%2Fabc.supabase.co%2Fcover.webp&w=576&q=75'
+    );
+  });
+
+  it('reports no discovered URL when the page is missing it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<img src="/other">', { status: 200 }))
+    );
+    await expect(
+      discoverProbeFrom('https://royaraqamia.com', '/community', '/api/media/optimize')
+    ).resolves.toBeNull();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404 }))
+    );
+    await expect(
+      discoverProbeFrom('https://royaraqamia.com', '/community', '/api/media/optimize')
+    ).resolves.toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "The explicit public API reads allowed by Rule 4 of the Cloudflare Cache Rules, and the concrete path `npm run check:edge` probes for each (#2570). `route` is the app route pattern; `sample` is one real request that must answer `200` from the edge. A trailing dynamic route names its non-public static siblings in `exclude`; the Free-plan Rule 4 expression uses `starts_with`, `ends_with`, `contains(substring(...))` and that exclusion set instead of `matches` (which needs a Business plan). `probe: false` records a read whose origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached; it needs a `probeNote`. Every GET route under `app/**/route.ts` that calls `publicEdgeCache()` must have a row here with a probe. The Rule 4 expression and the table in `docs/edge-cache.md` are generated from this file by `npm run check:surfaces -- --write`; `npm run check:surfaces` fails a missing or stale row, a stale document, a missing or stale sibling exclusion, or a public read with no probe.",
+  "notes": "The explicit public API reads allowed by Rule 4 of the Cloudflare Cache Rules, and the concrete path `npm run check:edge` probes for each (#2570, #2693). `route` is the app route pattern; `sample` is one real request that must answer `200` from the edge, or `sampleFrom` is a public page `check:edge` fetches to discover the first URL for that route. `vary` lists request headers the row's response varies on; the matching Cache Rule must enable `Vary` for each of them so the edge cache key includes the negotiated value. A trailing dynamic route names its non-public static siblings in `exclude`; the Free-plan Rule 4 expression uses `starts_with`, `ends_with`, `contains(substring(...))` and that exclusion set instead of `matches` (which needs a Business plan). `probe: false` records a read whose origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached; it needs a `probeNote`. Every GET route under `app/**/route.ts` that answers with a public shared cache — `publicEdgeCache()`, `s-maxage` or `CDN-Cache-Control` — must have a row here with a probe. The Rule 4 expression and the table in `docs/edge-cache.md` are generated from this file by `npm run check:surfaces -- --write`; `npm run check:surfaces` fails a missing or stale row, a stale document, a missing or stale sibling exclusion, or a public read with no probe.",
   "reads": [
     {
       "route": "/api/rates/board",
@@ -74,6 +74,13 @@
       "sample": "/api/u/royaraqamia",
       "who": "the app's profile screen (public row only)",
       "sMaxAge": 60
+    },
+    {
+      "route": "/api/media/optimize",
+      "sampleFrom": "/community",
+      "who": "the community cards, profiles and chat marks",
+      "sMaxAge": 604800,
+      "vary": ["Accept"]
     }
   ]
 }

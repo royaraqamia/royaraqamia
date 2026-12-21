@@ -10,6 +10,7 @@ import {
   TABLE_END,
   TABLE_START,
   applyEdgeApiDocs,
+  edgeApiDiscoveryRows,
   edgeApiExpression,
   edgeApiProbePaths,
   edgeApiTable,
@@ -17,7 +18,7 @@ import {
   publicEdgeCacheRoutes,
   validateEdgeApi,
 } from '../edge-api.mjs';
-import { PRIVATE_PATHS, PUBLIC_PATHS } from '../check-edge-cache.mjs';
+import { DISCOVERED_PROBE_ROUTES, PRIVATE_PATHS, PUBLIC_PATHS } from '../check-edge-cache.mjs';
 
 /** A throwaway repo tree, so the route scan never depends on the real one. */
 function makeRepo(files) {
@@ -91,7 +92,7 @@ describe('edge API manifest rendering', () => {
     ]);
     const table = edgeApiTable(value);
 
-    expect(table).toMatch(/\| Path\s+\| Who reads it\s+\| `s-maxage` \|/);
+    expect(table).toMatch(/\| Path\s+\| Who reads it\s+\| `s-maxage` \| Vary \|/);
     expect(table).toContain('| `/api/one`');
     expect(table).toContain('| `/api/community/[slug]`');
     expect(applyEdgeApiDocs(blankDocs, value)).toContain(edgeApiExpression(value));
@@ -255,6 +256,99 @@ describe('edge API manifest validation', () => {
     ).toEqual([]);
   });
 
+  it('fails a GET route that emits s-maxage/CDN-Cache-Control outside publicEdgeCache (#2693)', () => {
+    const root = makeRepo({
+      'app/api/media/optimize/route.ts':
+        'const CACHE_SECONDS = 604800;\n' +
+        'function variantHeaders() {\n' +
+        '  return {\n' +
+        "    'Cache-Control': `public, max-age=86400, s-maxage=${CACHE_SECONDS}`,\n" +
+        "    'CDN-Cache-Control': `public, max-age=${CACHE_SECONDS}`,\n" +
+        '  };\n' +
+        '}\n' +
+        'export const GET = defineStreamRoute({}, {\n' +
+        '  handler: async () => new Response(null, { headers: variantHeaders() }),\n' +
+        '});\n',
+    });
+    const missing = manifest([]);
+    const errors = validateEdgeApi({
+      manifest: missing,
+      repoRoot: root,
+      docs: docsFor(missing),
+    });
+    expect(publicEdgeCacheRoutes(root).map((entry) => entry.route)).toEqual([
+      '/api/media/optimize',
+    ]);
+    expect(
+      errors.some(
+        (error) =>
+          error.includes('/api/media/optimize') &&
+          error.includes('s-maxage') &&
+          error.includes('perf/edge-api.json row')
+      )
+    ).toBe(true);
+
+    const declared = manifest([
+      row({
+        route: '/api/media/optimize',
+        sample: undefined,
+        sampleFrom: '/community',
+        sMaxAge: 604800,
+        vary: ['Accept'],
+      }),
+    ]);
+    expect(
+      validateEdgeApi({
+        manifest: declared,
+        repoRoot: root,
+        docs: docsFor(declared),
+        probes: { public: [], private: [], discovered: ['/api/media/optimize'] },
+      })
+    ).toEqual([]);
+  });
+
+  it('discovers a probe from a page and fails when check:edge does not discover it (#2693)', () => {
+    const root = makeRepo({
+      'app/api/media/optimize/route.ts':
+        "export async function GET() {\n  return { headers: { 'Cache-Control': 's-maxage=60' } };\n}\n",
+    });
+    const value = manifest([
+      row({
+        route: '/api/media/optimize',
+        sample: undefined,
+        sampleFrom: '/community',
+        sMaxAge: 60,
+        vary: ['Accept'],
+      }),
+    ]);
+
+    expect(edgeApiDiscoveryRows(value)).toEqual([
+      { route: '/api/media/optimize', from: '/community' },
+    ]);
+    expect(edgeApiProbePaths(value)).toEqual([]);
+    expect(edgeApiTable(value)).toContain('Accept');
+
+    const unprobed = validateEdgeApi({
+      manifest: value,
+      repoRoot: root,
+      docs: docsFor(value),
+      probes: { public: [], private: [], discovered: [] },
+    });
+    expect(unprobed.some((error) => error.includes('never discovers and probes it'))).toBe(true);
+
+    const unlabelled = manifest([
+      row({ route: '/api/media/optimize', sample: undefined, sampleFrom: '/community/[slug]' }),
+    ]);
+    const errors = validateEdgeApi({
+      manifest: unlabelled,
+      repoRoot: root,
+      docs: docsFor(unlabelled),
+    });
+    expect(
+      errors.some((error) => error.includes('sampleFrom must be a concrete public path'))
+    ).toBe(true);
+  });
+
   it('passes the real manifest, probes and edge-cache document', () => {
     const value = loadEdgeApiManifest(ROOT);
     const docs = readFileSync(join(ROOT, 'docs', 'edge-cache.md'), 'utf8');
@@ -263,7 +357,11 @@ describe('edge API manifest validation', () => {
         manifest: value,
         repoRoot: ROOT,
         docs,
-        probes: { public: PUBLIC_PATHS, private: PRIVATE_PATHS },
+        probes: {
+          public: PUBLIC_PATHS,
+          private: PRIVATE_PATHS,
+          discovered: DISCOVERED_PROBE_ROUTES,
+        },
       })
     ).toEqual([]);
   });

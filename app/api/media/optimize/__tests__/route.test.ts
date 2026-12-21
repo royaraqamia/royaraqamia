@@ -49,6 +49,43 @@ describe('GET /api/media/optimize (#2259)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps JPEG, WebP and AVIF negotiation distinct in the response cache key (#2693)', async () => {
+    const bytes = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: '#0f172a' },
+    })
+      .png()
+      .toBuffer();
+    const fetchMock = vi.fn(
+      async () => new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/png' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const accepts = ['image/jpeg', 'image/webp', 'image/avif'];
+    const answers = [];
+    for (const accept of accepts) {
+      const response = await GET(request(32, { accept }));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('vary')).toMatch(/accept/i);
+      answers.push({
+        contentType: response.headers.get('content-type'),
+        etag: response.headers.get('etag'),
+      });
+    }
+
+    expect(answers.map((answer) => answer.contentType)).toEqual([
+      'image/jpeg',
+      'image/webp',
+      'image/avif',
+    ]);
+    expect(new Set(answers.map((answer) => answer.etag)).size).toBe(3);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const repeat = await GET(request(32, { accept: 'image/webp' }));
+    expect(repeat.status).toBe(200);
+    expect(repeat.headers.get('content-type')).toBe('image/webp');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('serves a cached variant from memory without a second fetch', async () => {
     const bytes = await sharp({
       create: { width: 900, height: 600, channels: 3, background: '#0f172a' },
