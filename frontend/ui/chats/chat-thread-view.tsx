@@ -108,11 +108,11 @@ const FileViewer = dynamic(
 
 /** The forward picker is fetched on the first forward, never on the thread's first frame. */
 const ChatForwardDialog = dynamic(
-  () => import('./chat-forward-dialog').then((module) => module.ChatForwardDialog),
+  () => import('./new-conversation-panel').then((module) => module.ChatForwardDialog),
   { ssr: false }
 );
 const ChatSelectionBar = dynamic(
-  () => import('./chat-selection-bar').then((module) => module.ChatSelectionBar),
+  () => import('./new-conversation-panel').then((module) => module.ChatSelectionBar),
   { ssr: false }
 );
 

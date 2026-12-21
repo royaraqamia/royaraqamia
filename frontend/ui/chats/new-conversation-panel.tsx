@@ -4,6 +4,9 @@ import { type ChatPeer } from '@/shared/contracts/chat';
 import { MemberPicker, type MemberPickerCopy } from './member-picker';
 import { CHAT_NEW_COPY } from './chat-new-copy';
 
+export { ChatForwardDialog } from './chat-forward-dialog';
+export { ChatSelectionBar } from './chat-selection-bar';
+
 /**
  * The floating action's panel: a direct thread.
  *
